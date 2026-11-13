@@ -1,0 +1,62 @@
+<style>
+body { text-align: left; max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; font-family: system-ui, sans-serif; }
+h1 { margin-bottom: 0; } .sub { color: #666; margin-top: 4px; }
+pre { background: #f4f4f4; padding: 12px; overflow: auto; border-radius: 8px; font-size: 13px; }
+html { color-scheme: light dark; }
+button { margin: 4px 8px 4px 0; padding: 6px 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.card { border: 1px solid #ccc; border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+code { background: #eee; padding: 0 4px; border-radius: 4px; }
+</style>
+<h1>MTG Core Engine — Phase 2 + DSL v0.5 cross-kind-instead slice</h1>
+<p class="sub">Deterministic C# rules core. Immutable state · v2 event log + replay · seedable RNG · Card DSL v0.4 (full static layer engine: L2 control / L4 types / L5 colors / L6 abilities / L7 P/T + counters, dependency-then-timestamp order, effective ability view; replacement hook: skip/moveZone/preventDamage/draw/gainLife/createToken via AppendReplaced propose/commit, 616.1 interactive ordering (affected player orders, main Seq fresh at resume) + 614 chain-excluded substitution incl. kind-independent cross-kind chains, combat-only damageScope (Tangle shape: combat-scoped shields ignore non-combat damage on both commit paths), cross-kind instead (Hullbreacher draw→token sink + damage→draw/gainLife-flat/token emitting edges reading the already-reduced remainder for the entry controller, zero-remainder no-op; token sink invariant); spell-position shields: Instant/Sorcery replacement abilities instantiate on resolution as controller-anchored untilEndOfTurn entries (whileSourceRemains rejected at spell position); copy effects: Clone enter-as-copy via CopyEntry overlay + Twincast same/new-targets stack copies (707.10b resolution-time choose decision) + copy tokens via CopySnapshot (CopyToken outcome), CR 707, 707.10a cease-to-exist; instead gain doubling (mode=double on gainLife, flat otherwise; draw doubling deferred); compat retirement: quiescent ExtraPower/ExtraToughness + dead readers out; pump→modifyPT loader migration: legacy pump spelling normalizes to modifyPT, manifest modifyPT-only) · Changeset-3a guardrails: docs/INVARIANTS.md (18) + docs/ARCHITECTURE.md + docs/DECISIONS.md + CONTRIBUTING.md, 18 invariant tests, CR effective-date pin, format data in src/data/formats.json (no behaviour change) · 327 tests green + 1000-game fuzz green. Engine 0.2.16. No UI.</p>
+
+<div class="card">
+<b>Status:</b> Phase 2 + card DSL v0.5 (vocabulary + durations/expiry + layers/derived reads + replacement hook + copy effects slices + combat-only damage scope + cross-kind instead pairings: draw→token, damage→draw/gainLife/token) + Part-A hardening + one-shot wiring + compat retirement + pump→modifyPT migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope (Tangle shape) + cross-kind instead (Hullbreacher shape) complete — next: draw doubling + auras (separate slices).<br>
+<b>Run:</b> <code>dotnet run --project src/MtgEngine.Tests</code> (net8.0, no NuGet). Browser: devkit <code>managed</code> compileCSharp files → <code>TestRunner.RunAllExceptFuzzJson</code> + 10× <code>FuzzTests.RunSeedRangeJson</code> (seeds 0–999).<br>
+<b>Headless:</b> <code>-- capabilities</code> (manifest from dispatch tables) · <code>-- check-card &lt;file&gt;</code> (0 pass / 2 unsupported / 1 fail; optional expect blocks) · <code>-- describe &lt;file&gt;</code> (plain English) · <code>-- schema-diff &lt;old&gt; &lt;new&gt;</code> (0 / 2 version violation / 1).<br>
+<b>Layout:</b> <code>src/MtgEngine/</code> (Mana, Rng, Cards, Dsl, Objects, State, Events, Decisions, Effects, Engine, ReplacementOrder, Serialization) · <code>src/cards.json</code> (40 cards, DSL v0.1) · <code>src/schema/</code> (DSL contract) · <code>src/MtgEngine.Tests/</code> · <code>src/README.md</code> · <code>src/DESIGN.md</code>
+</div>
+
+<div class="row">
+<button id="readmeBtn">README</button>
+<button id="designBtn">DESIGN</button>
+<button id="cardsBtn">cards.json</button>
+<button id="schemaBtn">card-dsl.v0.1.json</button>
+<button id="specBtn">dsl-spec</button>
+<button id="draftBtn">v0.2-draft</button>
+<button id="changelogBtn">CHANGELOG</button>
+<button id="logBtn">sample event log</button>
+</div>
+<pre id="viewEl">Click a button to view a shipped file.</pre>
+
+<script>
+const viewEl = document.getElementById('viewEl');
+async function show(path) {
+  viewEl.textContent = 'loading ' + path + ' …';
+  try {
+    const r = await fetch(path);
+    viewEl.textContent = await r.text();
+  } catch (e) { viewEl.textContent = 'Failed to load ' + path + ': ' + e; }
+}
+document.getElementById('readmeBtn').onclick = () => show('src/README.md');
+document.getElementById('designBtn').onclick = () => show('src/DESIGN.md');
+document.getElementById('cardsBtn').onclick = () => show('src/cards.json');
+document.getElementById('schemaBtn').onclick = () => show('src/schema/card-dsl.v0.1.json');
+document.getElementById('specBtn').onclick = () => show('src/schema/card-dsl-v0.1-spec.md');
+document.getElementById('draftBtn').onclick = () => show('src/schema/card-dsl-v0.2-draft.md');
+document.getElementById('changelogBtn').onclick = () => show('src/CHANGELOG.md');
+document.getElementById('logBtn').onclick = () => {
+  viewEl.textContent = [
+    '# Sample v2 event-log excerpt (NewGame seed=1, 2 players, keep all mulligans):',
+    '{"$type":"created","Seq":0,"Version":2,"Seed":1,"PlayerCount":2,...}',
+    '{"$type":"shuffled","Seq":1,"PlayerIndex":0,"ResultingOrder":[...],"NewRngS":...}',
+    '{"$type":"shuffled","Seq":2,"PlayerIndex":1,...}',
+    '{"$type":"drawn","Seq":3,"PlayerIndex":0,"OldObjectId":..,"NewObjectId":..}',
+    '... (one "drawn" per card: 7 each; then "mullKept" x2, "turnStarted", ...)',
+    '# Replay: GameEngine.RebuildFromLog(log) reproduces the identical state (StatesEqual),',
+    '# with no Cards database and no RNG calls — everything is stated in the log.',
+    '# Full vocabulary: src/MtgEngine/Events.cs ($type names) + src/DESIGN.md §2.'
+  ].join('\n');
+};
+</script>

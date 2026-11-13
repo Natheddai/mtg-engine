@@ -1,0 +1,61 @@
+# Architecture (engine 0.2.16, DSL 0.5)
+
+## Projects and modules
+
+- `src/MtgEngine/` — the library. `Mana` (costs/pools), `Rng` (seeded
+  SplitMix64), `Cards` (card DB types), `Dsl` (DSL versions, `DslVocabulary`
+  dispatch tables, capabilities manifest, DSL-driven loader), `Describe`
+  (deterministic card renderer), `Objects` (`GameObject`/stack items/zones/
+  combat/trigger/copy/replacement records + last-known info), `State`
+  (immutable records), `Events` (`GameEvent` + dumb `EventApplier` fold),
+  `Decisions` (request/response records + `Rejection`), `Effects`
+  (`EffectHooks.Propose` pre-event hook, layer engine, `ReplacementEngine`),
+  `Engine` (`GameEngine`: construction, commit paths, decision handling, combat,
+  SBA), `ReplacementOrder` (616.1 propose/commit staging + resumes/tails),
+  `Serialization` (snapshot/log JSON, equality, hashing), `Formats` (external
+  format/legality data loader), `RulesVersion` (Comprehensive Rules pin).
+- `src/MtgEngine.Tests/` — self-contained console runner (no xUnit):
+  `TestRunner` reflection runner, `TestFramework` asserts, `TestHelpers`
+  (deterministic drivers), rule/behavior suites, `CheckCard` smoke harness,
+  `SchemaDiff` machine version gate, `InvariantTests` (one test per
+  `docs/INVARIANTS.md` item), `FuzzTests` (seeded random games + `ValidateState`).
+- `src/cards.json` + `src/schema/` — the 40-card test set (DSL 0.1) and the
+  versioned card-DSL schemas (0.1/0.2/0.3/0.4/0.5) with spec/diff docs.
+- `src/data/formats.json` — canonical format/legality data (empty ban lists at
+  adoption; the engine assumes nothing about formats).
+
+## The event pipeline
+
+`action → proposed event → hook → log → state → SBA/triggers`. A call site
+builds a proposed event (IDs/snapshots stated up front by the engine), then
+commits through one of two paths: `Append` (plain: `EffectHooks.Propose`,
+today identity) or `AppendReplaced` (the routed kinds — draw, damage, life,
+zone moves: `ReplacementEngine.CandidatesFor`/`Apply`; 0/1 candidates commit
+inline, ≥2 stage a `ReplacementOrderRequest` and pause). Commit assigns the
+next `Seq`, appends to the log, and folds `EventApplier.Apply` (pure mechanical
+update, watermark-validated). `ValidateState` pins log/`Seq` lockstep (I16).
+Replay (`RebuildFromLog`) refolds the bare log with no card database (I4).
+
+## The decision-request protocol
+
+The engine never blocks: `AutoAdvance` runs until `PendingRequest` (mulligan,
+bottom, priority, targets, mana, trigger order, replacement order, copy-target
+choice, discard, attackers/blockers/order) or game over. Answers go through
+`SubmitDecision`, which validates (wrong player/stale/duplicates/illegals →
+`Rejection`, nothing logged) or commits and audit-logs (`DecisionLoggedEvent`
+after the applied facts, I18). Pauses stage inputs only (never outcomes);
+resumes rebuild the base event fresh from live state + the actual answer (I18).
+
+## Where each rule area lives
+
+- Turn structure/priority/stack/casting/SBA: `Engine.cs` (500/116/405/601/704).
+- Combat (508/509/510, 702-part) incl. simultaneous damage: `Engine.cs`.
+- Triggers (603): queue/place/drop/resolve in `Engine.cs`; records in
+  `Objects.cs`; APNAP/trigger-order decisions in `Decisions.cs`.
+- Layers (613): `Effects.cs` (`LayerOf`, `DependencyOrder`, `LayeredPT`).
+- Replacement (614-616): `Effects.cs` (`ReplacementEngine`) + 616.1 staging in
+  `ReplacementOrder.cs` + `Engine.cs` commit/resume paths.
+- Copies (707): snapshot/overlay in `Effects.cs`, stack arms + cease in
+  `Engine.cs`, records in `Events.cs`/`Objects.cs`.
+- DSL/versions/capabilities: `Dsl.cs`; CR pin: `RulesVersion`;
+  formats: `Formats` + `src/data/formats.json`.

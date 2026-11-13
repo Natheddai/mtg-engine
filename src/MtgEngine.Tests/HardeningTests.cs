@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+// Changeset 3, Part A: capabilities generated from dispatch tables, describe,
+// schema-diff, and check-card expect blocks. New tests only; existing tests
+// are untouched.
+namespace MtgEngine.Tests;
+
+public static class HardeningTests
+{
+    private static string Doc(params string[] cards)
+        => "{\"schemaVersion\":\"0.1\",\"cards\":[" + string.Join(",", cards) + "]}";
+
+    private static string Mini(string id, string kinds, string extra = "")
+        => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "-test-001\",\"name\":\"" + id + "\",\"types\":[" + kinds + "]" + extra + "}";
+
+    private static string SpellCard(string id, string kind, string cost, string targets, string node, string ttarget, string countKey, int count)
+        => Mini(id, "\"" + kind + "\"", ",\"manaCost\":\"" + cost + "\",\"spell\":{\"targets\":\"" + targets
+            + "\",\"effects\":[{\"node\":\"" + node + "\",\"target\":\"" + ttarget + "\",\"" + countKey + "\":" + count + "}]}");
+
+    // --- capabilities: generated from the interpreter's dispatch tables ---
+
+    [MtgTest]
+    public static void Test_Capabilities_ManifestShape()
+    {
+        using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
+        var root = doc.RootElement;
+        Assert.Equal(EngineVersion.Current, root.GetProperty("engine").GetString());
+        Assert.Equal(DslVersion.Supported, root.GetProperty("dsl").GetString());
+        var names = root.EnumerateObject().Select(p => p.Name).ToHashSet();
+        foreach (var k in new[] { "engine", "dsl", "effectNodes", "effectNodesDefinedNotImplemented",
+            "triggerEvents", "keywords", "costs", "conditions", "steps", "stepsDefinedNotImplemented",
+            "durations", "durationsDefinedNotImplemented", "staticEffects", "staticTargets",
+            "triggerScopes", "effectTargets", "spellTargets" })
+            Assert.True(names.Contains(k), "manifest must list " + k);
+        // Delay/duration flips (durations slice): endStep + upkeep delays are wired,
+        // and all four durations are implemented — nothing sits in defined-not-implemented.
+        var steps = root.GetProperty("steps").EnumerateArray().Select(e => e.GetString()).ToList();
+        Assert.Equal(2, steps.Count);
+        Assert.True(steps.Contains("endStep") && steps.Contains("upkeep"), "both delay steps are implemented");
+        Assert.Equal(0, root.GetProperty("stepsDefinedNotImplemented").EnumerateArray().Count());
+        var durs = root.GetProperty("durations").EnumerateArray().Select(e => e.GetString()).ToList();
+        Assert.Equal(4, durs.Count);
+        foreach (var d in new[] { "indefinite", "untilEndOfTurn", "whileSourceRemains", "asLongAs" })
+            Assert.True(durs.Contains(d), "duration must be implemented: " + d);
+        Assert.Equal(0, root.GetProperty("durationsDefinedNotImplemented").EnumerateArray().Count());
+    }
+
+    [MtgTest]
+    public static void Test_Capabilities_ManifestMatchesDispatchTables()
+    {
+        // The manifest IS the vocabulary tables (same contents, sorted): no hand copy.
+        var union = DslVocabulary.SpellEffectNodes.Concat(DslVocabulary.TriggerEffectNodes)
+            .Concat(DslVocabulary.ActivatedEffectNodes).Distinct()
+            .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        Assert.Equal(string.Join(",", union), string.Join(",", DslCapabilities.EffectNodesImplemented));
+        Assert.Equal(string.Join(",", DslVocabulary.TriggerEventsByName.Keys.OrderBy(s => s, StringComparer.Ordinal)),
+            string.Join(",", DslCapabilities.TriggerEvents));
+        Assert.Equal(string.Join(",", DslVocabulary.Keywords), string.Join(",", DslCapabilities.Keywords));
+    }
+
+    [MtgTest]
+    public static void Test_Capabilities_EffectNodesRoundTrip()
+    {
+        // Every implemented node loads Supported in a valid pairing; every
+        // rejected pairing loads unsupported naming the node (never silent).
+        var supported = new (string id, string json)[]
+        {
+            ("s_draw", SpellCard("s_draw", "Sorcery", "{1}{U}", "none", "draw", "you", "count", 2)),
+            ("s_destroy", SpellCard("s_destroy", "Instant", "{1}{B}", "targetCreature", "destroy", "targetCreature", "count", 0)),
+            ("s_counter", SpellCard("s_counter", "Instant", "{1}{U}", "targetSpell", "counter", "targetSpell", "count", 0)),
+            ("s_life", SpellCard("s_life", "Sorcery", "{1}{W}", "none", "gainLife", "you", "amount", 3)),
+            ("s_bolt", SpellCard("s_bolt", "Sorcery", "{R}", "targetCreature", "damage", "targetCreature", "amount", 3)),
+            ("s_fires", Mini("s_fires", "\"Sorcery\"", ",\"manaCost\":\"{1}{R}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"damage\",\"target\":\"eachOpponent\",\"amount\":2}]}")),
+            ("s_edict", Mini("s_edict", "\"Sorcery\"", ",\"manaCost\":\"{1}{B}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"loseLife\",\"target\":\"eachOpponent\",\"amount\":2}]}")),
+            ("s_raise", Mini("s_raise", "\"Instant\"", ",\"manaCost\":\"{1}{W}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":\"you\",\"name\":\"Soldier\",\"power\":1,\"toughness\":1,\"types\":[\"Creature\"],\"subtypes\":[\"Soldier\"],\"count\":2}]}")),
+            ("s_hunger", Mini("s_hunger", "\"Instant\"", ",\"manaCost\":\"{1}{G}\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"addCounters\",\"kind\":\"p1p1\",\"count\":1,\"target\":\"targetCreature\"}]}")),
+            ("s_unsummon", Mini("s_unsummon", "\"Instant\"", ",\"manaCost\":\"{U}\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"moveZone\",\"target\":\"targetCreature\",\"destination\":\"hand\"}]}")),
+            ("t_draw", Mini("t_draw", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}]")),
+            ("t_life", Mini("t_life", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"scope\":\"self\"},\"effects\":[{\"node\":\"gainLife\",\"target\":\"you\",\"amount\":2}]}]")),
+            ("t_burn", Mini("t_burn", "\"Creature\"", ",\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"scope\":\"self\"},\"effects\":[{\"node\":\"damage\",\"target\":\"eachOpponent\",\"amount\":1}]}]")),
+            ("t_edict", Mini("t_edict", "\"Creature\"", ",\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"upkeep\",\"scope\":\"you\"},\"effects\":[{\"node\":\"loseLife\",\"target\":\"eachOpponent\",\"amount\":1}]}]")),
+            ("l_mana", Mini("l_mana", "\"Land\"", ",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"G\",\"amount\":1,\"target\":\"you\"}]}]")),
+        };
+        foreach (var (id, json) in supported)
+        {
+            var db = DslLoader.LoadFromJson(Doc(json));
+            Assert.True(db.Get(id).Supported, id + " must be supported (reason: " + db.Get(id).UnsupportedReason + ")");
+        }
+        // Rejected pairings (defined nodes, unwired shapes) name the node.
+        var unsupported = new (string id, string json, string needle)[]
+        {
+            ("u_tmv", Mini("u_tmv", "\"Creature\"", ",\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"moveZone\",\"target\":\"targetCreature\",\"destination\":\"hand\"}]}]"), "moveZone"),
+            ("u_ttok", Mini("u_ttok", "\"Creature\"", ",\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"createToken\",\"target\":\"you\",\"name\":\"Z\",\"power\":1,\"toughness\":1,\"types\":[\"Creature\"],\"count\":1}]}]"), "createToken"),
+            ("u_tcnt", Mini("u_tcnt", "\"Creature\"", ",\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"addCounters\",\"kind\":\"p1p1\",\"count\":1,\"target\":\"targetCreature\"}]}]"), "addCounters"),
+            ("u_sdt", Mini("u_sdt", "\"Sorcery\"", ",\"manaCost\":\"{R}\",\"spell\":{\"targets\":\"targetSpell\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetSpell\",\"amount\":3}]}"), "damage"),
+            ("u_spsn", Mini("u_spsn", "\"Instant\"", ",\"manaCost\":\"{G}\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"addCounters\",\"kind\":\"poison\",\"count\":1,\"target\":\"targetCreature\"}]}"), "poison"),
+            ("u_stok", Mini("u_stok", "\"Sorcery\"", ",\"manaCost\":\"{2}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":\"you\",\"name\":\"Rock\",\"power\":0,\"toughness\":3,\"types\":[\"Artifact\"],\"count\":1}]}"), "createToken"),
+            ("u_sopp", Mini("u_sopp", "\"Sorcery\"", ",\"manaCost\":\"{B}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"loseLife\",\"target\":\"targetOpponent\",\"amount\":2}]}"), "loseLife"),
+        };
+        foreach (var (id, json, needle) in unsupported)
+        {
+            var db = DslLoader.LoadFromJson(Doc(json));
+            Assert.False(db.Get(id).Supported, id + " must be unsupported");
+            Assert.Contains(db.Get(id).UnsupportedReason ?? "", needle);
+        }
+    }
+
+    [MtgTest]
+    public static void Test_Capabilities_TriggerEventsRoundTrip()
+    {
+        // Every manifest trigger event loads Supported (self-scoped events take
+        // scope self, the rest scope you). Unknown events fail naming the event.
+        foreach (var on in DslCapabilities.TriggerEvents)
+        {
+            bool selfOnly = DslVocabulary.SelfScopedTriggerEventSet.Contains(on);
+            string scope = selfOnly ? "self" : "you";
+            var json = Mini("trg_" + on, "\"Creature\"",
+                ",\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"" + on
+                + "\",\"scope\":\"" + scope + "\"},\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}]");
+            var db = DslLoader.LoadFromJson(Doc(json));
+            Assert.True(db.Get("trg_" + on).Supported, on + " must be supported (" + db.Get("trg_" + on).UnsupportedReason + ")");
+        }
+        var bad = DslLoader.LoadFromJson(Doc(Mini("trg_bogus", "\"Creature\"",
+            ",\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"planeswalk\",\"scope\":\"self\"},\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}]")));
+        Assert.False(bad.Get("trg_bogus").Supported);
+        Assert.Contains(bad.Get("trg_bogus").UnsupportedReason ?? "", "planeswalk");
+    }
+
+    [MtgTest]
+    public static void Test_Capabilities_KeywordCostConditionRoundTrip()
+    {
+        // Every manifest keyword parses onto a vanilla creature; every manifest
+        // cost/condition appears in the vocabulary the loader consults.
+        foreach (var kw in DslCapabilities.Keywords)
+        {
+            var json = Mini("kw_" + kw.Replace("_", ""), "\"Creature\"",
+                ",\"power\":2,\"toughness\":2,\"keywords\":[\"" + kw + "\"]");
+            var db = DslLoader.LoadFromJson(Doc(json));
+            Assert.True(db.Get("kw_" + kw.Replace("_", "")).Supported, kw + " must be supported");
+        }
+        Assert.True(DslVocabulary.CostSet.IsSupersetOf(DslCapabilities.Costs));
+        Assert.True(DslVocabulary.ConditionSet.IsSupersetOf(DslCapabilities.Conditions));
+        Assert.Equal(string.Join(",", DslVocabulary.StaticTargets), string.Join(",", DslCapabilities.StaticTargets));
+        Assert.Equal(string.Join(",", DslVocabulary.SpellTargets), string.Join(",", DslCapabilities.SpellTargets));
+        // Unknown values fail loudly, naming the value.
+        var badKw = DslLoader.LoadFromJson(Doc(Mini("kwx", "\"Creature\"", ",\"power\":2,\"toughness\":2,\"keywords\":[\"phasing\"]")));
+        Assert.False(badKw.Get("kwx").Supported);
+        Assert.Contains(badKw.Get("kwx").UnsupportedReason ?? "", "phasing");
+    }
+
+    // --- describe ---
+
+    /// <summary>Probe: renders the golden-set cards. Public for the browser probe.</summary>
+    public static string ProbeDescribe()
+    {
+        var db = TestHelpers.Cards();
+        var ids = new[] { "plains", "grizzly", "rune_mare", "sage_owl", "divination", "murder", "anthem_bearer", "ward_mage" };
+        return string.Join("\n====\n", ids.Select(id => "### " + id + "\n" + Describe.Card(db.Get(id))));
+    }
+
+    [MtgTest]
+    public static void Test_Describe_Goldens()
+    {
+        var db = TestHelpers.Cards();
+        var cases = new Dictionary<string, string>
+        {
+            ["plains"] = "Plains — Basic Land — Plains\n{T}: Add {W}.",
+            ["grizzly"] = "Grizzly Bears {1}{G} — Creature — Bear",
+            ["rune_mare"] = "Rune Mare {2}{W} — Creature — Horse\nWhen Rune Mare enters the battlefield, draw a card.",
+            ["sage_owl"] = "Sage Owl {1}{U} — Creature — Bird\nFlying.\nWhen Sage Owl enters the battlefield, draw a card.",
+            ["divination"] = "Divination {2}{U} — Sorcery\nDraw two cards.",
+            ["murder"] = "Murder {1}{B}{B} — Instant\nDestroy target creature.",
+            ["anthem_bearer"] = "Anthem Bearer {2}{W} — Creature — Soldier\nOther creatures you control get +1/+1.",
+            ["ward_mage"] = "Ward Mage {1}{U} — Creature — Wizard\nWard {2}.",
+        };
+        foreach (var kv in cases)
+            Assert.Equal(kv.Value, Describe.Card(db.Get(kv.Key)), "describe " + kv.Key);
+    }
+
+    [MtgTest]
+    public static void Test_Describe_AllCardsDeterministic()
+    {
+        // Every test-set card renders non-empty text naming itself, identically twice.
+        var db = TestHelpers.Cards();
+        Assert.Equal(40, db.Count);
+        foreach (var def in db.All)
+        {
+            string a = Describe.Card(def);
+            Assert.True(a.Length > 0, def.Id + " renders empty");
+            Assert.Contains(a, def.Name);
+            Assert.Equal(a, Describe.Card(def), "describe must be deterministic for " + def.Id);
+        }
+    }
+
+    [MtgTest]
+    public static void Test_Describe_UnsupportedRendersReason()
+    {
+        var json = Doc(SpellCard("doom", "Sorcery", "{R}", "none", "annihilate", "you", "count", 1));
+        using var doc = JsonDocument.Parse(Describe.RunJson(json));
+        var card = doc.RootElement.GetProperty("cards").EnumerateArray().First();
+        Assert.Equal("unsupported", card.GetProperty("outcome").GetString());
+        Assert.Contains(card.GetProperty("text").GetString() ?? "", "Unsupported");
+        Assert.Contains(card.GetProperty("text").GetString() ?? "", "annihilate");
+    }
+
+    [MtgTest]
+    public static void Test_Describe_CliShape()
+    {
+        using var doc = JsonDocument.Parse(Describe.RunJson(Doc(Mini("grizzly", "\"Creature\"", ",\"power\":2,\"toughness\":2"))));
+        Assert.Equal("ok", doc.RootElement.GetProperty("outcome").GetString());
+        Assert.Equal(EngineVersion.Current, doc.RootElement.GetProperty("engine").GetString());
+        using var bad = JsonDocument.Parse(Describe.RunJson("{\"cards\":[]}"));
+        Assert.Equal("fail", bad.RootElement.GetProperty("outcome").GetString());
+    }
+
+    // --- schema-diff ---
+
+    private static string MiniSchema(string version, string extraDefs)
+        => "{\"$id\":\"https://perchance.org/mtg-engine/schema/card-dsl.v" + version + ".json\","
+            + "\"title\":\"MTG Engine Card DSL v" + version + "\",\"type\":\"object\","
+            + "\"$defs\":{\"effect-node\":{\"enum\":[\"draw\",\"damage\"]}" + extraDefs + "},"
+            + "\"properties\":{\"cards\":{\"type\":\"array\"}},\"required\":[\"schemaVersion\",\"cards\"]}";
+
+    private static (string required, string actual, bool versionOk, bool compatible, List<string> adds, List<string> breaks)
+    ParseReport(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var r = doc.RootElement;
+        return (r.GetProperty("requiredBump").GetString()!,
+            r.GetProperty("actualBump").GetString()!,
+            r.GetProperty("versionOk").GetBoolean(),
+            r.GetProperty("compatible").GetBoolean(),
+            r.GetProperty("additions").EnumerateArray().Select(e => e.GetString()!).ToList(),
+            r.GetProperty("breaking").EnumerateArray().Select(e => e.GetString()!).ToList());
+    }
+
+    [MtgTest]
+    public static void Test_SchemaDiff_Identical()
+    {
+        var s = MiniSchema("0.1", "");
+        var (required, actual, ok, compat, adds, breaks) = ParseReport(SchemaDiff.CompareJson(s, s));
+        Assert.Equal("none", required);
+        Assert.Equal("none", actual);
+        Assert.True(ok, "identical schemas need no bump");
+        Assert.True(compat);
+        Assert.Equal(0, adds.Count + breaks.Count);
+    }
+
+    [MtgTest]
+    public static void Test_SchemaDiff_AdditionNeedsMinor()
+    {
+        var oldS = MiniSchema("0.1", "");
+        var newS = MiniSchema("0.2", ",\"trigger-node\":{\"enum\":[\"draw\"]}");
+        var (required, actual, ok, compat, adds, breaks) = ParseReport(SchemaDiff.CompareJson(oldS, newS));
+        Assert.Equal("minor", required);
+        Assert.Equal("minor", actual);
+        Assert.True(ok, "0.1->0.2 covers additions");
+        Assert.True(compat, "additions are compatible");
+        Assert.True(adds.Count > 0);
+        Assert.Equal(0, breaks.Count);
+        // Same change without a version bump violates the rule.
+        var (required2, _, ok2, _, _, _) = ParseReport(SchemaDiff.CompareJson(oldS, MiniSchema("0.1", ",\"trigger-node\":{\"enum\":[\"draw\"]}")));
+        Assert.Equal("minor", required2);
+        Assert.False(ok2, "additions without a MINOR bump must be flagged");
+    }
+
+    [MtgTest]
+    public static void Test_SchemaDiff_RemovalNeedsMajor()
+    {
+        var oldS = MiniSchema("0.1", "");
+        var newS = "{\"$id\":\"https://perchance.org/mtg-engine/schema/card-dsl.v0.1.json\","
+            + "\"title\":\"MTG Engine Card DSL v0.1\",\"type\":\"object\","
+            + "\"$defs\":{\"effect-node\":{\"enum\":[\"draw\"]}},"
+            + "\"properties\":{\"cards\":{\"type\":\"array\"}},\"required\":[\"schemaVersion\",\"cards\"]}";
+        var (required, actual, ok, compat, adds, breaks) = ParseReport(SchemaDiff.CompareJson(oldS, newS));
+        Assert.Equal("major", required);
+        Assert.Equal("none", actual);
+        Assert.False(ok, "removal without a MAJOR bump must be flagged");
+        Assert.False(compat, "removals are breaking");
+        Assert.True(breaks.Any(b => b.Contains("damage")), "report names the removed value");
+        // Same removal under a major bump is accepted (still incompatible, but versioned).
+        var newMajor = newS.Replace("card-dsl.v0.1.json", "card-dsl.v1.0.json").Replace("Card DSL v0.1", "Card DSL v1.0");
+        var (required3, actual3, ok3, compat3, _, _) = ParseReport(SchemaDiff.CompareJson(oldS, newMajor));
+        Assert.Equal("major", required3);
+        Assert.Equal("major", actual3);
+        Assert.True(ok3, "1.0 covers the breaking change");
+        Assert.False(compat3);
+    }
+
+    [MtgTest]
+    public static void Test_SchemaDiff_RequiredAndPatternAreBreaking()
+    {
+        var oldS = MiniSchema("0.1", "");
+        var newS = MiniSchema("0.2", "").Replace("\"required\":[\"schemaVersion\",\"cards\"]", "\"required\":[\"schemaVersion\",\"cards\",\"oracleId\"]");
+        var (required, _, ok, _, _, breaks) = ParseReport(SchemaDiff.CompareJson(oldS, newS));
+        Assert.Equal("major", required);
+        Assert.False(ok, "new required property breaks old files even under a minor bump");
+        Assert.True(breaks.Any(b => b.Contains("oracleId")));
+        var patOld = MiniSchema("0.1", "").Replace("\"type\":\"array\"", "\"type\":\"array\",\"pattern\":\"^a\"");
+        var patNew = MiniSchema("0.2", "").Replace("\"type\":\"array\"", "\"type\":\"array\",\"pattern\":\"^b\"");
+        var (required2, _, _, _, _, breaks2) = ParseReport(SchemaDiff.CompareJson(patOld, patNew));
+        Assert.Equal("major", required2);
+        Assert.True(breaks2.Count > 0, "pattern changes are meaning changes");
+    }
+
+    [MtgTest]
+    public static void Test_SchemaDiff_AppendedOneOfBranchIsAdditive()
+    {
+        // Appending a oneOf alternative (with its own required fields) cannot
+        // reject old-valid documents: they validate against the old branches.
+        var oldS = "{\"$id\":\"https://perchance.org/mtg-engine/schema/card-dsl.v0.1.json\","
+            + "\"title\":\"MTG Engine Card DSL v0.1\",\"type\":\"object\","
+            + "\"oneOf\":[{\"type\":\"object\",\"required\":[\"a\"]}]}";
+        var newS = "{\"$id\":\"https://perchance.org/mtg-engine/schema/card-dsl.v0.2.json\","
+            + "\"title\":\"MTG Engine Card DSL v0.2\",\"type\":\"object\","
+            + "\"oneOf\":[{\"type\":\"object\",\"required\":[\"a\"]},{\"type\":\"object\",\"required\":[\"b\",\"c\"]}]}";
+        var (required, actual, ok, compat, adds, breaks) = ParseReport(SchemaDiff.CompareJson(oldS, newS));
+        Assert.Equal("minor", required);
+        Assert.Equal("minor", actual);
+        Assert.True(ok, "appended oneOf branch is a MINOR addition");
+        Assert.True(compat);
+        Assert.Equal(0, breaks.Count);
+    }
+
+    [MtgTest]
+    public static void Test_SchemaDiff_VersionMarkerPatternExempt()
+    {
+        // The file's own version-marker pattern names the bump itself (every MINOR
+        // bump rewrites 0.1->0.2 by definition), so it is exempt from the
+        // pattern-is-breaking rule. Any other pattern change stays breaking.
+        var oldS = MiniSchema("0.1", "").Replace("\"properties\":{\"cards\"",
+            "\"properties\":{\"schemaVersion\":{\"pattern\":\"^0\\\\.1\"},\"cards\"");
+        var newS = MiniSchema("0.2", ",\"trigger-node\":{\"enum\":[\"draw\"]}").Replace("\"properties\":{\"cards\"",
+            "\"properties\":{\"schemaVersion\":{\"pattern\":\"^0\\\\.2\"},\"cards\"");
+        var (required, actual, ok, compat, adds, breaks) = ParseReport(SchemaDiff.CompareJson(oldS, newS));
+        Assert.Equal("minor", required);
+        Assert.Equal("minor", actual);
+        Assert.True(ok, "version-marker rewrite + additions is a clean MINOR");
+        Assert.True(compat);
+        Assert.True(breaks.Count == 0, "version-marker pattern must not flag breaking");
+        Assert.True(adds.Count > 0);
+    }
+
+    // --- check-card expect ---
+
+    private static string OutcomeOf(string report, string card)
+    {
+        using var doc = JsonDocument.Parse(report);
+        foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray())
+            if (r.GetProperty("card").GetString() == card)
+                return r.GetProperty("outcome").GetString() + "|" + r.GetProperty("reason").GetString();
+        return "missing";
+    }
+
+    private static string WithExpect(string cardJson, string expectJson)
+        => "{\"schemaVersion\":\"0.1\",\"cards\":[" + cardJson.Substring(0, cardJson.Length - 1) + ",\"expect\":" + expectJson + "}]}";
+
+    [MtgTest]
+    public static void Test_CheckCard_ExpectSpellDraws()
+    {
+        string div = "{\"id\":\"divination\",\"oracleId\":\"div-test\",\"name\":\"Divination\",\"manaCost\":\"{2}{U}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":2}]}}";
+        string o = OutcomeOf(CheckCard.RunJson(WithExpect(div, "{\"draws\":2}")), "divination");
+        Assert.True(o.StartsWith("pass"), o);
+        Assert.Contains(o, "expect ok (draws=2)");
+        string bad = OutcomeOf(CheckCard.RunJson(WithExpect(div, "{\"draws\":3}")), "divination");
+        Assert.True(bad.StartsWith("fail"), bad);
+        Assert.Contains(bad, "expect mismatch: draws 2 != 3");
+    }
+
+    [MtgTest]
+    public static void Test_CheckCard_ExpectTargetDestroyed()
+    {
+        string mur = "{\"id\":\"murder\",\"oracleId\":\"mur-test\",\"name\":\"Murder\",\"manaCost\":\"{1}{B}{B}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":\"targetCreature\"}]}}";
+        string o = OutcomeOf(CheckCard.RunJson(WithExpect(mur, "{\"targetDestroyed\":true}")), "murder");
+        Assert.True(o.StartsWith("pass"), o);
+        Assert.Contains(o, "targetDestroyed=true");
+        string bad = OutcomeOf(CheckCard.RunJson(WithExpect(mur, "{\"targetDestroyed\":false}")), "murder");
+        Assert.True(bad.StartsWith("fail"), bad);
+        Assert.Contains(bad, "expect mismatch");
+    }
+
+    [MtgTest]
+    public static void Test_CheckCard_ExpectTriggerDrawsAndLife()
+    {
+        string imp = "{\"id\":\"mire_imp\",\"oracleId\":\"imp-test\",\"name\":\"Mire Imp\",\"manaCost\":\"{1}{B}\",\"types\":[\"Creature\"],\"subtypes\":[\"Imp\"],\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}]}";
+        string o = OutcomeOf(CheckCard.RunJson(WithExpect(imp, "{\"triggerPlaced\":true,\"draws\":1}")), "mire_imp");
+        Assert.True(o.StartsWith("pass"), o);
+        Assert.Contains(o, "draws=1");
+        string font = "{\"id\":\"font\",\"oracleId\":\"font-test\",\"name\":\"Font\",\"manaCost\":\"{1}{W}\",\"types\":[\"Creature\"],\"subtypes\":[\"Cleric\"],\"power\":1,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"scope\":\"self\"},\"effects\":[{\"node\":\"gainLife\",\"target\":\"you\",\"amount\":3}]}]}";
+        string o2 = OutcomeOf(CheckCard.RunJson(WithExpect(font, "{\"triggerPlaced\":true,\"lifeGained\":3}")), "font");
+        Assert.True(o2.StartsWith("pass"), o2);
+        Assert.Contains(o2, "lifeGained=3");
+        string bad = OutcomeOf(CheckCard.RunJson(WithExpect(imp, "{\"draws\":2}")), "mire_imp");
+        Assert.True(bad.StartsWith("fail"), bad);
+        Assert.Contains(bad, "expect mismatch: draws 1 != 2");
+    }
+
+    [MtgTest]
+    public static void Test_CheckCard_ExpectUnknownKeyFails()
+    {
+        string div = "{\"id\":\"divination\",\"oracleId\":\"div-test\",\"name\":\"Divination\",\"manaCost\":\"{2}{U}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":2}]}}";
+        string o = OutcomeOf(CheckCard.RunJson(WithExpect(div, "{\"power\":99}")), "divination");
+        Assert.True(o.StartsWith("fail"), o);
+        Assert.Contains(o, "unknown expect key");
+    }
+}

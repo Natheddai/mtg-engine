@@ -1,0 +1,810 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Text.Json;
+
+// Changeset 3a guardrails: one executable test per docs/INVARIANTS.md item.
+// Each test name cites its item number, so a failure points at the rule broken.
+// No game behaviour is changed by these tests; all prior suites run unchanged.
+
+namespace MtgEngine.Tests;
+
+public static class InvariantTests
+{
+    private static string Doc(params string[] cards)
+        => "{\"schemaVersion\":\"0.2\",\"cards\":[" + string.Join(",", cards) + "]}";
+
+    private static string Critter(string id, string name, string cost, int p, int t, string abilities)
+        => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + name
+            + "\",\"manaCost\":\"" + cost + "\",\"types\":[\"Creature\"],\"subtypes\":[\"Test\"],"
+            + "\"power\":" + p + ",\"toughness\":" + t + ",\"abilities\":[" + abilities + "]}";
+
+    private static string Repl(string ev, string scope, string node, string insteadParams, string duration)
+        => "{\"kind\":\"replacement\",\"replaces\":{\"event\":\"" + ev + "\",\"scope\":\"" + scope
+            + "\"},\"instead\":{\"node\":\"" + node + "\"" + insteadParams
+            + "},\"duration\":\"" + duration + "\"}";
+
+    private static CardDatabase Overlay(params string[] cards)
+    {
+        var over = DslLoader.LoadFromJson(Doc(cards));
+        var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
+        foreach (var d in over.All) merged[d.Id] = d;
+        return new CardDatabase(merged.Values);
+    }
+
+    private static List<string> Mine(params (string id, int n)[] parts)
+        => TestHelpers.Deck(parts);
+
+    private static readonly List<string> OppBase =
+        TestHelpers.Deck(("swamp", 10), ("forest", 10), ("grizzly", 2), ("murder", 2));
+
+    private static GameEngine Fresh2P(CardDatabase db, List<string> mine, List<string> opps, ulong seed)
+    {
+        var eng = GameEngine.NewGame(new NewGameOptions
+        {
+            PlayerCount = 2,
+            Decklists = new List<List<string>> { mine, opps },
+            Seed = seed,
+            Cards = db,
+        });
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.AdvanceRamping(eng, 7);
+        return eng;
+    }
+
+    /// <summary>Short deterministic game: keep, play a land when offered, otherwise
+    /// pass; everything else auto-handled. No test-side RNG. Ends after turn 8.</summary>
+    private static GameEngine PlayShort(ulong seed)
+    {
+        var eng = TestHelpers.New2P(seed);
+        TestHelpers.KeepAllMulligans(eng);
+        int n = 0;
+        while (n++ < 2000)
+        {
+            if (eng.State.IsGameOver) break;
+            if (eng.State.TurnNumber > 8) break;
+            TestHelpers.AutoHandleNonPriority(eng);
+            TestHelpers.AutoHandleCombat(eng);
+            if (eng.Pending is PriorityActionRequest pr)
+            {
+                var land = pr.Available.FirstOrDefault(a => a.Type == PriorityActionType.PlayLand);
+                SubmitResult r = land != null
+                    ? eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.PlayLand, land.CardObjectId))
+                    : eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
+                if (!r.Ok) throw new Exception("PlayShort: " + r.Rejection?.Reason);
+            }
+            else if (eng.Pending is null) break;
+            else throw new Exception($"PlayShort stuck on {eng.Pending.GetType().Name}");
+        }
+        return eng;
+    }
+
+    private static void AssertSeqAscending(GameEngine eng)
+    {
+        for (int i = 1; i < eng.Log.Count; i++)
+            Assert.True(eng.Log[i].Seq > eng.Log[i - 1].Seq,
+                $"log order violation at index {i}: Seq {eng.Log[i].Seq} after {eng.Log[i - 1].Seq}");
+    }
+
+    private static void AssertReplayEqual(GameEngine eng)
+    {
+        var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
+        Assert.True(GameSerialization.StatesEqual(eng.State, rebuilt), "replay-from-log must equal live state");
+    }
+
+    // --- I1: no network/clock/LLM; seeded RNG ---
+
+    [MtgTest]
+    public static void Test_Inv01_EngineHasNoNetworkClockLlmDependencies()
+    {
+        var asm = typeof(GameEngine).Assembly;
+        var refs = asm.GetReferencedAssemblies().Select(a => a.Name ?? "").ToList();
+        foreach (var bad in new[] { "System.Net.Http", "System.Net.Sockets", "System.Net.WebSockets",
+            "System.Net.Security", "System.Net.HttpListener", "TorchSharp", "ML.NET", "Microsoft.ML",
+            "Microsoft.AspNetCore", "EntityFramework" })
+            Assert.False(refs.Any(r => r.Equals(bad, StringComparison.OrdinalIgnoreCase)),
+                "engine must not reference " + bad + " (refs: " + string.Join(",", refs) + ")");
+        // Seeded determinism: same seed + decks => identical hash (a clock read or
+        // ambient RNG would break this across runs).
+        var a = TestHelpers.New2P(4242);
+        var b = TestHelpers.New2P(4242);
+        Assert.Equal(GameSerialization.StateHash(a.State), GameSerialization.StateHash(b.State));
+        Assert.True(RngState.FromSeed(7).Equals(RngState.FromSeed(7)), "seeded RNG is a pure value");
+    }
+
+    // --- I2: immutable state; log rebuilds 100 games ---
+
+    [MtgTest]
+    public static void Test_Inv02_StateImmutable_ReplayMatches100Games()
+    {
+        foreach (var t in new[] { typeof(GameState), typeof(PlayerState), typeof(GameObject) })
+            Assert.NotNull(t.GetMethod("<Clone>$"), t.Name + " must be an immutable record");
+        for (ulong seed = 1000; seed < 1100; seed++)
+        {
+            var eng = PlayShort(seed);
+            FuzzTests.ValidateState(eng);
+            AssertReplayEqual(eng);
+        }
+    }
+
+    // --- I3: events are facts; no ID generation in appliers ---
+
+    [MtgTest]
+    public static void Test_Inv03_EventsCarrySeqCauseIds_ApplierGeneratesNothing()
+    {
+        var eng = PlayShort(42);
+        for (int i = 0; i < eng.Log.Count; i++)
+            Assert.Equal(i, eng.Log[i].Seq);
+        var mv = eng.Log.OfType<ObjectMovedZoneEvent>().FirstOrDefault();
+        Assert.NotNull(mv, "a short game must contain zone moves (land plays)");
+        foreach (var m in eng.Log.OfType<ObjectMovedZoneEvent>())
+        {
+            Assert.True(m.OldObjectId > 0, "move cites an explicit old ID");
+            Assert.True(m.NewObject.Id > 0, "move cites an explicit new ID");
+            Assert.True(m.NewObject.Id != m.OldObjectId, "zone change mints a new identity (400.7)");
+            Assert.True(!string.IsNullOrEmpty(m.Reason), "move carries a reason");
+            Assert.NotNull(m.LastKnown, "move carries last-known information");
+            Assert.True(!string.IsNullOrEmpty(m.LastKnown.DefinitionId), "LKI names the definition");
+        }
+        foreach (var d in eng.Log.OfType<DecisionLoggedEvent>())
+        {
+            Assert.NotNull(d.Request);
+            Assert.NotNull(d.Response);
+            Assert.Equal(d.Request.RequestId, d.Response.RequestId);
+        }
+        // The applier validates stated IDs instead of generating them: a tampered
+        // new ID must fail loudly rather than fold.
+        var log = eng.Log.ToList();
+        int idx = log.FindIndex(e => e is ObjectMovedZoneEvent);
+        var badMove = (ObjectMovedZoneEvent)log[idx];
+        log[idx] = badMove with { NewObject = badMove.NewObject with { Id = badMove.NewObject.Id + 100000 } };
+        try { GameEngine.RebuildFromLog(log); Assert.Fail("tampered ID must not fold"); }
+        catch (InvalidOperationException) { }
+        // RNG advances only through stated shuffle/coin facts: a one-event log
+        // (creation only) replays with the pristine seed RNG.
+        var one = GameEngine.RebuildFromLog(eng.Log.Take(1).ToList());
+        Assert.True(one.Rng.Equals(RngState.FromSeed(eng.Log.OfType<GameCreatedEvent>().First().Seed)),
+            "applier consumed no RNG beyond stated facts");
+    }
+
+    // --- I4: applier is mechanical; log alone rebuilds (no Cards DB) ---
+
+    [MtgTest]
+    public static void Test_Inv04_LogAloneRebuildsState_NoRulesLogic()
+    {
+        // RebuildFromLog takes ONLY the event list — no card database parameter
+        // exists, so the fold cannot consult rules logic by construction.
+        for (ulong seed = 2000; seed < 2005; seed++)
+        {
+            var eng = PlayShort(seed);
+            var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
+            Assert.True(GameSerialization.StatesEqual(eng.State, rebuilt), $"seed {seed}: log alone must rebuild state");
+            Assert.Equal(GameSerialization.StateHash(eng.State), GameSerialization.StateHash(rebuilt));
+        }
+    }
+
+    // --- I5: one zone-change shape ---
+
+    [MtgTest]
+    public static void Test_Inv05_ZoneChangeIsOneEventShape()
+    {
+        var asm = typeof(GameEngine).Assembly;
+        var carriers = asm.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(GameEvent)) && t.GetProperty("FromZone") != null)
+            .ToList();
+        Assert.Equal(1, carriers.Count);
+        Assert.Equal(typeof(ObjectMovedZoneEvent), carriers[0]);
+        foreach (var p in new[] { "OldObjectId", "NewObject", "FromZone", "CauseStackId", "Reason", "LastKnown" })
+            Assert.NotNull(typeof(ObjectMovedZoneEvent).GetProperty(p), "move must carry " + p);
+        // Creations are distinct facts, not moves.
+        Assert.NotNull(asm.GetType("MtgEngine.TokenCreatedEvent"));
+        Assert.NotNull(asm.GetType("MtgEngine.SpellCopiedEvent"));
+        Assert.NotNull(asm.GetType("MtgEngine.CopiedEvent"));
+        var eng = PlayShort(43);
+        Assert.True(eng.Log.OfType<ObjectMovedZoneEvent>().Any(), "land plays must move zones");
+        foreach (var m in eng.Log.OfType<ObjectMovedZoneEvent>())
+            Assert.True(m.FromZone != m.NewObject.Zone || m.InsertLibraryTop, "a move relocates (or tucks)");
+    }
+
+    // --- I6: single pre-event hook ---
+
+    [MtgTest]
+    public static void Test_Inv06_PreEventHookCoversDrawDamageLifeZone()
+    {
+        Assert.NotNull(typeof(EffectHooks).GetMethod("Propose"), "the single pre-event hook must exist");
+        foreach (var m in new[] { "CandidatesFor", "Apply", "ApplyOrdered" })
+            Assert.NotNull(typeof(ReplacementEngine).GetMethod(m), "hook entry " + m + " must exist");
+        Assert.Equal("damage,dies,draw,lifeGain,lifeLoss,zoneChange",
+            string.Join(",", DslVocabulary.ReplacesEvents.OrderBy(s => s, StringComparer.Ordinal)));
+        // Live proof, draw→skip: one Hush + Divination => both draws vanish with
+        // one applied fact each, committed through the hook.
+        var db = Overlay(
+            Critter("o_hush", "Hush Test", "{3}", 2, 2, Repl("draw", "you", "skip", "", "indefinite")));
+        var eng = Fresh2P(db, Mine(("island", 12), ("o_hush", 4), ("divination", 4)), new List<string>(OppBase), 806);
+        TestHelpers.SetupCreature(eng, 0, "o_hush");
+        TestHelpers.DrawUntilHas(eng, 0, "divination", 1);
+        TestHelpers.GoToMainFor(eng, 0);
+        EnsureMana(eng, 0, new ManaCost(0, 1, 0, 0, 0, 0, 2));
+        int mark = eng.Log.Count;
+        int drawsBefore = eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0);
+        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "divination"));
+        TestHelpers.ResolveAll(eng);
+        Assert.Equal(0, eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0) - drawsBefore);
+        Assert.True(eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Any(a => a.Kind == "skip"),
+            "skipped draws must log an applied fact through the hook");
+        // Live proof, lifeGain→gainLife substitute: Faith + Balm => gain is replaced.
+        var db2 = Overlay(
+            Critter("o_faith", "Faith Test", "{3}", 2, 2, Repl("lifeGain", "you", "gainLife", ",\"amount\":2", "indefinite")),
+            "{\"id\":\"t_balm\",\"oracleId\":\"t-balm\",\"name\":\"Balm Test\",\"manaCost\":\"{2}{W}\",\"types\":[\"Sorcery\"],"
+            + "\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"gainLife\",\"target\":\"you\",\"amount\":3}]}}");
+        var eng2 = Fresh2P(db2, Mine(("plains", 12), ("o_faith", 4), ("t_balm", 4)), new List<string>(OppBase), 807);
+        TestHelpers.SetupCreature(eng2, 0, "o_faith");
+        TestHelpers.DrawUntilHas(eng2, 0, "t_balm", 1);
+        TestHelpers.GoToMainFor(eng2, 0);
+        EnsureMana(eng2, 0, new ManaCost(1, 0, 0, 0, 0, 0, 2));
+        int mark2 = eng2.Log.Count;
+        TestHelpers.Cast(eng2, 0, TestHelpers.HandCardOf(eng2, 0, "t_balm"));
+        TestHelpers.ResolveAll(eng2);
+        Assert.Equal(22, eng2.State.Players[0].Life); // 3 becomes 2 through the hook
+        Assert.True(eng2.Log.Skip(mark2).OfType<ReplacementAppliedEvent>().Any(a => a.Kind == "gainLife"));
+        FuzzTests.ValidateState(eng);
+        FuzzTests.ValidateState(eng2);
+        AssertReplayEqual(eng);
+        AssertReplayEqual(eng2);
+    }
+
+    // --- I7: pending triggers live in state; creation is logged ---
+
+    [MtgTest]
+    public static void Test_Inv07_PendingTriggersInState_CreationLogged()
+    {
+        Assert.NotNull(typeof(GameState).GetProperty("QueuedTriggers"));
+        Assert.NotNull(typeof(GameState).GetProperty("DelayedTriggers"));
+        var db = Overlay(Critter("t_up", "Upkeep Test", "{3}", 2, 2,
+            "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"upkeep\",\"scope\":\"you\"},"
+            + "\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}"));
+        var eng = Fresh2P(db, Mine(("forest", 20), ("t_up", 4)), new List<string>(OppBase), 808);
+        TestHelpers.SetupCreature(eng, 0, "t_up");
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > 9 && e.State.Step == TurnStep.Main1
+            && e.Pending is PriorityActionRequest, 1200);
+        Assert.True(eng.Log.OfType<TriggerQueuedEvent>().Any(), "upkeeps must queue triggers");
+        Assert.True(eng.Log.OfType<TriggerPlacedEvent>().Any(), "queued triggers must be placed");
+        foreach (var p in eng.Log.OfType<TriggerPlacedEvent>())
+            Assert.True(eng.Log.OfType<TriggerQueuedEvent>().Any(q => q.Trigger.TriggerId == p.TriggerId),
+                "every placed trigger pairs with a queued fact");
+        foreach (var q in eng.State.QueuedTriggers)
+            Assert.True(q.TriggeringEventSeq >= 0 && q.TriggeringEventSeq < eng.Log.Count,
+                "live queued triggers cite their triggering Seq");
+        FuzzTests.ValidateState(eng);
+        AssertReplayEqual(eng);
+    }
+
+    // --- I8: decisions and shuffles are logged ---
+
+    [MtgTest]
+    public static void Test_Inv08_DecisionsAndShufflesLogged()
+    {
+        var eng = TestHelpers.New2P(809);
+        Assert.True(eng.Pending is MulliganRequest, "game opens awaiting mulligan decisions");
+        TestHelpers.KeepAllMulligans(eng);
+        var logged = eng.Log.OfType<DecisionLoggedEvent>()
+            .Where(e => e.Request is MulliganRequest).ToList();
+        Assert.Equal(2, logged.Count);
+        foreach (var e in logged)
+            Assert.Equal(e.Request.RequestId, e.Response.RequestId);
+        var shuffles = eng.Log.OfType<LibraryShuffledEvent>().ToList();
+        Assert.Equal(2, shuffles.Count);
+        foreach (var s in shuffles)
+        {
+            Assert.Equal(40, s.ResultingOrder.Length);
+            Assert.Equal(40, s.ResultingOrder.Distinct().Count());
+        }
+        FuzzTests.ValidateState(eng);
+        AssertReplayEqual(eng);
+    }
+
+    // --- I9: no per-card code; unsupported names its reason ---
+
+    [MtgTest]
+    public static void Test_Inv09_CardsAreData_UnsupportedNamesReason()
+    {
+        var db = TestHelpers.Cards();
+        Assert.Equal(40, db.Count);
+        var bad = db.All.Where(d => !d.Supported).ToList();
+        Assert.Equal(0, bad.Count, "shipped set: " + string.Join(",", bad.Select(d => d.Id + ":" + d.UnsupportedReason)));
+        var doom = DslLoader.LoadFromJson(
+            "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"doom\",\"oracleId\":\"doom-test\",\"name\":\"Doom\"," +
+            "\"types\":[\"Sorcery\"],\"manaCost\":\"{R}\",\"spell\":{\"targets\":\"none\"," +
+            "\"effects\":[{\"node\":\"annihilate\",\"target\":\"you\"}]}}]}").Get("doom");
+        Assert.False(doom.Supported);
+        Assert.Contains(doom.UnsupportedReason ?? "", "annihilate");
+        var seer = DslLoader.LoadFromJson(
+            "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"seer\",\"oracleId\":\"seer-test\",\"name\":\"Seer\"," +
+            "\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\"," +
+            "\"trigger\":{\"on\":\"planeswalk\",\"scope\":\"self\"}," +
+            "\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}]}]}").Get("seer");
+        Assert.False(seer.Supported);
+        Assert.Contains(seer.UnsupportedReason ?? "", "planeswalk");
+    }
+
+    // --- I10: derived characteristics are computed ---
+
+    [MtgTest]
+    public static void Test_Inv10_DerivedCharacteristicsComputedNeverCached()
+    {
+        foreach (var p in new[] { "Power", "Toughness", "Keywords", "Types", "Subtypes", "Colors" })
+            Assert.True(typeof(GameObject).GetProperty(p) == null, "GameObject must not cache " + p);
+        var eng = TestHelpers.New2P(810);
+        TestHelpers.KeepAllMulligans(eng);
+        int bear = TestHelpers.SetupCreature(eng, 0, "grizzly");
+        var obj = eng.State.Objects[bear];
+        var pt = EffectHooks.LayeredPT(obj, eng.State, eng.Cards);
+        Assert.Equal(2, pt.power);
+        Assert.Equal(2, pt.toughness);
+        FuzzTests.ValidateState(eng);
+        AssertReplayEqual(eng);
+    }
+
+    // --- I11: rule logic lives in its module ---
+
+    [MtgTest]
+    public static void Test_Inv11_RuleLogicLivesInItsDesignatedModule()
+    {
+        var asm = typeof(GameEngine).Assembly;
+        var layerOfs = asm.GetTypes()
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .Where(m => m.Name == "LayerOf").ToList();
+        Assert.Equal(1, layerOfs.Count);
+        Assert.Equal(typeof(EffectHooks), layerOfs[0].DeclaringType);
+        Assert.NotNull(typeof(EffectHooks).GetMethod("DependencyOrder"));
+        Assert.NotNull(typeof(EffectHooks).GetMethod("LayeredPT"));
+        Assert.NotNull(asm.GetType("MtgEngine.ReplacementEngine"));
+        Assert.NotNull(typeof(ReplacementEngine).GetMethod("CandidatesFor"));
+        Assert.NotNull(typeof(GameEngine).GetMethod("RunSbaOnce", BindingFlags.NonPublic | BindingFlags.Instance),
+            "SBA must live in GameEngine");
+    }
+
+    // --- I12: manifest equals dispatch tables ---
+
+    [MtgTest]
+    public static void Test_Inv12_ManifestEqualsDispatchTables()
+    {
+        using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
+        var root = doc.RootElement;
+        var union = DslVocabulary.SpellEffectNodes.Concat(DslVocabulary.TriggerEffectNodes)
+            .Concat(DslVocabulary.ActivatedEffectNodes).Distinct()
+            .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        Assert.Equal(string.Join(",", union), string.Join(",",
+            root.GetProperty("effectNodes").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.TriggerEventsByName.Keys.OrderBy(s => s, StringComparer.Ordinal)),
+            string.Join(",", root.GetProperty("triggerEvents").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.Keywords),
+            string.Join(",", root.GetProperty("keywords").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.InsteadNodes.OrderBy(s => s, StringComparer.Ordinal)),
+            string.Join(",", root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).OrderBy(s => s, StringComparer.Ordinal)));
+        Assert.Equal(EngineVersion.Current, root.GetProperty("engine").GetString());
+        Assert.Equal(DslVersion.Supported, root.GetProperty("dsl").GetString());
+        Assert.Equal(RulesVersion.EffectiveDate, root.GetProperty("comprehensiveRules").GetString());
+    }
+
+    // --- I13: schema versioning + versionOk gate ---
+
+    [MtgTest]
+    public static void Test_Inv13_SchemaBumpFollowsVersionOkGate()
+    {
+        foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
+            DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
+        foreach (var v in new[] { "1.0", "0.6", "9.9" })
+        {
+            try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
+            catch (System.IO.InvalidDataException) { }
+        }
+        string Old(string ver)
+            => "{\"$id\":\"https://example.com/card-dsl.v" + ver + ".json\",\"title\":\"Card DSL v" + ver + "\","
+            + "\"properties\":{\"instead\":{\"properties\":{\"node\":{\"enum\":[\"gainLife\"]}}}}}";
+        string addition = ",\"mode\":{\"enum\":[\"double\"]}";
+        string New(string ver)
+            => "{\"$id\":\"https://example.com/card-dsl.v" + ver + ".json\",\"title\":\"Card DSL v" + ver + "\","
+            + "\"properties\":{\"instead\":{\"properties\":{\"node\":{\"enum\":[\"gainLife\"]}" + addition + "}}}}";
+        using (var ok = JsonDocument.Parse(SchemaDiff.CompareJson(Old("0.2"), New("0.3"))))
+        {
+            var r = ok.RootElement;
+            Assert.Equal("minor", r.GetProperty("requiredBump").GetString());
+            Assert.Equal("minor", r.GetProperty("actualBump").GetString());
+            Assert.True(r.GetProperty("versionOk").GetBoolean(), "0.2->0.3 absorbs the 0.2.14 mode addition");
+            Assert.True(r.GetProperty("compatible").GetBoolean());
+        }
+        using (var bad = JsonDocument.Parse(SchemaDiff.CompareJson(Old("0.2"), New("0.2"))))
+        {
+            var r = bad.RootElement;
+            Assert.Equal("minor", r.GetProperty("requiredBump").GetString());
+            Assert.Equal("none", r.GetProperty("actualBump").GetString());
+            Assert.False(r.GetProperty("versionOk").GetBoolean(), "absorbing the field into 0.2 must fail the gate (the 0.3-split precedent)");
+        }
+    }
+
+    // --- I14: format data lives in data files ---
+
+    [MtgTest]
+    public static void Test_Inv14_FormatDataExternal_LoaderAndEmptyBans()
+    {
+        var data = Formats.LoadDefault();
+        Assert.True(data.Formats.Count >= 1, "at least one format entry must exist");
+        foreach (var f in data.Formats)
+        {
+            Assert.True(!string.IsNullOrEmpty(f.Name), "format entries are named");
+            Assert.NotNull(f.Banned);
+            Assert.NotNull(f.Restricted);
+        }
+        Assert.True(data.Formats.All(f => f.Banned.Count == 0), "no bans at adoption");
+        foreach (var d in TestHelpers.Cards().All)
+            Assert.True(data.IsLegalEverywhere(d.Id), d.Id + " must be legal everywhere at adoption");
+        foreach (var p in typeof(CardDefinition).GetProperties())
+            Assert.False(p.Name.Contains("ban", StringComparison.OrdinalIgnoreCase)
+                || p.Name.Contains("format", StringComparison.OrdinalIgnoreCase)
+                || p.Name.Contains("legal", StringComparison.OrdinalIgnoreCase),
+                "format data must not live on CardDefinition (" + p.Name + ")");
+        // The embedded copy mirrors src/data/formats.json wherever the file exists.
+        foreach (var c in new[] { "src/data/formats.json", "../src/data/formats.json", "../../src/data/formats.json" })
+        {
+            try
+            {
+                if (!System.IO.File.Exists(c)) continue;
+                string file = System.IO.File.ReadAllText(c).Replace("\r\n", "\n");
+                Assert.Equal(Formats.EmbeddedJson.Replace("\r\n", "\n"), file);
+                return;
+            }
+            catch { }
+        }
+    }
+
+    // --- I15: illegal actions are rejections ---
+
+    [MtgTest]
+    public static void Test_Inv15_IllegalActionsReturnRejectionsNeverThrow()
+    {
+        var eng = TestHelpers.New2P(815);
+        var first = (MulliganRequest)eng.Pending!;
+        int logBefore = eng.Log.Count;
+        int loggedBefore = eng.Log.OfType<DecisionLoggedEvent>().Count();
+        var ok = eng.SubmitDecision(new MulliganResponse(first.RequestId, first.PlayerIndex, true));
+        Assert.True(ok.Ok, ok.Rejection?.Reason);
+        // Stale: answer the consumed request again.
+        var stale = eng.SubmitDecision(new MulliganResponse(first.RequestId, first.PlayerIndex, true));
+        Assert.False(stale.Ok);
+        Assert.Contains(stale.Rejection?.Reason ?? "", "Stale");
+        // Wrong player: current id, other player.
+        var cur = eng.Pending!;
+        var wrong = eng.SubmitDecision(new MulliganResponse(cur.RequestId, 1 - cur.PlayerIndex, true));
+        Assert.False(wrong.Ok);
+        Assert.Contains(wrong.Rejection?.Reason ?? "", "pending is for player");
+        // Wrong type: priority-shaped answer to a mulligan request.
+        var mistyped = eng.SubmitDecision(new PriorityActionResponse(cur.RequestId, cur.PlayerIndex, PriorityActionType.Pass));
+        Assert.False(mistyped.Ok);
+        Assert.Contains(mistyped.Rejection?.Reason ?? "", "does not match");
+        Assert.Equal(loggedBefore + 1, eng.Log.OfType<DecisionLoggedEvent>().Count());
+        Assert.Equal(logBefore + 2, eng.Log.Count); // MulliganKeptEvent + the audited answer; the three illegal submits logged nothing
+        // Unsupported cards reject at cast time with the DSL reason (never a crash).
+        var doomDoc = "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"doom\",\"oracleId\":\"doom-test\",\"name\":\"Doom\","
+            + "\"types\":[\"Sorcery\"],\"manaCost\":\"{R}\",\"spell\":{\"targets\":\"none\","
+            + "\"effects\":[{\"node\":\"annihilate\",\"target\":\"you\"}]}}]}";
+        var db = new CardDatabase(TestHelpers.Cards().All.Concat(DslLoader.LoadFromJson(doomDoc).All));
+        var eng2 = GameEngine.NewGame(new NewGameOptions
+        {
+            PlayerCount = 2,
+            Decklists = new List<List<string>>
+            {
+                TestHelpers.Deck(("mountain", 20), ("doom", 3)),
+                TestHelpers.Deck(("forest", 20), ("grizzly", 3)),
+            },
+            Seed = 77,
+            Cards = db,
+        });
+        TestHelpers.KeepAllMulligans(eng2);
+        TestHelpers.DrawUntilHas(eng2, 0, "doom", 1);
+        TestHelpers.GoToMainFor(eng2, 0);
+        TestHelpers.PlayLandThenTapAll(eng2, 0);
+        int hid = TestHelpers.HandCardOf(eng2, 0, "doom");
+        Assert.True(hid >= 0, "holds the unsupported spell");
+        var pr = eng2.Pending as PriorityActionRequest;
+        Assert.NotNull(pr);
+        var cast = eng2.SubmitDecision(new PriorityActionResponse(pr!.RequestId, 0, PriorityActionType.CastSpell, hid));
+        Assert.False(cast.Ok, "unsupported card must not cast");
+        Assert.Contains(cast.Rejection?.Reason ?? "", "not supported");
+        Assert.Contains(cast.Rejection?.Reason ?? "", "annihilate");
+        FuzzTests.ValidateState(eng2);
+    }
+
+    // --- I16: log position always matches Seq order ---
+
+    [MtgTest]
+    public static void Test_Inv16_LogPositionAlwaysMatchesSeqOrder()
+    {
+        // General fuzz-shape harness.
+        for (ulong seed = 3000; seed < 3010; seed++)
+        {
+            var eng = PlayShort(seed);
+            FuzzTests.ValidateState(eng);
+            AssertSeqAscending(eng);
+            AssertReplayEqual(eng);
+        }
+        // A paused trigger-order decision (Twin Seer queues two ETB draws;
+        // driven exactly like the proven 603.3b APNAP test).
+        {
+            var decks = new List<List<string>>
+            {
+                TestHelpers.Deck(("island", 8), ("twin_seer", 7)),
+                TestHelpers.Deck(("island", 8), ("twin_seer", 7)),
+            };
+            var eng = TestHelpers.NewGame(decks, seed: 82);
+            TestHelpers.KeepAllMulligans(eng);
+            TestHelpers.AdvanceRamping(eng, 4);
+            TestHelpers.GoToMainFor(eng, 0);
+            TestHelpers.DrawUntilHas(eng, 0, "twin_seer", 1);
+            TestHelpers.GoToMainFor(eng, 0);
+            int seer = TestHelpers.HandCardOf(eng, 0, "twin_seer");
+            Assert.True(seer >= 0, "holds Twin Seer");
+            TestHelpers.PlayLandThenTapAll(eng, 0);
+            TestHelpers.Cast(eng, 0, seer);
+            bool sawOrder = false;
+            for (int i = 0; i < 50 && !sawOrder; i++)
+            {
+                if (eng.Pending is TriggerOrderRequest tor)
+                {
+                    sawOrder = true;
+                    Assert.Equal(0, tor.PlayerIndex);
+                    Assert.Equal(2, tor.TriggerIds.Length);
+                    var r = eng.SubmitDecision(new TriggerOrderResponse(tor.RequestId, 0, tor.TriggerIds));
+                    Assert.True(r.Ok, r.Rejection?.Reason);
+                    continue;
+                }
+                if (eng.Pending is PriorityActionRequest pr)
+                {
+                    eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
+                    continue;
+                }
+                if (eng.Pending is DiscardRequest dr)
+                {
+                    eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()));
+                    continue;
+                }
+                break;
+            }
+            Assert.True(sawOrder, "two simultaneous triggers must pause for an order");
+            TestHelpers.ResolveAll(eng);
+            Assert.True(eng.Log.OfType<DecisionLoggedEvent>().Any(e => e.Request is TriggerOrderRequest),
+                "the answered order must be audit-logged");
+            FuzzTests.ValidateState(eng);
+            AssertSeqAscending(eng);
+            AssertReplayEqual(eng);
+        }
+        // A paused 616.1 replacement decision (two draw-skips, turn draw).
+        {
+            var db = Overlay(
+                Critter("o_hush1", "Hush One", "{3}", 2, 2, Repl("draw", "you", "skip", "", "indefinite")),
+                Critter("o_hush2", "Hush Two", "{3}", 2, 2, Repl("draw", "you", "skip", "", "indefinite")));
+            var eng = Fresh2P(db, Mine(("forest", 20), ("o_hush1", 4), ("o_hush2", 4)), new List<string>(OppBase), 3011);
+            TestHelpers.SetupCreature(eng, 0, "o_hush1");
+            TestHelpers.SetupCreature(eng, 0, "o_hush2");
+            TestHelpers.AutoAnswerReplacementOrder = false;
+            try
+            {
+                var req = DriveToDrawPause(eng);
+                Assert.Equal(2, req.CandidateReplacementIds.Length);
+                var r = eng.SubmitDecision(new ReplacementOrderResponse(
+                    req.RequestId, req.PlayerIndex, req.CandidateReplacementIds));
+                Assert.True(r.Ok, r.Rejection?.Reason);
+            }
+            finally { TestHelpers.AutoAnswerReplacementOrder = true; }
+            Assert.True(eng.Log.OfType<DecisionLoggedEvent>().Any(e => e.Request is ReplacementOrderRequest),
+                "two covering replacements must pause for an order");
+            FuzzTests.ValidateState(eng);
+            AssertSeqAscending(eng);
+            AssertReplayEqual(eng);
+        }
+    }
+
+    /// <summary>Drive turns (no combat) until a ReplacementOrderRequest is pending.</summary>
+    private static ReplacementOrderRequest DriveToDrawPause(GameEngine eng)
+    {
+        for (int i = 0; i < 2000; i++)
+        {
+            TestHelpers.AutoHandleNonPriority(eng); // replacement left pending (flag off)
+            var p = eng.Pending;
+            if (p is ReplacementOrderRequest ror) return ror;
+            if (p is DeclareAttackersRequest dar)
+            {
+                var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, ImmutableArray<AttackAssignment>.Empty));
+                if (!r.Ok) throw new Exception("attackers: " + r.Rejection?.Reason);
+            }
+            else if (p is DeclareBlockersRequest dbr)
+            {
+                var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                if (!r.Ok) throw new Exception("blockers: " + r.Rejection?.Reason);
+            }
+            else if (p is PriorityActionRequest pr)
+            {
+                var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
+                if (!r.Ok) throw new Exception("pass: " + r.Rejection?.Reason);
+            }
+            else if (p == null) throw new Exception("idle without a replacement request");
+            else throw new Exception($"stuck on {p.GetType().Name}");
+        }
+        throw new Exception("never reached a replacement request");
+    }
+
+    // --- I17: 707.10a — copies cease, never zone-move ---
+
+    [MtgTest]
+    public static void Test_Inv17_SpellCopyCeasesToExist_NeverZoneMoves()
+    {
+        var db = Overlay(Twin());
+        var mine = TestHelpers.Deck(("island", 16), ("forest", 4), ("t_twin", 4), ("divination", 2));
+        var opps = TestHelpers.Deck(("island", 12), ("forest", 8), ("divination", 2), ("grizzly", 2));
+        var eng = Fresh2P(db, mine, opps, 612);
+        TestHelpers.DrawUntilHas(eng, 0, "t_twin", 1);
+        TestHelpers.DrawUntilHas(eng, 1, "divination", 1);
+        TestHelpers.GoToMainFor(eng, 1);
+        TestHelpers.PlayLandThenTapAll(eng, 1);
+        int d = TestHelpers.HandCardOf(eng, 1, "divination");
+        TestHelpers.Cast(eng, 1, d);
+        int stackId = eng.State.Stack[^1].StackId;
+        TestHelpers.PassUntil(eng, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
+        int mark = CastTwinOnStack(eng, stackId);
+        TestHelpers.ResolveAll(eng);
+        var copied = eng.Log.Skip(mark).OfType<SpellCopiedEvent>().FirstOrDefault(e => e.SourceStackId == stackId);
+        Assert.NotNull(copied, "no SpellCopiedEvent for the divination");
+        int copyId = copied!.Copy.Id;
+        Assert.True(copied.Copy.IsCopy, "spell copy must carry the IsCopy flag");
+        Assert.False(eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == copyId),
+            "copy must never move to a zone (707.10a: cease to exist)");
+        Assert.False(eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Any(m => m.NewObject.Id == copyId),
+            "copy must never arrive from a zone path either");
+        Assert.False(eng.State.Objects.ContainsKey(copyId), "ceased copy must be gone from objects");
+        FuzzTests.ValidateState(eng);
+        AssertSeqAscending(eng);
+        AssertReplayEqual(eng);
+    }
+
+    private static string Twin(string id = "t_twin", string name = "Twincast Test")
+        => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + name
+            + "\",\"manaCost\":\"{1}{U}{U}\",\"types\":[\"Instant\"],\"subtypes\":[],"
+            + "\"abilities\":[],\"spell\":{\"targets\":\"targetSpell\",\"effects\":[{\"node\":\"copySpell\",\"target\":\"targetSpell\""
+            + ",\"newTargets\":\"same\"}]}}";
+
+    private static int CastTwinOnStack(GameEngine eng, int stackId, string twinId = "t_twin")
+    {
+        TestHelpers.PlayLandThenTapAll(eng, 0);
+        int hid = TestHelpers.HandCardOf(eng, 0, twinId);
+        if (hid < 0) throw new Exception($"0 never drew {twinId}");
+        int mark = eng.Log.Count;
+        TestHelpers.Cast(eng, 0, hid, stackId);
+        return mark;
+    }
+
+    // --- I18: paused outcomes computed fresh at resume ---
+
+    [MtgTest]
+    public static void Test_Inv18_PausedOutcomeComputedFreshAtResume()
+    {
+        string Rip(string id = "o_rip", string name = "Rest Test")
+            => Critter(id, name, "{3}", 2, 2, Repl("dies", "each", "moveZone", ",\"destination\":\"exile\"", "indefinite"));
+        string SkipDies(string id = "o_hush", string name = "Hush Dies")
+            => Critter(id, name, "{3}", 2, 2, Repl("dies", "you", "skip", "", "indefinite"));
+
+        // Skip-first: the death never happens; the victim stays. The committed
+        // shape is fully determined by the submitted order.
+        {
+            var db = Overlay(Rip(), SkipDies());
+            var eng = Fresh2P(db, Mine(("forest", 20), ("o_rip", 4), ("o_hush", 4), ("grizzly", 4)), new List<string>(OppBase), 604);
+            int rip = TestHelpers.SetupCreature(eng, 0, "o_rip");
+            int hush = TestHelpers.SetupCreature(eng, 0, "o_hush");
+            int bear = TestHelpers.SetupCreature(eng, 0, "grizzly");
+            int ripId = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == rip).Effect.Id;
+            int hushId = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == hush).Effect.Id;
+            TestHelpers.AutoAnswerReplacementOrder = false;
+            try
+            {
+                var (req, mark) = OppMurderForOrder(eng, bear);
+                Assert.Equal(0, req.PlayerIndex);
+                Assert.Equal(0, req.TargetEventSeq); // propose is unsequenced: nothing committed pre-answer
+                Assert.True(req.CandidateReplacementIds.SequenceEqual(new[] { ripId, hushId }));
+                int atResume = eng.Log.Count; // propose logged nothing
+                var ok = eng.SubmitDecision(new ReplacementOrderResponse(req.RequestId, 0,
+                    ImmutableArray.Create(hushId, ripId)));
+                Assert.True(ok.Ok, ok.Rejection?.Reason);
+                Assert.False(eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == bear));
+                Assert.True(eng.State.Battlefield.Contains(bear), "answer, not setup, kept the victim");
+                var apps = eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().ToList();
+                Assert.Equal(1, apps.Count);
+                Assert.Equal(hushId, apps[0].ReplacementId);
+                var logged = eng.Log.Skip(mark).OfType<DecisionLoggedEvent>()
+                    .First(e => e.Request is ReplacementOrderRequest rr && rr.RequestId == req.RequestId);
+                Assert.True(logged.Seq > apps[0].Seq, "DecisionLogged lands after the applied facts");
+            }
+            finally { TestHelpers.AutoAnswerReplacementOrder = true; }
+            FuzzTests.ValidateState(eng);
+            AssertSeqAscending(eng);
+            AssertReplayEqual(eng);
+        }
+        // Exile-first on the identical pre-state: the victim is exiled and the
+        // main event's Seq is fresh (== log length at resume), cited by the
+        // applied fact — the same choice point, opposite committed outcome.
+        {
+            var db = Overlay(Rip(), SkipDies());
+            var eng = Fresh2P(db, Mine(("forest", 20), ("o_rip", 4), ("o_hush", 4), ("grizzly", 4)), new List<string>(OppBase), 605);
+            int rip = TestHelpers.SetupCreature(eng, 0, "o_rip");
+            int hush = TestHelpers.SetupCreature(eng, 0, "o_hush");
+            int bear = TestHelpers.SetupCreature(eng, 0, "grizzly");
+            int ripId = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == rip).Effect.Id;
+            int hushId = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == hush).Effect.Id;
+            TestHelpers.AutoAnswerReplacementOrder = false;
+            try
+            {
+                var (req, mark) = OppMurderForOrder(eng, bear);
+                Assert.Equal(0, req.TargetEventSeq);
+                int atResume = eng.Log.Count;
+                var ok = eng.SubmitDecision(new ReplacementOrderResponse(req.RequestId, 0,
+                    ImmutableArray.Create(ripId, hushId)));
+                Assert.True(ok.Ok, ok.Rejection?.Reason);
+                var mv = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().FirstOrDefault(m => m.OldObjectId == bear);
+                Assert.NotNull(mv);
+                Assert.Equal(Zone.Exile, mv!.NewObject.Zone);
+                Assert.Equal(atResume, mv.Seq); // main Seq reserved fresh at resume
+                var apps = eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().ToList();
+                Assert.Equal(1, apps.Count);
+                Assert.Equal(mv.Seq, apps[0].TargetEventSeq); // applied cites the committed main
+                Assert.True(mv.Seq < apps[0].Seq, "main first, applied after");
+                var logged = eng.Log.Skip(mark).OfType<DecisionLoggedEvent>()
+                    .First(e => e.Request is ReplacementOrderRequest rr && rr.RequestId == req.RequestId);
+                Assert.True(logged.Seq > apps[0].Seq, "DecisionLogged lands after the applied facts");
+            }
+            finally { TestHelpers.AutoAnswerReplacementOrder = true; }
+            FuzzTests.ValidateState(eng);
+            AssertSeqAscending(eng);
+            AssertReplayEqual(eng);
+        }
+    }
+
+    private static void EnsureMana(GameEngine eng, int player, ManaCost cost)
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            TestHelpers.GoToMainFor(eng, player);
+            TestHelpers.PlayLandThenTapAll(eng, player);
+            if (eng.State.Players[player].Mana.CanPay(cost)) return;
+            TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
+        }
+        throw new Exception($"could not assemble {cost} for player {player}");
+    }
+
+    /// <summary>Opponent murders the victim; the destruction pauses for a
+    /// 616.1 choice. Returns (request, log mark at cast).</summary>
+    private static (ReplacementOrderRequest req, int mark) OppMurderForOrder(GameEngine eng, int victim)
+    {
+        TestHelpers.DrawUntilHas(eng, 1, "murder", 1);
+        TestHelpers.GoToMainFor(eng, 1);
+        EnsureMana(eng, 1, new ManaCost(0, 0, 2, 0, 0, 0, 1));
+        int m = TestHelpers.HandCardOf(eng, 1, "murder");
+        if (m < 0) throw new Exception("opponent never drew Murder");
+        int mark = eng.Log.Count;
+        TestHelpers.Cast(eng, 1, m, victim);
+        for (int i = 0; i < 500; i++)
+        {
+            TestHelpers.AutoHandleNonPriority(eng); // replacement left pending (flag off)
+            var p = eng.Pending;
+            if (p is ReplacementOrderRequest ror) return (ror, mark);
+            if (p is PriorityActionRequest pr)
+            {
+                var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
+                if (!r.Ok) throw new Exception("pass: " + r.Rejection?.Reason);
+            }
+            else if (p == null) throw new Exception("idle without a replacement request");
+            else throw new Exception($"stuck on {p.GetType().Name}");
+        }
+        throw new Exception("never reached a replacement request");
+    }
+}

@@ -1,0 +1,230 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+// Card definitions: data-driven test set (JSON in src/cards.json).
+// Keywords are read by the engine through EffectHooks query helpers so Phase 3
+// can replace the mechanism behind the continuous-effect interface.
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MtgEngine;
+
+public enum CardKind { Land, Creature, Instant, Sorcery }
+
+public enum CardEffect
+{
+    None = 0,
+    /// <summary>Draw N cards (e.g. Divination).</summary>
+    DrawCards = 1,
+    /// <summary>Destroy target creature (e.g. Murder).</summary>
+    DestroyTargetCreature = 2,
+    /// <summary>Counter target spell (e.g. Cancel).</summary>
+    CounterTargetSpell = 3,
+    /// <summary>Gain N life.</summary>
+    GainLife = 4,
+    /// <summary>Deal N damage (spell: target creature or fixed player set; trigger: fixed player set).</summary>
+    DamageAny = 5,
+    /// <summary>Fixed player set loses N life (not damage).</summary>
+    LoseLife = 6,
+    /// <summary>Create N tokens (spec in TokenId, controller in EffectTargetPlayer).</summary>
+    CreateToken = 7,
+    /// <summary>Put N +1/+1 counters on target creature (one-shot, not the layer-7d effect).</summary>
+    AddCounters = 8,
+    /// <summary>Move target creature to MoveDestination (one-shot zone change).</summary>
+    MoveZoneTo = 9,
+    /// <summary>Enter as a copy of target creature (e.g. Clone). Creature spell
+    /// with targets=targetCreature; resolution snapshots the target into a
+    /// CopyEntry (exceptions in CopyExceptKeywords/Types, counters in
+    /// CopyPlusCounters) instead of entering as printed.</summary>
+    CopyPermanent = 11,
+    /// <summary>Copy target spell onto the stack (not cast). Same targets
+    /// (CopyNewTargets="same"), or a resolution-time choice by the copy
+    /// controller (CopyNewTargets="choose", CR 707.10b).</summary>
+    CopySpell = 12,
+    /// <summary>Destroy every creature on the battlefield (e.g. Wrath of God).</summary>
+    DestroyAll = 10,
+}
+
+public enum TriggerEvent
+{
+    None,
+    EntersBattlefield,
+    Dies,
+    LeavesBattlefield, // any battlefield exit (Phase 2)
+    Attacks,           // declares as attacker (Phase 2)
+    DealsDamage,       // deals damage to anything (Phase 2)
+    Upkeep,            // beginning of each upkeep (Phase 2)
+    EndStep,           // beginning of each end step (Phase 2)
+    Draw,              // whenever you draw a card (Phase 2)
+}
+
+public sealed record TriggerDef(
+    TriggerEvent Event,
+    CardEffect Effect,
+    int EffectValue = 0, // e.g. draw count / life amount
+    string? IfControls = null, // intervening-if: controller must control a permanent with this definition id (checked at trigger + place + resolve)
+    TurnStep? DelayedUntilStep = null, // if set, resolving queues a delayed trigger for this step (603.7)
+    string? TargetPlayer = null, // fixed player selector for one-shot trigger effects ("you"/"eachOpponent"/"eachPlayer")
+    bool RequiresCommander = false // intervening-if controlsCommander (checked at trigger + place + resolve)
+);
+
+/// <summary>One structured static ability (CR 604/611; layers slice wires all
+/// nine layer-mapped nodes). Duration: indefinite | untilEndOfTurn |
+/// whileSourceRemains | asLongAs. asLongAs carries a while clause (controls+
+/// permanent or controlsCommander), re-checked at application (read-time gate,
+/// no events). Loader-populated; LayerTests pins every pairing.
+/// Node params (strict per-node pairing in the loader): modifyPT carries
+/// Power/Toughness deltas (asymmetric allowed; the legacy "pump" file spelling
+/// normalizes to modifyPT with symmetric-only validation); definePT/setPT carry
+/// constant Power/Toughness; grantKeyword/removeKeyword carry Keyword;
+/// removeAllAbilities carries none; changeTypes carries type lists;
+/// changeColors carries Colors; setController carries Player.</summary>
+public sealed record StaticDef(
+    string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
+    string Target, // team, e.g. "otherCreaturesYouControl"
+    int Power, // power delta/constant (+N; symmetric with Toughness for legacy pump files only)
+    int Toughness, // toughness delta/constant (+N)
+    string Duration, // indefinite | untilEndOfTurn | whileSourceRemains | asLongAs
+    string? WhileControlsDef = null, // asLongAs: controller must control this definition id
+    bool WhileRequiresCommander = false, // asLongAs: controlsCommander (read-time gate)
+    string? Player = null, // setController target player ("you"/"opponent")
+    List<string>? Colors = null, // changeColors color list
+    string? Keyword = null, // grantKeyword/removeKeyword keyword (lowercase)
+    List<string>? AddTypes = null, // changeTypes additions (card types)
+    List<string>? RemoveTypes = null, // changeTypes removals (card types)
+    List<string>? AddSubtypes = null, // changeTypes additions (subtypes)
+    List<string>? RemoveSubtypes = null // changeTypes removals (subtypes)
+);
+
+/// <summary>One structured replacement ability (CR 614-616; hook slice wires
+/// permanents' replacement abilities). ReplacesEvent: draw | damage | dies |
+/// zoneChange | lifeGain | lifeLoss. Scope: you | each | self — for object
+/// events (dies/zoneChange) self = the source object itself, you = objects its
+/// controller controls, each = any object; for player events (draw/lifeGain/
+/// lifeLoss) self ≡ you = the source's controller; for damage self = damage to
+/// the source object itself, you = damage to its controller (player or
+/// controller's creatures), each = any damage. FromZone/ToZone optionally
+/// narrow zoneChange (and name the dies shape). InsteadNode: skip | moveZone
+/// (needs InsteadDestination) | preventDamage (needs InsteadAmount +
+/// InsteadTarget) | draw (same-kind flat count rides InsteadAmount; cross-kind
+/// damage→draw is a FIXED substituted count, beneficiary is the entry
+/// controller) | gainLife (same-kind flat/double; cross-kind damage→gainLife
+/// is flat-only, beneficiary is the entry controller, mode=double rejected)
+/// | createToken (cross-kind only: replaces draw or damage; fixed token count
+/// rides InsteadAmount, token definition rides InsteadTokenId, tokens enter
+/// under the entry controller). DamageScope (0.2.15): "all" (default, covers
+/// every damage event) or "combat" (combat damage only — the Tangle /
+/// Moment's-Peace shape); meaningful on damage replacements only, rejected
+/// on other events. Duration + while
+/// clause follow the static rules (indefinite | untilEndOfTurn |
+/// whileSourceRemains | asLongAs + while). Loader-populated; ReplacementTests
+/// pins every pairing.</summary>
+public sealed record ReplacementDef(
+    string ReplacesEvent, // draw | damage | dies | zoneChange | lifeGain | lifeLoss
+    string Scope, // you | each | self (see summary for per-event meaning)
+    string? FromZone, // optional zone filter (zone names, e.g. "battlefield")
+    string? ToZone, // optional zone filter (zone names, e.g. "graveyard")
+    string InsteadNode, // skip | moveZone | preventDamage | draw | gainLife | createToken
+    int InsteadAmount, // preventDamage shield amount (+N) | draw/flat-gain/token substituted count (+N; 0 for skip/moveZone/doubling)
+    bool InsteadDoubles, // gainLife mode=double (0.2.14): double the replaced gain; InsteadAmount is 0
+    string? InsteadTarget, // preventDamage target (anyTarget word)
+    string? InsteadDestination, // moveZone destination zone name
+    string Duration, // indefinite | untilEndOfTurn | whileSourceRemains | asLongAs
+    string? WhileControlsDef = null, // asLongAs: controller must control this definition id
+    bool WhileRequiresCommander = false, // asLongAs: controlsCommander (read-time gate)
+    string DamageScope = "all", // 0.2.15: all | combat (damage only; absent in old files folds to all)
+    string? InsteadTokenId = null // 0.2.16: createToken token definition (loader-registered extra def; null otherwise)
+);
+
+public sealed record CardDefinition(
+    string Id,
+    string Name,
+    CardKind Kind,
+    string TypeLine,
+    ManaCost? Cost,          // null = no cost (lands)
+    int? Power,
+    int? Toughness,
+    string Text,
+    bool IsBasicLand = false,
+    ManaColor? Produces = null,   // for basic lands / mana abilities
+    bool EntersTapped = false,
+    CardEffect Effect = CardEffect.None,
+    int EffectValue = 0,
+    int TargetsRequired = 0,      // 0 or 1 in Phase 2
+    string TargetType = "",       // "creature" | "spell" | "" (for UI + legality)
+    bool IsLegendary = false,
+    List<TriggerDef>? Triggers = null,
+    List<string>? StaticAbilities = null, // containers only in Phase 1 (layers later)
+    List<string>? Keywords = null,        // evergreen keywords, lowercase (Phase 2)
+    ManaCost? WardCost = null,            // ward cost (Phase 2)
+    string OracleId = "",                 // stable oracle identity (DSL v0.1)
+    bool Supported = true,                // false = uses DSL nodes this build cannot execute
+    string? UnsupportedReason = null,      // set when Supported is false; surfaced at cast time
+    string? EffectTargetPlayer = null,     // fixed player selector for one-shot effects ("you"/"eachOpponent"/"eachPlayer"); null = target chosen at cast
+    string? TokenId = null,                // loader-registered token definition (CreateToken)
+    string? CounterKind = null,            // "p1p1" (AddCounters; poison stays unsupported)
+    Zone? MoveDestination = null,          // one-shot zone-change destination (MoveZoneTo)
+    bool MoveToLibraryTop = false,          // libraryTop (vs libraryBottom) for MoveZoneTo
+    List<StaticDef>? Statics = null,         // structured static abilities (layers slice: all 9 layer-mapped nodes)
+    List<string>? Types = null,             // printed card types, e.g. ["Creature"] (layer 4 reads)
+    List<string>? Subtypes = null,          // printed subtypes, e.g. ["Bear"] (layer 4 reads)
+    List<string>? Colors = null,             // printed colors from colorIdentity, e.g. ["G"] (layer 5 reads)
+    List<ReplacementDef>? Replacements = null, // structured replacement abilities (hook slice: permanents' CR 614-616 effects)
+    List<string>? CopyExceptKeywords = null, // copyPermanent: keywords to drop from the copy (707.2 exceptions)
+    List<string>? CopyExceptTypes = null, // copyPermanent: types/subtypes to drop from the copy
+    int CopyPlusCounters = 0, // copyPermanent: +1/+1 counters the copy enters with (layer 7d)
+    string? CopyNewTargets = null // copySpell: "same" (keep targets) or "choose" (707.10b resolution choice); null otherwise
+)
+{
+    public bool IsLand => Kind == CardKind.Land;
+    public bool IsCreature => Kind == CardKind.Creature;
+    public bool IsSpell => Kind is CardKind.Instant or CardKind.Sorcery;
+    public bool NeedsTargets => TargetsRequired > 0;
+}
+
+/// <summary>Canonical keyword names (lowercase). Engine reads via EffectHooks.HasKeyword.</summary>
+public static class Keywords
+{
+    public const string Flying = "flying";
+    public const string Reach = "reach";
+    public const string FirstStrike = "first_strike";
+    public const string DoubleStrike = "double_strike";
+    public const string Deathtouch = "deathtouch";
+    public const string Trample = "trample";
+    public const string Lifelink = "lifelink";
+    public const string Vigilance = "vigilance";
+    public const string Haste = "haste";
+    public const string Menace = "menace";
+    public const string Defender = "defender";
+    public const string Indestructible = "indestructible";
+    public const string Hexproof = "hexproof";
+    public const string Ward = "ward";
+    public const string Flash = "flash";
+    public const string CantAttack = "cant_attack";
+    public const string CantBlock = "cant_block";
+}
+
+public sealed class CardDatabase
+{
+    private readonly Dictionary<string, CardDefinition> _byId;
+
+    public CardDatabase(IEnumerable<CardDefinition> defs)
+    {
+        _byId = defs.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public CardDefinition Get(string id)
+    {
+        if (!_byId.TryGetValue(id, out var d))
+            throw new KeyNotFoundException($"Unknown card id '{id}'.");
+        return d;
+    }
+
+    public bool TryGet(string id, out CardDefinition? def) => _byId.TryGetValue(id, out def);
+
+    public IEnumerable<CardDefinition> All => _byId.Values;
+    public int Count => _byId.Count;
+
+    public static CardDatabase FromJson(string json) => DslLoader.LoadFromJson(json);
+}

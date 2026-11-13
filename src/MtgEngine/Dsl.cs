@@ -1,0 +1,1110 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+// Card DSL v0.1: versions, capabilities manifest, and the DSL-driven card loader.
+// Contract: schema/card-dsl.v0.1.json + schema/card-dsl-v0.1-spec.md.
+// Loader rule: structural/version problems throw (fail the file); unknown or
+// unimplemented NODES mark that card unsupported with a reason (never a crash,
+// never a silent no-op). Unsupported cards reject at cast time with the reason.
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MtgEngine;
+
+/// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
+public static class EngineVersion
+{
+    public const string Current = "0.2.16"; // Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token)
+}
+
+/// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
+public static class DslVersion
+{
+    public const int SupportedMajor = 0;
+    public const int SupportedMinor = 5;
+    public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
+
+    public static bool IsCompatible(string version, out string reason)
+    {
+        reason = "";
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            reason = "missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\")";
+            return false;
+        }
+        var parts = version.Trim().Split('.');
+        if (parts.Length < 2 || parts.Length > 3
+            || !int.TryParse(parts[0], out int maj) || !int.TryParse(parts[1], out int min)
+            || (parts.Length == 3 && !int.TryParse(parts[2], out _)))
+        {
+            reason = $"bad schemaVersion '{version}' (need MAJOR.MINOR, e.g. \"0.1\")";
+            return false;
+        }
+        if (maj != SupportedMajor || min > SupportedMinor)
+        {
+            reason = $"schemaVersion '{version}' incompatible with engine DSL {Supported} (need MAJOR {SupportedMajor}, MINOR <= {SupportedMinor})";
+            return false;
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// Single source of truth for the DSL closed vocabularies (spec §4-5).
+/// The loader consults these tables when accepting cards, and DslCapabilities
+/// serializes these same tables — never a hand-maintained copy — so the manifest
+/// cannot drift from the interpreter. Tests pin the triangle: every implemented
+/// node loads Supported, every defined-but-unimplemented node loads unsupported
+/// naming the node, and every unknown value fails loudly.
+/// </summary>
+public static class DslVocabulary
+{
+    // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
+    public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone" };
+    public static readonly string[] TriggerEffectNodes = { "damage", "draw", "gainLife", "loseLife" };
+    public static readonly string[] ActivatedEffectNodes = { "addMana" };
+    // Full closed effect vocabulary from the schema (spec §4). Nodes here but in
+    // no implemented table load as Supported=false with a reason (never silent).
+    // Static-only layer nodes (setController/changeTypes/changeColors/grant/
+    // remove/removeAll/definePT/setPT/modifyPT) are NOT one-shot effect nodes
+    // and live only in the static tables below — they never appear here.
+    public static readonly string[] DefinedEffectNodes =
+        { "addCounters", "addMana", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone", "preventDamage", "skip" };
+
+    public static readonly Dictionary<string, TriggerEvent> TriggerEventsByName = new(StringComparer.Ordinal)
+    {
+        ["entersBattlefield"] = TriggerEvent.EntersBattlefield,
+        ["dies"] = TriggerEvent.Dies,
+        ["leavesBattlefield"] = TriggerEvent.LeavesBattlefield,
+        ["attacks"] = TriggerEvent.Attacks,
+        ["dealsDamage"] = TriggerEvent.DealsDamage,
+        ["upkeep"] = TriggerEvent.Upkeep,
+        ["endStep"] = TriggerEvent.EndStep,
+        ["draw"] = TriggerEvent.Draw,
+    };
+    // Object-scoped trigger events require scope "self" (CR 603); the rest allow self/you/each.
+    public static readonly string[] SelfScopedTriggerEvents =
+        { "attacks", "dealsDamage", "dies", "entersBattlefield", "leavesBattlefield" };
+    public static readonly string[] TriggerScopes = { "each", "self", "you" };
+    // Target operands accepted in effect position (pairing rules stay in the loader).
+    public static readonly string[] EffectTargets = { "targetCreature", "targetPermanent", "targetSpell", "you", "eachOpponent", "eachPlayer", "targetAny", "targetPlayer", "targetOpponent" };
+
+    public static readonly string[] Costs = { "mana", "tap" };
+    public static readonly string[] Conditions = { "controls", "controlsCommander" };
+    // delayUntil steps the interpreter schedules (durations slice: endStep + upkeep).
+    public static readonly string[] DelaySteps = { "endStep", "upkeep" };
+    public static readonly string[] DefinedDelaySteps = { "endStep", "upkeep" };
+    public static readonly string[] Durations = { "indefinite", "untilEndOfTurn", "whileSourceRemains", "asLongAs" };
+    public static readonly string[] DefinedDurations = { "indefinite", "untilEndOfTurn", "whileSourceRemains", "asLongAs" };
+    // Live dispatch names (modifyPT only): the v0.1 "pump" spelling is a loader
+    // parsing alias (validated under legacy rules, normalized to modifyPT in
+    // TryStatic) and deliberately NOT a capability — the manifest reports what
+    // the engine dispatches, not what old files happen to spell. (Schema
+    // card-dsl.v0.2.json still lists "pump" so old files validate; pre-0.2.9
+    // logs still carry Node="pump" entries, which the layer-7c read path folds
+    // — see EffectHooks.LayeredPT.)
+    public static readonly string[] StaticEffects = { "setController", "changeTypes", "changeColors", "grantKeyword", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
+    // v0.2 layer-mapped static nodes (spec §1a), implemented with the layer engine.
+    // "pump" is intentionally absent here too (no "defined but unimplemented"
+    // middle state): it is not a distinct node, just an old spelling of modifyPT.
+    public static readonly string[] DefinedStaticEffects =
+        { "setController", "changeTypes", "changeColors", "grantKeyword", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
+    public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
+    public static readonly string[] SpellTargets = { "none", "targetCreature", "targetSpell", "targetAny", "targetPlayer", "targetOpponent" };
+    // Hook slice: instead-nodes implemented in replacement position (skip /
+    // moveZone / preventDamage + draw / gainLife same-kind + cross-kind
+    // draw→token, damage→draw, damage→gainLife (flat), damage→token).
+    // preventDamage/skip stay "not implemented" in one-shot spell and trigger
+    // positions (they are instead-only nodes, never cast effects).
+    public static readonly string[] InsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken" };
+    public static readonly string[] DefinedInsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken" };
+    // replaces.events the hook routes (all six schema events).
+    public static readonly string[] ReplacesEvents = { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss" };
+    // Damage kind qualifier (0.2.15, schema 0.4): which damage a damage
+    // replacement covers. "all" (absent in files) keeps the old behavior;
+    // "combat" is the Tangle / Moment's-Peace shape. Loader-rejected on
+    // non-damage events; the engine gates in ScopeDamage.
+    public static readonly string[] DamageScopes = { "all", "combat" };
+    // Fixed (choiceless) preventDamage instead-targets. target* words imply a
+    // chosen target, which replacements never select — those load unsupported.
+    public static readonly string[] InsteadTargets = { "you", "self", "eachCreature", "eachOpponent", "eachPlayer" };
+    public static readonly string[] DefinedInsteadTargets =
+        { "you", "targetPlayer", "targetOpponent", "eachOpponent", "eachPlayer", "self", "targetCreature", "targetPermanent", "eachCreature", "targetAny" };
+
+    /// <summary>Canonical keywords, read off the engine's Keywords constants (the
+    /// same strings EffectHooks.HasKeyword matches), so a new keyword constant
+    /// appears in capabilities and loader acceptance together.</summary>
+    public static readonly string[] Keywords = typeof(Keywords).GetFields(
+        BindingFlags.Public | BindingFlags.Static)
+        .Where(f => f.IsLiteral && !f.IsInitOnly && f.FieldType == typeof(string))
+        .Select(f => (string)f.GetRawConstantValue()!)
+        .OrderBy(k => k, StringComparer.Ordinal).ToArray();
+
+    internal static readonly HashSet<string> SpellEffectNodeSet = new(SpellEffectNodes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> TriggerEffectNodeSet = new(TriggerEffectNodes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> ActivatedEffectNodeSet = new(ActivatedEffectNodes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DefinedEffectNodeSet = new(DefinedEffectNodes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> SelfScopedTriggerEventSet = new(SelfScopedTriggerEvents, StringComparer.Ordinal);
+    internal static readonly HashSet<string> TriggerScopeSet = new(TriggerScopes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> CostSet = new(Costs, StringComparer.Ordinal);
+    internal static readonly HashSet<string> ConditionSet = new(Conditions, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DelayStepSet = new(DelaySteps, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DefinedDelayStepSet = new(DefinedDelaySteps, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DurationSet = new(Durations, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DefinedDurationSet = new(DefinedDurations, StringComparer.Ordinal);
+    internal static readonly HashSet<string> StaticEffectSet = new(StaticEffects, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DefinedStaticEffectSet = new(DefinedStaticEffects, StringComparer.Ordinal);
+    internal static readonly HashSet<string> StaticTargetSet = new(StaticTargets, StringComparer.Ordinal);
+    internal static readonly HashSet<string> SpellTargetSet = new(SpellTargets, StringComparer.Ordinal);
+    internal static readonly HashSet<string> InsteadNodeSet = new(InsteadNodes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DefinedInsteadNodeSet = new(DefinedInsteadNodes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> ReplacesEventSet = new(ReplacesEvents, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DamageScopeSet = new(DamageScopes, StringComparer.Ordinal);
+    internal static readonly HashSet<string> InsteadTargetSet = new(InsteadTargets, StringComparer.Ordinal);
+    internal static readonly HashSet<string> DefinedInsteadTargetSet = new(DefinedInsteadTargets, StringComparer.Ordinal);
+    internal static readonly HashSet<string> KeywordSet = new(Keywords, StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Compiler-facing manifest, generated from DslVocabulary (the loader's
+/// own dispatch tables). Every list here is the interpreter's list.</summary>
+public static class DslCapabilities
+{
+    public static readonly string[] EffectNodesImplemented = DslVocabulary.SpellEffectNodes
+        .Concat(DslVocabulary.TriggerEffectNodes).Concat(DslVocabulary.ActivatedEffectNodes)
+        .Distinct().OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] EffectNodesDefinedNotImplemented = DslVocabulary.DefinedEffectNodes
+        .Where(n => !DslVocabulary.SpellEffectNodeSet.Contains(n)
+            && !DslVocabulary.TriggerEffectNodeSet.Contains(n)
+            && !DslVocabulary.ActivatedEffectNodeSet.Contains(n))
+        .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] TriggerEvents =
+        DslVocabulary.TriggerEventsByName.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] Keywords = DslVocabulary.Keywords;
+    public static readonly string[] Costs = DslVocabulary.Costs;
+    public static readonly string[] Conditions = DslVocabulary.Conditions;
+    public static readonly string[] Steps = DslVocabulary.DelaySteps;
+    public static readonly string[] StepsDefinedNotImplemented = DslVocabulary.DefinedDelaySteps
+        .Where(s => !DslVocabulary.DelayStepSet.Contains(s))
+        .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] Durations = DslVocabulary.Durations;
+    public static readonly string[] DurationsDefinedNotImplemented = DslVocabulary.DefinedDurations
+        .Where(s => !DslVocabulary.DurationSet.Contains(s))
+        .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] StaticEffects = DslVocabulary.StaticEffects;
+    public static readonly string[] StaticEffectsDefinedNotImplemented = DslVocabulary.DefinedStaticEffects
+        .Where(s => !DslVocabulary.StaticEffectSet.Contains(s))
+        .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] StaticTargets = DslVocabulary.StaticTargets;
+    public static readonly string[] TriggerScopes = DslVocabulary.TriggerScopes;
+    public static readonly string[] InsteadNodes = DslVocabulary.InsteadNodes;
+    public static readonly string[] InsteadNodesDefinedNotImplemented = DslVocabulary.DefinedInsteadNodes
+        .Where(s => !DslVocabulary.InsteadNodeSet.Contains(s))
+        .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] ReplacesEvents = DslVocabulary.ReplacesEvents;
+    public static readonly string[] DamageScopes = DslVocabulary.DamageScopes;
+    public static readonly string[] EffectTargets = DslVocabulary.EffectTargets;
+    public static readonly string[] SpellTargets = DslVocabulary.SpellTargets;
+
+    public static string ToJson()
+    {
+        var doc = new Dictionary<string, object>
+        {
+            ["engine"] = EngineVersion.Current,
+            ["dsl"] = DslVersion.Supported,
+            ["comprehensiveRules"] = RulesVersion.EffectiveDate,
+            ["effectNodes"] = EffectNodesImplemented,
+            ["effectNodesDefinedNotImplemented"] = EffectNodesDefinedNotImplemented,
+            ["triggerEvents"] = TriggerEvents,
+            ["keywords"] = Keywords,
+            ["costs"] = Costs,
+            ["conditions"] = Conditions,
+            ["steps"] = Steps,
+            ["stepsDefinedNotImplemented"] = StepsDefinedNotImplemented,
+            ["durations"] = Durations,
+            ["durationsDefinedNotImplemented"] = DurationsDefinedNotImplemented,
+            ["staticEffects"] = StaticEffects,
+            ["staticEffectsDefinedNotImplemented"] = StaticEffectsDefinedNotImplemented,
+            ["staticTargets"] = StaticTargets,
+            ["insteadNodes"] = InsteadNodes,
+            ["insteadNodesDefinedNotImplemented"] = InsteadNodesDefinedNotImplemented,
+            ["replacesEvents"] = ReplacesEvents,
+            ["damageScopes"] = DamageScopes,
+            ["replacementOrdering"] = "interactive-616.1", // 616.1: affected player orders simultaneous replacements
+            ["triggerScopes"] = TriggerScopes,
+            ["effectTargets"] = EffectTargets,
+            ["spellTargets"] = SpellTargets,
+        };
+        return JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });
+    }
+}
+
+/// <summary>DSL-driven card loader. Replaces the ad-hoc cards.json format.</summary>
+public static class DslLoader
+{
+    public static CardDatabase LoadFromJson(string json)
+    {
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(json); }
+        catch (Exception ex) { throw new InvalidDataException($"Card file is not valid JSON: {ex.Message}"); }
+        using (doc)
+        {
+            var root = doc.RootElement;
+            JsonElement cardsEl;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("cards", out var c)
+                && c.ValueKind == JsonValueKind.Array)
+            {
+                cardsEl = c;
+                string ver = root.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.String
+                    ? v.GetString() ?? "" : "";
+                if (!DslVersion.IsCompatible(ver, out string reason))
+                    throw new InvalidDataException($"Card file rejected: {reason}.");
+            }
+            else if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out _))
+            {
+                // Single-card file (check-card): must still carry its schemaVersion.
+                string ver = root.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.String
+                    ? v.GetString() ?? "" : "";
+                if (!DslVersion.IsCompatible(ver, out string reason))
+                    throw new InvalidDataException($"Card file rejected: {reason}.");
+                return LoadCards(new[] { root });
+            }
+            else throw new InvalidDataException("Card file must be a DSL doc {schemaVersion, cards[]} or a single card object with schemaVersion.");
+            var list = new List<JsonElement>();
+            foreach (var e in cardsEl.EnumerateArray()) list.Add(e);
+            return LoadCards(list);
+        }
+    }
+
+    private static CardDatabase LoadCards(IList<JsonElement> cards)
+    {
+        var defs = new List<CardDefinition>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Loader-registered token defs (createToken) land in the same database
+        // under deterministic ids, so the engine resolves them like any card.
+        var extra = new List<CardDefinition>();
+        foreach (var c in cards) defs.Add(ParseCard(c, seen, extra));
+        defs.AddRange(extra);
+        return new CardDatabase(defs);
+    }
+
+    private static string Req(JsonElement c, string prop, string card)
+    {
+        if (!c.TryGetProperty(prop, out var v) || v.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(v.GetString()))
+            throw new InvalidDataException($"Card '{card}': missing required string '{prop}'.");
+        return v.GetString()!;
+    }
+
+    private static CardDefinition ParseCard(JsonElement c, HashSet<string> seen, List<CardDefinition> extra)
+    {
+        string id = Req(c, "id", "?");
+        if (!seen.Add(id)) throw new InvalidDataException($"Duplicate card id '{id}'.");
+        string oracleId = Req(c, "oracleId", id);
+        string name = Req(c, "name", id);
+        if (!c.TryGetProperty("types", out var typesEl) || typesEl.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException($"Card '{id}': missing required 'types' array.");
+        var types = typesEl.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String)
+            .Select(e => e.GetString()!.Trim()).Where(s => s.Length > 0).ToList();
+        string? bad = null; // first unsupported reason wins; card still loads
+        CardKind kind = CardKind.Creature;
+        var typeSet = new HashSet<string>(types, StringComparer.OrdinalIgnoreCase);
+        if (typeSet.SetEquals(new[] { "Creature" })) kind = CardKind.Creature;
+        else if (typeSet.SetEquals(new[] { "Land" })) kind = CardKind.Land;
+        else if (typeSet.SetEquals(new[] { "Instant" })) kind = CardKind.Instant;
+        else if (typeSet.SetEquals(new[] { "Sorcery" })) kind = CardKind.Sorcery;
+        else bad ??= $"type set [{string.Join(", ", types)}] not implemented in Phase 2";
+
+        var supertypes = StrList(c, "supertypes");
+        bool legendary = false, basic = false;
+        foreach (var s in supertypes)
+        {
+            if (s.Equals("Legendary", StringComparison.OrdinalIgnoreCase)) legendary = true;
+            else if (s.Equals("Basic", StringComparison.OrdinalIgnoreCase)) basic = true;
+            else bad ??= $"supertype '{s}' not implemented in Phase 2";
+        }
+        var subtypes = StrList(c, "subtypes");
+
+        ManaCost? cost = null;
+        if (c.TryGetProperty("manaCost", out var costEl) && costEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(costEl.GetString()))
+        {
+            try { cost = ManaCost.Parse(costEl.GetString()!); }
+            catch (Exception ex) { throw new InvalidDataException($"Card '{id}': bad manaCost: {ex.Message}"); }
+        }
+
+        int? power = IntProp(c, "power"), toughness = IntProp(c, "toughness");
+        if (bad == null && kind == CardKind.Creature && (power == null || toughness == null))
+            throw new InvalidDataException($"Card '{id}': creature needs power and toughness.");
+
+        List<string>? keywords = null;
+        if (c.TryGetProperty("keywords", out var kwEl) && kwEl.ValueKind == JsonValueKind.Array)
+        {
+            keywords = new List<string>();
+            foreach (var k in kwEl.EnumerateArray())
+            {
+                if (k.ValueKind != JsonValueKind.String) continue;
+                string kw = k.GetString()!.Trim().ToLowerInvariant().Replace("-", "_");
+                if (!DslVocabulary.KeywordSet.Contains(kw))
+                { bad ??= $"keyword '{kw}' not implemented in Phase 2"; continue; }
+                keywords.Add(kw);
+            }
+        }
+
+        ManaColor? produces = null;
+        List<TriggerDef>? trigs = null;
+        ManaCost? ward = null;
+        List<string>? statics = null;
+        List<StaticDef>? sdefs = null;
+        List<ReplacementDef>? rdefs = null;
+
+        if (c.TryGetProperty("abilities", out var abEl) && abEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var a in abEl.EnumerateArray())
+            {
+                if (bad != null) break;
+                if (a.ValueKind != JsonValueKind.Object) { bad = "ability must be an object"; break; }
+                string ak = a.TryGetProperty("kind", out var akEl) && akEl.ValueKind == JsonValueKind.String
+                    ? akEl.GetString()! : "";
+                switch (ak)
+                {
+                    case "activated":
+                        if (!TryLandMana(a, out ManaColor col, out string why)) bad = why;
+                        else produces = col;
+                        break;
+                    case "triggered":
+                        trigs ??= new List<TriggerDef>();
+                        var td = TryTrigger(a, out string? twhy);
+                        if (td == null) bad = twhy;
+                        else trigs.Add(td);
+                        break;
+                    case "static":
+                        if (!TryStatic(a, out StaticDef? sd, out string swhy)) bad = swhy;
+                        else { statics ??= new List<string>(); statics.Add(sd!.Node); sdefs ??= new List<StaticDef>(); sdefs.Add(sd); }
+                        break;
+                    case "ward":
+                        if (!TryWard(a, out ManaCost? wc, out string wwhy)) bad = wwhy;
+                        else if (ward != null) bad = "multiple ward abilities not implemented in Phase 2";
+                        else ward = wc;
+                        break;
+                    case "replacement":
+                        if (!TryReplacement(a, id, oracleId, kind is CardKind.Instant or CardKind.Sorcery, extra, out ReplacementDef? rd, out string rwhy)) bad = rwhy;
+                        else { rdefs ??= new List<ReplacementDef>(); rdefs.Add(rd); }
+                        break;
+                    default: bad = $"ability kind '{ak}' not implemented in Phase 2"; break;
+                }
+            }
+        }
+
+        CardEffect effect = CardEffect.None;
+        int effectValue = 0, targetsRequired = 0;
+        string targetType = "";
+        string? effectTargetPlayer = null, tokenId = null, counterKind = null;
+        Zone? moveDestination = null;
+        bool moveToLibraryTop = false;
+        string? copyNewTargets = null;
+        List<string>? copyExceptKw = null, copyExceptTy = null;
+        int copyPlus = 0;
+        if (c.TryGetProperty("spell", out var spEl) && spEl.ValueKind == JsonValueKind.Object)
+        {
+            if (bad == null && kind != CardKind.Instant && kind != CardKind.Sorcery && !IsCloneShape(kind, spEl))
+                bad = "spell body on a non-spell card";
+            if (bad == null)
+            {
+                string tgt = spEl.TryGetProperty("targets", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                    ? tEl.GetString()! : "none";
+                if (!spEl.TryGetProperty("effects", out var eEl) || eEl.ValueKind != JsonValueKind.Array
+                    || eEl.GetArrayLength() != 1)
+                    bad = "spell needs exactly 1 effect in Phase 2";
+                else if (!TrySpellEffect(eEl[0], tgt, kind, id, oracleId, extra, out CardEffect ef, out int ev,
+                    out int tr, out string tt, out string? tp, out string? tok, out string? ck,
+                    out Zone? md, out bool mtt, out string? cnt, out List<string>? cek, out List<string>? cet, out int cpl, out string? ew)) bad = ew;
+                else { effect = ef; effectValue = ev; targetsRequired = tr; targetType = tt; effectTargetPlayer = tp; tokenId = tok; counterKind = ck; moveDestination = md; moveToLibraryTop = mtt; copyNewTargets = cnt; copyExceptKw = cek; copyExceptTy = cet; copyPlus = cpl; }
+            }
+        }
+
+        if (c.TryGetProperty("faces", out _) || (c.TryGetProperty("layout", out var layEl)
+            && layEl.ValueKind == JsonValueKind.String && !layEl.GetString()!.Equals("normal", StringComparison.OrdinalIgnoreCase)))
+            bad ??= $"layout '{(c.TryGetProperty("layout", out var l2) ? l2.GetString() : "?")}' (multi-face) not implemented in Phase 2";
+        if (c.TryGetProperty("modes", out _))
+            bad ??= "modal spells not implemented in Phase 2";
+
+        string typeLine = (legendary ? "Legendary " : "") + (basic ? "Basic " : "")
+            + string.Join(" ", types) + (subtypes.Count > 0 ? " — " + string.Join(" ", subtypes) : "");
+        string text = c.TryGetProperty("text", out var txEl) && txEl.ValueKind == JsonValueKind.String
+            ? txEl.GetString()! : "";
+        bool entersTapped = c.TryGetProperty("entersTapped", out var etEl)
+            && etEl.ValueKind == JsonValueKind.True;
+
+        return new CardDefinition(id, name, kind, typeLine, cost, power, toughness, text,
+            basic, produces, entersTapped, effect, effectValue, targetsRequired, targetType,
+            legendary, trigs, statics, keywords, ward, oracleId,
+            bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
+            new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
+            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets);
+    }
+
+    /// <summary>Clone shape: a creature carrying a spell body is only legal
+    /// when the single effect is copyPermanent targeting a creature (CR 707:
+    /// it enters as a copy). Every other off-spell spell body stays rejected.</summary>
+    private static bool IsCloneShape(CardKind kind, JsonElement spEl)
+    {
+        if (kind != CardKind.Creature) return false;
+        if (!spEl.TryGetProperty("targets", out var tEl) || tEl.ValueKind != JsonValueKind.String
+            || tEl.GetString() != "targetCreature") return false;
+        if (!spEl.TryGetProperty("effects", out var eEl) || eEl.ValueKind != JsonValueKind.Array
+            || eEl.GetArrayLength() != 1) return false;
+        var e0 = eEl[0];
+        if (e0.ValueKind != JsonValueKind.Object) return false;
+        if (!e0.TryGetProperty("node", out var nEl) || nEl.ValueKind != JsonValueKind.String
+            || nEl.GetString() != "copyPermanent") return false;
+        return e0.TryGetProperty("target", out var gEl) && gEl.ValueKind == JsonValueKind.String
+            && gEl.GetString() == "targetCreature";
+    }
+
+    private static List<string> StrList(JsonElement c, string prop)
+    {
+        var out_ = new List<string>();
+        if (c.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.Array)
+            foreach (var e in el.EnumerateArray())
+                if (e.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(e.GetString()))
+                    out_.Add(e.GetString()!.Trim());
+        return out_;
+    }
+
+    private static int? IntProp(JsonElement c, string prop)
+        => c.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : null;
+
+    private static bool TryLandMana(JsonElement a, out ManaColor color, out string why)
+    {
+        color = ManaColor.Colorless; why = "";
+        if (!a.TryGetProperty("costs", out var costs) || costs.ValueKind != JsonValueKind.Array
+            || costs.GetArrayLength() != 1)
+        { why = "activated ability costs other than [tap] not implemented in Phase 2"; return false; }
+        var co = costs[0];
+        string ck = co.TryGetProperty("cost", out var ckEl) && ckEl.ValueKind == JsonValueKind.String ? ckEl.GetString()! : "";
+        if (!DslVocabulary.CostSet.Contains(ck))
+        { why = $"activated ability cost '{ck}' unknown (costs: {string.Join(", ", DslVocabulary.Costs)})"; return false; }
+        if (ck != "tap")
+        { why = "activated ability costs other than [tap] not implemented in Phase 2"; return false; }
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array
+            || ef.GetArrayLength() != 1)
+        { why = "activated ability needs exactly 1 effect in Phase 2"; return false; }
+        var e = ef[0];
+        string? anode = e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+        if (anode == null || !DslVocabulary.DefinedEffectNodeSet.Contains(anode))
+        { why = $"activated ability effect node '{anode ?? "?"}' unknown"; return false; }
+        if (!DslVocabulary.ActivatedEffectNodeSet.Contains(anode))
+        { why = $"activated ability effect node '{anode}' not implemented in Phase 2"; return false; }
+        string col = e.TryGetProperty("color", out var cEl) ? cEl.GetString() ?? "" : "";
+        if (col != "W" && col != "U" && col != "B" && col != "R" && col != "G" && col != "C")
+        { why = $"addMana color '{col}' unknown"; return false; }
+        color = col switch
+        {
+            "W" => ManaColor.White,
+            "U" => ManaColor.Blue,
+            "B" => ManaColor.Black,
+            "R" => ManaColor.Red,
+            "G" => ManaColor.Green,
+            _ => ManaColor.Colorless,
+        };
+        string tgt = e.TryGetProperty("target", out var tEl) ? tEl.GetString() ?? "" : "";
+        if (tgt != "you") { why = $"addMana target '{tgt}' not implemented in Phase 2"; return false; }
+        return true;
+    }
+
+    private static TriggerDef? TryTrigger(JsonElement a, out string? why)
+    {
+        why = null;
+        if (!a.TryGetProperty("trigger", out var tr) || tr.ValueKind != JsonValueKind.Object)
+        { why = "triggered ability missing trigger"; return null; }
+        string on = tr.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.String ? onEl.GetString()! : "";
+        if (!DslVocabulary.TriggerEventsByName.TryGetValue(on, out var ev))
+        { why = $"trigger event '{on}' not implemented in Phase 2"; return null; }
+        string scope = tr.TryGetProperty("scope", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "self";
+        bool selfOnly = DslVocabulary.SelfScopedTriggerEventSet.Contains(on);
+        if (selfOnly && scope != "self") { why = $"trigger scope '{scope}' not implemented for '{on}' in Phase 2"; return null; }
+        if (!selfOnly && !DslVocabulary.TriggerScopeSet.Contains(scope))
+        { why = $"trigger scope '{scope}' unknown (scopes: {string.Join(", ", DslVocabulary.TriggerScopes)})"; return null; }
+        string? ifControls = null;
+        bool requiresCommander = false;
+        if (a.TryGetProperty("interveningIf", out var ii) && ii.ValueKind == JsonValueKind.Object)
+        {
+            string cond = ii.TryGetProperty("condition", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString()! : "";
+            if (cond == "controlsCommander")
+            {
+                if (ii.TryGetProperty("permanent", out _))
+                { why = "controlsCommander takes no 'permanent' (commander is designated at game setup)"; return null; }
+                requiresCommander = true;
+            }
+            else
+            {
+                if (!DslVocabulary.ConditionSet.Contains(cond))
+                { why = $"intervening-if condition '{cond}' unknown (conditions: {string.Join(", ", DslVocabulary.Conditions)})"; return null; }
+                if (!ii.TryGetProperty("permanent", out var pEl) || pEl.ValueKind != JsonValueKind.String)
+                { why = "intervening-if needs a 'permanent' id (controls+permanent only in Phase 2)"; return null; }
+                ifControls = pEl.GetString();
+            }
+        }
+        TurnStep? delayed = null;
+        if (a.TryGetProperty("delayUntil", out var dEl) && dEl.ValueKind == JsonValueKind.String)
+        {
+            string d = dEl.GetString()!;
+            if (!DslVocabulary.DefinedDelayStepSet.Contains(d))
+            { why = $"delay step '{d}' unknown (steps: {string.Join(", ", DslVocabulary.DefinedDelaySteps)})"; return null; }
+            if (!DslVocabulary.DelayStepSet.Contains(d))
+            { why = $"delay until '{d}' not implemented in Phase 2"; return null; }
+            delayed = d == "upkeep" ? TurnStep.Upkeep : TurnStep.End;
+        }
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() != 1)
+        { why = "trigger needs exactly 1 effect in Phase 2"; return null; }
+        var e = ef[0];
+        string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
+        string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        if (!DslVocabulary.DefinedEffectNodeSet.Contains(node))
+        { why = $"trigger effect node '{node}' unknown"; return null; }
+        if (!DslVocabulary.TriggerEffectNodeSet.Contains(node))
+        { why = $"trigger effect node '{node}' not implemented in Phase 2"; return null; }
+        // draw/gainLife carry their (single, you-targeted) legacy shape; damage/loseLife
+        // take a fixed player set (no target selection exists for triggered abilities).
+        bool fixedPlayers = node is "damage" or "loseLife";
+        if (fixedPlayers)
+        {
+            if (tgt != "you" && tgt != "eachOpponent" && tgt != "eachPlayer")
+            { why = $"trigger effect target '{tgt}' not implemented for '{node}' in Phase 2"; return null; }
+        }
+        else if (tgt != "you") { why = $"trigger effect target '{tgt}' not implemented in Phase 2"; return null; }
+        int val = e.TryGetProperty("count", out var coEl) && coEl.TryGetInt32(out int cn) ? cn
+            : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
+        if (node == "draw" && val >= 1) return new TriggerDef(ev, CardEffect.DrawCards, val, ifControls, delayed, RequiresCommander: requiresCommander);
+        if (node == "gainLife" && val >= 1) return new TriggerDef(ev, CardEffect.GainLife, val, ifControls, delayed, RequiresCommander: requiresCommander);
+        if (node == "damage" && val >= 1) return new TriggerDef(ev, CardEffect.DamageAny, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander);
+        if (node == "loseLife" && val >= 1) return new TriggerDef(ev, CardEffect.LoseLife, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander);
+        why = $"trigger effect '{node}' needs count/amount >= 1";
+        return null;
+    }
+
+    private static bool TrySpellEffect(JsonElement e, string targets, CardKind kind, string cardId, string oracleId,
+        List<CardDefinition> extra, out CardEffect effect, out int value,
+        out int targetsRequired, out string targetType, out string? targetPlayer, out string? tokenId,
+        out string? counterKind, out Zone? moveDest, out bool moveToTop,
+        out string? copyNewTargets, out List<string>? copyExceptKw, out List<string>? copyExceptTy, out int copyPlus, out string? why)
+    {
+        effect = CardEffect.None; value = 0; targetsRequired = 0; targetType = "";
+        targetPlayer = null; tokenId = null; counterKind = null; moveDest = null; moveToTop = false;
+        copyNewTargets = null; copyExceptKw = null; copyExceptTy = null; copyPlus = 0; why = null;
+        string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
+        string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        if (!DslVocabulary.DefinedEffectNodeSet.Contains(node))
+        { why = $"spell effect node '{node}' unknown"; return false; }
+        if (!DslVocabulary.SpellEffectNodeSet.Contains(node))
+        { why = $"spell effect node '{node}' with target '{tgt}'/targets '{targets}' not implemented in Phase 2"; return false; }
+        int val = e.TryGetProperty("count", out var cEl) && cEl.TryGetInt32(out int cn) ? cn
+            : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
+        switch (node)
+        {
+            case "draw" when tgt == "you" && targets == "none" && val >= 1:
+                effect = CardEffect.DrawCards; value = val; return true;
+            case "destroy" when tgt == "targetCreature" && targets == "targetCreature":
+                effect = CardEffect.DestroyTargetCreature; targetsRequired = 1; targetType = "creature"; return true;
+            case "counter" when tgt == "targetSpell" && targets == "targetSpell":
+                effect = CardEffect.CounterTargetSpell; targetsRequired = 1; targetType = "spell"; return true;
+            case "gainLife" when tgt == "you" && targets == "none" && val >= 1:
+                effect = CardEffect.GainLife; value = val; return true;
+            case "damage" when tgt == "targetCreature" && targets == "targetCreature" && val >= 1:
+                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "creature"; return true;
+            case "damage" when tgt == "targetAny" && targets == "targetAny" && val >= 1:
+                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "any"; return true;
+            case "damage" when tgt == "targetPlayer" && targets == "targetPlayer" && val >= 1:
+                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "player"; return true;
+            case "damage" when tgt == "targetOpponent" && targets == "targetOpponent" && val >= 1:
+                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "opponent"; return true;
+            case "damage" when targets == "none" && val >= 1 && IsFixedPlayerSet(tgt):
+                effect = CardEffect.DamageAny; value = val; targetPlayer = tgt; return true;
+            case "loseLife" when tgt == "targetPlayer" && targets == "targetPlayer" && val >= 1:
+                effect = CardEffect.LoseLife; value = val; targetsRequired = 1; targetType = "player"; return true;
+            case "loseLife" when tgt == "targetOpponent" && targets == "targetOpponent" && val >= 1:
+                effect = CardEffect.LoseLife; value = val; targetsRequired = 1; targetType = "opponent"; return true;
+            case "loseLife" when targets == "none" && val >= 1 && IsFixedPlayerSet(tgt):
+                effect = CardEffect.LoseLife; value = val; targetPlayer = tgt; return true;
+            case "destroyAll" when tgt == "eachCreature" && targets == "none":
+                effect = CardEffect.DestroyAll; return true;
+            case "createToken" when targets == "none" && IsFixedPlayerSet(tgt):
+                if (!TryTokenDef(e, cardId, oracleId, extra, out string? tid, out string? terr)) { why = terr; return false; }
+                int count = e.TryGetProperty("count", out var tcEl) && tcEl.TryGetInt32(out int tcn) ? tcn : 1;
+                if (count < 1) { why = "createToken needs count >= 1"; return false; }
+                effect = CardEffect.CreateToken; value = count; targetPlayer = tgt; tokenId = tid; return true;
+            case "addCounters" when tgt == "targetCreature" && targets == "targetCreature" && val >= 1:
+                {
+                    string ckind = e.TryGetProperty("kind", out var kEl) && kEl.ValueKind == JsonValueKind.String ? kEl.GetString()! : "";
+                    if (ckind == "p1p1")
+                    { effect = CardEffect.AddCounters; value = val; targetsRequired = 1; targetType = "creature"; counterKind = ckind; return true; }
+                    if (ckind == "poison")
+                    { why = "addCounters kind 'poison' not implemented in Phase 2 (player poison is a model stub)"; return false; }
+                    why = $"addCounters kind '{ckind}' unknown (kinds: p1p1, poison)"; return false;
+                }
+            case "moveZone" when tgt == "targetCreature" && targets == "targetCreature":
+                {
+                    string dest = e.TryGetProperty("destination", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString()! : "";
+                    Zone? z = dest switch
+                    {
+                        "hand" => Zone.Hand,
+                        "graveyard" => Zone.Graveyard,
+                        "exile" => Zone.Exile,
+                        "libraryTop" => Zone.Library,
+                        "libraryBottom" => Zone.Library,
+                        "battlefield" => Zone.Battlefield,
+                        _ => null,
+                    };
+                    if (z == null) { why = $"moveZone destination '{dest}' unknown"; return false; }
+                    effect = CardEffect.MoveZoneTo; targetsRequired = 1; targetType = "creature";
+                    moveDest = z; moveToTop = dest == "libraryTop"; return true;
+                }
+            case "copySpell" when tgt == "targetSpell" && targets == "targetSpell":
+                {
+                    string nt = e.TryGetProperty("newTargets", out var ntEl) && ntEl.ValueKind == JsonValueKind.String
+                        ? ntEl.GetString()!.Trim() : "same";
+                    if (nt != "same" && nt != "choose") { why = $"copySpell newTargets '{nt}' unknown (choose|same)"; return false; }
+                    // Q4 (X-cost sources): ManaCost cannot represent X (Parse
+                    // throws), so no DSL card can carry an X cost and no copy
+                    // target can have one — the rule is structurally satisfied.
+                    effect = CardEffect.CopySpell; targetsRequired = 1; targetType = "spell";
+                    copyNewTargets = nt; return true;
+                }
+            case "copyPermanent" when tgt == "targetCreature" && targets == "targetCreature":
+                {
+                    // Clone shape (creature spell) enters as a copy; token
+                    // shape (non-creature spell, 0.2.13) creates a fresh token
+                    // that enters as a copy. Same 707.2 params either way.
+                    List<string>? ekw = null, ety = null;
+                    if (e.TryGetProperty("except", out var exEl) && exEl.ValueKind == JsonValueKind.Object)
+                    {
+                        if (exEl.TryGetProperty("keywords", out var ekEl) && ekEl.ValueKind == JsonValueKind.Array)
+                        {
+                            ekw = new List<string>();
+                            foreach (var k in ekEl.EnumerateArray())
+                            {
+                                if (k.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(k.GetString()))
+                                { why = "copyPermanent except.keywords must be non-empty strings"; return false; }
+                                string kw = k.GetString()!.Trim().ToLowerInvariant().Replace("-", "_");
+                                if (!DslVocabulary.KeywordSet.Contains(kw))
+                                { why = $"copyPermanent except keyword '{kw}' not implemented in Phase 2"; return false; }
+                                ekw.Add(kw);
+                            }
+                        }
+                        if (exEl.TryGetProperty("types", out var etEl) && etEl.ValueKind == JsonValueKind.Array)
+                        {
+                            ety = new List<string>();
+                            foreach (var t in etEl.EnumerateArray())
+                            {
+                                if (t.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(t.GetString()))
+                                { why = "copyPermanent except.types must be non-empty strings"; return false; }
+                                ety.Add(t.GetString()!.Trim());
+                            }
+                        }
+                    }
+                    int plus = 0;
+                    if (e.TryGetProperty("plusCounters", out var pcEl) && pcEl.ValueKind == JsonValueKind.Object)
+                    {
+                        string pkind = pcEl.TryGetProperty("kind", out var pkEl) && pkEl.ValueKind == JsonValueKind.String
+                            ? pkEl.GetString()!.Trim() : "";
+                        int pcount = pcEl.TryGetProperty("count", out var pcEl2) && pcEl2.ValueKind == JsonValueKind.Number
+                            && pcEl2.TryGetInt32(out int pcn) ? pcn : 0;
+                        if (pkind != "p1p1")
+                        { why = $"copyPermanent plusCounters kind '{pkind}' not implemented in Phase 2 (p1p1 only)"; return false; }
+                        if (pcount < 1)
+                        { why = "copyPermanent plusCounters needs count >= 1"; return false; }
+                        plus = pcount;
+                    }
+                    effect = CardEffect.CopyPermanent; targetsRequired = 1; targetType = "creature";
+                    copyExceptKw = ekw; copyExceptTy = ety; copyPlus = plus; return true;
+                }
+            default:
+                why = $"spell effect node '{node}' with target '{tgt}'/targets '{targets}' not implemented in Phase 2";
+                return false;
+        }
+    }
+
+    private static bool IsFixedPlayerSet(string tgt)
+        => tgt == "you" || tgt == "eachOpponent" || tgt == "eachPlayer";
+
+    /// <summary>Register a loader-generated token definition (deterministic id) for createToken.</summary>
+    private static bool TryTokenDef(JsonElement e, string cardId, string oracleId,
+        List<CardDefinition> extra, out string? tokenId, out string? why)
+    {
+        tokenId = null; why = null;
+        string name = e.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String
+            ? nEl.GetString()!.Trim() : "";
+        if (name.Length == 0) { why = "createToken needs a 'name'"; return false; }
+        var types = new List<string>();
+        if (e.TryGetProperty("types", out var tEl) && tEl.ValueKind == JsonValueKind.Array)
+            foreach (var t in tEl.EnumerateArray())
+                if (t.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(t.GetString()))
+                    types.Add(t.GetString()!.Trim());
+        if (types.Count != 1 || !types[0].Equals("Creature", StringComparison.OrdinalIgnoreCase))
+        { why = $"createToken types [{string.Join(", ", types)}] not implemented in Phase 2 (creature tokens only)"; return false; }
+        int? power = e.TryGetProperty("power", out var pEl) && pEl.TryGetInt32(out int pn) ? pn : null;
+        int? toughness = e.TryGetProperty("toughness", out var hEl) && hEl.TryGetInt32(out int hn) ? hn : null;
+        if (power == null || toughness == null) { why = "createToken needs integer power and toughness"; return false; }
+        var subtypes = new List<string>();
+        if (e.TryGetProperty("subtypes", out var sEl) && sEl.ValueKind == JsonValueKind.Array)
+            foreach (var s in sEl.EnumerateArray())
+                if (s.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(s.GetString()))
+                    subtypes.Add(s.GetString()!.Trim());
+        List<string>? keywords = null;
+        if (e.TryGetProperty("keywords", out var kEl) && kEl.ValueKind == JsonValueKind.Array)
+        {
+            keywords = new List<string>();
+            foreach (var k in kEl.EnumerateArray())
+            {
+                if (k.ValueKind != JsonValueKind.String) continue;
+                string kw = k.GetString()!.Trim().ToLowerInvariant().Replace("-", "_");
+                if (!DslVocabulary.KeywordSet.Contains(kw))
+                { why = $"createToken keyword '{kw}' not implemented in Phase 2"; return false; }
+                keywords.Add(kw);
+            }
+        }
+        int tokN = extra.Count(d => d.Id.StartsWith(cardId + "::token::", StringComparison.Ordinal));
+        string tid = $"{cardId}::token::{tokN}";
+        string typeLine = "Creature" + (subtypes.Count > 0 ? " — " + string.Join(" ", subtypes) : "");
+        var def = new CardDefinition(tid, name, CardKind.Creature, typeLine, null, power, toughness,
+            $"Token — {name} {power}/{toughness}.", false, null, false,
+            CardEffect.None, 0, 0, "", false, null, null, keywords, null,
+            oracleId + "::token::" + tokN, true, null, null, null, null, null, false, null,
+            new List<string>(types), new List<string>(subtypes), new List<string>());
+        extra.Add(def);
+        tokenId = tid;
+        return true;
+    }
+
+    private static bool TryStatic(JsonElement a, out StaticDef? sdef, out string why)
+    {
+        sdef = null; why = "";
+        string st = a.TryGetProperty("static", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "";
+        // Legacy alias (0.2.9 rename-with-compat): the v0.1 "pump" spelling is
+        // accepted here — before the vocabulary lookup — validated under the
+        // legacy pump rules in the switch below, and normalized to "modifyPT"
+        // at emission (see the StaticDef construction at the end of this method).
+        bool legacyPump = st == "pump";
+        if (!legacyPump && !DslVocabulary.StaticEffectSet.Contains(st))
+        {
+            why = $"static effect '{st}' unknown (statics: {string.Join(", ", DslVocabulary.StaticEffects)})";
+            return false;
+        }
+        string tgt = a.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        if (!DslVocabulary.StaticTargetSet.Contains(tgt))
+        {
+            why = (tgt == "you" || tgt == "enchantedCreature")
+                ? $"static target '{tgt}' not implemented in Phase 2 (player-statics and auras need attachment; layers slice covers creature teams)"
+                : $"static target '{tgt}' unknown (static targets: {string.Join(", ", DslVocabulary.StaticTargets)})";
+            return false;
+        }
+        string dur = a.TryGetProperty("duration", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString()! : "";
+        if (!DslVocabulary.DefinedDurationSet.Contains(dur)) { why = $"static duration '{dur}' unknown"; return false; }
+        if (!DslVocabulary.DurationSet.Contains(dur)) { why = $"static duration '{dur}' not implemented in Phase 2"; return false; }
+        // while clause (asLongAs only; same shapes as intervening-if).
+        string? whileControls = null;
+        bool whileCommander = false, hasWhile = false;
+        if (a.TryGetProperty("while", out var wEl) && wEl.ValueKind == JsonValueKind.Object)
+        {
+            hasWhile = true;
+            string cond = wEl.TryGetProperty("condition", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString()! : "";
+            if (cond == "controlsCommander")
+            {
+                if (wEl.TryGetProperty("permanent", out _))
+                { why = "controlsCommander takes no 'permanent' (commander is designated at game setup)"; return false; }
+                whileCommander = true;
+            }
+            else
+            {
+                if (!DslVocabulary.ConditionSet.Contains(cond))
+                { why = $"while condition '{cond}' unknown (conditions: {string.Join(", ", DslVocabulary.Conditions)})"; return false; }
+                if (!wEl.TryGetProperty("permanent", out var ppEl) || ppEl.ValueKind != JsonValueKind.String)
+                { why = "while needs a 'permanent' id (controls+permanent only until the layer engine)"; return false; }
+                whileControls = ppEl.GetString();
+            }
+        }
+        if (dur == "asLongAs" && !hasWhile) { why = "static duration 'asLongAs' needs a 'while' clause"; return false; }
+        if (dur != "asLongAs" && hasWhile) { why = $"static duration '{dur}' takes no 'while' clause (asLongAs only)"; return false; }
+        // Strict per-node pairing: every layer-mapped node takes exactly its own params.
+        bool Has(string p) => a.TryGetProperty(p, out var e) && e.ValueKind != JsonValueKind.Null;
+        int power = 0, tough = 0;
+        bool hasPower = a.TryGetProperty("power", out var pEl) && pEl.ValueKind == JsonValueKind.Number && pEl.TryGetInt32(out power);
+        bool hasTough = a.TryGetProperty("toughness", out var hEl) && hEl.ValueKind == JsonValueKind.Number && hEl.TryGetInt32(out tough);
+        string? player = a.TryGetProperty("player", out var plEl) && plEl.ValueKind == JsonValueKind.String ? plEl.GetString() : null;
+        List<string>? colors = StrListOpt(a, "colors");
+        string? keyword = a.TryGetProperty("keyword", out var kEl) && kEl.ValueKind == JsonValueKind.String ? kEl.GetString() : null;
+        if (keyword != null) keyword = keyword.Trim().ToLowerInvariant().Replace("-", "_");
+        List<string>? addT = StrListOpt(a, "addTypes"), remT = StrListOpt(a, "removeTypes");
+        List<string>? addS = StrListOpt(a, "addSubtypes"), remS = StrListOpt(a, "removeSubtypes");
+        switch (st)
+        {
+            case "pump":
+                // Legacy alias (0.2.9 rename-with-compat): validate under the legacy
+                // pump rules (defaults +1/+1, symmetric only — asymmetric is modifyPT),
+                // then normalize to modifyPT at emission below.
+                if (!hasPower) power = 1;
+                if (!hasTough) tough = 1;
+                if (power != tough) { why = $"static pump deltas +{power}/+{tough} asymmetric (symmetric only until the layer engine)"; return false; }
+                if (Has("keyword") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = $"static effect 'pump' takes no keyword/colors/player/type params"; return false; }
+                break;
+            case "modifyPT":
+                if (!hasPower || !hasTough) { why = "static effect 'modifyPT' needs integer power and toughness deltas"; return false; }
+                if (Has("keyword") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = $"static effect 'modifyPT' takes no keyword/colors/player/type params"; return false; }
+                break;
+            case "definePT":
+            case "setPT":
+                if (!hasPower || !hasTough) { why = $"static effect '{st}' needs constant integer power and toughness (functional CDA is v0.3)"; return false; }
+                if (Has("keyword") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = $"static effect '{st}' takes no keyword/colors/player/type params"; return false; }
+                break;
+            case "grantKeyword":
+            case "removeKeyword":
+                if (string.IsNullOrWhiteSpace(keyword)) { why = $"static effect '{st}' needs a 'keyword'"; return false; }
+                if (!DslVocabulary.KeywordSet.Contains(keyword!))
+                { why = $"static {st} keyword '{keyword}' unknown (keywords: {string.Join(", ", DslVocabulary.Keywords)})"; return false; }
+                if (Has("power") || Has("toughness") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = $"static effect '{st}' takes no power/toughness/colors/player/type params"; return false; }
+                power = 0; tough = 0;
+                break;
+            case "removeAllAbilities":
+                if (Has("power") || Has("toughness") || Has("keyword") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = "static effect 'removeAllAbilities' takes no params (it blanks the full effective ability list)"; return false; }
+                power = 0; tough = 0;
+                break;
+            case "changeTypes":
+                if (!NonEmpty(addT) && !NonEmpty(remT) && !NonEmpty(addS) && !NonEmpty(remS))
+                { why = "static effect 'changeTypes' needs at least one of addTypes/removeTypes/addSubtypes/removeSubtypes"; return false; }
+                if (Has("power") || Has("toughness") || Has("keyword") || Has("colors") || Has("player"))
+                { why = "static effect 'changeTypes' takes no power/toughness/keyword/colors/player params"; return false; }
+                power = 0; tough = 0;
+                break;
+            case "changeColors":
+                if (!NonEmpty(colors)) { why = "static effect 'changeColors' needs a non-empty 'colors' list"; return false; }
+                if (Has("power") || Has("toughness") || Has("keyword") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = "static effect 'changeColors' takes no power/toughness/keyword/player/type params"; return false; }
+                power = 0; tough = 0;
+                break;
+            case "setController":
+                if (player != "you" && player != "opponent") { why = "static effect 'setController' needs 'player': you/opponent"; return false; }
+                if (Has("power") || Has("toughness") || Has("keyword") || Has("colors") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = "static effect 'setController' takes no power/toughness/keyword/colors/type params"; return false; }
+                power = 0; tough = 0;
+                break;
+            default:
+                why = $"static effect '{st}' unknown (statics: {string.Join(", ", DslVocabulary.StaticEffects)})";
+                return false;
+        }
+        sdef = new StaticDef(legacyPump ? "modifyPT" : st, tgt, power, tough, dur, whileControls, whileCommander,
+            player, colors, keyword, addT, remT, addS, remS);
+        return true;
+    }
+
+    private static List<string>? StrListOpt(JsonElement c, string prop)
+    {
+        if (!c.TryGetProperty(prop, out var el) || el.ValueKind != JsonValueKind.Array) return null;
+        var out_ = new List<string>();
+        foreach (var e in el.EnumerateArray())
+            if (e.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(e.GetString()))
+                out_.Add(e.GetString()!.Trim());
+        return out_;
+    }
+
+    private static bool NonEmpty(List<string>? l) => l != null && l.Count > 0;
+
+    private static bool TryReplacement(JsonElement a, string cardId, string oracleId, bool isSpellPosition, List<CardDefinition> extra, out ReplacementDef? rdef, out string why)
+    {
+        rdef = null; why = "";
+        if (!a.TryGetProperty("replaces", out var rEl) || rEl.ValueKind != JsonValueKind.Object)
+        { why = $"Card '{cardId}': replacement ability missing 'replaces' (event + scope)"; return false; }
+        string rev = rEl.TryGetProperty("event", out var reEl) && reEl.ValueKind == JsonValueKind.String ? reEl.GetString()! : "";
+        if (!DslVocabulary.ReplacesEventSet.Contains(rev))
+        { why = $"Card '{cardId}': replaces event '{rev}' unknown (events: {string.Join(", ", DslVocabulary.ReplacesEvents)})"; return false; }
+        string scope = rEl.TryGetProperty("scope", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "";
+        if (!DslVocabulary.TriggerScopeSet.Contains(scope))
+        { why = $"Card '{cardId}': replacement scope '{scope}' unknown (scopes: {string.Join(", ", DslVocabulary.TriggerScopes)})"; return false; }
+        // Combat-only qualifier (0.2.15, schema 0.4): which damage a damage
+        // replacement covers. Absent means "all" (old behavior). A combat
+        // scope on a non-damage event is a dead card — reject loudly.
+        string damageScope = "all";
+        if (rEl.TryGetProperty("damageScope", out var dsEl) && dsEl.ValueKind == JsonValueKind.String)
+            damageScope = dsEl.GetString()!;
+        if (!DslVocabulary.DamageScopeSet.Contains(damageScope))
+        { why = $"Card '{cardId}': replacement damageScope '{damageScope}' unknown (scopes: {string.Join(", ", DslVocabulary.DamageScopes)})"; return false; }
+        if (damageScope == "combat" && rev != "damage")
+        { why = $"Card '{cardId}': replacement damageScope 'combat' needs replaces damage (not '{rev}')"; return false; }
+        string? fromZone = rEl.TryGetProperty("fromZone", out var fzEl) && fzEl.ValueKind == JsonValueKind.String
+            ? fzEl.GetString()!.Trim().ToLowerInvariant() : null;
+        string? toZone = rEl.TryGetProperty("toZone", out var tzEl) && tzEl.ValueKind == JsonValueKind.String
+            ? tzEl.GetString()!.Trim().ToLowerInvariant() : null;
+        foreach (var z in new[] { fromZone, toZone })
+        {
+            if (z != null && !ValidZoneName(z))
+            { why = $"Card '{cardId}': replacement zone '{z}' unknown (zones: battlefield, graveyard, exile, hand, library, stack, command)"; return false; }
+        }
+        if (rev == "dies")
+        {
+            // Dies IS battlefield→graveyard of a creature; a contradicting filter is a dead card.
+            if (fromZone != null && fromZone != "battlefield")
+            { why = $"Card '{cardId}': replaces dies is battlefield→graveyard (fromZone '{fromZone}' contradicts it)"; return false; }
+            if (toZone != null && toZone != "graveyard")
+            { why = $"Card '{cardId}': replaces dies is battlefield→graveyard (toZone '{toZone}' contradicts it)"; return false; }
+        }
+        if (!a.TryGetProperty("instead", out var iEl) || iEl.ValueKind != JsonValueKind.Object)
+        { why = $"Card '{cardId}': replacement ability missing 'instead'"; return false; }
+        string node = iEl.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
+        if (!DslVocabulary.DefinedInsteadNodeSet.Contains(node))
+        { why = $"Card '{cardId}': instead node '{node}' unknown"; return false; }
+        if (!DslVocabulary.InsteadNodeSet.Contains(node))
+        { why = $"Card '{cardId}': instead node '{node}' not implemented in the replacement hook slice"; return false; }
+        bool HasI(string p) => iEl.TryGetProperty(p, out var e) && e.ValueKind != JsonValueKind.Null;
+        int amount = 0;
+        bool hasAmount = iEl.TryGetProperty("amount", out var amEl) && amEl.ValueKind == JsonValueKind.Number && amEl.TryGetInt32(out amount);
+        string? mode = iEl.TryGetProperty("mode", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
+        bool doubles = mode == "double";
+        string? target = iEl.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() : null;
+        string? dest = iEl.TryGetProperty("destination", out var dEl) && dEl.ValueKind == JsonValueKind.String
+            ? dEl.GetString()!.Trim().ToLowerInvariant() : null;
+        if (node == "skip")
+        {
+            if (HasI("amount") || target != null || dest != null || mode != null)
+            { why = $"Card '{cardId}': instead 'skip' takes no amount/target/destination/mode"; return false; }
+        }
+        else if (node == "moveZone")
+        {
+            if (rev != "dies" && rev != "zoneChange")
+            { why = $"Card '{cardId}': instead 'moveZone' pairs with replaces dies/zoneChange only (not '{rev}')"; return false; }
+            if (dest == null || !ValidMoveDestination(dest))
+            { why = $"Card '{cardId}': instead 'moveZone' needs a 'destination' (hand, graveyard, exile, battlefield, libraryTop, libraryBottom)"; return false; }
+            if (HasI("amount") || target != null || mode != null)
+            { why = $"Card '{cardId}': instead 'moveZone' takes no amount/target/mode"; return false; }
+        }
+        else if (node == "draw" || node == "gainLife")
+        {
+            // Same-kind substitution (Thought Reflection flat-draw /
+            // Faithmender shapes): flat count rides InsteadAmount; gainLife
+            // also takes mode=double (Rhox Faithmender: double the replaced
+            // gain, no amount alongside — 0.2.14). Draw doubling is deferred.
+            // Cross-kind (0.2.16): damage→draw and damage→gainLife are FIXED
+            // counts (beneficiary is the entry controller, not the damaged
+            // player); damage→gainLife is flat-only (doubles rejected).
+            if (node == "draw" && rev != "draw" && rev != "damage")
+            { why = $"Card '{cardId}': instead 'draw' pairs with replaces draw or damage only (not '{rev}')"; return false; }
+            if (node == "gainLife" && rev != "lifeGain" && rev != "damage")
+            { why = $"Card '{cardId}': instead 'gainLife' pairs with replaces lifeGain or damage only (not '{rev}')"; return false; }
+            if (rev == "damage" && doubles)
+            { why = $"Card '{cardId}': instead '{node}' on replaces damage takes no 'mode' (doubling is lifeGain-only)"; return false; }
+            if (mode != null && !doubles)
+            { why = $"Card '{cardId}': instead '{node}' mode '{mode}' unknown (double)"; return false; }
+            if (doubles && node != "gainLife")
+            { why = $"Card '{cardId}': instead 'draw' takes no 'mode' (doubling draws is deferred)"; return false; }
+            if (doubles && HasI("amount"))
+            { why = $"Card '{cardId}': instead 'gainLife' mode=double takes no 'amount' (doubled from the event)"; return false; }
+            if (!doubles && (!hasAmount || amount < 1))
+            { why = $"Card '{cardId}': instead '{node}' needs integer 'amount' >= 1 (substituted count)"; return false; }
+            if (target != null || dest != null)
+            { why = $"Card '{cardId}': instead '{node}' takes no target/destination"; return false; }
+        }
+        else if (node == "createToken")
+        {
+            // Cross-kind sink (0.2.16, Hullbreacher shape): replaces draw or
+            // damage; fixed token count rides InsteadAmount, token definition
+            // rides the nested `token` object (same validation as one-shot
+            // createToken) under the entry controller. Tokens enter via
+            // CreateTokens (never AppendReplaced) — TokenCreatedEvent is not
+            // a routed kind, so the edge terminates by construction.
+            if (rev != "draw" && rev != "damage")
+            { why = $"Card '{cardId}': instead 'createToken' pairs with replaces draw or damage only (not '{rev}')"; return false; }
+            if (!hasAmount || amount < 1)
+            { why = $"Card '{cardId}': instead 'createToken' needs integer 'amount' >= 1 (token count)"; return false; }
+            if (target != null || dest != null || mode != null)
+            { why = $"Card '{cardId}': instead 'createToken' takes no target/destination/mode"; return false; }
+            if (!iEl.TryGetProperty("token", out var tokEl) || tokEl.ValueKind != JsonValueKind.Object)
+            { why = $"Card '{cardId}': instead 'createToken' needs a 'token' object (name + power + toughness)"; return false; }
+        }
+        else // preventDamage
+        {
+            if (rev != "damage")
+            { why = $"Card '{cardId}': instead 'preventDamage' pairs with replaces damage only (not '{rev}')"; return false; }
+            if (!hasAmount || amount < 1)
+            { why = $"Card '{cardId}': instead 'preventDamage' needs integer 'amount' >= 1 (shield size)"; return false; }
+            if (target == null || !DslVocabulary.DefinedInsteadTargetSet.Contains(target))
+            { why = $"Card '{cardId}': instead 'preventDamage' needs a 'target' (fixed words: {string.Join(", ", DslVocabulary.InsteadTargets)})"; return false; }
+            if (!DslVocabulary.InsteadTargetSet.Contains(target))
+            { why = $"Card '{cardId}': instead target '{target}' needs a chosen target (not implemented in the replacement hook slice)"; return false; }
+            if (dest != null || mode != null)
+            { why = $"Card '{cardId}': instead 'preventDamage' takes no destination/mode"; return false; }
+        }
+        // Duration + while clause: same rules as statics.
+        string dur = a.TryGetProperty("duration", out var dEl2) && dEl2.ValueKind == JsonValueKind.String ? dEl2.GetString()! : "";
+        if (!DslVocabulary.DefinedDurationSet.Contains(dur)) { why = $"Card '{cardId}': replacement duration '{dur}' unknown"; return false; }
+        if (!DslVocabulary.DurationSet.Contains(dur)) { why = $"Card '{cardId}': replacement duration '{dur}' not implemented in Phase 2"; return false; }
+        // Spell-position rule (0.2.12): the granting spell never persists on
+        // the battlefield, so whileSourceRemains has no source to track —
+        // reject loudly instead of minting an instantly-dead shield.
+        // Permanent-anchored abilities keep whileSourceRemains as before.
+        if (isSpellPosition && dur == "whileSourceRemains") { why = $"Card '{cardId}': replacement duration 'whileSourceRemains' needs a battlefield source (not applicable at spell position; use 'untilEndOfTurn')"; return false; }
+        string? whileControls = null;
+        bool whileCommander = false, hasWhile = false;
+        if (a.TryGetProperty("while", out var wEl) && wEl.ValueKind == JsonValueKind.Object)
+        {
+            hasWhile = true;
+            string cond = wEl.TryGetProperty("condition", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString()! : "";
+            if (cond == "controlsCommander")
+            {
+                if (wEl.TryGetProperty("permanent", out _))
+                { why = "controlsCommander takes no 'permanent' (commander is designated at game setup)"; return false; }
+                whileCommander = true;
+            }
+            else
+            {
+                if (!DslVocabulary.ConditionSet.Contains(cond))
+                { why = $"while condition '{cond}' unknown (conditions: {string.Join(", ", DslVocabulary.Conditions)})"; return false; }
+                if (!wEl.TryGetProperty("permanent", out var ppEl) || ppEl.ValueKind != JsonValueKind.String)
+                { why = "while needs a 'permanent' id (controls+permanent only until the layer engine)"; return false; }
+                whileControls = ppEl.GetString();
+            }
+        }
+        if (dur == "asLongAs" && !hasWhile) { why = $"Card '{cardId}': replacement duration 'asLongAs' needs a 'while' clause"; return false; }
+        if (dur != "asLongAs" && hasWhile) { why = $"Card '{cardId}': replacement duration '{dur}' takes no 'while' clause (asLongAs only)"; return false; }
+        string? tokenId = null;
+        if (node == "createToken")
+        {
+            var tokEl = iEl.GetProperty("token");
+            if (!TryTokenDef(tokEl, cardId, oracleId, extra, out string? tid, out string? terr))
+            { why = $"Card '{cardId}': instead 'createToken' token invalid ({terr})"; return false; }
+            tokenId = tid;
+        }
+        rdef = new ReplacementDef(rev, scope, fromZone, toZone, node, node == "preventDamage" || node == "draw" || node == "gainLife" || node == "createToken" ? amount : 0, doubles && rev == "lifeGain",
+            node == "preventDamage" ? target : null, node == "moveZone" ? dest : null,
+            dur, whileControls, whileCommander, damageScope, tokenId);
+        return true;
+    }
+
+    private static bool ValidZoneName(string z)
+        => z is "battlefield" or "graveyard" or "exile" or "hand" or "library" or "stack" or "command";
+
+    // Note: destination words are lowercased at parse; librarytop = put on top.
+    private static bool ValidMoveDestination(string d)
+        => d is "hand" or "graveyard" or "exile" or "battlefield" or "librarytop" or "librarybottom";
+
+    private static bool TryWard(JsonElement a, out ManaCost? cost, out string why)
+    {
+        cost = null; why = "";
+        if (!a.TryGetProperty("costs", out var costs) || costs.ValueKind != JsonValueKind.Array || costs.GetArrayLength() != 1)
+        { why = "ward costs other than a single mana amount not implemented in Phase 2"; return false; }
+        var co = costs[0];
+        string k = co.TryGetProperty("cost", out var kEl) && kEl.ValueKind == JsonValueKind.String ? kEl.GetString()! : "";
+        string amt = co.TryGetProperty("amount", out var aEl) && aEl.ValueKind == JsonValueKind.String ? aEl.GetString()! : "";
+        if (!DslVocabulary.CostSet.Contains(k))
+        { why = $"ward cost '{k}' unknown (costs: {string.Join(", ", DslVocabulary.Costs)})"; return false; }
+        if (k != "mana" || string.IsNullOrWhiteSpace(amt))
+        { why = "ward costs other than a single mana amount not implemented in Phase 2"; return false; }
+        try { cost = ManaCost.Parse(amt); }
+        catch (Exception ex) { why = $"bad ward amount: {ex.Message}"; return false; }
+        return true;
+    }
+}

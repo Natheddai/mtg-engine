@@ -1,0 +1,957 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+// Event log, schema v2: every mutation is a GameEvent applied via EventApplier.
+// The applier is deliberately dumb: new IDs, orders, snapshots, and RNG outcomes
+// are all stated in events by the engine. Replaying the log from the seed
+// reproduces the identical state with no Cards database and no RNG calls.
+// v1 logs (Phase 1) do not replay under v2 (see SchemaVersion).
+using System.Collections.Immutable;
+using System.Text.Json.Serialization;
+
+namespace MtgEngine;
+
+/// <summary>Event-schema version. Bumped on any breaking vocabulary change.</summary>
+public static class EventSchema
+{
+    public const int Version = 2;
+}
+
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
+[JsonDerivedType(typeof(GameCreatedEvent), "created")]
+[JsonDerivedType(typeof(LibraryShuffledEvent), "shuffled")]
+[JsonDerivedType(typeof(MulliganTakenEvent), "mullTaken")]
+[JsonDerivedType(typeof(MulliganKeptEvent), "mullKept")]
+[JsonDerivedType(typeof(TurnStartedEvent), "turnStarted")]
+[JsonDerivedType(typeof(StepAdvancedEvent), "step")]
+[JsonDerivedType(typeof(ManaAddedEvent), "manaAdded")]
+[JsonDerivedType(typeof(ManaPoolSetEvent), "manaSet")]
+[JsonDerivedType(typeof(ObjectTappedEvent), "tapped")]
+[JsonDerivedType(typeof(UntapAllEvent), "untapAll")]
+[JsonDerivedType(typeof(ObjectMovedZoneEvent), "movedZone")]
+[JsonDerivedType(typeof(CardDrawnEvent), "drawn")]
+[JsonDerivedType(typeof(DrawAttemptedEmptyEvent), "drawEmpty")]
+[JsonDerivedType(typeof(LandPlayedEvent), "landPlayed")]
+[JsonDerivedType(typeof(SpellCastEvent), "cast")]
+[JsonDerivedType(typeof(TriggerQueuedEvent), "triggerQueued")]
+[JsonDerivedType(typeof(TriggerPlacedEvent), "triggerPlaced")]
+[JsonDerivedType(typeof(TriggerDroppedEvent), "triggerDropped")]
+[JsonDerivedType(typeof(SpellResolvedEvent), "resolved")]
+[JsonDerivedType(typeof(DelayedTriggerCreatedEvent), "delayedCreated")]
+[JsonDerivedType(typeof(DelayedTriggerFiredEvent), "delayedFired")]
+[JsonDerivedType(typeof(ContinuousCreatedEvent), "continuousCreated")]
+[JsonDerivedType(typeof(ContinuousExpiredEvent), "continuousExpired")]
+[JsonDerivedType(typeof(ContinuousRetiredEvent), "continuousRetired")]
+[JsonDerivedType(typeof(ReplacementCreatedEvent), "replacementCreated")]
+[JsonDerivedType(typeof(ReplacementExpiredEvent), "replacementExpired")]
+[JsonDerivedType(typeof(ReplacementRetiredEvent), "replacementRetired")]
+[JsonDerivedType(typeof(ReplacementAppliedEvent), "replacementApplied")]
+[JsonDerivedType(typeof(CopiedEvent), "copied")]
+[JsonDerivedType(typeof(CopyRetiredEvent), "copyRetired")]
+[JsonDerivedType(typeof(SpellCopiedEvent), "spellCopied")]
+[JsonDerivedType(typeof(AttackersDeclaredEvent), "attackers")]
+[JsonDerivedType(typeof(BlockersDeclaredEvent), "blockers")]
+[JsonDerivedType(typeof(BlockerOrderEvent), "blockerOrder")]
+[JsonDerivedType(typeof(RemovedFromCombatEvent), "removedCombat")]
+[JsonDerivedType(typeof(DamageDealtEvent), "damageDealt")]
+[JsonDerivedType(typeof(TokenCreatedEvent), "tokenCreated")]
+[JsonDerivedType(typeof(CounterChangedEvent), "counters")]
+[JsonDerivedType(typeof(LifeChangedEvent), "life")]
+[JsonDerivedType(typeof(DamageMarkedEvent), "damage")]
+[JsonDerivedType(typeof(PlayerLostEvent), "lost")]
+[JsonDerivedType(typeof(PlayerLeftEvent), "left")]
+[JsonDerivedType(typeof(PriorityPassedEvent), "pass")]
+[JsonDerivedType(typeof(PriorityResetEvent), "prioReset")]
+[JsonDerivedType(typeof(CoinFlippedEvent), "coin")]
+[JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
+[JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
+[JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
+[JsonDerivedType(typeof(GameEndedEvent), "ended")]
+public abstract record GameEvent(int Seq);
+
+// --- setup (v2: Version carried; shuffle states its resulting order) ---
+public sealed record GameCreatedEvent(int Seq, int Version, ulong Seed, int PlayerCount, List<List<string>> Decklists, List<string> PlayerNames, List<string>? Commanders = null) : GameEvent(Seq);
+public sealed record LibraryShuffledEvent(int Seq, int PlayerIndex, ImmutableArray<int> ResultingOrder, ulong NewRngS) : GameEvent(Seq);
+public sealed record MulliganTakenEvent(int Seq, int PlayerIndex) : GameEvent(Seq); // counter only; moves/shuffle/draws are separate facts
+public sealed record MulliganKeptEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+
+// --- turns ---
+public sealed record TurnStartedEvent(int Seq, int TurnNumber, int ActivePlayer) : GameEvent(Seq);
+public sealed record StepAdvancedEvent(int Seq, TurnStep NewStep) : GameEvent(Seq);
+
+// --- mana / tapping ---
+public sealed record ManaAddedEvent(int Seq, int PlayerIndex, ManaColor Color, int Amount) : GameEvent(Seq);
+public sealed record ManaPoolSetEvent(int Seq, int PlayerIndex, ManaPool NewPool) : GameEvent(Seq);
+public sealed record ObjectTappedEvent(int Seq, int ObjectId, bool Tapped) : GameEvent(Seq);
+public sealed record UntapAllEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+
+// --- zones (v2: first-class facts; IDs stated by engine, never generated here) ---
+/// <summary>
+/// THE zone-change fact. OldObjectId must exist in FromZone; NewObject carries the
+/// engine-allocated new identity (Id must equal state NextObjectId). CauseStackId is
+/// the resolving stack object that caused the move (null for SBA/turn actions).
+/// LastKnown snapshots the object as it was before the move.
+/// </summary>
+public sealed record ObjectMovedZoneEvent(int Seq, int OldObjectId, GameObject NewObject, Zone FromZone, int? CauseStackId, string Reason, LastKnownInfo LastKnown, bool InsertLibraryTop = false) : GameEvent(Seq);
+/// <summary>One discrete draw: top-of-library OldObjectId becomes hand object NewObjectId.</summary>
+public sealed record CardDrawnEvent(int Seq, int PlayerIndex, int OldObjectId, int NewObjectId) : GameEvent(Seq);
+public sealed record DrawAttemptedEmptyEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+/// <summary>Land play count (115.2a, one per turn). Engine states the new count; applier installs it.</summary>
+public sealed record LandPlayedEvent(int Seq, int PlayerIndex, int NewLandsPlayed) : GameEvent(Seq);
+
+// --- stack (v2: moves are ObjectMovedZoneEvents; resolution markers only pop) ---
+/// <summary>Spell announcement. The hand-to-stack object move is a separate prior event; StackObjectId must exist in Zone.Stack.</summary>
+public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets) : GameEvent(Seq);
+/// <summary>A trigger was created (603.2). Appends to state QueuedTriggers. Never re-detected on replay.</summary>
+public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEvent(Seq);
+/// <summary>A queued trigger goes on the stack (603.3). Consumes the queue entry.</summary>
+public sealed record TriggerPlacedEvent(int Seq, int TriggerId, int StackId, int Controller, string DefinitionId, int SourceObjectId, string TriggerName, ImmutableArray<Target> Targets, string? ConditionControlsDef = null, bool FromDelayed = false, CardEffect Effect = CardEffect.None, int EffectValue = 0, TurnStep? DelayedUntilStep = null, string? EffectTargetPlayer = null, bool RequiresCommander = false) : GameEvent(Seq);
+/// <summary>A queued trigger was dropped (intervening-if false at placement). Consumes the queue entry.</summary>
+public sealed record TriggerDroppedEvent(int Seq, int TriggerId, string Reason) : GameEvent(Seq);
+public enum SpellOutcome { EnterBattlefield, Draw, Destroy, Counter, Fizzle, AbilityDraw, AbilityLife, Delayed, None, Damage, LifeLoss, Token, Counters, ZoneChange, AbilityDamage, AbilityLifeLoss, MassDestroy, Copy, CopyToken }
+/// <summary>Thin resolution marker: pops StackId. All object moves/draws are separate events.</summary>
+public sealed record SpellResolvedEvent(int Seq, int StackId, SpellOutcome Outcome, int? TargetObjectId, int? TargetStackId) : GameEvent(Seq);
+/// <summary>A delayed trigger was created at resolution (603.7). Appends to state DelayedTriggers.</summary>
+public sealed record DelayedTriggerCreatedEvent(int Seq, DelayedTrigger Delayed) : GameEvent(Seq);
+/// <summary>A due delayed trigger fired (removed from state DelayedTriggers; queue follows as TriggerQueuedEvent).</summary>
+public sealed record DelayedTriggerFiredEvent(int Seq, int TriggerId) : GameEvent(Seq);
+/// <summary>A continuous effect (611) was created (static ability entering with
+/// its source, or resolution granting one). Appends the entry — carrying its
+/// engine-allocated id and timestamp — to state ContinuousEffects.</summary>
+public sealed record ContinuousCreatedEvent(int Seq, ContinuousEffectEntry Effect) : GameEvent(Seq);
+/// <summary>An until-end-of-turn continuous effect ended (cleanup 514.2). Removes the entry.</summary>
+public sealed record ContinuousExpiredEvent(int Seq, int EffectId, string Reason) : GameEvent(Seq);
+/// <summary>A continuous effect retired because its source left the battlefield
+/// (611.2a static-source semantics). Removes the entry.</summary>
+public sealed record ContinuousRetiredEvent(int Seq, int EffectId, string Reason) : GameEvent(Seq);
+/// <summary>A replacement effect (614-616) was created (permanent with a
+/// replacement ability entering the battlefield). Appends the entry — carrying
+/// its engine-allocated id, timestamp (= entering event's Seq), and installed
+/// shield amount — to state ReplacementEffects.</summary>
+public sealed record ReplacementCreatedEvent(int Seq, ReplacementEntry Effect) : GameEvent(Seq);
+/// <summary>An until-end-of-turn replacement ended (cleanup 514.2). Removes the entry.</summary>
+public sealed record ReplacementExpiredEvent(int Seq, int EffectId, string Reason) : GameEvent(Seq);
+/// <summary>A replacement retired because its source left the battlefield,
+/// or because its shield was exhausted. Removes the entry.</summary>
+public sealed record ReplacementRetiredEvent(int Seq, int EffectId, string Reason) : GameEvent(Seq);
+/// <summary>A replacement applied to one event (614-616, 615 for shields).
+/// TargetEventSeq is the Seq of the event it modified (or would have: skip
+/// applications cite the dropped event's reserved Seq). NewRemaining carries
+/// the shield's unspent amount after this application (preventDamage only);
+/// the applier installs it, so shield state is purely a fold of logged facts.</summary>
+public sealed record ReplacementAppliedEvent(int Seq, int ReplacementId, int TargetEventSeq, string Kind, int? NewRemaining, string Note) : GameEvent(Seq);
+/// <summary>A permanent entered as a copy of another (CR 707; copy slice).
+/// Appends the entry — carrying its engine-allocated id, timestamp (= entering
+/// event's Seq), ultimate copied definition, and 707.2 exceptions — to state
+/// CopyEffects. Later reads overlay the object's printed characteristics.</summary>
+public sealed record CopiedEvent(int Seq, CopyEntry Entry) : GameEvent(Seq);
+/// <summary>A copy entry retired because its object left the battlefield
+/// (a zone change is a new identity; the copy does not follow). Removes the entry.</summary>
+public sealed record CopyRetiredEvent(int Seq, int EffectId, string Reason) : GameEvent(Seq);
+/// <summary>A spell was copied onto the stack (CR 707.10; copy slice). The copy
+/// is NOT cast (no cast-time decisions): the applier adds the stated stack
+/// object (flagged IsCopy: 707.10a, it ceases to exist instead of leaving
+/// the stack for a zone) and a Spell stack item with the stated targets
+/// under the copy controller's control.</summary>
+public sealed record SpellCopiedEvent(int Seq, GameObject Copy, int CopyStackId, int Controller, ImmutableArray<Target> Targets, int SourceStackId) : GameEvent(Seq);
+
+// --- combat (Phase 2; declarations are first-class log facts for replay) ---
+public sealed record AttackersDeclaredEvent(int Seq, int AttackingPlayer, ImmutableArray<AttackAssignment> Assignments) : GameEvent(Seq);
+public sealed record BlockersDeclaredEvent(int Seq, int DefendingPlayer, ImmutableArray<BlockAssignment> Assignments) : GameEvent(Seq);
+public sealed record BlockerOrderEvent(int Seq, int AttackerId, ImmutableArray<int> OrderedBlockerIds) : GameEvent(Seq);
+public sealed record RemovedFromCombatEvent(int Seq, int ObjectId, string Reason) : GameEvent(Seq);
+/// <summary>
+/// Combat or ability damage, logged per source and recipient (simultaneous within a step).
+/// Arithmetic only: recipient damage/life adjusted by Amount; SourceController gains LifeGained (lifelink, stated).
+/// </summary>
+public sealed record DamageDealtEvent(int Seq, int SourceObjectId, int SourceController, int Amount, int? RecipientPlayerIndex, int? RecipientObjectId, bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStackId) : GameEvent(Seq);
+/// <summary>
+/// A token entered the battlefield under a player's control (one-shot createToken).
+/// Tokens have no previous zone, so they are created (not moved) by this additive fact.
+/// </summary>
+public sealed record TokenCreatedEvent(int Seq, GameObject Token, string Reason, int? CauseStackId) : GameEvent(Seq);
+/// <summary>+1/+1 counter change (absolute). Engine states the new count; applier installs it.</summary>
+public sealed record CounterChangedEvent(int Seq, int ObjectId, int NewPlusOneCounters) : GameEvent(Seq);
+
+// --- life / damage (absolute sets; combat uses DamageDealtEvent) ---
+public sealed record LifeChangedEvent(int Seq, int PlayerIndex, int NewLife) : GameEvent(Seq);
+public sealed record DamageMarkedEvent(int Seq, int ObjectId, int NewDamage) : GameEvent(Seq);
+
+// --- players ---
+public sealed record PlayerLostEvent(int Seq, int PlayerIndex, string Reason) : GameEvent(Seq);
+public sealed record PlayerLeftEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+public sealed record PriorityPassedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+public sealed record PriorityResetEvent(int Seq, int NewPriorityPlayer) : GameEvent(Seq);
+public sealed record CoinFlippedEvent(int Seq, int PlayerIndex, bool Result, ulong NewRngS) : GameEvent(Seq);
+public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
+/// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
+public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, DecisionResponse Response) : GameEvent(Seq);
+public sealed record GameEndedEvent(int Seq, int? Winner) : GameEvent(Seq);
+
+/// <summary>Pure fold: Apply(state, event) = new state. No Cards database, no RNG calls, no ID generation.</summary>
+public static class EventApplier
+{
+    public static GameState Apply(GameState s, GameEvent ev)
+    {
+        // NOTE: no replacement hook here. The engine proposes events through
+        // EffectHooks.Propose BEFORE committing them to the log; replay folds the
+        // logged (post-replacement) events verbatim, never re-running detection.
+        return ev switch
+        {
+            GameCreatedEvent e => ApplyCreated(s, e),
+            LibraryShuffledEvent e => ApplyShuffled(s, e),
+            MulliganTakenEvent e => ApplyMulliganTaken(s, e),
+            MulliganKeptEvent e => ApplyMulliganKept(s, e),
+            TurnStartedEvent e => ApplyTurnStarted(s, e),
+            StepAdvancedEvent e => ApplyStep(s, e),
+            ManaAddedEvent e => ApplyManaAdded(s, e),
+            ManaPoolSetEvent e => ApplyManaSet(s, e),
+            ObjectTappedEvent e => ApplyTapped(s, e),
+            UntapAllEvent e => ApplyUntapAll(s, e),
+            ObjectMovedZoneEvent e => ApplyZoneMove(s, e),
+            CardDrawnEvent e => ApplyDraw(s, e),
+            DrawAttemptedEmptyEvent e => ApplyDrawEmpty(s, e),
+            LandPlayedEvent e => ApplyLandPlayed(s, e),
+            SpellCastEvent e => ApplyCast(s, e),
+            TriggerQueuedEvent e => ApplyTriggerQueued(s, e),
+            TriggerPlacedEvent e => ApplyTriggerPlaced(s, e),
+            TriggerDroppedEvent e => ApplyTriggerDropped(s, e),
+            SpellResolvedEvent e => ApplyResolved(s, e),
+            DelayedTriggerCreatedEvent e => ApplyDelayedCreated(s, e),
+            DelayedTriggerFiredEvent e => ApplyDelayedFired(s, e),
+            ContinuousCreatedEvent e => ApplyContinuousCreated(s, e),
+            ContinuousExpiredEvent e => ApplyContinuousRemoved(s, e.EffectId, "expired"),
+            ContinuousRetiredEvent e => ApplyContinuousRemoved(s, e.EffectId, "retired"),
+            ReplacementCreatedEvent e => ApplyReplacementCreated(s, e),
+            ReplacementExpiredEvent e => ApplyReplacementRemoved(s, e.EffectId, "expired"),
+            ReplacementRetiredEvent e => ApplyReplacementRemoved(s, e.EffectId, "retired"),
+            ReplacementAppliedEvent e => ApplyReplacementApplied(s, e),
+            CopiedEvent e => ApplyCopied(s, e),
+            CopyRetiredEvent e => ApplyCopyRemoved(s, e.EffectId, "retired"),
+            SpellCopiedEvent e => ApplySpellCopied(s, e),
+            AttackersDeclaredEvent e => ApplyAttackers(s, e),
+            BlockersDeclaredEvent e => ApplyBlockers(s, e),
+            BlockerOrderEvent e => ApplyBlockerOrder(s, e),
+            RemovedFromCombatEvent e => ApplyRemovedCombat(s, e),
+            DamageDealtEvent e => ApplyDamageDealt(s, e),
+            TokenCreatedEvent e => ApplyTokenCreated(s, e),
+            CounterChangedEvent e => ApplyCounters(s, e),
+            LifeChangedEvent e => ApplyLife(s, e),
+            DamageMarkedEvent e => ApplyDamage(s, e),
+            PlayerLostEvent e => ApplyLost(s, e),
+            PlayerLeftEvent e => ApplyLeft(s, e),
+            PriorityPassedEvent e => ApplyPass(s, e),
+            PriorityResetEvent e => s with { PriorityPlayer = e.NewPriorityPlayer, PassCount = 0 },
+            CoinFlippedEvent e => ApplyCoin(s, e),
+            ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
+            StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
+            DecisionLoggedEvent e => s,
+            GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
+            _ => throw new InvalidOperationException($"Unknown event {ev.GetType().Name}"),
+        };
+    }
+
+    private static GameState ApplyCreated(GameState s, GameCreatedEvent e)
+    {
+        if (e.Version != EventSchema.Version)
+            throw new InvalidOperationException($"Log schema v{e.Version} unsupported (engine v{EventSchema.Version}).");
+        var players = ImmutableArray.CreateBuilder<PlayerState>();
+        var objs = ImmutableDictionary.CreateBuilder<int, GameObject>();
+        int nextId = 1;
+        for (int p = 0; p < e.PlayerCount; p++)
+        {
+            var lib = ImmutableArray.CreateBuilder<int>();
+            foreach (var cardId in e.Decklists[p])
+            {
+                var o = new GameObject(nextId, cardId, p, p, Zone.Library);
+                objs.Add(nextId, o);
+                lib.Add(nextId);
+                nextId++;
+            }
+            string name = p < e.PlayerNames.Count ? e.PlayerNames[p] : $"P{p}";
+            string? cmdr = e.Commanders != null && p < e.Commanders.Count ? e.Commanders[p] : null;
+            players.Add(new PlayerState(p, name, 20, lib.ToImmutable(), ImmutableArray<int>.Empty,
+                ImmutableArray<int>.Empty, ManaPool.Empty, 0, false, false, false, 0, false, 0, cmdr));
+        }
+        var order = Enumerable.Range(0, e.PlayerCount).ToImmutableArray();
+        return s with
+        {
+            Seed = e.Seed,
+            Rng = RngState.FromSeed(e.Seed),
+            NextObjectId = nextId,
+            NextStackId = 1,
+            NextTriggerId = 1,
+            TurnNumber = 0,
+            ActivePlayer = 0,
+            Step = TurnStep.Untap,
+            PriorityPlayer = -1,
+            PassCount = 0,
+            Stack = ImmutableArray<StackItem>.Empty,
+            Players = players.ToImmutable(),
+            Battlefield = ImmutableArray<int>.Empty,
+            Exile = ImmutableArray<int>.Empty,
+            Command = ImmutableArray<int>.Empty,
+            Objects = objs.ToImmutable(),
+            Losers = ImmutableHashSet<int>.Empty,
+            ExtraTurns = ImmutableList<int>.Empty,
+            StepsSkippedThisTurn = ImmutableHashSet<TurnStep>.Empty,
+            QueuedTriggers = ImmutableArray<QueuedTrigger>.Empty,
+            DelayedTriggers = ImmutableArray<DelayedTrigger>.Empty,
+            Combat = null,
+            Status = GameStatus.PreGameMulligan,
+            Mulligan = new MulliganState(order, 0),
+            Winner = null,
+            ContinuousEffects = ImmutableArray<ContinuousEffectEntry>.Empty,
+            NextContinuousId = 1,
+            ReplacementEffects = ImmutableArray<ReplacementEntry>.Empty,
+            NextReplacementId = 1,
+            CopyEffects = ImmutableArray<CopyEntry>.Empty,
+            NextCopyId = 1,
+        };
+    }
+
+    private static GameState ApplyShuffled(GameState s, LibraryShuffledEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        // Order + RNG outcome stated by engine; applier only installs them.
+        var np = p with { Library = e.ResultingOrder };
+        return s with { Rng = new RngState(e.NewRngS), Players = s.Players.SetItem(e.PlayerIndex, np) };
+    }
+
+    private static GameState ApplyMulliganTaken(GameState s, MulliganTakenEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        var np = p with { MulligansTaken = p.MulligansTaken + 1 };
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, np) };
+    }
+
+    private static GameState ApplyMulliganKept(GameState s, MulliganKeptEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        var np = p with { HasKeptMulligan = true };
+        var m = s.Mulligan;
+        MulliganState? nm = m;
+        if (m != null) nm = m with { Position = m.Position + 1 };
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, np), Mulligan = nm };
+    }
+
+    private static GameState ApplyTurnStarted(GameState s, TurnStartedEvent e)
+    {
+        var players = s.Players;
+        for (int i = 0; i < players.Length; i++)
+        {
+            var pl = players[i];
+            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0 });
+        }
+        var extra = s.ExtraTurns;
+        if (extra.Count > 0 && extra[0] == e.ActivePlayer) extra = extra.RemoveAt(0);
+        return s with
+        {
+            TurnNumber = e.TurnNumber,
+            ActivePlayer = e.ActivePlayer,
+            Step = TurnStep.Untap,
+            PriorityPlayer = -1,
+            PassCount = 0,
+            Status = GameStatus.InProgress,
+            StepsSkippedThisTurn = ImmutableHashSet<TurnStep>.Empty,
+            Players = players,
+            ExtraTurns = extra,
+            Combat = null,
+            Mulligan = null,
+        };
+    }
+
+    private static GameState ApplyStep(GameState s, StepAdvancedEvent e)
+    {
+        // 106.4: empty all pools on step change.
+        var players = s.Players;
+        for (int i = 0; i < players.Length; i++)
+            players = players.SetItem(i, players[i] with { Mana = ManaPool.Empty });
+        var combat = s.Combat;
+        if (!TurnStructure.IsCombatStep(e.NewStep)) combat = null;
+        return s with { Step = e.NewStep, PriorityPlayer = -1, PassCount = 0, Players = players, Combat = combat };
+    }
+
+    private static GameState ApplyManaAdded(GameState s, ManaAddedEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        var nm = p.Mana.Add(e.Color, e.Amount);
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { Mana = nm }) };
+    }
+
+    private static GameState ApplyManaSet(GameState s, ManaPoolSetEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { Mana = e.NewPool }) };
+    }
+
+    private static GameState ApplyTapped(GameState s, ObjectTappedEvent e)
+    {
+        if (!s.Objects.TryGetValue(e.ObjectId, out var o)) return s;
+        return s with { Objects = s.Objects.SetItem(e.ObjectId, o with { Tapped = e.Tapped }) };
+    }
+
+    private static GameState ApplyUntapAll(GameState s, UntapAllEvent e)
+    {
+        var b = s.Objects.ToBuilder();
+        foreach (var id in s.Battlefield)
+        {
+            if (b.TryGetValue(id, out var o) && o.ControllerIndex == e.PlayerIndex && o.Tapped)
+                b[id] = o with { Tapped = false };
+        }
+        return s with { Objects = b.ToImmutable() };
+    }
+
+    private static ImmutableArray<int> RemoveFromList(ImmutableArray<int> list, int id)
+    {
+        int i = list.IndexOf(id);
+        return i < 0 ? list : list.RemoveAt(i);
+    }
+
+    /// <summary>THE token-creation fold. The token id must equal the state watermark.</summary>
+    private static GameState ApplyTokenCreated(GameState s, TokenCreatedEvent e)
+    {
+        if (e.Token.Id != s.NextObjectId)
+            throw new InvalidOperationException($"Token create: id {e.Token.Id} != NextObjectId {s.NextObjectId}.");
+        if (e.Token.Zone != Zone.Battlefield)
+            throw new InvalidOperationException($"Token create: token {e.Token.Id} is not entering the battlefield.");
+        // Token ETB detection stays engine-side (603.2); self-only ETB in this build means
+        // loader-generated token defs (no abilities) need no detection here.
+        return s with
+        {
+            NextObjectId = s.NextObjectId + 1,
+            Objects = s.Objects.Add(e.Token.Id, e.Token),
+            Battlefield = s.Battlefield.Add(e.Token.Id),
+        };
+    }
+
+    /// <summary>THE zone-change fold. All IDs stated; zero computation beyond list maintenance.</summary>
+    private static GameState ApplyZoneMove(GameState s, ObjectMovedZoneEvent e)
+    {
+        if (!s.Objects.TryGetValue(e.OldObjectId, out var old))
+            throw new InvalidOperationException($"Zone move: old object {e.OldObjectId} missing ({e.Reason}).");
+        if (old.Zone != e.FromZone)
+            throw new InvalidOperationException($"Zone move: object {e.OldObjectId} is in {old.Zone}, event says {e.FromZone}.");
+        if (e.NewObject.Id != s.NextObjectId)
+            throw new InvalidOperationException($"Zone move: new id {e.NewObject.Id} != NextObjectId {s.NextObjectId}.");
+        var objs = s.Objects.Remove(e.OldObjectId).Add(e.NewObject.Id, e.NewObject);
+        var players = s.Players;
+        ImmutableArray<int> bf = s.Battlefield, ex = s.Exile, cmd = s.Command;
+        // Remove old from its zone list (stack objects live in no list).
+        switch (e.FromZone)
+        {
+            case Zone.Library:
+                {
+                    bool found = false;
+                    for (int pi = 0; pi < players.Length && !found; pi++)
+                    {
+                        var pl = players[pi];
+                        int i = pl.Library.IndexOf(e.OldObjectId);
+                        if (i >= 0) { players = players.SetItem(pi, pl with { Library = pl.Library.RemoveAt(i) }); found = true; }
+                    }
+                    if (!found) throw new InvalidOperationException($"Zone move: {e.OldObjectId} not in any library.");
+                    break;
+                }
+            case Zone.Hand:
+                {
+                    var pl = players[old.OwnerIndex];
+                    players = players.SetItem(old.OwnerIndex, pl with { Hand = RemoveFromList(pl.Hand, e.OldObjectId) });
+                    break;
+                }
+            case Zone.Graveyard:
+                {
+                    var pl = players[old.OwnerIndex];
+                    players = players.SetItem(old.OwnerIndex, pl with { Graveyard = RemoveFromList(pl.Graveyard, e.OldObjectId) });
+                    break;
+                }
+            case Zone.Battlefield: bf = RemoveFromList(bf, e.OldObjectId); break;
+            case Zone.Exile: ex = RemoveFromList(ex, e.OldObjectId); break;
+            case Zone.Command: cmd = RemoveFromList(cmd, e.OldObjectId); break;
+            case Zone.Stack: break; // stack objects live in no zone list
+        }
+        // Add new to its zone list.
+        switch (e.NewObject.Zone)
+        {
+            case Zone.Library:
+                {
+                    // Engine appends to bottom (end); libraryTop effects state InsertLibraryTop.
+                    var pl = players[e.NewObject.OwnerIndex];
+                    players = players.SetItem(e.NewObject.OwnerIndex, e.InsertLibraryTop
+                        ? pl with { Library = pl.Library.Insert(0, e.NewObject.Id) }
+                        : pl with { Library = pl.Library.Add(e.NewObject.Id) });
+                    break;
+                }
+            case Zone.Hand:
+                {
+                    var pl = players[e.NewObject.OwnerIndex];
+                    players = players.SetItem(e.NewObject.OwnerIndex, pl with { Hand = pl.Hand.Add(e.NewObject.Id) });
+                    break;
+                }
+            case Zone.Graveyard:
+                {
+                    var pl = players[e.NewObject.OwnerIndex];
+                    players = players.SetItem(e.NewObject.OwnerIndex, pl with { Graveyard = pl.Graveyard.Add(e.NewObject.Id) });
+                    break;
+                }
+            case Zone.Battlefield: bf = bf.Add(e.NewObject.Id); break;
+            case Zone.Exile: ex = ex.Add(e.NewObject.Id); break;
+            case Zone.Command: cmd = cmd.Add(e.NewObject.Id); break;
+            case Zone.Stack: break;
+        }
+        return s with
+        {
+            NextObjectId = s.NextObjectId + 1,
+            Objects = objs,
+            Battlefield = bf,
+            Exile = ex,
+            Command = cmd,
+            Players = players,
+        };
+    }
+
+    private static GameState ApplyDraw(GameState s, CardDrawnEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        if (p.Library.IsEmpty || p.Library[0] != e.OldObjectId)
+            throw new InvalidOperationException($"Draw: top of library is not {e.OldObjectId}.");
+        if (!s.Objects.TryGetValue(e.OldObjectId, out var old) || old.Zone != Zone.Library)
+            throw new InvalidOperationException($"Draw: object {e.OldObjectId} not in library.");
+        if (e.NewObjectId != s.NextObjectId)
+            throw new InvalidOperationException($"Draw: new id {e.NewObjectId} != NextObjectId {s.NextObjectId}.");
+        var nobj = old with { Id = e.NewObjectId, Zone = Zone.Hand };
+        var objs = s.Objects.Remove(e.OldObjectId).Add(e.NewObjectId, nobj);
+        var np = p with { Library = p.Library.RemoveAt(0), Hand = p.Hand.Add(e.NewObjectId) };
+        return s with { NextObjectId = s.NextObjectId + 1, Objects = objs, Players = s.Players.SetItem(e.PlayerIndex, np) };
+    }
+
+    private static GameState ApplyDrawEmpty(GameState s, DrawAttemptedEmptyEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { AttemptedDrawFromEmpty = true }) };
+    }
+
+    private static GameState ApplyLandPlayed(GameState s, LandPlayedEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { LandsPlayedThisTurn = e.NewLandsPlayed }) };
+    }
+
+    private static GameState ApplyCast(GameState s, SpellCastEvent e)
+    {
+        if (e.StackId != s.NextStackId)
+            throw new InvalidOperationException($"Cast: stack id {e.StackId} != NextStackId {s.NextStackId}.");
+        if (!s.Objects.TryGetValue(e.StackObjectId, out var so) || so.Zone != Zone.Stack)
+            throw new InvalidOperationException($"Cast: stack object {e.StackObjectId} missing (move must precede cast).");
+        var p = s.Players[e.Controller];
+        var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets);
+        return s with
+        {
+            NextStackId = s.NextStackId + 1,
+            Stack = s.Stack.Add(item),
+            Players = s.Players.SetItem(e.Controller, p),
+        };
+    }
+
+    private static GameState ApplyTriggerQueued(GameState s, TriggerQueuedEvent e)
+    {
+        if (e.Trigger.TriggerId != s.NextTriggerId)
+            throw new InvalidOperationException($"TriggerQueued: id {e.Trigger.TriggerId} != NextTriggerId {s.NextTriggerId}.");
+        return s with
+        {
+            NextTriggerId = s.NextTriggerId + 1,
+            QueuedTriggers = s.QueuedTriggers.Add(e.Trigger),
+        };
+    }
+
+    private static GameState ApplyTriggerPlaced(GameState s, TriggerPlacedEvent e)
+    {
+        if (e.StackId != s.NextStackId)
+            throw new InvalidOperationException($"TriggerPlaced: stack id {e.StackId} != NextStackId {s.NextStackId}.");
+        int qi = -1;
+        for (int i = 0; i < s.QueuedTriggers.Length; i++)
+            if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
+        if (qi < 0) throw new InvalidOperationException($"TriggerPlaced: queued trigger {e.TriggerId} missing.");
+        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander);
+        return s with
+        {
+            NextStackId = s.NextStackId + 1,
+            Stack = s.Stack.Add(item),
+            QueuedTriggers = s.QueuedTriggers.RemoveAt(qi),
+        };
+    }
+
+    private static GameState ApplyDelayedFired(GameState s, DelayedTriggerFiredEvent e)
+    {
+        int di = -1;
+        for (int i = 0; i < s.DelayedTriggers.Length; i++)
+            if (s.DelayedTriggers[i].TriggerId == e.TriggerId) { di = i; break; }
+        if (di < 0) throw new InvalidOperationException($"DelayedFired: delayed trigger {e.TriggerId} missing.");
+        return s with { DelayedTriggers = s.DelayedTriggers.RemoveAt(di) };
+    }
+
+    private static GameState ApplyTriggerDropped(GameState s, TriggerDroppedEvent e)
+    {
+        int qi = -1;
+        for (int i = 0; i < s.QueuedTriggers.Length; i++)
+            if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
+        if (qi < 0) throw new InvalidOperationException($"TriggerDropped: queued trigger {e.TriggerId} missing.");
+        return s with { QueuedTriggers = s.QueuedTriggers.RemoveAt(qi) };
+    }
+
+    private static GameState RemoveStackItem(GameState s, int stackId, out StackItem item)
+    {
+        int idx = -1;
+        for (int i = s.Stack.Length - 1; i >= 0; i--) if (s.Stack[i].StackId == stackId) { idx = i; break; }
+        if (idx < 0) throw new InvalidOperationException($"Resolve: stack #{stackId} missing.");
+        item = s.Stack[idx];
+        return s with { Stack = s.Stack.RemoveAt(idx) };
+    }
+
+    private static GameState ApplyResolved(GameState s, SpellResolvedEvent e)
+    {
+        // Thin marker: pops the stack item. Moves/draws are separate logged facts.
+        // Countering also removes the countered spell item (its object move is a separate fact).
+        // Priority derivation: after anything resolves, the active player gets priority
+        // (so no PriorityResetEvent is emitted on resolution paths).
+        var ns = RemoveStackItem(s, e.StackId, out var resolved);
+        ns = RemoveCeasedCopy(ns, resolved);
+        if (e.Outcome == SpellOutcome.Counter && e.TargetStackId.HasValue)
+        {
+            try
+            {
+                ns = RemoveStackItem(ns, e.TargetStackId.Value, out var countered);
+                ns = RemoveCeasedCopy(ns, countered);
+            }
+            catch (InvalidOperationException) { /* already gone; keep forward progress */ }
+        }
+        return ns with { PriorityPlayer = ns.ActivePlayer, PassCount = 0 };
+    }
+
+    /// <summary>CR 707.10a: a spell copy that left the stack ceases to exist.
+    /// A normal spell was already moved off the stack by a zone-change fact,
+    /// so its source object is gone; a copy skipped that move, so its flagged
+    /// stack object is still present and must be deleted here (never a zone
+    /// change, never a graveyard object). Clone permanents are unaffected:
+    /// they are real objects and are never flagged.</summary>
+    private static GameState RemoveCeasedCopy(GameState s, StackItem item)
+    {
+        if (s.Objects.TryGetValue(item.SourceObjectId, out var o) && o.IsCopy && o.Zone == Zone.Stack)
+            return s with { Objects = s.Objects.Remove(item.SourceObjectId) };
+        return s;
+    }
+
+    private static GameState ApplyDelayedCreated(GameState s, DelayedTriggerCreatedEvent e)
+    {
+        if (e.Delayed.TriggerId != s.NextTriggerId)
+            throw new InvalidOperationException($"DelayedCreated: id {e.Delayed.TriggerId} != NextTriggerId {s.NextTriggerId}.");
+        return s with
+        {
+            NextTriggerId = s.NextTriggerId + 1,
+            DelayedTriggers = s.DelayedTriggers.Add(e.Delayed),
+        };
+    }
+
+    private static GameState ApplyContinuousCreated(GameState s, ContinuousCreatedEvent e)
+    {
+        if (e.Effect.Id != s.NextContinuousId)
+            throw new InvalidOperationException($"ContinuousCreated: id {e.Effect.Id} != NextContinuousId {s.NextContinuousId}.");
+        return s with
+        {
+            NextContinuousId = s.NextContinuousId + 1,
+            ContinuousEffects = s.ContinuousEffects.Add(e.Effect),
+        };
+    }
+
+    private static GameState ApplyContinuousRemoved(GameState s, int effectId, string what)
+    {
+        int i = -1;
+        for (int k = 0; k < s.ContinuousEffects.Length; k++)
+            if (s.ContinuousEffects[k].Id == effectId) { i = k; break; }
+        if (i < 0) throw new InvalidOperationException($"Continuous{what}: effect {effectId} missing.");
+        return s with { ContinuousEffects = s.ContinuousEffects.RemoveAt(i) };
+    }
+
+    private static GameState ApplyReplacementCreated(GameState s, ReplacementCreatedEvent e)
+    {
+        if (e.Effect.Id != s.NextReplacementId)
+            throw new InvalidOperationException($"ReplacementCreated: id {e.Effect.Id} != NextReplacementId {s.NextReplacementId}.");
+        return s with
+        {
+            NextReplacementId = s.NextReplacementId + 1,
+            ReplacementEffects = s.ReplacementEffects.Add(e.Effect),
+        };
+    }
+
+    private static GameState ApplyReplacementRemoved(GameState s, int effectId, string what)
+    {
+        int i = -1;
+        for (int k = 0; k < s.ReplacementEffects.Length; k++)
+            if (s.ReplacementEffects[k].Id == effectId) { i = k; break; }
+        if (i < 0) throw new InvalidOperationException($"Replacement{what}: effect {effectId} missing.");
+        return s with { ReplacementEffects = s.ReplacementEffects.RemoveAt(i) };
+    }
+
+    private static GameState ApplyReplacementApplied(GameState s, ReplacementAppliedEvent e)
+    {
+        int i = -1;
+        for (int k = 0; k < s.ReplacementEffects.Length; k++)
+            if (s.ReplacementEffects[k].Id == e.ReplacementId) { i = k; break; }
+        if (i < 0) throw new InvalidOperationException($"ReplacementApplied: effect {e.ReplacementId} missing.");
+        if (e.NewRemaining.HasValue)
+            return s with { ReplacementEffects = s.ReplacementEffects.SetItem(i, s.ReplacementEffects[i] with { ShieldRemaining = e.NewRemaining.Value }) };
+        return s;
+    }
+
+    private static GameState ApplyCopied(GameState s, CopiedEvent e)
+    {
+        if (e.Entry.Id != s.NextCopyId)
+            throw new InvalidOperationException($"Copied: id {e.Entry.Id} != NextCopyId {s.NextCopyId}.");
+        if (!s.Objects.TryGetValue(e.Entry.ObjectId, out var o) || o.Zone != Zone.Battlefield)
+            throw new InvalidOperationException($"Copied: object {e.Entry.ObjectId} is not on the battlefield.");
+        return s with
+        {
+            NextCopyId = s.NextCopyId + 1,
+            CopyEffects = s.CopyEffects.Add(e.Entry),
+        };
+    }
+
+    private static GameState ApplyCopyRemoved(GameState s, int effectId, string what)
+    {
+        int i = -1;
+        for (int k = 0; k < s.CopyEffects.Length; k++)
+            if (s.CopyEffects[k].Id == effectId) { i = k; break; }
+        if (i < 0) throw new InvalidOperationException($"Copy{what}: effect {effectId} missing.");
+        return s with { CopyEffects = s.CopyEffects.RemoveAt(i) };
+    }
+
+    private static GameState ApplySpellCopied(GameState s, SpellCopiedEvent e)
+    {
+        // 707.10: the copy exists on the stack under the copy controller;
+        // it was never cast (no cast trigger, no cost). Engine states both ids.
+        if (e.Copy.Id != s.NextObjectId)
+            throw new InvalidOperationException($"SpellCopied: object id {e.Copy.Id} != NextObjectId {s.NextObjectId}.");
+        if (e.Copy.Zone != Zone.Stack)
+            throw new InvalidOperationException($"SpellCopied: copy {e.Copy.Id} is not on the stack.");
+        if (e.CopyStackId != s.NextStackId)
+            throw new InvalidOperationException($"SpellCopied: stack id {e.CopyStackId} != NextStackId {s.NextStackId}.");
+        var item = new StackItem(e.CopyStackId, StackItemKind.Spell, e.Copy.DefinitionId, e.Controller, e.Copy.Id, e.Targets);
+        return s with
+        {
+            NextObjectId = s.NextObjectId + 1,
+            NextStackId = s.NextStackId + 1,
+            Objects = s.Objects.Add(e.Copy.Id, e.Copy),
+            Stack = s.Stack.Add(item),
+        };
+    }
+
+    private static GameState ApplyAttackers(GameState s, AttackersDeclaredEvent e)
+    {
+        var attackers = e.Assignments.Select(a => new AttackerDecl(a.AttackerId, a.DefenderPlayerIndex)).ToImmutableArray();
+        return s with
+        {
+            Combat = new CombatState(e.AttackingPlayer, attackers, ImmutableArray<BlockerDecl>.Empty,
+                ImmutableHashSet<int>.Empty, false, ImmutableArray<OrderedBlockers>.Empty,
+                ImmutableHashSet<int>.Empty),
+        };
+    }
+
+    private static GameState ApplyBlockers(GameState s, BlockersDeclaredEvent e)
+    {
+        if (s.Combat == null) throw new InvalidOperationException("Blockers declared with no combat.");
+        var blockers = s.Combat.Blockers.AddRange(e.Assignments.Select(a => new BlockerDecl(a.BlockerId, a.AttackerId)));
+        // Mark blocked attackers (509.1h: an attacker with a declared blocker stays blocked).
+        var atk = s.Combat.Attackers;
+        foreach (var a in e.Assignments)
+        {
+            int i = -1;
+            for (int k = 0; k < atk.Length; k++) if (atk[k].AttackerId == a.AttackerId) { i = k; break; }
+            if (i >= 0 && !atk[i].WasBlocked) atk = atk.SetItem(i, atk[i] with { WasBlocked = true });
+        }
+        return s with { Combat = s.Combat with { Blockers = blockers, Attackers = atk, BlockersDeclaredBy = s.Combat.BlockersDeclaredBy.Add(e.DefendingPlayer) } };
+    }
+
+    private static GameState ApplyBlockerOrder(GameState s, BlockerOrderEvent e)
+    {
+        if (s.Combat == null) throw new InvalidOperationException("Blocker order with no combat.");
+        var orders = s.Combat.BlockerOrders.RemoveAll(o => o.AttackerId == e.AttackerId)
+            .Add(new OrderedBlockers(e.AttackerId, e.OrderedBlockerIds));
+        return s with { Combat = s.Combat with { BlockerOrders = orders } };
+    }
+
+    private static GameState ApplyRemovedCombat(GameState s, RemovedFromCombatEvent e)
+    {
+        if (s.Combat == null) return s;
+        return s with { Combat = s.Combat with { RemovedFromCombat = s.Combat.RemovedFromCombat.Add(e.ObjectId) } };
+    }
+
+    private static GameState ApplyDamageDealt(GameState s, DamageDealtEvent e)
+    {
+        var objs = s.Objects;
+        var players = s.Players;
+        if (e.RecipientObjectId.HasValue)
+        {
+            if (!objs.TryGetValue(e.RecipientObjectId.Value, out var o))
+                throw new InvalidOperationException($"Damage: recipient {e.RecipientObjectId} missing.");
+            objs = objs.SetItem(e.RecipientObjectId.Value,
+                o with { Damage = o.Damage + e.Amount, DeathtouchDamage = o.DeathtouchDamage || (e.Deathtouch && e.Amount > 0) });
+        }
+        else if (e.RecipientPlayerIndex.HasValue)
+        {
+            var pl = players[e.RecipientPlayerIndex.Value];
+            players = players.SetItem(e.RecipientPlayerIndex.Value, pl with { Life = pl.Life - e.Amount });
+        }
+        if (e.LifeGained != 0)
+        {
+            var c = players[e.SourceController];
+            players = players.SetItem(e.SourceController, c with { Life = c.Life + e.LifeGained });
+        }
+        return s with { Objects = objs, Players = players };
+    }
+
+    private static GameState ApplyCounters(GameState s, CounterChangedEvent e)
+    {
+        if (!s.Objects.TryGetValue(e.ObjectId, out var o)) return s;
+        return s with { Objects = s.Objects.SetItem(e.ObjectId, o with { PlusOneCounters = e.NewPlusOneCounters }) };
+    }
+
+    private static GameState ApplyLife(GameState s, LifeChangedEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { Life = e.NewLife }) };
+    }
+
+    private static GameState ApplyDamage(GameState s, DamageMarkedEvent e)
+    {
+        if (!s.Objects.TryGetValue(e.ObjectId, out var o)) return s;
+        // Damage removal (cleanup 514.2) also clears deathtouch marking.
+        bool clearDeathtouch = e.NewDamage == 0;
+        return s with { Objects = s.Objects.SetItem(e.ObjectId, o with { Damage = e.NewDamage, DeathtouchDamage = clearDeathtouch ? false : o.DeathtouchDamage }) };
+    }
+
+    private static GameState ApplyLost(GameState s, PlayerLostEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        if (!p.IsAlive) return s;
+        var np = p with { HasLost = true };
+        var s2 = s with { Players = s.Players.SetItem(e.PlayerIndex, np), Losers = s.Losers.Add(e.PlayerIndex) };
+        return ApplyPlayerGone(s2, e.PlayerIndex);
+    }
+
+    private static GameState ApplyLeft(GameState s, PlayerLeftEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        if (!p.IsAlive) return s;
+        var np = p with { HasLeft = true, HasLost = true };
+        var s2 = s with { Players = s.Players.SetItem(e.PlayerIndex, np), Losers = s.Losers.Add(e.PlayerIndex) };
+        return ApplyPlayerGone(s2, e.PlayerIndex);
+    }
+
+    /// <summary>800.4 cleanup shared by the lost and left paths (caller sets flags/Losers first).</summary>
+    private static GameState ApplyPlayerGone(GameState s, int playerIndex)
+    {
+        var s2 = s;
+        // 800.4: filter in-state pending triggers/delayed/combat entries referencing the gone player first.
+        var qt = s2.QueuedTriggers;
+        foreach (var t in s2.QueuedTriggers)
+            if (t.Controller == playerIndex) qt = qt.Remove(t);
+        var dt = s2.DelayedTriggers;
+        foreach (var t in s2.DelayedTriggers)
+            if (t.Controller == playerIndex) dt = dt.Remove(t);
+        CombatState? combat = s2.Combat;
+        if (combat != null)
+        {
+            var atk = combat.Attackers;
+            foreach (var a in combat.Attackers)
+            {
+                bool attackerGone = !s2.Objects.TryGetValue(a.AttackerId, out var ao) || ao.OwnerIndex == playerIndex;
+                if (attackerGone) { atk = atk.Remove(a); continue; }
+                // Defender left the game: attacker is removed from combat (stays on battlefield).
+                if (a.DefenderPlayerIndex == playerIndex && !a.RemovedFromCombat)
+                    atk = atk.Replace(a, a with { RemovedFromCombat = true });
+            }
+            var blk = combat.Blockers;
+            foreach (var b in combat.Blockers)
+            {
+                bool blockerGone = !s2.Objects.TryGetValue(b.BlockerId, out var bo) || bo.OwnerIndex == playerIndex;
+                bool attackerGone = !atk.Any(a => a.AttackerId == b.AttackerId);
+                if (blockerGone || attackerGone) blk = blk.Remove(b);
+            }
+            combat = combat with { Attackers = atk, Blockers = blk };
+        }
+        s2 = s2 with { QueuedTriggers = qt, DelayedTriggers = dt, Combat = combat };
+        // 800.4a: all objects owned by the player leave the game (not a zone change: no zone events).
+        var objs = s2.Objects.ToBuilder();
+        var bf = s2.Battlefield.ToBuilder();
+        var exile = s2.Exile.ToBuilder();
+        var command = s2.Command.ToBuilder();
+        var players = s2.Players;
+        var toRemove = new List<int>();
+        foreach (var kv in objs) if (kv.Value.OwnerIndex == playerIndex) toRemove.Add(kv.Key);
+        foreach (var id in toRemove)
+        {
+            objs.Remove(id);
+            bf.Remove(id);
+            exile.Remove(id);
+            command.Remove(id);
+        }
+        // Remove spells/abilities they control from the stack.
+        var st = s2.Stack;
+        foreach (var item in s2.Stack)
+            if (item.ControllerIndex == playerIndex)
+            {
+                st = st.Remove(item);
+                if (objs.TryGetValue(item.SourceObjectId, out var so) && so.Zone == Zone.Stack && so.ControllerIndex == playerIndex)
+                    objs.Remove(item.SourceObjectId);
+            }
+        // 800.4a: continuous + replacement effects sourced from the gone
+        // player's objects end with them.
+        var gone = toRemove.ToHashSet();
+        var ce = s2.ContinuousEffects;
+        foreach (var e in s2.ContinuousEffects)
+            if (gone.Contains(e.SourceObjectId)) ce = ce.Remove(e);
+        var re = s2.ReplacementEffects;
+        foreach (var e in s2.ReplacementEffects)
+            // Spell-anchored entries (0.2.12) name no live source (a ceased
+            // copy's object is already deleted), so they are matched by their
+            // snapshotted controller as well.
+            if (gone.Contains(e.SourceObjectId) || (e.ControllerIndex >= 0 && e.ControllerIndex == playerIndex)) re = re.Remove(e);
+        // 800.4a likewise ends copies whose object belonged to the gone player.
+        var cp = s2.CopyEffects;
+        foreach (var e in s2.CopyEffects)
+            if (gone.Contains(e.ObjectId)) cp = cp.Remove(e);
+        s2 = s2 with { ContinuousEffects = ce, ReplacementEffects = re, CopyEffects = cp };
+        for (int i = 0; i < players.Length; i++)
+        {
+            var pl = players[i];
+            if (i == playerIndex)
+                players = players.SetItem(i, pl with { Library = ImmutableArray<int>.Empty, Hand = ImmutableArray<int>.Empty, Graveyard = ImmutableArray<int>.Empty, Mana = ManaPool.Empty });
+        }
+        var s3 = s2 with { Objects = objs.ToImmutable(), Battlefield = bf.ToImmutable(), Exile = exile.ToImmutable(), Command = command.ToImmutable(), Stack = st, Players = players };
+        int alive = s3.Players.Count(pl => pl.IsAlive);
+        if (alive <= 1)
+        {
+            int? winner = null;
+            foreach (var pl in s3.Players) if (pl.IsAlive) winner = pl.Index;
+            s3 = s3 with { Status = GameStatus.Finished, Winner = winner };
+        }
+        return s3;
+    }
+
+    private static GameState ApplyPass(GameState s, PriorityPassedEvent e)
+    {
+        int n = s.Players.Length;
+        int next = e.PlayerIndex;
+        for (int k = 1; k <= n; k++)
+        {
+            int c = (e.PlayerIndex + k) % n;
+            if (s.Players[c].IsAlive) { next = c; break; }
+        }
+        return s with { PriorityPlayer = next, PassCount = s.PassCount + 1 };
+    }
+
+    private static GameState ApplyCoin(GameState s, CoinFlippedEvent e)
+    {
+        return s with { Rng = new RngState(e.NewRngS) };
+    }
+}

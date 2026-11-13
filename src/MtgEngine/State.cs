@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+// Immutable game state (records). All mutations go through GameEvent + EventApplier.
+// The applier is deliberately dumb: new IDs, orders, snapshots are all stated in
+// events by the engine. RebuildFromLog folds events with no Cards database.
+using System.Collections.Immutable;
+
+namespace MtgEngine;
+
+public enum TurnStep
+{
+    Untap, Upkeep, Draw,
+    Main1,
+    BeginningOfCombat, DeclareAttackers, DeclareBlockers, FirstStrikeDamage, CombatDamage, EndOfCombat,
+    Main2, End, Cleanup,
+}
+
+public enum GameStatus { PreGameMulligan, InProgress, Finished }
+
+public static class TurnStructure
+{
+    public static readonly ImmutableArray<TurnStep> AllSteps = ImmutableArray.Create(
+        TurnStep.Untap, TurnStep.Upkeep, TurnStep.Draw,
+        TurnStep.Main1,
+        TurnStep.BeginningOfCombat, TurnStep.DeclareAttackers, TurnStep.DeclareBlockers,
+        TurnStep.FirstStrikeDamage, TurnStep.CombatDamage, TurnStep.EndOfCombat,
+        TurnStep.Main2, TurnStep.End, TurnStep.Cleanup);
+
+    /// <summary>Does this step grant priority? Untap never does (502.3); cleanup only if triggers.</summary>
+    public static bool HasPriority(TurnStep s) => s != TurnStep.Untap;
+
+    public static bool IsMainPhase(TurnStep s) => s is TurnStep.Main1 or TurnStep.Main2;
+
+    public static bool IsCombatStep(TurnStep s) => s is TurnStep.BeginningOfCombat or TurnStep.DeclareAttackers
+        or TurnStep.DeclareBlockers or TurnStep.FirstStrikeDamage or TurnStep.CombatDamage or TurnStep.EndOfCombat;
+
+    public static TurnStep? Next(TurnStep s)
+    {
+        int i = AllSteps.IndexOf(s);
+        return i < 0 || i + 1 >= AllSteps.Length ? null : AllSteps[i + 1];
+    }
+}
+
+public sealed record PlayerState(
+    int Index,
+    string Name,
+    int Life,
+    ImmutableArray<int> Library,   // index 0 = top
+    ImmutableArray<int> Hand,
+    ImmutableArray<int> Graveyard,
+    ManaPool Mana,
+    int LandsPlayedThisTurn,
+    bool AttemptedDrawFromEmpty,   // set on draw attempt, cleared after SBA check (704.5b)
+    bool HasLost,
+    bool HasLeft,
+    int MulligansTaken,
+    bool HasKeptMulligan,
+    int PoisonCounters = 0,         // stubbed in Phase 2 (model only, no producers)
+    string? CommanderDefId = null // designated commander definition (controlsCommander predicate)
+)
+{
+    public bool IsAlive => !HasLost && !HasLeft;
+}
+
+public sealed record MulliganState(
+    ImmutableArray<int> Order, // player indices in decision order (seating)
+    int Position               // next index in Order needing a decision
+);
+
+public sealed record GameState(
+    ulong Seed,
+    RngState Rng,
+    int NextObjectId,
+    int NextStackId,
+    int NextTriggerId,          // next queued/delayed trigger id (stated in TriggerQueuedEvent)
+    int TurnNumber,             // 1-based; 0 = pre-game
+    int ActivePlayer,           // seating index
+    TurnStep Step,
+    int PriorityPlayer,        // seating index holding priority (-1 = none/auto)
+    int PassCount,              // consecutive passes (116 / 405)
+    ImmutableArray<StackItem> Stack,       // last = top (LIFO)
+    ImmutableArray<PlayerState> Players,
+    ImmutableArray<int> Battlefield,
+    ImmutableArray<int> Exile,
+    ImmutableArray<int> Command,           // empty in Phase 2 (reserved)
+    ImmutableDictionary<int, GameObject> Objects,
+    ImmutableHashSet<int> Losers,          // seating indices that lost (704 / 800)
+    ImmutableList<int> ExtraTurns,         // seating indices queued (500.7)
+    ImmutableHashSet<TurnStep> StepsSkippedThisTurn, // (500.4 model)
+    ImmutableArray<QueuedTrigger> QueuedTriggers,   // pending triggers (603.3, in-state for replay)
+    ImmutableArray<DelayedTrigger> DelayedTriggers, // delayed triggers waiting for their step (603.7)
+    ImmutableArray<ContinuousEffectEntry> ContinuousEffects, // active continuous effects (611; fold of created/expired/retired)
+    int NextContinuousId, // next continuous-effect id (stated in ContinuousCreatedEvent)
+    ImmutableArray<ReplacementEntry> ReplacementEffects, // active replacements (614-616; fold of created/expired/retired/applied)
+    int NextReplacementId, // next replacement id (stated in ReplacementCreatedEvent)
+    ImmutableArray<CopyEntry> CopyEffects, // active copies (707; fold of copied/retired facts)
+    int NextCopyId, // next copy id (stated in CopiedEvent)
+    CombatState? Combat,                   // combat declarations for this turn (null outside combat)
+    GameStatus Status,
+    MulliganState? Mulligan,
+    int? Winner                  // seating index if exactly one remains / game over
+)
+{
+    public IEnumerable<int> AliveIndices =>
+        Players.Where(p => p.IsAlive).Select(p => p.Index);
+
+    public int AliveCount => Players.Count(p => p.IsAlive);
+
+    public bool IsGameOver => Status == GameStatus.Finished;
+
+    public PlayerState GetPlayer(int i) => Players[i];
+
+    public GameObject? TryGetObject(int id) =>
+        Objects.TryGetValue(id, out var o) ? o : null;
+
+    /// <summary>Next alive player in seating order after <paramref name="from"/> (wraps).</summary>
+    public int NextAliveAfter(int from)
+    {
+        int n = Players.Length;
+        for (int k = 1; k <= n; k++)
+        {
+            int c = (from + k) % n;
+            if (Players[c].IsAlive) return c;
+        }
+        return from;
+    }
+}

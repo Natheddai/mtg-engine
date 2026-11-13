@@ -1,0 +1,2805 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+// Game engine: turn structure (500), priority (116/117), stack (405), casting (601),
+// resolution (608), SBA (704), mulligan (103.4), elimination (800.4), mana (106),
+// combat (506-511), keywords + damage (702), triggers (603).
+// Schema v2: the engine states every new ID, order, snapshot, and RNG outcome in
+// events; the applier (EventApplier.Apply) is a dumb fold with no Cards database.
+// Decision-request protocol: AutoAdvance runs until PendingRequest or GameOver.
+using System.Collections.Immutable;
+
+namespace MtgEngine;
+
+public sealed class NewGameOptions
+{
+    public int PlayerCount { get; set; } = 2;
+    public List<List<string>> Decklists { get; set; } = new();
+    public ulong Seed { get; set; } = 1;
+    public List<string>? PlayerNames { get; set; }
+    /// <summary>Designated commander definition id per player (null = none).
+    /// Evaluated by the controlsCommander intervening-if predicate.</summary>
+    public List<string>? CommanderDefIds { get; set; }
+    public required CardDatabase Cards { get; set; }
+}
+
+public sealed record SubmitResult(bool Ok, Rejection? Rejection = null)
+{
+    public static SubmitResult Success() => new(true);
+    public static SubmitResult Fail(string reason) => new(false, new Rejection(reason));
+}
+
+internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets);
+
+public sealed class GameEngine
+{
+    public GameState State { get; private set; } = null!;
+    public IReadOnlyList<GameEvent> Log => _log;
+    public DecisionRequest? Pending { get; private set; }
+    public CardDatabase Cards { get; }
+
+    private readonly List<GameEvent> _log = new();
+    private int _seq;
+    private PendingCast? _cast;
+    private PendingReplacementSlot? _pendingReplacement; // 616.1 staging; non-null iff Pending is ReplacementOrderRequest
+    private PendingCopyChoice? _pendingCopyChoice; // choose staging; non-null iff Pending is ChooseCopyTargetsRequest
+    private int _nextRequestId = 1;
+    private (int Turn, TurnStep Step)? _damageDealtFor; // engine-memory: combat damage auto-action already done
+    private int NextReq() => _nextRequestId++;
+
+    private GameEngine(CardDatabase cards) { Cards = cards; }
+
+    // ============ construction ============
+
+    public static GameEngine NewGame(NewGameOptions opts)
+    {
+        if (opts.PlayerCount < 2 || opts.PlayerCount > 6)
+            throw new ArgumentOutOfRangeException(nameof(opts.PlayerCount), "Player count must be 2-6 (spec).");
+        if (opts.Decklists.Count != opts.PlayerCount)
+            throw new ArgumentException("Decklists count must equal player count.");
+        foreach (var dl in opts.Decklists)
+            if (dl.Count == 0) throw new ArgumentException("Decklists must be non-empty.");
+        foreach (var dl in opts.Decklists)
+            foreach (var id in dl)
+                opts.Cards.Get(id);
+        if (opts.CommanderDefIds != null)
+        {
+            if (opts.CommanderDefIds.Count != opts.PlayerCount)
+                throw new ArgumentException("CommanderDefIds count must equal player count.");
+            foreach (var cid in opts.CommanderDefIds)
+                if (cid != null) opts.Cards.Get(cid);
+        }
+
+        var eng = new GameEngine(opts.Cards);
+        var names = opts.PlayerNames ?? Enumerable.Range(0, opts.PlayerCount).Select(i => $"P{i}").ToList();
+        while (names.Count < opts.PlayerCount) names.Add($"P{names.Count}");
+            var empty = new GameState(0, RngState.FromSeed(opts.Seed), 1, 1, 1, 0, 0, TurnStep.Untap, -1, 0,
+            ImmutableArray<StackItem>.Empty, ImmutableArray<PlayerState>.Empty, ImmutableArray<int>.Empty,
+            ImmutableArray<int>.Empty, ImmutableArray<int>.Empty, ImmutableDictionary<int, GameObject>.Empty,
+            ImmutableHashSet<int>.Empty, ImmutableList<int>.Empty, ImmutableHashSet<TurnStep>.Empty,
+            ImmutableArray<QueuedTrigger>.Empty, ImmutableArray<DelayedTrigger>.Empty, ImmutableArray<ContinuousEffectEntry>.Empty, 1,
+            ImmutableArray<ReplacementEntry>.Empty, 1, ImmutableArray<CopyEntry>.Empty, 1, null,
+            GameStatus.PreGameMulligan, null, null);
+        eng.State = empty;
+        eng.Append(new GameCreatedEvent(0, EventSchema.Version, opts.Seed, opts.PlayerCount, opts.Decklists, names, opts.CommanderDefIds));
+        for (int p = 0; p < opts.PlayerCount; p++) eng.ShufflePlayer(p);
+        for (int p = 0; p < opts.PlayerCount; p++) eng.DrawN(p, 7);
+        eng.AutoAdvance();
+        return eng;
+    }
+
+    /// <summary>Rebuild state by folding a log. No Cards database: events are self-sufficient (schema v2).</summary>
+    public static GameState RebuildFromLog(IReadOnlyList<GameEvent> log)
+    {
+        if (log.Count == 0) throw new ArgumentException("Empty log.");
+        if (log[0] is not GameCreatedEvent created)
+            throw new ArgumentException("Log must start with GameCreatedEvent.");
+        var s = new GameState(0, RngState.FromSeed(created.Seed), 1, 1, 1, 0, 0, TurnStep.Untap, -1, 0,
+            ImmutableArray<StackItem>.Empty, ImmutableArray<PlayerState>.Empty, ImmutableArray<int>.Empty,
+            ImmutableArray<int>.Empty, ImmutableArray<int>.Empty, ImmutableDictionary<int, GameObject>.Empty,
+            ImmutableHashSet<int>.Empty, ImmutableList<int>.Empty, ImmutableHashSet<TurnStep>.Empty,
+            ImmutableArray<QueuedTrigger>.Empty, ImmutableArray<DelayedTrigger>.Empty, ImmutableArray<ContinuousEffectEntry>.Empty, 1,
+            ImmutableArray<ReplacementEntry>.Empty, 1, ImmutableArray<CopyEntry>.Empty, 1, null,
+            GameStatus.PreGameMulligan, null, null);
+        foreach (var ev in log) s = EventApplier.Apply(s, ev);
+        return s;
+    }
+
+    /// <summary>Commit an event: propose through the pre-event hook, assign Seq, fold, log. Returns the logged event.</summary>
+    private GameEvent Append(GameEvent ev)
+    {
+        var proposed = EffectHooks.Propose(ev, State);
+        var withSeq = proposed with { Seq = _seq++ };
+        _log.Add(withSeq);
+        State = EventApplier.Apply(State, withSeq);
+        return withSeq;
+    }
+
+    /// <summary>616.1 propose/commit split. 0/1 candidates: today's synchronous
+    /// fast path (commit main first, then applied/retired facts). ≥2
+    /// candidates: stage the unsequenced base intent + candidate ids + caller
+    /// tail, emit a ReplacementOrderRequest, and return null WITHOUT committing
+    /// anything (no Seq consumed, nothing logged). Callers must check Paused()
+    /// after a null and unwind (staging loop remainders as needed); the resume
+    /// (SubmitReplacementOrder) rebuilds the base event fresh from live state,
+    /// runs ApplyOrdered in the chosen order, commits, then runs the staged
+    /// follow-ups. Returns null on skip (fast path) and on pause alike.
+    /// tailConsumed reports whether an instead-emission already ran the tail
+    /// (then the caller must NOT run it again); draw/life/token substitutions
+    /// can set it.</summary>
+    private GameEvent? AppendReplaced(GameEvent proposed0, out bool tailConsumed, ReplacementTail? tail = null, CopyIntent? copy = null, int postEnterCounters = 0,
+        ImmutableArray<int>? excluded = null, int depth = 0)
+    {
+        tail ??= NoTail.Instance;
+        tailConsumed = false;
+        var cands = ReplacementEngine.CandidatesFor(proposed0, State, Cards, excluded);
+        if (cands.Count < 2)
+        {
+            int seq = _seq++;
+            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, State, Cards, excluded, depth);
+            if (outcome.Event != null)
+            {
+                _log.Add(outcome.Event);
+                State = EventApplier.Apply(State, outcome.Event);
+            }
+            foreach (var a in outcome.Applied)
+            {
+                var aev = new ReplacementAppliedEvent(0, a.Id, seq, a.Kind, a.NewRemaining, a.Note);
+                var withSeq = aev with { Seq = _seq++ };
+                _log.Add(withSeq);
+                State = EventApplier.Apply(State, withSeq);
+                if (a.Exhausted)
+                {
+                    var rev = new ReplacementRetiredEvent(0, a.Id, "shield exhausted");
+                    var rseq = rev with { Seq = _seq++ };
+                    _log.Add(rseq);
+                    State = EventApplier.Apply(State, rseq);
+                }
+            }
+            if (outcome.Emission != null)
+            {
+                RunEmission(outcome.Emission, tail);
+                tailConsumed = true;
+                if (Paused()) return null; // substituted event paused; nested staging in place
+            }
+            if (outcome.Event == null) return null;
+            return outcome.Event;
+        }
+        int affected = ReplacementOrderSupport.AffectedPlayerOf(proposed0, State);
+        string desc = $"Choose the order {State.Players[affected].Name} applies {cands.Count} replacements to {ReplacementOrderSupport.DescribeProposed(proposed0, State)} (616.1).";
+        int reqId = NextReq();
+        var ids = cands.Select(e => e.Id).ToImmutableArray();
+        ReplacementResume resume = proposed0 switch
+        {
+            ObjectMovedZoneEvent mv => new MoveResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth,
+                mv.OldObjectId, mv.NewObject.Zone, mv.CauseStackId, mv.Reason,
+                mv.NewObject.ControllerIndex, mv.NewObject.Tapped, mv.InsertLibraryTop, copy, postEnterCounters),
+            CardDrawnEvent dw => new DrawResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth, dw.PlayerIndex),
+            DamageDealtEvent dd => new DamageResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth,
+                dd.SourceObjectId, dd.SourceController, dd.Amount, dd.RecipientPlayerIndex, dd.RecipientObjectId,
+                dd.IsCombat, dd.LifeGained, dd.Deathtouch, dd.CauseStackId),
+            LifeChangedEvent lf => new LifeResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth, lf.PlayerIndex, lf.NewLife),
+            _ => throw new InvalidOperationException($"AppendReplaced: unsupported {proposed0.GetType().Name}"),
+        };
+        _pendingReplacement = new PendingReplacementSlot(resume);
+        Pending = new ReplacementOrderRequest(reqId, affected, 0, ids, desc);
+        return null;
+    }
+
+    /// <summary>True while a 616.1 choice is pending (the last pausable call staged instead of committing).</summary>
+    private bool Paused() => Pending is ReplacementOrderRequest;
+
+    /// <summary>Test/ValidateState accessor: the staged choice, if any.</summary>
+    public (int RequestId, int PlayerIndex, ImmutableArray<int> CandidateIds)? StagedReplacement
+        => _pendingReplacement == null ? null
+            : (_pendingReplacement.Resume.RequestId, _pendingReplacement.Resume.AffectedPlayer, _pendingReplacement.Resume.CandidateIds);
+
+    /// <summary>Test/ValidateState accessor: the staged copy-target choice, if any.</summary>
+    public (int RequestId, int PlayerIndex, int TwincastStackId, int CopiedStackId)? StagedCopyChoice
+        => _pendingCopyChoice == null ? null
+            : (_pendingCopyChoice.RequestId, _pendingCopyChoice.PlayerIndex, _pendingCopyChoice.TwincastStackId, _pendingCopyChoice.CopiedStackId);
+
+    private SubmitResult SubmitReplacementOrder(ReplacementOrderRequest req, ReplacementOrderResponse resp)
+    {
+        var slot = _pendingReplacement;
+        if (slot == null || slot.Resume.RequestId != req.RequestId)
+            return SubmitResult.Fail($"Stale replacement order {resp.RequestId}; current is {(slot == null ? "none" : slot.Resume.RequestId.ToString())}.");
+        var want = slot.Resume.CandidateIds;
+        if (resp.OrderedReplacementIds.Length != want.Length)
+            return SubmitResult.Fail($"Must order all {want.Length} replacements.");
+        if (resp.OrderedReplacementIds.Distinct().Count() != resp.OrderedReplacementIds.Length)
+            return SubmitResult.Fail("Duplicate replacements in order.");
+        var set = new HashSet<int>(want);
+        foreach (var id in resp.OrderedReplacementIds)
+            if (!set.Contains(id)) return SubmitResult.Fail($"Replacement {id} is not a candidate for this event.");
+        Pending = null;
+        _pendingReplacement = null;
+        CommitReplacementResume(slot.Resume, resp.OrderedReplacementIds.ToList());
+        if (Pending is ReplacementOrderRequest) return SubmitResult.Success(); // remainder paused again; new staging in place
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>Rebuild the base event fresh from live intent (no Seq, no
+    /// outcome carried over). Null only on the defensive draw-into-empty path
+    /// (unreachable while pending: state is frozen between propose and resume).</summary>
+    private GameEvent? RebuildProposed(ReplacementResume staged)
+        => staged switch
+        {
+            MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
+                new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
+                    m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
+                    old.PlusOneCounters, State.TurnNumber),
+                old.Zone, m.CauseStack, m.Reason, EffectHooks.LastKnownOf(old, State, Cards), m.ToTop),
+            DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
+                => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
+            DamageResume g => new DamageDealtEvent(0, g.SourceId, g.SourceController, g.Amount,
+                g.RecipPlayer, g.RecipObj, g.IsCombat, g.LifeGained, g.Deathtouch, g.CauseStack),
+            LifeResume l => new LifeChangedEvent(0, l.LifePlayer, l.LifeNewLife),
+            _ => null,
+        };
+
+    /// <summary>616.1 resume: reserve the main Seq FRESH (propose consumed
+    /// none), run the single pass in the chosen order against live state,
+    /// commit main first (lowest Seq, as in the fast path), then run every
+    /// follow-up off the committed event + live post-commit state.</summary>
+    private void CommitReplacementResume(ReplacementResume staged, IList<int> order)
+    {
+        GameEvent? main0 = RebuildProposed(staged);
+        if (main0 == null)
+        {
+            var dr = (DrawResume)staged; // defensive fallback only
+            Append(new DrawAttemptedEmptyEvent(0, dr.DrawPlayer));
+            ContinueRemainder(staged, null);
+            return;
+        }
+        int seq = _seq++;
+        var outcome = ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, State, Cards,
+            staged.ExcludedIds, staged.Depth);
+        GameEvent? main = null;
+        if (outcome.Event != null)
+        {
+            _log.Add(outcome.Event);
+            State = EventApplier.Apply(State, outcome.Event);
+            main = outcome.Event;
+        }
+        foreach (var a in outcome.Applied)
+        {
+            var aev = new ReplacementAppliedEvent(0, a.Id, seq, a.Kind, a.NewRemaining, a.Note);
+            var withSeq = aev with { Seq = _seq++ };
+            _log.Add(withSeq);
+            State = EventApplier.Apply(State, withSeq);
+            if (a.Exhausted)
+            {
+                var rev = new ReplacementRetiredEvent(0, a.Id, "shield exhausted");
+                var rseq = rev with { Seq = _seq++ };
+                _log.Add(rseq);
+                State = EventApplier.Apply(State, rseq);
+            }
+        }
+        if (staged is MoveResume mr && main is ObjectMovedZoneEvent mv)
+            FinishMoveZone(mv, mr.Copy);
+        else if (staged is DrawResume dr && main is CardDrawnEvent dw)
+            DetectDrawTriggers(dr.DrawPlayer, dw.Seq);
+        else if (staged is DamageResume dgr && main is DamageDealtEvent dev && dev.Amount > 0)
+            QueueDealsDamageTriggers(dgr.SourceId, dgr.SourceController, dev.Seq);
+        if (outcome.Emission != null)
+        {
+            // Instead-production: emit the substituted events first (each fully
+            // pausable with the chain exclusion), then run the staged tail/remainder.
+            ContinueRemainderInner(new InsteadEmissionRemainder(outcome.Emission, staged.Tail, staged.Remainder));
+            if (Paused()) return;
+            return;
+        }
+        ContinueRemainder(staged, main);
+    }
+
+    /// <summary>Fail-hard cap on instead-emission nesting (CR 614.5 exclusion
+    /// terminates every legal chain within entries+1; this guard only fires
+    /// on an engine bug — and then it must throw loudly, never truncate).</summary>
+    private const int MaxInsteadDepth = 32;
+
+    /// <summary>Run an instead-emission post-pass through the normal pausable
+    /// paths (never inline in the Apply pass: nested pausing would clobber
+    /// the outer staging). The caller's tail runs at emission end on success;
+    /// on pause the nested staging carries it via the loop remainder.
+    /// Token emissions are the sink: TokenCreatedEvent is not a routed kind,
+    /// so CreateTokens never re-enters replacement (no exclusion threading,
+    /// no pause); the sink invariant is that no future slice routes token
+    /// creation without re-proving termination.</summary>
+    private void RunEmission(ReplacementEmission em, ReplacementTail tail)
+    {
+        if (em.Depth > MaxInsteadDepth)
+            throw new InvalidOperationException($"instead-emission depth {em.Depth} exceeded (replacement cycle?)");
+        if (em.Kind == "draw") DrawN(em.PlayerIndex, em.Amount, tail, em.ExcludedIds, em.Depth);
+        else if (em.Kind == "gainLife")
+        {
+            var p = State.Players[em.PlayerIndex];
+            if (p.IsAlive) GainLifeNPausable(em.PlayerIndex, p.Life + em.Amount, tail, em.ExcludedIds, em.Depth);
+            else if (!RunTail(tail, null)) return;
+        }
+        else if (em.Kind == "createToken")
+        {
+            if (em.TokenDefId == null)
+                throw new InvalidOperationException("instead-emission createToken cites no token definition");
+            CreateTokens(em.TokenDefId, em.PlayerIndex, em.Amount, null, "replacement creates tokens");
+            if (!RunTail(tail, null)) return;
+        }
+        else throw new InvalidOperationException($"bad emission kind {em.Kind}");
+    }
+
+    /// <summary>Run the staged remainder (loop continuation), else the staged
+    /// tail (call-site completion). Clone's post-entry counters ride on the
+    /// move resume and land after the tail's SpellResolved (same order as today).</summary>
+    private void ContinueRemainder(ReplacementResume staged, GameEvent? main)
+    {
+        if (staged.Remainder is ReplacementRemainder rem)
+        {
+            ContinueRemainderInner(rem);
+            if (Paused()) return;
+        }
+        else if (!RunTail(staged.Tail, main)) return;
+        if (staged is MoveResume mr && mr.PostEnterCounters > 0
+            && main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield)
+            Append(new CounterChangedEvent(0, mv.NewObject.Id, mr.PostEnterCounters));
+    }
+
+    private void ContinueRemainderInner(ReplacementRemainder rem)
+    {
+        switch (rem)
+        {
+            case MoveListRemainder mlr:
+                ContinueMoves(mlr.RemainingMoves, mlr.Tail);
+                break;
+            case DrawListRemainder dlr:
+                ContinueDraws(dlr.DrawPlayer, dlr.DrawsLeft, dlr.Tail);
+                break;
+            case MassDestroyRemainder mdr:
+                ContinueMassDestroy(mdr.StackId, mdr.SpellObjectId);
+                break;
+            case DamageSetRemainder dsr:
+                ContinueDamageSet(dsr);
+                break;
+            case LifeSetRemainder lsr:
+                ContinueLifeSet(lsr);
+                break;
+            case CombatRemainder cr:
+                ContinueCombat(cr);
+                break;
+            case InsteadEmissionRemainder ier:
+                // The emission runs tail-less; the wrapped tail/remainder runs after it.
+                RunEmission(ier.Emission, NoTail.Instance);
+                if (Paused()) return;
+                if (ier.After is ReplacementRemainder after) ContinueRemainderInner(after);
+                else if (!RunTail(ier.Tail, null)) return;
+                break;
+            default: throw new InvalidOperationException($"bad remainder {rem.GetType().Name}");
+        }
+    }
+
+    /// <summary>Run one staged tail. Returns false when the tail itself paused
+    /// (nested staging in place); callers must unwind without further commits.</summary>
+    private bool RunTail(ReplacementTail tail, GameEvent? main)
+    {
+        if (!tail.AppliesTo(main)) return true;
+        switch (tail)
+        {
+            case NoTail: return true;
+            case PlayLandTail pl:
+                if (main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield)
+                    Append(new LandPlayedEvent(0, pl.PlayerIndex, State.Players[pl.PlayerIndex].LandsPlayedThisTurn + 1));
+                Append(new PriorityResetEvent(0, pl.PlayerIndex));
+                return true;
+            case CastTail ct:
+                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets));
+                Append(new PriorityResetEvent(0, ct.Controller));
+                return true;
+            case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue:
+                MoveSpellToGraveyardOrCeasePausable(rs.SpellObjectIdToMove.Value,
+                    rs.MoveCauseStack ?? 0, rs.MoveReason, rs with { SpellObjectIdToMove = null, MoveCauseStack = null });
+                return !Paused();
+            case ResolveSpellTail rs:
+                Append(new SpellResolvedEvent(0, rs.StackId, rs.Outcome, rs.TargetObjectId, rs.TargetStackId));
+                return true;
+            case ResolveTriggerTail rt:
+                Append(new SpellResolvedEvent(0, rt.StackId, rt.Outcome, null, null));
+                return true;
+            case DrawPhaseTail dp:
+                Append(new PriorityResetEvent(0, dp.Holder));
+                return true;
+            default: throw new InvalidOperationException($"bad tail {tail.GetType().Name}");
+        }
+    }
+
+    /// <summary>Direct MoveZone follow-ups, shared by the fast path and the
+    /// resume path: everything reads the COMMITTED event + live post-commit state.</summary>
+    private void FinishMoveZone(ObjectMovedZoneEvent ev, CopyIntent? copy)
+    {
+        if (ev.FromZone == Zone.Battlefield && State.Combat != null && IsCombatant(ev.OldObjectId))
+            Append(new RemovedFromCombatEvent(0, ev.OldObjectId, ev.Reason));
+        if (copy != null && ev.NewObject.Zone == Zone.Battlefield)
+        {
+            int cid = State.NextCopyId;
+            Append(new CopiedEvent(0, new CopyEntry(cid, ev.NewObject.Id,
+                copy.CopiedDefId, copy.ExceptKeywords, copy.ExceptTypes, ev.Seq)));
+        }
+        DetectZoneTriggers(ev);
+        if (ev.FromZone == Zone.Battlefield)
+        {
+            RetireSourceEffects(ev.OldObjectId, $"source left the battlefield ({ev.Reason})");
+            RetireCopyOf(ev.OldObjectId, $"copy left the battlefield ({ev.Reason})");
+        }
+        if (ev.NewObject.Zone == Zone.Battlefield)
+        {
+            DetectStaticEntry(ev.NewObject, ev.Seq);
+            DetectReplacementEntry(ev.NewObject, ev.Seq);
+        }
+    }
+
+    /// <summary>Draw loop body: each draw is its own pausable event; the caller
+    /// tail runs once at the end (success) or rides the remainder (pause).</summary>
+    private void ContinueDraws(int playerIndex, int n, ReplacementTail tail,
+        ImmutableArray<int>? excluded = null, int depth = 0)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            var p = State.Players[playerIndex];
+            if (!p.IsAlive) break;
+            if (p.Library.IsEmpty) { Append(new DrawAttemptedEmptyEvent(0, playerIndex)); break; }
+            int oldId = p.Library[0];
+            int nid = State.NextObjectId;
+            var dev = (CardDrawnEvent?)AppendReplaced(new CardDrawnEvent(0, playerIndex, oldId, nid),
+                out _, null, null, 0, excluded, depth);
+            if (dev == null)
+            {
+                if (Paused())
+                {
+                    _pendingReplacement!.SetRemainder(new DrawListRemainder(playerIndex, n - i - 1, tail));
+                    return;
+                }
+                continue; // fast-path skip: this draw vanished, keep drawing
+            }
+            DetectDrawTriggers(playerIndex, dev.Seq);
+        }
+        RunTail(tail, null);
+    }
+
+    private void ContinueMoves(ImmutableArray<MoveIntent> moves, ReplacementTail tail)
+    {
+        for (int i = 0; i < moves.Length; i++)
+        {
+            var m = moves[i];
+            MoveZone(m.OldObjectId, m.ToZone, m.CauseStack, m.Reason, m.ControllerOverride, m.Tapped, m.ToTop,
+                m.Copy == null ? null : (m.Copy.CopiedDefId, m.Copy.ExceptKeywords, m.Copy.ExceptTypes));
+            if (Paused())
+            {
+                _pendingReplacement!.SetRemainder(new MoveListRemainder(moves.Skip(i + 1).ToImmutableArray(), tail));
+                return;
+            }
+        }
+        RunTail(tail, null);
+    }
+
+    private void ContinueMassDestroy(int stackId, int spellObjectId)
+    {
+        var victims = State.Battlefield.ToArray();
+        var isSource = new HashSet<int>(State.ReplacementEffects.Select(e => e.SourceObjectId));
+        var ordered = victims.OrderBy(id => isSource.Contains(id) ? 1 : 0).ToArray();
+        foreach (int id in ordered)
+        {
+            if (!State.Objects.TryGetValue(id, out var vo)) continue;
+            CardDefinition vd;
+            try { vd = Cards.Get(vo.DefinitionId); } catch { continue; }
+            if (!IsCreature(vo)) continue;
+            if (HasKeyword(vo, Keywords.Indestructible)) continue;
+            MoveZone(id, Zone.Graveyard, stackId, "destroyed");
+            if (Paused())
+            {
+                _pendingReplacement!.SetRemainder(new MassDestroyRemainder(stackId, spellObjectId));
+                return;
+            }
+        }
+        FinishMassDestroyTail(stackId, spellObjectId);
+    }
+
+    /// <summary>Wrath tail: own spell to graveyard (or cease) + MassDestroy marker. Returns false on pause.</summary>
+    private bool FinishMassDestroyTail(int stackId, int spellObjectId)
+    {
+        var tail = new ResolveSpellTail(null, null, "", stackId, SpellOutcome.MassDestroy, null, null);
+        MoveSpellToGraveyardOrCeasePausable(spellObjectId, stackId, "spell resolved", tail);
+        return !Paused();
+    }
+
+    private void ContinueDamageSet(DamageSetRemainder dsr)
+    {
+        var rest = dsr.RemainingPlayers;
+        for (int i = 0; i < rest.Length; i++)
+        {
+            if (!DealEffectDamagePausable(dsr.SourceId, dsr.SourceController, dsr.Amount, rest[i], null, dsr.CauseStack))
+            {
+                _pendingReplacement!.SetRemainder(dsr with { RemainingPlayers = rest.Skip(i + 1).ToImmutableArray() });
+                return;
+            }
+        }
+        RunTail(dsr.Tail, null);
+    }
+
+    private void ContinueLifeSet(LifeSetRemainder lsr)
+    {
+        var rest = lsr.RemainingPlayers;
+        for (int i = 0; i < rest.Length; i++)
+        {
+            if (!LoseLifeNPausable(rest[i], lsr.Amount))
+            {
+                _pendingReplacement!.SetRemainder(lsr with { RemainingPlayers = rest.Skip(i + 1).ToImmutableArray() });
+                return;
+            }
+        }
+        RunTail(lsr.Tail, null);
+    }
+
+    /// <summary>Combat-damage emission with coordinates. Returns false when a
+    /// pause was staged (remainder carries the continuation position past the
+    /// paused emission); the caller must unwind immediately.</summary>
+    private bool EmitDamagePausable(int sourceId, int sourceController, int amount,
+        int? recipPlayer, int? recipObj, bool deathtouch, bool lifelink, ReplacementTail? tail = null)
+    {
+        if (amount <= 0) return true;
+        int gained = lifelink ? amount : 0;
+        var dev = (DamageDealtEvent?)AppendReplaced(new DamageDealtEvent(0, sourceId, sourceController, amount,
+            recipPlayer, recipObj, true, gained, deathtouch, null), out _, tail);
+        if (Paused()) return false;
+        if (dev != null && dev.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, dev.Seq);
+        if (dev == null && tail != null && !tail.RunOnSkip) return true; // fast-path skip with no announcement
+        return RunTail(tail ?? NoTail.Instance, dev);
+    }
+
+    /// <summary>One-shot effect damage (pausable). Tail runs on success and on
+    /// fast-path skip; on pause the staging carries it.</summary>
+    private bool DealEffectDamagePausable(int sourceId, int sourceController, int amount,
+        int? recipPlayer, int? recipObj, int? causeStack, ReplacementTail? tail = null)
+    {
+        if (amount <= 0) return true;
+        bool dt = false, ll = false;
+        if (State.Objects.TryGetValue(sourceId, out var so) && Cards.TryGet(so.DefinitionId, out var sd) && sd != null && IsCreature(so))
+        { dt = HasKeyword(so, Keywords.Deathtouch); ll = HasKeyword(so, Keywords.Lifelink); }
+        int gained = ll ? amount : 0;
+        var dev = (DamageDealtEvent?)AppendReplaced(new DamageDealtEvent(0, sourceId, sourceController, amount,
+            recipPlayer, recipObj, false, gained, dt, causeStack), out _, tail);
+        if (Paused()) return false;
+        if (dev != null && dev.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, dev.Seq);
+        if (dev == null && tail != null && !tail.RunOnSkip) return true; // fast-path skip: no cast announcement
+        return RunTail(tail ?? NoTail.Instance, dev);
+    }
+
+    /// <summary>Life loss (pausable). Returns false on pause.</summary>
+    private bool LoseLifeNPausable(int playerIndex, int amount, ReplacementTail? tail = null)
+    {
+        if (amount <= 0) return true;
+        var p = State.Players[playerIndex];
+        if (!p.IsAlive) return true;
+        var r = AppendReplaced(new LifeChangedEvent(0, playerIndex, p.Life - amount), out _, tail);
+        if (Paused()) return false;
+        if (r == null && tail != null && !tail.RunOnSkip) return true;
+        return RunTail(tail ?? NoTail.Instance, r);
+    }
+
+    /// <summary>Life gain (pausable). Returns false on pause.</summary>
+    private bool GainLifeNPausable(int playerIndex, int newLife, ReplacementTail? tail = null,
+        ImmutableArray<int>? excluded = null, int depth = 0)
+    {
+        var p = State.Players[playerIndex];
+        if (!p.IsAlive) return true;
+        var r = AppendReplaced(new LifeChangedEvent(0, playerIndex, newLife), out bool tailConsumed, tail, null, 0, excluded, depth);
+        if (Paused()) return false;
+        if (tailConsumed) return true; // instead-emission already ran the tail
+        if (r == null && tail != null && !tail.RunOnSkip) return true;
+        return RunTail(tail ?? NoTail.Instance, r);
+    }
+
+    /// <summary>707.10a-aware spell move (pausable): copies cease instead of moving.</summary>
+    private void MoveSpellToGraveyardOrCeasePausable(int sourceObjectId, int causeStack, string reason, ReplacementTail? tail = null)
+    {
+        if (State.Objects.TryGetValue(sourceObjectId, out var o) && o.IsCopy && o.Zone == Zone.Stack)
+        {
+            if (!RunTail(tail ?? NoTail.Instance, null)) return; // cease: no move, tail still runs
+            return;
+        }
+        MoveZone(sourceObjectId, Zone.Graveyard, causeStack, reason, tail: tail);
+    }
+
+    // ============ public actions ============
+
+    public SubmitResult SubmitDecision(DecisionResponse resp)
+    {
+        if (State.IsGameOver) return SubmitResult.Fail("Game is over; no decisions accepted.");
+        if (Pending == null) return SubmitResult.Fail("No pending decision; engine is not waiting for input.");
+        if (resp.RequestId != Pending.RequestId)
+            return SubmitResult.Fail($"Stale request {resp.RequestId}; current is {Pending.RequestId}.");
+        if (resp.PlayerIndex != Pending.PlayerIndex)
+            return SubmitResult.Fail($"Decision is for player {resp.PlayerIndex} but pending is for player {Pending.PlayerIndex}.");
+
+        var req = Pending;
+        SubmitResult r = (req, resp) switch
+        {
+            (MulliganRequest mr, MulliganResponse mresp) => SubmitMulligan(mr, mresp),
+            (BottomCardsRequest br, BottomCardsResponse bresp) => SubmitBottom(br, bresp),
+            (PriorityActionRequest pr, PriorityActionResponse presp) => SubmitPriority(pr, presp),
+            (TargetSelectionRequest tr, TargetSelectionResponse tresp) => SubmitTargets(tr, tresp),
+            (ChooseCopyTargetsRequest ccr, ChooseCopyTargetsResponse ccresp) => SubmitChooseCopyTargets(ccr, ccresp),
+            (ManaPaymentRequest mpr, ManaPaymentResponse mpresp) => SubmitMana(mpr, mpresp),
+            (TriggerOrderRequest tor, TriggerOrderResponse toresp) => SubmitTriggerOrder(tor, toresp),
+            (ReplacementOrderRequest ror, ReplacementOrderResponse roresp) => SubmitReplacementOrder(ror, roresp),
+            (DiscardRequest dr, DiscardResponse dresp) => SubmitDiscard(dr, dresp),
+            (DeclareAttackersRequest dar, DeclareAttackersResponse daresp) => SubmitDeclareAttackers(dar, daresp),
+            (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),
+            (OrderBlockersRequest obr, OrderBlockersResponse obresp) => SubmitOrderBlockers(obr, obresp),
+            _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
+        };
+        // Every answered request is logged with request + response (audit trail; applier no-op).
+        if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp));
+        return r;
+    }
+
+    /// <summary>Player leaves mid-turn (concession / disconnect). Objects leave (800.4).</summary>
+    public void LeavePlayer(int playerIndex)
+    {
+        if (playerIndex < 0 || playerIndex >= State.Players.Length) return;
+        if (!State.Players[playerIndex].IsAlive) return;
+        _cast = null;
+        _pendingReplacement = null; // 616.1 staging never survives a player leaving (like other Pending)
+        _pendingCopyChoice = null; // staged copy-target choice is discarded the same way
+        bool wasActive = playerIndex == State.ActivePlayer;
+        Append(new PlayerLeftEvent(0, playerIndex));
+        Pending = null;
+        if (State.IsGameOver) return;
+        if (wasActive)
+        {
+            int next = State.NextAliveAfter(playerIndex);
+            Append(new TurnStartedEvent(0, State.TurnNumber + 1, next));
+        }
+        else if (State.PriorityPlayer < 0 || !State.Players[State.PriorityPlayer].IsAlive)
+        {
+            int np = State.ActivePlayer;
+            if (!State.Players[np].IsAlive) np = State.NextAliveAfter(playerIndex);
+            Append(new PriorityResetEvent(0, np));
+        }
+        AutoAdvance();
+    }
+
+    public void AddExtraTurn(int playerIndex)
+    {
+        if (State.IsGameOver) return;
+        Append(new ExtraTurnAddedEvent(0, playerIndex));
+    }
+
+    public void SkipStep(TurnStep step)
+    {
+        if (State.IsGameOver) return;
+        Append(new StepSkippedEvent(0, step));
+    }
+
+    /// <summary>Coin flip (RNG owned by state; outcome + new state both stated in the event).</summary>
+    public bool FlipCoin(int playerIndex)
+    {
+        var (v, nr) = State.Rng.NextBool();
+        Append(new CoinFlippedEvent(0, playerIndex, v, nr.S));
+        return v;
+    }
+
+    /// <summary>Test hook: set life directly (triggers SBA 704.5a via AutoAdvance).</summary>
+    public void TestSetLife(int playerIndex, int life)
+    {
+        if (State.IsGameOver) return;
+        Append(new LifeChangedEvent(0, playerIndex, life));
+        Pending = null;
+        AutoAdvance();
+    }
+
+    /// <summary>Test hook: mark damage on a permanent (triggers SBA 704.5g lethal).</summary>
+    public void TestMarkDamage(int objectId, int damage)
+    {
+        if (State.IsGameOver) return;
+        Append(new DamageMarkedEvent(0, objectId, damage));
+        Pending = null;
+        AutoAdvance();
+    }
+
+    /// <summary>Test hook: set +1/+1 counters (absolute).</summary>
+    public void TestSetCounters(int objectId, int count)
+    {
+        if (State.IsGameOver) return;
+        Append(new CounterChangedEvent(0, objectId, count));
+        Pending = null;
+        AutoAdvance();
+    }
+
+    // ============ event-construction helpers (engine states everything) ============
+
+    private void ShufflePlayer(int p)
+    {
+        var lib = State.Players[p].Library;
+        var (sh, nr) = State.Rng.Shuffle(lib);
+        Append(new LibraryShuffledEvent(0, p, sh, nr.S));
+    }
+
+    /// <summary>First-class zone move, routed through the replacement hook.
+    /// Returns null when a skip replacement dropped the move OR when a 616.1
+    /// choice staged (Paused() — the resume runs FinishMoveZone + tail).
+    /// Callers must check Paused() before interpreting a null. On success the
+    /// direct follow-ups AND the caller tail run here (tail also runs on a
+    /// fast-path skip when tail.RunOnSkip; a CastTail never runs on skip).
+    /// Copy (Clone): pass the precomputed 707.2 snapshot; when the object
+    /// actually enters the battlefield, the CopiedEvent is appended BEFORE
+    /// trigger detection, so copied ETB abilities fire (and entry creation
+    /// for statics/replacements reads the copied box).</summary>
+    private ObjectMovedZoneEvent? MoveZone(int oldId, Zone toZone, int? causeStack, string reason, int? controllerOverride = null, bool tapped = false, bool toTop = false, (string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes)? copy = null, ReplacementTail? tail = null, int postEnterCounters = 0)
+    {
+        if (!State.Objects.TryGetValue(oldId, out var old))
+            throw new InvalidOperationException($"MoveZone: object {oldId} missing ({reason}).");
+        tail ??= NoTail.Instance;
+        var lki = EffectHooks.LastKnownOf(old, State, Cards);
+        int nid = State.NextObjectId;
+        var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
+            toZone, tapped, 0, old.PlusOneCounters, State.TurnNumber);
+        CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
+        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out _, tail, ci, postEnterCounters);
+        if (ev == null)
+        {
+            if (Paused()) return null; // staged; resume runs FinishMoveZone + tail
+            if (tail.RunOnSkip && !RunTail(tail, null)) return null; // fast-path skip: tail (nested pause possible)
+            return null;
+        }
+        FinishMoveZone(ev, ci);
+        if (!RunTail(tail, ev)) return null; // tail itself paused
+        return ev;
+    }
+
+    /// <summary>CR 611: a permanent's static abilities generate continuous
+    /// effects as it enters (timestamp = the entry event's Seq). Logged facts;
+    /// replay folds them without reading card definitions.</summary>
+    private void DetectStaticEntry(GameObject entered, int enterSeq)
+    {
+        if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Statics == null) return;
+        foreach (var st in def.Statics)
+        {
+            int id = State.NextContinuousId;
+            Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(
+                id, entered.Id, def.Id, st.Node, st.Power, st.Toughness,
+                st.Target, st.Duration, st.WhileControlsDef, st.WhileRequiresCommander, enterSeq,
+                st.Player, st.Colors, st.Keyword, st.AddTypes, st.RemoveTypes, st.AddSubtypes, st.RemoveSubtypes)));
+        }
+    }
+
+    /// <summary>CR 614: a permanent's replacement abilities generate entries
+    /// as it enters (timestamp = the entry event's Seq). Logged facts;
+    /// replay folds them without reading card definitions.</summary>
+    private void DetectReplacementEntry(GameObject entered, int enterSeq)
+    {
+        if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Replacements == null) return;
+        foreach (var r in def.Replacements)
+        {
+            int id = State.NextReplacementId;
+            Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
+                id, entered.Id, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
+                r.InsteadNode, r.InsteadAmount, r.InsteadDoubles, r.InsteadTarget, r.InsteadDestination,
+                r.Duration, r.WhileControlsDef, r.WhileRequiresCommander, enterSeq, r.InsteadAmount, -1, r.DamageScope, r.InsteadTokenId)));
+        }
+    }
+
+    /// <summary>CR 614: a resolving spell instantiates its replacement
+    /// abilities as controller-anchored entries (the spell never enters the
+    /// battlefield, so DetectReplacementEntry never fires for it). Plain facts
+    /// before the spell's own stack->graveyard/cease move: the new shields
+    /// are live for that move (608.2m last-step ordering), and with >=2
+    /// covering it they stage the 616.1 choice carrying this same tail — no
+    /// new tail shape, and tailConsumed stays false (zone moves never emit).
+    /// Timestamp is the creation fact's own Seq (distinct, monotonic).</summary>
+    private void CreateSpellShields(StackItem top, CardDefinition def)
+    {
+        if (def.Replacements == null) return;
+        foreach (var r in def.Replacements)
+        {
+            int id = State.NextReplacementId;
+            Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
+                id, top.SourceObjectId, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
+                r.InsteadNode, r.InsteadAmount, r.InsteadDoubles, r.InsteadTarget, r.InsteadDestination,
+                r.Duration, r.WhileControlsDef, r.WhileRequiresCommander, _seq, r.InsteadAmount,
+                top.ControllerIndex, r.DamageScope, r.InsteadTokenId)));
+        }
+    }
+
+    /// <summary>CR 611.2a: a static source leaving the battlefield retires its
+    /// effects. All durations (indefinite included — indefinite statics still
+    /// end with their source). Replacements retire with their source the same
+    /// way (614: a static replacement lasts only while its source is on the
+    /// battlefield unless its duration says otherwise — none outlast exit).</summary>
+    private void RetireSourceEffects(int sourceObjectId, string reason)
+    {
+        foreach (var e in State.ContinuousEffects.Where(e => e.SourceObjectId == sourceObjectId).ToArray())
+            Append(new ContinuousRetiredEvent(0, e.Id, reason));
+        // Spell-anchored entries (0.2.12, explicit controller) name no
+        // battlefield source to track; they end via expiry/exhaustion/
+        // player-gone, never source-exit. (Stack exits never reach here anyway.)
+        foreach (var e in State.ReplacementEffects.Where(e => e.SourceObjectId == sourceObjectId && e.ControllerIndex < 0).ToArray())
+            Append(new ReplacementRetiredEvent(0, e.Id, reason));
+    }
+
+    /// <summary>CR 707: a copy ends when its object leaves the battlefield
+    /// (a zone change is a new identity; the copy does not follow it).</summary>
+    private void RetireCopyOf(int oldObjectId, string reason)
+    {
+        foreach (var e in State.CopyEffects.Where(e => e.ObjectId == oldObjectId).ToArray())
+            Append(new CopyRetiredEvent(0, e.Id, reason));
+    }
+
+    private bool IsCombatant(int id)
+    {
+        var c = State.Combat;
+        if (c == null) return false;
+        return c.Attackers.Any(a => a.AttackerId == id) || c.Blockers.Any(b => b.BlockerId == id);
+    }
+
+    private void DrawN(int playerIndex, int n, ReplacementTail? tail = null,
+        ImmutableArray<int>? excluded = null, int depth = 0)
+    {
+        ContinueDraws(playerIndex, n, tail ?? NoTail.Instance, excluded, depth);
+    }
+
+    private bool ControlsDef(int player, string defId)
+    {
+        foreach (var id in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (o.ControllerIndex != player) continue;
+            if (o.DefinitionId.Equals(defId, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private bool HasKeyword(GameObject o, string kw) => EffectHooks.HasKeyword(o, kw, State, Cards);
+    private bool IsCreature(GameObject o) => EffectHooks.IsCreatureDerived(o, State, Cards);
+    private List<TriggerDef> TriggersOf(GameObject o) => EffectHooks.EffectiveTriggers(o, State, Cards);
+    private ManaColor? ProducesOf(GameObject o) => EffectHooks.EffectiveProduces(o, State, Cards);
+    private ManaCost? WardOf(GameObject o) => EffectHooks.EffectiveWard(o, State, Cards);
+    private int Pow(GameObject o) => EffectHooks.FullPower(o, State, Cards);
+    private int Tou(GameObject o) => EffectHooks.FullToughness(o, State, Cards);
+
+    /// <summary>controlsCommander predicate: controller controls their designated commander.</summary>
+    private bool ControlsCommander(int player)
+    {
+        string? cmd = State.Players[player].CommanderDefId;
+        if (string.IsNullOrEmpty(cmd)) return false;
+        foreach (var id in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (o.ControllerIndex != player) continue;
+            if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
+    private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
+        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false)
+    {
+        if (ifControls != null && !ControlsDef(controller, ifControls)) return;
+        if (requiresCommander && !ControlsCommander(controller)) return;
+        int tid = State.NextTriggerId;
+        Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander)));
+    }
+
+    /// <summary>Zone-change trigger detection, read from the LOGGED move event (replay never runs this).
+    /// Ability view is the layer-6 effective list (Humility silences dies-triggers):
+    /// evaluated for a battlefield probe of the departed object (LastKnown
+    /// controller + identity), since the object itself has left the zone.
+    /// ETB instead reads the ENTERING object: a Clone entering as a copy fires
+    /// the copied box's triggers under the copied name, not its own printed box.</summary>
+    private void DetectZoneTriggers(ObjectMovedZoneEvent mv)
+    {
+        if (!Cards.TryGet(mv.LastKnown.DefinitionId, out var def) || def == null) return;
+        var probe = new GameObject(mv.OldObjectId, mv.LastKnown.DefinitionId,
+            mv.LastKnown.ControllerIndex, mv.LastKnown.ControllerIndex, Zone.Battlefield);
+        GameObject selfProbe = probe;
+        CardDefinition selfDef = def;
+        if (mv.NewObject.Zone == Zone.Battlefield
+            && State.Objects.TryGetValue(mv.NewObject.Id, out var entered)
+            && EffectHooks.TryEffectiveDef(entered, State, Cards, out var edef) && edef != null)
+        { selfProbe = entered; selfDef = edef; }
+        foreach (var tr in EffectHooks.EffectiveTriggers(selfProbe, State, Cards))
+        {
+            bool fire = tr.Event switch
+            {
+                TriggerEvent.EntersBattlefield => mv.NewObject.Zone == Zone.Battlefield,
+                TriggerEvent.Dies => mv.FromZone == Zone.Battlefield && mv.NewObject.Zone == Zone.Graveyard,
+                TriggerEvent.LeavesBattlefield => mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield,
+                _ => false,
+            };
+            if (!fire) continue;
+            bool isEnter = tr.Event == TriggerEvent.EntersBattlefield;
+            int controller = isEnter ? mv.NewObject.ControllerIndex : mv.LastKnown.ControllerIndex;
+            var named = isEnter ? selfDef : def;
+            string what = tr.Event == TriggerEvent.EntersBattlefield ? "ETB"
+                : tr.Event == TriggerEvent.Dies ? "dies" : "leaves";
+            QueueTrigger(controller, named.Id, mv.OldObjectId, $"{named.Name} {what}",
+                tr.Effect, tr.EffectValue, mv.Seq, mv.LastKnown, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+        }
+    }
+
+    /// <summary>Token ETB detection (copy-tokens carry a copied box that may
+    /// have ETB triggers; loader-generated plain tokens have no abilities, so
+    /// this is a no-op for them — behavior-neutral for existing cards).
+    /// Reads the EFFECTIVE def (the copy fires its copied ETBs, like Clone).</summary>
+    private void DetectTokenEntryTriggers(GameObject entered, int enterSeq)
+    {
+        if (!EffectHooks.TryEffectiveDef(entered, State, Cards, out var edef) || edef == null) return;
+        foreach (var tr in EffectHooks.EffectiveTriggers(entered, State, Cards))
+        {
+            if (tr.Event != TriggerEvent.EntersBattlefield) continue;
+            QueueTrigger(entered.ControllerIndex, edef.Id, entered.Id, $"{edef.Name} ETB",
+                tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
+                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+        }
+    }
+
+    private void DetectDrawTriggers(int player, int drawSeq)
+    {
+        foreach (var id in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (o.ControllerIndex != player) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
+            foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
+            {
+                if (tr.Event != TriggerEvent.Draw) continue;
+                QueueTrigger(player, def.Id, id, $"{def.Name} draw",
+                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+            }
+        }
+    }
+
+    // ============ decision handlers ============
+
+    private SubmitResult SubmitMulligan(MulliganRequest req, MulliganResponse resp)
+    {
+        var p = State.Players[req.PlayerIndex];
+        if (State.Mulligan is null) return SubmitResult.Fail("Mulligan phase is over.");
+        if (resp.Keep)
+        {
+            Append(new MulliganKeptEvent(0, req.PlayerIndex));
+        }
+        else
+        {
+            if (p.Hand.IsEmpty) return SubmitResult.Fail("Cannot mulligan with an empty hand.");
+            Append(new MulliganTakenEvent(0, req.PlayerIndex));
+            foreach (var hid in State.Players[req.PlayerIndex].Hand.ToArray())
+            {
+                MoveZone(hid, Zone.Library, null, "mulligan shuffle back");
+                if (Paused()) return SubmitResult.Success(); // unreachable pre-game (no permanents); resume runs no tail
+            }
+            ShufflePlayer(req.PlayerIndex);
+            DrawN(req.PlayerIndex, 7); // London (103.4): always 7, then bottom N
+            if (Paused()) return SubmitResult.Success(); // unreachable pre-game; remainder carries NoTail
+        }
+        Pending = null;
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private SubmitResult SubmitBottom(BottomCardsRequest req, BottomCardsResponse resp)
+    {
+        if (resp.CardObjectIdsToBottom.Length != req.CountToBottom)
+            return SubmitResult.Fail($"Must bottom exactly {req.CountToBottom} cards (chose {resp.CardObjectIdsToBottom.Length}).");
+        var hand = State.Players[req.PlayerIndex].Hand.ToHashSet();
+        foreach (var id in resp.CardObjectIdsToBottom)
+            if (!hand.Contains(id)) return SubmitResult.Fail($"Card object {id} is not in your hand.");
+        if (resp.CardObjectIdsToBottom.Distinct().Count() != resp.CardObjectIdsToBottom.Length)
+            return SubmitResult.Fail("Duplicate cards selected.");
+        var bottomIds = resp.CardObjectIdsToBottom;
+        for (int i = 0; i < bottomIds.Length; i++)
+        {
+            MoveZone(bottomIds[i], Zone.Library, null, "London mulligan bottom");
+            if (Paused())
+            {
+                var rest = bottomIds.Skip(i + 1)
+                    .Select(id => new MoveIntent(id, Zone.Library, null, "London mulligan bottom", null, false, false, null))
+                    .ToImmutableArray();
+                _pendingReplacement!.SetRemainder(new MoveListRemainder(rest, NoTail.Instance));
+                return SubmitResult.Success();
+            }
+        }
+        Pending = null;
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private SubmitResult SubmitPriority(PriorityActionRequest req, PriorityActionResponse resp)
+    {
+        if (resp.Action != PriorityActionType.Pass)
+        {
+            var avail = req.Available.FirstOrDefault(a => a.Type == resp.Action && a.CardObjectId == resp.CardObjectId);
+            if (avail == null)
+            {
+                if (resp.Action == PriorityActionType.PlayLand)
+                {
+                    string? why = ValidatePlayLand(req.PlayerIndex, resp.CardObjectId);
+                    if (why != null) return SubmitResult.Fail(why);
+                }
+                if (resp.Action == PriorityActionType.CastSpell)
+                {
+                    if (State.Objects.TryGetValue(resp.CardObjectId, out var ho2))
+                    {
+                        try
+                        {
+                            var d2 = Cards.Get(ho2.DefinitionId);
+                            if (!CanCastNow(req.PlayerIndex, d2))
+                                return SubmitResult.Fail($"{d2.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
+                            if (d2.NeedsTargets && LegalTargetOptions(d2, req.PlayerIndex).IsEmpty)
+                                return SubmitResult.Fail($"{d2.Name} needs a legal target but none exist; cannot cast (601.2).");
+                        }
+                        catch { }
+                    }
+                }
+                return SubmitResult.Fail($"Illegal action {resp.Action} for card {resp.CardObjectId}: not available now (wrong step, tapped, or already used).");
+            }
+        }
+        switch (resp.Action)
+        {
+            case PriorityActionType.Pass:
+                Append(new PriorityPassedEvent(0, req.PlayerIndex));
+                Pending = null;
+                AutoAdvance();
+                return SubmitResult.Success();
+            case PriorityActionType.PlayLand:
+                return PlayLand(req, resp.CardObjectId);
+            case PriorityActionType.ActivateManaAbility:
+                return ActivateMana(req, resp.CardObjectId);
+            case PriorityActionType.CastSpell:
+                return BeginCast(req, resp.CardObjectId);
+            default:
+                return SubmitResult.Fail($"Unknown action {resp.Action}.");
+        }
+    }
+
+    private SubmitResult PlayLand(PriorityActionRequest req, int cardObjectId)
+    {
+        string? err = ValidatePlayLand(req.PlayerIndex, cardObjectId);
+        if (err != null) return SubmitResult.Fail(err);
+        var def = Cards.Get(State.Objects[cardObjectId].DefinitionId);
+        // Land play routes through the replacement hook: a skip leaves the
+        // land where it was (no land-play credit spent), a rewrite off the
+        // battlefield likewise plays nothing (no LandPlayedEvent either way).
+        // The tail (maybe-LandPlayed + priority reset) runs inside MoveZone on
+        // the fast path and at resume on pause.
+        MoveZone(cardObjectId, Zone.Battlefield, null, "land play", req.PlayerIndex, def.EntersTapped,
+            tail: new PlayLandTail(req.PlayerIndex));
+        if (Paused()) return SubmitResult.Success(); // resume completes the tail
+        Pending = null;
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private SubmitResult ActivateMana(PriorityActionRequest req, int cardObjectId)
+    {
+        if (!State.Objects.TryGetValue(cardObjectId, out var o))
+            return SubmitResult.Fail($"Permanent {cardObjectId} does not exist.");
+        if (o.Zone != Zone.Battlefield) return SubmitResult.Fail($"Card {cardObjectId} is not on the battlefield.");
+        if (o.ControllerIndex != req.PlayerIndex) return SubmitResult.Fail($"You do not control permanent {cardObjectId}.");
+        if (o.Tapped) return SubmitResult.Fail($"Permanent {cardObjectId} is already tapped.");
+        var def = Cards.Get(o.DefinitionId);
+        var produces = ProducesOf(o);
+        if (produces == null) return SubmitResult.Fail($"{def.Name} has no mana ability.");
+        Append(new ObjectTappedEvent(0, cardObjectId, true));
+        Append(new ManaAddedEvent(0, req.PlayerIndex, produces.Value, 1));
+        Append(new PriorityResetEvent(0, req.PlayerIndex));
+        Pending = null;
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private SubmitResult BeginCast(PriorityActionRequest req, int handCardId)
+    {
+        if (!State.Objects.TryGetValue(handCardId, out var ho))
+            return SubmitResult.Fail($"Card {handCardId} does not exist.");
+        var pl = State.Players[req.PlayerIndex];
+        if (!pl.Hand.Contains(handCardId)) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
+        CardDefinition def;
+        try { def = Cards.Get(ho.DefinitionId); }
+        catch { return SubmitResult.Fail($"Unknown card {ho.DefinitionId}."); }
+        if (!def.Supported)
+            return SubmitResult.Fail($"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.");
+        if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (115.2a).");
+        if (!CanCastNow(req.PlayerIndex, def))
+            return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
+        if (def.NeedsTargets)
+        {
+            var options = LegalTargetOptions(def, req.PlayerIndex);
+            if (options.IsEmpty) return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
+            _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false);
+            Pending = new TargetSelectionRequest(NextReq(), req.PlayerIndex, handCardId, def.Id, def.TargetType, options);
+            return SubmitResult.Success();
+        }
+        else
+        {
+            _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, true);
+            return RequestManaPayment(req.PlayerIndex, handCardId, def, ImmutableArray<Target>.Empty);
+        }
+    }
+
+    private SubmitResult SubmitTargets(TargetSelectionRequest req, TargetSelectionResponse resp)
+    {
+        if (_cast == null || _cast.HandCardId != req.HandCardId)
+            return SubmitResult.Fail("No matching cast in progress (stale target request).");
+        var def = Cards.Get(req.DefinitionId);
+        if (resp.Targets.Length != def.TargetsRequired)
+            return SubmitResult.Fail($"{def.Name} needs exactly {def.TargetsRequired} target(s).");
+        foreach (var t in resp.Targets)
+        {
+            string? terr = ValidateTarget(def, t, req.PlayerIndex);
+            if (terr != null) return SubmitResult.Fail(terr);
+        }
+        _cast = _cast with { Targets = resp.Targets, HasTargets = true };
+        return RequestManaPayment(req.PlayerIndex, req.HandCardId, def, resp.Targets);
+    }
+
+    /// <summary>Answer a staged copy-target choice (CR 707.10b): the exact
+    /// target set for the COPIED def (not the Twincast def), each legal for
+    /// the copy controller. Rejection commits nothing (propose staged inputs
+    /// only: no Seq consumed, nothing logged); success commits the
+    /// SpellCopiedEvent with the chosen targets, then runs the resolving
+    /// spell's cease + tail exactly once.</summary>
+    private SubmitResult SubmitChooseCopyTargets(ChooseCopyTargetsRequest req, ChooseCopyTargetsResponse resp)
+    {
+        var st = _pendingCopyChoice;
+        if (st == null || st.RequestId != req.RequestId)
+            return SubmitResult.Fail($"Stale copy-target choice {resp.RequestId}; current is {(st == null ? "none" : st.RequestId.ToString())}.");
+        if (req.SourceStackId != st.CopiedStackId)
+            return SubmitResult.Fail($"Copy-target choice cites spell #{req.SourceStackId}; staged choice is for #{st.CopiedStackId}.");
+        if (!Cards.TryGet(st.CopiedDefinitionId, out var copiedDef) || copiedDef == null)
+            return SubmitResult.Fail($"Unknown copied spell {st.CopiedDefinitionId}.");
+        if (resp.Targets.Length != copiedDef.TargetsRequired)
+            return SubmitResult.Fail($"The copy needs exactly {copiedDef.TargetsRequired} target(s).");
+        foreach (var t in resp.Targets)
+        {
+            string? terr = ValidateTarget(copiedDef, t, req.PlayerIndex);
+            if (terr != null) return SubmitResult.Fail(terr);
+        }
+        StackItem? tst = null;
+        foreach (var item in State.Stack)
+            if (item.StackId == st.CopiedStackId && item.Kind == StackItemKind.Spell) tst = item;
+        if (tst == null)
+            return SubmitResult.Fail($"Copied spell (stack #{st.CopiedStackId}) is no longer on the stack.");
+        Pending = null;
+        _pendingCopyChoice = null;
+        int nid = State.NextObjectId, sid = State.NextStackId;
+        int owner = State.Objects.TryGetValue(tst.SourceObjectId, out var so)
+            ? so.OwnerIndex : req.PlayerIndex;
+        // 707.10a: the copy is flagged so every off-stack path ceases it
+        // instead of moving it to a zone (same flag as same-targets copies).
+        var copyObj = new GameObject(nid, tst.DefinitionId, owner, req.PlayerIndex,
+            Zone.Stack, false, 0, 0, State.TurnNumber, false, true);
+        Append(new SpellCopiedEvent(0, copyObj, sid, req.PlayerIndex, resp.Targets, st.CopiedStackId));
+        MoveSpellToGraveyardOrCeasePausable(st.TwincastSourceObjectId, st.TwincastStackId, "spell resolved", st.Tail);
+        if (Pending is ReplacementOrderRequest) return SubmitResult.Success(); // nested 616.1 staged; resume continues
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private static ManaCost AddCosts(ManaCost a, ManaCost b) => new(
+        a.White + b.White, a.Blue + b.Blue, a.Black + b.Black, a.Red + b.Red,
+        a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic);
+
+    /// <summary>Total cost to cast: printed cost + ward costs of permanents targeted (702.21).</summary>
+    private ManaCost TotalCastCost(CardDefinition def, ImmutableArray<Target> targets, int caster)
+    {
+        var cost = def.Cost ?? ManaCost.Zero;
+        foreach (var t in targets)
+        {
+            if (t.Type != TargetType.Permanent) continue;
+            if (!State.Objects.TryGetValue(t.Id, out var o)) continue;
+            var ward = EffectHooks.EffectiveWard(o, State, Cards);
+            if (ward == null) continue;
+            if (o.ControllerIndex == caster) continue; // ward only vs opponents' spells/abilities
+            cost = AddCosts(cost, ward);
+        }
+        return cost;
+    }
+
+    private SubmitResult RequestManaPayment(int playerIndex, int handCardId, CardDefinition def, ImmutableArray<Target> targets)
+    {
+        var cost = TotalCastCost(def, targets, playerIndex);
+        var pool = State.Players[playerIndex].Mana;
+        Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, pool, handCardId, def.Id);
+        return SubmitResult.Success();
+    }
+
+    private SubmitResult SubmitMana(ManaPaymentRequest req, ManaPaymentResponse resp)
+    {
+        if (_cast == null || _cast.HandCardId != req.HandCardId)
+            return SubmitResult.Fail("No matching cast in progress (stale mana request).");
+        var def = Cards.Get(req.DefinitionId);
+        var cost = TotalCastCost(def, _cast.Targets, req.PlayerIndex);
+        var pool = State.Players[req.PlayerIndex].Mana;
+        ManaPool? after;
+        if (cost.IsZero) after = pool;
+        else
+        {
+            if (!pool.CanPay(cost))
+                return SubmitResult.Fail($"Insufficient mana to pay {cost} (pool {FormatPool(pool)}). Activate mana abilities first.");
+            after = pool.TryPay(cost, resp.GenericFrom);
+            if (after == null)
+                return SubmitResult.Fail($"Invalid generic mana allocation for {cost} (pool {FormatPool(pool)}).");
+        }
+        var targets = _cast.Targets;
+        Append(new ManaPoolSetEvent(0, req.PlayerIndex, after));
+        // Hand -> Stack is its own first-class fact; cast references the new stack object.
+        // A replacement may skip the move (cast never reaches the stack) or
+        // rewrite it elsewhere (likewise no cast): the card stays where the
+        // replacement put it, mana already paid stays paid. The CastTail
+        // (announcement + priority) runs inside MoveZone on the fast path and
+        // at resume on pause — never on a fast-path skip.
+        int predictedStackObj = State.NextObjectId;
+        int stackId = State.NextStackId;
+        var mv = MoveZone(req.HandCardId, Zone.Stack, null, $"cast {def.Name}",
+            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets));
+        if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume announces the cast
+        if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
+        if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");
+        _cast = null;
+        Pending = null;
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private SubmitResult SubmitTriggerOrder(TriggerOrderRequest req, TriggerOrderResponse resp)
+    {
+        var mine = State.QueuedTriggers.Where(t => t.Controller == req.PlayerIndex).Select(t => t.TriggerId).ToHashSet();
+        if (resp.OrderedTriggerIds.Length != mine.Count)
+            return SubmitResult.Fail($"Must order all {mine.Count} triggers.");
+        foreach (var id in resp.OrderedTriggerIds)
+            if (!mine.Contains(id)) return SubmitResult.Fail($"Trigger {id} is not yours to order.");
+        if (resp.OrderedTriggerIds.Distinct().Count() != resp.OrderedTriggerIds.Length)
+            return SubmitResult.Fail("Duplicate triggers in order.");
+        Pending = null;
+        foreach (var tid in resp.OrderedTriggerIds)
+        {
+            var q = State.QueuedTriggers.FirstOrDefault(t => t.TriggerId == tid);
+            if (q == null) return SubmitResult.Fail($"Trigger {tid} is no longer queued.");
+            PlaceOneTrigger(q);
+        }
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>Place one queued trigger on the stack (intervening-if rechecked at placement).</summary>
+    private void PlaceOneTrigger(QueuedTrigger q)
+    {
+        if (q.ConditionControlsDef != null && !ControlsDef(q.Controller, q.ConditionControlsDef))
+        {
+            Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
+            return;
+        }
+        if (q.RequiresCommander && !ControlsCommander(q.Controller))
+        {
+            Append(new TriggerDroppedEvent(0, q.TriggerId, $"controlsCommander failed at placement: {q.TriggerName}"));
+            return;
+        }
+        int sid = State.NextStackId;
+        Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
+            q.SourceObjectId, q.TriggerName, ImmutableArray<Target>.Empty, q.ConditionControlsDef, q.FromDelayed,
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander));
+    }
+
+    private SubmitResult SubmitDiscard(DiscardRequest req, DiscardResponse resp)
+    {
+        if (resp.CardObjectIdsToDiscard.Length != req.CountToDiscard)
+            return SubmitResult.Fail($"Must discard {req.CountToDiscard} cards.");
+        var hand = State.Players[req.PlayerIndex].Hand.ToHashSet();
+        foreach (var id in resp.CardObjectIdsToDiscard)
+            if (!hand.Contains(id)) return SubmitResult.Fail($"Card {id} is not in hand.");
+        var discIds = resp.CardObjectIdsToDiscard;
+        for (int i = 0; i < discIds.Length; i++)
+        {
+            MoveZone(discIds[i], Zone.Graveyard, null, "cleanup discard");
+            if (Paused())
+            {
+                var rest = discIds.Skip(i + 1)
+                    .Select(id => new MoveIntent(id, Zone.Graveyard, null, "cleanup discard", null, false, false, null))
+                    .ToImmutableArray();
+                _pendingReplacement!.SetRemainder(new MoveListRemainder(rest, NoTail.Instance));
+                return SubmitResult.Success();
+            }
+        }
+        Pending = null;
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    // ============ combat decisions ============
+
+    private bool IsSick(GameObject o) => o.EnteredTurnNumber == State.TurnNumber && !HasKeyword(o, Keywords.Haste);
+
+    private List<AttackerOption> LegalAttackers(int player)
+    {
+        var list = new List<AttackerOption>();
+        var foes = State.Players.Where(p => p.IsAlive && p.Index != player).Select(p => p.Index).ToImmutableArray();
+        if (foes.IsEmpty) return list;
+        foreach (var id in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (o.ControllerIndex != player || o.Zone != Zone.Battlefield) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
+            if (o.Tapped) continue; // 508.1a
+            if (HasKeyword(o, Keywords.Defender) || HasKeyword(o, Keywords.CantAttack)) continue;
+            if (IsSick(o)) continue; // 302.6 summoning sickness
+            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes));
+        }
+        return list;
+    }
+
+    private string? ValidateAttacker(int player, int creatureId, int defender)
+    {
+        if (!State.Objects.TryGetValue(creatureId, out var o) || o.Zone != Zone.Battlefield)
+            return $"Attacker {creatureId} is not on the battlefield.";
+        if (o.ControllerIndex != player) return $"You do not control attacker {creatureId}.";
+        if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o))
+            return $"Permanent {creatureId} is not a creature.";
+        if (o.Tapped) return $"{def.Name} #{creatureId} is tapped and cannot attack (508.1a).";
+        if (HasKeyword(o, Keywords.Defender)) return $"{def.Name} has defender and cannot attack.";
+        if (HasKeyword(o, Keywords.CantAttack)) return $"{def.Name} cannot attack.";
+        if (IsSick(o)) return $"{def.Name} #{creatureId} has summoning sickness (302.6).";
+        if (defender == player) return "You cannot attack yourself.";
+        if (defender < 0 || defender >= State.Players.Length || !State.Players[defender].IsAlive)
+            return $"Defender {defender} is not an alive opponent.";
+        return null;
+    }
+
+    private List<AttackerInfo> DeclaredAttackersOn(int defender)
+    {
+        var list = new List<AttackerInfo>();
+        var c = State.Combat;
+        if (c == null) return list;
+        foreach (var a in c.Attackers)
+        {
+            if (a.DefenderPlayerIndex != defender || a.RemovedFromCombat) continue;
+            if (!State.Objects.TryGetValue(a.AttackerId, out var o) || o.Zone != Zone.Battlefield) continue;
+            string nm;
+            try { nm = Cards.Get(o.DefinitionId).Name; } catch { nm = o.DefinitionId; }
+            list.Add(new AttackerInfo(a.AttackerId, $"{nm} #{a.AttackerId}", c.AttackingPlayer));
+        }
+        return list;
+    }
+
+    private List<BlockerOption> LegalBlockers(int defender)
+    {
+        var list = new List<BlockerOption>();
+        var attackers = DeclaredAttackersOn(defender);
+        if (attackers.Count == 0) return list;
+        foreach (var id in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (o.ControllerIndex != defender || o.Zone != Zone.Battlefield) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
+            if (o.Tapped) continue; // 509.1a
+            if (HasKeyword(o, Keywords.CantBlock)) continue;
+            var can = new List<int>();
+            foreach (var a in attackers)
+            {
+                if (!State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
+                if (HasKeyword(ao, Keywords.Flying) && !(HasKeyword(o, Keywords.Flying) || HasKeyword(o, Keywords.Reach)))
+                    continue; // 702.9 flying
+                can.Add(a.AttackerId);
+            }
+            if (can.Count > 0) list.Add(new BlockerOption(id, $"{def.Name} #{id}", can.ToImmutableArray()));
+        }
+        return list;
+    }
+
+    /// <summary>Could this defender assign one more blocker to this attacker?</summary>
+    private bool CanFixMenace(int defender, int attackerId, HashSet<int> assignedNow)
+    {
+        if (!State.Objects.TryGetValue(attackerId, out var ao)) return false;
+        foreach (var id in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (o.ControllerIndex != defender || o.Zone != Zone.Battlefield) continue;
+            if (o.Tapped || assignedNow.Contains(id)) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
+            if (HasKeyword(o, Keywords.CantBlock)) continue;
+            if (HasKeyword(ao, Keywords.Flying) && !(HasKeyword(o, Keywords.Flying) || HasKeyword(o, Keywords.Reach)))
+                continue;
+            return true;
+        }
+        return false;
+    }
+
+    private string? ValidateBlock(int defender, int blockerId, int attackerId)    {
+        if (!State.Objects.TryGetValue(blockerId, out var o) || o.Zone != Zone.Battlefield)
+            return $"Blocker {blockerId} is not on the battlefield.";
+        if (o.ControllerIndex != defender) return $"You do not control blocker {blockerId}.";
+        if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o))
+            return $"Permanent {blockerId} is not a creature.";
+        if (o.Tapped) return $"{def.Name} #{blockerId} is tapped and cannot block (509.1a).";
+        if (HasKeyword(o, Keywords.CantBlock)) return $"{def.Name} cannot block.";
+        var c = State.Combat;
+        if (c == null) return "There is no combat.";
+        var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == attackerId);
+        if (atk == null) return $"Attacker {attackerId} is not in combat.";
+        if (atk.DefenderPlayerIndex != defender) return $"Attacker {attackerId} is not attacking you.";
+        if (atk.RemovedFromCombat) return $"Attacker {attackerId} was removed from combat.";
+        if (!State.Objects.TryGetValue(attackerId, out var ao) || ao.Zone != Zone.Battlefield)
+            return $"Attacker {attackerId} is no longer on the battlefield.";
+        if (HasKeyword(ao, Keywords.Flying) && !(HasKeyword(o, Keywords.Flying) || HasKeyword(o, Keywords.Reach)))
+            return $"{def.Name} #{blockerId} cannot block flying attacker #{attackerId} (702.9).";
+        return null;
+    }
+
+    private bool StepDeclareAttackers()
+    {
+        int active = State.ActivePlayer;
+        var opts = LegalAttackers(active);
+        if (opts.Count == 0)
+        {
+            Append(new AttackersDeclaredEvent(0, active, ImmutableArray<AttackAssignment>.Empty));
+        }
+        else
+        {
+            Pending = new DeclareAttackersRequest(NextReq(), active, opts.ToImmutableArray());
+            return false;
+        }
+        return true;
+    }
+
+    private SubmitResult SubmitDeclareAttackers(DeclareAttackersRequest req, DeclareAttackersResponse resp)
+    {
+        if (req.PlayerIndex != State.ActivePlayer)
+            return SubmitResult.Fail("Only the active player declares attackers.");
+        var seen = new HashSet<int>();
+        foreach (var a in resp.Assignments)
+        {
+            if (!seen.Add(a.AttackerId)) return SubmitResult.Fail($"Attacker {a.AttackerId} declared twice.");
+            string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex);
+            if (err != null) return SubmitResult.Fail(err);
+        }
+        Pending = null;
+        var dev = (AttackersDeclaredEvent)Append(new AttackersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
+        // 508.1f: tap attackers unless vigilance.
+        foreach (var a in resp.Assignments)
+        {
+            if (!State.Objects.TryGetValue(a.AttackerId, out var o)) continue;
+            if (!HasKeyword(o, Keywords.Vigilance) && !o.Tapped)
+                Append(new ObjectTappedEvent(0, a.AttackerId, true));
+        }
+        // 508.2a: attacks triggers.
+        foreach (var a in resp.Assignments)
+        {
+            if (!State.Objects.TryGetValue(a.AttackerId, out var o)) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
+            foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
+            {
+                if (tr.Event != TriggerEvent.Attacks) continue;
+                QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
+                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+            }
+        }
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private bool BlockersComplete()
+    {
+        var c = State.Combat;
+        if (c == null) return true;
+        foreach (var a in c.Attackers)
+        {
+            if (a.RemovedFromCombat) continue;
+            if (!State.Objects.TryGetValue(a.AttackerId, out var o) || o.Zone != Zone.Battlefield) continue;
+            if (!State.Players[a.DefenderPlayerIndex].IsAlive) continue;
+            if (!c.BlockersDeclaredBy.Contains(a.DefenderPlayerIndex)) return false;
+        }
+        return true;
+    }
+
+    private bool StepDeclareBlockers()
+    {
+        var c = State.Combat;
+        if (c == null) return true;
+        // Next defender (seating order from active) that hasn't declared.
+        for (int k = 0; k < State.Players.Length; k++)
+        {
+            int pi = (State.ActivePlayer + k) % State.Players.Length;
+            if (!State.Players[pi].IsAlive) continue;
+            bool attacked = c.Attackers.Any(a => a.DefenderPlayerIndex == pi && !a.RemovedFromCombat
+                && State.Objects.TryGetValue(a.AttackerId, out var ao) && ao.Zone == Zone.Battlefield);
+            if (!attacked || c.BlockersDeclaredBy.Contains(pi)) continue;
+            var attackers = DeclaredAttackersOn(pi).ToImmutableArray();
+            var blockers = LegalBlockers(pi).ToImmutableArray();
+            if (blockers.IsEmpty)
+            {
+                Append(new BlockersDeclaredEvent(0, pi, ImmutableArray<BlockAssignment>.Empty));
+                continue; // keep looking for more defenders
+            }
+            Pending = new DeclareBlockersRequest(NextReq(), pi, attackers, blockers);
+            return false;
+        }
+        return true;
+    }
+
+    private SubmitResult SubmitDeclareBlockers(DeclareBlockersRequest req, DeclareBlockersResponse resp)
+    {
+        var seen = new HashSet<int>();
+        foreach (var b in resp.Assignments)
+        {
+            if (!seen.Add(b.BlockerId)) return SubmitResult.Fail($"Blocker {b.BlockerId} assigned twice.");
+            string? err = ValidateBlock(req.PlayerIndex, b.BlockerId, b.AttackerId);
+            if (err != null) return SubmitResult.Fail(err);
+        }
+        // Menace (702.111): must be blocked by two or more.
+        var counts = new Dictionary<int, int>();
+        foreach (var b in resp.Assignments)
+        {
+            counts.TryGetValue(b.AttackerId, out int n);
+            counts[b.AttackerId] = n + 1;
+        }
+        // Menace (702.111): exactly one blocker is illegal — but only reject the defender
+        // who could fix it (has an unassigned creature able to block). Otherwise the
+        // violation stands, attributed to earlier declarations (multiplayer simplification M1).
+        var c = State.Combat;
+        if (c != null)
+        {
+            var assignedNow = new HashSet<int>(resp.Assignments.Select(b => b.BlockerId));
+            foreach (var a in c.Attackers)
+            {
+                if (!State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
+                if (a.DefenderPlayerIndex != req.PlayerIndex) continue;
+                if (!HasKeyword(ao, Keywords.Menace)) continue;
+                int total = c.Blockers.Count(b => b.AttackerId == a.AttackerId)
+                    + (counts.TryGetValue(a.AttackerId, out int n) ? n : 0);
+                if (total != 1) continue;
+                if (CanFixMenace(req.PlayerIndex, a.AttackerId, assignedNow))
+                    return SubmitResult.Fail($"Attacker #{a.AttackerId} has menace and must be blocked by two or more creatures (702.111).");
+            }
+        }
+        Pending = null;
+        Append(new BlockersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    private int? FirstAttackerNeedingOrder()
+    {
+        var c = State.Combat;
+        if (c == null) return null;
+        foreach (var a in c.Attackers)
+        {
+            var live = c.Blockers
+                .Where(b => b.AttackerId == a.AttackerId)
+                .Select(b => b.BlockerId)
+                .Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield && !c.RemovedFromCombat.Contains(id))
+                .ToImmutableArray();
+            if (live.Length > 1 && !c.BlockerOrders.Any(o => o.AttackerId == a.AttackerId))
+                return a.AttackerId;
+        }
+        return null;
+    }
+
+    private SubmitResult SubmitOrderBlockers(OrderBlockersRequest req, OrderBlockersResponse resp)
+    {
+        var c = State.Combat;
+        if (c == null) return SubmitResult.Fail("There is no combat.");
+        if (!c.Attackers.Any(a => a.AttackerId == req.AttackerId))
+            return SubmitResult.Fail($"Attacker {req.AttackerId} is not in combat.");
+        var live = c.Blockers
+            .Where(b => b.AttackerId == req.AttackerId)
+            .Select(b => b.BlockerId)
+            .Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield)
+            .ToHashSet();
+        if (resp.OrderedBlockerIds.Length != live.Count || !resp.OrderedBlockerIds.All(live.Contains))
+            return SubmitResult.Fail($"Must order exactly the {live.Count} current blockers of attacker {req.AttackerId} (509.2).");
+        if (resp.OrderedBlockerIds.Distinct().Count() != resp.OrderedBlockerIds.Length)
+            return SubmitResult.Fail("Duplicate blockers in order.");
+        Pending = null;
+        Append(new BlockerOrderEvent(0, req.AttackerId, resp.OrderedBlockerIds));
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    // ============ combat damage (510) ============
+
+    private bool LiveCombatant(int id)
+        => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield
+            && (State.Combat == null || !State.Combat.RemovedFromCombat.Contains(id));
+
+    private bool DealsThisStep(GameObject o, bool firstStrikeStep)
+    {
+        bool fs = HasKeyword(o, Keywords.FirstStrike) || HasKeyword(o, Keywords.DoubleStrike);
+        return firstStrikeStep ? fs : !HasKeyword(o, Keywords.FirstStrike);
+    }
+
+    private int LethalNeeded(GameObject blocker, bool deathtouchSource)
+    {
+        int tough = Tou(blocker);
+        if (deathtouchSource)
+            return (blocker.Damage > 0 || blocker.DeathtouchDamage) ? 0 : 1;
+        return Math.Max(tough - blocker.Damage, 0);
+    }
+
+    /// <summary>603.2: damage dealt by a source queues its deals-damage triggers (combat or otherwise).</summary>
+    private void QueueDealsDamageTriggers(int sourceId, int sourceController, int devSeq)
+    {
+        if (!State.Objects.TryGetValue(sourceId, out var so)) return;
+        if (!Cards.TryGet(so.DefinitionId, out var def) || def == null) return;
+        foreach (var tr in EffectHooks.EffectiveTriggers(so, State, Cards))
+        {
+            if (tr.Event != TriggerEvent.DealsDamage) continue;
+            QueueTrigger(sourceController, def.Id, sourceId, $"{def.Name} deals damage",
+                tr.Effect, tr.EffectValue, devSeq, EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+        }
+    }
+
+    /// <summary>Fixed player sets for one-shot effects ("you"/"eachOpponent"/"eachPlayer"). Loader-guaranteed.</summary>
+    private List<int> PlayerSet(string? selector, int caster)
+        => selector switch
+        {
+            "you" => new List<int> { caster },
+            "eachOpponent" => State.Players.Where(p => p.IsAlive && p.Index != caster).Select(p => p.Index).ToList(),
+            "eachPlayer" => State.Players.Where(p => p.IsAlive).Select(p => p.Index).ToList(),
+            _ => new List<int>(),
+        };
+
+    /// <summary>One-shot token creation: tokens enter untapped with summoning sickness (302.6).</summary>
+    private void CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason)
+    {
+        if (!Cards.TryGet(tokenDefId, out var td) || td == null || !td.IsCreature) return; // loader-guaranteed
+        for (int i = 0; i < count; i++)
+        {
+            int nid = State.NextObjectId;
+            var nobj = new GameObject(nid, tokenDefId, controller, controller, Zone.Battlefield,
+                false, 0, 0, State.TurnNumber);
+            var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, reason, causeStack));
+            DetectStaticEntry(nobj, tev.Seq);
+            DetectReplacementEntry(nobj, tev.Seq);
+        }
+    }
+
+    private void DealCombatDamage(bool firstStrikeStep)
+    {
+        var c = State.Combat;
+        if (c == null) return;
+        var attackerIds = c.Attackers.Select(a => a.AttackerId).ToImmutableArray();
+        if (!EmitCombatAttackers(firstStrikeStep, attackerIds, 0, 0, 0, false)) return; // paused; remainder staged
+        EmitCombatBlockersFrom(firstStrikeStep, attackerIds, 0);
+    }
+
+    private void StageCombat(bool fss, ImmutableArray<int> attackerIds, int ai, int bi, int remaining, bool inBack, int backIdx)
+        => _pendingReplacement!.SetRemainder(new CombatRemainder(fss, attackerIds, ai, bi, remaining, inBack, backIdx));
+
+    /// <summary>Resume combat damage from staged coordinates (recompute order /
+    /// power / lethal live — state is frozen while pending, so live recompute
+    /// equals pause-time values plus already-committed damage).</summary>
+    private void ContinueCombat(CombatRemainder cr)
+    {
+        if (!cr.InBlockersBack)
+        {
+            if (!EmitCombatAttackers(cr.FirstStrikeStep, cr.AttackerIds, cr.AttackerIdx, cr.BlockerIdx, cr.RemainingPower, true)) return;
+            EmitCombatBlockersFrom(cr.FirstStrikeStep, cr.AttackerIds, 0);
+        }
+        else EmitCombatBlockersFrom(cr.FirstStrikeStep, cr.AttackerIds, cr.BlockerBackIdx);
+        if (Paused()) return;
+        _damageDealtFor = (State.TurnNumber, State.Step);
+    }
+
+    /// <summary>Attacker damage loop. (startAi, startBi, startRemaining) is the
+    /// continuation position when resumed=true (the paused emission already
+    /// committed at resume; continue AFTER it), else ignored. Returns false on pause.</summary>
+    private bool EmitCombatAttackers(bool fss, ImmutableArray<int> attackerIds,
+        int startAi, int startBi, int startRemaining, bool resumed)
+    {
+        var c = State.Combat;
+        if (c == null) return true;
+        for (int ai = startAi; ai < attackerIds.Length; ai++)
+        {
+            int atkId = attackerIds[ai];
+            var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == atkId);
+            if (atk == null) continue;
+            if (atk.RemovedFromCombat) continue;
+            if (!State.Objects.TryGetValue(atkId, out var ao) || ao.Zone != Zone.Battlefield) continue;
+            if (c.RemovedFromCombat.Contains(atkId)) continue;
+            if (!DealsThisStep(ao, fss)) continue;
+            int power = Pow(ao);
+            if (power <= 0) continue;
+            bool dt = HasKeyword(ao, Keywords.Deathtouch);
+            bool trample = HasKeyword(ao, Keywords.Trample);
+            bool lifelink = HasKeyword(ao, Keywords.Lifelink);
+            var liveBlockers = c.Blockers
+                .Where(b => b.AttackerId == atkId)
+                .Select(b => b.BlockerId)
+                .Where(LiveCombatant)
+                .ToList();
+            var ob = c.BlockerOrders.FirstOrDefault(o => o.AttackerId == atkId);
+            List<int> order = ob != null
+                ? ob.OrderedBlockerIds.Where(LiveCombatant).ToList()
+                : liveBlockers;
+            foreach (var b in liveBlockers) if (!order.Contains(b)) order.Add(b);
+            bool resumeHere = resumed && ai == startAi;
+            int bi0 = resumeHere ? startBi : 0;
+            if (!atk.WasBlocked)
+            {
+                if (!resumeHere || bi0 == 0)
+                {
+                    if (!EmitDamagePausable(atkId, ao.ControllerIndex, power, atk.DefenderPlayerIndex, null, dt, lifelink))
+                    { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
+                }
+                continue;
+            }
+            if (order.Count == 0)
+            {
+                if (trample && (!resumeHere || bi0 == 0))
+                {
+                    if (!EmitDamagePausable(atkId, ao.ControllerIndex, power, atk.DefenderPlayerIndex, null, dt, lifelink))
+                    { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
+                }
+                continue;
+            }
+            int remaining = resumeHere ? startRemaining : power;
+            for (int i = bi0; i < order.Count && remaining > 0; i++)
+            {
+                if (!State.Objects.TryGetValue(order[i], out var bo)) continue;
+                int need = LethalNeeded(bo, dt);
+                int assign = Math.Min(remaining, need);
+                // Non-trample remainder still goes to blockers (510.1c); apply leftover to the last one.
+                if (i == order.Count - 1 && !trample) assign = remaining;
+                if (assign > 0)
+                {
+                    if (!EmitDamagePausable(atkId, ao.ControllerIndex, assign, null, order[i], dt, lifelink))
+                    { StageCombat(fss, attackerIds, ai, i + 1, remaining - assign, false, 0); return false; }
+                }
+                remaining -= assign;
+            }
+            if (remaining > 0 && trample)
+            {
+                if (!EmitDamagePausable(atkId, ao.ControllerIndex, remaining, atk.DefenderPlayerIndex, null, dt, lifelink))
+                { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Blockers strike back (509.5), from retry index startBj. Pauses stage the remainder.</summary>
+    private void EmitCombatBlockersFrom(bool fss, ImmutableArray<int> attackerIds, int startBj)
+    {
+        var c = State.Combat;
+        if (c == null) return;
+        var blockers = c.Blockers.ToArray();
+        for (int j = startBj; j < blockers.Length; j++)
+        {
+            var blk = blockers[j];
+            if (!State.Objects.TryGetValue(blk.BlockerId, out var bo) || bo.Zone != Zone.Battlefield) continue;
+            if (c.RemovedFromCombat.Contains(blk.BlockerId)) continue;
+            if (!State.Objects.TryGetValue(blk.AttackerId, out var ao) || ao.Zone != Zone.Battlefield) continue;
+            if (c.RemovedFromCombat.Contains(blk.AttackerId)) continue;
+            var atkDecl = c.Attackers.FirstOrDefault(a => a.AttackerId == blk.AttackerId);
+            if (atkDecl != null && atkDecl.RemovedFromCombat) continue;
+            if (!DealsThisStep(bo, fss)) continue;
+            int power = Pow(bo);
+            if (power <= 0) continue;
+            if (!EmitDamagePausable(blk.BlockerId, bo.ControllerIndex, power, null, blk.AttackerId,
+                HasKeyword(bo, Keywords.Deathtouch), HasKeyword(bo, Keywords.Lifelink)))
+            { StageCombat(fss, attackerIds, attackerIds.Length, 0, 0, true, j + 1); return; }
+        }
+    }
+
+    private bool ShouldSkipFirstStrike()
+    {
+        var c = State.Combat;
+        if (c == null) return true;
+        foreach (var a in c.Attackers)
+        {
+            if (a.RemovedFromCombat) continue;
+            if (!State.Objects.TryGetValue(a.AttackerId, out var o) || o.Zone != Zone.Battlefield) continue;
+            if (HasKeyword(o, Keywords.FirstStrike) || HasKeyword(o, Keywords.DoubleStrike)) return false;
+        }
+        foreach (var b in c.Blockers)
+        {
+            if (!State.Objects.TryGetValue(b.BlockerId, out var o) || o.Zone != Zone.Battlefield) continue;
+            if (c.RemovedFromCombat.Contains(b.BlockerId)) continue;
+            if (HasKeyword(o, Keywords.FirstStrike) || HasKeyword(o, Keywords.DoubleStrike)) return false;
+        }
+        return true;
+    }
+
+    private bool ShouldSkipCombatDamage()
+    {
+        var c = State.Combat;
+        if (c == null) return true;
+        // Nothing left to deal damage with: no live attackers and no live blockers facing a live attacker.
+        bool anyAttacker = c.Attackers.Any(a => !a.RemovedFromCombat
+            && State.Objects.TryGetValue(a.AttackerId, out var o) && o.Zone == Zone.Battlefield
+            && !c.RemovedFromCombat.Contains(a.AttackerId));
+        if (anyAttacker) return false;
+        return true;
+    }
+
+    // ============ validation helpers ============
+
+    private string? ValidatePlayLand(int player, int cardObjectId)
+    {
+        if (!State.Objects.TryGetValue(cardObjectId, out var o))
+            return $"Card {cardObjectId} does not exist.";
+        var pl = State.Players[player];
+        if (!pl.Hand.Contains(cardObjectId)) return $"Card {cardObjectId} is not in your hand.";
+        CardDefinition def;
+        try { def = Cards.Get(o.DefinitionId); } catch { return $"Unknown card {o.DefinitionId}."; }
+        if (!def.IsLand) return $"{def.Name} is not a land.";
+        if (!TurnStructure.IsMainPhase(State.Step)) return "Lands can only be played during a main phase (115.2a).";
+        if (player != State.ActivePlayer) return "Lands can only be played during your own main phase.";
+        if (!State.Stack.IsEmpty) return "Lands cannot be played while the stack is non-empty.";
+        if (pl.LandsPlayedThisTurn >= 1) return "You have already played a land this turn (one per turn).";
+        return null;
+    }
+
+    private bool CanPlaySorcerySpeed(int player)
+        => TurnStructure.IsMainPhase(State.Step) && State.Stack.IsEmpty && player == State.ActivePlayer;
+
+    /// <summary>Sorcery-speed check with flash (702.8): flash cards cast any time an instant could.</summary>
+    private bool CanCastNow(int player, CardDefinition def)
+    {
+        if (def.Kind == CardKind.Instant) return true;
+        if (def.Keywords != null && def.Keywords.Contains(Keywords.Flash)) return true;
+        return CanPlaySorcerySpeed(player);
+    }
+
+    private ImmutableArray<TargetOption> LegalTargetOptions(CardDefinition def, int caster)
+    {
+        var b = ImmutableArray.CreateBuilder<TargetOption>();
+        if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo)
+        {
+            // One-shot targeted effects (destroy, damage, counters, zone change) all
+            // target a creature on the battlefield; hexproof/ward apply equally (702.11/702.21).
+            // DamageAny with targetType any/player/opponent additionally (or exclusively)
+            // offers players; planeswalkers have no engine kind yet, so "any" = creatures + players.
+            bool wantCreatures = def.TargetType is "creature" or "any"
+                || (def.Effect != CardEffect.DamageAny && def.TargetType is "" or null);
+            if (wantCreatures) foreach (var id in State.Battlefield)
+            {
+                if (!State.Objects.TryGetValue(id, out var o)) continue;
+                if (!IsCreature(o)) continue;
+                CardDefinition od;
+                try { od = Cards.Get(o.DefinitionId); } catch { continue; }
+                // Hexproof (702.11): cannot be targeted by opponents.
+                if (o.ControllerIndex != caster && HasKeyword(o, Keywords.Hexproof)) continue;
+                ManaCost? ward = (o.ControllerIndex != caster) ? WardOf(o) : null;
+                b.Add(new TargetOption(TargetType.Permanent, id, $"{od.Name} #{id}", ward));
+            }
+            if ((def.Effect == CardEffect.DamageAny && def.TargetType is "any" or "player" or "opponent")
+                || (def.Effect == CardEffect.LoseLife && def.TargetType is "player" or "opponent"))
+            {
+                foreach (var p in State.Players)
+                {
+                    if (!p.IsAlive) continue;
+                    if (def.TargetType == "opponent" && p.Index == caster) continue;
+                    b.Add(new TargetOption(TargetType.Player, p.Index, $"player {p.Name}"));
+                }
+            }
+        }
+        else if (def.Effect is CardEffect.CounterTargetSpell or CardEffect.CopySpell)
+        {
+            foreach (var st in State.Stack)
+                if (st.Kind == StackItemKind.Spell)
+                {
+                    string nm;
+                    try { nm = Cards.Get(st.DefinitionId).Name; } catch { nm = st.DefinitionId; }
+                    b.Add(new TargetOption(TargetType.StackItem, st.StackId, $"{nm} (stack #{st.StackId})"));
+                }
+        }
+        return b.ToImmutable();
+    }
+
+    private string? ValidateTarget(CardDefinition def, Target t, int caster)
+    {
+        switch (def.Effect)
+        {
+            case CardEffect.DestroyTargetCreature:
+            case CardEffect.CopyPermanent:
+            case CardEffect.DamageAny when def.TargetType is "creature":
+            case CardEffect.AddCounters:
+            case CardEffect.MoveZoneTo:
+                if (t.Type != TargetType.Permanent) return $"{def.Name} targets permanents (got {t.Type}).";
+                if (!State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield)
+                    return $"Target permanent {t.Id} is no longer on the battlefield.";
+                CardDefinition od;
+                try { od = Cards.Get(o.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
+                if (!IsCreature(o)) return $"Target {t.Id} ({od.Name}) is not a creature.";
+                if (o.ControllerIndex != caster && HasKeyword(o, Keywords.Hexproof))
+                    return $"Target {od.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
+                return null;
+            case CardEffect.DamageAny when def.TargetType is "any":
+                if (t.Type == TargetType.Player)
+                    return (t.Id < 0 || t.Id >= State.Players.Length || !State.Players[t.Id].IsAlive)
+                        ? $"Target player {t.Id} is not in the game." : null;
+                if (t.Type != TargetType.Permanent) return $"{def.Name} targets creatures or players (got {t.Type}).";
+                if (!State.Objects.TryGetValue(t.Id, out var o2) || o2.Zone != Zone.Battlefield)
+                    return $"Target permanent {t.Id} is no longer on the battlefield.";
+                CardDefinition od2;
+                try { od2 = Cards.Get(o2.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
+                if (!IsCreature(o2)) return $"Target {t.Id} ({od2.Name}) is not a creature.";
+                if (o2.ControllerIndex != caster && HasKeyword(o2, Keywords.Hexproof))
+                    return $"Target {od2.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
+                return null;
+            case CardEffect.DamageAny:
+            case CardEffect.LoseLife:
+                // targetType player/opponent: chosen player (opponents only for "opponent").
+                if (t.Type != TargetType.Player) return $"{def.Name} targets a player (got {t.Type}).";
+                if (t.Id < 0 || t.Id >= State.Players.Length || !State.Players[t.Id].IsAlive)
+                    return $"Target player {t.Id} is not in the game.";
+                if (def.TargetType == "opponent" && t.Id == caster)
+                    return $"{def.Name} must target an opponent.";
+                return null;
+            case CardEffect.CounterTargetSpell:
+            case CardEffect.CopySpell:
+                if (t.Type != TargetType.StackItem) return $"Counterspells and spell-copies target spells on the stack (got {t.Type}).";
+                if (!State.Stack.Any(st => st.StackId == t.Id && st.Kind == StackItemKind.Spell))
+                    return $"Target spell (stack #{t.Id}) is no longer on the stack.";
+                return null;
+            default:
+                return $"Card {def.Name} does not need targets.";
+        }
+    }
+
+    private static string FormatPool(ManaPool p)
+        => $"W{p.White} U{p.Blue} B{p.Black} R{p.Red} G{p.Green} C{p.Colorless}";
+
+    // ============ auto-advance ============
+
+    private void AutoAdvance()
+    {
+        int guard = 0;
+        while (guard++ < 5000)
+        {
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; return; }
+            if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest) return; // unwound from a pause; resume continues
+
+            if (State.Status == GameStatus.PreGameMulligan)
+            {
+                if (!StepMulligan()) return;
+                continue;
+            }
+
+            if (RunSbaOnce()) continue;
+
+            if (State.Status == GameStatus.InProgress && !State.Players[State.ActivePlayer].IsAlive)
+            {
+                int next = State.NextAliveAfter(State.ActivePlayer);
+                Append(new TurnStartedEvent(0, State.TurnNumber + 1, next));
+                continue;
+            }
+
+            if (State.QueuedTriggers.Length > 0)
+            {
+                if (!StepTriggers()) return;
+                continue;
+            }
+
+            switch (State.Step)
+            {
+                case TurnStep.Untap:
+                    Append(new UntapAllEvent(0, State.ActivePlayer));
+                    GoToStep(NextUnskipped(State.Step));
+                    continue;
+                case TurnStep.Cleanup:
+                    {
+                        var ap = State.Players[State.ActivePlayer];
+                        int excess = ap.Hand.Length - 7;
+                        if (excess > 0)
+                        {
+                            Pending = new DiscardRequest(NextReq(), ap.Index, excess, ap.Hand);
+                            return;
+                        }
+                        // 514.2: "until end of turn" effects end (logged expiry),
+                        // then damage wears off (incl. deathtouch marking).
+                        foreach (var e in State.ContinuousEffects.Where(e => e.Duration == "untilEndOfTurn").ToArray())
+                            Append(new ContinuousExpiredEvent(0, e.Id, "514.2: until-end-of-turn effects end"));
+                        foreach (var e in State.ReplacementEffects.Where(e => e.Duration == "untilEndOfTurn").ToArray())
+                            Append(new ReplacementExpiredEvent(0, e.Id, "514.2: until-end-of-turn replacements end"));
+                        foreach (var id in State.Battlefield.ToArray())
+                            if (State.Objects.TryGetValue(id, out var o) && o.Damage > 0)
+                                Append(new DamageMarkedEvent(0, id, 0)); // 514.2 (+ clears deathtouch marking)
+                        AdvanceTurn();
+                        continue;
+                    }
+            }
+
+            // --- combat turn-based actions (before priority grant) ---
+            if (State.Step == TurnStep.DeclareAttackers && State.Combat == null)
+            {
+                if (!StepDeclareAttackers()) return;
+                continue;
+            }
+            if (State.Step == TurnStep.DeclareBlockers && State.Combat != null && !BlockersComplete())
+            {
+                if (!StepDeclareBlockers()) return;
+                continue;
+            }
+            if ((State.Step == TurnStep.FirstStrikeDamage || State.Step == TurnStep.CombatDamage) && State.Combat != null)
+            {
+                if (_damageDealtFor != (State.TurnNumber, State.Step))
+                {
+                    // Blocker order (509.2) is declared before damage is assigned.
+                    int? needOrder = FirstAttackerNeedingOrder();
+                    if (needOrder.HasValue)
+                    {
+                        var c = State.Combat;
+                        var live = c.Blockers
+                            .Where(b => b.AttackerId == needOrder.Value)
+                            .Select(b => b.BlockerId)
+                            .Where(LiveCombatant)
+                            .ToImmutableArray();
+                        Pending = new OrderBlockersRequest(NextReq(), c.AttackingPlayer, needOrder.Value, live);
+                        return;
+                    }
+                    bool skip = State.Step == TurnStep.FirstStrikeDamage ? ShouldSkipFirstStrike() : ShouldSkipCombatDamage();
+                    if (skip) { GoToStep(NextUnskipped(State.Step)); continue; }
+                    DealCombatDamage(State.Step == TurnStep.FirstStrikeDamage);
+                    if (Paused()) return; // remainder staged; resume sets the flag and continues
+                    _damageDealtFor = (State.TurnNumber, State.Step);
+                    continue;
+                }
+            }
+
+            if (State.PriorityPlayer < 0 || !AliveCheck(State.PriorityPlayer))
+            {
+                if (State.Step == TurnStep.Draw)
+                {
+                    bool skipFirstDraw = State.TurnNumber == 1 && State.ActivePlayer == FirstPlayerIndex();
+                    if (!skipFirstDraw)
+                    {
+                        var ap = State.Players[State.ActivePlayer];
+                        if (ap.IsAlive)
+                        {
+                            if (ap.Library.IsEmpty) Append(new DrawAttemptedEmptyEvent(0, ap.Index));
+                            else
+                            {
+                                DrawN(ap.Index, 1, new DrawPhaseTail(State.ActivePlayer));
+                                if (Paused()) return; // remainder carries the draw-step tail
+                                continue; // tail already reset priority (once, as today)
+                            }
+                        }
+                    }
+                }
+                int holder = State.ActivePlayer;
+                if (!State.Players[holder].IsAlive) holder = State.NextAliveAfter(holder);
+                Append(new PriorityResetEvent(0, holder));
+                continue;
+            }
+
+            if (State.PassCount >= State.AliveCount)
+            {
+                if (!State.Stack.IsEmpty)
+                {
+                    ResolveTop();
+                    continue;
+                }
+                else
+                {
+                    GoToStep(NextUnskipped(State.Step));
+                    continue;
+                }
+            }
+
+            EmitPriorityRequest();
+            return;
+        }
+        throw new InvalidOperationException("AutoAdvance guard tripped (possible infinite loop).");
+    }
+
+    private int FirstPlayerIndex() => 0;
+
+    private bool AliveCheck(int i) => i >= 0 && i < State.Players.Length && State.Players[i].IsAlive;
+
+    private static TurnStep? NextUnskipped(GameState s, TurnStep from)
+    {
+        var next = TurnStructure.Next(from);
+        while (next.HasValue && s.StepsSkippedThisTurn.Contains(next.Value))
+            next = TurnStructure.Next(next.Value);
+        return next;
+    }
+
+    private TurnStep? NextUnskipped(TurnStep from) => NextUnskipped(State, from);
+
+    /// <summary>Central step transition: appends the step event, fires due delayed triggers (603.7) and step triggers.</summary>
+    private void GoToStep(TurnStep? next)
+    {
+        if (!next.HasValue) { AdvanceTurn(); return; }
+        var sev = (StepAdvancedEvent)Append(new StepAdvancedEvent(0, next.Value));
+        FireDueDelayed(sev.Seq);
+        FireStepTriggers(sev.Seq, next.Value);
+    }
+
+    private void FireDueDelayed(int stepSeq)
+    {
+        foreach (var d in State.DelayedTriggers.ToArray())
+        {
+            if (d.FireTurnNumber != State.TurnNumber || d.FireStep != State.Step) continue;
+            Append(new DelayedTriggerFiredEvent(0, d.TriggerId));
+            QueueTrigger(d.Controller, d.DefinitionId, d.SourceObjectId, d.TriggerName,
+                d.Effect, d.EffectValue, stepSeq, d.LastKnown, null, fromDelayed: true, targetPlayer: d.EffectTargetPlayer, requiresCommander: d.RequiresCommander);
+        }
+    }
+
+    private void FireStepTriggers(int stepSeq, TurnStep step)
+    {
+        TriggerEvent want = step == TurnStep.Upkeep ? TriggerEvent.Upkeep
+            : step == TurnStep.End ? TriggerEvent.EndStep : TriggerEvent.None;
+        if (want == TriggerEvent.None) return;
+        foreach (var id in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
+            foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
+            {
+                if (tr.Event != want) continue;
+                QueueTrigger(o.ControllerIndex, def.Id, id, $"{def.Name} {want}",
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+            }
+        }
+    }
+
+    private bool StepMulligan()
+    {
+        var m = State.Mulligan;
+        if (m == null) { BeginFirstTurn(); return true; }
+        if (m.Position < m.Order.Length)
+        {
+            int pi = m.Order[m.Position];
+            var pl = State.Players[pi];
+            if (!pl.IsAlive) { Append(new MulliganKeptEvent(0, pi)); return true; }
+            Pending = new MulliganRequest(NextReq(), pi, pl.Hand, pl.MulligansTaken);
+            return false;
+        }
+        foreach (var pi in m.Order)
+        {
+            var pl = State.Players[pi];
+            if (!pl.IsAlive) continue;
+            if (pl.MulligansTaken > 0 && pl.Hand.Length == 7)
+            {
+                Pending = new BottomCardsRequest(NextReq(), pi, pl.MulligansTaken, pl.Hand);
+                return false;
+            }
+        }
+        BeginFirstTurn();
+        return true;
+    }
+
+    private void BeginFirstTurn()
+    {
+        State = State with { Mulligan = null };
+        Append(new TurnStartedEvent(0, 1, FirstPlayerIndex()));
+    }
+
+    /// <summary>Run one SBA pass (704). Returns true if anything was applied.</summary>
+    private bool RunSbaOnce()
+    {
+        // 704.5a: 0 or less life.
+        foreach (var pl in State.Players)
+            if (pl.IsAlive && pl.Life <= 0)
+            {
+                Append(new PlayerLostEvent(0, pl.Index, "704.5a: life 0 or less"));
+                return true;
+            }
+        // 704.5b: drew from empty since last check.
+        foreach (var pl in State.Players)
+            if (pl.IsAlive && pl.AttemptedDrawFromEmpty)
+            {
+                Append(new PlayerLostEvent(0, pl.Index, "704.5b: drew from an empty library"));
+                return true;
+            }
+        // 704.5f: toughness 0 or less (indestructible does not prevent this).
+        foreach (var id in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
+            if (Tou(o) <= 0)
+            {
+                MoveZone(id, Zone.Graveyard, null, "704.5f: toughness 0 or less");
+                return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
+            }
+        }
+        // 704.5g: lethal damage or deathtouch (indestructible is not destroyed this way, 702.12).
+        foreach (var id in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
+            if (HasKeyword(o, Keywords.Indestructible)) continue;
+            int tough = Tou(o);
+            if (tough > 0 && o.Damage >= tough)
+            {
+                MoveZone(id, Zone.Graveyard, null, "704.5g: lethal damage");
+                return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
+            }
+            if (o.Damage > 0 && o.DeathtouchDamage)
+            {
+                MoveZone(id, Zone.Graveyard, null, "704.5g: deathtouch");
+                return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
+            }
+        }
+        // 704.5j: legend rule (keep earliest; player choice later).
+        foreach (var pl in State.Players)
+        {
+            if (!pl.IsAlive) continue;
+            var groups = new Dictionary<string, List<int>>();
+            foreach (var id in State.Battlefield)
+            {
+                if (!State.Objects.TryGetValue(id, out var o)) continue;
+                if (o.ControllerIndex != pl.Index) continue;
+                // Copies share their model's name (707.2), so group by effective
+                // name: a Clone of a legend collides with the legend itself.
+                if (!EffectHooks.TryEffectiveDef(o, State, Cards, out var def) || def == null || !def.IsLegendary) continue;
+                if (!groups.TryGetValue(def.Name, out var l)) groups[def.Name] = l = new List<int>();
+                l.Add(id);
+            }
+            foreach (var kv in groups)
+                if (kv.Value.Count > 1)
+                {
+                    kv.Value.Sort();
+                    for (int k = 1; k < kv.Value.Count; k++)
+                    {
+                        MoveZone(kv.Value[k], Zone.Graveyard, null, "704.5j: legend rule");
+                        return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
+                    }
+                }
+        }
+        return false;
+    }
+
+    /// <summary>Place queued triggers APNAP (603.3b). Returns false if a request was emitted.</summary>
+    private bool StepTriggers()
+    {
+        if (State.QueuedTriggers.IsEmpty) return true;
+        var order = new List<int>();
+        for (int k = 0; k < State.Players.Length; k++)
+        {
+            int c = (State.ActivePlayer + k) % State.Players.Length;
+            if (State.Players[c].IsAlive && State.QueuedTriggers.Any(t => t.Controller == c)) order.Add(c);
+        }
+        foreach (var pi in order)
+        {
+            var mine = State.QueuedTriggers.Where(t => t.Controller == pi).ToImmutableArray();
+            if (mine.Length > 1)
+            {
+                Pending = new TriggerOrderRequest(NextReq(), pi,
+                    mine.Select(t => t.TriggerId).ToImmutableArray(),
+                    $"Order your {mine.Length} simultaneous triggers (APNAP 603.3b).");
+                return false;
+            }
+        }
+        foreach (var pi in order)
+        {
+            var mine = State.QueuedTriggers.Where(t => t.Controller == pi).ToImmutableArray();
+            foreach (var q in mine) PlaceOneTrigger(q);
+        }
+        if (!State.Stack.IsEmpty)
+            Append(new PriorityResetEvent(0, State.ActivePlayer));
+        return true;
+    }
+
+    private void EmitPriorityRequest()
+    {
+        int pi = State.PriorityPlayer;
+        var pl = State.Players[pi];
+        var avail = ImmutableArray.CreateBuilder<AvailableAction>();
+        avail.Add(new AvailableAction(PriorityActionType.Pass, 0, ""));
+        if (TurnStructure.IsMainPhase(State.Step) && pi == State.ActivePlayer && State.Stack.IsEmpty && pl.LandsPlayedThisTurn < 1)
+        {
+            foreach (var hid in pl.Hand)
+            {
+                if (!State.Objects.TryGetValue(hid, out var ho)) continue;
+                CardDefinition def;
+                try { def = Cards.Get(ho.DefinitionId); } catch { continue; }
+                if (def.IsLand) avail.Add(new AvailableAction(PriorityActionType.PlayLand, hid, def.Id));
+            }
+        }
+        foreach (var hid in pl.Hand)
+        {
+            if (!State.Objects.TryGetValue(hid, out var ho)) continue;
+            CardDefinition def;
+            try { def = Cards.Get(ho.DefinitionId); } catch { continue; }
+            if (def.IsLand) continue;
+            if (!CanCastNow(pi, def)) continue;
+            if (def.NeedsTargets && LegalTargetOptions(def, pi).IsEmpty) continue;
+            avail.Add(new AvailableAction(PriorityActionType.CastSpell, hid, def.Id));
+        }
+        foreach (var bid in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(bid, out var bo)) continue;
+            if (bo.ControllerIndex != pi || bo.Tapped) continue;
+            CardDefinition def;
+            try { def = Cards.Get(bo.DefinitionId); } catch { continue; }
+            if (ProducesOf(bo) != null) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id));
+        }
+        bool canSorcery = CanPlaySorcerySpeed(pi);
+        Pending = new PriorityActionRequest(NextReq(), pi, State.Step, canSorcery, avail.ToImmutable());
+    }
+
+    private void AdvanceTurn()
+    {
+        if (State.IsGameOver) return;
+        int nextActive;
+        if (State.ExtraTurns.Count > 0)
+        {
+            nextActive = State.ExtraTurns[0];
+            if (!State.Players[nextActive].IsAlive) nextActive = State.NextAliveAfter(nextActive);
+        }
+        else nextActive = State.NextAliveAfter(State.ActivePlayer);
+        if (!State.Players[nextActive].IsAlive) return;
+        Append(new TurnStartedEvent(0, State.TurnNumber + 1, nextActive));
+    }
+
+    private bool IsTargetLegal(Target t, CardDefinition forDef, int caster)
+        => ValidateTarget(forDef, t, caster) == null;
+
+    private LastKnownInfo FallbackLKI(string defId, int controller)
+    {
+        int p = 0, t = 0;
+        bool leg = false;
+        if (Cards.TryGet(defId, out var def) && def != null)
+        {
+            p = def.Power ?? 0; t = def.Toughness ?? 0; leg = def.IsLegendary;
+        }
+        return new LastKnownInfo(defId, controller, controller, false, 0, p, t, 0, leg);
+    }
+
+    /// <summary>CR 707.10a: a spell copy that would leave the stack ceases
+    /// to exist instead of moving to any zone. The engine skips the zone
+    /// move here; the copy's stack object is deleted by ApplyResolved
+    /// (which removes a still-present IsCopy stack object when its item
+    /// pops). Normal spells move to the graveyard as usual.</summary>
+    private void FizzleSpell(StackItem top)
+    {
+        // 608.2b: fizzled spell goes to the graveyard, no other effect.
+        // A fizzled copy ceases to exist instead (707.10a).
+        var tail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Fizzle, null, null);
+        MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "608.2b: fizzled", tail);
+        if (Paused()) return; // tail ran inside on success (or staged on pause)
+    }
+
+    private void ResolveTop()
+    {
+        if (State.Stack.IsEmpty) return;
+        var top = State.Stack[^1];
+        if (!Cards.TryGet(top.DefinitionId, out var def) || def == null)
+        {
+            if (top.Kind == StackItemKind.Spell && State.Objects.TryGetValue(top.SourceObjectId, out _))
+            {
+                FizzleSpell(top);
+                if (Paused()) return;
+            }
+            else
+                Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
+            return;
+        }
+        bool needsTargets = def.TargetsRequired > 0 || top.Targets.Length > 0;
+        if (needsTargets && top.Targets.Length > 0)
+        {
+            bool anyLegal = false;
+            foreach (var t in top.Targets)
+                if (IsTargetLegal(t, def, top.ControllerIndex)) { anyLegal = true; break; }
+            if (!anyLegal)
+            {
+                if (top.Kind == StackItemKind.Spell) { FizzleSpell(top); if (Paused()) return; }
+                else Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
+                return;
+            }
+        }
+        // Triggered abilities.
+        if (top.Kind == StackItemKind.TriggeredAbility)
+        {
+            // Intervening-if rechecked on resolution (603.4).
+            if (top.ConditionControlsDef != null && !ControlsDef(top.ControllerIndex, top.ConditionControlsDef))
+            {
+                Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
+                return;
+            }
+            if (top.RequiresCommander && !ControlsCommander(top.ControllerIndex))
+            {
+                Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
+                return;
+            }
+            // The effect to execute is stated on the stack item (carried from queue time);
+            // the definition is consulted only for names/LKI fallback, never for what to do.
+            // This matters for cards with several triggers (each resolves its own effect).
+            if (top.DelayedUntilStep.HasValue && !top.FromDelayed)
+            {
+                int fireTurn = State.TurnNumber;
+                var order = TurnStructure.AllSteps.IndexOf(State.Step);
+                var fireOrder = TurnStructure.AllSteps.IndexOf(top.DelayedUntilStep.Value);
+                if (order >= 0 && fireOrder >= 0 && order >= fireOrder) fireTurn++;
+                LastKnownInfo lki = State.Objects.TryGetValue(top.SourceObjectId, out var so)
+                    ? EffectHooks.LastKnownOf(so, State, Cards)
+                    : FallbackLKI(def.Id, top.ControllerIndex);
+                int tid = State.NextTriggerId;
+                Append(new DelayedTriggerCreatedEvent(0, new DelayedTrigger(tid, top.ControllerIndex, def.Id,
+                    top.SourceObjectId, top.TriggerName ?? $"{def.Name} delayed", top.Effect, top.EffectValue,
+                    fireTurn, top.DelayedUntilStep.Value, lki, top.EffectTargetPlayer)));
+                Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Delayed, null, null));
+                return;
+            }
+            if (top.Effect == CardEffect.DrawCards)
+            {
+                DrawN(top.ControllerIndex, top.EffectValue <= 0 ? 1 : top.EffectValue,
+                    new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDraw));
+                if (Paused()) return; // tail ran inside DrawN on success (or rides the remainder)
+            }
+            else if (top.Effect == CardEffect.GainLife)
+            {
+                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + top.EffectValue,
+                    new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLife))) return;
+            }
+            else if (top.Effect == CardEffect.DamageAny)
+            {
+                var players = PlayerSet(top.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
+                var dtail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDamage);
+                for (int i = 0; i < players.Length; i++)
+                {
+                    if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, top.EffectValue, players[i], null, top.StackId))
+                    {
+                        _pendingReplacement!.SetRemainder(new DamageSetRemainder(
+                            top.SourceObjectId, top.ControllerIndex, top.EffectValue, top.StackId,
+                            players.Skip(i + 1).ToImmutableArray(), dtail));
+                        return;
+                    }
+                }
+                if (!RunTail(dtail, null)) return;
+            }
+            else if (top.Effect == CardEffect.LoseLife)
+            {
+                var players = PlayerSet(top.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
+                var ltail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLifeLoss);
+                for (int i = 0; i < players.Length; i++)
+                {
+                    if (!LoseLifeNPausable(players[i], top.EffectValue))
+                    {
+                        _pendingReplacement!.SetRemainder(new LifeSetRemainder(
+                            top.EffectValue, players.Skip(i + 1).ToImmutableArray(), ltail));
+                        return;
+                    }
+                }
+                if (!RunTail(ltail, null)) return;
+            }
+            else
+            {
+                Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.None, null, null));
+            }
+            return;
+        }
+        // Spells.
+        // Spell-granted shields (0.2.12): instantiate the spell's replacement
+        // abilities BEFORE its own effect and tail move — after the fizzle
+        // checks above, so fizzled/countered spells create nothing.
+        if (def.IsSpell && def.Replacements?.Count > 0) CreateSpellShields(top, def);
+        switch (def.Effect)
+        {
+            case CardEffect.None when def.IsCreature || def.IsLand:
+                {
+                    MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
+                        "spell resolved", top.ControllerIndex, def.EntersTapped,
+                        tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null));
+                    if (Paused()) return; // tail ran inside on success (or staged on pause)
+                    break;
+                }
+            case CardEffect.DrawCards:
+                DrawN(top.ControllerIndex, def.EffectValue,
+                    new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.Draw, null, null));
+                if (Paused()) return;
+                break;
+            case CardEffect.DestroyTargetCreature:
+                {
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    // 702.12: indestructible permanents can't be destroyed; the spell still resolves.
+                    bool indes = State.Objects.TryGetValue(tgt.Id, out var tvo) && HasKeyword(tvo, Keywords.Indestructible);
+                    var dtail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
+                        top.StackId, SpellOutcome.Destroy, tgt.Id, null);
+                    if (!indes)
+                    {
+                        MoveZone(tgt.Id, Zone.Graveyard, top.StackId, "destroyed", tail: dtail);
+                        if (Paused()) return;
+                    }
+                    else if (!RunTail(dtail, null)) return;
+                    break;
+                }
+            case CardEffect.CounterTargetSpell:
+                {
+                    int targetStack = top.Targets.Length > 0 ? top.Targets[0].Id : -1;
+                    StackItem? tst = null;
+                    foreach (var st in State.Stack)
+                        if (st.StackId == targetStack && st.Kind == StackItemKind.Spell) tst = st;
+                    if (tst == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    MoveSpellToGraveyardOrCeasePausable(tst.SourceObjectId, top.StackId, "countered");
+                    if (Paused())
+                    {
+                        _pendingReplacement!.SetRemainder(new MoveListRemainder(
+                            ImmutableArray.Create(new MoveIntent(top.SourceObjectId, Zone.Graveyard, top.StackId, "spell resolved", null, false, false, null)),
+                            new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counter, null, targetStack)));
+                        return;
+                    }
+                    var ctail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counter, null, targetStack);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", ctail);
+                    if (Paused()) return;
+                    break;
+                }
+            case CardEffect.GainLife:
+                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + def.EffectValue,
+                    new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.None, null, null))) return;
+                break;
+            case CardEffect.DamageAny:
+                {
+                    if (top.Targets.Length > 0)
+                    {
+                        // Targeted (Bolt, Fireball): first still-legal target takes the damage (608.2b fizzle otherwise).
+                        Target? tgt = null;
+                        foreach (var t in top.Targets)
+                            if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                        if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                        var dttail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
+                            top.StackId, SpellOutcome.Damage, tgt.Id, null);
+                        if (tgt.Type == TargetType.Player)
+                        {
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, tgt.Id, null, top.StackId, dttail)) return;
+                        }
+                        else
+                        {
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, null, tgt.Id, top.StackId, dttail)) return;
+                        }
+                    }
+                    else
+                    {
+                        // Fixed player set (e.g. "deals 2 damage to each opponent").
+                        var dplayers = PlayerSet(def.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
+                        var dftail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
+                            top.StackId, SpellOutcome.Damage, null, null);
+                        for (int i = 0; i < dplayers.Length; i++)
+                        {
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, dplayers[i], null, top.StackId))
+                            {
+                                _pendingReplacement!.SetRemainder(new DamageSetRemainder(
+                                    top.SourceObjectId, top.ControllerIndex, def.EffectValue, top.StackId,
+                                    dplayers.Skip(i + 1).ToImmutableArray(), dftail));
+                                return;
+                            }
+                        }
+                        if (!RunTail(dftail, null)) return;
+                    }
+                    break;
+                }
+            case CardEffect.LoseLife:
+                {
+                    if (top.Targets.Length > 0)
+                    {
+                        // Targeted player (targetPlayer/targetOpponent): that player loses the life (119.6).
+                        Target? tgt = null;
+                        foreach (var t in top.Targets)
+                            if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                        if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                        if (!LoseLifeNPausable(tgt.Id, def.EffectValue,
+                            new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
+                                top.StackId, SpellOutcome.LifeLoss, tgt.Id, null))) return;
+                        break;
+                    }
+                    var lplayers = PlayerSet(def.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
+                    var lftail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
+                        top.StackId, SpellOutcome.LifeLoss, null, null);
+                    for (int i = 0; i < lplayers.Length; i++)
+                    {
+                        if (!LoseLifeNPausable(lplayers[i], def.EffectValue))
+                        {
+                            _pendingReplacement!.SetRemainder(new LifeSetRemainder(
+                                def.EffectValue, lplayers.Skip(i + 1).ToImmutableArray(), lftail));
+                            return;
+                        }
+                    }
+                    if (!RunTail(lftail, null)) return;
+                    break;
+                }
+            case CardEffect.DestroyAll:
+                {
+                    // Wrath of God: every creature on the battlefield is destroyed.
+                    // Each death flows through the single movedZone shape with the
+                    // resolving stack as cause (same as SBA/spell deaths).
+                    // Simultaneous destroy: process non-replacement-sources first
+                    // so a Rest-style source still covers the whole batch (its
+                    // entry retires with its own move, last).
+                    var victims = State.Battlefield.ToArray();
+                    var isSource = new HashSet<int>(State.ReplacementEffects.Select(e => e.SourceObjectId));
+                    var ordered = victims.OrderBy(id => isSource.Contains(id) ? 1 : 0).ToArray();
+                    foreach (int id in ordered)
+                    {
+                        if (!State.Objects.TryGetValue(id, out var vo)) continue;
+                        CardDefinition vd;
+                        try { vd = Cards.Get(vo.DefinitionId); } catch { continue; }
+                        if (!IsCreature(vo)) continue;
+                        bool indes = HasKeyword(vo, Keywords.Indestructible);
+                        if (!indes)
+                        {
+                            MoveZone(id, Zone.Graveyard, top.StackId, "destroyed");
+                            if (Paused())
+                            {
+                                _pendingReplacement!.SetRemainder(new MassDestroyRemainder(top.StackId, top.SourceObjectId));
+                                return;
+                            }
+                        }
+                    }
+                    if (!FinishMassDestroyTail(top.StackId, top.SourceObjectId)) return;
+                    break;
+                }
+            case CardEffect.CreateToken:
+                {
+                    if (def.TokenId == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    foreach (int p in PlayerSet(def.EffectTargetPlayer, top.ControllerIndex))
+                        CreateTokens(def.TokenId, p, def.EffectValue, top.StackId, $"{def.Name} creates tokens");
+                    var totail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Token, null, null);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", totail);
+                    if (Paused()) return;
+                    break;
+                }
+            case CardEffect.AddCounters:
+                {
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    if (State.Objects.TryGetValue(tgt.Id, out var co))
+                        Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + def.EffectValue));
+                    var actail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counters, tgt.Id, null);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", actail);
+                    if (Paused()) return;
+                    break;
+                }
+            case CardEffect.MoveZoneTo:
+                {
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    var dest = def.MoveDestination ?? Zone.Graveyard; // loader-guaranteed
+                    string reason = dest switch
+                    {
+                        Zone.Hand => "returned to hand",
+                        Zone.Graveyard => "put into graveyard",
+                        Zone.Exile => "exiled",
+                        Zone.Library => def.MoveToLibraryTop ? "put on top of library" : "put on the bottom of library",
+                        Zone.Battlefield => "put onto the battlefield",
+                        _ => "moved",
+                    };
+                    var mztail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
+                        top.StackId, SpellOutcome.ZoneChange, tgt.Id, null);
+                    MoveZone(tgt.Id, dest, top.StackId, reason, toTop: dest == Zone.Library && def.MoveToLibraryTop, tail: mztail);
+                    if (Paused()) return;
+                    break;
+                }
+            case CardEffect.CopyPermanent when def.IsCreature:
+                {
+                    // Clone (CR 707): enters the battlefield as a copy of target
+                    // creature. Snapshot BEFORE our own entry (pure read; the
+                    // move cannot affect the target). plusCounters ride 7d.
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    if (!State.Objects.TryGetValue(tgt.Id, out var to) || to.Zone != Zone.Battlefield)
+                    { FizzleSpell(top); if (Paused()) return; break; }
+                    var snap = EffectHooks.CopySnapshot(to, State, def.CopyExceptKeywords, def.CopyExceptTypes);
+                    var mv = MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
+                        "spell resolved", top.ControllerIndex, def.EntersTapped,
+                        copy: (snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes),
+                        tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null),
+                        postEnterCounters: def.CopyPlusCounters);
+                    if (Paused()) return;
+                    if (mv != null && mv.NewObject.Zone == Zone.Battlefield && def.CopyPlusCounters > 0)
+                        Append(new CounterChangedEvent(0, mv.NewObject.Id, def.CopyPlusCounters));
+                    break;
+                }
+            case CardEffect.CopyPermanent when !def.IsCreature:
+                {
+                    // Copy-token (CR 707): a non-creature spell creates a fresh
+                    // token that enters as a copy of target creature. Snapshot
+                    // BEFORE creating (pure read, like Clone). The token is
+                    // fresh (TokenCreatedEvent, no zone move — so no
+                    // AppendReplaced interaction), but the copy overlay is the
+                    // identical CopyEntry machinery: chain resolution via
+                    // CopySnapshot, reads via TryEffectiveDef, retirement on
+                    // battlefield exit, player-gone filtering — all keyed by
+                    // the new object id.
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    if (!State.Objects.TryGetValue(tgt.Id, out var to) || to.Zone != Zone.Battlefield)
+                    { FizzleSpell(top); if (Paused()) return; break; }
+                    var snap = EffectHooks.CopySnapshot(to, State, def.CopyExceptKeywords, def.CopyExceptTypes);
+                    int nid = State.NextObjectId;
+                    var nobj = new GameObject(nid, snap.CopiedDefId, top.ControllerIndex, top.ControllerIndex,
+                        Zone.Battlefield, def.EntersTapped, 0, 0, State.TurnNumber);
+                    int cid = State.NextCopyId;
+                    var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, $"{def.Name} creates a token copy", top.StackId));
+                    Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes, tev.Seq)));
+                    DetectStaticEntry(nobj, tev.Seq);
+                    DetectReplacementEntry(nobj, tev.Seq);
+                    DetectTokenEntryTriggers(nobj, tev.Seq);
+                    var ttail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.CopyToken, null, null);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", ttail);
+                    if (Paused()) return;
+                    if (def.CopyPlusCounters > 0)
+                        Append(new CounterChangedEvent(0, nid, def.CopyPlusCounters));
+                    break;
+                }
+            case CardEffect.CopySpell:
+                {
+                    // Twincast (CR 707.10): put a copy of target spell on the
+                    // stack under our control (never cast: no trigger, no cost).
+                    // Same-targets commits immediately; newTargets choose stages
+                    // a resolution-time choice (707.10b) BEFORE anything
+                    // commits — propose stages inputs only, resume commits the
+                    // copy and runs the tail exactly once.
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    StackItem? tst = null;
+                    if (tgt != null)
+                        foreach (var st in State.Stack)
+                            if (st.StackId == tgt.Id && st.Kind == StackItemKind.Spell) tst = st;
+                    if (tgt == null || tst == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    var cstail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Copy, null, null);
+                    if (def.CopyNewTargets == "choose"
+                        && Cards.TryGet(tst.DefinitionId, out var copiedDef) && copiedDef != null
+                        && copiedDef.TargetsRequired > 0)
+                    {
+                        var options = LegalTargetOptions(copiedDef, top.ControllerIndex);
+                        if (!options.IsEmpty)
+                        {
+                            // Any non-empty pool pauses — even a single option,
+                            // even short of a future N>1 (cast-time
+                            // TargetSelectionRequest behaves the same:
+                            // BeginCast fails only on empty, SubmitTargets
+                            // enforces the exact count). Zero options falls
+                            // through to same-targets below: a choice among
+                            // nothing is impossible, so the copy keeps the
+                            // original targets and fizzles normally if illegal.
+                            int reqId = NextReq();
+                            _pendingCopyChoice = new PendingCopyChoice(reqId, top.ControllerIndex,
+                                top.StackId, top.SourceObjectId, tst.StackId, tst.DefinitionId, cstail);
+                            Pending = new ChooseCopyTargetsRequest(reqId, top.ControllerIndex,
+                                tst.StackId, tst.DefinitionId, options);
+                            return;
+                        }
+                    }
+                    int nid = State.NextObjectId, sid = State.NextStackId;
+                    int owner = State.Objects.TryGetValue(tst.SourceObjectId, out var so)
+                        ? so.OwnerIndex : top.ControllerIndex;
+                    // 707.10a: the copy is flagged so every off-stack path
+                    // (resolve/fizzle/counter) ceases it instead of moving
+                    // it to a zone. Permanent Clones are unaffected (real
+                    // objects via the CopyEntry path, never flagged).
+                    var copyObj = new GameObject(nid, tst.DefinitionId, owner, top.ControllerIndex,
+                        Zone.Stack, false, 0, 0, State.TurnNumber, false, true);
+                    Append(new SpellCopiedEvent(0, copyObj, sid, top.ControllerIndex, tst.Targets, tst.StackId));
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", cstail);
+                    if (Paused()) return;
+                    break;
+                }
+            default:
+                {
+                    var ntail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.None, null, null);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", ntail);
+                    if (Paused()) return;
+                    break;
+                }
+        }
+    }
+}

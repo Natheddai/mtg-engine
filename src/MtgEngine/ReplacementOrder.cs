@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+// 616.1 interactive replacement ordering: propose/commit split support.
+// The staged payload carries INPUTS ONLY (candidate ids in deterministic
+// timestamp-then-id presentation order + the base-event intent + the
+// caller tail/remainder needed to continue). The Apply pass, the committed
+// main event, and every follow-up read run at resume time against live state.
+using System.Collections.Immutable;
+
+namespace MtgEngine;
+
+/// <summary>What runs after the resumed event commits (data, never a closure).
+/// Tails are threaded down through pausable calls; loop remainders are staged
+/// up by the loop when it observes a pause.</summary>
+internal abstract record ReplacementTail
+{
+    /// <summary>Whether this tail runs when the event was skipped on the fast
+    /// path (no pause): resolution markers and priority resets still happen;
+    /// a cast announcement does not (the spell never reached the stack).</summary>
+    public virtual bool RunOnSkip => true;
+
+    /// <summary>Whether this tail applies to the committed main event (a cast
+    /// announcement needs the move to have actually landed on the stack).</summary>
+    public virtual bool AppliesTo(GameEvent? main) => true;
+}
+internal sealed record NoTail : ReplacementTail
+{
+    public static readonly NoTail Instance = new();
+}
+/// <summary>Land play tail: maybe a LandPlayedEvent (when the resumed move
+/// actually landed on the battlefield) + the mover regains priority.</summary>
+internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail;
+/// <summary>Mana-payment tail: the cast announcement (hand->stack move was the
+/// paused event) + caster priority.</summary>
+internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets) : ReplacementTail
+{
+    public override bool RunOnSkip => false; // replaced cast never reaches the stack: no announcement
+    public override bool AppliesTo(GameEvent? main)
+        => main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Stack && mv.NewObject.Id == StackObjectId;
+}
+/// <summary>Spell-resolution tail. SpellObjectIdToMove is the spell's own
+/// stack->graveyard (or cease) move when it has NOT run yet; null when the
+/// paused event already was that move (Counter's second move, tail-of-tail).</summary>
+internal sealed record ResolveSpellTail(int? SpellObjectIdToMove, int? MoveCauseStack, string MoveReason,
+    int StackId, SpellOutcome Outcome, int? TargetObjectId, int? TargetStackId) : ReplacementTail;
+/// <summary>Triggered-ability tail: just the resolution marker (no spell move).</summary>
+internal sealed record ResolveTriggerTail(int StackId, SpellOutcome Outcome) : ReplacementTail;
+/// <summary>Draw-step tail: the drawer holds priority after their draw.</summary>
+internal sealed record DrawPhaseTail(int Holder) : ReplacementTail;
+
+/// <summary>How to continue a multi-event operation after the paused event commits.</summary>
+internal abstract record ReplacementRemainder;
+/// <summary>SubmitBottom/SubmitDiscard/Counter: run each remaining move, then Tail.</summary>
+internal sealed record MoveListRemainder(ImmutableArray<MoveIntent> RemainingMoves, ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>DrawN: run this many more draws for this player, then Tail.</summary>
+internal sealed record DrawListRemainder(int DrawPlayer, int DrawsLeft, ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>Wrath-style mass destroy: recompute victims live and continue, then the fixed tail.</summary>
+internal sealed record MassDestroyRemainder(int StackId, int SpellObjectId) : ReplacementRemainder;
+/// <summary>Fixed player-set damage: damage each remaining player, then Tail.</summary>
+internal sealed record DamageSetRemainder(int SourceId, int SourceController, int Amount, int? CauseStack,
+    ImmutableArray<int> RemainingPlayers, ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>Fixed player-set life loss: each remaining player loses Amount, then Tail.</summary>
+internal sealed record LifeSetRemainder(int Amount, ImmutableArray<int> RemainingPlayers, ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>Combat damage: continue the emission loops from these coordinates
+/// (recompute order/power/lethal live at resume — state is frozen while
+/// pending, so live recompute equals pause-time values plus committed damage).</summary>
+internal sealed record CombatRemainder(bool FirstStrikeStep, ImmutableArray<int> AttackerIds,
+    int AttackerIdx, int BlockerIdx, int RemainingPower, bool InBlockersBack, int BlockerBackIdx) : ReplacementRemainder;
+/// <summary>Counter's second move (the first already committed pre-pause).</summary>
+internal sealed record CounterSecondMoveRemainder(MoveIntent Second, ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>Instead production (CR 614): emit the substituted draw/life events
+/// through the pausable paths, or the token sink via CreateTokens, with the
+/// 614.5 chain exclusion, then run the wrapped tail/remainder. Depth rides
+/// along for the fail-hard cap.</summary>
+internal sealed record InsteadEmissionRemainder(ReplacementEmission Emission, ReplacementTail Tail,
+    ReplacementRemainder? After) : ReplacementRemainder;
+
+/// <summary>One zone move's intent (rebuilt fresh at resume; no Seq, no outcome).</summary>
+internal sealed record MoveIntent(int OldObjectId, Zone ToZone, int? CauseStack, string Reason,
+    int? ControllerOverride, bool Tapped, bool ToTop, CopyIntent? Copy);
+internal sealed record CopyIntent(string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes);
+
+/// <summary>Staged 616.1 choice: inputs only. The base event is rebuilt from
+/// the Resume at answer time; the Apply pass runs then, in the chosen order.
+/// ExcludedIds/Depth thread the 614.5 chain exclusion through nested
+/// instead-emissions (empty/zero for ordinary events).</summary>
+internal abstract record ReplacementResume(
+    int RequestId,
+    int AffectedPlayer,
+    string Description,
+    ImmutableArray<int> CandidateIds,
+    ReplacementTail Tail,
+    ReplacementRemainder? Remainder,
+    ImmutableArray<int> ExcludedIds,
+    int Depth);
+internal sealed record MoveResume(
+    int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
+    ReplacementTail Tail, ReplacementRemainder? Remainder,
+    ImmutableArray<int> ExcludedIds, int Depth,
+    int OldObjectId, Zone ToZone, int? CauseStack, string Reason,
+    int? ControllerOverride, bool Tapped, bool ToTop, CopyIntent? Copy, int PostEnterCounters)
+    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
+internal sealed record DrawResume(
+    int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
+    ReplacementTail Tail, ReplacementRemainder? Remainder,
+    ImmutableArray<int> ExcludedIds, int Depth,
+    int DrawPlayer)
+    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
+internal sealed record DamageResume(
+    int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
+    ReplacementTail Tail, ReplacementRemainder? Remainder,
+    ImmutableArray<int> ExcludedIds, int Depth,
+    int SourceId, int SourceController, int Amount, int? RecipPlayer, int? RecipObj,
+    bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStack)
+    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
+internal sealed record LifeResume(
+    int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
+    ReplacementTail Tail, ReplacementRemainder? Remainder,
+    ImmutableArray<int> ExcludedIds, int Depth,
+    int LifePlayer, int LifeNewLife)
+    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
+
+/// <summary>Engine-memory staging slot (mutable container of immutable data).
+/// Null whenever no ReplacementOrderRequest is pending; discarded by LeavePlayer.</summary>
+internal sealed class PendingReplacementSlot
+{
+    public ReplacementResume Resume;
+    public PendingReplacementSlot(ReplacementResume resume) { Resume = resume; }
+
+    /// <summary>Attach a loop remainder after the loop observes a pause
+    /// (base staging was already set by the pausing primitive).</summary>
+    public void SetRemainder(ReplacementRemainder r)
+    {
+        Resume = Resume switch
+        {
+            MoveResume m => m with { Remainder = r },
+            DrawResume d => d with { Remainder = r },
+            DamageResume g => g with { Remainder = r },
+            LifeResume l => l with { Remainder = r },
+            _ => throw new InvalidOperationException("bad replacement resume"),
+        };
+    }
+}
+
+/// <summary>Staged copy-target choice (inputs only): the resolving spell's
+/// stack/object ids + the copied spell's stack id/def + the caller tail.
+/// Nothing committed at stage time (no Seq consumed); resume commits the
+/// SpellCopiedEvent with the chosen targets, then runs the tail exactly once.</summary>
+internal sealed record PendingCopyChoice(int RequestId, int PlayerIndex, int TwincastStackId, int TwincastSourceObjectId, int CopiedStackId, string CopiedDefinitionId, ReplacementTail Tail);
+
+internal static class ReplacementOrderSupport
+{
+    /// <summary>Affected player per event kind (616.1a analog): the player who
+    /// orders. Damage to a permanent -> its controller; moves -> moved
+    /// object's controller; draws/life -> the player.</summary>
+    public static int AffectedPlayerOf(GameEvent proposed, GameState state)
+        => proposed switch
+        {
+            CardDrawnEvent dw => dw.PlayerIndex,
+            LifeChangedEvent lf => lf.PlayerIndex,
+            DamageDealtEvent dd => dd.RecipientPlayerIndex
+                ?? (dd.RecipientObjectId.HasValue && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o)
+                    ? o.ControllerIndex : dd.SourceController),
+            ObjectMovedZoneEvent mv => state.Objects.TryGetValue(mv.OldObjectId, out var o)
+                ? o.ControllerIndex : mv.LastKnown.ControllerIndex,
+            _ => 0,
+        };
+
+    /// <summary>Short deterministic summary for the request description.</summary>
+    public static string DescribeProposed(GameEvent proposed, GameState state)
+        => proposed switch
+        {
+            CardDrawnEvent dw => $"a draw for {state.Players[dw.PlayerIndex].Name}",
+            LifeChangedEvent lf => $"a life change for {state.Players[lf.PlayerIndex].Name}",
+            DamageDealtEvent dd when dd.RecipientPlayerIndex.HasValue
+                => $"{dd.Amount} damage to {state.Players[dd.RecipientPlayerIndex.Value].Name}",
+            DamageDealtEvent dd when dd.RecipientObjectId.HasValue
+                && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o)
+                => $"{dd.Amount} damage to a permanent controlled by {state.Players[o.ControllerIndex].Name}",
+            DamageDealtEvent => "damage",
+            ObjectMovedZoneEvent mv when mv.FromZone == Zone.Battlefield && mv.NewObject.Zone == Zone.Graveyard
+                => "a death",
+            ObjectMovedZoneEvent mv => $"a zone change ({mv.FromZone}->{mv.NewObject.Zone})",
+            _ => "an event",
+        };
+}

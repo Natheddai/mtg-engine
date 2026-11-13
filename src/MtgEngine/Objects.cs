@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+// Game objects + stack items. CR 400.7: zone change => new identity (new Id).
+// New IDs are always stated in events by the engine; the applier never generates them.
+using System.Collections.Immutable;
+
+namespace MtgEngine;
+
+public enum Zone { Library, Hand, Battlefield, Graveyard, Stack, Exile, Command }
+
+public enum TargetType { Player, Permanent, StackItem }
+
+/// <summary>An object in a zone. Identity = Id; moving zones creates a NEW GameObject with a new Id.
+/// IsCopy marks a 707.10 spell copy on the stack: when it would leave the
+/// stack for any reason it ceases to exist instead of moving to a zone
+/// (never a graveyard object). Clone permanents are real objects and are
+/// NOT flagged — they go to a real graveyard when they die.</summary>
+public sealed record GameObject(
+    int Id,
+    string DefinitionId,
+    int OwnerIndex,
+    int ControllerIndex,
+    Zone Zone,
+    bool Tapped = false,
+    int Damage = 0,
+    int PlusOneCounters = 0, // +1/+1 counters (Phase 2, layer 7d)
+    int EnteredTurnNumber = 0, // turn this object entered its current zone (summoning-sickness tracking, Phase 2)
+    bool DeathtouchDamage = false, // marked by damage from a deathtouch source (704.5g; cleared with damage)
+    bool IsCopy = false // 707.10a: spell-copy flag (stack copies only; Clone permanents are real)
+);
+
+public sealed record Target(TargetType Type, int Id);
+
+public enum StackItemKind { Spell, ActivatedAbility, TriggeredAbility }
+
+/// <summary>One entry on the stack (CR 405). Spells + basic activated/triggered abilities.</summary>
+public sealed record StackItem(
+    int StackId,
+    StackItemKind Kind,
+    string DefinitionId,
+    int ControllerIndex,
+    int SourceObjectId,
+    ImmutableArray<Target> Targets,
+    string? TriggerName = null, // for triggered abilities, human-readable
+    string? ConditionControlsDef = null, // intervening-if carried from queue (checked at resolution)
+    bool FromDelayed = false, // fired from a delayed trigger (603.7): execute, never re-delay
+    CardEffect Effect = CardEffect.None, // queued trigger's own effect (resolution never re-derives from def)
+    int EffectValue = 0,
+    TurnStep? DelayedUntilStep = null, // delay routing stated at queue time (603.7)
+    string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
+    bool RequiresCommander = false // intervening-if controlsCommander (checked at queue + place + resolve)
+);
+
+/// <summary>
+/// Last-known information (CR 608.2h, 603.10): what an object looked like as it left
+/// its zone. Logged inside zone-change events so triggers and replay read the log,
+/// never out-of-state copies. Characteristics/abilities resolve via DefinitionId.
+/// </summary>
+public sealed record LastKnownInfo(
+    string DefinitionId,
+    int OwnerIndex,
+    int ControllerIndex,
+    bool Tapped,
+    int Damage,
+    int Power,        // effective power (base + counters + static pumps)
+    int Toughness,    // effective toughness (base + counters + static pumps)
+    int PlusOneCounters,
+    bool IsLegendary
+);
+
+/// <summary>
+/// A triggered ability waiting to be put on the stack (CR 603.3). Lives in
+/// GameState.QueuedTriggers so replay folds TriggerQueued/TriggerPlaced events
+/// without re-running trigger detection (no Cards database in the applier).
+/// </summary>
+public sealed record QueuedTrigger(
+    int TriggerId,          // deterministic, stated in TriggerQueuedEvent
+    int Controller,
+    string DefinitionId,    // source card
+    int SourceObjectId,     // may dangle after zone change; LastKnown is source of truth
+    string TriggerName,
+    CardEffect Effect,
+    int EffectValue,
+    int TriggeringEventSeq, // Seq of the event that caused the trigger (move, damage, step, draw)
+    LastKnownInfo LastKnown,
+    TurnStep? DelayedUntilStep = null, // delay routing stated at queue time (603.7)
+    string? ConditionControlsDef = null, // intervening-if carried from definition (Phase 2)
+    bool FromDelayed = false, // fired from a delayed trigger: execute on resolution, never re-delay
+    string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
+    bool RequiresCommander = false // intervening-if controlsCommander (checked at queue + place + resolve)
+);
+
+/// <summary>A delayed triggered ability (CR 603.7) waiting for its step. Lives in state.</summary>
+public sealed record DelayedTrigger(
+    int TriggerId,
+    int Controller,
+    string DefinitionId,
+    int SourceObjectId, // may dangle; LastKnown is source of truth
+    string TriggerName,
+    CardEffect Effect,
+    int EffectValue,
+    int FireTurnNumber,
+    TurnStep FireStep,
+    LastKnownInfo LastKnown,
+    string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
+    bool RequiresCommander = false // intervening-if controlsCommander (checked at fire)
+);
+
+/// <summary>One active continuous effect (CR 611; layers slice carries the full
+/// layer-mapped params). Lives in GameState.ContinuousEffects, which is purely
+/// a fold of the logged continuousCreated/expired/retired facts, never
+/// independently mutated (Q1). Node params mirror StaticDef; Power/Toughness
+/// are deltas for pump/modifyPT and constants for definePT/setPT. New optional
+/// fields default to null so older v2 logs (pump-only entries) still fold.</summary>
+public sealed record ContinuousEffectEntry(
+    int Id, // deterministic, stated in ContinuousCreatedEvent (validated like trigger ids)
+    int SourceObjectId, // permanent whose static ability generated this entry
+    string SourceDefId, // definition id of the source (diagnostics; behavior reads the entry)
+    string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
+    int Power, // power delta/constant (+N)
+    int Toughness, // toughness delta/constant (+N)
+    string Target, // team, e.g. "otherCreaturesYouControl"
+    string Duration, // indefinite | untilEndOfTurn | whileSourceRemains | asLongAs
+    string? WhileControlsDef, // asLongAs: controller must control this definition id (read-time gate)
+    bool WhileRequiresCommander, // asLongAs: controlsCommander (read-time gate)
+    int Timestamp, // creating event's Seq (613.7; simultaneous ETBs get distinct Seqs)
+    string? Player = null, // setController target player ("you"/"opponent")
+    List<string>? Colors = null, // changeColors color list
+    string? Keyword = null, // grantKeyword/removeKeyword keyword (lowercase)
+    List<string>? AddTypes = null, // changeTypes additions (card types)
+    List<string>? RemoveTypes = null, // changeTypes removals (card types)
+    List<string>? AddSubtypes = null, // changeTypes additions (subtypes)
+    List<string>? RemoveSubtypes = null // changeTypes removals (subtypes)
+);
+
+/// <summary>One active replacement effect (CR 614-616; hook slice carries the
+/// permanent-based replacements). Lives in GameState.ReplacementEffects, which
+/// is purely a fold of the logged replacementCreated/expired/retired/applied
+/// facts, never independently mutated (same discipline as Q1 for continuous
+/// effects). Node params mirror ReplacementDef. ShieldRemaining tracks a
+/// preventDamage shield's unspent amount (only meaningful for preventDamage;
+/// installed by creation, consumed by logged applications).</summary>
+public sealed record ReplacementEntry(
+    int Id, // deterministic, stated in ReplacementCreatedEvent (validated like trigger ids)
+    int SourceObjectId, // permanent whose replacement ability generated this entry
+    string SourceDefId, // definition id of the source (diagnostics; behavior reads the entry)
+    string ReplacesEvent, // draw | damage | dies | zoneChange | lifeGain | lifeLoss
+    string Scope, // you | each | self (per-event meaning in ReplacementDef docs)
+    string? FromZone, // optional zone filter (zone names)
+    string? ToZone, // optional zone filter (zone names)
+    string InsteadNode, // skip | moveZone | preventDamage | draw | gainLife | createToken
+    int InsteadAmount, // preventDamage shield amount at creation (+N; 0 for skip/moveZone/doubling)
+    bool InsteadDoubles, // gainLife mode=double (0.2.14): double the replaced gain; InsteadAmount is 0
+    string? InsteadTarget, // preventDamage target (anyTarget word)
+    string? InsteadDestination, // moveZone destination zone name
+    string Duration, // indefinite | untilEndOfTurn | whileSourceRemains | asLongAs
+    string? WhileControlsDef, // asLongAs: controller must control this definition id (read-time gate)
+    bool WhileRequiresCommander, // asLongAs: controlsCommander (read-time gate)
+    int Timestamp, // creating event's Seq (613.7 analog; simultaneous ETBs get distinct Seqs)
+    int ShieldRemaining, // preventDamage shield's unspent amount (installed = InsteadAmount; consumed by applications)
+    int ControllerIndex = -1, // explicit controller for spell-anchored entries (0.2.12; -1 = derive from battlefield source)
+    string DamageScope = "all", // 0.2.15: all | combat (damage only; legacy logs lack the field and fold to all)
+    string? InsteadTokenId = null // 0.2.16: createToken token definition (loader-registered extra def; null otherwise; legacy logs fold to null)
+);
+
+/// <summary>One active copy effect (CR 707; copy slice). Lives in
+/// GameState.CopyEffects, which is purely a fold of the logged Copied/
+/// CopyRetired facts, never independently mutated (same discipline as Q1 for
+/// continuous and replacement effects). CopiedDefId is the ULTIMATE printed
+/// definition the copy takes characteristics from (copy chains resolve at
+/// snapshot time, exceptions unioned); the overlay swaps the object's printed
+/// fields for the copied ones minus ExceptKeywords/ExceptTypes. Timestamp is
+/// the entering event's Seq.</summary>
+public sealed record CopyEntry(
+    int Id, // deterministic, stated in CopiedEvent (validated like trigger ids)
+    int ObjectId, // the copying object (a zone change gives a new id, so the entry retires with its object)
+    string CopiedDefId, // ultimate printed definition id being copied
+    List<string>? ExceptKeywords, // keywords dropped from the copy (707.2 exceptions)
+    List<string>? ExceptTypes, // types/subtypes dropped from the copy
+    int Timestamp // entering event's Seq
+);
+
+/// <summary>One attacker declaration (CR 508). DefenderPlayer = player/planeswalker attacked.</summary>
+public sealed record AttackerDecl(
+    int AttackerId,
+    int DefenderPlayerIndex,
+    bool RemovedFromCombat = false,
+    bool WasBlocked = false // set when at least one blocker is declared for it (509.1h)
+);
+
+/// <summary>One blocker declaration (CR 509): BlockerId blocks AttackerId.</summary>
+public sealed record BlockerDecl(
+    int BlockerId,
+    int AttackerId
+);
+
+/// <summary>Ordered blockers for one attacker (509.2/509.3).</summary>
+public sealed record OrderedBlockers(
+    int AttackerId,
+    ImmutableArray<int> OrderedBlockerIds
+);
+
+/// <summary>Combat state for the current turn. Null outside combat steps.</summary>
+public sealed record CombatState(
+    int AttackingPlayer,
+    ImmutableArray<AttackerDecl> Attackers,
+    ImmutableArray<BlockerDecl> Blockers,
+    ImmutableHashSet<int> RemovedFromCombat, // object ids removed from combat (509.1h etc.)
+    bool FirstStrikeDamageDone,              // first-strike damage step completed this combat
+    ImmutableArray<OrderedBlockers> BlockerOrders, // per-attacker blocker order (509.2)
+    ImmutableHashSet<int> BlockersDeclaredBy // defending players that declared this combat (replay fidelity)
+);

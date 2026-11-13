@@ -1,0 +1,1435 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Collections.Immutable;
+// Headless `check-card` command: load card(s) from a DSL file overlaid on the
+// stage set (lands, grizzly, murder), run a scripted smoke scenario per card
+// (cast it, or trigger it), and report pass | fail | unsupported with a reason.
+// No per-card code: the scenario is driven entirely by the card's data
+// (kind, costs, spell targets/effects, trigger events).
+using System.Text.Json;
+
+namespace MtgEngine.Tests;
+
+public static class CheckCard
+{
+    public sealed record CheckResult(string Card, string Outcome, string Reason);
+
+    /// <summary>Run the smoke check on DSL JSON (a doc or single card). Testable core.
+    /// A card may carry an "expect" object (test-file only, stripped before
+    /// shipping) with semantic assertions: draws (int total), lifeGained (int
+    /// total, controller), lifeLost (int total, opponents of the caster),
+    /// targetDestroyed (bool), triggerPlaced (bool).
+    /// Unknown expect keys fail loudly.</summary>
+    public static string RunJson(string dslJson)
+    {
+        var results = new List<CheckResult>();
+        var expects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var overlay = DslLoader.LoadFromJson(dslJson);
+            try
+            {
+                using var doc = JsonDocument.Parse(dslJson);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("cards", out var arr)
+                    && arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var c in arr.EnumerateArray())
+                        if (c.ValueKind == JsonValueKind.Object
+                            && c.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String
+                            && c.TryGetProperty("expect", out var ex) && ex.ValueKind == JsonValueKind.Object)
+                            expects[idEl.GetString()!] = ex.GetRawText();
+                }
+                else if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("expect", out var single)
+                    && single.ValueKind == JsonValueKind.Object
+                    && root.TryGetProperty("id", out var sid) && sid.ValueKind == JsonValueKind.String)
+                    expects[sid.GetString()!] = single.GetRawText();
+            }
+            catch { /* expect extraction is best-effort; loader verdict stands */ }
+            // Overlay onto the stage set (lands, grizzly, murder): candidate ids win.
+            var merged = TestHelpers.Cards().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+            foreach (var d in overlay.All) merged[d.Id] = d;
+            var db = new CardDatabase(merged.Values);
+            foreach (var def in overlay.All)
+            {
+                expects.TryGetValue(def.Id, out var expectRaw);
+                results.Add(Smoke(db, def, expectRaw));
+            }
+        }
+        catch (Exception ex)
+        {
+            results.Add(new CheckResult("?", "fail", "load: " + ex.Message));
+        }
+        var report = new Dictionary<string, object>
+        {
+            ["engine"] = EngineVersion.Current,
+            ["dsl"] = DslVersion.Supported,
+            ["results"] = results.Select(r => new Dictionary<string, string>
+            {
+                ["card"] = r.Card, ["outcome"] = r.Outcome, ["reason"] = r.Reason,
+            }).ToList(),
+        };
+        return JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>CLI entry: check-card &lt;file&gt;. Prints the report; 0 pass / 2 unsupported / 1 fail.</summary>
+    public static int RunFile(string path)
+    {
+        string json;
+        try { json = File.ReadAllText(path); }
+        catch (Exception ex) { Console.WriteLine("{\"outcome\":\"fail\",\"reason\":\"read: " + ex.Message + "\"}"); return 1; }
+        string report = RunJson(json);
+        Console.WriteLine(report);
+        using var doc = JsonDocument.Parse(report);
+        bool fail = false, unsup = false;
+        foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray())
+        {
+            string o = r.GetProperty("outcome").GetString() ?? "";
+            if (o == "fail") fail = true;
+            else if (o == "unsupported") unsup = true;
+        }
+        return fail ? 1 : unsup ? 2 : 0;
+    }
+
+    private static CheckResult Smoke(CardDatabase db, CardDefinition def, string? expectRaw)
+    {
+        if (!def.Supported) return new CheckResult(def.Id, "unsupported", def.UnsupportedReason ?? "unsupported");
+        try
+        {
+            string detail;
+            switch (def.Kind)
+            {
+                case CardKind.Land:
+                    if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
+                    SmokeLand(db, def);
+                    detail = "smoke scenario completed; state valid";
+                    break;
+                case CardKind.Creature: detail = SmokeCreature(db, def, expectRaw); break;
+                case CardKind.Instant:
+                case CardKind.Sorcery: detail = SmokeSpell(db, def, expectRaw); break;
+                default: return new CheckResult(def.Id, "fail", $"kind {def.Kind} has no smoke driver");
+            }
+            return new CheckResult(def.Id, "pass", detail);
+        }
+        catch (Exception ex)
+        {
+            return new CheckResult(def.Id, "fail", ex.Message);
+        }
+    }
+
+    // --- stage ---
+
+    private static readonly List<string> OppDeck =
+        new List<string>(TestHelpers.Deck(("swamp", 10), ("forest", 10), ("grizzly", 2), ("murder", 2)));
+
+    private static string LandFor(ManaCost? cost)
+    {
+        if (cost != null)
+        {
+            if (cost.White > 0) return "plains";
+            if (cost.Blue > 0) return "island";
+            if (cost.Black > 0) return "swamp";
+            if (cost.Red > 0) return "mountain";
+            if (cost.Green > 0) return "forest";
+        }
+        return "forest";
+    }
+
+    private static GameEngine NewGame(CardDatabase db, List<string> myDeck, ulong seed, List<string>? commanders = null)
+        => GameEngine.NewGame(new NewGameOptions
+        {
+            PlayerCount = 2,
+            Decklists = new List<List<string>> { myDeck, new List<string>(OppDeck) },
+            Seed = seed,
+            Cards = db,
+            CommanderDefIds = commanders,
+        });
+
+    private static List<string>? CommandersFor(CardDefinition def)
+        => (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.RequiresCommander)
+            || (def.Statics ?? Enumerable.Empty<StaticDef>()).Any(s => s.WhileRequiresCommander)
+            || (def.Replacements ?? Enumerable.Empty<ReplacementDef>()).Any(r => r.WhileRequiresCommander)
+            ? new List<string> { def.Id, null } : null;
+
+    private static void EnsureMana(GameEngine eng, int player, ManaCost cost)
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            TestHelpers.GoToMainFor(eng, player);
+            TestHelpers.PlayLandThenTapAll(eng, player);
+            if (eng.State.Players[player].Mana.CanPay(cost)) return;
+            TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
+        }
+        throw new Exception($"could not assemble {cost} for player {player}");
+    }
+
+    private static void Validate(GameEngine eng) => FuzzTests.ValidateState(eng);
+
+    /// <summary>Smoke-side mirror of the engine's fixed player sets (2-player smoke games).</summary>
+    private static List<int> FixedSet(string? sel, int caster) => sel switch
+    {
+        "you" => new List<int> { caster },
+        "eachOpponent" => new List<int> { 1 - caster },
+        "eachPlayer" => new List<int> { 0, 1 },
+        _ => new List<int>(),
+    };
+
+    private static int LifeSnapshot(int p, int lifeBefore, int oppLifeBefore)
+        => p == 0 ? lifeBefore : oppLifeBefore;
+
+    // --- scenarios ---
+
+    private static void SmokeLand(CardDatabase db, CardDefinition def)
+    {
+        var eng = NewGame(db, TestHelpers.Deck((def.Id, 24)), 1001);
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.GoToMainFor(eng, 0);
+        int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+        if (hid < 0) throw new Exception("land never drawn");
+        TestHelpers.PlayLand(eng, 0, hid);
+        if (!eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId == def.Id))
+            throw new Exception("land did not enter the battlefield");
+        Validate(eng);
+    }
+
+    private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
+    {
+        string land = LandFor(def.Cost);
+        var deck = new List<string>();
+        var statics = def.Statics ?? Enumerable.Empty<StaticDef>().ToList();
+        var need = statics.Where(s => s.Duration == "asLongAs" && s.WhileControlsDef != null)
+            .Select(s => s.WhileControlsDef!).ToList();
+        need.AddRange((def.Replacements ?? Enumerable.Empty<ReplacementDef>())
+            .Where(r => r.Duration == "asLongAs" && r.WhileControlsDef != null)
+            .Select(r => r.WhileControlsDef!).Where(id => !need.Contains(id)));
+        if (statics.Count > 0 || (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0)
+        {
+            // Duration/static/replacement cards stock the complement basic (colored
+            // buddies) plus any named while-permanent the gate needs (castable via
+            // SetupCreature). Replacement cards also stock victim bears for the
+            // live death/damage probes (live + post-expiry/gate re-probe + gate
+            // permanent when it is a bear).
+            string other = land == "forest" ? "plains" : "forest";
+            int lands = 16 - 2 * need.Count;
+            int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : 0;
+            deck.AddRange(TestHelpers.Deck((land, lands - bears), (other, 4), (def.Id, 4)));
+            if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
+            foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
+        }
+        else deck.AddRange(TestHelpers.Deck((land, 20), (def.Id, 4)));
+        var eng = NewGame(db, deck, seed, CommandersFor(def));
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.AdvanceRamping(eng, 7);
+        return eng;
+    }
+
+    /// <summary>Clone driver (creature kind, CopyPermanent effect): the opponent
+    /// fields a grizzly model, the clone is cast targeting it, and it must
+    /// enter as a copy (printed P/T of the model, EnterBattlefield outcome).</summary>
+    private static string SmokeCloneCreature(CardDatabase db, CardDefinition def, string? expectRaw)
+    {
+        var eng = FreshMine(db, def, 2001);
+        int model = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+        TestHelpers.GoToMainFor(eng, 0);
+        EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+        int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+        if (hid < 0) throw new Exception("never drew " + def.Id);
+        int mark = eng.Log.Count;
+        TestHelpers.Cast(eng, 0, hid, model);
+        TestHelpers.ResolveAll(eng);
+        var entered = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>()
+            .FirstOrDefault(m => m.FromZone == Zone.Stack && m.NewObject.Zone == Zone.Battlefield
+                && m.NewObject.DefinitionId == def.Id);
+        if (entered == null) throw new Exception("clone never entered the battlefield");
+        var copy = eng.Log.Skip(mark).OfType<CopiedEvent>()
+            .FirstOrDefault(c => c.Entry.ObjectId == entered.NewObject.Id);
+        if (copy == null) throw new Exception("no CopiedEvent for the clone");
+        if (!copy.Entry.CopiedDefId.Equals("grizzly", StringComparison.OrdinalIgnoreCase))
+            throw new Exception($"clone copied {copy.Entry.CopiedDefId}, not the grizzly");
+        var eo = eng.State.Objects[entered.NewObject.Id];
+        var modelDef = db.Get("grizzly");
+        if (EffectHooks.FullPower(eo, eng.State, db) != modelDef.Power
+            || EffectHooks.FullToughness(eo, eng.State, db) != modelDef.Toughness)
+            throw new Exception("clone P/T != model printed P/T");
+        if (!eng.Log.Skip(mark).OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.EnterBattlefield))
+            throw new Exception("no EnterBattlefield resolution in log");
+        Validate(eng);
+        return "smoke scenario completed; state valid" + EvaluateTriggerExpect(eng, def, expectRaw);
+    }
+
+    private static string SmokeCreature(CardDatabase db, CardDefinition def, string? expectRaw)
+    {
+        // Clone shape: a creature with a cast-time copy effect. It needs a model
+        // on the board first, so it gets its own driver (the generic one would
+        // try to cast it with no legal target).
+        if (def.Effect == CardEffect.CopyPermanent)
+            return SmokeCloneCreature(db, def, expectRaw);
+        var eng = FreshMine(db, def, 2001);
+        // Satisfy intervening-if clauses first (data-driven: any permanent the card asks for).
+        foreach (var t in def.Triggers ?? Enumerable.Empty<TriggerDef>())
+        {
+            if (t.IfControls != null
+                && !eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId == t.IfControls
+                    && eng.State.Objects[id].ControllerIndex == 0))
+                TestHelpers.SetupCreature(eng, 0, t.IfControls);
+        }
+        int me = TestHelpers.SetupCreature(eng, 0, def.Id);
+        if (!eng.State.Battlefield.Contains(me)) throw new Exception("creature did not enter");
+        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event == TriggerEvent.Attacks);
+        bool needsUnblockedDamage = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event == TriggerEvent.DealsDamage);
+        if (attacks || needsUnblockedDamage)
+        {
+            var dar = TestHelpers.SetupAttack(eng, 0);
+            // Data-driven: only creatures the engine offers as legal attackers declare attacks
+            // (e.g. a defender never attacks; it simply has no attacks trigger to satisfy).
+            if (!dar.LegalAttackers.Any(o => o.CreatureId == me))
+            {
+                if (attacks || needsUnblockedDamage)
+                    throw new Exception("creature has an attack/damage trigger but cannot attack");
+            }
+            else
+            {
+                var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0,
+                    ImmutableArray.Create(new AttackAssignment(me, 1))));
+                if (!r.Ok) throw new Exception("attack declaration: " + r.Rejection?.Reason);
+                TestHelpers.FinishCombat(eng);
+                TestHelpers.ResolveAll(eng);
+            }
+        }
+        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw))
+        {
+            int t0 = eng.State.TurnNumber;
+            TestHelpers.PassUntil(eng, e => e.State.TurnNumber >= t0 + 2 && e.State.Step == TurnStep.Main1
+                && e.Pending is PriorityActionRequest, 1200);
+            TestHelpers.ResolveAll(eng);
+        }
+        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Dies or TriggerEvent.LeavesBattlefield))
+        {
+            TestHelpers.DrawUntilHas(eng, 1, "murder", 1);
+            TestHelpers.GoToMainFor(eng, 1);
+            EnsureMana(eng, 1, new ManaCost(0, 0, 2, 0, 0, 0, 1));
+            int m = TestHelpers.HandCardOf(eng, 1, "murder");
+            if (m < 0) throw new Exception("opponent never drew Murder");
+            TestHelpers.Cast(eng, 1, m, me);
+            TestHelpers.ResolveAll(eng);
+            if (eng.State.Battlefield.Contains(me)) throw new Exception("creature survived Murder");
+        }
+        // Every non-conditional trigger (or satisfied condition) must have been placed by now.
+        foreach (var t in def.Triggers ?? Enumerable.Empty<TriggerDef>())
+        {
+            if (t.DelayedUntilStep.HasValue)
+            {
+                if (!eng.Log.OfType<DelayedTriggerCreatedEvent>().Any(e => e.Delayed.DefinitionId == def.Id))
+                    throw new Exception($"delayed trigger ({t.Event}) never created");
+            }
+            else if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id))
+                throw new Exception($"trigger ({t.Event}) never placed on the stack");
+        }
+        string staticNote = (def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) : "";
+        string replNote = (def.Replacements != null && def.Replacements.Count > 0) ? ValidateReplacements(db, eng, def, me) : "";
+        Validate(eng);
+        return "smoke scenario completed; state valid" + staticNote + replNote + EvaluateTriggerExpect(eng, def, expectRaw);
+    }
+
+    /// <summary>Replacement driver (hook slice): every replacement on the card
+    /// generates one entry on ETB (fields mirror the ability, timestamp is the
+    /// entering move's Seq). Live probes per kind: draw-skip via a turn-draw
+    /// window, preventDamage via combat (unblocked at the controller for
+    /// player-directed sets, blocked-by-source for creature-directed sets),
+    /// dies/zoneChange via Murder (skip leaves the victim, moveZone lands in
+    /// the destination). lifeGain/lifeLoss have no producers in the stage set:
+    /// creation + duration + describe only (live coverage in ReplacementTests).
+    /// Duration behavior: untilEndOfTurn expires in cleanup (no live probes —
+    /// same-turn coverage lives in ReplacementTests), whileSourceRemains
+    /// retires with its source, asLongAs re-probes closed. Post-expiry/retire/
+    /// gate/exhaust re-probes assert unreplaced outcomes (draws resume, full
+    /// damage, normal graveyard). Scope/target pairs that can never match in
+    /// this engine's semantics fail loudly with guidance.</summary>
+    private static string ValidateReplacements(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId)
+    {
+        var reps = def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList();
+        // Satisfy asLongAs-controls clauses first (data-driven, like intervening-if).
+        foreach (var r in reps)
+        {
+            if (r.Duration == "asLongAs" && r.WhileControlsDef != null
+                && !eng.State.Battlefield.Any(id => eng.State.Objects.TryGetValue(id, out var oo)
+                    && oo.DefinitionId == r.WhileControlsDef && oo.ControllerIndex == 0))
+                SetupNamed(eng, db, 0, r.WhileControlsDef);
+        }
+        // controlsCommander gates: the commander IS this card, so a second
+        // copy holds the gate open during the live probes.
+        if (reps.Any(r => r.WhileRequiresCommander)
+            && !eng.State.Battlefield.Any(id => eng.State.Objects.TryGetValue(id, out var oo)
+                && oo.DefinitionId == def.Id && oo.ControllerIndex == 0 && id != sourceId))
+            TestHelpers.SetupCreature(eng, 0, def.Id);
+        bool sourceAlive = eng.State.Battlefield.Contains(sourceId);
+        var created = eng.Log.OfType<ReplacementCreatedEvent>()
+            .Where(e => e.Effect.SourceObjectId == sourceId).ToList();
+        if (sourceAlive && created.Count != reps.Count)
+            throw new Exception($"replacements created {created.Count} != {reps.Count}");
+        if (!sourceAlive && created.Count == 0)
+            throw new Exception("source died but no replacement was ever created");
+        // Field mirror + timestamp rule (614: entry stamped with the entering event's Seq).
+        var enterMove = eng.Log.OfType<ObjectMovedZoneEvent>()
+            .FirstOrDefault(m => m.NewObject.Id == sourceId && m.NewObject.Zone == Zone.Battlefield);
+        foreach (var c in created)
+        {
+            var rd = reps.FirstOrDefault(r => r.ReplacesEvent == c.Effect.ReplacesEvent
+                && r.InsteadNode == c.Effect.InsteadNode && r.Duration == c.Effect.Duration);
+            if (rd == null) throw new Exception($"created replacement #{c.Effect.Id} matches no ability");
+            if (c.Effect.Scope != rd.Scope || c.Effect.FromZone != rd.FromZone || c.Effect.ToZone != rd.ToZone
+                || c.Effect.InsteadAmount != rd.InsteadAmount || c.Effect.InsteadDoubles != rd.InsteadDoubles || c.Effect.InsteadTarget != rd.InsteadTarget
+                || c.Effect.InsteadDestination != rd.InsteadDestination || c.Effect.DamageScope != rd.DamageScope
+                || c.Effect.WhileControlsDef != rd.WhileControlsDef
+                || c.Effect.WhileRequiresCommander != rd.WhileRequiresCommander
+                || c.Effect.SourceDefId != def.Id)
+                throw new Exception($"created replacement #{c.Effect.Id} fields differ from the ability");
+            if (c.Effect.ShieldRemaining != c.Effect.InsteadAmount)
+                throw new Exception($"created replacement #{c.Effect.Id} shield not installed");
+            if (enterMove != null && c.Effect.Timestamp != enterMove.Seq)
+                throw new Exception($"replacement #{c.Effect.Id} timestamp {c.Effect.Timestamp} != entering move {enterMove.Seq}");
+        }
+        string note = $"; replacements ok ({created.Count} created)";
+        if (!sourceAlive)
+        {
+            // Died during the trigger smoke (both triggers + replacements):
+            // every entry must have retired with the source.
+            AssertReplacementsRetired(eng, created.Select(c => c.Effect.Id).ToList());
+            return note + "; source dead, retired";
+        }
+        // untilEndOfTurn entries never survive to a live probe (they expire at
+        // the entering turn's cleanup): assert expiry, probe the rest live.
+        var eotIds = created.Where(c => c.Effect.Duration == "untilEndOfTurn").Select(c => c.Effect.Id).ToList();
+        if (eotIds.Count > 0)
+        {
+            int t0 = eng.State.TurnNumber;
+            TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t0 && e.State.Step == TurnStep.Main1
+                && e.Pending is PriorityActionRequest, 1200);
+            TestHelpers.ResolveAll(eng);
+            var expired = eng.Log.OfType<ReplacementExpiredEvent>().Select(e => e.EffectId).ToHashSet();
+            foreach (int id in eotIds)
+                if (!expired.Contains(id)) throw new Exception($"until-end-of-turn replacement #{id} never expired");
+            note += "; untilEndOfTurn expired";
+            if (created.All(c => c.Effect.Duration == "untilEndOfTurn"))
+            {
+                AssertReplayEqual(eng);
+                return note;
+            }
+        }
+        // Live probes, in ability order. A self-scope death probe ends the
+        // source: assert retirement and stop (buddy entries are out of scope
+        // for the smoke; ReplacementTests covers multi-source boards).
+        foreach (var r in reps.Where(r => r.Duration != "untilEndOfTurn"))
+        {
+            ProbeReplacementLive(db, eng, def, sourceId, r, expectApply: true);
+            note += $"; {r.ReplacesEvent}/{r.InsteadNode} applied";
+            if (!eng.State.Battlefield.Contains(sourceId))
+            {
+                AssertReplacementsRetired(eng, created.Where(c => c.Effect.Duration != "untilEndOfTurn").Select(c => c.Effect.Id).ToList());
+                AssertReplayEqual(eng);
+                return note + "; source left, retired";
+            }
+        }
+        // Duration behavior for the surviving source.
+        if (reps.Any(r => r.Duration == "whileSourceRemains"))
+        {
+            OpponentMurders(eng, sourceId);
+            if (eng.State.Battlefield.Contains(sourceId)) throw new Exception("source survived Murder");
+            AssertReplacementsRetired(eng, created.Select(c => c.Effect.Id).ToList());
+            note += "; whileSourceRemains retired";
+            AssertReplayEqual(eng);
+            return note;
+        }
+        var gate = reps.FirstOrDefault(r => r.Duration == "asLongAs");
+        if (gate != null)
+        {
+            // Close the gate (named permanent, or the buddy copy for
+            // controlsCommander), then re-probe: entries stay, nothing applies.
+            if (gate.WhileRequiresCommander)
+            {
+                int buddy = eng.State.Battlefield.FirstOrDefault(id => id != sourceId
+                    && eng.State.Objects.TryGetValue(id, out var bo) && bo.DefinitionId == def.Id && bo.ControllerIndex == 0);
+                if (buddy == 0) throw new Exception("commander buddy copy missing for gate-close");
+                OpponentMurders(eng, buddy);
+            }
+            else if (gate.WhileControlsDef != null)
+            {
+                int victim = eng.State.Battlefield.FirstOrDefault(id => eng.State.Objects.TryGetValue(id, out var vo)
+                    && vo.DefinitionId == gate.WhileControlsDef && vo.ControllerIndex == 0);
+                if (victim == 0) throw new Exception("named while permanent missing for gate-close");
+                OpponentMurders(eng, victim);
+            }
+            int appliedBefore = eng.Log.OfType<ReplacementAppliedEvent>().Count();
+            foreach (var r in reps.Where(r => r.Duration != "untilEndOfTurn"))
+                ProbeReplacementLive(db, eng, def, sourceId, r, expectApply: false);
+            int appliedAfter = eng.Log.OfType<ReplacementAppliedEvent>().Count();
+            if (appliedAfter != appliedBefore)
+                throw new Exception("gated-off replacement still applied after its while closed");
+            foreach (int id in created.Select(c => c.Effect.Id))
+                if (!eng.State.ReplacementEffects.Any(e => e.Id == id))
+                    throw new Exception($"gated-off replacement #{id} should stay listed (gate closes reads, not entries)");
+            note += "; asLongAs gate closed";
+        }
+        AssertReplayEqual(eng);
+        return note;
+    }
+
+    /// <summary>One live probe for a single replacement ability. expectApply:
+    /// the replacement must apply (assert the rewritten outcome); otherwise it
+    /// must not apply (assert the natural outcome and no new applications).
+    /// Each call sets up its own victims/attackers so probes compose.</summary>
+    private static void ProbeReplacementLive(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId, ReplacementDef r, bool expectApply)
+    {
+        int mark = eng.Log.Count;
+        switch (r.ReplacesEvent)
+        {
+            case "draw" when r.InsteadNode == "skip":
+                ProbeDrawSkip(eng, mark, expectApply);
+                break;
+            case "draw" when r.InsteadNode == "draw":
+                ProbeDrawInstead(eng, mark, r, expectApply);
+                break;
+            case "damage" when r.InsteadNode == "preventDamage":
+                ProbePreventDamage(db, eng, def, sourceId, r, mark, expectApply);
+                break;
+            case "dies":
+            case "zoneChange" when r.InsteadNode is "skip" or "moveZone":
+                ProbeZoneReplace(eng, sourceId, r, mark, expectApply);
+                break;
+            case "draw" when r.InsteadNode == "createToken":
+            case "damage" when r.InsteadNode is "draw" or "gainLife" or "createToken":
+            case "lifeGain" when r.InsteadNode == "gainLife":
+            case "lifeLoss":
+                // No dedicated live producers in the stage set for these shapes
+                // (gainLoss has none at all; cross-kind draw→token and
+                // damage→draw/gainLife/token live in CrossKindInsteadTests):
+                // creation + duration + describe carry the smoke here.
+                if (expectApply && r.InsteadNode != "skip" && r.InsteadNode != "gainLife" && r.InsteadNode != "draw" && r.InsteadNode != "createToken")
+                    throw new Exception($"replaces {r.ReplacesEvent} needs instead skip/gainLife/draw/createToken in the hook slice");
+                break;
+            default:
+                throw new Exception($"replacement probe: replaces {r.ReplacesEvent} + instead {r.InsteadNode} has no smoke probe");
+        }
+        if (!expectApply)
+        {
+            var fam = FamilyIds(eng, def.Id);
+            foreach (var a in eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>())
+                if (fam.Contains(a.ReplacementId))
+                    throw new Exception($"replacement #{a.ReplacementId} applied while closed/expired");
+        }
+    }
+
+    /// <summary>All live entry ids from this card definition (source + buddy
+    /// copies): the family whose applications one probe may consume.</summary>
+    private static HashSet<int> FamilyIds(GameEngine eng, string defId)
+    {
+        var made = eng.Log.OfType<ReplacementCreatedEvent>()
+            .Where(e => e.Effect.SourceDefId == defId).Select(e => e.Effect.Id).ToHashSet();
+        var gone = eng.Log.OfType<ReplacementRetiredEvent>().Select(e => e.EffectId).ToHashSet();
+        gone.UnionWith(eng.Log.OfType<ReplacementExpiredEvent>().Select(e => e.EffectId));
+        made.ExceptWith(gone);
+        return made;
+    }
+
+    private static void AssertReplacementsRetired(GameEngine eng, List<int> ids)
+    {
+        var retired = eng.Log.OfType<ReplacementRetiredEvent>().Select(e => e.EffectId).ToHashSet();
+        foreach (int id in ids)
+            if (!retired.Contains(id))
+                throw new Exception($"replacement #{id} never retired when its source left");
+    }
+
+    private static void AssertReplayEqual(GameEngine eng)
+    {
+        var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
+        if (!GameSerialization.StatesEqual(eng.State, rebuilt))
+            throw new Exception("replay-from-log must equal live state");
+    }
+
+    /// <summary>Draw-skip probe: exactly one player-0 draw step sits between
+    /// opponent Main1 and the next Main1; it must vanish (or resume).</summary>
+    private static void ProbeDrawSkip(GameEngine eng, int mark, bool expectApply)
+    {
+        TestHelpers.GoToMainFor(eng, 1);
+        int before = eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0);
+        int t = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t && e.State.Step == TurnStep.Main1
+            && e.Pending is PriorityActionRequest, 1200);
+        int got = eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0) - before;
+        if (expectApply && got != 0) throw new Exception($"draw replacement skipped nothing ({got} draws happened)");
+        if (!expectApply && got != 1) throw new Exception($"draws did not resume after close/expiry ({got} draws, want 1)");
+        if (expectApply)
+        {
+            if (!eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Any(a => a.Kind == "skip"))
+                throw new Exception("no skip application logged for the drawn card");
+        }
+    }
+
+    /// <summary>Draw-substitution probe: exactly one player-0 draw step sits
+    /// between opponent Main1 and the next Main1; the single draw must fan
+    /// out into InsteadAmount substituted draws (each a real CardDrawnEvent),
+    /// with one "draw"-kind application logged (or resume to exactly 1).</summary>
+    private static void ProbeDrawInstead(GameEngine eng, int mark, ReplacementDef r, bool expectApply)
+    {
+        TestHelpers.GoToMainFor(eng, 1);
+        int before = eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0);
+        int t = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t && e.State.Step == TurnStep.Main1
+            && e.Pending is PriorityActionRequest, 1200);
+        int got = eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0) - before;
+        if (expectApply && got != r.InsteadAmount)
+            throw new Exception($"draw substitution fanned to {got} draws, want {r.InsteadAmount}");
+        if (!expectApply && got != 1) throw new Exception($"draws did not resume after close/expiry ({got} draws, want 1)");
+        if (expectApply)
+        {
+            var apps = eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Where(a => a.Kind == "draw").ToList();
+            if (apps.Count != 1) throw new Exception($"want exactly 1 draw-substitution application, got {apps.Count}");
+        }
+    }
+    /// <summary>Prevent-damage probe: unblocked at the controller for
+    /// player-directed sets, blocked-by-source for creature-directed sets.
+    /// Folds shield consumption across the whole card family in log order.</summary>
+    private static void ProbePreventDamage(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId, ReplacementDef r, int mark, bool expectApply)
+    {
+        bool playerDirected = r.InsteadTarget is "you" or "eachPlayer" or "eachOpponent";
+        bool selfScope = r.Scope == "self";
+        int attacker = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        if (!eng.State.Objects.TryGetValue(attacker, out var ao))
+            throw new Exception("opponent bear missing");
+        int raw = EffectHooks.FullPower(ao, eng.State, db);
+        if (raw <= 0) throw new Exception("attacker has no power to prevent");
+        int lifeBefore = eng.State.Players[0].Life;
+        int dmgBefore = eng.State.Objects.TryGetValue(sourceId, out var so0) ? so0.Damage : 0;
+        if (playerDirected)
+        {
+            // (you|each, you|eachPlayer) hit player 0; (each, eachOpponent)
+            // hits player 1. Anything else player-directed is a dead combo.
+            int defender;
+            if ((r.Scope is "you" or "each" && r.InsteadTarget is "you" or "eachPlayer")
+                || (r.Scope == "you" && r.InsteadTarget == "eachPlayer")) defender = 0;
+            else if (r.Scope == "each" && r.InsteadTarget == "eachOpponent") defender = 1;
+            else throw new Exception($"replacement scope '{r.Scope}' + target '{r.InsteadTarget}' can never match (use scope each for opponent sets)");
+            if (selfScope) throw new Exception($"replacement scope 'self' + target '{r.InsteadTarget}' can never match (self is the source object, not a player)");
+            DeclareSingleAttack(eng, 1, attacker, defender);
+            TestHelpers.FinishCombat(eng);
+            TestHelpers.ResolveAll(eng);
+            var dev = eng.Log.Skip(mark).OfType<DamageDealtEvent>()
+                .FirstOrDefault(d => d.RecipientPlayerIndex == defender && d.IsCombat);
+            if (dev == null) throw new Exception("no combat damage event for the defender");
+            CheckPreventedFold(eng, def.Id, mark, dev, raw, expectApply);
+            if (defender == 0 && eng.State.Players[0].Life != lifeBefore - dev.Amount)
+                throw new Exception($"player 0 life {eng.State.Players[0].Life} != {lifeBefore} - dealt {dev.Amount}");
+        }
+        else
+        {
+            // Creature-directed (self/eachCreature): the source blocks.
+            if (r.InsteadTarget is not ("self" or "eachCreature"))
+                throw new Exception($"replacement scope '{r.Scope}' + target '{r.InsteadTarget}' can never match (use scope each for opponent sets)");
+            DeclareSingleAttack(eng, 1, attacker, 0);
+            TestHelpers.FinishCombat(eng, dbr => ImmutableArray.Create(new BlockAssignment(sourceId, attacker)));
+            TestHelpers.ResolveAll(eng);
+            var dev = eng.Log.Skip(mark).OfType<DamageDealtEvent>()
+                .FirstOrDefault(d => d.RecipientObjectId == sourceId && d.IsCombat);
+            if (dev == null) throw new Exception("no combat damage event for the source");
+            CheckPreventedFold(eng, def.Id, mark, dev, raw, expectApply);
+            if (eng.State.Objects.TryGetValue(sourceId, out var so))
+            {
+                if (so.Damage != dmgBefore + dev.Amount)
+                    throw new Exception($"source damage {so.Damage} != {dmgBefore} + dealt {dev.Amount}");
+            }
+            // Else the source died taking the unprevented remainder: the live
+            // loop asserts retirement of its entries and stops.
+        }
+    }
+
+    /// <summary>Fold shield consumption across the card family in log order:
+    /// prevented = raw - dealt. Every application must prevent a positive
+    /// amount off the running remaining; exhaustion retires immediately.
+    /// Remaining is folded from installed amounts through ALL earlier
+    /// applications (probes compose: later probes start from live shields).</summary>
+    private static void CheckPreventedFold(GameEngine eng, string defId, int mark, DamageDealtEvent dev, int raw, bool expectApply)
+    {
+        var installed = new Dictionary<int, int>();
+        foreach (var c in eng.Log.OfType<ReplacementCreatedEvent>().Where(e => e.Effect.SourceDefId == defId))
+            installed[c.Effect.Id] = c.Effect.InsteadAmount;
+        var rem = new Dictionary<int, int>(installed);
+        int windowTotal = 0, windowCount = 0;
+        foreach (var a in eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.Kind == "preventDamage" && installed.ContainsKey(a.ReplacementId)))
+        {
+            int prev = rem[a.ReplacementId];
+            if (a.NewRemaining == null) throw new Exception("preventDamage application states no remaining shield");
+            int took = prev - a.NewRemaining.Value;
+            if (took <= 0) throw new Exception($"replacement #{a.ReplacementId} prevented nothing");
+            rem[a.ReplacementId] = a.NewRemaining.Value;
+            if (a.TargetEventSeq == dev.Seq)
+            {
+                windowTotal += took;
+                windowCount++;
+                if (a.NewRemaining.Value == 0
+                    && !eng.Log.Skip(mark).OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == a.ReplacementId))
+                    throw new Exception($"exhausted shield #{a.ReplacementId} never retired");
+            }
+        }
+        if (expectApply && windowCount == 0) throw new Exception("no preventDamage application logged");
+        if (!expectApply && windowCount > 0) throw new Exception("preventDamage applied while closed/expired");
+        int prevented = raw - dev.Amount;
+        if (prevented < 0) throw new Exception($"dealt {dev.Amount} exceeds raw {raw}");
+        if (expectApply && prevented <= 0 && raw > 0)
+            throw new Exception("prevention changed nothing (shield did not apply)");
+        if (windowTotal != prevented) throw new Exception($"prevented fold {windowTotal} != raw-dealt {prevented}");
+    }
+
+    private static void DeclareSingleAttack(GameEngine eng, int attackerOwner, int attackerId, int defender)
+    {
+        // Fresh attackers have summoning sickness: ramp two turns first (SetupCreature
+        // ends the same turn the attacker entered; blocking needs no such wait,
+        // and untap steps along the way also untap a previously-attacking source).
+        if (eng.State.Objects.TryGetValue(attackerId, out var ao) && ao.EnteredTurnNumber == eng.State.TurnNumber)
+            TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
+        var dar = TestHelpers.PassToDeclare(eng, attackerOwner);
+        if (!dar.LegalAttackers.Any(o => o.CreatureId == attackerId))
+            throw new Exception("attacker cannot attack (tapped/sick/illegal)");
+        var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, attackerOwner,
+            ImmutableArray.Create(new AttackAssignment(attackerId, defender))));
+        if (!r.Ok) throw new Exception("attack declaration: " + r.Rejection?.Reason);
+    }
+
+    /// <summary>Dies/zoneChange probe via Murder. skip: no move, victim stays.
+    /// moveZone: the logged move lands in the destination (exile/hand/
+    /// graveyard/library-top-or-bottom). Self scope murders the source itself.</summary>
+    private static void ProbeZoneReplace(GameEngine eng, int sourceId, ReplacementDef r, int mark, bool expectApply)
+    {
+        bool selfVictim = r.Scope == "self";
+        int victim = selfVictim ? sourceId : TestHelpers.SetupCreature(eng, 0, "grizzly");
+        if (r.ReplacesEvent == "zoneChange")
+        {
+            bool matches = (r.FromZone == null || r.FromZone == "battlefield")
+                && (r.ToZone == null || r.ToZone == "graveyard");
+            if (!matches)
+            {
+                if (expectApply) throw new Exception("zoneChange filters exclude the smoke event (battlefield->graveyard); no probe available");
+                return;
+            }
+        }
+        OpponentMurders(eng, victim);
+        var moves = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Where(m => m.OldObjectId == victim).ToList();
+        if (r.InsteadNode == "skip")
+        {
+            if (expectApply)
+            {
+                if (moves.Count != 0) throw new Exception("skipped death still moved zones");
+                if (!eng.State.Battlefield.Contains(victim)) throw new Exception("skipped victim left the battlefield");
+                if (!eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Any(a => a.Kind == "skip"))
+                    throw new Exception("no skip application logged");
+            }
+            else
+            {
+                if (!moves.Any(m => m.NewObject.Zone == Zone.Graveyard))
+                    throw new Exception("death did not go to the graveyard after close/expiry");
+            }
+        }
+        else // moveZone
+        {
+            string dest = r.InsteadDestination ?? "";
+            Zone want = dest switch
+            {
+                "exile" => Zone.Exile,
+                "hand" => Zone.Hand,
+                "graveyard" => Zone.Graveyard,
+                "battlefield" => Zone.Battlefield,
+                "librarytop" or "librarybottom" => Zone.Library,
+                _ => throw new Exception($"unknown instead destination '{dest}'"),
+            };
+            if (expectApply)
+            {
+                if (moves.Count == 0) throw new Exception("replaced death logged no move");
+                var mv = moves[^1];
+                if (mv.NewObject.Zone != want)
+                    throw new Exception($"victim zone {mv.NewObject.Zone} != instead {dest}");
+                if (want == Zone.Library && dest == "librarytop"
+                    && eng.State.Players[mv.NewObject.OwnerIndex].Library[0] != mv.NewObject.Id)
+                    throw new Exception("libraryTop did not land on top");
+                if (want == Zone.Library && dest == "librarybottom"
+                    && eng.State.Players[mv.NewObject.OwnerIndex].Library[^1] != mv.NewObject.Id)
+                    throw new Exception("libraryBottom did not land on bottom");
+                if (!eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Any(a => a.Kind == "moveZone"))
+                    throw new Exception("no moveZone application logged");
+                if (r.ReplacesEvent == "dies" && moves.Any(m => m.NewObject.Zone == Zone.Graveyard))
+                    throw new Exception("dies replacement still sent the victim to the graveyard");
+            }
+            else
+            {
+                if (!moves.Any(m => m.NewObject.Zone == Zone.Graveyard))
+                    throw new Exception("death did not go to the graveyard after close/expiry");
+            }
+        }
+    }
+
+    private static void OpponentMurders(GameEngine eng, int victim)
+    {
+        TestHelpers.DrawUntilHas(eng, 1, "murder", 1);
+        TestHelpers.GoToMainFor(eng, 1);
+        EnsureMana(eng, 1, new ManaCost(0, 0, 2, 0, 0, 0, 1));
+        int m = TestHelpers.HandCardOf(eng, 1, "murder");
+        if (m < 0) throw new Exception("opponent never drew Murder");
+        TestHelpers.Cast(eng, 1, m, victim);
+        TestHelpers.ResolveAll(eng);
+    }
+
+    /// <summary>Static driver (layers slice): every static on the card is a
+    /// layer-mapped node. Proves creation (one entry per static), per-node live
+    /// reads on a second copy (P/T, keywords, abilities, controller, types,
+    /// colors), and per-duration behavior: untilEndOfTurn expires in cleanup,
+    /// whileSourceRemains retires with its source, asLongAs-controls gates on
+    /// the named permanent. Test cards are designed single-purpose so each
+    /// spot check is meaningful.</summary>
+    private static string ValidateStaticPump(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId)
+    {
+        var statics = def.Statics ?? Enumerable.Empty<StaticDef>().ToList();
+        // Satisfy asLongAs-controls clauses first (data-driven, like intervening-if).
+        foreach (var s in statics)
+        {
+            if (s.Duration == "asLongAs" && s.WhileControlsDef != null
+                && !eng.State.Battlefield.Any(id => eng.State.Objects.TryGetValue(id, out var oo)
+                    && oo.DefinitionId == s.WhileControlsDef && oo.ControllerIndex == 0))
+                SetupNamed(eng, db, 0, s.WhileControlsDef);
+        }
+        bool sourceAlive = eng.State.Battlefield.Contains(sourceId);
+        var created = eng.Log.OfType<ContinuousCreatedEvent>()
+            .Where(e => e.Effect.SourceObjectId == sourceId).ToList();
+        if (sourceAlive && created.Count != statics.Count)
+            throw new Exception($"continuous effects created {created.Count} != {statics.Count}");
+        if (!sourceAlive && created.Count == 0)
+            throw new Exception("source died but no continuous effect was ever created");
+        string note = $"; statics ok ({created.Count} created)";
+        if (statics.Any(s => s.Duration == "untilEndOfTurn"))
+        {
+            int t0 = eng.State.TurnNumber;
+            TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t0 && e.State.Step == TurnStep.Main1
+                && e.Pending is PriorityActionRequest, 1200);
+            TestHelpers.ResolveAll(eng);
+            var expiredIds = eng.Log.OfType<ContinuousExpiredEvent>().Select(e => e.EffectId).ToHashSet();
+            foreach (var c in created.Where(c => c.Effect.Duration == "untilEndOfTurn"))
+                if (!expiredIds.Contains(c.Effect.Id))
+                    throw new Exception($"until-end-of-turn effect #{c.Effect.Id} never expired in cleanup");
+            note += "; untilEndOfTurn expired";
+            return note;
+        }
+        // Buddy = a second copy of the source (same controller).
+        int buddy = TestHelpers.SetupCreature(eng, 0, def.Id);
+        AssertStaticsLive(db, eng, def, statics, buddy, "live");
+        note += $"; live ok";
+        if (statics.Any(s => s.Duration == "whileSourceRemains"))
+        {
+            // Murder the first source (if the dies-driver already did, reuse that).
+            if (eng.State.Battlefield.Contains(sourceId))
+            {
+                TestHelpers.DrawUntilHas(eng, 1, "murder", 1);
+                TestHelpers.GoToMainFor(eng, 1);
+                EnsureMana(eng, 1, new ManaCost(0, 0, 2, 0, 0, 0, 1));
+                int m = TestHelpers.HandCardOf(eng, 1, "murder");
+                if (m < 0) throw new Exception("opponent never drew Murder");
+                TestHelpers.Cast(eng, 1, m, sourceId);
+                TestHelpers.ResolveAll(eng);
+            }
+            if (eng.State.Battlefield.Contains(sourceId)) throw new Exception("source survived Murder");
+            var retired = eng.Log.OfType<ContinuousRetiredEvent>().Select(e => e.EffectId).ToHashSet();
+            foreach (var c in created)
+                if (!retired.Contains(c.Effect.Id))
+                    throw new Exception($"effect #{c.Effect.Id} never retired when its source left");
+            if (!eng.State.Battlefield.Contains(buddy))
+                throw new Exception("buddy died with the source (should survive its own Murder)");
+            AssertStaticsLive(db, eng, def, statics.Where(s => s.Duration != "whileSourceRemains").ToList(), buddy, "retired");
+            note += "; whileSourceRemains retired";
+        }
+        var gate = statics.FirstOrDefault(s => s.Duration == "asLongAs" && s.WhileControlsDef != null);
+        if (gate != null)
+        {
+            // Remove the named permanent (opponent Murders it): the read-time gate closes.
+            int victim = eng.State.Battlefield.FirstOrDefault(id => eng.State.Objects.TryGetValue(id, out var vo)
+                && vo.DefinitionId == gate.WhileControlsDef && vo.ControllerIndex == 0);
+            if (victim == 0) throw new Exception("named while permanent missing");
+            TestHelpers.DrawUntilHas(eng, 1, "murder", 1);
+            TestHelpers.GoToMainFor(eng, 1);
+            EnsureMana(eng, 1, new ManaCost(0, 0, 2, 0, 0, 0, 1));
+            int m = TestHelpers.HandCardOf(eng, 1, "murder");
+            if (m < 0) throw new Exception("opponent never drew Murder");
+            TestHelpers.Cast(eng, 1, m, victim);
+            TestHelpers.ResolveAll(eng);
+            AssertStaticsLive(db, eng, def, statics.Where(s => s != gate).ToList(), buddy, "gate-closed");
+            note += "; asLongAs gate closed";
+        }
+        return note;
+    }
+
+    /// <summary>Per-node live assertions on the buddy copy: every static's real
+    /// entry must currently apply to the buddy, and the derived read must show
+    /// the node's effect. Called on the full set, after retirement (retired
+    /// durations excluded), and after gate-close (gated static excluded).</summary>
+    private static void AssertStaticsLive(CardDatabase db, GameEngine eng, CardDefinition def, List<StaticDef> statics, int buddy, string phase)
+    {
+        var bo = eng.State.Objects[buddy];
+        foreach (var s in statics)
+        {
+            var entries = eng.State.ContinuousEffects
+                .Where(e => e.SourceDefId == def.Id && e.Node == s.Node && e.Duration == s.Duration).ToList();
+            if (entries.Count == 0)
+                throw new Exception($"{phase}: no live entry for static {s.Node}/{s.Duration}");
+            foreach (var e in entries.Where(e => e.SourceObjectId != buddy))
+                if (!EffectHooks.EntryAppliesTo(e, bo, eng.State, db))
+                    throw new Exception($"{phase}: entry #{e.Id} ({s.Node}) does not apply to the buddy");
+        }
+        // 7c exactness (pump/modifyPT with no define/set on the card): the live
+        // delta must equal the sum of applicable entry deltas (durations-era check,
+        // now summed over entries so multi-source boards agree).
+        if (statics.Any(s => s.Node is "pump" or "modifyPT") && !statics.Any(s => s.Node is "definePT" or "setPT"))
+        {
+            int expP = 0, expT = 0;
+            foreach (var e in eng.State.ContinuousEffects.Where(e => e.Node is "pump" or "modifyPT"))
+                if (EffectHooks.EntryAppliesTo(e, bo, eng.State, db)) { expP += e.Power; expT += e.Toughness; }
+            if (EffectHooks.FullPower(bo, eng.State, db) != (def.Power ?? 0) + expP
+                || EffectHooks.FullToughness(bo, eng.State, db) != (def.Toughness ?? 0) + expT)
+                throw new Exception($"{phase}: 7c delta +{expP}/+{expT} not reflected on the buddy");
+        }
+        // No P/T statics at all (e.g. after retirement/gate-close): baseline P/T.
+        if (!statics.Any(s => s.Node is "pump" or "modifyPT" or "definePT" or "setPT"))
+        {
+            if (EffectHooks.FullPower(bo, eng.State, db) != (def.Power ?? 0)
+                || EffectHooks.FullToughness(bo, eng.State, db) != (def.Toughness ?? 0))
+                throw new Exception($"{phase}: buddy P/T not back at baseline");
+        }
+        // Spot checks per node kind.
+        var kws = EffectHooks.EffectiveKeywords(bo, eng.State, db);
+        foreach (var s in statics.Where(s => s.Node == "grantKeyword"))
+            if (!kws.Contains(s.Keyword!))
+                throw new Exception($"{phase}: grantKeyword {s.Keyword} missing on the buddy");
+        foreach (var s in statics.Where(s => s.Node == "removeKeyword"))
+            if (kws.Contains(s.Keyword!))
+                throw new Exception($"{phase}: removeKeyword {s.Keyword} still present on the buddy");
+        if (statics.Any(s => s.Node == "removeAllAbilities"))
+        {
+            // Tiebreak-aware (layers close-out): same-application grants
+            // survive their own card's removal, so the expected live set is
+            // exactly this card's grantKeyword set — not empty. A pure
+            // stripper (no grants) still expects the empty set.
+            var survivors = new HashSet<string>(
+                statics.Where(s => s.Node == "grantKeyword").Select(s => s.Keyword!),
+                StringComparer.OrdinalIgnoreCase);
+            if (!survivors.SetEquals(kws))
+                throw new Exception($"{phase}: removeAllAbilities left [{string.Join(",", kws)}], want same-application grants [{string.Join(",", survivors)}]");
+            if (EffectHooks.EffectiveTriggers(bo, eng.State, db).Count != 0)
+                throw new Exception($"{phase}: removeAllAbilities left triggers on the buddy");
+            if (EffectHooks.EffectiveProduces(bo, eng.State, db) != null)
+                throw new Exception($"{phase}: removeAllAbilities left a mana ability on the buddy");
+            if (EffectHooks.EffectiveWard(bo, eng.State, db) != null)
+                throw new Exception($"{phase}: removeAllAbilities left ward on the buddy");
+        }
+        var singles = statics.Where(s => s.Node is "definePT" or "setPT").ToList();
+        if (singles.Count == 1 && !statics.Any(s => s.Node is "pump" or "modifyPT"))
+        {
+            var only = singles[0];
+            if (EffectHooks.FullPower(bo, eng.State, db) != only.Power
+                || EffectHooks.FullToughness(bo, eng.State, db) != only.Toughness)
+                throw new Exception($"{phase}: {only.Node} P/T != {only.Power}/{only.Toughness}");
+        }
+        foreach (var s in statics.Where(s => s.Node == "setController"))
+        {
+            int want = s.Player == "you" ? 0 : 1;
+            if (EffectHooks.DerivedController(bo, eng.State, db) != want)
+                throw new Exception($"{phase}: setController buddy controller != {want}");
+        }
+        foreach (var s in statics.Where(s => s.Node == "changeTypes"))
+        {
+            var (bt, bs) = EffectHooks.DerivedTypes(bo, eng.State, db);
+            foreach (var t in s.AddTypes ?? Enumerable.Empty<string>())
+                if (!bt.Contains(t)) throw new Exception($"{phase}: changeTypes missing added type {t}");
+            foreach (var t in s.RemoveTypes ?? Enumerable.Empty<string>())
+                if (bt.Contains(t)) throw new Exception($"{phase}: changeTypes still has removed type {t}");
+            foreach (var t in s.AddSubtypes ?? Enumerable.Empty<string>())
+                if (!bs.Contains(t)) throw new Exception($"{phase}: changeTypes missing added subtype {t}");
+            foreach (var t in s.RemoveSubtypes ?? Enumerable.Empty<string>())
+                if (bs.Contains(t)) throw new Exception($"{phase}: changeTypes still has removed subtype {t}");
+        }
+        if (statics.Any(s => s.Node == "changeColors"))
+        {
+            var want = statics.First(s => s.Node == "changeColors").Colors ?? new List<string>();
+            var got = EffectHooks.EffectiveColors(bo, eng.State, db);
+            if (!got.SequenceEqual(want))
+                throw new Exception($"{phase}: changeColors [{string.Join(",", got)}] != [{string.Join(",", want)}]");
+        }
+    }
+
+    /// <summary>Put a named permanent onto the battlefield under the player's
+    /// control, ramping until its exact cost is payable (colors included).</summary>
+    private static int SetupNamed(GameEngine eng, CardDatabase db, int player, string defId)
+    {
+        TestHelpers.DrawUntilHas(eng, player, defId, 1);
+        var cost = db.Get(defId).Cost ?? ManaCost.Zero;
+        for (int i = 0; i < 12; i++)
+        {
+            TestHelpers.GoToMainFor(eng, player);
+            TestHelpers.PlayLandThenTapAll(eng, player);
+            if (eng.State.Players[player].Mana.CanPay(cost)) break;
+            TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
+        }
+        TestHelpers.GoToMainFor(eng, player);
+        TestHelpers.PlayLandThenTapAll(eng, player);
+        int hid = TestHelpers.HandCardOf(eng, player, defId);
+        if (hid < 0) throw new Exception($"never drew {defId}");
+        var before = new HashSet<int>(eng.State.Battlefield);
+        TestHelpers.Cast(eng, player, hid);
+        TestHelpers.ResolveAll(eng);
+        foreach (var id in eng.State.Battlefield)
+            if (!before.Contains(id) && eng.State.Objects[id].DefinitionId == defId
+                && eng.State.Objects[id].ControllerIndex == player) return id;
+        throw new Exception($"{defId} did not enter.");
+    }
+
+    private static string SmokeSpell(CardDatabase db, CardDefinition def, string? expectRaw)
+    {
+        var eng = FreshMine(db, def, 3001);
+        TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+        if (def.Effect == CardEffect.DestroyAll)
+        {
+            int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
+            TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            int hid0 = TestHelpers.HandCardOf(eng, 0, def.Id);
+            TestHelpers.Cast(eng, 0, hid0);
+            TestHelpers.ResolveAll(eng);
+            if (eng.State.Battlefield.Contains(victim)) throw new Exception("victim survived destroy-all");
+            // No creature may remain (lands and other permanents are unaffected).
+            foreach (int id in eng.State.Battlefield)
+            {
+                if (!eng.State.Objects.TryGetValue(id, out var oo)) continue;
+                CardDefinition od;
+                try { od = db.Get(oo.DefinitionId); } catch { continue; }
+                if (od.IsCreature) throw new Exception("a creature survived destroy-all");
+            }
+            if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.MassDestroy))
+                throw new Exception("no MassDestroy resolution in log");
+            if (!eng.Log.OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == victim && m.CauseStackId != null
+                && m.FromZone == Zone.Battlefield && m.NewObject.Zone == Zone.Graveyard))
+                throw new Exception("no caused destroy move for the victim");
+        }
+        else if (def.Effect == CardEffect.DestroyTargetCreature)
+        {
+            int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
+            TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+            TestHelpers.Cast(eng, 0, hid, victim);
+            TestHelpers.ResolveAll(eng);
+            if (eng.State.Battlefield.Contains(victim)) throw new Exception("victim survived destroy spell");
+            if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.Destroy))
+                throw new Exception("no Destroy resolution in log");
+        }
+        else if (def.Effect == CardEffect.CounterTargetSpell)
+        {
+            // Opponent casts first (announce + pay only, so it stays on the stack),
+            // then the candidate counters it.
+            TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+            TestHelpers.DrawUntilHas(eng, 1, "grizzly", 1);
+            TestHelpers.GoToMainFor(eng, 1);
+            TestHelpers.PlayLandThenTapAll(eng, 1);
+            int g = TestHelpers.HandCardOf(eng, 1, "grizzly");
+            if (g < 0) throw new Exception("opponent never drew grizzly");
+            TestHelpers.Cast(eng, 1, g); // stays on the stack
+            int stackId = eng.State.Stack[^1].StackId;
+            TestHelpers.PassUntil(eng, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
+            TestHelpers.TapAllLands(eng, 0);
+            int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+            TestHelpers.Cast(eng, 0, hid, stackId);
+            TestHelpers.ResolveAll(eng);
+            if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.Counter))
+                throw new Exception("no Counter resolution in log");
+            if (eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId == "grizzly"))
+                throw new Exception("countered spell entered the battlefield");
+        }
+        else
+        {
+            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+            int handBefore = eng.State.Players[0].Hand.Length;
+            int lifeBefore = eng.State.Players[0].Life;
+            int oppLifeBefore = eng.State.Players[1].Life;
+            if (def.Effect == CardEffect.DamageAny && def.TargetsRequired > 0 && def.TargetType is "player" or "opponent" or "any")
+            {
+                // Targeted player damage (targetPlayer/targetOpponent, or the player
+                // arm of targetAny): the chosen player takes the damage (119.6).
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                TestHelpers.Cast(eng, 0, hid, 1);
+                TestHelpers.ResolveAll(eng);
+                int want = oppLifeBefore - def.EffectValue;
+                if (eng.State.Players[1].Life != want)
+                    throw new Exception($"player 1 life {eng.State.Players[1].Life} != {want} after targeted damage");
+                var devp = eng.Log.OfType<DamageDealtEvent>().FirstOrDefault(d => d.RecipientPlayerIndex == 1 && !d.IsCombat);
+                if (devp == null) throw new Exception("no non-combat DamageDealtEvent for player 1");
+                if (devp.Amount != def.EffectValue) throw new Exception($"damage amount {devp.Amount} != {def.EffectValue}");
+                if (devp.CauseStackId == null) throw new Exception("spell damage states no cause stack");
+            }
+            else if (def.Effect == CardEffect.DamageAny && def.TargetsRequired > 0)
+            {
+                int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                TestHelpers.Cast(eng, 0, hid, victim);
+                TestHelpers.ResolveAll(eng);
+                var dev = eng.Log.OfType<DamageDealtEvent>().FirstOrDefault(d => d.RecipientObjectId == victim && !d.IsCombat);
+                if (dev == null) throw new Exception("no non-combat DamageDealtEvent for the victim");
+                if (dev.Amount != def.EffectValue) throw new Exception($"damage amount {dev.Amount} != {def.EffectValue}");
+                if (dev.CauseStackId == null) throw new Exception("spell damage states no cause stack");
+            }
+            else if (def.Effect == CardEffect.DamageAny)
+            {
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                foreach (int p in FixedSet(def.EffectTargetPlayer, 0))
+                {
+                    int want = LifeSnapshot(p, lifeBefore, oppLifeBefore) - def.EffectValue;
+                    if (eng.State.Players[p].Life != want)
+                        throw new Exception($"player {p} life {eng.State.Players[p].Life} != {want} after fixed damage");
+                    if (!eng.Log.OfType<DamageDealtEvent>().Any(d => d.RecipientPlayerIndex == p && !d.IsCombat && d.Amount == def.EffectValue))
+                        throw new Exception($"no non-combat DamageDealtEvent for player {p}");
+                }
+            }
+            else if (def.Effect == CardEffect.LoseLife && def.TargetsRequired > 0)
+            {
+                // Targeted player life loss (targetPlayer/targetOpponent): that
+                // player loses the life; life loss is never damage (119.6).
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                TestHelpers.Cast(eng, 0, hid, 1);
+                TestHelpers.ResolveAll(eng);
+                var castt = eng.Log.OfType<SpellCastEvent>().FirstOrDefault(e => e.DefinitionId == def.Id);
+                int wantt = oppLifeBefore - def.EffectValue;
+                if (eng.State.Players[1].Life != wantt)
+                    throw new Exception($"player 1 life {eng.State.Players[1].Life} != {wantt} after targeted life loss");
+                if (castt != null && eng.Log.OfType<DamageDealtEvent>().Any(d => d.CauseStackId == castt.StackId))
+                    throw new Exception("life loss logged damage (119.6: life loss is not damage)");
+            }
+            else if (def.Effect == CardEffect.LoseLife)
+            {
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                var cast = eng.Log.OfType<SpellCastEvent>().FirstOrDefault(e => e.DefinitionId == def.Id);
+                foreach (int p in FixedSet(def.EffectTargetPlayer, 0))
+                {
+                    int want = LifeSnapshot(p, lifeBefore, oppLifeBefore) - def.EffectValue;
+                    if (eng.State.Players[p].Life != want)
+                        throw new Exception($"player {p} life {eng.State.Players[p].Life} != {want} after life loss");
+                }
+                if (cast != null && eng.Log.OfType<DamageDealtEvent>().Any(d => d.CauseStackId == cast.StackId))
+                    throw new Exception("life loss logged damage (119.6: life loss is not damage)");
+            }
+            else if (def.Effect == CardEffect.CreateToken)
+            {
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                if (def.TokenId == null) throw new Exception("createToken spell states no token id");
+                var toks = eng.State.Battlefield
+                    .Where(id => eng.State.Objects[id].DefinitionId == def.TokenId && eng.State.Objects[id].ControllerIndex == 0)
+                    .ToList();
+                if (toks.Count != def.EffectValue)
+                    throw new Exception($"token count {toks.Count} != {def.EffectValue}");
+                if (!eng.Log.OfType<TokenCreatedEvent>().Any(e => e.Token.DefinitionId == def.TokenId))
+                    throw new Exception("no TokenCreatedEvent in log");
+            }
+            else if (def.Effect == CardEffect.AddCounters)
+            {
+                // Opponent's deck carries grizzlies; a +1/+1 counter is legal on any creature.
+                int mine = TestHelpers.SetupCreature(eng, 1, "grizzly");
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                TestHelpers.Cast(eng, 0, hid, mine);
+                TestHelpers.ResolveAll(eng);
+                if (!eng.State.Objects.TryGetValue(mine, out var mo) || mo.PlusOneCounters != def.EffectValue)
+                    throw new Exception($"counter count {mo?.PlusOneCounters} != {def.EffectValue}");
+                if (!eng.Log.OfType<CounterChangedEvent>().Any(e => e.ObjectId == mine && e.NewPlusOneCounters == def.EffectValue))
+                    throw new Exception("no CounterChangedEvent for the target");
+            }
+            else if (def.Effect == CardEffect.MoveZoneTo)
+            {
+                int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                TestHelpers.Cast(eng, 0, hid, victim);
+                TestHelpers.ResolveAll(eng);
+                var dest = def.MoveDestination ?? Zone.Graveyard;
+                bool gone = !eng.State.Objects.TryGetValue(victim, out var vo) || vo.Zone != Zone.Battlefield || !eng.State.Battlefield.Contains(victim);
+                if (dest != Zone.Battlefield && !gone) throw new Exception("victim still on the battlefield");
+                var moved = eng.Log.OfType<ObjectMovedZoneEvent>().FirstOrDefault(m => m.OldObjectId == victim && m.CauseStackId != null);
+                if (moved == null) throw new Exception("no caused zone move for the victim");
+                if (moved.NewObject.Zone != dest) throw new Exception($"victim zone {moved.NewObject.Zone} != {dest}");
+                if (dest == Zone.Library && def.MoveToLibraryTop && eng.State.Players[moved.NewObject.OwnerIndex].Library[0] != moved.NewObject.Id)
+                    throw new Exception("libraryTop did not land on top");
+                if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.ZoneChange))
+                    throw new Exception("no ZoneChange resolution in log");
+            }
+            else if (def.Effect == CardEffect.CopyPermanent)
+        {
+            if (!def.IsCreature)
+            {
+                // Copy-token: a fresh token enters as the copy (TokenCreatedEvent,
+                // no zone move for the token); the source spell resolves to the
+                // graveyard with a CopyToken outcome.
+                int tmodel = TestHelpers.SetupCreature(eng, 1, "grizzly");
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                int tmark = eng.Log.Count;
+                TestHelpers.Cast(eng, 0, hid, tmodel);
+                TestHelpers.ResolveAll(eng);
+                var tev = eng.Log.Skip(tmark).OfType<TokenCreatedEvent>().FirstOrDefault();
+                if (tev == null) throw new Exception("no TokenCreatedEvent for the copy-token");
+                if (tev.Token.ControllerIndex != 0) throw new Exception("token controller is not the caster");
+                var tcopy = eng.Log.Skip(tmark).OfType<CopiedEvent>()
+                    .FirstOrDefault(c => c.Entry.ObjectId == tev.Token.Id);
+                if (tcopy == null) throw new Exception("no CopiedEvent for the copy-token");
+                if (!tcopy.Entry.CopiedDefId.Equals("grizzly", StringComparison.OrdinalIgnoreCase))
+                    throw new Exception($"token copied {tcopy.Entry.CopiedDefId}, not the grizzly");
+                var teo = eng.State.Objects[tev.Token.Id];
+                var tmodelDef = db.Get("grizzly");
+                if (EffectHooks.FullPower(teo, eng.State, db) != tmodelDef.Power
+                    || EffectHooks.FullToughness(teo, eng.State, db) != tmodelDef.Toughness)
+                    throw new Exception("token P/T != model printed P/T");
+                if (!eng.State.Battlefield.Contains(tev.Token.Id)) throw new Exception("token not on the battlefield");
+                if (!eng.Log.Skip(tmark).OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.CopyToken))
+                    throw new Exception("no CopyToken resolution in log");
+                Validate(eng);
+                return "smoke scenario completed; state valid" + EvaluateSpellExpect(eng, def, expectRaw);
+            }
+            // Clone: enters as a copy of the model (printed P/T, no copy entry
+            // of its own beyond the new one).
+            int model = TestHelpers.SetupCreature(eng, 1, "grizzly");
+            TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+            int mark = eng.Log.Count;
+            TestHelpers.Cast(eng, 0, hid, model);
+            TestHelpers.ResolveAll(eng);
+            var entered = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>()
+                .FirstOrDefault(m => m.FromZone == Zone.Stack && m.NewObject.Zone == Zone.Battlefield
+                    && m.NewObject.DefinitionId == def.Id);
+            if (entered == null) throw new Exception("clone never entered the battlefield");
+            var copy = eng.Log.Skip(mark).OfType<CopiedEvent>()
+                .FirstOrDefault(c => c.Entry.ObjectId == entered.NewObject.Id);
+            if (copy == null) throw new Exception("no CopiedEvent for the clone");
+            if (!copy.Entry.CopiedDefId.Equals("grizzly", StringComparison.OrdinalIgnoreCase))
+                throw new Exception($"clone copied {copy.Entry.CopiedDefId}, not the grizzly");
+            var eo = eng.State.Objects[entered.NewObject.Id];
+            var modelDef = db.Get("grizzly");
+            if (EffectHooks.FullPower(eo, eng.State, db) != modelDef.Power
+                || EffectHooks.FullToughness(eo, eng.State, db) != modelDef.Toughness)
+                throw new Exception("clone P/T != model printed P/T");
+            if (!eng.Log.Skip(mark).OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.EnterBattlefield))
+                throw new Exception("no EnterBattlefield resolution in log");
+        }
+        else if (def.Effect == CardEffect.CopySpell)
+        {
+            // Twincast on the opponent's bear spell: the copy resolves first
+            // (my bear), then the original (their bear). The copy is never cast.
+            TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+            TestHelpers.DrawUntilHas(eng, 1, "grizzly", 1);
+            // The shared smoke prologue tapped my lands for the (now stale)
+            // mana snapshot; refresh them via an untap before the opponent
+            // casts (their cast puts a live spell on the stack, after which
+            // no phase jump is possible). +2 turns always passes one of mine.
+            TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
+            TestHelpers.GoToMainFor(eng, 1);
+            TestHelpers.PlayLandThenTapAll(eng, 1);
+            int g = TestHelpers.HandCardOf(eng, 1, "grizzly");
+            if (g < 0) throw new Exception("opponent never drew grizzly");
+            TestHelpers.Cast(eng, 1, g); // stays on the stack
+            int stackId = eng.State.Stack[^1].StackId;
+            TestHelpers.PassUntil(eng, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
+            TestHelpers.TapAllLands(eng, 0);
+            hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+            int mark = eng.Log.Count;
+            TestHelpers.Cast(eng, 0, hid, stackId);
+            TestHelpers.ResolveAll(eng);
+            var copied = eng.Log.Skip(mark).OfType<SpellCopiedEvent>().FirstOrDefault(e => e.SourceStackId == stackId);
+            if (copied == null) throw new Exception("no SpellCopiedEvent for the copied bear spell");
+            // 707.10a: a copy never moves to a non-battlefield zone (a copy of
+            // a permanent spell still enters the battlefield as that permanent).
+            if (eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == copied.Copy.Id && m.NewObject.Zone != Zone.Battlefield))
+                throw new Exception("spell copy moved to a non-battlefield zone instead of ceasing to exist");
+            if (!eng.Log.Skip(mark).OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.Copy))
+                throw new Exception("no Copy resolution in log");
+            if (eng.Log.OfType<SpellCastEvent>().Count(e => e.DefinitionId == "grizzly") != 1)
+                throw new Exception("spell copy was cast (copies are never cast)");
+            var mine = eng.State.Battlefield
+                .Where(id => eng.State.Objects[id].DefinitionId == "grizzly" && eng.State.Objects[id].ControllerIndex == 0)
+                .ToList();
+            if (mine.Count != 1) throw new Exception($"expected my copied bear, found {mine.Count}");
+            if (eng.State.CopyEffects.Any(e => e.ObjectId == mine[0]))
+                throw new Exception("spell copy wrongly carries a CopyEntry (it IS the spell)");
+        }
+        else if (def.Effect == CardEffect.DrawCards)
+            {
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                if (eng.State.Players[0].Hand.Length != handBefore - 1 + def.EffectValue)
+                    throw new Exception("draw count mismatch");
+            }
+            else if (def.Effect == CardEffect.GainLife)
+            {
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                if (eng.State.Players[0].Life != lifeBefore + def.EffectValue)
+                    throw new Exception("life gain mismatch");
+            }
+            else if (def.Effect == CardEffect.None && def.Replacements?.Count > 0)
+            {
+                // Pure shield spell (0.2.12): resolves, instantiates its
+                // controller-anchored entries, then logs SpellResolved.
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                var cast = eng.Log.OfType<SpellCastEvent>().FirstOrDefault(e => e.DefinitionId == def.Id);
+                if (cast == null) throw new Exception("no cast of the shield spell in the log");
+                if (!eng.Log.OfType<ReplacementCreatedEvent>().Any(e => e.Effect.SourceObjectId == cast.StackObjectId))
+                    throw new Exception("shield spell created no replacement entry");
+                if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.StackId == cast.StackId))
+                    throw new Exception("no SpellResolvedEvent for the shield spell");
+            }
+            else throw new Exception($"spell effect {def.Effect} has no smoke driver");
+        }
+        Validate(eng);
+        return "smoke scenario completed; state valid" + EvaluateSpellExpect(eng, def, expectRaw);
+    }
+
+    // --- expect evaluation (semantic assertions on top of the smoke scenario) ---
+
+    private static GameState StateAt(GameEngine eng, int seq)
+        => GameEngine.RebuildFromLog(eng.Log.TakeWhile(e => e.Seq <= seq).ToList());
+
+    private static int DrawsIn(GameEngine eng, int fromSeq, int toSeq, int player)
+        => eng.Log.OfType<CardDrawnEvent>().Count(d => d.Seq > fromSeq && d.Seq <= toSeq && d.PlayerIndex == player);
+
+    private static int LifeDeltaIn(GameEngine eng, int fromSeq, int toSeq, int player)
+        => StateAt(eng, toSeq).Players[player].Life - StateAt(eng, fromSeq).Players[player].Life;
+
+    private static bool ZoneDeathIn(GameEngine eng, int fromSeq, int toSeq)
+        => eng.Log.OfType<ObjectMovedZoneEvent>().Any(m => m.Seq > fromSeq && m.Seq <= toSeq
+            && m.FromZone == Zone.Battlefield && m.NewObject.Zone == Zone.Graveyard);
+
+    private static Dictionary<string, JsonElement> ExpectMap(string? expectRaw)
+    {
+        var map = new Dictionary<string, JsonElement>();
+        if (expectRaw == null) return map;
+        using var doc = JsonDocument.Parse(expectRaw);
+        foreach (var p in doc.RootElement.EnumerateObject())
+            map[p.Name] = p.Value.Clone();
+        foreach (var k in map.Keys)
+            if (k != "draws" && k != "lifeGained" && k != "lifeLost" && k != "targetDestroyed" && k != "triggerPlaced")
+                throw new Exception($"unknown expect key '{k}' (known: draws, lifeGained, lifeLost, targetDestroyed, triggerPlaced)");
+        return map;
+    }
+
+    private static string ExpectSuffix(Dictionary<string, JsonElement> map, List<string> checked_)
+        => map.Count == 0 ? "" : "; expect ok (" + string.Join(", ", checked_) + ")";
+
+    private static string EvaluateSpellExpect(GameEngine eng, CardDefinition def, string? expectRaw)
+    {
+        var map = ExpectMap(expectRaw);
+        if (map.Count == 0) return "";
+        var cast = eng.Log.OfType<SpellCastEvent>().FirstOrDefault(e => e.DefinitionId == def.Id);
+        if (cast == null) throw new Exception("expect: no cast of " + def.Id + " in the log");
+        var resolve = eng.Log.OfType<SpellResolvedEvent>().FirstOrDefault(e => e.StackId == cast.StackId && e.Seq > cast.Seq);
+        if (resolve == null) throw new Exception("expect: no resolution of " + def.Id + " in the log");
+        var checked_ = new List<string>();
+        if (map.TryGetValue("draws", out var draws))
+        {
+            int want = draws.GetInt32(), got = DrawsIn(eng, cast.Seq, resolve.Seq, 0);
+            if (got != want) throw new Exception($"expect mismatch: draws {got} != {want}");
+            checked_.Add($"draws={got}");
+        }
+        if (map.TryGetValue("lifeGained", out var life))
+        {
+            int want = life.GetInt32(), got = LifeDeltaIn(eng, cast.Seq, resolve.Seq, 0);
+            if (got != want) throw new Exception($"expect mismatch: lifeGained {got} != {want}");
+            checked_.Add($"lifeGained={got}");
+        }
+        if (map.TryGetValue("lifeLost", out var lost))
+        {
+            // Opponents of the caster (player 1 in 2-player smoke games).
+            int want = lost.GetInt32(), got = Math.Max(0, -LifeDeltaIn(eng, cast.Seq, resolve.Seq, 1));
+            if (got != want) throw new Exception($"expect mismatch: lifeLost {got} != {want}");
+            checked_.Add($"lifeLost={got}");
+        }
+        if (map.TryGetValue("targetDestroyed", out var td))
+        {
+            bool want = td.ValueKind == JsonValueKind.True, got = ZoneDeathIn(eng, cast.Seq, resolve.Seq);
+            if (got != want) throw new Exception($"expect mismatch: targetDestroyed {got} != {want}");
+            checked_.Add($"targetDestroyed={got.ToString().ToLower()}");
+        }
+        if (map.TryGetValue("triggerPlaced", out var tp))
+        {
+            bool want = tp.ValueKind == JsonValueKind.True;
+            bool got = eng.Log.OfType<TriggerPlacedEvent>()
+                .Any(e => e.DefinitionId == def.Id && e.Seq > cast.Seq && e.Seq <= resolve.Seq);
+            if (got != want) throw new Exception($"expect mismatch: triggerPlaced {got} != {want}");
+            checked_.Add($"triggerPlaced={got.ToString().ToLower()}");
+        }
+        return ExpectSuffix(map, checked_);
+    }
+
+    private static string EvaluateTriggerExpect(GameEngine eng, CardDefinition def, string? expectRaw)
+    {
+        var map = ExpectMap(expectRaw);
+        if (map.Count == 0) return "";
+        var placed = eng.Log.OfType<TriggerPlacedEvent>().Where(e => e.DefinitionId == def.Id).ToList();
+        var checked_ = new List<string>();
+        if (map.TryGetValue("triggerPlaced", out var tp))
+        {
+            bool want = tp.ValueKind == JsonValueKind.True, got = placed.Count > 0;
+            if (got != want) throw new Exception($"expect mismatch: triggerPlaced {got} != {want}");
+            checked_.Add($"triggerPlaced={got.ToString().ToLower()}");
+        }
+        if (map.TryGetValue("draws", out var draws) || map.TryGetValue("lifeGained", out var life) || map.TryGetValue("lifeLost", out var lost))
+        {
+            int totalDraws = 0, totalLife = 0, totalLost = 0;
+            foreach (var p in placed)
+            {
+                var resolve = eng.Log.OfType<SpellResolvedEvent>()
+                    .FirstOrDefault(e => e.StackId == p.StackId && e.Seq > p.Seq);
+                if (resolve == null) throw new Exception($"expect: trigger placement #{p.StackId} never resolved");
+                totalDraws += DrawsIn(eng, p.Seq, resolve.Seq, p.Controller);
+                totalLife += LifeDeltaIn(eng, p.Seq, resolve.Seq, p.Controller);
+                totalLost += Math.Max(0, -LifeDeltaIn(eng, p.Seq, resolve.Seq, 1 - p.Controller));
+            }
+            if (map.TryGetValue("draws", out var d2))
+            {
+                int want = d2.GetInt32();
+                if (totalDraws != want) throw new Exception($"expect mismatch: draws {totalDraws} != {want}");
+                checked_.Add($"draws={totalDraws}");
+            }
+            if (map.TryGetValue("lifeGained", out var l2))
+            {
+                int want = l2.GetInt32();
+                if (totalLife != want) throw new Exception($"expect mismatch: lifeGained {totalLife} != {want}");
+                checked_.Add($"lifeGained={totalLife}");
+            }
+            if (map.TryGetValue("lifeLost", out var l3))
+            {
+                int want = l3.GetInt32();
+                if (totalLost != want) throw new Exception($"expect mismatch: lifeLost {totalLost} != {want}");
+                checked_.Add($"lifeLost={totalLost}");
+            }
+        }
+        if (map.TryGetValue("targetDestroyed", out _))
+            throw new Exception("expect 'targetDestroyed' applies to spells only");
+        return ExpectSuffix(map, checked_);
+    }
+}

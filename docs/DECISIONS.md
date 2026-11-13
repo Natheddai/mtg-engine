@@ -1,0 +1,61 @@
+# Decisions (append-only; newest last)
+
+Record every architectural choice with its reason. Never rewrite entries —
+supersede with a new dated entry.
+
+- 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
+  (combat, keywords, triggers, immutable log + replay) stabilized before any
+  card-DSL text existed, so the DSL maps onto proven semantics rather than
+  inventing them.
+- 2026-11 (0.2.1) — Capabilities generated from dispatch tables. The manifest
+  serializes the loader's own vocabulary tables, so it cannot drift from the
+  interpreter (drift caught once: missing effect targets; the generator now
+  prevents recurrence).
+- 2026-11 (0.2.4–0.2.5) — End-step-only delayed triggers in Phase 2; upkeep
+  delay and full layer engine arrive as their own slices (0.2.4 durations,
+  0.2.5 layers). Small, separately-verified batches over one large one.
+- 2026-11 (0.2.6–0.2.8) — One zone-change shape (`ObjectMovedZoneEvent` with
+  new identity + last-known info); quiescent-compat retirement (0.2.8 removes
+  `ExtraPower`/`ExtraToughness` only after the layer engine subsumes them).
+- 2026-11 (0.2.9) — pump→modifyPT rename-with-compat. The file spelling stays
+  valid (loader alias, validated under legacy rules) while the manifest reports
+  only the dispatch name; pre-0.2.9 log entries still fold (applier stores
+  entries verbatim).
+- 2026-11 (0.2.10) — 616.1 interactive ordering as propose/commit with fresh
+  `Seq` at resume. Proposals are unsequenced (`TargetEventSeq == 0`, nothing
+  logged); main event commits first at resume, applied/retired facts cite it.
+  `DecisionLoggedEvent` takes the audit position: after the applied facts.
+- 2026-11 (0.2.10) — Menace M1 simplification (menace = "must be blocked by two
+  or more"; the fuzz blocker auto-adds a second eligible blocker when one is
+  missing, returns false when illegal). Keeps random games legal without a
+  full constraint solver.
+- 2026-11-11 (0.2.12) — Spell-position shields are controller-anchored
+  (`ControllerIndex` snapshot on the entry; `ControllerOf` prefers it). The
+  granting spell object may cease to exist (Twincast copies), so derivation
+  from the battlefield source would dangle; the snapshot survives it.
+- 2026-11-12 (0.2.14) — The 0.2→0.3 schema split rather than silent absorption.
+  The `mode` addition on `gainLife`-instead failed the 0.2 machine gate
+  (`versionOk: false`); per I13 the field ships in a new 0.3 version name while
+  `card-dsl.v0.2.json` stays byte-identical. The `versionOk: false` interim
+  proof was deleted; the `versionOk: true` v0.2-vs-v0.3 proof stands.
+- 2026-11-12 (guardrails 3a) — No-behavior guardrails before further slices:
+  `docs/INVARIANTS.md` (code-matching only; contradictions reported, never
+  silently resolved), `docs/ARCHITECTURE.md` + `docs/DECISIONS.md` (this file)
+  kept current every changeset, `InvariantTests` (one test per invariant),
+  Comprehensive Rules effective-date pin in the manifest from one constant,
+  format data homed in `src/data/formats.json`. Engine stays 0.2.14: the
+  manifest gains one additive key, no existing test changes meaning.
+- 2026-11-12 (0.2.15) — Combat-only damage scope as an enum-valued
+  `replaces.damageScope` (all|combat) rather than a boolean, so the machine
+  schema-diff gate observes the addition and justifies the 0.4 bump (a
+  boolean property addition is gate-invisible: no enum/required/narrowing
+  delta). The gate lives in `ScopeDamage`, the predicate both commit paths
+  already share (`CandidatesFor` + `TryApplyOne`), so listing and ordered
+  application agree by construction — including under 616.1 `ApplyOrdered`.
+  Combat scope is allowed on any damage replacement (preventDamage and skip
+  both route through `ScopeDamage`) and rejected on every other event. The
+  flagged combat-only + general-shield ordering interaction is covered by a
+  same-event both-orders test (different attribution, same final life), not
+  by an engine special case.
+
+- 2026-11-13 (0.2.16) — Cross-kind instead as a fixed pairing table (draw→draw/damage, gainLife→lifeGain/damage flat-only, createToken→draw/damage with a nested token object) rather than an open node matrix: every unlisted combination stays a named loader rejection, so the surface cannot grow by accident. Emitting edges read the already-reduced remainder (CR 616.1c) with the controller as beneficiary; a zero remainder is a no-op, proved by a both-orders test with genuinely different outcomes. The exclusion set is one kind-independent entry-id set (the per-shape drops are fixed); tokens are a sink by construction (TokenCreatedEvent never re-enters replacement) plus an explicit invariant against future slices routing token creation. Schema 0.5: the instead-node enum addition (+createToken) is gate-observed, so minor covers it (no 0.3-split-style absorb debate this time).
