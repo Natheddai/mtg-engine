@@ -11,8 +11,11 @@ C# / .NET 8, nullable enabled, no external NuGet packages (BCL + `System.Collect
 
 ## Build / run
 
+Run from the repository root. Every slice must pass in **both** build shapes (CONTRIBUTING step 2):
+
 ```sh
-dotnet run --project src/MtgEngine.Tests   # runs all 148 tests + the 1000-game fuzz
+dotnet run --project src/MtgEngine.Tests      # two-project shape: 327 tests + the 1000-game fuzz test (runner reports 328 total)
+dotnet run --project tools/single-assembly    # single-assembly shape (same 51 files, one assembly, as the browser harness)
 dotnet run --project src/MtgEngine.Tests -- capabilities    # JSON manifest of implemented DSL nodes (generated from the loader's dispatch tables)
 dotnet run --project src/MtgEngine.Tests -- check-card mycard.json  # smoke-check a card file (0 pass / 2 unsupported / 1 fail); optional per-card "expect" blocks assert semantics
 dotnet run --project src/MtgEngine.Tests -- describe mycard.json    # render card(s) as deterministic plain English (0 ok / 1 file failure)

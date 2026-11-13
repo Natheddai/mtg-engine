@@ -3,6 +3,23 @@
 Keep-a-changelog style. No git in this environment; changesets land as
 sequential, separately-verified batches. `Unreleased` tracks the current batch.
 
+## [Unreleased] — build shapes (no game behaviour)
+
+- Build: `src/MtgEngine/MtgEngine.csproj` grants `InternalsVisibleTo` to
+  `MtgEngine.Tests`. The documented two-project build had never compiled
+  (`HardeningTests` reads three `internal` `DslVocabulary` sets); every prior
+  pass came from the single-assembly browser harness.
+- Build: `tools/single-assembly/MtgTests.csproj` (new) compiles the same 51
+  files as one assembly, mirroring the harness, with repo-relative paths and no
+  warning suppression. Both shapes are now required gates (CONTRIBUTING step
+  2, `src/README.md`, `CLAUDE.md`).
+- Docs: `src/README.md` run line no longer claims 148 tests; `CLAUDE.md` and
+  `HANDOFF.md` added at the repo root; `.gitignore` for `bin/`/`obj/`;
+  `docs/ARCHITECTURE.md` lists `tools/`; `docs/DECISIONS.md` records the finding.
+- Manifest: unchanged (`capabilities` byte-identical to
+  `scratch/capabilities-0.2.16.json` apart from the trailing newline the
+  console writer adds).
+
 ## [Unreleased] — Changeset 3a: guardrails (no game behaviour, 2026-11-12)
 
 - Docs: `docs/INVARIANTS.md` (18 invariants, each pinned by a test),

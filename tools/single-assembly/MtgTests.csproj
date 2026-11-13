@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Single-assembly build shape: engine + tests compiled into ONE assembly ("MtgTests"),
+    the same shape the browser Roslyn harness uses. Internal members are visible here without
+    InternalsVisibleTo, so this shape alone cannot prove the two-project build compiles.
+    Both shapes gate every slice (CONTRIBUTING step 2); the commands are in CONTRIBUTING.md
+    and src/README.md. Run from the repository root. Settings mirror
+    src/MtgEngine.Tests/MtgEngine.Tests.csproj; no warning suppression, so both shapes
+    report the same diagnostics.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MtgTests</AssemblyName>
+    <RootNamespace>MtgEngine.Tests</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../../src/MtgEngine/*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../src/MtgEngine.Tests/*.cs" />
+  </ItemGroup>
+</Project>
