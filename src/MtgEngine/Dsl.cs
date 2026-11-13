@@ -150,6 +150,34 @@ public static class DslVocabulary
     public static readonly string[] DefinedInsteadTargets =
         { "you", "targetPlayer", "targetOpponent", "eachOpponent", "eachPlayer", "self", "targetCreature", "targetPermanent", "eachCreature", "targetAny" };
 
+    /// <summary>One implemented (instead node, replaces event) pairing and the
+    /// op-modes it accepts (`instead.mode`; absent = flat). The loader's pairing
+    /// and mode checks read this table; anything not listed is a named
+    /// rejection. Manifest key `insteadPairings` (node → event → modes).</summary>
+    public sealed record InsteadPairing(string Node, string Event, string[] Modes);
+    private static readonly string[] NoModes = Array.Empty<string>();
+    public static readonly InsteadPairing[] InsteadPairings =
+    {
+        new("skip", "draw", NoModes), new("skip", "damage", NoModes), new("skip", "dies", NoModes),
+        new("skip", "zoneChange", NoModes), new("skip", "lifeGain", NoModes), new("skip", "lifeLoss", NoModes),
+        new("moveZone", "dies", NoModes), new("moveZone", "zoneChange", NoModes),
+        new("preventDamage", "damage", NoModes),
+        new("draw", "draw", NoModes), new("draw", "damage", NoModes),
+        new("gainLife", "lifeGain", new[] { "double" }), new("gainLife", "damage", NoModes),
+        new("createToken", "draw", NoModes), new("createToken", "damage", NoModes),
+    };
+    internal static bool Pairs(string node, string ev)
+        => InsteadPairings.Any(p => p.Node == node && p.Event == ev);
+    internal static string[] ModesFor(string node, string ev)
+        => InsteadPairings.FirstOrDefault(p => p.Node == node && p.Event == ev)?.Modes ?? NoModes;
+    /// <summary>Absent mode is always allowed (flat); a present one must be listed.</summary>
+    internal static bool ModeAllowed(string node, string ev, string? mode)
+        => mode == null || ModesFor(node, ev).Contains(mode, StringComparer.Ordinal);
+
+    /// <summary>copySpell `newTargets` values the loader runs (absent = same).
+    /// Manifest key `copyNewTargets`.</summary>
+    public static readonly string[] CopyNewTargets = { "same", "choose" };
+
     /// <summary>Card layouts the loader runs (`layout`; absent = normal), and every
     /// layout the schema defines (card-dsl v0.5 `layout` enum). Multi-face layouts
     /// and any `faces` load unsupported. Matched case-insensitively.</summary>
@@ -189,6 +217,7 @@ public static class DslVocabulary
     internal static readonly HashSet<string> DefinedInsteadTargetSet = new(DefinedInsteadTargets, StringComparer.Ordinal);
     internal static readonly HashSet<string> KeywordSet = new(Keywords, StringComparer.OrdinalIgnoreCase);
     internal static readonly HashSet<string> LayoutSet = new(Layouts, StringComparer.OrdinalIgnoreCase);
+    internal static readonly HashSet<string> CopyNewTargetSet = new(CopyNewTargets, StringComparer.Ordinal);
 }
 
 /// <summary>Compiler-facing manifest, generated from DslVocabulary (the loader's
@@ -230,6 +259,15 @@ public static class DslCapabilities
     public static readonly string[] DamageScopes = DslVocabulary.DamageScopes;
     public static readonly string[] EffectTargets = DslVocabulary.EffectTargets;
     public static readonly string[] SpellTargets = DslVocabulary.SpellTargets;
+    /// <summary>node → event → modes, in InsteadNodes / ReplacesEvents order.</summary>
+    public static readonly Dictionary<string, Dictionary<string, string[]>> InsteadPairings =
+        DslVocabulary.InsteadNodes
+            .Where(n => DslVocabulary.InsteadPairings.Any(p => p.Node == n))
+            .ToDictionary(n => n, n => DslVocabulary.ReplacesEvents
+                .Where(e => DslVocabulary.Pairs(n, e))
+                .ToDictionary(e => e, e => DslVocabulary.ModesFor(n, e)));
+    public static readonly string[] InsteadTargets = DslVocabulary.InsteadTargets;
+    public static readonly string[] CopyNewTargets = DslVocabulary.CopyNewTargets;
     public static readonly string[] Layouts = DslVocabulary.Layouts;
     public static readonly string[] LayoutsDefinedNotImplemented = DslVocabulary.DefinedLayouts
         .Where(s => !DslVocabulary.LayoutSet.Contains(s))
@@ -260,6 +298,9 @@ public static class DslCapabilities
             ["insteadNodesDefinedNotImplemented"] = InsteadNodesDefinedNotImplemented,
             ["replacesEvents"] = ReplacesEvents,
             ["damageScopes"] = DamageScopes,
+            ["insteadPairings"] = InsteadPairings,
+            ["insteadTargets"] = InsteadTargets,
+            ["copyNewTargets"] = CopyNewTargets,
             ["replacementOrdering"] = "interactive-616.1", // 616.1: affected player orders simultaneous replacements
             ["triggerScopes"] = TriggerScopes,
             ["effectTargets"] = EffectTargets,
@@ -696,7 +737,7 @@ public static class DslLoader
                 {
                     string nt = e.TryGetProperty("newTargets", out var ntEl) && ntEl.ValueKind == JsonValueKind.String
                         ? ntEl.GetString()!.Trim() : "same";
-                    if (nt != "same" && nt != "choose") { why = $"copySpell newTargets '{nt}' unknown (choose|same)"; return false; }
+                    if (!DslVocabulary.CopyNewTargetSet.Contains(nt)) { why = $"copySpell newTargets '{nt}' unknown (choose|same)"; return false; }
                     // Q4 (X-cost sources): ManaCost cannot represent X (Parse
                     // throws), so no DSL card can carry an X cost and no copy
                     // target can have one — the rule is structurally satisfied.
@@ -999,18 +1040,21 @@ public static class DslLoader
         string? target = iEl.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() : null;
         string? dest = iEl.TryGetProperty("destination", out var dEl) && dEl.ValueKind == JsonValueKind.String
             ? dEl.GetString()!.Trim().ToLowerInvariant() : null;
+        bool modeOk = DslVocabulary.ModeAllowed(node, rev, mode);
         if (node == "skip")
         {
-            if (HasI("amount") || target != null || dest != null || mode != null)
+            if (!DslVocabulary.Pairs(node, rev)) // all six events pair today: unreachable
+            { why = $"Card '{cardId}': instead 'skip' pairs with replaces {string.Join("/", DslVocabulary.ReplacesEvents.Where(e => DslVocabulary.Pairs(node, e)))} only (not '{rev}')"; return false; }
+            if (HasI("amount") || target != null || dest != null || !modeOk)
             { why = $"Card '{cardId}': instead 'skip' takes no amount/target/destination/mode"; return false; }
         }
         else if (node == "moveZone")
         {
-            if (rev != "dies" && rev != "zoneChange")
+            if (!DslVocabulary.Pairs(node, rev))
             { why = $"Card '{cardId}': instead 'moveZone' pairs with replaces dies/zoneChange only (not '{rev}')"; return false; }
             if (dest == null || !ValidMoveDestination(dest))
             { why = $"Card '{cardId}': instead 'moveZone' needs a 'destination' (hand, graveyard, exile, battlefield, libraryTop, libraryBottom)"; return false; }
-            if (HasI("amount") || target != null || mode != null)
+            if (HasI("amount") || target != null || !modeOk)
             { why = $"Card '{cardId}': instead 'moveZone' takes no amount/target/mode"; return false; }
         }
         else if (node == "draw" || node == "gainLife")
@@ -1022,16 +1066,23 @@ public static class DslLoader
             // Cross-kind (0.2.16): damage→draw and damage→gainLife are FIXED
             // counts (beneficiary is the entry controller, not the damaged
             // player); damage→gainLife is flat-only (doubles rejected).
-            if (node == "draw" && rev != "draw" && rev != "damage")
+            if (node == "draw" && !DslVocabulary.Pairs(node, rev))
             { why = $"Card '{cardId}': instead 'draw' pairs with replaces draw or damage only (not '{rev}')"; return false; }
-            if (node == "gainLife" && rev != "lifeGain" && rev != "damage")
+            if (node == "gainLife" && !DslVocabulary.Pairs(node, rev))
             { why = $"Card '{cardId}': instead 'gainLife' pairs with replaces lifeGain or damage only (not '{rev}')"; return false; }
-            if (rev == "damage" && doubles)
-            { why = $"Card '{cardId}': instead '{node}' on replaces damage takes no 'mode' (doubling is lifeGain-only)"; return false; }
-            if (mode != null && !doubles)
-            { why = $"Card '{cardId}': instead '{node}' mode '{mode}' unknown (double)"; return false; }
-            if (doubles && node != "gainLife")
-            { why = $"Card '{cardId}': instead 'draw' takes no 'mode' (doubling draws is deferred)"; return false; }
+            if (!modeOk)
+            {
+                // Which old message applies, in the old check order.
+                if (rev == "damage" && doubles)
+                    why = $"Card '{cardId}': instead '{node}' on replaces damage takes no 'mode' (doubling is lifeGain-only)";
+                else if (!doubles)
+                    why = $"Card '{cardId}': instead '{node}' mode '{mode}' unknown (double)";
+                else if (node != "gainLife")
+                    why = $"Card '{cardId}': instead 'draw' takes no 'mode' (doubling draws is deferred)";
+                else // unreachable with today's table (gainLife pairs lifeGain|damage only)
+                    why = $"Card '{cardId}': instead '{node}' mode '{mode}' not available on replaces {rev}";
+                return false;
+            }
             if (doubles && HasI("amount"))
             { why = $"Card '{cardId}': instead 'gainLife' mode=double takes no 'amount' (doubled from the event)"; return false; }
             if (!doubles && (!hasAmount || amount < 1))
@@ -1047,18 +1098,18 @@ public static class DslLoader
             // createToken) under the entry controller. Tokens enter via
             // CreateTokens (never AppendReplaced) — TokenCreatedEvent is not
             // a routed kind, so the edge terminates by construction.
-            if (rev != "draw" && rev != "damage")
+            if (!DslVocabulary.Pairs(node, rev))
             { why = $"Card '{cardId}': instead 'createToken' pairs with replaces draw or damage only (not '{rev}')"; return false; }
             if (!hasAmount || amount < 1)
             { why = $"Card '{cardId}': instead 'createToken' needs integer 'amount' >= 1 (token count)"; return false; }
-            if (target != null || dest != null || mode != null)
+            if (target != null || dest != null || !modeOk)
             { why = $"Card '{cardId}': instead 'createToken' takes no target/destination/mode"; return false; }
             if (!iEl.TryGetProperty("token", out var tokEl) || tokEl.ValueKind != JsonValueKind.Object)
             { why = $"Card '{cardId}': instead 'createToken' needs a 'token' object (name + power + toughness)"; return false; }
         }
         else // preventDamage
         {
-            if (rev != "damage")
+            if (!DslVocabulary.Pairs(node, rev))
             { why = $"Card '{cardId}': instead 'preventDamage' pairs with replaces damage only (not '{rev}')"; return false; }
             if (!hasAmount || amount < 1)
             { why = $"Card '{cardId}': instead 'preventDamage' needs integer 'amount' >= 1 (shield size)"; return false; }
@@ -1066,7 +1117,7 @@ public static class DslLoader
             { why = $"Card '{cardId}': instead 'preventDamage' needs a 'target' (fixed words: {string.Join(", ", DslVocabulary.InsteadTargets)})"; return false; }
             if (!DslVocabulary.InsteadTargetSet.Contains(target))
             { why = $"Card '{cardId}': instead target '{target}' needs a chosen target (not implemented in the replacement hook slice)"; return false; }
-            if (dest != null || mode != null)
+            if (dest != null || !modeOk)
             { why = $"Card '{cardId}': instead 'preventDamage' takes no destination/mode"; return false; }
         }
         // Duration + while clause: same rules as statics.
