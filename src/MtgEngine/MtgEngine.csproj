@@ -9,7 +9,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Tests read internal dispatch tables (DslVocabulary.*Set). The browser harness compiles
+    <!-- Tests read internal dispatch tables (DslVocabulary.*Set). The single-assembly shape compiles
          engine + tests as one assembly, where internal is visible; this makes the two-project
          `dotnet` build see the same surface without widening the public API. -->
     <InternalsVisibleTo Include="MtgEngine.Tests" />

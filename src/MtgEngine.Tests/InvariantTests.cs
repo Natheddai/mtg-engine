@@ -114,6 +114,33 @@ public static class InvariantTests
         var b = TestHelpers.New2P(4242);
         Assert.Equal(GameSerialization.StateHash(a.State), GameSerialization.StateHash(b.State));
         Assert.True(RngState.FromSeed(7).Equals(RngState.FromSeed(7)), "seeded RNG is a pure value");
+
+        // No filesystem in the engine library (0.2.18): read from IL, same walker
+        // as I19, so a stray File/Directory/FileStream use can't come back. Engine
+        // types are namespace `MtgEngine` exactly (tests are `MtgEngine.Tests`),
+        // which picks out the library in both build shapes. The one exception is
+        // the boundary I1 names inside the library: Describe.RunFile (CLI entry).
+        var ioTypes = new[] { typeof(System.IO.File), typeof(System.IO.Directory), typeof(System.IO.FileStream) };
+        var allowed = new HashSet<string> { "Describe.RunFile" };
+        var offenders = new List<string>();
+        var allowedSeen = new HashSet<string>();
+        bool ilReadable = false;
+        foreach (var m in AllMethods(asm).Where(m => m.DeclaringType?.Namespace == "MtgEngine"))
+        {
+            var ilRefs = IlReferences(m).ToList();
+            if (m.GetMethodBody() != null) ilReadable = true;
+            if (!ilRefs.Any(r => (r is Type t && ioTypes.Contains(t)) || (r is not Type && r.DeclaringType != null && ioTypes.Contains(r.DeclaringType))))
+                continue;
+            var owner = m.DeclaringType!;
+            while (owner.DeclaringType != null && owner.Name.StartsWith('<')) owner = owner.DeclaringType; // closures/lambdas -> outer type
+            string name = owner.Name + "." + m.Name;
+            if (allowed.Contains(name)) allowedSeen.Add(name); else offenders.Add(name);
+        }
+        if (!ilReadable) throw new SkipException("I1 behavioural checks passed; IO scan not run: this runtime cannot read method IL");
+        Assert.True(offenders.Count == 0, "engine library touches the filesystem outside the I1 boundary: " + string.Join(", ", offenders));
+        // The allowlist must not outlive its reason: a listed method that no
+        // longer touches the filesystem is a stale exception.
+        Assert.Equal(string.Join(",", allowed.OrderBy(x => x)), string.Join(",", allowedSeen.OrderBy(x => x)));
     }
 
     // --- I2: immutable state; log rebuilds 100 games ---

@@ -13,7 +13,9 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   from the seeded `RngState` in `GameState` (SplitMix64, consumed only by
   shuffle + coin flip). Boundary: only the headless CLI entries
   (`Describe.RunFile`, `CheckCard`, `SchemaDiff`, test helpers) touch the
-  filesystem, with an embedded fallback for the browser harness.
+  filesystem, with embedded fallbacks where a file may be absent. Since 0.2.18
+  `Test_Inv01` pins this from IL: `Describe.RunFile` is the only engine-library
+  method allowed to reference `File`/`Directory`/`FileStream`.
 - I2. State is immutable. Every change is an event appended to the log
   (`GameState`/`PlayerState`/`GameObject` are records; the applier folds with
   `with`, never mutates).

@@ -102,3 +102,11 @@ supersede with a new dated entry.
   A test ties the table to `src/schema/` in both directions, so cutting v0.6
   is one table entry plus one schema file, and the manifest's `dslAccepted`
   moves with it (I12/I13).
+- 2026-11-12 (0.2.18 docs + I1) — Reviewer confirmed the browser harness's
+  retirement as a gate; its page and driver (`index.html`, `main.pjs`) are
+  deleted (supersedes the note above that they remain in the tree).
+  `Formats.LoadFromFile` is deleted and I1's filesystem boundary is now
+  enforced from IL by `Test_Inv01`. The engine-library exception is exactly
+  `Describe.RunFile`, because I1 already names it; the alternative (moving it
+  into the test project next to `CheckCard.RunFile` / `SchemaDiff.RunFiles`)
+  is a structural change left for a ruling.

@@ -2,6 +2,8 @@
 
 Snapshot date: 2026-11-13. Engine 0.2.16 / DSL schema v0.5. Compiler 0.2.13 (pinned to engine 0.2.13 manifest, schema v0.2).
 
+> §2 and §4 are a dated snapshot (2026-11-12); current state lives in CHANGELOG and `reports/`.
+
 This file is the bridge from the zip-relay era to Claude Code. It records what was independently verified at handoff, what is still open, and how the three roles (Engine builder, Compiler builder, Reviewer) work from here. Put a copy at the root of each repo.
 
 ---
@@ -102,7 +104,7 @@ All checks below were done by extracting the actual bundles and reading the file
 > Read `CLAUDE.md`, `HANDOFF.md`, `docs/INVARIANTS.md`, `docs/ARCHITECTURE.md`, and `CONTRIBUTING.md` first. Then, before changing anything:
 > 1. `git init` if needed and commit the 0.2.16 tree as the baseline (`baseline: engine 0.2.16 from zip handoff`).
 > 2. Run `dotnet run --project src/MtgEngine.Tests` and the full 1000-seed fuzz. Report exact pass/fail counts. If anything differs from 327/327 + 1000/1000, stop and report. Do not fix anything.
-> 3. Run `capabilities` and diff it against `scratch/capabilities-0.2.16.json`. Report any difference.
+> 3. Run `capabilities` and diff it against `contract/capabilities.json`. Report any difference.
 >
 > Then stop and wait. After review, the first change will be HANDOFF §3 items 1 and 3 (I19 token-sink invariant + stale docs), as one guardrails changeset with no game-behaviour change.
 

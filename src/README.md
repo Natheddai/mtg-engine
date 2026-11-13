@@ -22,7 +22,7 @@ dotnet run --project src/MtgEngine.Tests -- describe mycard.json    # render car
 dotnet run --project src/MtgEngine.Tests -- schema-diff old.json new.json  # report additions + breaking changes (0 versioned / 2 version-rule violation / 1 IO failure)
 ```
 
-Browser (no .NET SDK): compile the 51 `.cs` files via devkit `managed` `compileCSharp` (assembly `MtgTests`, nullable enable), `loadAssembly`, then `invokeAssembly(MtgTests, MtgEngine.Tests.TestRunner, RunAllExceptFuzzJson)` and 10× `invokeAssembly(..., FuzzTests, RunSeedRangeJson, [start,100])` for seeds 0–999. Headless commands work the same way: `invokeAssembly(MtgTests, MtgEngine.Tests.Program, Main, [[...args]])`.
+The zip-era browser harness (a devkit page that compiled the 51 files in-browser) is retired as a gate and its page was deleted in 0.2.18; the single-assembly shape above covers the one-assembly compile (see `docs/DECISIONS.md`).
 
 ## Design (summary — see `src/DESIGN.md`)
 
