@@ -39,6 +39,17 @@ per release), one reviewed slice at a time. `Unreleased` tracks the current batc
   their first element to a number) must never load and never throw anything
   but the file-level `InvalidDataException`.
 
+### CI (GitHub Actions)
+
+- `.github/workflows/ci.yml` as ruled: on every push and PR, ubuntu-24.04,
+  .NET 8: two-project shape (suite + 1000 fuzz), single-assembly shape, then
+  contract freshness (live manifest == `contract/capabilities.json`); logs
+  uploaded as `suite-logs`. The result-line check is anchored, so
+  `RESULT: ALL PASS, N SKIPPED` fails CI. One adjustment: the freshness step
+  runs `capabilities` with `--no-build`, because on a cold build `dotnet run`
+  prints compiler warnings to stdout ahead of the JSON.
+- CLAUDE.md + CONTRIBUTING: "CI must be green on the pushed SHA before review."
+
 ### Docs + I1 hardening
 
 

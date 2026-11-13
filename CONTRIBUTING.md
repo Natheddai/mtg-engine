@@ -12,6 +12,10 @@
    `SkipException`, the runner prints `SKIP name: reason` and
    `RESULT: ALL PASS, N SKIPPED`, and every skipped test is listed in the
    report by name and reason.
+   CI (`.github/workflows/ci.yml`) runs both shapes + the fuzz and checks
+   `contract/capabilities.json` against the live manifest on every push.
+   **CI must be green on the pushed SHA before review.** Its result-line check
+   is exact (`^RESULT: ALL PASS$`), so a SKIP fails CI until a human rules on it.
 3. Append to `docs/DECISIONS.md` for any architectural choice (reason included).
 4. Update `docs/ARCHITECTURE.md` whenever the structure changes.
 5. Report any invariant that cannot be kept — adjust the item only by recording
