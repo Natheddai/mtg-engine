@@ -59,3 +59,13 @@ supersede with a new dated entry.
   by an engine special case.
 
 - 2026-11-13 (0.2.16) — Cross-kind instead as a fixed pairing table (draw→draw/damage, gainLife→lifeGain/damage flat-only, createToken→draw/damage with a nested token object) rather than an open node matrix: every unlisted combination stays a named loader rejection, so the surface cannot grow by accident. Emitting edges read the already-reduced remainder (CR 616.1c) with the controller as beneficiary; a zero remainder is a no-op, proved by a both-orders test with genuinely different outcomes. The exclusion set is one kind-independent entry-id set (the per-shape drops are fixed); tokens are a sink by construction (TokenCreatedEvent never re-enters replacement) plus an explicit invariant against future slices routing token creation. Schema 0.5: the instead-node enum addition (+createToken) is gate-observed, so minor covers it (no 0.3-split-style absorb debate this time).
+- 2026-11-12 (0.2.16, build shapes) — Both build shapes are required gates.
+  Finding at the Claude Code handoff: every prior "327/327" was produced by the
+  browser Roslyn harness, which compiles engine + tests as one assembly, where
+  `internal` is visible. The documented two-project build
+  (`dotnet run --project src/MtgEngine.Tests`) had never compiled: tests read
+  three `internal` `DslVocabulary` sets across the assembly boundary. Fix:
+  `InternalsVisibleTo("MtgEngine.Tests")` rather than making the sets `public`
+  (no API widening for a test-only need). The harness shape is kept in the repo
+  as `tools/single-assembly/` (paths relative, no warning suppression) and every
+  slice must pass in both, so neither shape can drift unobserved again.
