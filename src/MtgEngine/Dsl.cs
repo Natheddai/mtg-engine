@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -915,7 +916,7 @@ public static class DslLoader
 
     private static bool NonEmpty(List<string>? l) => l != null && l.Count > 0;
 
-    private static bool TryReplacement(JsonElement a, string cardId, string oracleId, bool isSpellPosition, List<CardDefinition> extra, out ReplacementDef? rdef, out string why)
+    private static bool TryReplacement(JsonElement a, string cardId, string oracleId, bool isSpellPosition, List<CardDefinition> extra, [NotNullWhen(true)] out ReplacementDef? rdef, out string why)
     {
         rdef = null; why = "";
         if (!a.TryGetProperty("replaces", out var rEl) || rEl.ValueKind != JsonValueKind.Object)

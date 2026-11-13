@@ -2245,12 +2245,12 @@ public sealed class GameEngine
             foreach (var kv in groups)
                 if (kv.Value.Count > 1)
                 {
+                    // One move per SBA pass: keep the earliest (lowest id) and
+                    // move the next one. The caller re-runs SBA until nothing
+                    // changes, so any further duplicates go on later passes.
                     kv.Value.Sort();
-                    for (int k = 1; k < kv.Value.Count; k++)
-                    {
-                        MoveZone(kv.Value[k], Zone.Graveyard, null, "704.5j: legend rule");
-                        return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
-                    }
+                    MoveZone(kv.Value[1], Zone.Graveyard, null, "704.5j: legend rule");
+                    return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
                 }
         }
         return false;

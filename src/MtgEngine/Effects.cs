@@ -818,6 +818,7 @@ public static class ReplacementEngine
     {
         if (e.InsteadTarget == null) return true;
         bool playerHit = dd.RecipientPlayerIndex.HasValue;
+        int recipPlayer = dd.RecipientPlayerIndex ?? -1; // read only where playerHit holds
         int recipObj = dd.RecipientObjectId ?? -1;
         return e.InsteadTarget switch
         {
@@ -825,7 +826,7 @@ public static class ReplacementEngine
             "self" => !playerHit && dd.RecipientObjectId == e.SourceObjectId,
             "eachCreature" => !playerHit && state.Objects.TryGetValue(recipObj, out var o)
                 && EffectHooks.IsCreatureDerived(o, state, cards),
-            "eachOpponent" => (playerHit && IsOpponent(dd.RecipientPlayerIndex.Value, controller, state))
+            "eachOpponent" => (playerHit && IsOpponent(recipPlayer, controller, state))
                 || (!playerHit && state.Objects.TryGetValue(recipObj, out var oo) && IsOpponent(oo.ControllerIndex, controller, state)),
             "eachPlayer" => playerHit,
             _ => false,
