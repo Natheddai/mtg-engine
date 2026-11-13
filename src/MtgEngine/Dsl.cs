@@ -182,6 +182,23 @@ public static class DslVocabulary
     /// layout the schema defines (card-dsl v0.5 `layout` enum). Multi-face layouts
     /// and any `faces` load unsupported. Matched case-insensitively.</summary>
     public static readonly string[] Layouts = { "normal" };
+
+    /// <summary>Fields whose value, when present, must be a JSON string (null =
+    /// absent). Every enum-valued field of the card-dsl v0.5 schema, plus the
+    /// string fields the loader checks against a closed set although the schema
+    /// leaves them open (fromZone, toZone, keyword). Read anywhere in a card.</summary>
+    public static readonly string[] EnumStringFields =
+    {
+        "color", "condition", "cost", "damageScope", "delayUntil", "destination", "duration", "event", "kind",
+        "layout", "mode", "newTargets", "node", "on", "player", "scope", "static", "target", "targets",
+        "fromZone", "toZone", "keyword",
+    };
+    /// <summary>Fields whose value, when present, must be an array of strings:
+    /// colorIdentity (schema enum items) plus the loader's closed-set lists.</summary>
+    public static readonly string[] EnumStringArrayFields =
+        { "colorIdentity", "types", "supertypes", "keywords", "colors", "addTypes", "removeTypes" };
+    internal static readonly HashSet<string> EnumStringFieldSet = new(EnumStringFields, StringComparer.Ordinal);
+    internal static readonly HashSet<string> EnumStringArrayFieldSet = new(EnumStringArrayFields, StringComparer.Ordinal);
     public static readonly string[] DefinedLayouts = { "normal", "split", "dfc", "adventure", "mdfc" };
 
     /// <summary>Canonical keywords, read off the engine's Keywords constants (the
@@ -379,7 +396,10 @@ public static class DslLoader
             throw new InvalidDataException($"Card '{id}': missing required 'types' array.");
         var types = typesEl.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String)
             .Select(e => e.GetString()!.Trim()).Where(s => s.Length > 0).ToList();
-        string? bad = null; // first unsupported reason wins; card still loads
+        // I9 (0.2.18): an enum-valued field holding a non-string never loads
+        // silently and never crashes a later GetString(). Checked first, so it
+        // is the card's reason and nothing below reads the bad value.
+        string? bad = NonStringEnumField(c); // first unsupported reason wins; card still loads
         CardKind kind = CardKind.Creature;
         var typeSet = new HashSet<string>(types, StringComparer.OrdinalIgnoreCase);
         if (typeSet.SetEquals(new[] { "Creature" })) kind = CardKind.Creature;
@@ -533,6 +553,51 @@ public static class DslLoader
             || nEl.GetString() != "copyPermanent") return false;
         return e0.TryGetProperty("target", out var gEl) && gEl.ValueKind == JsonValueKind.String
             && gEl.GetString() == "targetCreature";
+    }
+
+    /// <summary>The first field in DslVocabulary.EnumStringFields whose value is
+    /// neither a string nor null, or EnumStringArrayFields that is not an array
+    /// of strings, anywhere in the card (document order; the test-only `expect`
+    /// block is skipped). Null means absent, as for every optional field.</summary>
+    private static string? NonStringEnumField(JsonElement el)
+    {
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var p in el.EnumerateObject())
+            {
+                if (p.Name == "expect") continue;
+                var v = p.Value;
+                if (DslVocabulary.EnumStringFieldSet.Contains(p.Name))
+                {
+                    if (v.ValueKind != JsonValueKind.String && v.ValueKind != JsonValueKind.Null)
+                        return $"{p.Name} must be a string (got {v.ValueKind})";
+                    continue;
+                }
+                if (DslVocabulary.EnumStringArrayFieldSet.Contains(p.Name))
+                {
+                    if (v.ValueKind == JsonValueKind.Null) continue;
+                    if (v.ValueKind != JsonValueKind.Array)
+                        return $"{p.Name} must be an array of strings (got {v.ValueKind})";
+                    int i = 0;
+                    foreach (var e in v.EnumerateArray())
+                    {
+                        if (e.ValueKind != JsonValueKind.String)
+                            return $"{p.Name} must be an array of strings (got {e.ValueKind} at [{i}])";
+                        i++;
+                    }
+                    continue;
+                }
+                string? inner = NonStringEnumField(v);
+                if (inner != null) return inner;
+            }
+        }
+        else if (el.ValueKind == JsonValueKind.Array)
+            foreach (var e in el.EnumerateArray())
+            {
+                string? inner = NonStringEnumField(e);
+                if (inner != null) return inner;
+            }
+        return null;
     }
 
     private static List<string> StrList(JsonElement c, string prop)

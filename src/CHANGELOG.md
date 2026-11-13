@@ -3,7 +3,44 @@
 Keep-a-changelog style. Changesets land as git commits (tagged `engine-v0.2.N`
 per release), one reviewed slice at a time. `Unreleased` tracks the current batch.
 
-## [Unreleased] — docs + I1 hardening (no game behaviour)
+## [Unreleased] — docs + I1 hardening; non-string enum fields reject (I9)
+
+### Non-string enum fields reject with a named reason — behaviour change
+
+- `ParseCard` first runs `NonStringEnumField` over the whole card (skipping
+  the test-only `expect` block): a field in `DslVocabulary.EnumStringFields`
+  holding anything but a string (null = absent) rejects the card with
+  `<field> must be a string (got <JsonValueKind>)`, e.g. `layout must be a
+  string (got Number)`; a field in `EnumStringArrayFields` that is not an
+  array of strings rejects with `<field> must be an array of strings (got
+  <kind>)` or `(got <kind> at [i])`. It runs before every other card check,
+  so it is the card's reason and no later read sees the bad value.
+- Tables: `EnumStringFields` = every enum/const-valued field of the v0.5
+  schema (color, condition, cost, damageScope, delayUntil, destination,
+  duration, event, kind, layout, mode, newTargets, node, on, player, scope,
+  static, target, targets) plus closed-set strings the schema leaves open
+  (fromZone, toZone, keyword); `EnumStringArrayFields` = colorIdentity,
+  types, supertypes, keywords, colors, addTypes, removeTypes. Each name was
+  checked to be string-typed everywhere it appears in the v0.5 schema.
+- Fields found misbehaving before the fix (property test over every shipped
+  card in `cards.json` + `contract/examples`):
+  - **loaded silently:** `layout`, `scope`, `targets`, `damageScope`,
+    `newTargets`, `delayUntil`; `colorIdentity`, `keywords`, `supertypes`
+    (given as a string, or with a non-string element);
+  - **crashed the loader** (`InvalidOperationException`, not a named
+    rejection): `color` and `target` in a land's `addMana` effect, and a
+    non-string `layout` together with `faces`.
+- Unchanged: every existing rejection text; every shipped card still loads
+  (all 30 examples pass `check-card`); manifest unchanged.
+- Test: `Test_Dsl_NonStringEnumFieldsNeverLoadSilently` — exact texts
+  (`"layout": 3` rejects; a normal card and `"layout": null` load; `layout`
+  3 + `faces` rejects instead of crashing) plus the property: every enum
+  field of every shipped card set to a number (array fields: to a string, and
+  their first element to a number) must never load and never throw anything
+  but the file-level `InvalidDataException`.
+
+### Docs + I1 hardening
+
 
 - Release record: `[0.2.18] — 2026-11-12 — commit 2af578a` (below).
 - I1: removed `Formats.LoadFromFile` (filesystem read inside the engine

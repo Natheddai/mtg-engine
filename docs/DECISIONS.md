@@ -110,3 +110,15 @@ supersede with a new dated entry.
   `Describe.RunFile`, because I1 already names it; the alternative (moving it
   into the test project next to `CheckCard.RunFile` / `SchemaDiff.RunFiles`)
   is a structural change left for a ruling.
+- 2026-11-13 (0.2.18, I9) — Enum-valued fields are type-checked once, up
+  front, per card (`NonStringEnumField`), instead of at each read site. The
+  loader read many of them with `ValueKind == String ? … : default`, so a
+  number silently fell back to the default (a non-string `layout` loaded as
+  normal), and a few with a bare `GetString()`, which crashed the loader. One
+  pre-pass keyed by field name closes every site at once, including ones
+  added later, and makes the reason uniform (`<field> must be a string (got
+  <kind>)`). This is safe only because each listed name is string-typed
+  everywhere it occurs in the schema (checked against v0.5); a future schema
+  that gives one of these names a non-string meaning must take it out of the
+  table first. The property test mutates every such field in every shipped
+  card, so a new silent or crashing read is caught without a new test.

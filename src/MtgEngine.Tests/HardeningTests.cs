@@ -293,6 +293,112 @@ public static class HardeningTests
         Assert.Contains(bad.UnsupportedReason ?? "", "copySpell newTargets 'random' unknown (choose|same)");
     }
 
+    // --- non-string enum fields (0.2.18, I9): never load silently, never crash ---
+
+    private static string? FindRepoRoot()
+    {
+        foreach (var start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
+            for (var d = new System.IO.DirectoryInfo(start); d != null; d = d.Parent)
+                if (System.IO.File.Exists(System.IO.Path.Combine(d.FullName, "src", "schema", "card-dsl.v0.1.json"))) return d.FullName;
+        return null;
+    }
+
+    /// <summary>Every (path, mutate) pair for the table fields inside one card node.</summary>
+    private static IEnumerable<(string path, Action<System.Text.Json.Nodes.JsonObject> mutate)> EnumFieldMutations(System.Text.Json.Nodes.JsonObject card)
+    {
+        var found = new List<(string, Action<System.Text.Json.Nodes.JsonObject>)>();
+        void Walk(System.Text.Json.Nodes.JsonNode? n, string path, Func<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonNode?> locate)
+        {
+            if (n is System.Text.Json.Nodes.JsonObject o)
+            {
+                foreach (var kv in o.ToList())
+                {
+                    if (kv.Key == "expect") continue; // test-only block, not read by the loader
+                    string p = path.Length == 0 ? kv.Key : path + "." + kv.Key;
+                    string key = kv.Key;
+                    System.Text.Json.Nodes.JsonObject? Here(System.Text.Json.Nodes.JsonObject root) => (System.Text.Json.Nodes.JsonObject?)locate(root);
+                    if (DslVocabulary.EnumStringFields.Contains(key) && kv.Value is System.Text.Json.Nodes.JsonValue)
+                        found.Add((p, root => Here(root)![key] = 7));
+                    else if (DslVocabulary.EnumStringArrayFields.Contains(key) && kv.Value is System.Text.Json.Nodes.JsonArray arr)
+                    {
+                        found.Add((p + " (as string)", root => Here(root)![key] = "x"));
+                        if (arr.Count > 0) found.Add((p + "[0]", root => ((System.Text.Json.Nodes.JsonArray)Here(root)![key]!)[0] = 7));
+                    }
+                    else Walk(kv.Value, p, root => Here(root)?[key]);
+                }
+            }
+            else if (n is System.Text.Json.Nodes.JsonArray a)
+                for (int i = 0; i < a.Count; i++)
+                {
+                    int idx = i;
+                    Walk(a[i], path + "[" + i + "]", root => ((System.Text.Json.Nodes.JsonArray?)locate(root))?[idx]);
+                }
+        }
+        Walk(card, "", root => root);
+        return found;
+    }
+
+    [MtgTest]
+    public static void Test_Dsl_NonStringEnumFieldsNeverLoadSilently()
+    {
+        // Exact texts for the ruled case: a non-string layout is a named rejection;
+        // a null layout is absent (null = absent, as for every optional field);
+        // `faces` + a numeric layout no longer crashes.
+        var problems = new List<string>();
+        string Creature(string id, string extra) => "{\"schemaVersion\":\"0.5\",\"cards\":[" + Mini(id, "\"Creature\"", ",\"power\":1,\"toughness\":1" + extra) + "]}";
+        string Outcome(string doc, string id)
+        {
+            try { var d = DslLoader.LoadFromJson(doc).Get(id); return d.Supported ? "SUPPORTED" : d.UnsupportedReason ?? "(null)"; }
+            catch (Exception ex) { return "THROWS " + ex.GetType().Name; }
+        }
+        void Expect(string label, string expected, string actual) { if (expected != actual) problems.Add($"EXACT {label}: expected <{expected}> got <{actual}>"); }
+        Expect("layout 3", "layout must be a string (got Number)", Outcome(Creature("lay3", ",\"layout\":3"), "lay3"));
+        Expect("normal card", "SUPPORTED", Outcome(Creature("layn", ""), "layn"));
+        Expect("layout null", "SUPPORTED", Outcome(Creature("laynull", ",\"layout\":null"), "laynull"));
+        Expect("layout 3 + faces", "layout must be a string (got Number)", Outcome(Creature("layf", ",\"layout\":3,\"faces\":[{},{}]"), "layf"));
+
+        // Property, over every shipped card: set each table field to a number (and
+        // each array field to a string, and its first element to a number). The
+        // card must never load, and the loader must never throw anything but the
+        // named file-level InvalidDataException.
+        var sources = new List<(string name, string json)> { ("cards.json", EmbeddedCards.Json) };
+        string? root = FindRepoRoot();
+        if (root != null)
+            foreach (var f in System.IO.Directory.GetFiles(System.IO.Path.Combine(root, "contract", "examples"), "*.json").OrderBy(f => f, StringComparer.Ordinal))
+                sources.Add(("examples/" + System.IO.Path.GetFileName(f), System.IO.File.ReadAllText(f)));
+        int mutations = 0;
+        foreach (var (name, json) in sources)
+        {
+            var rootNode = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            bool isSet = rootNode["cards"] is System.Text.Json.Nodes.JsonArray;
+            var cards = isSet ? rootNode["cards"]!.AsArray().Select(c => c!.AsObject()).ToList() : new List<System.Text.Json.Nodes.JsonObject> { rootNode };
+            var baseDb = DslLoader.LoadFromJson(json);
+            for (int ci = 0; ci < cards.Count; ci++)
+            {
+                string id = cards[ci]["id"]!.GetValue<string>();
+                if (!baseDb.Get(id).Supported) continue; // only cards that load as shipped
+                foreach (var (path, mutate) in EnumFieldMutations(cards[ci]))
+                {
+                    var copy = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+                    var target = isSet ? copy["cards"]![ci]!.AsObject() : copy;
+                    mutate(target);
+                    mutations++;
+                    string where = name + " " + id + " " + path;
+                    try
+                    {
+                        var d = DslLoader.LoadFromJson(copy.ToJsonString()).Get(id);
+                        if (d.Supported) problems.Add("SILENT " + where);
+                    }
+                    catch (System.IO.InvalidDataException) { } // named file-level rejection
+                    catch (Exception ex) { problems.Add("CRASH " + where + ": " + ex.GetType().Name); }
+                }
+            }
+        }
+        Assert.True(mutations > 100, "property must exercise the shipped cards (mutations: " + mutations + ")");
+        Assert.True(problems.Count == 0, problems.Count + " non-string enum mutations loaded or crashed:\n  " + string.Join("\n  ", problems));
+        if (root == null) throw new SkipException("contract/examples not on disk; property ran on the embedded cards.json only (" + mutations + " mutations)");
+    }
+
     [MtgTest]
     public static void Test_Capabilities_EffectNodesRoundTrip()
     {
