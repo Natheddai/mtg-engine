@@ -25,6 +25,12 @@ per release), one reviewed slice at a time. `Unreleased` tracks the current batc
   engine 0.2.17 / DSL 0.5 (the 0.2.16 pack still described engine 0.2.9 / DSL
   0.2).
 - Tests: 328 non-fuzz + the 1000-game fuzz test (runner reports 329 total).
+- Nullability (no behaviour change): engine library now builds with 0
+  warnings. `TryReplacement`'s out param is `[NotNullWhen(true)]`;
+  `MatchesDamageTarget` reads the recipient player through a local guarded by
+  `playerHit` instead of `.Value`; the 704.5j legend-rule pass is one explicit
+  move (keep the lowest id, move the next) instead of a loop whose `k++` was
+  unreachable. Test-file warnings (38) are left as they are.
 - Build: `src/MtgEngine/MtgEngine.csproj` grants `InternalsVisibleTo` to
   `MtgEngine.Tests`. The documented two-project build had never compiled
   (`HardeningTests` reads three `internal` `DslVocabulary` sets); every prior
