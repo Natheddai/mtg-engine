@@ -17,7 +17,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.2.17"; // Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant
+    public const string Current = "0.2.18"; // Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
@@ -134,6 +134,12 @@ public static class DslVocabulary
     public static readonly string[] DefinedInsteadTargets =
         { "you", "targetPlayer", "targetOpponent", "eachOpponent", "eachPlayer", "self", "targetCreature", "targetPermanent", "eachCreature", "targetAny" };
 
+    /// <summary>Card layouts the loader runs (`layout`; absent = normal), and every
+    /// layout the schema defines (card-dsl v0.5 `layout` enum). Multi-face layouts
+    /// and any `faces` load unsupported. Matched case-insensitively.</summary>
+    public static readonly string[] Layouts = { "normal" };
+    public static readonly string[] DefinedLayouts = { "normal", "split", "dfc", "adventure", "mdfc" };
+
     /// <summary>Canonical keywords, read off the engine's Keywords constants (the
     /// same strings EffectHooks.HasKeyword matches), so a new keyword constant
     /// appears in capabilities and loader acceptance together.</summary>
@@ -166,6 +172,7 @@ public static class DslVocabulary
     internal static readonly HashSet<string> InsteadTargetSet = new(InsteadTargets, StringComparer.Ordinal);
     internal static readonly HashSet<string> DefinedInsteadTargetSet = new(DefinedInsteadTargets, StringComparer.Ordinal);
     internal static readonly HashSet<string> KeywordSet = new(Keywords, StringComparer.OrdinalIgnoreCase);
+    internal static readonly HashSet<string> LayoutSet = new(Layouts, StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Compiler-facing manifest, generated from DslVocabulary (the loader's
@@ -207,6 +214,10 @@ public static class DslCapabilities
     public static readonly string[] DamageScopes = DslVocabulary.DamageScopes;
     public static readonly string[] EffectTargets = DslVocabulary.EffectTargets;
     public static readonly string[] SpellTargets = DslVocabulary.SpellTargets;
+    public static readonly string[] Layouts = DslVocabulary.Layouts;
+    public static readonly string[] LayoutsDefinedNotImplemented = DslVocabulary.DefinedLayouts
+        .Where(s => !DslVocabulary.LayoutSet.Contains(s))
+        .OrderBy(s => s, StringComparer.Ordinal).ToArray();
 
     public static string ToJson()
     {
@@ -236,6 +247,8 @@ public static class DslCapabilities
             ["triggerScopes"] = TriggerScopes,
             ["effectTargets"] = EffectTargets,
             ["spellTargets"] = SpellTargets,
+            ["layouts"] = Layouts,
+            ["layoutsDefinedNotImplemented"] = LayoutsDefinedNotImplemented,
         };
         return JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });
     }
@@ -426,7 +439,7 @@ public static class DslLoader
         }
 
         if (c.TryGetProperty("faces", out _) || (c.TryGetProperty("layout", out var layEl)
-            && layEl.ValueKind == JsonValueKind.String && !layEl.GetString()!.Equals("normal", StringComparison.OrdinalIgnoreCase)))
+            && layEl.ValueKind == JsonValueKind.String && !DslVocabulary.LayoutSet.Contains(layEl.GetString()!)))
             bad ??= $"layout '{(c.TryGetProperty("layout", out var l2) ? l2.GetString() : "?")}' (multi-face) not implemented in Phase 2";
         if (c.TryGetProperty("modes", out _))
             bad ??= "modal spells not implemented in Phase 2";
