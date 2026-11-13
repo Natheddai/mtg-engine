@@ -21,6 +21,24 @@ per release), one reviewed slice at a time. `Unreleased` tracks the current batc
   exact old reason); `Test_Inv12` and the manifest-shape test cover both keys.
 - Version 0.2.17 → 0.2.18 (the eight manifest-pin tests follow).
 
+### DSL version table (manifest `dslAccepted`) — behaviour change
+
+- `DslVersion.Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5" }`: exactly the
+  versions with a schema file. `IsCompatible` keeps its range check first
+  (same text for `0.6`, `1.0`, malformed, missing) and then requires
+  MAJOR.MINOR to be in the table. PATCH stays tolerated (`0.5.9` loads).
+- **Now rejected** (used to load): `0.0` (and `0.0.x`) and negative minors
+  such as `0.-1`, with the new reason `schemaVersion 'v' not accepted by
+  engine DSL 0.5 (no schema for M.m; accepted: 0.1, 0.2, 0.3, 0.4, 0.5)`.
+  No existing rejection text changed.
+- Manifest: `dslAccepted: ["0.1","0.2","0.3","0.4","0.5"]` (`dsl` stays the
+  last entry).
+- Tests: `Test_DslVersion_AcceptRejectMatrix` (exact texts for every branch);
+  `Test_DslVersion_EveryAcceptedVersionHasASchemaFile` (both directions:
+  every accepted version has `src/schema/card-dsl.vM.m.json` with a matching
+  `$id`, and every schema file's version is accepted; SKIP if no repo on
+  disk); Inv12 covers the key.
+
 ### Guardrails (commit 5768cdc, landed at the 0.2.17 version string)
 
 

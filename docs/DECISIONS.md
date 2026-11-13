@@ -93,3 +93,12 @@ supersede with a new dated entry.
 - 2026-11-12 (0.2.17 guardrails) — The fuzz gate runs seeds 0–999, matching
   every fuzz log recorded before 0.2.17 (the dotnet test had drifted to
   1–1000, leaving seed 0 uncovered).
+- 2026-11-12 (0.2.18) — DSL version acceptance is a table
+  (`DslVersion.Accepted`), not a range. The range rule (MAJOR 0, MINOR <= 5)
+  accepted `0.0` and negative minors, versions with no schema behind them,
+  which contradicts I9 (a construct the engine has no definition for must not
+  load silently). Reviewer ruled this a fix, not a regression. The range check
+  stays first so every old rejection text is unchanged; PATCH stays tolerated.
+  A test ties the table to `src/schema/` in both directions, so cutting v0.6
+  is one table entry plus one schema file, and the manifest's `dslAccepted`
+  moves with it (I12/I13).

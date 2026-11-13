@@ -394,6 +394,8 @@ public static class InvariantTests
             string.Join(",", root.GetProperty("layouts").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.DefinedLayouts.Where(l => !DslVocabulary.LayoutSet.Contains(l)).OrderBy(l => l, StringComparer.Ordinal)),
             string.Join(",", root.GetProperty("layoutsDefinedNotImplemented").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal(string.Join(",", DslVersion.Accepted),
+            string.Join(",", root.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
     }
 
     // --- I13: schema versioning + versionOk gate ---

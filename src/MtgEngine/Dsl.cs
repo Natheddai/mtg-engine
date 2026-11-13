@@ -27,6 +27,14 @@ public static class DslVersion
     public const int SupportedMinor = 5;
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
+    /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
+    /// versions that have a schema file (src/schema/card-dsl.vMAJOR.MINOR.json).
+    /// A file's PATCH is tolerated and ignored. The last entry is Supported.
+    /// Cutting a new schema version = one entry here (I13). Manifest key
+    /// `dslAccepted`.</summary>
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5" };
+    internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
+
     public static bool IsCompatible(string version, out string reason)
     {
         reason = "";
@@ -46,6 +54,14 @@ public static class DslVersion
         if (maj != SupportedMajor || min > SupportedMinor)
         {
             reason = $"schemaVersion '{version}' incompatible with engine DSL {Supported} (need MAJOR {SupportedMajor}, MINOR <= {SupportedMinor})";
+            return false;
+        }
+        // 0.2.18: in range is not enough — the version must have a schema
+        // behind it (I9). Rejects 0.0 and negative minors, which the range
+        // rule alone used to accept.
+        if (!AcceptedSet.Contains($"{maj}.{min}"))
+        {
+            reason = $"schemaVersion '{version}' not accepted by engine DSL {Supported} (no schema for {maj}.{min}; accepted: {string.Join(", ", Accepted)})";
             return false;
         }
         return true;
@@ -225,6 +241,7 @@ public static class DslCapabilities
         {
             ["engine"] = EngineVersion.Current,
             ["dsl"] = DslVersion.Supported,
+            ["dslAccepted"] = DslVersion.Accepted,
             ["comprehensiveRules"] = RulesVersion.EffectiveDate,
             ["effectNodes"] = EffectNodesImplemented,
             ["effectNodesDefinedNotImplemented"] = EffectNodesDefinedNotImplemented,

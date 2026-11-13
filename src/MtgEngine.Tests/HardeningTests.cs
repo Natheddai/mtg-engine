@@ -32,7 +32,7 @@ public static class HardeningTests
         foreach (var k in new[] { "engine", "dsl", "effectNodes", "effectNodesDefinedNotImplemented",
             "triggerEvents", "keywords", "costs", "conditions", "steps", "stepsDefinedNotImplemented",
             "durations", "durationsDefinedNotImplemented", "staticEffects", "staticTargets",
-            "triggerScopes", "effectTargets", "spellTargets", "layouts", "layoutsDefinedNotImplemented" })
+            "triggerScopes", "effectTargets", "spellTargets", "layouts", "layoutsDefinedNotImplemented", "dslAccepted" })
             Assert.True(names.Contains(k), "manifest must list " + k);
         // Delay/duration flips (durations slice): endStep + upkeep delays are wired,
         // and all four durations are implemented — nothing sits in defined-not-implemented.
@@ -110,6 +110,68 @@ public static class HardeningTests
         var faces = DslLoader.LoadFromJson(Doc(Mini("lay_faces", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"layout\":\"normal\",\"faces\":[{},{}]")));
         Assert.False(faces.Get("lay_faces").Supported);
         Assert.Equal(LayoutReason("normal"), faces.Get("lay_faces").UnsupportedReason);
+    }
+
+    // --- dslAccepted (0.2.18): the accepted-version table; "0.0" now rejects ---
+
+    private static string VersionError(string v)
+    {
+        try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); return ""; }
+        catch (System.IO.InvalidDataException ex) { return ex.Message; }
+    }
+
+    [MtgTest]
+    public static void Test_DslVersion_AcceptRejectMatrix()
+    {
+        using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
+        Assert.Equal(string.Join(",", DslVersion.Accepted),
+            string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5", string.Join(",", DslVersion.Accepted));
+        Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
+
+        // Accept: every table entry, plus PATCH tolerance and surrounding space.
+        foreach (var v in DslVersion.Accepted.Concat(new[] { "0.5.9", "0.1.0", " 0.5 " }))
+            Assert.Equal("", VersionError(v));
+
+        // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
+        foreach (var v in new[] { "0.6", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.5 (need MAJOR 0, MINOR <= 5).", VersionError(v));
+        foreach (var v in new[] { "0", "0.x", "0.5.x", "0.5.1.2" })
+            Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
+        Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
+
+        // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
+        foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.5 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5).", VersionError(v));
+    }
+
+    [MtgTest]
+    public static void Test_DslVersion_EveryAcceptedVersionHasASchemaFile()
+    {
+        // Test-side filesystem read (I1 boundary: test helpers). Both ways:
+        // every accepted version has its schema file, and every schema file's
+        // version is accepted. No repo on disk => explicit SKIP, never a pass.
+        string? root = null;
+        foreach (var start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
+        {
+            for (var d = new System.IO.DirectoryInfo(start); d != null; d = d.Parent)
+                if (System.IO.File.Exists(System.IO.Path.Combine(d.FullName, "src", "schema", "card-dsl.v0.1.json"))) { root = d.FullName; break; }
+            if (root != null) break;
+        }
+        if (root == null) throw new SkipException("no src/schema/ on disk from the working or base directory");
+        string dir = System.IO.Path.Combine(root, "src", "schema");
+        foreach (var v in DslVersion.Accepted)
+        {
+            string f = System.IO.Path.Combine(dir, $"card-dsl.v{v}.json");
+            Assert.True(System.IO.File.Exists(f), "accepted DSL version has no schema file: " + f);
+            using var sd = JsonDocument.Parse(System.IO.File.ReadAllText(f));
+            Assert.True(sd.RootElement.GetProperty("$id").GetString()!.EndsWith($"/card-dsl.v{v}.json", StringComparison.Ordinal),
+                $"schema file for {v} declares a different $id");
+        }
+        var onDisk = System.IO.Directory.GetFiles(dir, "card-dsl.v*.json")
+            .Select(f => System.IO.Path.GetFileName(f)!["card-dsl.v".Length..^".json".Length])
+            .OrderBy(v => v, StringComparer.Ordinal).ToArray();
+        Assert.Equal(string.Join(",", DslVersion.Accepted), string.Join(",", onDisk));
     }
 
     [MtgTest]
