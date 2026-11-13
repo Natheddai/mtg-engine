@@ -69,3 +69,14 @@ supersede with a new dated entry.
   (no API widening for a test-only need). The harness shape is kept in the repo
   as `tools/single-assembly/` (paths relative, no warning suppression) and every
   slice must pass in both, so neither shape can drift unobserved again.
+- 2026-11-12 (0.2.17) — I19 (token creation is a replacement sink) is pinned
+  structurally as well as behaviourally. With zero candidates `AppendReplaced`
+  commits exactly like `Append`, and no replacement arm matches a
+  `TokenCreatedEvent`, so routing token creation through `AppendReplaced` changes
+  no observable outcome and a behaviour-only test cannot fail on it (shown by
+  ablation: the three live token tests stay green under it). The invariant's
+  value is that it stops the routing *before* a token arm makes it matter, so
+  the test reads the engine's IL: no `TokenCreatedEvent` construction site calls
+  `AppendReplaced`, and no routing method (`AppendReplaced`, `CandidatesFor`,
+  `Apply`, `ApplyOrdered`, `TryApplyOne`) references the type. The IL walker is
+  test-only reflection (I1 unaffected) and runs in both build shapes.

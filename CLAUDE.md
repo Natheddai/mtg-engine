@@ -1,9 +1,9 @@
 # MTG rules engine — Claude Code project memory
 
-C# / .NET 8 deterministic Magic: The Gathering rules engine. Event-sourced, immutable state, cards as DSL data only. Current: engine 0.2.16, Card DSL schema v0.5.
+C# / .NET 8 deterministic Magic: The Gathering rules engine. Event-sourced, immutable state, cards as DSL data only. Current: engine 0.2.17, Card DSL schema v0.5.
 
 ## Read first, every session
-1. `docs/INVARIANTS.md`: the 18 numbered rules (I1–I18). Each is pinned by `Test_InvNN_*` in `src/MtgEngine.Tests/InvariantTests.cs`.
+1. `docs/INVARIANTS.md`: the 19 numbered rules (I1–I19). Each is pinned by `Test_InvNN_*` in `src/MtgEngine.Tests/InvariantTests.cs`.
 2. `docs/ARCHITECTURE.md`: module map and the event pipeline.
 3. `CONTRIBUTING.md`: the session protocol.
 4. `HANDOFF.md`: current open items and the reviewer workflow.
@@ -31,7 +31,7 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 - No per-card code. Unknown constructs load as unsupported with a reason, never a crash and never a silent no-op.
 - The capabilities manifest is generated from the dispatch tables. Never hand-edit it (I12).
 - Schema: if `schema-diff` reports `versionOk: false`, cut a new version name. Never absorb an addition into an existing version (I13).
-- Token creation is a replacement **sink**. `TokenCreatedEvent` never routes through `AppendReplaced`. Routing it requires re-proving instead-chain termination (to be formalised as I19, see HANDOFF §3).
+- Token creation is a replacement **sink**. `TokenCreatedEvent` never routes through `AppendReplaced`. Routing it requires re-proving instead-chain termination in a written walkthrough first (I19).
 
 ## How work is done here
 - **One slice per change set, then stop for external review.** The reviewer is a separate chat and sees only what the user pastes: report + `git diff` + test output.

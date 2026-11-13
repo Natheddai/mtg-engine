@@ -1,4 +1,4 @@
-# Engine invariants (18)
+# Engine invariants (19)
 
 Read this first, with `docs/ARCHITECTURE.md` and `CONTRIBUTING.md`.
 Every item is pinned by an executable test in `src/MtgEngine.Tests/InvariantTests.cs`
@@ -81,3 +81,14 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   are unsequenced (`TargetEventSeq == 0`, nothing logged); the main `Seq` is
   reserved fresh at resume, the main event commits first, and `DecisionLogged`
   lands after the applied facts (audit position).
+- I19. Token creation is a replacement sink. `TokenCreatedEvent` never routes
+  through `AppendReplaced` / `ReplacementEngine.CandidatesFor` (or `Apply`,
+  `ApplyOrdered`, `TryApplyOne`): every construction site commits through plain
+  `Append`, and no replacement routing method has a token arm. This is what
+  makes the cross-kind instead edges (draw→token, damage→token) terminate by
+  construction. Any slice that routes token creation (e.g. token doubling) must
+  first re-prove instead-chain termination in a written walkthrough. Pinned
+  behaviourally (live draw/damage entries never apply to a token; candidates
+  for a token event are empty) and structurally from the engine's IL, because
+  with zero candidates `AppendReplaced` commits exactly like `Append`, so a
+  routing change alone is invisible behaviourally. Added 0.2.17.

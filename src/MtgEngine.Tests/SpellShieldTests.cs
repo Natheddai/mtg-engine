@@ -536,7 +536,7 @@ public static class SpellShieldTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.2.16", root.GetProperty("engine").GetString());
+        Assert.Equal("0.2.17", root.GetProperty("engine").GetString());
         Assert.Equal("interactive-616.1", root.GetProperty("replacementOrdering").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken" }),

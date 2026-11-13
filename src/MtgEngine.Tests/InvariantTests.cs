@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json;
 
 // Changeset 3a guardrails: one executable test per docs/INVARIANTS.md item.
@@ -766,6 +767,128 @@ public static class InvariantTests
             FuzzTests.ValidateState(eng);
             AssertSeqAscending(eng);
             AssertReplayEqual(eng);
+        }
+    }
+
+    // --- I19: token creation is a replacement sink ---
+
+    [MtgTest]
+    public static void Test_Inv19_TokenCreationIsAReplacementSink()
+    {
+        // Behavioural half: a damage-replacing shield and a draw→token entry are
+        // live; the entry's own sink path creates tokens. CandidatesFor lists
+        // nothing for a TokenCreatedEvent, and no applied fact ever cites one.
+        string tok = "\"token\":{\"name\":\"Soldier\",\"power\":1,\"toughness\":1,\"types\":[\"Creature\"],\"subtypes\":[\"Soldier\"]}";
+        var over = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.5\",\"cards\":["
+            + Critter("o_fog19", "Fog Test", "{3}", 2, 2, Repl("damage", "you", "preventDamage", ",\"amount\":3,\"target\":\"you\"", "indefinite")) + ","
+            + Critter("o_hoard19", "Hoard Test", "{3}", 2, 2, Repl("draw", "you", "createToken", ",\"amount\":1," + tok, "indefinite")) + "]}");
+        var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
+        foreach (var d in over.All) merged[d.Id] = d;
+        var db = new CardDatabase(merged.Values);
+        string tokenId = db.Get("o_hoard19").Replacements![0].InsteadTokenId!;
+        var eng = Fresh2P(db, Mine(("forest", 24), ("o_fog19", 4), ("o_hoard19", 4)), new List<string>(OppBase), 819);
+        TestHelpers.SetupCreature(eng, 0, "o_fog19");   // dig for the shield first: the hoarder eats player-0 draws
+        TestHelpers.SetupCreature(eng, 0, "o_hoard19");
+        int mark = eng.Log.Count;
+        TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2); // reach a player-0 draw step
+        var made = eng.Log.Skip(mark).OfType<TokenCreatedEvent>().Where(e => e.Token.DefinitionId == tokenId).ToList();
+        Assert.True(made.Count >= 1, "the draw→token sink must have created a token with both entries live");
+        var tokenSeqs = eng.Log.OfType<TokenCreatedEvent>().Select(e => e.Seq).ToHashSet();
+        Assert.False(eng.Log.OfType<ReplacementAppliedEvent>().Any(a => tokenSeqs.Contains(a.TargetEventSeq)),
+            "no ReplacementAppliedEvent may cite a TokenCreatedEvent");
+        Assert.True(eng.State.ReplacementEffects.Any(e => e.ReplacesEvent == "damage")
+            && eng.State.ReplacementEffects.Any(e => e.ReplacesEvent == "draw"), "draw- and damage-replacing entries are live");
+        var probe = new TokenCreatedEvent(0, new GameObject(eng.State.NextObjectId, tokenId, 0, 0, Zone.Battlefield,
+            false, 0, 0, eng.State.TurnNumber), "I19 probe", null);
+        Assert.Equal(0, ReplacementEngine.CandidatesFor(probe, eng.State, db).Count);
+        FuzzTests.ValidateState(eng);
+        AssertSeqAscending(eng);
+        AssertReplayEqual(eng);
+
+        // Structural half (what the ablation trips): with zero candidates,
+        // AppendReplaced commits exactly like Append, so routing tokens through
+        // it is invisible behaviourally until someone adds a token arm. Pin the
+        // routing itself from the engine's IL: no method that constructs a
+        // TokenCreatedEvent calls AppendReplaced, and neither AppendReplaced
+        // nor the ReplacementEngine entry points reference TokenCreatedEvent
+        // (no candidate/apply/resume arm for tokens).
+        var asm = typeof(GameEngine).Assembly;
+        var appendReplaced = typeof(GameEngine).GetMethod("AppendReplaced", BindingFlags.NonPublic | BindingFlags.Instance);
+        var append = typeof(GameEngine).GetMethod("Append", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(GameEvent) }, null);
+        Assert.NotNull(appendReplaced);
+        Assert.NotNull(append);
+        var tokenCtor = typeof(TokenCreatedEvent).GetConstructors().Single(c => c.GetParameters().Length == 4);
+        var constructors = new List<MethodBase>();
+        foreach (var m in AllMethods(asm))
+        {
+            var refs = IlReferences(m).ToList();
+            if (!refs.Any(r => r is ConstructorInfo ci && ci == tokenCtor)) continue;
+            constructors.Add(m);
+            Assert.False(refs.Any(r => r is MethodInfo mi && mi == appendReplaced),
+                $"{m.DeclaringType?.Name}.{m.Name} builds a TokenCreatedEvent and calls AppendReplaced (I19: token creation is a sink)");
+        }
+        Assert.True(constructors.Any(m => m.Name == "CreateTokens" && m.DeclaringType == typeof(GameEngine)),
+            "CreateTokens must be a TokenCreatedEvent construction site (scan is not vacuous)");
+        Assert.True(IlReferences(typeof(GameEngine).GetMethod("CreateTokens", BindingFlags.NonPublic | BindingFlags.Instance)!)
+            .Any(r => r is MethodInfo mi && mi == append), "CreateTokens commits through the plain Append path");
+        var routing = new List<MethodBase> { appendReplaced! };
+        routing.AddRange(typeof(ReplacementEngine).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(m => m.Name is "CandidatesFor" or "Apply" or "ApplyOrdered" or "TryApplyOne"));
+        Assert.Equal(5, routing.Count);
+        foreach (var m in routing)
+            Assert.False(IlReferences(m).Any(r => (r is Type t && t == typeof(TokenCreatedEvent))
+                    || (r is MemberInfo mem && mem is not Type && mem.DeclaringType == typeof(TokenCreatedEvent))),
+                $"{m.DeclaringType?.Name}.{m.Name} references TokenCreatedEvent (I19: no token arm in replacement routing)");
+    }
+
+    private static IEnumerable<MethodBase> AllMethods(Assembly asm)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        foreach (var t in asm.GetTypes())
+        {
+            foreach (var m in t.GetMethods(all)) yield return m;
+            foreach (var c in t.GetConstructors(all)) yield return c;
+        }
+    }
+
+    private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(f => (OpCode)f.GetValue(null)!)
+        .ToDictionary(o => o.Value);
+
+    /// <summary>Members and types a method body references (call/callvirt/newobj/
+    /// ldftn targets, field refs, and isinst/castclass/box/ldtoken types),
+    /// read from its IL. Minimal ECMA-335 operand walker; test-only.</summary>
+    private static IEnumerable<MemberInfo> IlReferences(MethodBase m)
+    {
+        byte[]? il = m.GetMethodBody()?.GetILAsByteArray();
+        if (il == null) yield break;
+        Type[]? typeArgs = m.DeclaringType != null && m.DeclaringType.IsGenericType ? m.DeclaringType.GetGenericArguments() : null;
+        Type[]? methodArgs = m.IsGenericMethod ? m.GetGenericArguments() : null;
+        int i = 0;
+        while (i < il.Length)
+        {
+            short v = il[i++];
+            if (v == 0xFE) v = unchecked((short)(0xFE00 | il[i++]));
+            var op = OpCodesByValue[v];
+            int size = op.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, i),
+                _ => 4,
+            };
+            if (op.OperandType is OperandType.InlineMethod or OperandType.InlineType or OperandType.InlineTok or OperandType.InlineField)
+            {
+                MemberInfo? r = null;
+                try { r = m.Module.ResolveMember(BitConverter.ToInt32(il, i), typeArgs, methodArgs); }
+                catch (ArgumentException) { } // unresolvable generic context: not an engine member
+                if (r != null) yield return r;
+            }
+            i += size;
         }
     }
 
