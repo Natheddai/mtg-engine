@@ -8,6 +8,10 @@
      tests as one assembly; `internal` is visible there, so it alone cannot
      prove the two-project build compiles).
    Report the final count line from each.
+   A SKIP is never silent: a test that cannot run its check throws
+   `SkipException`, the runner prints `SKIP name: reason` and
+   `RESULT: ALL PASS, N SKIPPED`, and every skipped test is listed in the
+   report by name and reason.
 3. Append to `docs/DECISIONS.md` for any architectural choice (reason included).
 4. Update `docs/ARCHITECTURE.md` whenever the structure changes.
 5. Report any invariant that cannot be kept — adjust the item only by recording

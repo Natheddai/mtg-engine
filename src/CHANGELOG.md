@@ -3,7 +3,23 @@
 Keep-a-changelog style. Changesets land as git commits (tagged `engine-v0.2.N`
 per release), one reviewed slice at a time. `Unreleased` tracks the current batch.
 
-## [0.2.18] — table-driven contract keys (unreleased; release SHA recorded after commit 5)
+## [Unreleased] — docs + I1 hardening (no game behaviour)
+
+- Release record: `[0.2.18] — 2026-11-12 — commit 2af578a` (below).
+- I1: removed `Formats.LoadFromFile` (filesystem read inside the engine
+  library; no callers). `Test_Inv01` now also scans the engine library's IL
+  (same walker as I19; engine types = namespace `MtgEngine`, so both build
+  shapes are covered) and fails if any method references `System.IO.File`,
+  `Directory` or `FileStream`, except `Describe.RunFile`, the CLI entry I1
+  names as its boundary; a stale allowlist entry also fails. Ablation: with
+  `LoadFromFile` present the test fails naming `Formats.LoadFromFile` in both
+  shapes. Explicit SKIP if IL is unreadable.
+- Deleted the zip-era browser harness page and driver (`index.html`,
+  `main.pjs`); git history is the archive.
+- HANDOFF: §2/§4 marked as a dated snapshot; §4's manifest diff now points at
+  `contract/capabilities.json`. CONTRIBUTING: the SKIP rule.
+
+## [0.2.18] — 2026-11-12 — commit 2af578a — table-driven contract keys
 
 ### Layouts table (manifest `layouts`, `layoutsDefinedNotImplemented`)
 

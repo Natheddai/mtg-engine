@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.Json;
 
@@ -47,14 +46,6 @@ public static class Formats
 """;
 
     public static FormatData LoadDefault() => LoadFromJson(EmbeddedJson);
-
-    /// <summary>Load from a file, falling back to the embedded copy when the
-    /// filesystem is unavailable (browser harness).</summary>
-    public static FormatData LoadFromFile(string path)
-    {
-        try { return LoadFromJson(File.ReadAllText(path)); }
-        catch { return LoadDefault(); }
-    }
 
     public static FormatData LoadFromJson(string json)
     {
