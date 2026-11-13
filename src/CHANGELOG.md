@@ -3,7 +3,31 @@
 Keep-a-changelog style. Changesets land as git commits (tagged `engine-v0.2.N`
 per release), one reviewed slice at a time. `Unreleased` tracks the current batch.
 
-## [0.2.17] — I19 token-sink invariant + build shapes (no game behaviour)
+## [Unreleased] — guardrails (no game behaviour)
+
+- Fuzz gate: `Test_Fuzz_1000SeededRandomGames_CompleteWithoutIllegalState`
+  now runs seeds **0–999** (was 1–1000), the range every logged fuzz run
+  before 0.2.17 used; seed 0 is covered again.
+- I1 scope: `src/MtgEngine/MtgEngine.csproj` removes `System.Net.Http` and
+  `System.IO` from the implicit global usings (the engine compiles without
+  both; four files keep an explicit `using System.IO;`). The single-assembly
+  csproj mirrors both removals.
+- I19 test: comment that the IL scan sees direct calls only (a wrapper of
+  `AppendReplaced` must be added to its routing list). Its structural half
+  now reports an explicit **SKIP** with a reason on a runtime that cannot read
+  IL, instead of being able to pass silently. The runner gained a `SKIP`
+  outcome (`SkipException`): `SKIP name: reason` lines, a `SKIPPED:` tail,
+  `RESULT: ALL PASS, N SKIPPED`; with no skips the count line is unchanged.
+- The zip-era browser Roslyn harness is retired as a gate (not runnable from
+  the Claude Code sessions); gate wording now describes the single-assembly
+  shape on its own terms (DECISIONS).
+- Releases are identified by commit SHA (tag pushes are blocked in this
+  environment); CLAUDE.md and HANDOFF reworded. CLAUDE.md's slice-end line now
+  says "in **both** build shapes".
+- Removed `scratch/` (0.2.16 contract pack copy, logs, manifest snapshot):
+  git history is the archive and `contract/` the only vendoring source.
+
+## [0.2.17] — 2026-11-12 — commit acaa26f — I19 token-sink invariant + build shapes (no game behaviour)
 
 - Invariant: **I19** in `docs/INVARIANTS.md` (header now 19): token creation
   is a replacement sink — `TokenCreatedEvent` never routes through
@@ -249,12 +273,13 @@ attribution like the 0.2.15 combat-only/general pair.
 - Infinite ("prevent all") shields, cross-kind instead pairings, draw
   doubling, auras/enchantedCreature.
 
-## [Unreleased] — schema v0.2 migration (proposal, not implemented)
+## [note] — schema v0.2 migration (implemented: compat retirement in 0.2.8, pump→modifyPT in 0.2.9)
 
 - `src/schema/card-dsl.v0.2.json`, `card-dsl-v0.2-draft.md`, `card-dsl-v0.2-diff.md`
-  remain the contract for the REST of v0.2 (migration/retirement). The
+  were the contract for the rest of v0.2 (migration/retirement). That rest
+  shipped as 0.2.8 (compat retirement) and 0.2.9 (pump→modifyPT); the
   vocabulary + durations/expiry + layers + replacement-hook + copy-effects
-  slices below are implemented.
+  slices below were implemented earlier.
 
 ## [0.2.14] — instead gain doubling (mode=double)
 

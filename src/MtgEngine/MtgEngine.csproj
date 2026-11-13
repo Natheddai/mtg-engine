@@ -14,4 +14,10 @@
          `dotnet` build see the same surface without widening the public API. -->
     <InternalsVisibleTo Include="MtgEngine.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- I1: no network or filesystem in the engine. Keep those namespaces out of
+         implicit scope; a file that genuinely needs one must say so with its own using. -->
+    <Using Remove="System.Net.Http" />
+    <Using Remove="System.IO" />
+  </ItemGroup>
 </Project>

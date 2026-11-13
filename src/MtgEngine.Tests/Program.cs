@@ -25,7 +25,7 @@ public static class Program
                 Console.WriteLine($"RESULT: {failures} FAILURE(S)");
                 return 1;
             }
-            Console.WriteLine("RESULT: ALL PASS");
+            Console.WriteLine(TestRunner.LastSkipped == 0 ? "RESULT: ALL PASS" : $"RESULT: ALL PASS, {TestRunner.LastSkipped} SKIPPED");
             return 0;
         }
         if (args[0] == "capabilities")

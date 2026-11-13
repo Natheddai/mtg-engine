@@ -80,3 +80,16 @@ supersede with a new dated entry.
   `AppendReplaced`, and no routing method (`AppendReplaced`, `CandidatesFor`,
   `Apply`, `ApplyOrdered`, `TryApplyOne`) references the type. The IL walker is
   test-only reflection (I1 unaffected) and runs in both build shapes.
+- 2026-11-12 (0.2.17 guardrails) — The zip-era browser Roslyn harness
+  (devkit `managed` compileCSharp → `TestRunner.RunAllExceptFuzzJson` +
+  `FuzzTests.RunSeedRangeJson`) is retired as a gate. It is not reachable from
+  the Claude Code sessions, so it cannot be run per slice, and the I19
+  structural half could not be tried on it. `tools/single-assembly/` stays a
+  required gate in its own right: it is the one-assembly compile, where
+  `internal` is visible everywhere. Because an untested runtime may still run
+  the suite, I19's structural half throws `SkipException` (reported as SKIP
+  with a reason) when method IL cannot be read; a skip is never a pass.
+  `index.html` / `main.pjs` remain in the tree as artifacts of that era.
+- 2026-11-12 (0.2.17 guardrails) — The fuzz gate runs seeds 0–999, matching
+  every fuzz log recorded before 0.2.17 (the dotnet test had drifted to
+  1–1000, leaving seed 0 uncovered).
