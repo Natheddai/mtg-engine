@@ -32,7 +32,8 @@ public static class HardeningTests
         foreach (var k in new[] { "engine", "dsl", "effectNodes", "effectNodesDefinedNotImplemented",
             "triggerEvents", "keywords", "costs", "conditions", "steps", "stepsDefinedNotImplemented",
             "durations", "durationsDefinedNotImplemented", "staticEffects", "staticTargets",
-            "triggerScopes", "effectTargets", "spellTargets", "layouts", "layoutsDefinedNotImplemented", "dslAccepted" })
+            "triggerScopes", "effectTargets", "spellTargets", "layouts", "layoutsDefinedNotImplemented", "dslAccepted",
+            "insteadPairings", "insteadTargets", "copyNewTargets" })
             Assert.True(names.Contains(k), "manifest must list " + k);
         // Delay/duration flips (durations slice): endStep + upkeep delays are wired,
         // and all four durations are implemented — nothing sits in defined-not-implemented.
@@ -172,6 +173,124 @@ public static class HardeningTests
             .Select(f => System.IO.Path.GetFileName(f)!["card-dsl.v".Length..^".json".Length])
             .OrderBy(v => v, StringComparer.Ordinal).ToArray();
         Assert.Equal(string.Join(",", DslVersion.Accepted), string.Join(",", onDisk));
+    }
+
+    // --- insteadPairings / insteadTargets / copyNewTargets (0.2.18) ---
+
+    private static string ReplCard(string id, string ev, string node, string prm)
+        => Mini(id, "\"Creature\"", ",\"manaCost\":\"{3}\",\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"replacement\","
+            + "\"replaces\":{\"event\":\"" + ev + "\",\"scope\":\"you\"},\"instead\":{\"node\":\"" + node + "\"" + prm + "},\"duration\":\"indefinite\"}]");
+
+    private static string ReplReason(string id, string ev, string node, string prm)
+    {
+        var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.5\",\"cards\":[" + ReplCard(id, ev, node, prm) + "]}").Get(id);
+        return d.Supported ? "" : d.UnsupportedReason ?? "(null reason)";
+    }
+
+    /// <summary>The minimal valid params per node (flat; no mode).</summary>
+    private static string FlatParams(string node) => node switch
+    {
+        "skip" => "",
+        "moveZone" => ",\"destination\":\"exile\"",
+        "preventDamage" => ",\"amount\":2,\"target\":\"you\"",
+        "draw" => ",\"amount\":1",
+        "gainLife" => ",\"amount\":2",
+        "createToken" => ",\"amount\":1,\"token\":{\"name\":\"Soldier\",\"power\":1,\"toughness\":1,\"types\":[\"Creature\"],\"subtypes\":[\"Soldier\"]}",
+        _ => throw new Exception("no params for node " + node),
+    };
+
+    [MtgTest]
+    public static void Test_Capabilities_InsteadPairingsRoundTrip()
+    {
+        using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
+        var root = doc.RootElement;
+        // Manifest literal (node → event → modes), in table order.
+        string Flat(JsonElement e) => string.Join(";", e.EnumerateObject().Select(n => n.Name + ":" + string.Join(",",
+            n.Value.EnumerateObject().Select(ev => ev.Name + "=[" + string.Join("|", ev.Value.EnumerateArray().Select(m => m.GetString())) + "]"))));
+        Assert.Equal("skip:draw=[],damage=[],dies=[],zoneChange=[],lifeGain=[],lifeLoss=[];moveZone:dies=[],zoneChange=[];"
+            + "preventDamage:damage=[];draw:draw=[],damage=[];gainLife:damage=[],lifeGain=[double];createToken:draw=[],damage=[]",
+            Flat(root.GetProperty("insteadPairings")));
+        Assert.Equal(15, DslVocabulary.InsteadPairings.Length);
+        Assert.Equal(string.Join(",", DslVocabulary.InsteadTargets), string.Join(",", root.GetProperty("insteadTargets").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal("same,choose", string.Join(",", root.GetProperty("copyNewTargets").EnumerateArray().Select(e => e.GetString())));
+        // Table sanity: nodes/events come from their own tables; every node pairs somewhere; no duplicate rows.
+        foreach (var p in DslVocabulary.InsteadPairings)
+        {
+            Assert.True(DslVocabulary.InsteadNodeSet.Contains(p.Node), "pairing node not implemented: " + p.Node);
+            Assert.True(DslVocabulary.ReplacesEventSet.Contains(p.Event), "pairing event not routed: " + p.Event);
+        }
+        foreach (var n in DslVocabulary.InsteadNodes)
+            Assert.True(DslVocabulary.InsteadPairings.Any(p => p.Node == n), "implemented node with no pairing: " + n);
+        Assert.Equal(15, DslVocabulary.InsteadPairings.Select(p => p.Node + ">" + p.Event).Distinct().Count());
+
+        // Triangle 1: every listed pairing loads Supported flat, and with each listed mode.
+        foreach (var p in DslVocabulary.InsteadPairings)
+        {
+            string id = "ip_" + p.Node + "_" + p.Event;
+            Assert.Equal("", ReplReason(id, p.Event, p.Node, FlatParams(p.Node)));
+            foreach (var m in p.Modes) // a mode replaces the flat amount (gainLife double)
+                Assert.Equal("", ReplReason(id + "_" + m, p.Event, p.Node, ",\"mode\":\"" + m + "\""));
+        }
+
+        // Triangle 2: the table complement — every implemented node × routed event
+        // NOT listed — is a named rejection with the pre-0.2.18 text, exactly.
+        string PairText(string id, string node, string ev) => node switch
+        {
+            "moveZone" => $"Card '{id}': instead 'moveZone' pairs with replaces dies/zoneChange only (not '{ev}')",
+            "preventDamage" => $"Card '{id}': instead 'preventDamage' pairs with replaces damage only (not '{ev}')",
+            "draw" => $"Card '{id}': instead 'draw' pairs with replaces draw or damage only (not '{ev}')",
+            "gainLife" => $"Card '{id}': instead 'gainLife' pairs with replaces lifeGain or damage only (not '{ev}')",
+            "createToken" => $"Card '{id}': instead 'createToken' pairs with replaces draw or damage only (not '{ev}')",
+            _ => throw new Exception("node " + node + " has an unpaired event; add its rejection text"),
+        };
+        int complement = 0;
+        foreach (var n in DslVocabulary.InsteadNodes)
+            foreach (var ev in DslVocabulary.ReplacesEvents.Where(e => !DslVocabulary.Pairs(n, e)))
+            {
+                string id = "ix_" + n + "_" + ev;
+                Assert.Equal(PairText(id, n, ev), ReplReason(id, ev, n, FlatParams(n)));
+                complement++;
+            }
+        Assert.Equal(6 * 6 - 15, complement); // 21
+
+        // Triangle 3: modes outside the table, on every listed pairing — "double"
+        // where not listed, and an unknown "triple" everywhere — exact old texts.
+        string ModeText(string id, string node, string ev, string mode) => node switch
+        {
+            "skip" => $"Card '{id}': instead 'skip' takes no amount/target/destination/mode",
+            "moveZone" => $"Card '{id}': instead 'moveZone' takes no amount/target/mode",
+            "preventDamage" => $"Card '{id}': instead 'preventDamage' takes no destination/mode",
+            "createToken" => $"Card '{id}': instead 'createToken' takes no target/destination/mode",
+            _ when ev == "damage" && mode == "double" => $"Card '{id}': instead '{node}' on replaces damage takes no 'mode' (doubling is lifeGain-only)",
+            _ when mode != "double" => $"Card '{id}': instead '{node}' mode '{mode}' unknown (double)",
+            "draw" => $"Card '{id}': instead 'draw' takes no 'mode' (doubling draws is deferred)",
+            _ => throw new Exception($"no expected text for {node}/{ev}/{mode}"),
+        };
+        foreach (var p in DslVocabulary.InsteadPairings)
+            foreach (var m in new[] { "double", "triple" }.Where(m => !p.Modes.Contains(m)))
+            {
+                string id = "im_" + p.Node + "_" + p.Event + "_" + m;
+                Assert.Equal(ModeText(id, p.Node, p.Event, m), ReplReason(id, p.Event, p.Node, FlatParams(p.Node) + ",\"mode\":\"" + m + "\""));
+            }
+
+        // insteadTargets: every listed fixed target loads; every defined-but-chosen
+        // target is the old named rejection.
+        foreach (var t in DslVocabulary.InsteadTargets)
+            Assert.Equal("", ReplReason("it_" + t, "damage", "preventDamage", ",\"amount\":2,\"target\":\"" + t + "\""));
+        foreach (var t in DslVocabulary.DefinedInsteadTargets.Where(t => !DslVocabulary.InsteadTargetSet.Contains(t)))
+            Assert.Equal($"Card 'it_{t}': instead target '{t}' needs a chosen target (not implemented in the replacement hook slice)",
+                ReplReason("it_" + t, "damage", "preventDamage", ",\"amount\":2,\"target\":\"" + t + "\""));
+
+        // copyNewTargets: every listed value loads (and absent = same); others keep the old text.
+        string Twin(string id, string nt) => Mini(id, "\"Instant\"", ",\"manaCost\":\"{1}{U}{U}\",\"spell\":{\"targets\":\"targetSpell\",\"effects\":[{\"node\":\"copySpell\",\"target\":\"targetSpell\"" + nt + "}]}");
+        foreach (var nt in DslVocabulary.CopyNewTargets.Select(v => ",\"newTargets\":\"" + v + "\"").Append(""))
+        {
+            var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.5\",\"cards\":[" + Twin("cn", nt) + "]}").Get("cn");
+            Assert.True(d.Supported, "copySpell " + nt + " must load: " + d.UnsupportedReason);
+        }
+        var bad = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.5\",\"cards\":[" + Twin("cn_bad", ",\"newTargets\":\"random\"") + "]}").Get("cn_bad");
+        Assert.False(bad.Supported);
+        Assert.Contains(bad.UnsupportedReason ?? "", "copySpell newTargets 'random' unknown (choose|same)");
     }
 
     [MtgTest]

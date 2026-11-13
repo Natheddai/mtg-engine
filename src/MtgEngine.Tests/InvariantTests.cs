@@ -396,6 +396,19 @@ public static class InvariantTests
             string.Join(",", root.GetProperty("layoutsDefinedNotImplemented").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", root.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
+        foreach (var node in root.GetProperty("insteadPairings").EnumerateObject())
+            foreach (var ev in node.Value.EnumerateObject())
+            {
+                Assert.True(DslVocabulary.Pairs(node.Name, ev.Name), $"manifest pairing {node.Name}>{ev.Name} not in the table");
+                Assert.Equal(string.Join(",", DslVocabulary.ModesFor(node.Name, ev.Name)),
+                    string.Join(",", ev.Value.EnumerateArray().Select(e => e.GetString())));
+            }
+        Assert.Equal(DslVocabulary.InsteadPairings.Length,
+            root.GetProperty("insteadPairings").EnumerateObject().Sum(n => n.Value.EnumerateObject().Count()));
+        Assert.Equal(string.Join(",", DslVocabulary.InsteadTargets),
+            string.Join(",", root.GetProperty("insteadTargets").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.CopyNewTargets),
+            string.Join(",", root.GetProperty("copyNewTargets").EnumerateArray().Select(e => e.GetString())));
     }
 
     // --- I13: schema versioning + versionOk gate ---

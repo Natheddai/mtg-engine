@@ -39,6 +39,30 @@ per release), one reviewed slice at a time. `Unreleased` tracks the current batc
   `$id`, and every schema file's version is accepted; SKIP if no repo on
   disk); Inv12 covers the key.
 
+### Instead pairings, copy newTargets, instead targets (manifest `insteadPairings`, `copyNewTargets`, `insteadTargets`)
+
+- `DslVocabulary.InsteadPairings`: 15 `(Node, Event, Modes)` rows — skip × all
+  six events; moveZone × dies/zoneChange; preventDamage × damage; draw ×
+  draw/damage; gainLife × lifeGain [double] / damage; createToken ×
+  draw/damage. `TryReplacement`'s pairing checks read `Pairs(node, event)` and
+  its mode checks read `ModeAllowed(node, event, mode)`; each node keeps its old
+  rejection text and the old check order (the draw/gainLife mode branch picks
+  the same message the old three checks did). skip gains a pairing check that
+  is unreachable today (all six events pair).
+- `DslVocabulary.CopyNewTargets = { "same", "choose" }`: the copySpell arm
+  reads `CopyNewTargetSet`; text unchanged.
+- Manifest: `insteadPairings` (node → event → modes, in `insteadNodes` /
+  `replacesEvents` order), `insteadTargets` (the existing fixed-target table,
+  now serialized), `copyNewTargets`.
+- Tests: `Test_Capabilities_InsteadPairingsRoundTrip` — manifest literal;
+  every pairing loads flat and with each listed mode; the table complement
+  (21 node × event cases) rejects with the exact old pairing text; `double`
+  where unlisted and an unknown `triple` on every pairing reject with the exact
+  old mode texts; every insteadTarget loads and every chosen target keeps its
+  old text; every copyNewTargets value (and absent) loads, `random` keeps its
+  text. Inv12 checks all three keys against the tables. The existing 15-case
+  `Test_CrossKind_LoaderRejects` is unchanged and green.
+
 ### Guardrails (commit 5768cdc, landed at the 0.2.17 version string)
 
 
