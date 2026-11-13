@@ -813,11 +813,23 @@ public static class InvariantTests
         // TokenCreatedEvent calls AppendReplaced, and neither AppendReplaced
         // nor the ReplacementEngine entry points reference TokenCreatedEvent
         // (no candidate/apply/resume arm for tokens).
+        //
+        // Scope: the scan sees DIRECT calls only. A helper that wraps
+        // AppendReplaced (or one of the routing methods) and is called from a
+        // token construction site would get past it. Any such wrapper must be
+        // added to the `routing` list below and to the construction-site check.
         var asm = typeof(GameEngine).Assembly;
         var appendReplaced = typeof(GameEngine).GetMethod("AppendReplaced", BindingFlags.NonPublic | BindingFlags.Instance);
         var append = typeof(GameEngine).GetMethod("Append", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(GameEvent) }, null);
         Assert.NotNull(appendReplaced);
         Assert.NotNull(append);
+        // A runtime that cannot read IL (e.g. a browser/Mono-wasm harness) must
+        // not let the structural half pass silently: report SKIP with a reason.
+        byte[]? probeIl;
+        try { probeIl = appendReplaced!.GetMethodBody()?.GetILAsByteArray(); }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException) { probeIl = null; }
+        if (probeIl == null || probeIl.Length == 0)
+            throw new SkipException("I19 behavioural half passed; structural half not run: this runtime cannot read method IL");
         var tokenCtor = typeof(TokenCreatedEvent).GetConstructors().Single(c => c.GetParameters().Length == 4);
         var constructors = new List<MethodBase>();
         foreach (var m in AllMethods(asm))

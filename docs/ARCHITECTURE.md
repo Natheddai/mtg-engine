@@ -20,11 +20,11 @@
   `SchemaDiff` machine version gate, `InvariantTests` (one test per
   `docs/INVARIANTS.md` item), `FuzzTests` (seeded random games + `ValidateState`).
 - `tools/single-assembly/` — a second build shape for the same suite: engine +
-  tests compiled into one assembly (`MtgTests`), as the browser Roslyn harness
-  does. No sources of its own; it globs the two `src/` folders. Both shapes are
+  tests compiled into one assembly (`MtgTests`), the shape the retired zip-era
+  browser harness used. No sources of its own; it globs the two `src/` folders. Both shapes are
   required gates (CONTRIBUTING step 2): the two-project shape proves the
   engine's public/`InternalsVisibleTo` surface, the single-assembly shape proves
-  the harness build.
+  the one-assembly compile (where `internal` is visible everywhere).
 - `src/cards.json` + `src/schema/` — the 40-card test set (DSL 0.1) and the
   versioned card-DSL schemas (0.1/0.2/0.3/0.4/0.5) with spec/diff docs.
 - `src/data/formats.json` — canonical format/legality data (empty ban lists at

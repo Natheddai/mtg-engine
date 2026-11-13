@@ -11,6 +11,14 @@ namespace MtgEngine.Tests;
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class MtgTestAttribute : Attribute { }
 
+/// <summary>Thrown by a test that cannot run its check in this build/runtime
+/// (e.g. IL unreadable). The runner reports it as SKIP with the reason: an
+/// explicit outcome, never a silent pass.</summary>
+public sealed class SkipException : Exception
+{
+    public SkipException(string reason) : base(reason) { }
+}
+
 public static class Assert
 {
     public static void True(bool cond, string msg = "expected true")
@@ -48,6 +56,9 @@ public static class Assert
 
 public static class TestRunner
 {
+    /// <summary>Tests that reported SKIP in the last RunAll/RunAllExceptFuzz.</summary>
+    public static int LastSkipped { get; private set; }
+
     public static int RunAll() => RunFiltered(_ => true);
 
     public static int RunAllExceptFuzz() => RunFiltered(m => !m.DeclaringType!.Name.Contains("Fuzz"));
@@ -59,7 +70,7 @@ public static class TestRunner
             .Where(m => m.GetCustomAttribute<MtgTestAttribute>() != null && !m.DeclaringType!.Name.Contains("Fuzz"))
             .OrderBy(m => m.DeclaringType!.FullName + "." + m.Name)
             .ToList();
-        int pass = 0, fail = 0;
+        int pass = 0, fail = 0, skip = 0;
         var lines = new List<string>();
         foreach (var m in methods)
         {
@@ -67,12 +78,13 @@ public static class TestRunner
             try { m.Invoke(null, null); pass++; lines.Add($"PASS {name}"); }
             catch (Exception ex)
             {
-                fail++;
                 var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                if (inner is SkipException) { skip++; lines.Add($"SKIP {name}: {inner.Message}"); continue; }
+                fail++;
                 lines.Add($"FAIL {name}: {inner.Message}");
             }
         }
-        lines.Add($"--- {pass} passed, {fail} failed, {methods.Count} total ---");
+        lines.Add(Summary(pass, fail, skip, methods.Count));
         return string.Join("\n", lines);
     }
 
@@ -83,8 +95,9 @@ public static class TestRunner
             .Where(m => m.GetCustomAttribute<MtgTestAttribute>() != null && pred(m))
             .OrderBy(m => m.DeclaringType!.FullName + "." + m.Name)
             .ToList();
-        int pass = 0, fail = 0;
+        int pass = 0, fail = 0, skip = 0;
         var failures = new List<string>();
+        var skips = new List<string>();
         foreach (var m in methods)
         {
             string name = $"{m.DeclaringType!.Name}.{m.Name}";
@@ -96,14 +109,29 @@ public static class TestRunner
             }
             catch (Exception ex)
             {
-                fail++;
                 var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                if (inner is SkipException)
+                {
+                    skip++;
+                    skips.Add($"{name}: {inner.Message}");
+                    Console.WriteLine($"  SKIP {name}: {inner.Message}");
+                    continue;
+                }
+                fail++;
                 failures.Add($"{name}: {inner.Message}");
                 Console.WriteLine($"  FAIL {name}: {inner.Message}");
             }
         }
-        Console.WriteLine($"--- {pass} passed, {fail} failed, {methods.Count} total ---");
+        Console.WriteLine(Summary(pass, fail, skip, methods.Count));
         foreach (var f in failures) Console.WriteLine("FAILED: " + f);
+        foreach (var k in skips) Console.WriteLine("SKIPPED: " + k);
+        LastSkipped = skip;
         return fail;
     }
+
+    /// <summary>The count line. With no skips it is byte-identical to the
+    /// pre-0.2.17 line, so existing logs and greps stay comparable.</summary>
+    private static string Summary(int pass, int fail, int skip, int total) => skip == 0
+        ? $"--- {pass} passed, {fail} failed, {total} total ---"
+        : $"--- {pass} passed, {fail} failed, {skip} skipped, {total} total ---";
 }

@@ -596,7 +596,9 @@ public static class FuzzTests
         // Phase 1 protocol). To keep the 1,000-game bar meaningful without a harness flaw, the
         // priority picker below is mana-aware: it only picks CastSpell when CanPay holds.
         // We reimplement the priority branch here instead of using RunRandomGame's naive picker.
-        for (ulong seed = 1; seed <= 1000; seed++)
+        // Seeds 0–999: the same range as every logged fuzz run before 0.2.17
+        // (the harness chunks of RunSeedRangeJson), so seed 0 is covered.
+        for (ulong seed = 0; seed < 1000; seed++)
             RunOneManaAwareSeed(seed);
     }
 }

@@ -23,13 +23,13 @@ If the Claude Code "project" you created can hold multiple repos, it is fine for
 ### Contract flow (replaces zip relays)
 
 ```
-mtg-engine  ──(release tag)──▶  contract/  (capabilities.json, card-dsl.v0.N.json,
+mtg-engine  ──(release SHA)──▶  contract/  (capabilities.json, card-dsl.v0.N.json,
                                           schema-diff-*.json, examples/, cards.json)
                                      │
 mtg-compiler ◀──(vendored copy, pinned by engine version)──┘
 ```
 
-Engine publishes the contract pack per release (today: `scratch/zip-0.2.16/`). Compiler vendors a copy and records which engine version it pins in `version.py`. Compiler never edits the schema. Engine never reads compiler code.
+Engine publishes the contract pack per release in `contract/` (it was `scratch/zip-0.2.16/` at handoff). Releases are identified by commit SHA (tag pushes are blocked in this environment). The compiler vendors `contract/` from the release SHA the reviewer names. Compiler vendors a copy and records which engine version it pins in `version.py`. Compiler never edits the schema. Engine never reads compiler code.
 
 ---
 
@@ -130,8 +130,8 @@ These rules caught every real bug in this project's history. Claude Code changes
 
 ### What changes in Claude Code
 
-- Zip bundles → **git commits/tags**. A "delivery" is a commit range. The reviewer gets `git log --stat` + `git diff <base>..HEAD` + the test-output tail, all pasted, not summarised.
-- `scratch/zip-0.2.N/` → a `contract/` folder (or release tag) that the compiler vendors.
+- Zip bundles → **git commits** on `origin/main`. Releases are identified by commit SHA (tag pushes are blocked in this environment). A "delivery" is a commit range. The reviewer gets `git log --stat` + `git diff <base>..HEAD` + the test-output tail, all pasted, not summarised.
+- `scratch/zip-0.2.N/` → a `contract/` folder, vendored by the compiler at a release SHA.
 - The builder may use subagents inside its own session for exploration. Those are **not** a substitute for the external reviewer. A subagent spawned by the builder still works from the builder's framing.
 
 ### How to relay to the reviewer from now on
