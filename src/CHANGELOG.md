@@ -1,10 +1,30 @@
 # Changelog
 
-Keep-a-changelog style. No git in this environment; changesets land as
-sequential, separately-verified batches. `Unreleased` tracks the current batch.
+Keep-a-changelog style. Changesets land as git commits (tagged `engine-v0.2.N`
+per release), one reviewed slice at a time. `Unreleased` tracks the current batch.
 
-## [Unreleased] — build shapes (no game behaviour)
+## [0.2.17] — I19 token-sink invariant + build shapes (no game behaviour)
 
+- Invariant: **I19** in `docs/INVARIANTS.md` (header now 19): token creation
+  is a replacement sink — `TokenCreatedEvent` never routes through
+  `AppendReplaced` / `CandidatesFor` / `Apply` / `ApplyOrdered` /
+  `TryApplyOne`. Pinned by `Test_Inv19_TokenCreationIsAReplacementSink`:
+  behavioural half (a damage shield and a draw→token entry live; the sink makes
+  a token; no `ReplacementAppliedEvent` cites any `TokenCreatedEvent`;
+  `CandidatesFor` is empty for a token event) plus a structural half read from
+  the engine's IL (no `TokenCreatedEvent` construction site calls
+  `AppendReplaced`; `CreateTokens` commits through `Append`; no routing method
+  references `TokenCreatedEvent`). Ablations: routing `CreateTokens` through
+  `AppendReplaced`, or adding a token arm to `CandidatesFor`, each fail the
+  test; the behavioural half alone cannot see the first (zero candidates make
+  `AppendReplaced` commit exactly like `Append`).
+- Version: engine 0.2.16 → 0.2.17. Manifest change is the `engine` string
+  only; the eight manifest-pin tests now expect 0.2.17. DSL stays 0.5.
+- Contract pack: `contract/` (replaces `scratch/zip-0.2.N/` as the compiler's
+  vendoring source) regenerated for 0.2.17; `COMPILER_README.md` rewritten for
+  engine 0.2.17 / DSL 0.5 (the 0.2.16 pack still described engine 0.2.9 / DSL
+  0.2).
+- Tests: 328 non-fuzz + the 1000-game fuzz test (runner reports 329 total).
 - Build: `src/MtgEngine/MtgEngine.csproj` grants `InternalsVisibleTo` to
   `MtgEngine.Tests`. The documented two-project build had never compiled
   (`HardeningTests` reads three `internal` `DslVocabulary` sets); every prior
@@ -16,11 +36,11 @@ sequential, separately-verified batches. `Unreleased` tracks the current batch.
 - Docs: `src/README.md` run line no longer claims 148 tests; `CLAUDE.md` and
   `HANDOFF.md` added at the repo root; `.gitignore` for `bin/`/`obj/`;
   `docs/ARCHITECTURE.md` lists `tools/`; `docs/DECISIONS.md` records the finding.
-- Manifest: unchanged (`capabilities` byte-identical to
-  `scratch/capabilities-0.2.16.json` apart from the trailing newline the
-  console writer adds).
+- The two build-shape commits landed at 0.2.16 with the manifest unchanged
+  (`capabilities` byte-identical to `scratch/capabilities-0.2.16.json` apart
+  from the trailing newline the console writer adds).
 
-## [Unreleased] — Changeset 3a: guardrails (no game behaviour, 2026-11-12)
+## [3a] — Changeset 3a: guardrails (shipped 2026-11-12 on engine 0.2.14; no game behaviour)
 
 - Docs: `docs/INVARIANTS.md` (18 invariants, each pinned by a test),
   `docs/ARCHITECTURE.md` (projects/modules, event pipeline, decision protocol,
