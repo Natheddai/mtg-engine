@@ -40,7 +40,7 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 - Every new scenario test calls `FuzzTests.ValidateState` and asserts replay-from-log equality. Any 616.1-relevant change gets a both-orders test.
 - If a CR question is uncertain, say so and cite the rule number. Do not guess.
 - Report bugs found in your own work during verification. Don't silently fold them in.
-- Commit messages: `<version>: <slice>`, e.g. `0.2.17: I19 token-sink invariant + stale docs`. Releases are identified by commit SHA (tag pushes are blocked in this environment). Push to `origin/main` before reporting and state the pushed SHA; never force-push or rewrite pushed history.
+- Commit messages: `<version>: <slice>`, e.g. `0.2.17: I19 token-sink invariant + stale docs`. Releases are identified by commit SHA (tag pushes are blocked in this environment). Push to `origin/main` before reporting and state the pushed SHA; never force-push or rewrite pushed history. **CI must be green on the pushed SHA before review** (`.github/workflows/ci.yml`: both shapes + fuzz + contract freshness; a SKIP fails it).
 
 ## Contract pack for the compiler
 On each release, refresh `contract/` (formerly `scratch/zip-0.2.N/`): `capabilities.json`, all `card-dsl.v0.*.json`, every `schema-diff-*.json`, `cards.json`, `examples/`, `COMPILER_README.md`. The compiler repo vendors this folder. Never read or edit compiler code from this repo.

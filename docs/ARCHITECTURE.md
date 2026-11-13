@@ -19,6 +19,9 @@
   (deterministic drivers), rule/behavior suites, `CheckCard` smoke harness,
   `SchemaDiff` machine version gate, `InvariantTests` (one test per
   `docs/INVARIANTS.md` item), `FuzzTests` (seeded random games + `ValidateState`).
+- `.github/workflows/ci.yml` — CI on every push/PR: both build shapes (suite +
+  fuzz, result line must be exactly `RESULT: ALL PASS`) and contract
+  freshness (live `capabilities` == `contract/capabilities.json`).
 - `tools/single-assembly/` — a second build shape for the same suite: engine +
   tests compiled into one assembly (`MtgTests`), the shape the retired zip-era
   browser harness used. No sources of its own; it globs the two `src/` folders. Both shapes are

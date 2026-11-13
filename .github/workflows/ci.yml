@@ -1,0 +1,35 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Two-project shape (suite + 1000 fuzz)
+        shell: bash
+        run: |
+          dotnet run --project src/MtgEngine.Tests | tee two.txt
+          grep -q "^RESULT: ALL PASS$" two.txt
+      - name: Single-assembly shape (suite + 1000 fuzz)
+        shell: bash
+        run: |
+          dotnet run --project tools/single-assembly | tee sa.txt
+          grep -q "^RESULT: ALL PASS$" sa.txt
+      - name: Contract freshness (manifest == contract/capabilities.json)
+        shell: bash
+        # --no-build: on a cold build `dotnet run` prints compiler warnings to
+        # stdout ahead of the JSON. The first step already built this project.
+        run: |
+          dotnet run --project src/MtgEngine.Tests --no-build -- capabilities > caps.json
+          python3 -c "import json,sys; a=json.load(open('caps.json')); b=json.load(open('contract/capabilities.json')); sys.exit(0 if a==b else 'capabilities drift: regenerate contract/')"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suite-logs
+          path: "*.txt"
