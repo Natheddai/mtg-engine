@@ -1,0 +1,83 @@
+# Engine invariants (18)
+
+Read this first, with `docs/ARCHITECTURE.md` and `CONTRIBUTING.md`.
+Every item is pinned by an executable test in `src/MtgEngine.Tests/InvariantTests.cs`
+whose name cites the item number (e.g. `Test_Inv05_...` pins I5) — a failure
+points at the rule broken. Process halves (changelog review) are enforced by
+`CONTRIBUTING.md`. Adjusted only where the code contradicts an item; any such
+adjustment is recorded here, never made silently. No contradictions found at
+adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
+
+- I1. No network, filesystem-at-runtime, clock, or LLM dependencies. The engine
+  library takes in-memory strings/lists and returns values; all randomness comes
+  from the seeded `RngState` in `GameState` (SplitMix64, consumed only by
+  shuffle + coin flip). Boundary: only the headless CLI entries
+  (`Describe.RunFile`, `CheckCard`, `SchemaDiff`, test helpers) touch the
+  filesystem, with an embedded fallback for the browser harness.
+- I2. State is immutable. Every change is an event appended to the log
+  (`GameState`/`PlayerState`/`GameObject` are records; the applier folds with
+  `with`, never mutates).
+- I3. Events are facts, never commands. Each carries a sequence number (`Seq`),
+  a cause (`CauseStackId`/reason), and explicit object IDs. IDs are never
+  generated inside event appliers — every applier validates stated IDs against
+  watermarks (`NextObjectId`/`NextStackId`/`NextTriggerId`/`NextReplacementId`/
+  `NextCopyId`) and throws on mismatch; tampered IDs fail loudly.
+- I4. Applying an event is a pure mechanical update and consults no rules logic.
+  The log alone rebuilds the state: `RebuildFromLog` takes only the event list
+  (no card database) and reproduces the live state bit-for-bit.
+- I5. Every zone change is one event shape: `ObjectMovedZoneEvent` (old ID, new
+  ID, source zone, destination zone, cause, reason, last-known information).
+  Creations (`TokenCreatedEvent`, `SpellCopiedEvent`, `CopiedEvent`) are facts
+  about new objects, not moves; nothing else relocates objects between zones.
+- I6. Every draw, damage, life change, and zone change passes through the single
+  pre-event hook: plain commits via `EffectHooks.Propose`, the four routed kinds
+  via `ReplacementEngine.CandidatesFor`/`Apply`/`ApplyOrdered` inside
+  `AppendReplaced`/`SubmitReplacementOrder` — the only two commit paths.
+- I7. Pending triggers live in state (`QueuedTriggers`, `DelayedTriggers`), and
+  trigger creation is logged (`TriggerQueuedEvent` cites the triggering `Seq`;
+  every `TriggerPlacedEvent` pairs with a queued fact).
+- I8. Every decision (request and answer) and every shuffle result is logged:
+  answers as `DecisionLoggedEvent`, shuffles as `LibraryShuffledEvent` (full
+  resulting order + resulting RNG state).
+- I9. No per-card code. Cards are DSL data only. Unknown or unimplemented
+  constructs load with `Supported=false` plus a reason naming the construct —
+  never a crash, never a silent no-op — and casting one returns a `Rejection`.
+- I10. Derived characteristics are computed, never cached inside objects.
+  `GameObject` stores only identity/location/counters/markers; power/toughness,
+  keywords, types, and colors are derived live (`LayeredPT`, layer-6/4/5 views).
+- I11. Rule logic for layers, replacement effects, and state-based actions lives
+  only in its designated module: layers in `EffectHooks` (`LayerOf`,
+  `DependencyOrder`, `LayeredPT`), replacement in `ReplacementEngine` +
+  `ReplacementOrder.cs`, SBA in `GameEngine` (`RunOneSBA` pass). No second
+  `LayerOf`/`DependencyOrder` definition exists in the assembly.
+- I12. The capabilities manifest is generated from the interpreter's dispatch
+  tables (`DslCapabilities` serializes `DslVocabulary`, the tables the loader
+  consults — never a hand copy).
+- I13. Schema changes follow semantic versioning, with a changelog entry. A
+  schema version is bumped whenever the machine schema-diff tool would report
+  `versionOk: false` against the prior version — a new field is never silently
+  absorbed into an existing version name (precedent: the 0.2→0.3 split, when the
+  `mode` addition failed the 0.2 gate).
+- I14. Format data (ban lists, legality, bracket and game-changer lists) lives
+  in external data files, never in code. Canonical home: `src/data/formats.json`
+  (embedded mirror in `Formats.EmbeddedJson` for the no-FS harness); the loader
+  is `Formats`. Audit at adoption: no format/ban/legality data existed in code.
+- I15. Illegal actions return a human-readable rejection, never an exception.
+  `SubmitDecision` returns `SubmitResult.Fail(reason)` for illegal play
+  (wrong player/stale request/illegal targets/unpayable/unsupported);
+  exceptions are reserved for programmer misuse (bad construction) and internal
+  engine bugs (fail-hard, e.g. the 614.5 depth cap).
+- I16. A committed event's physical log position always matches its `Seq` order:
+  the full log's `Seq` values are strictly ascending by position — on every
+  commit path, including replacement-routed and paused ones (checked in
+  `ValidateState` on every game, plus dedicated replacement/pause scenarios).
+- I17. A copy of a spell or ability ceases to exist rather than moving to any
+  zone when it leaves the stack (CR 707.10a) — never routed through an ordinary
+  zone-change path. The copy's stack object is flagged `IsCopy`; every off-stack
+  path skips the zone move and the pop deletes the still-present object.
+- I18. A paused decision's committed outcome, and every downstream follow-up
+  that reads it, are computed fresh at resume time from the player's actual
+  answer — never from a value captured before the choice was known. Proposals
+  are unsequenced (`TargetEventSeq == 0`, nothing logged); the main `Seq` is
+  reserved fresh at resume, the main event commits first, and `DecisionLogged`
+  lands after the applied facts (audit position).

@@ -1,0 +1,425 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+// Deterministic plain-English renderer for Card DSL v0.1 documents.
+// The card compiler diffs this output against oracle text: every supported
+// node has exactly one template, templates are stable (fixed order, fixed
+// wording, numbers as words), and unsupported cards render their reason
+// instead of failing. No engine state, no randomness.
+namespace MtgEngine;
+
+public static class Describe
+{
+    public sealed record CardText(string Id, string Name, string Outcome, string Text);
+
+    /// <summary>Render one loaded card definition. Never throws for loader output.</summary>
+    public static string Card(CardDefinition def, CardDatabase? db = null)
+    {
+        var lines = new List<string> { Header(def) };
+        if (!def.Supported)
+        {
+            lines.Add("Unsupported: " + (def.UnsupportedReason ?? "unsupported"));
+            return string.Join("\n", lines);
+        }
+        foreach (var s in BodySentences(def, db)) lines.Add(s);
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>Describe every card in DSL JSON (a doc or single card). Testable core.</summary>
+    public static string RunJson(string dslJson)
+    {
+        var cards = new List<CardText>();
+        try
+        {
+            var db = DslLoader.LoadFromJson(dslJson);
+            foreach (var def in db.All)
+                cards.Add(new CardText(def.Id, def.Name,
+                    def.Supported ? "supported" : "unsupported", Card(def, db)));
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["engine"] = EngineVersion.Current,
+                ["dsl"] = DslVersion.Supported,
+                ["outcome"] = "fail",
+                ["reason"] = ex.Message,
+                ["cards"] = new List<object>(),
+            }, new JsonSerializerOptions { WriteIndented = true });
+        }
+        var doc = new Dictionary<string, object>
+        {
+            ["engine"] = EngineVersion.Current,
+            ["dsl"] = DslVersion.Supported,
+            ["outcome"] = "ok",
+            ["cards"] = cards.Select(c => new Dictionary<string, string>
+            {
+                ["card"] = c.Id, ["name"] = c.Name,
+                ["outcome"] = c.Outcome, ["text"] = c.Text,
+            }).ToList(),
+        };
+        return JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>CLI entry: describe &lt;file&gt;. Prints the report; 0 ok, 1 file-level failure.</summary>
+    public static int RunFile(string path)
+    {
+        string json;
+        try { json = System.IO.File.ReadAllText(path); }
+        catch (Exception ex)
+        {
+            Console.WriteLine("{\"outcome\":\"fail\",\"reason\":\"read: " + ex.Message + "\"}");
+            return 1;
+        }
+        string report = RunJson(json);
+        Console.WriteLine(report);
+        using var doc = JsonDocument.Parse(report);
+        return doc.RootElement.GetProperty("outcome").GetString() == "ok" ? 0 : 1;
+    }
+
+    // --- rendering ---
+
+    private static string Header(CardDefinition def)
+    {
+        string cost = def.Cost != null ? " " + def.Cost.ToString() : "";
+        return $"{def.Name}{cost} — {def.TypeLine}";
+    }
+
+    private static IEnumerable<string> BodySentences(CardDefinition def, CardDatabase? db)
+    {
+        var out_ = new List<string>();
+        if (def.EntersTapped) out_.Add($"{def.Name} enters the battlefield tapped.");
+        foreach (var kw in def.Keywords ?? Enumerable.Empty<string>())
+            out_.Add(KeywordSentence(def, kw));
+        if (def.Statics != null)
+            foreach (var s in def.Statics)
+                out_.Add(StaticSentence(def, s));
+        if (def.Produces.HasValue)
+            out_.Add("{T}: Add " + ManaLetter(def.Produces.Value) + ".");
+        if (def.Replacements != null)
+            foreach (var r in def.Replacements)
+                out_.Add(ReplacementSentence(def, r, db));
+        foreach (var t in def.Triggers ?? Enumerable.Empty<TriggerDef>())
+            out_.Add(TriggerSentence(def, t));
+        if (def.IsSpell || def.Effect is CardEffect.CopyPermanent or CardEffect.CopySpell)
+        {
+            var ss = SpellSentence(def, db);
+            if (!string.IsNullOrEmpty(ss)) out_.Add(ss);
+        }
+        return out_;
+    }
+
+    private static string StaticSentence(CardDefinition def, StaticDef s)
+    {
+        string who = s.Target switch
+        {
+            "otherCreaturesYouControl" => "Other creatures you control",
+            "creaturesYouControl" => "Creatures you control",
+            "eachCreature" => "All creatures",
+            _ => "Creatures",
+        };
+        string tail = s.Duration switch
+        {
+            "untilEndOfTurn" => " until end of turn",
+            "whileSourceRemains" => $" for as long as {def.Name} remains on the battlefield",
+            "asLongAs" when s.WhileRequiresCommander => " as long as you control your commander",
+            "asLongAs" when s.WhileControlsDef != null => $" as long as you control {Article(s.WhileControlsDef)} {s.WhileControlsDef}",
+            "asLongAs" => "",
+            _ => "",
+        };
+        return s.Node switch
+        {
+            "pump" or "modifyPT" => $"{who} get {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
+            "definePT" => $"{who} have base power and toughness {s.Power}/{s.Toughness}{tail}.",
+            "setPT" => $"{who} become {s.Power}/{s.Toughness}{tail}.",
+            "grantKeyword" => $"{who} have {s.Keyword}{tail}.",
+            "removeKeyword" => $"{who} lose {s.Keyword}{tail}.",
+            "removeAllAbilities" => $"{who} lose all abilities{tail}.",
+            "changeTypes" => $"{who} {ChangeTypesPhrase(s)}{tail}.",
+            "changeColors" => $"{who} become {string.Join(" and ", s.Colors ?? new List<string>())}{tail}.",
+            "setController" => $"{who} are controlled by {s.Player}{tail}.",
+            _ => $"{who} get {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
+        };
+    }
+
+    private static string Signed(int n) => n >= 0 ? $"+{n}" : $"{n}";
+
+    /// <summary>One deterministic sentence per replacement ability:
+    /// "If {trigger}, instead {instead}{duration tail}."</summary>
+    private static string ReplacementSentence(CardDefinition def, ReplacementDef r, CardDatabase? db = null)
+    {
+        string trigger = r.ReplacesEvent switch
+        {
+            "draw" => (r.Scope == "each" ? "a player" : "you") + " would draw a card",
+            "damage" => (r.DamageScope == "combat" ? "combat damage" : "damage") + " would be dealt to " + DamageShieldPhrase(def, r),
+            "dies" => r.Scope switch
+            {
+                "self" => $"{def.Name} would die",
+                "you" => "a creature you control would die",
+                _ => "a creature would die",
+            },
+            "zoneChange" => ZoneTriggerPhrase(def, r) + " would move" + ZoneFilterPhrase(r),
+            "lifeGain" => (r.Scope == "each" ? "a player" : "you") + " would gain life",
+            "lifeLoss" => (r.Scope == "each" ? "a player" : "you") + " would lose life",
+            _ => "an event would happen",
+        };
+        string instead = r.InsteadNode switch
+        {
+            "skip" => "that doesn't happen",
+            "moveZone" => MoveInsteadPhrase(r.InsteadDestination) + " instead",
+            "preventDamage" => $"prevent {r.InsteadAmount} of that damage",
+            "draw" => $"draw {r.InsteadAmount} card{(r.InsteadAmount == 1 ? "" : "s")} instead",
+            "gainLife" => r.InsteadDoubles ? "gain twice that much life instead" : $"gain {r.InsteadAmount} life instead",
+            "createToken" => CreateTokenInsteadPhrase(def, r, db),
+            _ => "replace it",
+        };
+        string tail = r.Duration switch
+        {
+            "untilEndOfTurn" => " until end of turn",
+            "whileSourceRemains" => $" for as long as {def.Name} remains on the battlefield",
+            "asLongAs" when r.WhileRequiresCommander => " as long as you control your commander",
+            "asLongAs" when r.WhileControlsDef != null => $" as long as you control {Article(r.WhileControlsDef)} {r.WhileControlsDef}",
+            _ => "",
+        };
+        return $"If {trigger}, {instead}{tail}.";
+    }
+
+    private static string CreateTokenInsteadPhrase(CardDefinition def, ReplacementDef r, CardDatabase? db)
+    {
+        // Token TypeLine is loader-generated ("Creature — Soldier Scout"):
+        // subtypes ride after the em dash. Falls back to a count-only shape
+        // when the database is unavailable (check-card single-card reports).
+        string count = r.InsteadAmount == 1 ? "a" : NumberWord(r.InsteadAmount);
+        string plural = r.InsteadAmount == 1 ? "token" : "tokens";
+        if (db != null && r.InsteadTokenId != null && db.TryGet(r.InsteadTokenId, out var tok) && tok != null)
+        {
+            string sub = tok.TypeLine.Contains('—') ? tok.TypeLine.Split('—')[1].Trim() : "";
+            string kind = (sub.Length > 0 ? sub + " " : "") + "creature";
+            string kw = tok.Keywords is { Count: > 0 } ? " with " + string.Join(", ", tok.Keywords) : "";
+            return $"create {count} {tok.Power}/{tok.Toughness} {kind} {plural}{kw} instead";
+        }
+        return $"create {count} creature {plural} instead";
+    }
+
+    private static string DamageShieldPhrase(CardDefinition def, ReplacementDef r)
+        => r.InsteadTarget switch
+        {
+            "you" => "you",
+            "self" => def.Name,
+            "eachCreature" => r.Scope == "you" ? "a creature you control" : "a creature",
+            "eachOpponent" => "an opponent",
+            "eachPlayer" => "a player",
+            // Emitting edges (damage→draw/gainLife/token) carry no InsteadTarget
+            // (fixed count, no chosen target): phrase the coverage from the
+            // replaces scope instead of the prevent-oriented "a permanent".
+            null => r.Scope switch
+            {
+                "you" => "you",
+                "self" => def.Name,
+                _ => "a permanent or player",
+            },
+            _ => "a permanent",
+        };
+
+    private static string ZoneTriggerPhrase(CardDefinition def, ReplacementDef r)
+        => r.Scope switch
+        {
+            "self" => def.Name,
+            "you" => "a card you control",
+            _ => "a card",
+        };
+
+    private static string ZoneFilterPhrase(ReplacementDef r)
+    {
+        string f = r.FromZone != null ? $" from {r.FromZone}" : "";
+        string t = r.ToZone != null ? $" to {r.ToZone}" : "";
+        return f + t;
+    }
+
+    private static string MoveInsteadPhrase(string? dest) => dest switch
+    {
+        "exile" => "exile it",
+        "graveyard" => "put it into a graveyard",
+        "hand" => "return it to its owner's hand",
+        "battlefield" => "put it onto the battlefield",
+        "librarytop" => "put it on top of its owner's library",
+        "librarybottom" => "put it on the bottom of its owner's library",
+        _ => "move it",
+    };
+
+    private static string ChangeTypesPhrase(StaticDef s)
+    {
+        var adds = new List<string>();
+        adds.AddRange(s.AddTypes ?? Enumerable.Empty<string>());
+        adds.AddRange(s.AddSubtypes ?? Enumerable.Empty<string>());
+        var rems = new List<string>();
+        rems.AddRange(s.RemoveTypes ?? Enumerable.Empty<string>());
+        rems.AddRange(s.RemoveSubtypes ?? Enumerable.Empty<string>());
+        if (adds.Count > 0 && rems.Count > 0)
+            return $"are {string.Join(" ", adds)} and lose {string.Join(" ", rems)}";
+        if (adds.Count > 0) return $"are {string.Join(" ", adds)} in addition to their other types";
+        return $"lose {string.Join(" ", rems)}";
+    }
+
+    private static string KeywordSentence(CardDefinition def, string kw) => kw switch
+    {
+        Keywords.Flying => "Flying.",
+        Keywords.Reach => "Reach.",
+        Keywords.FirstStrike => "First strike.",
+        Keywords.DoubleStrike => "Double strike.",
+        Keywords.Deathtouch => "Deathtouch.",
+        Keywords.Trample => "Trample.",
+        Keywords.Lifelink => "Lifelink.",
+        Keywords.Vigilance => "Vigilance.",
+        Keywords.Haste => "Haste.",
+        Keywords.Menace => "Menace.",
+        Keywords.Defender => "Defender.",
+        Keywords.Indestructible => "Indestructible.",
+        Keywords.Hexproof => "Hexproof.",
+        Keywords.Flash => "Flash.",
+        Keywords.CantAttack => $"{def.Name} can't attack.",
+        Keywords.CantBlock => $"{def.Name} can't block.",
+        Keywords.Ward => def.WardCost != null ? $"Ward {def.WardCost}." : "Ward.",
+        _ => kw + ".",
+    };
+
+    private static string TriggerSentence(CardDefinition def, TriggerDef t)
+    {
+        string when = t.Event switch
+        {
+            TriggerEvent.EntersBattlefield => $"When {def.Name} enters the battlefield",
+            TriggerEvent.Dies => $"When {def.Name} dies",
+            TriggerEvent.LeavesBattlefield => $"When {def.Name} leaves the battlefield",
+            TriggerEvent.Attacks => $"Whenever {def.Name} attacks",
+            TriggerEvent.DealsDamage => $"Whenever {def.Name} deals damage",
+            TriggerEvent.Upkeep => "At the beginning of your upkeep",
+            TriggerEvent.EndStep => "At the beginning of your end step",
+            TriggerEvent.Draw => "Whenever you draw a card",
+            _ => $"When {def.Name} triggers",
+        };
+        if (t.IfControls != null) when += $", if you control {Article(t.IfControls)} {t.IfControls}";
+        if (t.RequiresCommander) when += ", if you control your commander";
+        string what = t.Effect switch
+        {
+            CardEffect.DrawCards => $"draw {(t.EffectValue == 1 ? "a card" : NumberWord(t.EffectValue) + " cards")}",
+            CardEffect.GainLife => t.EffectValue == 1 ? "you gain 1 life" : $"you gain {NumberWord(t.EffectValue)} life",
+            CardEffect.DamageAny => $"deal {NumberWord(t.EffectValue)} damage to {PlayerSetPhrase(t.TargetPlayer)}",
+            CardEffect.LoseLife => t.TargetPlayer switch
+            {
+                "eachOpponent" => t.EffectValue == 1 ? "each opponent loses 1 life" : $"each opponent loses {NumberWord(t.EffectValue)} life",
+                "eachPlayer" => t.EffectValue == 1 ? "each player loses 1 life" : $"each player loses {NumberWord(t.EffectValue)} life",
+                _ => t.EffectValue == 1 ? "you lose 1 life" : $"you lose {NumberWord(t.EffectValue)} life",
+            },
+            _ => t.Effect.ToString(),
+        };
+        if (t.DelayedUntilStep.HasValue)
+            return $"{when}, {what} at the beginning of the next end step.";
+        return $"{when}, {what}.";
+    }
+
+    private static string SpellSentence(CardDefinition def, CardDatabase? db) => def.Effect switch
+    {
+        CardEffect.DrawCards => def.EffectValue == 1 ? "Draw a card." : $"Draw {NumberWord(def.EffectValue)} cards.",
+        CardEffect.DestroyTargetCreature => "Destroy target creature.",
+        CardEffect.DestroyAll => "Destroy all creatures.",
+        CardEffect.CounterTargetSpell => "Counter target spell.",
+        CardEffect.GainLife => def.EffectValue == 1 ? "You gain 1 life." : $"You gain {NumberWord(def.EffectValue)} life.",
+        CardEffect.DamageAny when def.TargetsRequired > 0 => def.TargetType switch
+        {
+            "any" => $"Deal {NumberWord(def.EffectValue)} damage to any target.",
+            "player" => $"Deal {NumberWord(def.EffectValue)} damage to target player.",
+            "opponent" => $"Deal {NumberWord(def.EffectValue)} damage to target opponent.",
+            _ => $"Deal {NumberWord(def.EffectValue)} damage to target creature.",
+        },
+        CardEffect.DamageAny => $"Deal {NumberWord(def.EffectValue)} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
+        CardEffect.LoseLife when def.TargetsRequired > 0 => def.TargetType switch
+        {
+            "player" => def.EffectValue == 1 ? "Target player loses 1 life." : $"Target player loses {NumberWord(def.EffectValue)} life.",
+            _ => def.EffectValue == 1 ? "Target opponent loses 1 life." : $"Target opponent loses {NumberWord(def.EffectValue)} life.",
+        },
+        CardEffect.LoseLife => def.EffectTargetPlayer switch
+        {
+            "eachOpponent" => def.EffectValue == 1 ? "Each opponent loses 1 life." : $"Each opponent loses {NumberWord(def.EffectValue)} life.",
+            "eachPlayer" => def.EffectValue == 1 ? "Each player loses 1 life." : $"Each player loses {NumberWord(def.EffectValue)} life.",
+            _ => def.EffectValue == 1 ? "You lose 1 life." : $"You lose {NumberWord(def.EffectValue)} life.",
+        },
+        CardEffect.CreateToken when db != null && def.TokenId != null && db.TryGet(def.TokenId, out var tok) && tok != null
+            => TokenSentence(def, tok),
+        CardEffect.CreateToken => "Create creature tokens.",
+        CardEffect.AddCounters => def.EffectValue == 1
+            ? "Put a +1/+1 counter on target creature."
+            : $"Put {NumberWord(def.EffectValue)} +1/+1 counters on target creature.",
+        CardEffect.MoveZoneTo => (def.MoveDestination, def.MoveToLibraryTop) switch
+        {
+            (Zone.Hand, _) => "Return target creature to its owner's hand.",
+            (Zone.Graveyard, _) => "Put target creature into its owner's graveyard.",
+            (Zone.Exile, _) => "Exile target creature.",
+            (Zone.Library, true) => "Put target creature on top of its owner's library.",
+            (Zone.Library, false) => "Put target creature on the bottom of its owner's library.",
+            (Zone.Battlefield, _) => "Put target creature onto the battlefield.",
+            _ => "Move target creature.",
+        },
+        CardEffect.CopyPermanent when !def.IsCreature => "Create a token that's a copy of target creature"
+            + (def.CopyExceptKeywords is { Count: > 0 }
+                ? $", except it doesn't have {string.Join(", ", def.CopyExceptKeywords)}" : "")
+            + (def.CopyExceptTypes is { Count: > 0 }
+                ? $", except it isn't {string.Join(" or ", def.CopyExceptTypes)}" : "")
+            + (def.CopyPlusCounters > 0 ? $", with {NumberWord(def.CopyPlusCounters)} +1/+1 counters on it" : "")
+            + ".",
+        CardEffect.CopyPermanent => "You may have this creature enter as a copy of target creature"
+            + (def.CopyExceptKeywords is { Count: > 0 }
+                ? $", except it doesn't have {string.Join(", ", def.CopyExceptKeywords)}" : "")
+            + (def.CopyExceptTypes is { Count: > 0 }
+                ? $", except it isn't {string.Join(" or ", def.CopyExceptTypes)}" : "")
+            + (def.CopyPlusCounters > 0 ? $", with {NumberWord(def.CopyPlusCounters)} +1/+1 counters on it" : "")
+            + ".",
+        CardEffect.CopySpell when def.CopyNewTargets == "choose" => "Copy target spell. You may choose new targets for the copy. The copy isn't cast.",
+        CardEffect.CopySpell => "Copy target spell with the same targets. The copy isn't cast.",
+        CardEffect.None when def.Replacements is { Count: > 0 } => "", // pure shield spell: the ability sentences above are the rules text
+        _ => $"{def.Effect}.",
+    };
+
+    private static string PlayerSetPhrase(string? sel) => sel switch
+    {
+        "eachOpponent" => "each opponent",
+        "eachPlayer" => "each player",
+        _ => "you",
+    };
+
+    private static string TokenSentence(CardDefinition def, CardDefinition tok)
+    {
+        // Token TypeLine is loader-generated ("Creature — Soldier Scout"): subtypes ride after the em dash.
+        string sub = tok.TypeLine.Contains('—') ? tok.TypeLine.Split('—')[1].Trim() : "";
+        string kind = (sub.Length > 0 ? sub + " " : "") + "creature";
+        string count = def.EffectValue == 1 ? "a" : NumberWord(def.EffectValue);
+        string plural = def.EffectValue == 1 ? "token" : "tokens";
+        string kw = tok.Keywords is { Count: > 0 } ? " with " + string.Join(", ", tok.Keywords) : "";
+        return $"Create {count} {tok.Power}/{tok.Toughness} {kind} {plural}{kw}.";
+    }
+
+    private static string ManaLetter(ManaColor c) => c switch
+    {
+        ManaColor.White => "{W}",
+        ManaColor.Blue => "{U}",
+        ManaColor.Black => "{B}",
+        ManaColor.Red => "{R}",
+        ManaColor.Green => "{G}",
+        _ => "{C}",
+    };
+
+    private static string Article(string word)
+    {
+        if (string.IsNullOrEmpty(word)) return "a";
+        char c = char.ToLowerInvariant(word[0]);
+        return "aeiou".Contains(c) ? "an" : "a";
+    }
+
+    internal static string NumberWord(int n) => n switch
+    {
+        0 => "zero", 1 => "one", 2 => "two", 3 => "three", 4 => "four",
+        5 => "five", 6 => "six", 7 => "seven", 8 => "eight", 9 => "nine",
+        10 => "ten", 11 => "eleven", 12 => "twelve",
+        _ => n.ToString(),
+    };
+}

@@ -1,0 +1,602 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Collections.Immutable;
+// 1,000 seeded random-action games: no illegal state, no exception (acceptance criteria).
+using System.Collections.Immutable;
+
+namespace MtgEngine.Tests;
+
+public static class FuzzTests
+{
+    public static void ValidateState(GameEngine eng)
+    {
+        var s = eng.State;
+        // Every referenced object exists; zones disjoint; pools non-negative.
+        var seen = new HashSet<int>();
+        void check(IEnumerable<int> ids, string zone)
+        {
+            foreach (var id in ids)
+            {
+                if (!s.Objects.TryGetValue(id, out var o))
+                    throw new Exception($"Zone {zone} references missing object {id}.");
+                if (!seen.Add(id)) throw new Exception($"Object {id} in two zones.");
+                if (o.Id != id) throw new Exception($"Key/id mismatch {id}.");
+            }
+        }
+        foreach (var p in s.Players)
+        {
+            check(p.Library, $"P{p.Index}.Library");
+            check(p.Hand, $"P{p.Index}.Hand");
+            check(p.Graveyard, $"P{p.Index}.Grave");
+            if (p.Mana.Total < 0) throw new Exception("Negative mana.");
+            if (p.Mana.White < 0 || p.Mana.Blue < 0 || p.Mana.Black < 0 || p.Mana.Red < 0 || p.Mana.Green < 0 || p.Mana.Colorless < 0)
+                throw new Exception("Negative mana pile.");
+        }
+        // Battlefield / stack objects.
+        foreach (var id in s.Battlefield)
+        {
+            if (!s.Objects.TryGetValue(id, out var o)) throw new Exception($"Battlefield missing {id}.");
+            if (o.Zone != Zone.Battlefield) throw new Exception($"Battlefield object {id} has zone {o.Zone}.");
+            if (!seen.Add(id)) throw new Exception($"Object {id} in two zones.");
+        }
+        foreach (var id in s.Exile)
+        {
+            if (!s.Objects.TryGetValue(id, out var o)) throw new Exception($"Exile references missing {id}.");
+            if (o.Zone != Zone.Exile) throw new Exception($"Exile object {id} has zone {o.Zone}.");
+            if (!seen.Add(id)) throw new Exception($"Object {id} in two zones.");
+        }
+        foreach (var id in s.Command)
+        {
+            if (!s.Objects.TryGetValue(id, out var o)) throw new Exception($"Command references missing {id}.");
+            if (o.Zone != Zone.Command) throw new Exception($"Command object {id} has zone {o.Zone}.");
+            if (!seen.Add(id)) throw new Exception($"Object {id} in two zones.");
+        }
+        foreach (var st in s.Stack)
+        {
+            // Spells live on the stack (400.7: hand -> stack new identity).
+            // Triggered/activated abilities are stack items whose source is a permanent
+            // that stays on the battlefield (or may have left independently per 603).
+            if (st.Kind == StackItemKind.Spell)
+            {
+                if (!s.Objects.TryGetValue(st.SourceObjectId, out var o)) throw new Exception($"Stack #{st.StackId} missing source {st.SourceObjectId}.");
+                if (o.Zone != Zone.Stack) throw new Exception($"Stack source {st.SourceObjectId} zone {o.Zone}.");
+            }
+            else
+            {
+                if (s.Objects.TryGetValue(st.SourceObjectId, out var o))
+                {
+                    if (o.Zone != Zone.Battlefield && o.Zone != Zone.Graveyard && o.Zone != Zone.Exile && o.Zone != Zone.Command && o.Zone != Zone.Stack)
+                        throw new Exception($"Stack #{st.StackId} ability source {st.SourceObjectId} has unexpected zone {o.Zone}.");
+                }
+                // Missing source allowed: source may have changed zones / left (603 independence).
+            }
+        }
+        if (s.Players.Length < 2 || s.Players.Length > 6) throw new Exception("Player count out of range.");
+        // ---- Phase 2 invariants: watermarks, queue/delayed liveness, combat refs ----
+        foreach (var id in s.Objects.Keys)
+            if (id >= s.NextObjectId) throw new Exception($"Object id {id} >= watermark {s.NextObjectId}.");
+        foreach (var st in s.Stack)
+            if (st.StackId >= s.NextStackId) throw new Exception($"Stack id {st.StackId} >= watermark {s.NextStackId}.");
+        foreach (var t in s.QueuedTriggers)
+        {
+            if (t.TriggerId >= s.NextTriggerId) throw new Exception($"Queued trigger {t.TriggerId} >= watermark {s.NextTriggerId}.");
+            if (!s.Players[t.Controller].IsAlive) throw new Exception($"Queued trigger {t.TriggerId} for dead player {t.Controller}.");
+            if (t.TriggeringEventSeq < 0 || t.TriggeringEventSeq >= eng.Log.Count)
+                throw new Exception($"Queued trigger {t.TriggerId} cites missing event {t.TriggeringEventSeq}.");
+        }
+        foreach (var d in s.DelayedTriggers)
+        {
+            if (d.TriggerId >= s.NextTriggerId) throw new Exception($"Delayed trigger {d.TriggerId} >= watermark.");
+            if (!s.Players[d.Controller].IsAlive) throw new Exception($"Delayed trigger {d.TriggerId} for dead player.");
+            if (d.FireTurnNumber < s.TurnNumber) throw new Exception($"Delayed trigger {d.TriggerId} missed turn {d.FireTurnNumber} (now {s.TurnNumber}).");
+        }
+        if (s.Combat != null)
+        {
+            if (!TurnStructure.IsCombatStep(s.Step)) throw new Exception($"Combat state outside combat steps ({s.Step}).");
+            foreach (var a in s.Combat.Attackers)
+            {
+                if (!s.Objects.ContainsKey(a.AttackerId) && !s.Combat.RemovedFromCombat.Contains(a.AttackerId) && !a.RemovedFromCombat)
+                    throw new Exception($"Attacker {a.AttackerId} vanished without a removal mark.");
+            }
+            foreach (var b in s.Combat.Blockers)
+            {
+                if (!s.Objects.ContainsKey(b.BlockerId) && !s.Combat.RemovedFromCombat.Contains(b.BlockerId))
+                    throw new Exception($"Blocker {b.BlockerId} vanished without a removal mark.");
+                if (!s.Combat.Attackers.Any(a => a.AttackerId == b.AttackerId))
+                    throw new Exception($"Blocker {b.BlockerId} faces unknown attacker {b.AttackerId}.");
+            }
+            foreach (var o in s.Combat.BlockerOrders)
+            {
+                if (!s.Combat.Attackers.Any(a => a.AttackerId == o.AttackerId))
+                    throw new Exception($"Order for unknown attacker {o.AttackerId}.");
+                foreach (var id in o.OrderedBlockerIds)
+                    if (!s.Combat.Blockers.Any(b => b.AttackerId == o.AttackerId && b.BlockerId == id))
+                        throw new Exception($"Order lists non-blocker {id}.");
+            }
+        }
+        foreach (var l in s.Losers)
+            if (s.Players[l].IsAlive) throw new Exception($"Loser {l} is alive.");
+        foreach (var p in s.Players)
+            if (p.PoisonCounters < 0) throw new Exception("Negative poison.");
+        // ---- replacement hook invariants: active entries are a live fold ----
+        var seenRepl = new HashSet<int>();
+        foreach (var e in s.ReplacementEffects)
+        {
+            if (!seenRepl.Add(e.Id)) throw new Exception($"Duplicate replacement id {e.Id}.");
+            if (e.Id >= s.NextReplacementId) throw new Exception($"Replacement {e.Id} >= watermark {s.NextReplacementId}.");
+            if (e.InsteadNode == "preventDamage")
+            {
+                if (e.ShieldRemaining <= 0) throw new Exception($"Replacement {e.Id} exhausted shield still active.");
+                if (e.ShieldRemaining > e.InsteadAmount) throw new Exception($"Replacement {e.Id} shield above installed amount.");
+            }
+            if (e.InsteadDoubles && (e.InsteadNode != "gainLife" || e.InsteadAmount != 0 || e.ReplacesEvent != "lifeGain"))
+                throw new Exception($"Replacement {e.Id} doubling outside lifeGain-replaces gainLife/amount-zero.");
+            if (e.InsteadNode == "createToken")
+            {
+                if (e.InsteadAmount < 1) throw new Exception($"Replacement {e.Id} createToken needs a positive token count.");
+                if (e.InsteadTokenId == null) throw new Exception($"Replacement {e.Id} createToken cites no token definition.");
+                if (e.ReplacesEvent != "draw" && e.ReplacesEvent != "damage")
+                    throw new Exception($"Replacement {e.Id} createToken outside draw/damage.");
+                if (!eng.Cards.TryGet(e.InsteadTokenId, out var tok) || tok == null || !tok.IsCreature)
+                    throw new Exception($"Replacement {e.Id} createToken cites unknown/non-creature token {e.InsteadTokenId}.");
+            }
+            else if (e.InsteadTokenId != null)
+                throw new Exception($"Replacement {e.Id} non-token edge cites a token definition.");
+            if ((e.InsteadNode == "draw" || e.InsteadNode == "gainLife") && e.ReplacesEvent == "damage" && e.InsteadDoubles)
+                throw new Exception($"Replacement {e.Id} cross-kind damage edge carries mode=double.");
+            if (e.InsteadNode == "draw" && e.ReplacesEvent != "draw" && e.ReplacesEvent != "damage")
+                throw new Exception($"Replacement {e.Id} draw edge outside draw/damage.");
+            if (e.InsteadNode == "gainLife" && e.ReplacesEvent != "lifeGain" && e.ReplacesEvent != "damage")
+                throw new Exception($"Replacement {e.Id} gainLife edge outside lifeGain/damage.");
+            if (e.DamageScope != "all" && e.DamageScope != "combat")
+                throw new Exception($"Replacement {e.Id} damageScope '{e.DamageScope}' outside all/combat.");
+            if (e.DamageScope == "combat" && e.ReplacesEvent != "damage")
+                throw new Exception($"Replacement {e.Id} combat scope outside damage.");
+            if (e.ControllerIndex >= 0)
+            {
+                // Spell-anchored (0.2.12): controller-anchored, no battlefield
+                // source required (the granting spell resolved and left, or
+                // ceased entirely for copies). The source def must be a spell.
+                if (!eng.Cards.TryGet(e.SourceDefId, out var sdef) || sdef == null || !sdef.IsSpell)
+                    throw new Exception($"Replacement {e.Id} explicit controller cites non-spell source {e.SourceDefId}.");
+                continue;
+            }
+            // 614 analog of 611.2a: entries retire when their source leaves,
+            // so every active entry's source is on the battlefield.
+            if (!s.Objects.TryGetValue(e.SourceObjectId, out var rsrc))
+                throw new Exception($"Replacement {e.Id} source {e.SourceObjectId} missing.");
+            if (rsrc.Zone != Zone.Battlefield)
+                throw new Exception($"Replacement {e.Id} source not on battlefield (should have retired).");
+        }
+        // ---- copy hook invariants: active entries are a live fold ----
+        var seenCopy = new HashSet<int>();
+        foreach (var e in s.CopyEffects)
+        {
+            if (!seenCopy.Add(e.Id)) throw new Exception($"Duplicate copy id {e.Id}.");
+            if (e.Id >= s.NextCopyId) throw new Exception($"Copy {e.Id} >= watermark {s.NextCopyId}.");
+            if (!s.Objects.TryGetValue(e.ObjectId, out var cobj))
+                throw new Exception($"Copy {e.Id} object {e.ObjectId} missing.");
+            if (cobj.Zone != Zone.Battlefield)
+                throw new Exception($"Copy {e.Id} object not on the battlefield (should have retired).");
+            if (!eng.Cards.TryGet(e.CopiedDefId, out var cdef) || cdef == null)
+                throw new Exception($"Copy {e.Id} cites unknown definition {e.CopiedDefId}.");
+        }
+        // Log/Seq lockstep: every commit path (Append and AppendReplaced
+        // alike) logs in ascending Seq order, so readers may reconstruct with
+        // TakeWhile(e => e.Seq <= n). A path that reserves a Seq and logs
+        // later-numbered facts before the event itself breaks StateAt
+        // silently (TakeWhile stops early and drops the main event).
+        for (int i = 1; i < eng.Log.Count; i++)
+            if (eng.Log[i].Seq <= eng.Log[i - 1].Seq)
+                throw new Exception($"Log order violation at index {i}: Seq {eng.Log[i].Seq} after {eng.Log[i - 1].Seq}.");
+        // 616.1 staging sanity: a ReplacementOrderRequest pending holds staged
+        // inputs only (matching request/player/candidates, all live); no other
+        // pending (or none) holds no staging.
+        var rorPending = eng.Pending as ReplacementOrderRequest;
+        bool isReplPending = rorPending != null;
+        var staged = eng.StagedReplacement;
+        if (isReplPending != (staged != null))
+            throw new Exception("Staging/pending mismatch: ReplacementOrderRequest pending without (or without) staged inputs.");
+        if (isReplPending && staged != null)
+        {
+            if (rorPending!.RequestId != staged.Value.RequestId) throw new Exception("Staged request id mismatch.");
+            if (rorPending.PlayerIndex != staged.Value.PlayerIndex) throw new Exception("Staged player mismatch.");
+            if (!rorPending.CandidateReplacementIds.SequenceEqual(staged.Value.CandidateIds))
+                throw new Exception("Staged candidates mismatch.");
+            if (staged.Value.CandidateIds.Length < 2) throw new Exception("Staging requires >= 2 candidates.");
+            if (staged.Value.CandidateIds.Distinct().Count() != staged.Value.CandidateIds.Length)
+                throw new Exception("Staged candidates contain duplicates.");
+            foreach (var id in staged.Value.CandidateIds)
+                if (!s.ReplacementEffects.Any(e => e.Id == id))
+                    throw new Exception($"Staged candidate {id} is not an active replacement.");
+        }
+        // choose-target staging sanity: a ChooseCopyTargetsRequest pending holds
+        // staged inputs only (matching request/player/stack ids, copied spell
+        // still on the stack, non-empty options, target count consistent);
+        // no other pending (or none) holds choose staging.
+        var ccrPending = eng.Pending as ChooseCopyTargetsRequest;
+        bool isChoosePending = ccrPending != null;
+        var stagedChoose = eng.StagedCopyChoice;
+        if (isChoosePending != (stagedChoose != null))
+            throw new Exception("Staging/pending mismatch: ChooseCopyTargetsRequest pending without (or without) staged inputs.");
+        if (isChoosePending && stagedChoose != null)
+        {
+            if (ccrPending!.RequestId != stagedChoose.Value.RequestId) throw new Exception("Staged choose request id mismatch.");
+            if (ccrPending.PlayerIndex != stagedChoose.Value.PlayerIndex) throw new Exception("Staged choose player mismatch.");
+            if (ccrPending.SourceStackId != stagedChoose.Value.CopiedStackId) throw new Exception("Staged choose stack id mismatch.");
+            if (!s.Stack.Any(st => st.StackId == stagedChoose.Value.CopiedStackId && st.Kind == StackItemKind.Spell))
+                throw new Exception("Staged choose cites a spell no longer on the stack.");
+            if (!s.Stack.Any(st => st.StackId == stagedChoose.Value.TwincastStackId && st.Kind == StackItemKind.Spell))
+                throw new Exception("Staged choose cites a resolving spell no longer on the stack.");
+            if (ccrPending.Options.IsEmpty) throw new Exception("Staged choose carries no options.");
+        }
+    }
+
+    /// <summary>Menace fix-up for the fuzz blocker: add one more eligible blocker to a
+    /// singly-blocked menace attacker. Returns false when nothing can fix it.</summary>
+    public static bool TryFixMenace(GameEngine eng, DeclareBlockersRequest dbr, List<BlockAssignment> asg)
+    {
+        var counts = new Dictionary<int, int>();
+        foreach (var b in asg) { counts.TryGetValue(b.AttackerId, out int n); counts[b.AttackerId] = n + 1; }
+        var assigned = asg.Select(b => b.BlockerId).ToHashSet();
+        var cards = TestHelpers.Cards();
+        foreach (var kv in counts)
+        {
+            if (kv.Value != 1) continue;
+            if (!eng.State.Objects.TryGetValue(kv.Key, out var ao)) continue;
+            if (!cards.TryGet(ao.DefinitionId, out var adef) || adef?.Keywords == null) continue;
+            if (!adef.Keywords.Contains("menace", StringComparer.OrdinalIgnoreCase)) continue;
+            foreach (var o in dbr.LegalBlockers)
+            {
+                if (assigned.Contains(o.CreatureId)) continue;
+                if (!o.CanBlockAttackerIds.Contains(kv.Key)) continue;
+                asg.Add(new BlockAssignment(o.CreatureId, kv.Key));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void RunRandomGame(ulong seed, int maxTurns = 60, int maxSteps = 4000)
+    {
+        var rng = new Random((int)(seed & 0x7FFFFFFF) + 7919);
+        int nPlayers = 2 + (rng.Next() % 2 == 0 ? 0 : rng.Next(1, 3)); // 2-4 mostly, sometimes up to 4
+        if (seed % 10 == 0) nPlayers = 2 + (int)(seed % 5); // cover 2-6 across seeds
+        nPlayers = Math.Clamp(nPlayers, 2, 6);
+        var lands = new[] { "forest", "island", "swamp", "mountain", "plains" };
+        var spells = new[] { "grizzly", "rune_mare", "sage_owl", "divination", "murder", "cancel", "twin_seer" };
+        var decks = new List<List<string>>();
+        for (int p = 0; p < nPlayers; p++)
+        {
+            var d = new List<string>();
+            string land = lands[rng.Next(lands.Length)];
+            for (int i = 0; i < 24; i++) d.Add(rng.NextDouble() < 0.8 ? land : lands[rng.Next(lands.Length)]);
+            for (int i = 0; i < 16; i++) d.Add(spells[rng.Next(spells.Length)]);
+            decks.Add(d);
+        }
+        var eng = TestHelpers.NewGame(decks, seed);
+        int steps = 0;
+        int fails = 0;
+        while (!eng.State.IsGameOver && eng.State.TurnNumber <= maxTurns && steps++ < maxSteps)
+        {
+            var pend = eng.Pending;
+            if (pend == null)
+            {
+                // AutoAdvanced to game over or stuck; break.
+                break;
+            }
+            switch (pend)
+            {
+                case MulliganRequest mr:
+                    {
+                        // Keep 70%, mulligan max twice (London converges).
+                        bool keep = rng.NextDouble() < 0.7 || eng.State.Players[mr.PlayerIndex].MulligansTaken >= 2;
+                        var r = eng.SubmitDecision(new MulliganResponse(mr.RequestId, mr.PlayerIndex, keep));
+                        if (!r.Ok) throw new Exception($"seed {seed}: mulligan rejected: {r.Rejection}");
+                        break;
+                    }
+                case BottomCardsRequest br:
+                    {
+                        var shuffled = br.HandCardIds.OrderBy(_ => rng.Next()).Take(br.CountToBottom).ToImmutableArray();
+                        var r = eng.SubmitDecision(new BottomCardsResponse(br.RequestId, br.PlayerIndex, shuffled));
+                        if (!r.Ok) throw new Exception($"seed {seed}: bottom rejected: {r.Rejection}");
+                        break;
+                    }
+                case PriorityActionRequest pr:
+                    {
+                        var opts = pr.Available;
+                        // Weighted: pass 35%, else random action.
+                        PriorityActionResponse resp;
+                        if (rng.NextDouble() < 0.35 || opts.Length <= 1)
+                            resp = new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass);
+                        else
+                        {
+                            var pick = opts[1 + rng.Next(opts.Length - 1)];
+                            resp = new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, pick.Type, pick.CardObjectId);
+                        }
+                        var r = eng.SubmitDecision(resp);
+                        if (!r.Ok)
+                        {
+                            // Legal rejections (e.g. short mana) are fine; force pass after 3 fails.
+                            if (++fails > 3)
+                            {
+                                var rp = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
+                                if (!rp.Ok) throw new Exception($"seed {seed}: even pass rejected: {rp.Rejection}");
+                                fails = 0;
+                            }
+                        }
+                        else fails = 0;
+                        break;
+                    }
+                case TargetSelectionRequest tr:
+                    {
+                        if (tr.Options.IsEmpty) throw new Exception($"seed {seed}: no target options but request emitted.");
+                        var pick = tr.Options[rng.Next(tr.Options.Length)];
+                        var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex,
+                            ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                        if (!r.Ok) throw new Exception($"seed {seed}: target rejected: {r.Rejection}");
+                        break;
+                    }
+                case ManaPaymentRequest mr2:
+                    {
+                        var r = eng.SubmitDecision(new ManaPaymentResponse(mr2.RequestId, mr2.PlayerIndex, null));
+                        if (!r.Ok)
+                        {
+                            // Insufficient mana: will be retried as pass by priority loop (pending reverts? No:
+                            // our engine keeps ManaPayment pending after rejection. Force-cancel by passing?
+                            // Simplest: leave pending; next loop picks... but pending is still mana, not priority.
+                            // To escape, we must pass priority — but we can't from mana state. Instead treat as
+                            // expected rejection and back out: the engine has no cancel, so count it and
+                            // continue passing? Actually rejection leaves ManaPayment pending; random agent would
+                            // retry forever. Break out by tapping lands? Can't (not priority). This is a design
+                            // trap: agent attempted an unpayable cast. In real play the player wouldn't announce it.
+                            // Our Available includes unpayable casts, so agent can get stuck. Workaround: the test
+                            // harness cannot cancel; so we fail the game as "agent error", not engine error —
+                            // but to keep fuzz moving, restart loop by forcing a pass via reflection? No.
+                            // Instead: this state is agent-induced deadlock; throw a special exception and let
+                            // RunRandomGame catch it as an agent mistake (not counted as engine bug) by
+                            // rebuilding? Simpler: since Engine has no cancel-cast, avoid announcing unpayable
+                            // casts in the first place: check CanPay before picking CastSpell.
+                            throw new Exception($"seed {seed}: agent chose unpayable cast (harness flaw): {r.Rejection}");
+                        }
+                        break;
+                    }
+                case TriggerOrderRequest tor:
+                    {
+                        var order = tor.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                        var r = eng.SubmitDecision(new TriggerOrderResponse(tor.RequestId, tor.PlayerIndex, order));
+                        if (!r.Ok) throw new Exception($"seed {seed}: order rejected: {r.Rejection}");
+                        break;
+                    }
+                case ReplacementOrderRequest ror:
+                    {
+                        var order = ror.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                        var r = eng.SubmitDecision(new ReplacementOrderResponse(ror.RequestId, ror.PlayerIndex, order));
+                        if (!r.Ok) throw new Exception($"seed {seed}: replacement order rejected: {r.Rejection}");
+                        break;
+                    }
+                case ChooseCopyTargetsRequest ccr:
+                    {
+                        // Unreachable with the fixed fuzz decks (no copy cards),
+                        // but answered randomly like every other choice so the
+                        // driver stays total if that ever changes.
+                        var cdef = eng.Cards.Get(ccr.CopiedDefinitionId);
+                        var picks = ccr.Options.OrderBy(_ => rng.Next()).Take(cdef.TargetsRequired)
+                            .Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
+                        var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr.RequestId, ccr.PlayerIndex, picks));
+                        if (!r.Ok) throw new Exception($"seed {seed}: choose-copy rejected: {r.Rejection}");
+                        break;
+                    }
+                case DiscardRequest dr:
+                    {
+                        var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
+                        var r = eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, disc));
+                        if (!r.Ok) throw new Exception($"seed {seed}: discard rejected: {r.Rejection}");
+                        break;
+                    }
+                default:
+                    throw new Exception($"seed {seed}: unknown request {pend.GetType().Name}");
+            }
+            if (steps % 50 == 0) ValidateState(eng);
+        }
+        ValidateState(eng);
+        // Replay check on a sample of games (every 100th) to keep fuzz fast.
+        if (seed % 100 == 0)
+        {
+            var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
+            if (!GameSerialization.StatesEqual(eng.State, rebuilt))
+                throw new Exception($"seed {seed}: replay mismatch");
+        }
+    }
+
+    public static string RunSeedRangeJson(int start, int count)
+    {
+        for (ulong seed = (ulong)start; seed < (ulong)(start + count); seed++)
+            RunOneManaAwareSeed(seed);
+        return $"ok {start}-{start + count - 1}";
+    }
+
+    public static void RunOneManaAwareSeed(ulong seed)
+    {
+            var rng = new Random((int)(seed & 0x7FFFFFFF) + 7919);
+            int nPlayers = seed % 10 == 0 ? 2 + (int)(seed % 5) : (rng.NextDouble() < 0.5 ? 2 : 2 + rng.Next(1, 3));
+            nPlayers = Math.Clamp(nPlayers, 2, 6);
+            var lands = new[] { "forest", "island", "swamp", "mountain", "plains" };
+            var spells = new[] { "grizzly", "rune_mare", "sage_owl", "divination", "murder", "cancel", "twin_seer",
+                "sky_drake", "giant_spider", "first_blade", "twin_axe", "venom_snake", "trample_beast",
+                "soul_warden", "vigilant_guard", "swift_goblin", "sneak_thief", "pacifist_wall", "adamant_golem",
+                "shroud_elf", "ward_mage", "flash_spirit", "mire_imp", "fleeing_scout", "war_herald", "dawn_priest",
+                "dusk_rogue", "loyal_squire", "blood_scribe", "anthem_bearer", "omen_heron" };
+            var decks = new List<List<string>>();
+            for (int p = 0; p < nPlayers; p++)
+            {
+                var d = new List<string>();
+                string land = lands[rng.Next(lands.Length)];
+                for (int i = 0; i < 24; i++) d.Add(rng.NextDouble() < 0.8 ? land : lands[rng.Next(lands.Length)]);
+                for (int i = 0; i < 16; i++) d.Add(spells[rng.Next(spells.Length)]);
+                decks.Add(d);
+            }
+            var eng = TestHelpers.NewGame(decks, seed);
+            int steps = 0;
+            while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000)
+            {
+                var pend = eng.Pending;
+                if (pend == null) break;
+                switch (pend)
+                {
+                    case MulliganRequest mr:
+                        {
+                            bool keep = rng.NextDouble() < 0.7 || eng.State.Players[mr.PlayerIndex].MulligansTaken >= 2;
+                            var r = eng.SubmitDecision(new MulliganResponse(mr.RequestId, mr.PlayerIndex, keep));
+                            if (!r.Ok) throw new Exception($"seed {seed}: mulligan: {r.Rejection}");
+                            break;
+                        }
+                    case BottomCardsRequest br:
+                        {
+                            var s = br.HandCardIds.OrderBy(_ => rng.Next()).Take(br.CountToBottom).ToImmutableArray();
+                            var r = eng.SubmitDecision(new BottomCardsResponse(br.RequestId, br.PlayerIndex, s));
+                            if (!r.Ok) throw new Exception($"seed {seed}: bottom: {r.Rejection}");
+                            break;
+                        }
+                    case PriorityActionRequest pr:
+                        {
+                            // Mana-aware: filter CastSpell to payable only.
+                            var pool = eng.State.Players[pr.PlayerIndex].Mana;
+                            // Ward surprise guard: targeted spells may cost ward (702.21) — skip them
+                            // while any ward permanent is on the battlefield (no cancel-cast exists).
+                            bool wardOut = eng.State.Battlefield.Any(id =>
+                            {
+                                if (!eng.State.Objects.TryGetValue(id, out var wo)) return false;
+                                return TestHelpers.Cards().TryGet(wo.DefinitionId, out var wod) && wod?.WardCost != null;
+                            });
+                            var payable = new List<AvailableAction> { pr.Available[0] }; // pass always
+                            foreach (var a in pr.Available.Skip(1))
+                            {
+                                if (a.Type == PriorityActionType.CastSpell)
+                                {
+                                    if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
+                                    var def = TestHelpers.Cards().Get(ho.DefinitionId);
+                                    var cost = def.Cost ?? ManaCost.Zero;
+                                    if (!pool.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
+                                    if (def.NeedsTargets && wardOut) continue;
+                                }
+                                payable.Add(a);
+                            }
+                            AvailableAction pick = payable.Count <= 1 || rng.NextDouble() < 0.35
+                                ? payable[0]
+                                : payable[1 + rng.Next(payable.Count - 1)];
+                            PriorityActionResponse resp = pick.Type == PriorityActionType.Pass
+                                ? new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)
+                                : new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, pick.Type, pick.CardObjectId);
+                            var r = eng.SubmitDecision(resp);
+                            if (!r.Ok) throw new Exception($"seed {seed}: priority {pick.Type}: {r.Rejection}");
+                            break;
+                        }
+                    case TargetSelectionRequest tr:
+                        {
+                            var pick = tr.Options[rng.Next(tr.Options.Length)];
+                            var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex,
+                                ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                            if (!r.Ok) throw new Exception($"seed {seed}: targets: {r.Rejection}");
+                            break;
+                        }
+                    case ManaPaymentRequest mr2:
+                        {
+                            var r = eng.SubmitDecision(new ManaPaymentResponse(mr2.RequestId, mr2.PlayerIndex, null));
+                            if (!r.Ok) throw new Exception($"seed {seed}: mana (should be payable): {r.Rejection}");
+                            break;
+                        }
+                    case TriggerOrderRequest tor:
+                        {
+                            var order = tor.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                            var r = eng.SubmitDecision(new TriggerOrderResponse(tor.RequestId, tor.PlayerIndex, order));
+                            if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                            break;
+                        }
+                    case ReplacementOrderRequest ror2:
+                        {
+                            var order = ror2.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                            var r = eng.SubmitDecision(new ReplacementOrderResponse(ror2.RequestId, ror2.PlayerIndex, order));
+                            if (!r.Ok) throw new Exception($"seed {seed}: replacement order: {r.Rejection}");
+                            break;
+                        }
+                    case DiscardRequest dr:
+                        {
+                            var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
+                            var r = eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, disc));
+                            if (!r.Ok) throw new Exception($"seed {seed}: discard: {r.Rejection}");
+                            break;
+                        }
+                    case DeclareAttackersRequest dar:
+                        {
+                            var asg = new List<AttackAssignment>();
+                            foreach (var o in dar.LegalAttackers)
+                            {
+                                if (o.CanAttackPlayerIndices.IsEmpty) continue;
+                                if (rng.NextDouble() < 0.5)
+                                    asg.Add(new AttackAssignment(o.CreatureId,
+                                        o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)]));
+                            }
+                            var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, asg.ToImmutableArray()));
+                            if (!r.Ok) throw new Exception($"seed {seed}: attackers: {r.Rejection}");
+                            break;
+                        }
+                    case DeclareBlockersRequest dbr:
+                        {
+                            var asg = new List<BlockAssignment>();
+                            foreach (var o in dbr.LegalBlockers)
+                            {
+                                if (o.CanBlockAttackerIds.IsEmpty) continue;
+                                if (rng.NextDouble() < 0.5)
+                                    asg.Add(new BlockAssignment(o.CreatureId,
+                                        o.CanBlockAttackerIds[rng.Next(o.CanBlockAttackerIds.Length)]));
+                            }
+                            var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, asg.ToImmutableArray()));
+                            // Menace (702.111): exactly one blocker is illegal when fixable — add one and retry.
+                            int tries = 0;
+                            while (!r.Ok && r.Rejection != null && r.Rejection.Reason.Contains("menace") && tries++ < 5)
+                            {
+                                if (!TryFixMenace(eng, dbr, asg)) break;
+                                r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, asg.ToImmutableArray()));
+                            }
+                            if (!r.Ok)
+                            {
+                                // Empty is always legal (no evasion/menace violation possible): fall back.
+                                r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                                if (!r.Ok) throw new Exception($"seed {seed}: even empty block rejected: {r.Rejection}");
+                            }
+                            break;
+                        }
+                    case OrderBlockersRequest obr:
+                        {
+                            var perm = obr.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                            var r = eng.SubmitDecision(new OrderBlockersResponse(obr.RequestId, obr.PlayerIndex, perm));
+                            if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                            break;
+                        }
+                    default:
+                        throw new Exception($"seed {seed}: unknown request {pend.GetType().Name}");
+                }
+                if (steps % 200 == 0) ValidateState(eng);
+            }
+            ValidateState(eng);
+            if (seed % 100 == 0)
+            {
+                var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
+                if (!GameSerialization.StatesEqual(eng.State, rebuilt))
+                    throw new Exception($"seed {seed}: replay mismatch {GameSerialization.StateHash(eng.State)} vs {GameSerialization.StateHash(rebuilt)}");
+            }
+    }
+
+    [MtgTest]
+    public static void Test_Fuzz_1000SeededRandomGames_CompleteWithoutIllegalState()
+    {
+        // NOTE: RunRandomGame currently throws on agent-chosen unpayable casts (no cancel-cast in
+        // Phase 1 protocol). To keep the 1,000-game bar meaningful without a harness flaw, the
+        // priority picker below is mana-aware: it only picks CastSpell when CanPay holds.
+        // We reimplement the priority branch here instead of using RunRandomGame's naive picker.
+        for (ulong seed = 1; seed <= 1000; seed++)
+            RunOneManaAwareSeed(seed);
+    }
+}

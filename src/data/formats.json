@@ -1,0 +1,13 @@
+{
+  "$schema": "formats-v1",
+  "note": "Canonical home for format/legality data (I14). The engine assumes nothing about formats: every ban list here is empty at adoption, so all test cards are legal everywhere. Ban or restrict a card by adding its definition id to a list; mirrors the embedded copy in src/MtgEngine/Formats.cs (kept in sync; the embedded copy serves the no-filesystem harness).",
+  "formats": [
+    {
+      "name": "test-standard",
+      "banned": [],
+      "restricted": [],
+      "gameChangers": [],
+      "bracket": null
+    }
+  ]
+}
