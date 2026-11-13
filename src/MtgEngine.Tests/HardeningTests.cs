@@ -32,7 +32,7 @@ public static class HardeningTests
         foreach (var k in new[] { "engine", "dsl", "effectNodes", "effectNodesDefinedNotImplemented",
             "triggerEvents", "keywords", "costs", "conditions", "steps", "stepsDefinedNotImplemented",
             "durations", "durationsDefinedNotImplemented", "staticEffects", "staticTargets",
-            "triggerScopes", "effectTargets", "spellTargets" })
+            "triggerScopes", "effectTargets", "spellTargets", "layouts", "layoutsDefinedNotImplemented" })
             Assert.True(names.Contains(k), "manifest must list " + k);
         // Delay/duration flips (durations slice): endStep + upkeep delays are wired,
         // and all four durations are implemented — nothing sits in defined-not-implemented.
@@ -58,6 +58,58 @@ public static class HardeningTests
         Assert.Equal(string.Join(",", DslVocabulary.TriggerEventsByName.Keys.OrderBy(s => s, StringComparer.Ordinal)),
             string.Join(",", DslCapabilities.TriggerEvents));
         Assert.Equal(string.Join(",", DslVocabulary.Keywords), string.Join(",", DslCapabilities.Keywords));
+    }
+
+    // --- layouts (0.2.18): table-driven, manifest keys `layouts` + `layoutsDefinedNotImplemented` ---
+
+    private static string LayoutReason(string layout) => $"layout '{layout}' (multi-face) not implemented in Phase 2";
+
+    [MtgTest]
+    public static void Test_Capabilities_LayoutsRoundTrip()
+    {
+        // Manifest = tables: implemented in table order; defined-not-implemented
+        // = schema-defined minus implemented, ordinal-sorted (same rule as the
+        // other *DefinedNotImplemented keys).
+        using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
+        var root = doc.RootElement;
+        var listed = root.GetProperty("layouts").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        var dni = root.GetProperty("layoutsDefinedNotImplemented").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Assert.Equal(string.Join(",", DslVocabulary.Layouts), string.Join(",", listed));
+        Assert.Equal(string.Join(",", DslVocabulary.DefinedLayouts.Where(l => !DslVocabulary.Layouts.Contains(l)).OrderBy(l => l, StringComparer.Ordinal)),
+            string.Join(",", dni));
+        Assert.Equal("normal", string.Join(",", listed));
+        Assert.Equal("adventure,dfc,mdfc,split", string.Join(",", dni));
+        foreach (var l in DslVocabulary.Layouts)
+            Assert.True(DslVocabulary.DefinedLayouts.Contains(l), "implemented layout must be schema-defined: " + l);
+
+        // Triangle 1: every implemented layout loads Supported (explicit, and
+        // case-insensitively as before), and an absent layout means normal.
+        foreach (var l in listed.Concat(listed.Select(x => x.ToUpperInvariant())))
+        {
+            string id = "lay_ok_" + l;
+            var db = DslLoader.LoadFromJson(Doc(Mini(id, "\"Creature\"", ",\"power\":1,\"toughness\":1,\"layout\":\"" + l + "\"")));
+            Assert.True(db.Get(id).Supported, id + " must be supported (reason: " + db.Get(id).UnsupportedReason + ")");
+        }
+        Assert.True(DslLoader.LoadFromJson(Doc(Mini("lay_none", "\"Creature\"", ",\"power\":1,\"toughness\":1"))).Get("lay_none").Supported);
+
+        // Triangle 2: every defined-not-implemented layout loads unsupported with
+        // the unchanged pre-0.2.18 reason text, exactly.
+        foreach (var l in dni)
+        {
+            string id = "lay_no_" + l;
+            var db = DslLoader.LoadFromJson(Doc(Mini(id, "\"Creature\"", ",\"power\":1,\"toughness\":1,\"layout\":\"" + l + "\"")));
+            Assert.False(db.Get(id).Supported, id + " must be unsupported");
+            Assert.Equal(LayoutReason(l), db.Get(id).UnsupportedReason);
+        }
+
+        // Triangle 3: outside the table (undefined layout) and `faces` on an
+        // implemented layout stay named rejections with the same text as before.
+        var undef = DslLoader.LoadFromJson(Doc(Mini("lay_flip", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"layout\":\"flip\"")));
+        Assert.False(undef.Get("lay_flip").Supported);
+        Assert.Equal(LayoutReason("flip"), undef.Get("lay_flip").UnsupportedReason);
+        var faces = DslLoader.LoadFromJson(Doc(Mini("lay_faces", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"layout\":\"normal\",\"faces\":[{},{}]")));
+        Assert.False(faces.Get("lay_faces").Supported);
+        Assert.Equal(LayoutReason("normal"), faces.Get("lay_faces").UnsupportedReason);
     }
 
     [MtgTest]

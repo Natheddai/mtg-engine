@@ -3,7 +3,26 @@
 Keep-a-changelog style. Changesets land as git commits (tagged `engine-v0.2.N`
 per release), one reviewed slice at a time. `Unreleased` tracks the current batch.
 
-## [Unreleased] — guardrails (no game behaviour)
+## [0.2.18] — table-driven contract keys (unreleased; release SHA recorded after commit 5)
+
+### Layouts table (manifest `layouts`, `layoutsDefinedNotImplemented`)
+
+- `DslVocabulary.Layouts = { "normal" }` and `DefinedLayouts` (the v0.5
+  schema enum: normal, split, dfc, adventure, mdfc). The loader's layout check
+  reads `LayoutSet` (case-insensitive, as before) instead of a `"normal"`
+  literal. Rejection text unchanged: `layout 'x' (multi-face) not implemented
+  in Phase 2`, also for `faces` and for undefined layouts.
+- Manifest: `layouts: ["normal"]`, `layoutsDefinedNotImplemented:
+  ["adventure","dfc","mdfc","split"]` (ordinal-sorted like every other
+  `*DefinedNotImplemented` key).
+- Tests: `Test_Capabilities_LayoutsRoundTrip` (manifest = tables; every
+  implemented layout loads Supported incl. upper-case; every defined-not-
+  implemented layout, an undefined one and `faces` load unsupported with the
+  exact old reason); `Test_Inv12` and the manifest-shape test cover both keys.
+- Version 0.2.17 → 0.2.18 (the eight manifest-pin tests follow).
+
+### Guardrails (commit 5768cdc, landed at the 0.2.17 version string)
+
 
 - Fuzz gate: `Test_Fuzz_1000SeededRandomGames_CompleteWithoutIllegalState`
   now runs seeds **0–999** (was 1–1000), the range every logged fuzz run
