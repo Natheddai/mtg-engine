@@ -39,6 +39,20 @@ per release), one reviewed slice at a time. `Unreleased` tracks the current batc
   `$id`, and every schema file's version is accepted; SKIP if no repo on
   disk); Inv12 covers the key.
 
+### Contract pack
+
+- `contract/capabilities.json` regenerated: vs 0.2.17 the `engine` string
+  changed and six keys were added (`dslAccepted`, `layouts`,
+  `layoutsDefinedNotImplemented`, `insteadPairings`, `insteadTargets`,
+  `copyNewTargets`); nothing removed or otherwise changed.
+- `contract/COMPILER_README.md`: engine 0.2.18; rules now point at the new
+  keys instead of restating lists; new section "Manifest keys added in
+  0.2.18" with one JSON example per key and the table each comes from; the
+  `0.0` behaviour change stated.
+- Schemas, spec docs, `cards.json`, schema-diffs and examples unchanged
+  (byte-compared; schema-diffs re-run). All 30 examples pass `check-card` on
+  0.2.18.
+
 ### Instead pairings, copy newTargets, instead targets (manifest `insteadPairings`, `copyNewTargets`, `insteadTargets`)
 
 - `DslVocabulary.InsteadPairings`: 15 `(Node, Event, Modes)` rows — skip × all

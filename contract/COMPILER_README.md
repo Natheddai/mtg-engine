@@ -1,4 +1,4 @@
-# Card-compiler contract — MTG engine 0.2.17 / Card DSL 0.5
+# Card-compiler contract — MTG engine 0.2.18 / Card DSL 0.5
 
 This folder is the whole interface between the engine and the card compiler.
 The compiler vendors a copy, pinned by engine version, and never edits it. The
@@ -15,20 +15,21 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
 - `capabilities.json` — engine version, DSL version, Comprehensive Rules pin,
   and every implemented node/value. Emit only values listed as implemented.
   Lists ending in `DefinedNotImplemented` are schema-valid but load as
-  unsupported.
+  unsupported. Since 0.2.18 the manifest also carries the loader's version,
+  layout, instead-pairing, instead-target and copy-target tables (see
+  "Manifest keys added in 0.2.18"): read them instead of hard-coding.
 - `card-dsl.v0.1.json` … `card-dsl.v0.5.json` — every schema version. Older
   files keep loading (see rule 1).
 - `schema-diff-v01-v02.json`, `-v02-v03`, `-v03-v04`, `-v04-v05` — the engine's
   machine `schema-diff` output for each step (all `versionOk: true`, all MINOR,
-  0 breaking). Regenerated at 0.2.17 and semantically identical to the 0.2.16
-  copies.
+  0 breaking). Unchanged since 0.2.16 (no schema change in 0.2.17 or 0.2.18).
 - `card-dsl-v0.1-spec.md` — versioning + loader contract (schema wins on shape,
   spec wins on process). `card-dsl-v0.2-diff.md` — the v0.1→v0.2 design note.
 - `cards.json` — the engine's 40-card test set (DSL 0.1, all Supported). Copy
   their shapes. `anthem_bearer` still spells the legacy `pump`; it loads as
   `modifyPT`.
 - `examples/` — 30 single-card or small-set files, each with its own
-  `schemaVersion`. **All 30 pass `check-card` on engine 0.2.17.** Grouped:
+  `schemaVersion`. **All 30 pass `check-card` on engine 0.2.18.** Grouped:
   - basics (0.1): `plains` (land mana ability), `murder` (kill), `divination`
     (draw), `rune_mare` (ETB trigger), `burn` (eachOpponent damage), `edict`
     (eachOpponent life loss)
@@ -52,8 +53,10 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
 ## Rules the compiler must obey
 
 1. **Version.** Every file (set or single card) declares `schemaVersion`. The
-   engine loads a file iff MAJOR = 0 and MINOR ≤ 5 (patch ignored); otherwise
-   the whole file is rejected. Declare the lowest version whose schema has
+   engine loads a file iff its MAJOR.MINOR is listed in `dslAccepted`
+   (`0.1`–`0.5`; a PATCH such as `0.5.9` is ignored); otherwise the whole file
+   is rejected. Since 0.2.18 `0.0` is rejected (it has no schema).
+   Declare the lowest version whose schema has
    every field the card uses (e.g. `mode` needs 0.3, `damageScope` 0.4,
    `createToken` as an instead node 0.5).
 2. **Closed vocabularies.** Effect nodes, trigger events/scopes, costs,
@@ -78,7 +81,8 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
      `targetCreature` (creature spell = Clone enter-as-copy; non-creature spell
      = a token that enters as a copy; optional `except` keywords/types and
      p1p1 `plusCounters`); `copySpell` = `targets: targetSpell` + effect on
-     `targetSpell` with `newTargets` `same` (default) or `choose` (CR 707.10b).
+     `targetSpell` with `newTargets` from `copyNewTargets` (`same`, the
+     default when absent, or `choose`; CR 707.10b).
    - **`targetAny`** = battlefield creatures + players (no planeswalker kind
      yet). Hexproof and ward protect permanents only.
    - **Triggers:** exactly 1 effect; trigger effect nodes are
@@ -100,13 +104,15 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
      (auras need attachment).
    - **Replacements** (`kind: replacement`, `replaces` + `instead` +
      `duration`): every instead node in the manifest is implemented, but only
-     in these pairings — every other combination is a named rejection:
+     in the pairings `insteadPairings` lists, with only the modes it lists —
+     every other combination is a named rejection. Today's table, with the
+     per-node params the loader also checks:
 
      | `instead.node` | pairs with `replaces.event` | params |
      |---|---|---|
      | `skip` | any of the six events | none |
      | `moveZone` | `dies`, `zoneChange` | `destination` |
-     | `preventDamage` | `damage` | `amount` ≥ 1 + fixed `target` (`you`/`self`/`eachCreature`/`eachOpponent`/`eachPlayer`) |
+     | `preventDamage` | `damage` | `amount` ≥ 1 + fixed `target` from `insteadTargets` |
      | `draw` | `draw`, `damage` | `amount` ≥ 1 (no `mode`; draw doubling is not implemented) |
      | `gainLife` | `lifeGain` | `amount` ≥ 1, **or** `mode: double` with no `amount` |
      | `gainLife` | `damage` | `amount` ≥ 1 only (no `mode`) |
@@ -116,13 +122,14 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
      substitute to the entry's **controller**, read the already-reduced amount
      (CR 616.1c), and do nothing on a zero remainder. `replaces.damageScope`
      (`all` default, `combat`) is valid on `damage` only. Chosen-target
-     instead targets (`targetPlayer`, `targetCreature`, …) load unsupported.
+     instead targets (`targetPlayer`, `targetCreature`, …, i.e. anything not in
+     `insteadTargets`) load unsupported.
      At spell position (instants/sorceries) `whileSourceRemains` is rejected;
      use `untilEndOfTurn`. Multiple applicable replacements are ordered by the
      affected player (`replacementOrdering: interactive-616.1`).
-   - **Multi-face and modal:** `layout` other than `normal`, any `faces`, or
-     any `modes` loads unsupported (adventure / split / dfc / mdfc / modal
-     spells are not implemented).
+   - **Multi-face and modal:** a `layout` not in `layouts` (today only
+     `normal`; `layoutsDefinedNotImplemented` lists adventure / dfc / mdfc /
+     split), any `faces`, or any `modes` loads unsupported.
 4. **Identity.** Every card needs a unique engine-local `id` and a stable
    `oracleId`; creatures need `power`/`toughness`; `text` is informational.
 5. **No per-card code.** Bespoke behaviour is allowed only as a named engine
@@ -134,5 +141,52 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
    mycard.json` renders deterministic plain English for diffing against oracle
    text.
 
-Engine 0.2.17 / DSL 0.5 / Comprehensive Rules 2025-11-07. Manifest delta from
-0.2.16: the `engine` string only.
+## Manifest keys added in 0.2.18
+
+Each key is serialized from the loader table it names (I12), so it changes
+only when the loader's behaviour does.
+
+- **`dslAccepted`** — from `DslVersion.Accepted`. The MAJOR.MINOR values the
+  loader accepts; `dsl` is the last one. Emit the lowest listed version that
+  has every field the card uses.
+  ```json
+  "dsl": "0.5",
+  "dslAccepted": ["0.1", "0.2", "0.3", "0.4", "0.5"]
+  ```
+- **`layouts`** / **`layoutsDefinedNotImplemented`** — from
+  `DslVocabulary.Layouts` / `DefinedLayouts`. Emit a card only if its layout
+  (absent = `normal`) is in `layouts`; a value in the second list is
+  schema-valid and loads unsupported.
+  ```json
+  "layouts": ["normal"],
+  "layoutsDefinedNotImplemented": ["adventure", "dfc", "mdfc", "split"]
+  ```
+- **`insteadPairings`** — from `DslVocabulary.InsteadPairings`. node → replaced
+  event → allowed `instead.mode` values. A (node, event) pair that is absent
+  is rejected; an empty list means flat only (no `mode`). Modes are per
+  event: `double` is legal for `gainLife` on `lifeGain` only.
+  ```json
+  "insteadPairings": {
+    "skip": {"draw": [], "damage": [], "dies": [], "zoneChange": [], "lifeGain": [], "lifeLoss": []},
+    "moveZone": {"dies": [], "zoneChange": []},
+    "preventDamage": {"damage": []},
+    "draw": {"draw": [], "damage": []},
+    "gainLife": {"damage": [], "lifeGain": ["double"]},
+    "createToken": {"draw": [], "damage": []}
+  }
+  ```
+- **`insteadTargets`** — from `DslVocabulary.InsteadTargets`. The fixed
+  `instead.target` words `preventDamage` accepts.
+  ```json
+  "insteadTargets": ["you", "self", "eachCreature", "eachOpponent", "eachPlayer"]
+  ```
+- **`copyNewTargets`** — from `DslVocabulary.CopyNewTargets`. The copySpell
+  `newTargets` values; absent means `same`.
+  ```json
+  "copyNewTargets": ["same", "choose"]
+  ```
+
+Engine 0.2.18 / DSL 0.5 / Comprehensive Rules 2025-11-07. Manifest delta from
+0.2.17: the `engine` string plus the six keys above; nothing removed or
+changed. Behaviour delta: `schemaVersion` `0.0` (and negative minors) now
+reject; no other loader outcome or rejection text changed.

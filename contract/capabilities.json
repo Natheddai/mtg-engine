@@ -1,6 +1,13 @@
 {
-  "engine": "0.2.17",
+  "engine": "0.2.18",
   "dsl": "0.5",
+  "dslAccepted": [
+    "0.1",
+    "0.2",
+    "0.3",
+    "0.4",
+    "0.5"
+  ],
   "comprehensiveRules": "2025-11-07",
   "effectNodes": [
     "addCounters",
@@ -108,6 +115,48 @@
     "all",
     "combat"
   ],
+  "insteadPairings": {
+    "skip": {
+      "draw": [],
+      "damage": [],
+      "dies": [],
+      "zoneChange": [],
+      "lifeGain": [],
+      "lifeLoss": []
+    },
+    "moveZone": {
+      "dies": [],
+      "zoneChange": []
+    },
+    "preventDamage": {
+      "damage": []
+    },
+    "draw": {
+      "draw": [],
+      "damage": []
+    },
+    "gainLife": {
+      "damage": [],
+      "lifeGain": [
+        "double"
+      ]
+    },
+    "createToken": {
+      "draw": [],
+      "damage": []
+    }
+  },
+  "insteadTargets": [
+    "you",
+    "self",
+    "eachCreature",
+    "eachOpponent",
+    "eachPlayer"
+  ],
+  "copyNewTargets": [
+    "same",
+    "choose"
+  ],
   "replacementOrdering": "interactive-616.1",
   "triggerScopes": [
     "each",
@@ -132,5 +181,14 @@
     "targetAny",
     "targetPlayer",
     "targetOpponent"
+  ],
+  "layouts": [
+    "normal"
+  ],
+  "layoutsDefinedNotImplemented": [
+    "adventure",
+    "dfc",
+    "mdfc",
+    "split"
   ]
 }
