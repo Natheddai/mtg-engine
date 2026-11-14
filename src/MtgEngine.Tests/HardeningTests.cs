@@ -295,7 +295,7 @@ public static class HardeningTests
 
     // --- non-string enum fields (0.2.18, I9): never load silently, never crash ---
 
-    private static string? FindRepoRoot()
+    internal static string? FindRepoRoot()
     {
         foreach (var start in new[] { Environment.CurrentDirectory, AppContext.BaseDirectory })
             for (var d = new System.IO.DirectoryInfo(start); d != null; d = d.Parent)
