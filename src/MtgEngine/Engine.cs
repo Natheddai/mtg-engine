@@ -156,9 +156,10 @@ public sealed class GameEngine
                     State = EventApplier.Apply(State, rseq);
                 }
             }
-            if (outcome.Emission != null)
+            var emission = outcome.Emission ?? TestEmitHook?.Invoke(proposed0);
+            if (emission != null)
             {
-                RunEmission(outcome.Emission, tail);
+                RunEmission(emission, tail);
                 tailConsumed = true;
                 if (Paused()) return null; // substituted event paused; nested staging in place
             }
@@ -189,6 +190,10 @@ public sealed class GameEngine
         Pending = new ReplacementOrderRequest(reqId, affected, 0, ids, desc);
         return null;
     }
+
+    /// <summary>TEST-ONLY seam (ablation of MoveZone's loud failure): forces an instead-emission on
+    /// the fast path for the given proposed event. Null in production; never set by engine code.</summary>
+    public Func<GameEvent, ReplacementEmission?>? TestEmitHook { get; set; }
 
     /// <summary>True while a 616.1 choice is pending (the last pausable call staged instead of committing).</summary>
     private bool Paused() => Pending is ReplacementOrderRequest;
@@ -751,7 +756,8 @@ public sealed class GameEngine
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, old.PlusOneCounters, State.TurnNumber);
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
-        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out _, tail, ci, postEnterCounters);
+        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters);
+        if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
         if (ev == null)
         {
             if (Paused()) return null; // staged; resume runs FinishMoveZone + tail

@@ -661,4 +661,24 @@ public static class CrossKindInsteadTests
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
+
+    [MtgTest]
+    public static void Test_MoveZone_LoudWhenInsteadEmissionConsumesTail()
+    {
+        // Ablation: a test-only hook forces an instead-emission on a zone move; MoveZone must throw
+        // (moves never emit today; a future emitting move must route through CommitThenTail).
+        var eng = Fresh2P(TestHelpers.Cards(), Mine(("forest", 20), ("grizzly", 4)), TestHelpers.Deck(("forest", 24)), 950);
+        int bear = TestHelpers.SetupCreature(eng, 0, "grizzly");
+        // Control: without the hook the same death is silent.
+        eng.TestMarkDamage(bear, 2);
+        Assert.False(eng.State.Battlefield.Contains(bear), "lethal damage kills the bear");
+        FuzzTests.ValidateState(eng);
+        AssertReplayEqual(eng);
+        int bear2 = TestHelpers.SetupCreature(eng, 0, "grizzly");
+        eng.TestEmitHook = ev => ev is ObjectMovedZoneEvent
+            ? new ReplacementEmission("draw", 0, 1, System.Collections.Immutable.ImmutableArray<int>.Empty, 1) : null;
+        string? msg = null;
+        try { eng.TestMarkDamage(bear2, 2); } catch (InvalidOperationException ex) { msg = ex.Message; }
+        Assert.True(msg != null && msg.Contains("MoveZone: instead-emission consumed the tail"), "MoveZone throws loudly: " + msg);
+    }
 }
