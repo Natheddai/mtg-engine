@@ -105,6 +105,15 @@ public static class DslVocabulary
     public static readonly string[] SelfScopedTriggerEvents =
         { "attacks", "dealsDamage", "dies", "entersBattlefield", "leavesBattlefield" };
     public static readonly string[] TriggerScopes = { "each", "self", "you" };
+    // Card types the loader accepts, each as a single-type card (multi-type sets are unsupported).
+    // The loader reads this table, and the manifest "cardTypes" key is this table (I12).
+    public static readonly Dictionary<string, CardKind> CardTypeKinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Creature"] = CardKind.Creature, ["Land"] = CardKind.Land,
+        ["Instant"] = CardKind.Instant, ["Sorcery"] = CardKind.Sorcery,
+    };
+    // Supertypes the loader accepts (read by the loader; manifest "supertypes").
+    public static readonly string[] Supertypes = { "Basic", "Legendary" };
     // Target operands accepted in effect position (pairing rules stay in the loader).
     public static readonly string[] EffectTargets = { "targetCreature", "targetPermanent", "targetSpell", "you", "eachOpponent", "eachPlayer", "targetAny", "targetPlayer", "targetOpponent" };
 
@@ -276,6 +285,8 @@ public static class DslCapabilities
     public static readonly string[] DamageScopes = DslVocabulary.DamageScopes;
     public static readonly string[] EffectTargets = DslVocabulary.EffectTargets;
     public static readonly string[] SpellTargets = DslVocabulary.SpellTargets;
+    public static readonly string[] CardTypes = DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] Supertypes = DslVocabulary.Supertypes;
     /// <summary>node → event → modes, in InsteadNodes / ReplacesEvents order.</summary>
     public static readonly Dictionary<string, Dictionary<string, string[]>> InsteadPairings =
         DslVocabulary.InsteadNodes
@@ -322,6 +333,8 @@ public static class DslCapabilities
             ["triggerScopes"] = TriggerScopes,
             ["effectTargets"] = EffectTargets,
             ["spellTargets"] = SpellTargets,
+            ["cardTypes"] = CardTypes,
+            ["supertypes"] = Supertypes,
             ["layouts"] = Layouts,
             ["layoutsDefinedNotImplemented"] = LayoutsDefinedNotImplemented,
         };
@@ -402,19 +415,17 @@ public static class DslLoader
         string? bad = NonStringEnumField(c); // first unsupported reason wins; card still loads
         CardKind kind = CardKind.Creature;
         var typeSet = new HashSet<string>(types, StringComparer.OrdinalIgnoreCase);
-        if (typeSet.SetEquals(new[] { "Creature" })) kind = CardKind.Creature;
-        else if (typeSet.SetEquals(new[] { "Land" })) kind = CardKind.Land;
-        else if (typeSet.SetEquals(new[] { "Instant" })) kind = CardKind.Instant;
-        else if (typeSet.SetEquals(new[] { "Sorcery" })) kind = CardKind.Sorcery;
+        if (typeSet.Count == 1 && DslVocabulary.CardTypeKinds.TryGetValue(typeSet.First(), out var tk)) kind = tk;
         else bad ??= $"type set [{string.Join(", ", types)}] not implemented in Phase 2";
 
         var supertypes = StrList(c, "supertypes");
         bool legendary = false, basic = false;
         foreach (var s in supertypes)
         {
-            if (s.Equals("Legendary", StringComparison.OrdinalIgnoreCase)) legendary = true;
-            else if (s.Equals("Basic", StringComparison.OrdinalIgnoreCase)) basic = true;
-            else bad ??= $"supertype '{s}' not implemented in Phase 2";
+            if (!DslVocabulary.Supertypes.Contains(s, StringComparer.OrdinalIgnoreCase))
+                bad ??= $"supertype '{s}' not implemented in Phase 2";
+            else if (s.Equals("Legendary", StringComparison.OrdinalIgnoreCase)) legendary = true;
+            else basic = true;
         }
         var subtypes = StrList(c, "subtypes");
 
