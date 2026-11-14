@@ -2,12 +2,11 @@
 
 C# / .NET 8 deterministic Magic: The Gathering rules engine. Event-sourced, immutable state, cards as DSL data only. Current: engine 0.2.18, Card DSL schema v0.5.
 
-## Read first, every session
-1. `docs/INVARIANTS.md`: the 19 numbered rules (I1–I19). Each is pinned by `Test_InvNN_*` in `src/MtgEngine.Tests/InvariantTests.cs`.
-2. `docs/ARCHITECTURE.md`: module map and the event pipeline.
-3. `CONTRIBUTING.md`: the session protocol.
-4. `HANDOFF.md`: current open items and the reviewer workflow.
-5. `docs/DECISIONS.md`: append-only reasons. Read the latest entries before touching a related area.
+## Read at session start
+- Always: this file, `docs/INVARIANTS.md` (I1–I19, each pinned by `Test_InvNN_*`), `HANDOFF.md` (heads, open and deferred items).
+- `docs/ARCHITECTURE.md` only if the slice touches structure. `docs/DECISIONS.md`: only the entries the slice names, or the last 3.
+- `CONTRIBUTING.md` holds the gate details; read it when a gate or ritual is in question.
+- **Never read** `docs/archive/`, `reports/`, `contract/examples/`, or the whole `src/CHANGELOG.md` (read its top entry only).
 
 These docs are the source of truth. This file only points at them and adds the Claude Code specifics.
 
@@ -34,13 +33,18 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 - Token creation is a replacement **sink**. `TokenCreatedEvent` never routes through `AppendReplaced`. Routing it requires re-proving instead-chain termination in a written walkthrough first (I19).
 
 ## How work is done here
-- **One slice per change set, then stop for external review.** The reviewer is a separate chat and sees only what the user pastes: report + `git diff` + test output.
+- **One slice per change set, then stop for external review.** The reviewer is a separate chat and reads GitHub: commits, CI check-runs, `reports/`.
 - **Written walkthrough before code** for anything touching `AppendReplaced`, `ReplacementEngine`/`ReplacementOrder`, pause/resume staging, layers (`LayerOf`/`DependencyOrder`), copy effects, instead emissions, or decision types. Write it, stop, and wait for go-ahead.
-- Each slice ends with: full suite + 1000 fuzz green in **both** build shapes, `capabilities` diff stated, `CHANGELOG.md` entry, `DECISIONS.md` entry if architectural, `ARCHITECTURE.md` if structure changed, README test count updated, and the contract pack refreshed (see below).
+- Each slice ends with: full suite + 1000 fuzz green in **both** build shapes, `capabilities` diff stated, `CHANGELOG.md` entry, `DECISIONS.md` entry if architectural, `ARCHITECTURE.md` if structure changed, and the contract pack refreshed where it changed (see below). CHANGELOG entries ≤10 lines; DECISIONS only for architecture. Report: `reports/<date>-<short-head>.md` in the template the latest ruling gives.
 - Every new scenario test calls `FuzzTests.ValidateState` and asserts replay-from-log equality. Any 616.1-relevant change gets a both-orders test.
 - If a CR question is uncertain, say so and cite the rule number. Do not guess.
 - Report bugs found in your own work during verification. Don't silently fold them in.
 - Commit messages: `<version>: <slice>`, e.g. `0.2.17: I19 token-sink invariant + stale docs`. Releases are identified by commit SHA (tag pushes are blocked in this environment). Push to `origin/main` before reporting and state the pushed SHA; never force-push or rewrite pushed history. **CI must be green on the pushed SHA before review** (`.github/workflows/ci.yml`: both shapes + fuzz + contract freshness; a SKIP fails it).
 
+## Output discipline
+- Redirect every build/test run to a file; show only `tail -n 5` plus `grep -E "FAIL|SKIP|RESULT"`. Use `-nologo -v q` where supported.
+- Never print a full suite or fuzz log into the conversation. Run gates 1+2 locally before pushing, but **CI is the evidence**: don't attach or paste logs. Exception: one-line ablation failures.
+- Don't re-read a file you just wrote; grep for a symbol rather than reading a whole file.
+
 ## Contract pack for the compiler
-On each release, refresh `contract/` (formerly `scratch/zip-0.2.N/`): `capabilities.json`, all `card-dsl.v0.*.json`, every `schema-diff-*.json`, `cards.json`, `examples/`, `COMPILER_README.md`. The compiler repo vendors this folder. Never read or edit compiler code from this repo.
+On each release, refresh in `contract/` only what changed: `capabilities.json` (CI checks it), `COMPILER_README.md`, `cards.json` if `src/cards.json` changed, and a **new** schema + schema-diff when a version is cut. `card-dsl.v0.1`–`v0.4`, the existing schema-diffs, `examples/` and the v0.1/v0.2 spec docs are frozen (CONTRIBUTING). The compiler repo vendors this folder. Never read or edit compiler code from this repo.
