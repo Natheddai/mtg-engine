@@ -9,6 +9,21 @@ namespace MtgEngine.Tests;
 
 public static class FuzzTests
 {
+    /// <summary>True when an event with this Seq is in the log. Seq is strictly ascending by position (I16)
+    /// but NOT contiguous: a replaced-away event consumes a Seq without a log entry, so Seq != index.</summary>
+    public static bool LogHasSeq(IReadOnlyList<GameEvent> log, int seq)
+    {
+        int lo = 0, hi = log.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            int v = log[mid].Seq;
+            if (v == seq) return true;
+            if (v < seq) lo = mid + 1; else hi = mid - 1;
+        }
+        return false;
+    }
+
     public static void ValidateState(GameEngine eng)
     {
         var s = eng.State;
@@ -82,7 +97,7 @@ public static class FuzzTests
         {
             if (t.TriggerId >= s.NextTriggerId) throw new Exception($"Queued trigger {t.TriggerId} >= watermark {s.NextTriggerId}.");
             if (!s.Players[t.Controller].IsAlive) throw new Exception($"Queued trigger {t.TriggerId} for dead player {t.Controller}.");
-            if (t.TriggeringEventSeq < 0 || t.TriggeringEventSeq >= eng.Log.Count)
+            if (!LogHasSeq(eng.Log, t.TriggeringEventSeq))
                 throw new Exception($"Queued trigger {t.TriggerId} cites missing event {t.TriggeringEventSeq}.");
         }
         foreach (var d in s.DelayedTriggers)
