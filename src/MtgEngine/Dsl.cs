@@ -458,7 +458,7 @@ public static partial class DslLoader
         // under deterministic ids, so the engine resolves them like any card.
         var extra = new List<CardDefinition>();
         bool v06 = IsV06(version);
-        foreach (var c in cards) defs.Add(v06 ? ParseCardV06(c, seen, extra) : ParseCard(c, seen, extra));
+        foreach (var c in cards) defs.Add(v06 ? ParseCardV06(c, seen, extra) : ParseCardLowered(c, seen, extra)); // 0.3.0: pre-0.6 cards are lowered
         defs.AddRange(extra);
         return new CardDatabase(defs);
     }

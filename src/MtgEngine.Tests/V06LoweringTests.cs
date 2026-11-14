@@ -3,9 +3,10 @@
 // loaded through the v0.6 path, and must produce a CardDefinition identical to the one the pre-0.6 loader produced from the
 // original file. The translator reads the shorthand tables from the serialized manifest, like the oracle does.
 //
-// A1 scope note: files declared 0.1-0.5 still load through the pre-0.6 parser unchanged (so their behaviour is trivially
-// preserved); the v0.6 path is proven here to be able to express the same 70 cards. Switching old versions onto the v0.6 path
-// is slice A2.
+// A2 (ruling 7cf8241): files declared 0.1-0.5 now load THROUGH lowering (DslLowering.ToV06 -> check -> reduce -> parse). The
+// tests at the end of this file compare that live path with the pre-A2 parse of the same card (the LegacyCrossCheck shadow
+// parse), compare the engine's lowering with this independent test translator, and show the cross-check catches a broken
+// lowering.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -171,5 +172,65 @@ public static class V06LoweringTests
     {
         using var d = JsonDocument.Parse(report);
         return d.RootElement.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("card").GetString() + ":" + r.GetProperty("outcome").GetString()).ToList();
+    }
+
+    // ---------------------------------------------------------------- A2: lowering is the live path
+
+    [MtgTest]
+    public static void Test_A2_Lowering_LivePathEqualsPreA2Parse_EveryCard()
+    {
+        bool was = DslLoader.LegacyCrossCheck;
+        DslLoader.LegacyCrossCheck = true;   // each load below also parses the original with the pre-0.6 parser and throws on a difference
+        try
+        {
+            int n = 0, supported = 0;
+            foreach (var (src, ver, json) in AllCards())
+            {
+                Assert.True(ver.StartsWith("0.") && ver != "0.6", $"{src} is a pre-0.6 file ({ver})");
+                foreach (var d in DslLoader.LoadFromJson(Doc(ver, new[] { json })).All) { n++; if (d.Supported) supported++; }
+            }
+            Console.WriteLine($"  A2 lowering live path: {n} definitions ({supported} supported) equal to the pre-A2 parse");
+            Assert.True(n >= 71, "every card of cards.json and the 30 examples");
+        }
+        finally { DslLoader.LegacyCrossCheck = was; }
+    }
+
+    [MtgTest]
+    public static void Test_A2_Lowering_EngineAgreesWithTestTranslator()
+    {
+        int n = 0;
+        foreach (var (src, _, json) in AllCards())
+        {
+            using var doc = JsonDocument.Parse(json);
+            var engine = JsonNode.Parse(DslLowering.ToV06(doc.RootElement).ToJsonString())!;
+            var test = JsonNode.Parse(Translate(json, out _))!;
+            // The test translator renames fixture subtypes (it predates F2's non-strict subtypes for pre-0.6 files); undo that.
+            if (test["subtypes"] is JsonArray subs && engine["subtypes"] is JsonArray esubs) test["subtypes"] = esubs.DeepClone();
+            using var a = JsonDocument.Parse(engine.ToJsonString());
+            using var b = JsonDocument.Parse(test.ToJsonString());
+            Assert.Equal(V06Checker.Canon(b.RootElement), V06Checker.Canon(a.RootElement), "lowering of " + src);
+            n++;
+        }
+        Console.WriteLine($"  A2 lowering: engine and test translator agree on {n} cards");
+    }
+
+    [MtgTest]
+    public static void Test_A2_LoweringCrossCheck_CatchesABrokenLowering()
+    {
+        // Ablation: a lowering that loses a damage amount must be caught by the cross-check, not loaded silently.
+        string card = "{\"id\":\"xc_bolt\",\"oracleId\":\"xc_bolt\",\"name\":\"XC\",\"manaCost\":\"{R}\",\"types\":[\"Instant\"],"
+            + "\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetCreature\",\"amount\":3}]}}";
+        bool was = DslLoader.LegacyCrossCheck;
+        DslLoader.LegacyCrossCheck = true;
+        try
+        {
+            Assert.Equal(3, DslLoader.LoadFromJson(Doc("0.5", new[] { card })).Get("xc_bolt").EffectValue);
+            DslLowering.TestPostLower = o => { if (o["spell"]?["effects"]?[0] is JsonObject e) e["amount"] = 2; return o; };
+            bool caught = false;
+            try { DslLoader.LoadFromJson(Doc("0.5", new[] { card })); }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("lowering cross-check")) { caught = true; }
+            Assert.True(caught, "the cross-check must reject a lowering that changes the definition");
+        }
+        finally { DslLowering.TestPostLower = null; DslLoader.LegacyCrossCheck = was; }
     }
 }

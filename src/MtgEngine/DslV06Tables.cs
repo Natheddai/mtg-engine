@@ -37,7 +37,10 @@ public sealed record FieldSpec(
     bool NonEmpty = false,          // strlist must be non-empty
     int? ImplLen = null,            // strlist: the only implemented length
     Dictionary<string, FieldSpec>? Fields = null,
-    string? ValuesFrom = null);   // "subtypes": the value set is the v06.subtypes table (exported once)
+    string? ValuesFrom = null,    // "subtypes": the value set is the v06.subtypes table (exported once)
+    // Free text before 0.6: the value set is enforced only in files declaring 0.6 (lowered v0.1-v0.5 cards keep loading as
+    // before, ruling 7cf8241 F2). Not exported: the compiler writes 0.6 files only.
+    [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false);
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null);
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
@@ -228,7 +231,7 @@ public sealed record V06Tables(
             ["copyPermanent"] = new(new()
             {
                 ["target"] = tgt,
-                ["except"] = new("object", Fields: new() { ["keywords"] = new("strlist", Values: DslVocabulary.Keywords), ["types"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray()) }),
+                ["except"] = new("object", Fields: new() { ["keywords"] = new("strlist", Values: DslVocabulary.Keywords), ["types"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), LegacyFreeText: true) }),
                 ["plusCounters"] = new("object", Fields: new() { ["kind"] = Enum(new[] { "p1p1" }, true), ["count"] = Int(true, 1) }),
             }),
             ["copySpell"] = new(new() { ["newTargets"] = Enum(DslVocabulary.CopyNewTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray()), ["target"] = tgt }),

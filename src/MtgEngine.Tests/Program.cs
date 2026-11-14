@@ -20,7 +20,9 @@ public static class Program
         {
             Console.WriteLine("MTG Core Engine — Phase 2 tests");
             Console.WriteLine("================================");
+            DslLoader.LegacyCrossCheck = true; // A2: every pre-0.6 card loaded by the suite and the fuzz is parsed both ways
             int failures = TestRunner.RunAll();
+            Console.WriteLine($"LOWERING-CROSSCHECK pre-0.6 card loads parsed both ways and equal: {DslLoader.CrossCheckedSupported} supported, {DslLoader.CrossCheckedUnsupported} unsupported");
             if (failures > 0)
             {
                 Console.WriteLine($"RESULT: {failures} FAILURE(S)");
@@ -29,7 +31,7 @@ public static class Program
             Console.WriteLine(TestRunner.LastSkipped == 0 ? "RESULT: ALL PASS" : $"RESULT: ALL PASS, {TestRunner.LastSkipped} SKIPPED");
             return 0;
         }
-        if (args[0] == "only" && args.Length >= 2) return TestRunner.RunMatching(args[1]) > 0 ? 1 : 0;
+        if (args[0] == "only" && args.Length >= 2) { DslLoader.LegacyCrossCheck = true; return TestRunner.RunMatching(args[1]) > 0 ? 1 : 0; }
         if (args[0] == "capabilities")
         {
             Console.WriteLine(DslCapabilities.ToJson());
