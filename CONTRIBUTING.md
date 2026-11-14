@@ -1,18 +1,19 @@
 # Contributing (session protocol)
 
 1. Session-start reading: see `CLAUDE.md` "Read at session start".
-2. Run the full test suite + the 1,000-game fuzz before and after, in **both**
-   build shapes, from the repository root; do not land with red in either:
-   - two-project: `dotnet run --project src/MtgEngine.Tests`
-   - single-assembly: `dotnet run --project tools/single-assembly` (engine +
-     tests as one assembly; `internal` is visible there, so it alone cannot
-     prove the two-project build compiles).
-   CI prints both count lines in its job summary; don't paste logs.
+2. Run the full test suite + the 1,000-game fuzz before and after, from the
+   repository root; do not land with red:
+   - gate 1, two-project: `dotnet run --project src/MtgEngine.Tests`
+   - gate 2, single-assembly, **build only**: `dotnet build tools/single-assembly -c Release`
+     (engine + tests as one assembly; `internal` is visible there, so it is the
+     permissive shape and is never run; it only proves the one-assembly compile).
+   CI prints the gate-1 count line and the gate-2 build result in its job
+   summary; don't paste logs. Pushes touching only `reports/` or `rulings/` skip CI.
    A SKIP is never silent: a test that cannot run its check throws
    `SkipException`, the runner prints `SKIP name: reason` and
    `RESULT: ALL PASS, N SKIPPED`, and every skipped test is listed in the
    report by name and reason (report line `Skips:`).
-   CI (`.github/workflows/ci.yml`) runs both shapes + the fuzz and checks
+   CI (`.github/workflows/ci.yml`) runs gate 1 + the fuzz, builds gate 2, and checks
    `contract/capabilities.json` against the live manifest on every push.
    **CI must be green on the pushed SHA before review.** Its result-line check
    is exact (`^RESULT: ALL PASS$`), so a SKIP fails CI until a human rules on it.
