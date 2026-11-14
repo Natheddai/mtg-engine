@@ -598,4 +598,45 @@ public static class CrossKindInsteadTests
             });
         }
     }
+
+    // --- 0.2.18 fuzz finding 2: a player leaving mid-combat takes their creatures out of the blocker orders (800.4a, 506.4) ---
+
+    [MtgTest]
+    public static void Test_Combat_PlayerLossPrunesBlockerOrders()
+    {
+        var eng = Fresh2P(TestHelpers.Cards(), Mine(("forest", 24), ("grizzly", 4)), new List<string>(OppBase), 942);
+        int a1 = TestHelpers.SetupCreature(eng, 0, "grizzly");
+        int a2 = TestHelpers.SetupCreature(eng, 0, "grizzly");
+        int b1 = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        int b2 = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
+        eng.TestSetLife(1, 2);
+        var dar = TestHelpers.PassToDeclare(eng, 0);
+        var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0,
+            ImmutableArray.Create(new AttackAssignment(a1, 1), new AttackAssignment(a2, 1))));
+        if (!r.Ok) throw new Exception("attack declaration: " + r.Rejection?.Reason);
+        bool ordered = false;
+        for (int i = 0; i < 1200 && !eng.State.IsGameOver; i++)
+        {
+            TestHelpers.AutoHandleNonPriority(eng);
+            var p = eng.Pending;
+            if (p is DeclareBlockersRequest dbr)   // both of P1's creatures block a1 (a2 stays unblocked and is lethal)
+                Assert.True(eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex,
+                    ImmutableArray.Create(new BlockAssignment(b1, a1), new BlockAssignment(b2, a1)))).Ok);
+            else if (p is OrderBlockersRequest obr)
+            {
+                ordered = true;
+                Assert.True(eng.SubmitDecision(new OrderBlockersResponse(obr.RequestId, obr.PlayerIndex, obr.BlockerIds)).Ok);
+            }
+            else if (p is PriorityActionRequest pr)
+                Assert.True(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)).Ok);
+            else if (p == null) break;
+        }
+        Assert.True(ordered, "the double block must have produced a blocker order");
+        Assert.True(eng.State.Players[1].HasLost, "player 1 lost to the unblocked attacker");
+        if (eng.State.Combat != null)
+            Assert.Equal(0, eng.State.Combat.BlockerOrders.Length, "orders naming removed blockers must be pruned");
+        FuzzTests.ValidateState(eng);
+        AssertReplayEqual(eng);
+    }
 }
