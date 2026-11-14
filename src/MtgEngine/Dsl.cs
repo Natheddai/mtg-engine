@@ -138,6 +138,30 @@ public static class DslVocabulary
     public static readonly string[] DefinedStaticEffects =
         { "setController", "changeTypes", "changeColors", "grantKeyword", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
+    // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
+    // consults this table before dispatching (parameter guards stay in the switch); the manifest
+    // "spellTriples" key is this table (I12). "you"/"eachOpponent"/"eachPlayer" are the fixed player sets.
+    public static readonly (string Node, string Target, string Targets)[] SpellTriples = BuildSpellTriples();
+    private static (string, string, string)[] BuildSpellTriples()
+    {
+        var l = new List<(string, string, string)>
+        {
+            ("draw", "you", "none"), ("gainLife", "you", "none"),
+            ("destroy", "targetCreature", "targetCreature"), ("counter", "targetSpell", "targetSpell"),
+            ("destroyAll", "eachCreature", "none"), ("addCounters", "targetCreature", "targetCreature"),
+            ("moveZone", "targetCreature", "targetCreature"), ("copySpell", "targetSpell", "targetSpell"),
+            ("copyPermanent", "targetCreature", "targetCreature"),
+        };
+        foreach (var n in new[] { "damage", "loseLife" })
+        {
+            foreach (var t in new[] { "targetCreature", "targetAny", "targetPlayer", "targetOpponent" })
+                if (n == "damage" || t == "targetPlayer" || t == "targetOpponent") l.Add((n, t, t));
+            foreach (var f in new[] { "you", "eachOpponent", "eachPlayer" }) l.Add((n, f, "none"));
+        }
+        foreach (var f in new[] { "you", "eachOpponent", "eachPlayer" }) l.Add(("createToken", f, "none"));
+        return l.OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item2, StringComparer.Ordinal)
+            .ThenBy(x => x.Item3, StringComparer.Ordinal).ToArray();
+    }
     public static readonly string[] SpellTargets = { "none", "targetCreature", "targetSpell", "targetAny", "targetPlayer", "targetOpponent" };
     // Hook slice: instead-nodes implemented in replacement position (skip /
     // moveZone / preventDamage + draw / gainLife same-kind + cross-kind
@@ -219,6 +243,7 @@ public static class DslVocabulary
         .Select(f => (string)f.GetRawConstantValue()!)
         .OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
+    internal static readonly HashSet<(string, string, string)> SpellTripleSet = new(SpellTriples);
     internal static readonly HashSet<string> SpellEffectNodeSet = new(SpellEffectNodes, StringComparer.Ordinal);
     internal static readonly HashSet<string> TriggerEffectNodeSet = new(TriggerEffectNodes, StringComparer.Ordinal);
     internal static readonly HashSet<string> ActivatedEffectNodeSet = new(ActivatedEffectNodes, StringComparer.Ordinal);
@@ -285,6 +310,8 @@ public static class DslCapabilities
     public static readonly string[] DamageScopes = DslVocabulary.DamageScopes;
     public static readonly string[] EffectTargets = DslVocabulary.EffectTargets;
     public static readonly string[] SpellTargets = DslVocabulary.SpellTargets;
+    public static readonly object[] SpellTriples = DslVocabulary.SpellTriples
+        .Select(t => (object)new Dictionary<string, string> { ["node"] = t.Node, ["target"] = t.Target, ["targets"] = t.Targets }).ToArray();
     public static readonly string[] CardTypes = DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray();
     public static readonly string[] Supertypes = DslVocabulary.Supertypes;
     /// <summary>node → event → modes, in InsteadNodes / ReplacesEvents order.</summary>
@@ -333,6 +360,7 @@ public static class DslCapabilities
             ["triggerScopes"] = TriggerScopes,
             ["effectTargets"] = EffectTargets,
             ["spellTargets"] = SpellTargets,
+            ["spellTriples"] = SpellTriples,
             ["cardTypes"] = CardTypes,
             ["supertypes"] = Supertypes,
             ["layouts"] = Layouts,
@@ -750,40 +778,32 @@ public static class DslLoader
         { why = $"spell effect node '{node}' with target '{tgt}'/targets '{targets}' not implemented in Phase 2"; return false; }
         int val = e.TryGetProperty("count", out var cEl) && cEl.TryGetInt32(out int cn) ? cn
             : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
+        // The triple table decides the shape (node, effect target, spell targets); the cases below
+        // read only parameters (count/amount/kind/...). An unlisted shape never reaches them.
+        if (!DslVocabulary.SpellTripleSet.Contains((node, tgt, targets)))
+        { why = $"spell effect node '{node}' with target '{tgt}'/targets '{targets}' not implemented in Phase 2"; return false; }
         switch (node)
         {
-            case "draw" when tgt == "you" && targets == "none" && val >= 1:
+            case "draw" when val >= 1:
                 effect = CardEffect.DrawCards; value = val; return true;
-            case "destroy" when tgt == "targetCreature" && targets == "targetCreature":
+            case "destroy":
                 effect = CardEffect.DestroyTargetCreature; targetsRequired = 1; targetType = "creature"; return true;
-            case "counter" when tgt == "targetSpell" && targets == "targetSpell":
+            case "counter":
                 effect = CardEffect.CounterTargetSpell; targetsRequired = 1; targetType = "spell"; return true;
-            case "gainLife" when tgt == "you" && targets == "none" && val >= 1:
+            case "gainLife" when val >= 1:
                 effect = CardEffect.GainLife; value = val; return true;
-            case "damage" when tgt == "targetCreature" && targets == "targetCreature" && val >= 1:
-                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "creature"; return true;
-            case "damage" when tgt == "targetAny" && targets == "targetAny" && val >= 1:
-                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "any"; return true;
-            case "damage" when tgt == "targetPlayer" && targets == "targetPlayer" && val >= 1:
-                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "player"; return true;
-            case "damage" when tgt == "targetOpponent" && targets == "targetOpponent" && val >= 1:
-                effect = CardEffect.DamageAny; value = val; targetsRequired = 1; targetType = "opponent"; return true;
-            case "damage" when targets == "none" && val >= 1 && IsFixedPlayerSet(tgt):
-                effect = CardEffect.DamageAny; value = val; targetPlayer = tgt; return true;
-            case "loseLife" when tgt == "targetPlayer" && targets == "targetPlayer" && val >= 1:
-                effect = CardEffect.LoseLife; value = val; targetsRequired = 1; targetType = "player"; return true;
-            case "loseLife" when tgt == "targetOpponent" && targets == "targetOpponent" && val >= 1:
-                effect = CardEffect.LoseLife; value = val; targetsRequired = 1; targetType = "opponent"; return true;
-            case "loseLife" when targets == "none" && val >= 1 && IsFixedPlayerSet(tgt):
-                effect = CardEffect.LoseLife; value = val; targetPlayer = tgt; return true;
-            case "destroyAll" when tgt == "eachCreature" && targets == "none":
+            case "damage" when val >= 1:
+                effect = CardEffect.DamageAny; value = val; SpellTargetShape(tgt, out targetsRequired, out targetType, out targetPlayer); return true;
+            case "loseLife" when val >= 1:
+                effect = CardEffect.LoseLife; value = val; SpellTargetShape(tgt, out targetsRequired, out targetType, out targetPlayer); return true;
+            case "destroyAll":
                 effect = CardEffect.DestroyAll; return true;
-            case "createToken" when targets == "none" && IsFixedPlayerSet(tgt):
+            case "createToken":
                 if (!TryTokenDef(e, cardId, oracleId, extra, out string? tid, out string? terr)) { why = terr; return false; }
                 int count = e.TryGetProperty("count", out var tcEl) && tcEl.TryGetInt32(out int tcn) ? tcn : 1;
                 if (count < 1) { why = "createToken needs count >= 1"; return false; }
                 effect = CardEffect.CreateToken; value = count; targetPlayer = tgt; tokenId = tid; return true;
-            case "addCounters" when tgt == "targetCreature" && targets == "targetCreature" && val >= 1:
+            case "addCounters" when val >= 1:
                 {
                     string ckind = e.TryGetProperty("kind", out var kEl) && kEl.ValueKind == JsonValueKind.String ? kEl.GetString()! : "";
                     if (ckind == "p1p1")
@@ -792,7 +812,7 @@ public static class DslLoader
                     { why = "addCounters kind 'poison' not implemented in Phase 2 (player poison is a model stub)"; return false; }
                     why = $"addCounters kind '{ckind}' unknown (kinds: p1p1, poison)"; return false;
                 }
-            case "moveZone" when tgt == "targetCreature" && targets == "targetCreature":
+            case "moveZone":
                 {
                     string dest = e.TryGetProperty("destination", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString()! : "";
                     Zone? z = dest switch
@@ -809,7 +829,7 @@ public static class DslLoader
                     effect = CardEffect.MoveZoneTo; targetsRequired = 1; targetType = "creature";
                     moveDest = z; moveToTop = dest == "libraryTop"; return true;
                 }
-            case "copySpell" when tgt == "targetSpell" && targets == "targetSpell":
+            case "copySpell":
                 {
                     string nt = e.TryGetProperty("newTargets", out var ntEl) && ntEl.ValueKind == JsonValueKind.String
                         ? ntEl.GetString()!.Trim() : "same";
@@ -820,7 +840,7 @@ public static class DslLoader
                     effect = CardEffect.CopySpell; targetsRequired = 1; targetType = "spell";
                     copyNewTargets = nt; return true;
                 }
-            case "copyPermanent" when tgt == "targetCreature" && targets == "targetCreature":
+            case "copyPermanent":
                 {
                     // Clone shape (creature spell) enters as a copy; token
                     // shape (non-creature spell, 0.2.13) creates a fresh token
@@ -869,15 +889,28 @@ public static class DslLoader
                     copyExceptKw = ekw; copyExceptTy = ety; copyPlus = plus; return true;
                 }
             default:
-                why = $"spell effect node '{node}' with target '{tgt}'/targets '{targets}' not implemented in Phase 2";
+                // Listed triple, but the node's parameters fail its guard (e.g. count/amount < 1).
+                why = $"spell effect node '{node}' (target '{tgt}'/targets '{targets}') has invalid parameters";
                 return false;
         }
     }
 
-    private static bool IsFixedPlayerSet(string tgt)
-        => tgt == "you" || tgt == "eachOpponent" || tgt == "eachPlayer";
+    /// <summary>Spell-effect target operand → loader params (damage/loseLife): a targeted shape needs one
+    /// target of that type, a fixed player set (spellTriples, targets "none") is the effect's player set.</summary>
+    private static void SpellTargetShape(string tgt, out int targetsRequired, out string targetType, out string? targetPlayer)
+    {
+        targetsRequired = 0; targetType = ""; targetPlayer = null;
+        switch (tgt)
+        {
+            case "targetCreature": targetsRequired = 1; targetType = "creature"; break;
+            case "targetAny": targetsRequired = 1; targetType = "any"; break;
+            case "targetPlayer": targetsRequired = 1; targetType = "player"; break;
+            case "targetOpponent": targetsRequired = 1; targetType = "opponent"; break;
+            default: targetPlayer = tgt; break;
+        }
+    }
 
-    /// <summary>Register a loader-generated token definition (deterministic id) for createToken.</summary>
+/// <summary>Register a loader-generated token definition (deterministic id) for createToken.</summary>
     private static bool TryTokenDef(JsonElement e, string cardId, string oracleId,
         List<CardDefinition> extra, out string? tokenId, out string? why)
     {

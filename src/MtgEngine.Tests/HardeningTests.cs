@@ -774,4 +774,39 @@ public static class HardeningTests
         Assert.False(bad.Supported);
         Assert.True(bad.UnsupportedReason!.Contains("supertype 'Snow'"), bad.UnsupportedReason);
     }
+
+    [MtgTest]
+    public static void Test_Capabilities_SpellTriplesGrid()
+    {
+        // Valid parameters for every node, held fixed: the triple is then the only thing that varies,
+        // so acceptance <=> membership in spellTriples, and a rejection here is a triple rejection.
+        const string good = ",\"count\":1,\"amount\":1,\"kind\":\"p1p1\",\"destination\":\"hand\",\"name\":\"Tok\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1";
+        Assert.Equal(24, DslVocabulary.SpellTriples.Length); // pin: the 0.2.19 contract vocabulary
+        var listed = DslVocabulary.SpellTriples.ToHashSet();
+        var effectTargets = DslVocabulary.EffectTargets.Concat(new[] { "eachCreature" }).Distinct().ToArray();
+        int accepted = 0, rejected = 0, n = 0;
+        foreach (var node in DslVocabulary.SpellEffectNodes)
+            foreach (var tgt in effectTargets)
+                foreach (var targets in DslVocabulary.SpellTargets)
+                {
+                    string id = "grid_" + n++;
+                    string json = Mini(id, "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"" + targets
+                        + "\",\"effects\":[{\"node\":\"" + node + "\",\"target\":\"" + tgt + "\"" + good + "}]}");
+                    var c = DslLoader.LoadFromJson(Doc(json)).Get(id);
+                    bool inTable = listed.Contains((node, tgt, targets));
+                    if (inTable) { accepted++; Assert.True(c.Supported, $"{node}/{tgt}/{targets} is in spellTriples but rejected: {c.UnsupportedReason}"); }
+                    else
+                    {
+                        rejected++;
+                        Assert.False(c.Supported, $"{node}/{tgt}/{targets} is not in spellTriples but loads");
+                        Assert.True(c.UnsupportedReason!.Contains("not implemented in Phase 2"), "triple rejection reason: " + c.UnsupportedReason);
+                    }
+                }
+        Assert.Equal(DslVocabulary.SpellTriples.Length, accepted);
+        Assert.Equal(DslVocabulary.SpellEffectNodes.Length * effectTargets.Length * DslVocabulary.SpellTargets.Length, accepted + rejected);
+        // Parameter rejection is a different cause: a listed triple with count 0 is rejected, and not as a triple.
+        var p = DslLoader.LoadFromJson(Doc(Mini("grid_p", "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"count\":0}]}"))).Get("grid_p");
+        Assert.False(p.Supported);
+        Assert.True(p.UnsupportedReason!.Contains("invalid parameters") && !p.UnsupportedReason.Contains("not implemented"), p.UnsupportedReason);
+    }
 }
