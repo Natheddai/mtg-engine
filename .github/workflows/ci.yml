@@ -28,6 +28,23 @@ jobs:
         run: |
           dotnet run --project src/MtgEngine.Tests --no-build -- capabilities > caps.json
           python3 -c "import json,sys; a=json.load(open('caps.json')); b=json.load(open('contract/capabilities.json')); sys.exit(0 if a==b else 'capabilities drift: regenerate contract/')"
+      - name: Job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "| shape | result | tests | skipped | fuzz (1 test, seeds 0–999) |"
+            echo "|---|---|---|---|---|"
+            for f in two sa; do
+              name=$([ "$f" = two ] && echo two-project || echo single-assembly)
+              if [ ! -f "$f.txt" ]; then echo "| $name | not run | | | |"; continue; fi
+              result=$(grep -m1 '^RESULT:' "$f.txt" || echo "no RESULT line")
+              count=$(grep -m1 -E '^--- [0-9]+ passed' "$f.txt" | sed -E 's/^--- (.*) ---$/\1/')
+              skips=$(echo "$count" | grep -oE '[0-9]+ skipped' | grep -oE '[0-9]+' || true)
+              fuzz=$(grep -m1 -oE '(PASS|FAIL|SKIP) FuzzTests\.Test_Fuzz_1000[A-Za-z_]*' "$f.txt" | cut -d' ' -f1 || true)
+              echo "| $name | ${result#RESULT: } | ${count:-?} | ${skips:-0} | ${fuzz:-not reached} |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
