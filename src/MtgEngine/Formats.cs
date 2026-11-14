@@ -27,8 +27,8 @@ public sealed record FormatData(List<FormatEntry> Formats)
 
 public static class Formats
 {
-    /// <summary>Embedded mirror of src/data/formats.json (kept in sync; the
-    /// invariant test compares them whenever the filesystem is available).</summary>
+    /// <summary>The engine's copy of src/data/formats.json (the source; I14; the
+    /// invariant test fails if the file is missing or differs).</summary>
     public const string EmbeddedJson = """
 {
   "$schema": "formats-v1",

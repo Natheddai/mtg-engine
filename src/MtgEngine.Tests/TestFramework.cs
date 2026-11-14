@@ -61,6 +61,9 @@ public static class TestRunner
 
     public static int RunAll() => RunFiltered(_ => true);
 
+    /// <summary>Run only tests whose Type.Method name contains the substring (ablation runs).</summary>
+    public static int RunMatching(string sub) => RunFiltered(m => $"{m.DeclaringType!.Name}.{m.Name}".Contains(sub, StringComparison.OrdinalIgnoreCase));
+
     public static int RunAllExceptFuzz() => RunFiltered(m => !m.DeclaringType!.Name.Contains("Fuzz"));
 
     public static string RunAllExceptFuzzJson()

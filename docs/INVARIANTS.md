@@ -60,10 +60,11 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `versionOk: false` against the prior version — a new field is never silently
   absorbed into an existing version name (precedent: the 0.2→0.3 split, when the
   `mode` addition failed the 0.2 gate).
-- I14. Format data (ban lists, legality, bracket and game-changer lists) lives
-  in external data files, never in code. Canonical home: `src/data/formats.json`
-  (embedded mirror in `Formats.EmbeddedJson` for the no-FS harness); the loader
-  is `Formats`. Audit at adoption: no format/ban/legality data existed in code.
+- I14. Format data (ban lists, legality, bracket and game-changer lists) is
+  *data, not per-card code*: it never appears on `CardDefinition` or in card
+  logic. Source of truth: `src/data/formats.json`. `Formats.EmbeddedJson` is the
+  engine's copy of that file (I1 forbids reading it at runtime); the loader is
+  `Formats`, and `Test_Inv14_*` fails if the file is missing or the two differ.
 - I15. Illegal actions return a human-readable rejection, never an exception.
   `SubmitDecision` returns `SubmitResult.Fail(reason)` for illegal play
   (wrong player/stale request/illegal targets/unpayable/unsupported);

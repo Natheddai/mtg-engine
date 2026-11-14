@@ -495,18 +495,15 @@ public static class InvariantTests
                 || p.Name.Contains("format", StringComparison.OrdinalIgnoreCase)
                 || p.Name.Contains("legal", StringComparison.OrdinalIgnoreCase),
                 "format data must not live on CardDefinition (" + p.Name + ")");
-        // The embedded copy mirrors src/data/formats.json wherever the file exists.
-        foreach (var c in new[] { "src/data/formats.json", "../src/data/formats.json", "../../src/data/formats.json" })
-        {
-            try
-            {
-                if (!System.IO.File.Exists(c)) continue;
-                string file = System.IO.File.ReadAllText(c).Replace("\r\n", "\n");
-                Assert.Equal(Formats.EmbeddedJson.Replace("\r\n", "\n"), file);
-                return;
-            }
-            catch { }
-        }
+        // I14 (reworded 0.2.18): formats.json is the source, Formats.EmbeddedJson the engine's copy
+        // (I1 forbids reading the file at runtime). The file MUST be found and MUST match; absent = FAIL.
+        string? root = HardeningTests.FindRepoRoot();
+        Assert.NotNull(root, "repo root (src/schema) not found: I14 cannot be checked");
+        string path = System.IO.Path.Combine(root!, "src", "data", "formats.json");
+        Assert.True(System.IO.File.Exists(path), "src/data/formats.json is missing");
+        // The raw-string literal has no final newline; the file ends with one. Nothing else may differ.
+        string file = System.IO.File.ReadAllText(path).Replace("\r\n", "\n").TrimEnd('\n');
+        Assert.Equal(Formats.EmbeddedJson.Replace("\r\n", "\n").TrimEnd('\n'), file, "Formats.EmbeddedJson differs from src/data/formats.json");
     }
 
     // --- I15: illegal actions are rejections ---
