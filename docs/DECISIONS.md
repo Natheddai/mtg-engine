@@ -147,3 +147,9 @@ supersede with a new dated entry.
   accepted by the manifest and rejected by the loader (or the reverse). `effectTargets` stays as
   a derived union for compatibility and is deprecated. Reason strings stay unexported. Rejected:
   a hand-kept parallel list per key (the drift I12 forbids).
+
+- 2026-11-14 (CR pin) — `RulesVersion` moved from 2025-11-07 to 2026-06-19, the newest Comprehensive Rules text
+  retrievable. The old edition could not be fetched, so a rule-by-rule diff of cited rules was not possible; the
+  walkthrough's §0 rules were verified against the new text only. No dated 2025-11-07 edition was found (editions
+  seen: 2025-06-06, 2025-11-14, 2026-02-27, 2026-06-19). Rejected: keeping the old pin (it would label citations with
+  a text nobody could check).
