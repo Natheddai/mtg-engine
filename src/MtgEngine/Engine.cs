@@ -751,6 +751,12 @@ public sealed class GameEngine
         if (!State.Objects.TryGetValue(oldId, out var old))
             throw new InvalidOperationException($"MoveZone: object {oldId} missing ({reason}).");
         tail ??= NoTail.Instance;
+        // CR 614.12: "enters tapped" is read from the permanent as it would exist on the battlefield.
+        // A copy effect applies first (616.1c), so the copied definition decides; otherwise the
+        // object's own definition. The caller's explicit flag only ever adds (land play, spell resolution).
+        if (toZone == Zone.Battlefield)
+            tapped = copy != null ? Cards.Get(copy.Value.CopiedDefId).EntersTapped
+                                  : tapped || Cards.Get(old.DefinitionId).EntersTapped;
         var lki = EffectHooks.LastKnownOf(old, State, Cards);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
@@ -2706,7 +2712,7 @@ public sealed class GameEngine
                     { FizzleSpell(top); if (Paused()) return; break; }
                     var snap = EffectHooks.CopySnapshot(to, State, def.CopyExceptKeywords, def.CopyExceptTypes);
                     var mv = MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
-                        "spell resolved", top.ControllerIndex, def.EntersTapped,
+                        "spell resolved", top.ControllerIndex, false, // tapped: read from the copied definition in MoveZone (614.12)
                         copy: (snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes),
                         tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null),
                         postEnterCounters: def.CopyPlusCounters);
@@ -2735,7 +2741,7 @@ public sealed class GameEngine
                     var snap = EffectHooks.CopySnapshot(to, State, def.CopyExceptKeywords, def.CopyExceptTypes);
                     int nid = State.NextObjectId;
                     var nobj = new GameObject(nid, snap.CopiedDefId, top.ControllerIndex, top.ControllerIndex,
-                        Zone.Battlefield, def.EntersTapped, 0, 0, State.TurnNumber);
+                        Zone.Battlefield, Cards.Get(snap.CopiedDefId).EntersTapped, 0, 0, State.TurnNumber); // 614.12: the copy's definition, not the spell's
                     int cid = State.NextCopyId;
                     var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, $"{def.Name} creates a token copy", top.StackId));
                     Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes, tev.Seq)));
