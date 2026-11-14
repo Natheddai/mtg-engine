@@ -206,6 +206,18 @@ instead of hard-coding limits.
 - **`effectsPerAbility`** — `{"activated":1,"spell":1,"trigger":1}`: effects allowed per ability.
 - **`activatedShapes`** — `[{"cost":"tap","node":"addMana","target":"you"}]`: activated-ability shapes.
 - **`ward`** — `{"costKinds":["mana"],"maxPerCard":1}`.
+
+Clarifications (docs only; no engine change, 0.2.19 behaviour as shipped):
+- **`activatedShapes` is the set of allowed (cost kind, node, target) triples, one
+  cost per entry.** It is *not* "the cost list is exactly that one cost": today only
+  `tap` + `addMana` + `you` loads, and an activated ability with a multi-cost list
+  does not. Read an absent shape as unsupported.
+- **`ward`** lists cost *kinds* (`costKinds`), not costs-per-ward shapes; there is
+  no per-ward cost-list key in 0.2.x. Only a single `mana` ward cost loads.
+- **Trigger effect targets** are not in the manifest. They are the loader's fixed sets
+  stated under "Triggers" above (`draw`/`gainLife` to `you`; `damage`/`loseLife` to
+  `you`/`eachOpponent`/`eachPlayer`); treat that prose as read from the loader, not
+  from `effectTargets`. A v0.6 design proposes making this a manifest table.
 - **`unsupportedCardKeys`** — `["faces","modes"]`: top-level keys that make a card unsupported.
 - **`selfScopedTriggerEvents`** — trigger events that require `scope: "self"`.
 
