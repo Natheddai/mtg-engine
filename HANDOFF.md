@@ -3,16 +3,17 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## Heads
-- Engine release **0.2.18 = `2af578a`** (DSL 0.5). Last reviewed `main`: `ac87f6a`.
+- Engine release **0.2.18 = `2af578a`** (DSL 0.5). Last reviewed `main`: `1b1eecd`.
 - Compiler vendors `contract/` at the release SHA the reviewer names.
 - Roles: Engine builder (this repo), Compiler builder (own repo; reads only
   `contract/`), Reviewer (separate chat; reads GitHub: commits, CI
   check-runs, `reports/`).
 
 ## Open items
-- Fuzz findings (ruling `ac87f6a`): branch `slice-a/fuzz-examples` (red, keep, merge only when green).
-  Walkthrough `docs/walkthroughs/2026-11-13-damage-resume-tail.md` awaits go-ahead (tail double-run;
-  `BlockerOrders` prune in `ApplyPlayerGone`; `ValidateState` Seq-vs-index check).
+- Retire damage-assignment order. The engine's `BlockerOrders` models the pre-Foundations rule (CR 509.2 /
+  old 510.1c). Current CR 510.1c–d (Nov 2025): a blocked or multiply-blocking creature's damage is
+  "divided as its controller chooses among them" at the damage step; no order is announced at declare blockers.
+  Combat + a decision type, so walkthrough first.
 - I2 checks record-ness, not immutability. I11 checks only that `DependencyOrder` exists. Both owed.
 
 ## Deferred slices (written walkthrough + go-ahead before any code)
@@ -20,8 +21,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Infinite shields (no-amount prevention).
 - Draw doubling (`mode: double` on draw; today a named rejection).
 - Chosen-target `instead` (`preventDamage` with a chosen target).
-- Any edge that emits damage. It owes the end-to-end `DamageResume` test with
-  a non-empty exclusion set.
+- Any edge that emits damage (the end-to-end `DamageResume` both-orders test exists since 0.2.18;
+  a damage-emitting edge still needs its own walkthrough and an exclusion-set case).
 - CR 704.5j legend rule: the controller chooses which legend to keep (the
   engine keeps the lowest id). Needs a decision type.
 
