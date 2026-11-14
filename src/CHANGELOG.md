@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.0 slice A1: DSL v0.6 loader tables + manifest oracle
+
+- `card-dsl.v0.6.json` (additive: new `$defs` + appended `oneOf` branches; `schema-diff` v0.5->v0.6 `versionOk: true`). Engine 0.3.0, `dslAccepted` +0.6.
+- `V06Tables` (data) -> manifest key `v06`; `V06Checker` walks it, collects all failures, `RejectionCauses` (Structure..Constraint, + Unimplemented) exported; `check-card` prints `cause` for rejected cards.
+- Supported v0.6 cards are reduced to the legacy parse; v0.1-v0.5 files still take the legacy path (switch-over is A2). No `Selectors` runtime yet.
+- Constraints are a data grammar (`implies`/`forbids` over `Match`); the manifest oracle (`contract/oracle/`) reads only the manifest and names no constraint.
+- Enters-tapped fix (CR 614.12): effect-driven entry, Clone, redirect, copy token (`d582b69`).
+- Tests: grid 10,143 cells, all-pairs 44,612, 20,000 random cards, 8 ablations; lowering equivalence (70 cards, 30 examples); 8 pre-0.3.0 logs (49,160 events) replay to the same hash.
+
 ## [Unreleased] — docs + I1 hardening; non-string enum fields reject (I9)
 
 ### CR pin move (no version bump)

@@ -12,6 +12,7 @@ for f in contract/*; do
   case "$b" in
     COMPILER_README.md|examples) ;;                                  # allowlist: hand-written / frozen examples
     capabilities.json) $ENG capabilities > "$tmp/caps.json" 2>/dev/null; same "$f" "$tmp/caps.json" ;;
+    oracle) same contract/oracle/ManifestOracle.cs.txt src/MtgEngine.Tests/ManifestOracle.cs ;;   # reference oracle (reads only the manifest)
     cards.json) same "$f" src/cards.json ;;
     card-dsl*) [ -f "src/schema/$b" ] && same "$f" "src/schema/$b" || { echo "DRIFT: no src/schema/$b for $f"; fail=1; } ;;
     schema-diff-v??-v??.json)
