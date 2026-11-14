@@ -97,9 +97,18 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `ApplyOrdered`, `TryApplyOne`): every construction site commits through plain
   `Append`, and no replacement routing method has a token arm. This is what
   makes the cross-kind instead edges (draw→token, damage→token) terminate by
-  construction. Any slice that routes token creation (e.g. token doubling) must
-  first re-prove instead-chain termination in a written walkthrough. Pinned
+  construction. Any slice that routes token creation (e.g. token doubling, or living
+  weapon's token creation if it is ever routed) must first **re-prove**
+  instead-chain termination in a written walkthrough. Pinned
   behaviourally (live draw/damage entries never apply to a token; candidates
   for a token event are empty) and structurally from the engine's IL, because
   with zero candidates `AppendReplaced` commits exactly like `Append`, so a
   routing change alone is invisible behaviourally. Added 0.2.17.
+- I21. Selector evaluation is a pure function of an explicit **characteristics
+  view** (controller, types, P/T) computed up to what the calling layer entry
+  needs. It never calls `EffectHooks.Derived*` or `LayeredPT`: from a layer-N
+  entry that would recurse (`DerivedTypes` -> `LayerEntriesFor` ->
+  `EntryAppliesTo` -> `Matches` -> `DerivedTypes`), violating I15. A lowered
+  `controller:"you"` keeps the source's *stored* controller. Declared 0.3.0
+  (slice A1); the `Selectors` module and its `Test_Inv21_*` IL pin land with A2,
+  so I21 has no executable pin yet. (I20 is reserved for D1.)
