@@ -9,3 +9,11 @@ requires the identical hash (ruling 1cad938 slice A, gate 3: replay of pre-0.3.0
 set inside `ValidateState`); it is documentation, not part of the build. To regenerate: check out the base, add the file and the
 one-line hook, `GOLDEN_DIR=<dir> dotnet run --project src/MtgEngine.Tests -- only GoldenGen`. Never regenerate with a newer
 engine: the point of the files is that an OLDER engine wrote them.
+
+## Order trace (slice A2 gate, ruling 7cf8241)
+`A2OrderGateTests` hashes every non-empty `LayerEntriesFor` result over these logs, the `LayerTests`/`CopyTests` scenario
+engines and six dependency scenarios. Its expected constants were recorded by running the same test file (plus the
+`ValidateStateObserver` hook lines) in a scratch worktree of **7cf8241**, before any A2 layer change, with
+`A2_TRACE_RECORD=1 dotnet run --project src/MtgEngine.Tests -c Release -- only A2OrderGateTests`:
+54,293 lists, 3,869 layer-2/4 lists with two or more entries, 238 of them ordered by dependency rather than timestamp,
+sha256 `B079F5E1…CCDE8A`.
