@@ -5,6 +5,14 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 
 ## [Unreleased] — docs + I1 hardening; non-string enum fields reject (I9)
 
+### Manifest limits, slice C (0.2.19)
+
+- New manifest keys, each a table the loader reads (I12): `cardTypes`, `supertypes`, `spellTriples` (node/target/targets;
+  `TrySpellEffect` requires membership, then guards only parameters), `effectsPerAbility`, `activatedShapes`, `ward`,
+  `unsupportedCardKeys`, `selfScopedTriggerEvents`. `effectTargets` is now derived (deprecated; `targetPermanent` gone,
+  `eachCreature` added). Grid test: 720 triples, accept <=> listed. A listed triple with bad params says "invalid parameters".
+- `MoveZone` throws if an instead-emission consumes its tail (test-only `TestEmitHook` ablation).
+
 ### Fuzz findings 1-3 + example-card fuzz pool (0.2.18)
 
 - `CommitThenTail`: one helper hands the caller's tail over after a pausable commit, never twice (spell resolved
