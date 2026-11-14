@@ -26,5 +26,9 @@
    and their `contract/` copies, existing `contract/schema-diff-*.json`,
    `contract/examples/`, and the v0.1/v0.2 spec/diff/draft docs. A new schema
    version adds files; it never edits frozen ones (I13).
-7. No game-behaviour change rides with a guardrails/docs edit; version bumps
+7. Rulings: the reviewer's ruling file is committed verbatim under
+   `rulings/<date>-<base-short>-<topic>.md` as the slice's FIRST commit. The
+   report's first lines are `git log -3 --oneline` and `git status --short`
+   (HEAD must be the ruling's base SHA and the tree clean, else stop and say so).
+8. No game-behaviour change rides with a guardrails/docs edit; version bumps
    follow the schema-diff gate (`versionOk: false` ⇒ new version name).

@@ -35,6 +35,7 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 ## How work is done here
 - **One slice per change set, then stop for external review.** The reviewer is a separate chat and reads GitHub: commits, CI check-runs, `reports/`.
 - **Written walkthrough before code** for anything touching `AppendReplaced`, `ReplacementEngine`/`ReplacementOrder`, pause/resume staging, layers (`LayerOf`/`DependencyOrder`), copy effects, instead emissions, or decision types. Write it, stop, and wait for go-ahead.
+- Start of slice: commit the ruling file verbatim to `rulings/` (first commit); the report starts with `git log -3 --oneline` + `git status --short`.
 - Each slice ends with: full suite + 1000 fuzz green in **both** build shapes, `capabilities` diff stated, `CHANGELOG.md` entry, `DECISIONS.md` entry if architectural, `ARCHITECTURE.md` if structure changed, and the contract pack refreshed where it changed (see below). CHANGELOG entries ≤10 lines; DECISIONS only for architecture. Report: `reports/<date>-<short-head>.md` in the template the latest ruling gives.
 - Every new scenario test calls `FuzzTests.ValidateState` and asserts replay-from-log equality. Any 616.1-relevant change gets a both-orders test.
 - If a CR question is uncertain, say so and cite the rule number. Do not guess.
