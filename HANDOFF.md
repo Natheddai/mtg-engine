@@ -3,8 +3,8 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## Heads
-- Engine **0.3.0 slice A1** (DSL 0.6 accepted; SHA in `reports/`). Previous release 0.2.19 = `1cad938`. Last reviewed `main`: `1cad938`.
-- **A2 is the next stop point** (ruling 1cad938): `Selectors` replaces `TeamMatches`/target paths, v0.1-v0.5 lowered onto the v0.6 path, `LayerEntriesFor` order gate, I21 pin test. Then slices **B -> D1 -> D2 -> E -> C** (walkthrough §8).
+- Engine **0.3.0 slice A2** (DSL 0.6; SHA in `reports/`). A1 = `6f58832` (approved, ruling 7cf8241). Last reviewed `main`: `7cf8241`.
+- **Next: slice B's walkthrough** (ruling 7cf8241), then B -> D1 -> D2 -> E -> C (walkthrough §8).
 - Compiler vendors `contract/` at the release SHA the reviewer names.
 - Roles: Engine builder (this repo), Compiler builder (own repo; reads only
   `contract/`), Reviewer (separate chat; reads GitHub: commits, CI
@@ -19,7 +19,10 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   Combat + a decision type, so walkthrough first.
 - I2 checks record-ness, not immutability. I11 checks only that `DependencyOrder` exists. Both owed.
 
-- A1 findings (report 1cad938-sliceA1): subtype table is a Forge-derived proxy, not CR 205.3 text (swap when the pin text is readable); fixtures `Test`/`Hound`/`Seraph` are not CR subtypes, so A2 must decide whether card-side subtype validation applies only to files declaring 0.6 (recommended: yes); positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through un-recomposed until slice C; `Unimplemented` is a seventh rejection cause beyond the walkthrough's six; the `ContinuousEffectEntry` origin flag (ruling item 6) is not needed until a log shape changes.
+- **Subtype table is still Forge's list** (marked as such). When the user supplies the official CR TXT (2026-06-19), regenerate it from 205.3 as its own commit (provenance = file name + date; one finding line per difference from Forge) (ruling 7cf8241).
+- **Origin flag** on `ContinuousEffectEntry` (static vs resolution-created; default "static" for old logs) must land **before the first resolution-created continuous effect: slice B at the latest** (ruling 7cf8241 F6).
+- Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).
+- Not routed through `Selectors` yet: fixed player sets (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement `scope`/`instead` matching (slice C), trigger `scope` (slice E).
 
 ## Deferred slices (written walkthrough + go-ahead before any code)
 - Auras / attachment (`enchantedCreature` static target).
