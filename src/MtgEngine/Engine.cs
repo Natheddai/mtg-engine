@@ -550,12 +550,9 @@ public sealed class GameEngine
     {
         if (amount <= 0) return true;
         int gained = lifelink ? amount : 0;
-        var dev = (DamageDealtEvent?)AppendReplaced(new DamageDealtEvent(0, sourceId, sourceController, amount,
-            recipPlayer, recipObj, true, gained, deathtouch, null), out _, tail);
-        if (Paused()) return false;
-        if (dev != null && dev.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, dev.Seq);
-        if (dev == null && tail != null && !tail.RunOnSkip) return true; // fast-path skip with no announcement
-        return RunTail(tail ?? NoTail.Instance, dev);
+        return CommitThenTail(new DamageDealtEvent(0, sourceId, sourceController, amount,
+            recipPlayer, recipObj, true, gained, deathtouch, null), tail,
+            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, d.Seq); });
     }
 
     /// <summary>One-shot effect damage (pausable). Tail runs on success and on
@@ -568,12 +565,9 @@ public sealed class GameEngine
         if (State.Objects.TryGetValue(sourceId, out var so) && Cards.TryGet(so.DefinitionId, out var sd) && sd != null && IsCreature(so))
         { dt = HasKeyword(so, Keywords.Deathtouch); ll = HasKeyword(so, Keywords.Lifelink); }
         int gained = ll ? amount : 0;
-        var dev = (DamageDealtEvent?)AppendReplaced(new DamageDealtEvent(0, sourceId, sourceController, amount,
-            recipPlayer, recipObj, false, gained, dt, causeStack), out _, tail);
-        if (Paused()) return false;
-        if (dev != null && dev.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, dev.Seq);
-        if (dev == null && tail != null && !tail.RunOnSkip) return true; // fast-path skip: no cast announcement
-        return RunTail(tail ?? NoTail.Instance, dev);
+        return CommitThenTail(new DamageDealtEvent(0, sourceId, sourceController, amount,
+            recipPlayer, recipObj, false, gained, dt, causeStack), tail,
+            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, d.Seq); });
     }
 
     /// <summary>Life loss (pausable). Returns false on pause.</summary>
@@ -582,10 +576,7 @@ public sealed class GameEngine
         if (amount <= 0) return true;
         var p = State.Players[playerIndex];
         if (!p.IsAlive) return true;
-        var r = AppendReplaced(new LifeChangedEvent(0, playerIndex, p.Life - amount), out _, tail);
-        if (Paused()) return false;
-        if (r == null && tail != null && !tail.RunOnSkip) return true;
-        return RunTail(tail ?? NoTail.Instance, r);
+        return CommitThenTail(new LifeChangedEvent(0, playerIndex, p.Life - amount), tail);
     }
 
     /// <summary>Life gain (pausable). Returns false on pause.</summary>
@@ -594,11 +585,24 @@ public sealed class GameEngine
     {
         var p = State.Players[playerIndex];
         if (!p.IsAlive) return true;
-        var r = AppendReplaced(new LifeChangedEvent(0, playerIndex, newLife), out bool tailConsumed, tail, null, 0, excluded, depth);
+        return CommitThenTail(new LifeChangedEvent(0, playerIndex, newLife), tail, null, excluded, depth);
+    }
+
+    /// <summary>The ONE place a pausable commit hands over to its caller's tail (0.2.18, fuzz finding 1).
+    /// Commits through AppendReplaced; returns false if a 616.1 pause was staged (the staging carries the
+    /// tail). Otherwise runs the tail exactly once: not at all when an instead-emission already ran it
+    /// (tailConsumed), and not on a fast-path skip for tails that do not run on skip. Callers never see
+    /// tailConsumed, so none can discard it. The 616.1 resume path (CommitReplacementResume) does not
+    /// use this helper; it threads the tail through InsteadEmissionRemainder.</summary>
+    private bool CommitThenTail(GameEvent proposed, ReplacementTail? tail, Action<GameEvent?>? afterCommit = null,
+        ImmutableArray<int>? excluded = null, int depth = 0)
+    {
+        var ev = AppendReplaced(proposed, out bool tailConsumed, tail, null, 0, excluded, depth);
         if (Paused()) return false;
-        if (tailConsumed) return true; // instead-emission already ran the tail
-        if (r == null && tail != null && !tail.RunOnSkip) return true;
-        return RunTail(tail ?? NoTail.Instance, r);
+        afterCommit?.Invoke(ev);
+        if (tailConsumed) return true;
+        if (ev == null && tail != null && !tail.RunOnSkip) return true;
+        return RunTail(tail ?? NoTail.Instance, ev);
     }
 
     /// <summary>707.10a-aware spell move (pausable): copies cease instead of moving.</summary>

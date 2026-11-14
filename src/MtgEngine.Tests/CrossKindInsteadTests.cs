@@ -512,4 +512,90 @@ public static class CrossKindInsteadTests
             Assert.False(r.GetProperty("versionOk").GetBoolean(), "absorbing the node into 0.4 must fail the gate (the 0.3-split precedent)");
         }
     }
+
+    // --- 0.2.18 fuzz finding 1: an instead-emission that already ran the spell's tail must not run it again ---
+
+    private static string Burn(string id = "x_burn", int amount = 3)
+        => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"Burn Test\",\"manaCost\":\"{1}\",\"types\":[\"Sorcery\"],"
+            + "\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"amount\":" + amount + "}]}}";
+
+    private static void EnsureMana(GameEngine eng, int player, ManaCost cost)
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            TestHelpers.GoToMainFor(eng, player);
+            TestHelpers.PlayLandThenTapAll(eng, player);
+            if (eng.State.Players[player].Mana.CanPay(cost)) return;
+            TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
+        }
+        throw new Exception($"could not assemble {cost} for player {player}");
+    }
+
+    /// <summary>P1 casts the burn spell at player 0; returns the spell's stack object id (the card leaving the stack).</summary>
+    private static int OppBurnsPlayerZero(GameEngine eng)
+    {
+        TestHelpers.DrawUntilHas(eng, 1, "x_burn", 1);
+        TestHelpers.GoToMainFor(eng, 1);
+        EnsureMana(eng, 1, new ManaCost(0, 0, 0, 0, 0, 0, 1));
+        int h = TestHelpers.HandCardOf(eng, 1, "x_burn");
+        if (h < 0) throw new Exception("opponent never drew the burn spell");
+        TestHelpers.Cast(eng, 1, h, 0);
+        return eng.Log.OfType<SpellCastEvent>().Last().StackObjectId;
+    }
+
+    private static void AssertSpellLeftOnce(GameEngine eng, int stackObj)
+        => Assert.Equal(1, eng.Log.OfType<ObjectMovedZoneEvent>().Count(m => m.OldObjectId == stackObj && m.NewObject.Zone == Zone.Graveyard),
+            "the resolved spell moves to the graveyard exactly once");
+
+    [MtgTest]
+    public static void Test_Tail_FastPathInsteadEmissionRunsSpellTailOnce()
+    {
+        // One candidate (fast path): damage→draw 2 consumes the ResolveSpellTail inside the emission.
+        var db = Overlay(DamageToDraw(), Burn());
+        var eng = Fresh2P(db, Mine(("forest", 24), ("x_dd", 4)), TestHelpers.Deck(("swamp", 10), ("forest", 10), ("x_burn", 4)), 940);
+        TestHelpers.SetupCreature(eng, 0, "x_dd");
+        int draws0 = eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0);
+        int stackObj = OppBurnsPlayerZero(eng);
+        TestHelpers.ResolveAll(eng);
+        Assert.Equal(draws0 + 2, eng.Log.OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0) , "two draws instead of 3 damage");
+        Assert.Equal(20, eng.State.Players[0].Life);
+        AssertSpellLeftOnce(eng, stackObj);
+        FuzzTests.ValidateState(eng);
+        AssertReplayEqual(eng);
+    }
+
+    [MtgTest]
+    public static void Test_Tail_PausedResumeBothOrdersRunsSpellTailOnce()
+    {
+        // Two candidates (general shield 3 + damage→draw 2): 616.1 pause, then both orders; the tail
+        // rides the staged resume and runs once either way (closes the owed DamageResume end-to-end test).
+        foreach (bool shieldFirst in new[] { true, false })
+        {
+            var db = Overlay(General(), DamageToDraw(), Burn());
+            var eng = Fresh2P(db, Mine(("forest", 24), ("x_gen", 4), ("x_dd", 4)), TestHelpers.Deck(("swamp", 10), ("forest", 10), ("x_burn", 4)), 941);
+            int gen = TestHelpers.SetupCreature(eng, 0, "x_gen");
+            int emi = TestHelpers.SetupCreature(eng, 0, "x_dd");
+            int idGen = EntryId(eng, gen), idEmi = EntryId(eng, emi);
+            WithManualOrder(() =>
+            {
+                int stackObj = OppBurnsPlayerZero(eng);
+                ReplacementOrderRequest? req = null;
+                for (int i = 0; i < 500 && req == null; i++)
+                {
+                    TestHelpers.AutoHandleNonPriority(eng);
+                    if (eng.Pending is ReplacementOrderRequest r) { req = r; break; }
+                    if (eng.Pending is PriorityActionRequest pr)
+                        Assert.True(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)).Ok);
+                    else throw new Exception("stuck on " + eng.Pending?.GetType().Name);
+                }
+                Assert.NotNull(req, "two candidates must pause (616.1)");
+                var order = shieldFirst ? ImmutableArray.Create(idGen, idEmi) : ImmutableArray.Create(idEmi, idGen);
+                Assert.True(eng.SubmitDecision(new ReplacementOrderResponse(req!.RequestId, 0, order)).Ok);
+                TestHelpers.ResolveAll(eng);
+                AssertSpellLeftOnce(eng, stackObj);
+                FuzzTests.ValidateState(eng);
+                AssertReplayEqual(eng);
+            });
+        }
+    }
 }
