@@ -10,6 +10,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   check-runs, `reports/`).
 
 ## Open items
+- 704.3 simultaneity: SBAs are applied one action per pass (e.g. two lethal-damaged creatures, one shrinking the other). Needs its own walkthrough; recorded as a known approximation in DECISIONS (2026-11-14).
+- Effect-driven battlefield entry and Clone copies do not set the enters-tapped flag from the right definition (`Engine.cs` moveZone-to-battlefield path passes no `tapped`; the Clone path uses the Clone's flag, not the copied permanent's; CR 614.12). Report-only finding from the v0.6 second opinion; reachability from a loadable card not established.
 - Faithful Aura entry (v0.6 design §7.2): the Aura's host is chosen **before** 616.1 ordering (declared approximation, accepted in ruling f9ee7a7). A faithful form (choice after ordering, before commit) is **required before any effect can put an Aura onto the battlefield without casting it**; until then the loader must reject such effects (reachability gate, v0.6 §6.6).
 - Retire damage-assignment order. The engine's `BlockerOrders` models the pre-Foundations rule (CR 509.2 /
   old 510.1c). Current CR 510.1c–d (Nov 2025): a blocked or multiply-blocking creature's damage is
