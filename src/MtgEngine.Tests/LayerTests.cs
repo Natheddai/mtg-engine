@@ -122,6 +122,7 @@ public static class LayerTests
 
     private static void AssertReplayEqual(GameEngine eng)
     {
+        FuzzTests.ValidateStateObserver?.Invoke(eng); // A2 order gate collects scenario engines
         var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
         Assert.True(GameSerialization.StatesEqual(eng.State, rebuilt), "replay-from-log must equal live state");
     }

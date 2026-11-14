@@ -83,8 +83,12 @@ public static class FuzzTests
         _pool = (new CardDatabase(merged.Values), ids.ToArray(), skipped);
         return _pool;
     }
+    /// <summary>Test-only observer: sees every engine handed to ValidateState (A2 order gate collects scenario engines).</summary>
+    public static Action<GameEngine>? ValidateStateObserver;
+
     public static void ValidateState(GameEngine eng)
     {
+        ValidateStateObserver?.Invoke(eng);
         var s = eng.State;
         // Every referenced object exists; zones disjoint; pools non-negative.
         var seen = new HashSet<int>();
