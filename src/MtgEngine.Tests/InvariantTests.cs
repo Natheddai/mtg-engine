@@ -464,6 +464,19 @@ public static class InvariantTests
         Assert.Equal(RulesVersion.EffectiveDate, root.GetProperty("comprehensiveRules").GetString());
         Assert.Equal(string.Join(",", DslVocabulary.SpellTriples.Select(x => x.Node + "/" + x.Target + "/" + x.Targets)),
             string.Join(",", root.GetProperty("spellTriples").EnumerateArray().Select(e => e.GetProperty("node").GetString() + "/" + e.GetProperty("target").GetString() + "/" + e.GetProperty("targets").GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.SpellTriples.Select(x => x.Target).Concat(DslVocabulary.ActivatedShapes.Select(a => a.Target)).Distinct().OrderBy(x => x, StringComparer.Ordinal)),
+            string.Join(",", root.GetProperty("effectTargets").EnumerateArray().Select(e => e.GetString())));
+        Assert.False(root.GetProperty("effectTargets").EnumerateArray().Any(e => e.GetString() == "targetPermanent"), "targetPermanent is not an accepted effect target");
+        Assert.Equal(string.Join(",", DslVocabulary.SelfScopedTriggerEvents),
+            string.Join(",", root.GetProperty("selfScopedTriggerEvents").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.EffectsPerAbility.Select(e => e.Kind + "=" + e.Count)),
+            string.Join(",", root.GetProperty("effectsPerAbility").EnumerateObject().OrderBy(e => e.Name, StringComparer.Ordinal).Select(e => e.Name + "=" + e.Value.GetInt32())));
+        Assert.Equal(string.Join(",", DslVocabulary.ActivatedShapes.Select(a => a.Cost + "/" + a.Node + "/" + a.Target)),
+            string.Join(",", root.GetProperty("activatedShapes").EnumerateArray().Select(e => e.GetProperty("cost").GetString() + "/" + e.GetProperty("node").GetString() + "/" + e.GetProperty("target").GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.WardCostKinds) + "|" + DslVocabulary.WardMaxPerCard,
+            string.Join(",", root.GetProperty("ward").GetProperty("costKinds").EnumerateArray().Select(e => e.GetString())) + "|" + root.GetProperty("ward").GetProperty("maxPerCard").GetInt32());
+        Assert.Equal(string.Join(",", DslVocabulary.UnsupportedCardKeys),
+            string.Join(",", root.GetProperty("unsupportedCardKeys").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal)),
             string.Join(",", root.GetProperty("cardTypes").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.Supertypes),

@@ -105,6 +105,16 @@ public static class DslVocabulary
     public static readonly string[] SelfScopedTriggerEvents =
         { "attacks", "dealsDamage", "dies", "entersBattlefield", "leavesBattlefield" };
     public static readonly string[] TriggerScopes = { "each", "self", "you" };
+    // Effects allowed per ability kind (the loader's "exactly 1 effect" checks read this).
+    public static readonly (string Kind, int Count)[] EffectsPerAbility = { ("activated", 1), ("spell", 1), ("trigger", 1) };
+    public static int EffectsFor(string kind) => EffectsPerAbility.First(e => e.Kind == kind).Count;
+    // Activated-ability shapes the loader accepts (cost kind + effect node + effect target); read by TryLandMana.
+    public static readonly (string Cost, string Node, string Target)[] ActivatedShapes = { ("tap", "addMana", "you") };
+    // Ward: cost kinds accepted and how many ward abilities one card may carry; read by TryWard and the multi-ward check.
+    public static readonly string[] WardCostKinds = { "mana" };
+    public const int WardMaxPerCard = 1;
+    // Top-level card keys that make a card unsupported when present; read by the loader (reason text is the loader's).
+    public static readonly string[] UnsupportedCardKeys = { "faces", "modes" };
     // Card types the loader accepts, each as a single-type card (multi-type sets are unsupported).
     // The loader reads this table, and the manifest "cardTypes" key is this table (I12).
     public static readonly Dictionary<string, CardKind> CardTypeKinds = new(StringComparer.OrdinalIgnoreCase)
@@ -114,8 +124,6 @@ public static class DslVocabulary
     };
     // Supertypes the loader accepts (read by the loader; manifest "supertypes").
     public static readonly string[] Supertypes = { "Basic", "Legendary" };
-    // Target operands accepted in effect position (pairing rules stay in the loader).
-    public static readonly string[] EffectTargets = { "targetCreature", "targetPermanent", "targetSpell", "you", "eachOpponent", "eachPlayer", "targetAny", "targetPlayer", "targetOpponent" };
 
     public static readonly string[] Costs = { "mana", "tap" };
     public static readonly string[] Conditions = { "controls", "controlsCommander" };
@@ -162,6 +170,11 @@ public static class DslVocabulary
         return l.OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item2, StringComparer.Ordinal)
             .ThenBy(x => x.Item3, StringComparer.Ordinal).ToArray();
     }
+    // DERIVED (0.2.19), deprecated for the compiler: the union of target operands that appear in
+    // spellTriples and activatedShapes (triggers use you/eachOpponent/eachPlayer, already in the union).
+    // spellTriples is authoritative; "targetPermanent" is not a loader-accepted effect target and is gone.
+    public static readonly string[] EffectTargets = SpellTriples.Select(t => t.Target)
+        .Concat(ActivatedShapes.Select(a => a.Target)).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
     public static readonly string[] SpellTargets = { "none", "targetCreature", "targetSpell", "targetAny", "targetPlayer", "targetOpponent" };
     // Hook slice: instead-nodes implemented in replacement position (skip /
     // moveZone / preventDamage + draw / gainLife same-kind + cross-kind
@@ -310,6 +323,13 @@ public static class DslCapabilities
     public static readonly string[] DamageScopes = DslVocabulary.DamageScopes;
     public static readonly string[] EffectTargets = DslVocabulary.EffectTargets;
     public static readonly string[] SpellTargets = DslVocabulary.SpellTargets;
+    public static readonly string[] SelfScopedTriggerEvents = DslVocabulary.SelfScopedTriggerEvents;
+    public static readonly Dictionary<string, int> EffectsPerAbility = DslVocabulary.EffectsPerAbility.ToDictionary(e => e.Kind, e => e.Count);
+    public static readonly object[] ActivatedShapes = DslVocabulary.ActivatedShapes
+        .Select(a => (object)new Dictionary<string, string> { ["cost"] = a.Cost, ["node"] = a.Node, ["target"] = a.Target }).ToArray();
+    public static readonly Dictionary<string, object> Ward = new()
+    { ["costKinds"] = DslVocabulary.WardCostKinds, ["maxPerCard"] = DslVocabulary.WardMaxPerCard };
+    public static readonly string[] UnsupportedCardKeys = DslVocabulary.UnsupportedCardKeys;
     public static readonly object[] SpellTriples = DslVocabulary.SpellTriples
         .Select(t => (object)new Dictionary<string, string> { ["node"] = t.Node, ["target"] = t.Target, ["targets"] = t.Targets }).ToArray();
     public static readonly string[] CardTypes = DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray();
@@ -361,6 +381,11 @@ public static class DslCapabilities
             ["effectTargets"] = EffectTargets,
             ["spellTargets"] = SpellTargets,
             ["spellTriples"] = SpellTriples,
+            ["selfScopedTriggerEvents"] = SelfScopedTriggerEvents,
+            ["effectsPerAbility"] = EffectsPerAbility,
+            ["activatedShapes"] = ActivatedShapes,
+            ["ward"] = Ward,
+            ["unsupportedCardKeys"] = UnsupportedCardKeys,
             ["cardTypes"] = CardTypes,
             ["supertypes"] = Supertypes,
             ["layouts"] = Layouts,
@@ -486,6 +511,7 @@ public static class DslLoader
         ManaColor? produces = null;
         List<TriggerDef>? trigs = null;
         ManaCost? ward = null;
+        int wardCount = 0;
         List<string>? statics = null;
         List<StaticDef>? sdefs = null;
         List<ReplacementDef>? rdefs = null;
@@ -516,8 +542,8 @@ public static class DslLoader
                         break;
                     case "ward":
                         if (!TryWard(a, out ManaCost? wc, out string wwhy)) bad = wwhy;
-                        else if (ward != null) bad = "multiple ward abilities not implemented in Phase 2";
-                        else ward = wc;
+                        else if (wardCount >= DslVocabulary.WardMaxPerCard) bad = "multiple ward abilities not implemented in Phase 2";
+                        else { ward = wc; wardCount++; }
                         break;
                     case "replacement":
                         if (!TryReplacement(a, id, oracleId, kind is CardKind.Instant or CardKind.Sorcery, extra, out ReplacementDef? rd, out string rwhy)) bad = rwhy;
@@ -546,7 +572,7 @@ public static class DslLoader
                 string tgt = spEl.TryGetProperty("targets", out var tEl) && tEl.ValueKind == JsonValueKind.String
                     ? tEl.GetString()! : "none";
                 if (!spEl.TryGetProperty("effects", out var eEl) || eEl.ValueKind != JsonValueKind.Array
-                    || eEl.GetArrayLength() != 1)
+                    || eEl.GetArrayLength() != DslVocabulary.EffectsFor("spell"))
                     bad = "spell needs exactly 1 effect in Phase 2";
                 else if (!TrySpellEffect(eEl[0], tgt, kind, id, oracleId, extra, out CardEffect ef, out int ev,
                     out int tr, out string tt, out string? tp, out string? tok, out string? ck,
@@ -555,11 +581,12 @@ public static class DslLoader
             }
         }
 
-        if (c.TryGetProperty("faces", out _) || (c.TryGetProperty("layout", out var layEl)
-            && layEl.ValueKind == JsonValueKind.String && !DslVocabulary.LayoutSet.Contains(layEl.GetString()!)))
-            bad ??= $"layout '{(c.TryGetProperty("layout", out var l2) ? l2.GetString() : "?")}' (multi-face) not implemented in Phase 2";
-        if (c.TryGetProperty("modes", out _))
-            bad ??= "modal spells not implemented in Phase 2";
+        if (c.TryGetProperty("layout", out var layEl) && layEl.ValueKind == JsonValueKind.String && !DslVocabulary.LayoutSet.Contains(layEl.GetString()!))
+            bad ??= $"layout '{layEl.GetString()}' (multi-face) not implemented in Phase 2";
+        foreach (var key in DslVocabulary.UnsupportedCardKeys)
+            if (c.TryGetProperty(key, out _))
+                bad ??= key == "modes" ? "modal spells not implemented in Phase 2"
+                    : $"layout '{(c.TryGetProperty("layout", out var l2) ? l2.GetString() : "?")}' (multi-face) not implemented in Phase 2";
 
         string typeLine = (legendary ? "Legendary " : "") + (basic ? "Basic " : "")
             + string.Join(" ", types) + (subtypes.Count > 0 ? " — " + string.Join(" ", subtypes) : "");
@@ -662,10 +689,10 @@ public static class DslLoader
         string ck = co.TryGetProperty("cost", out var ckEl) && ckEl.ValueKind == JsonValueKind.String ? ckEl.GetString()! : "";
         if (!DslVocabulary.CostSet.Contains(ck))
         { why = $"activated ability cost '{ck}' unknown (costs: {string.Join(", ", DslVocabulary.Costs)})"; return false; }
-        if (ck != "tap")
+        if (!DslVocabulary.ActivatedShapes.Any(x => x.Cost == ck))
         { why = "activated ability costs other than [tap] not implemented in Phase 2"; return false; }
         if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array
-            || ef.GetArrayLength() != 1)
+            || ef.GetArrayLength() != DslVocabulary.EffectsFor("activated"))
         { why = "activated ability needs exactly 1 effect in Phase 2"; return false; }
         var e = ef[0];
         string? anode = e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
@@ -686,7 +713,8 @@ public static class DslLoader
             _ => ManaColor.Colorless,
         };
         string tgt = e.TryGetProperty("target", out var tEl) ? tEl.GetString() ?? "" : "";
-        if (tgt != "you") { why = $"addMana target '{tgt}' not implemented in Phase 2"; return false; }
+        if (!DslVocabulary.ActivatedShapes.Any(x => x.Cost == "tap" && x.Node == anode && x.Target == tgt))
+        { why = $"addMana target '{tgt}' not implemented in Phase 2"; return false; }
         return true;
     }
 
@@ -733,7 +761,7 @@ public static class DslLoader
             { why = $"delay until '{d}' not implemented in Phase 2"; return null; }
             delayed = d == "upkeep" ? TurnStep.Upkeep : TurnStep.End;
         }
-        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() != 1)
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() != DslVocabulary.EffectsFor("trigger"))
         { why = "trigger needs exactly 1 effect in Phase 2"; return null; }
         var e = ef[0];
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
@@ -1292,7 +1320,7 @@ public static class DslLoader
         string amt = co.TryGetProperty("amount", out var aEl) && aEl.ValueKind == JsonValueKind.String ? aEl.GetString()! : "";
         if (!DslVocabulary.CostSet.Contains(k))
         { why = $"ward cost '{k}' unknown (costs: {string.Join(", ", DslVocabulary.Costs)})"; return false; }
-        if (k != "mana" || string.IsNullOrWhiteSpace(amt))
+        if (!DslVocabulary.WardCostKinds.Contains(k) || string.IsNullOrWhiteSpace(amt))
         { why = "ward costs other than a single mana amount not implemented in Phase 2"; return false; }
         try { cost = ManaCost.Parse(amt); }
         catch (Exception ex) { why = $"bad ward amount: {ex.Message}"; return false; }
