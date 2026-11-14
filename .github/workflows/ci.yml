@@ -23,13 +23,11 @@ jobs:
         run: |
           dotnet build tools/single-assembly -c Release -nologo | tee sa.txt
           grep -q "Build succeeded" sa.txt
-      - name: Contract freshness (manifest == contract/capabilities.json)
+      - name: Contract freshness (every file in contract/ byte-checked against its source)
         shell: bash
-        # --no-build: on a cold build `dotnet run` prints compiler warnings to
-        # stdout ahead of the JSON. The first step already built this project.
-        run: |
-          dotnet run --project src/MtgEngine.Tests --no-build -- capabilities > caps.json
-          python3 -c "import json,sys; a=json.load(open('caps.json')); b=json.load(open('contract/capabilities.json')); sys.exit(0 if a==b else 'capabilities drift: regenerate contract/')"
+        # --no-build: on a cold build `dotnet run` prints compiler warnings to stdout
+        # ahead of the output. The first step already built this project.
+        run: tools/check-contract.sh
       - name: Job summary
         if: always()
         shell: bash
