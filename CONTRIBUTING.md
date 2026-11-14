@@ -20,6 +20,8 @@
    is exact (`^RESULT: ALL PASS$`), so a SKIP fails CI until a human rules on it.
 3. Append to `docs/DECISIONS.md` for any architectural choice (reason included).
 4. Update `docs/ARCHITECTURE.md` whenever the structure changes.
+   Reports: keep narration ≤2 KB. Evidence lines are never cut (per-commit ablation,
+   gates line, deviations, findings). Don't spend commits trimming a report.
 5. Report any invariant that cannot be kept — adjust the item only by recording
    the contradiction in `docs/INVARIANTS.md`, never by silently resolving it.
 6. Frozen files (never refreshed per slice): `src/schema/card-dsl.v0.1`–`v0.4`
