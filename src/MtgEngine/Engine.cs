@@ -755,8 +755,8 @@ public sealed class GameEngine
         // A copy effect applies first (616.1c), so the copied definition decides; otherwise the
         // object's own definition. The caller's explicit flag only ever adds (land play, spell resolution).
         if (toZone == Zone.Battlefield)
-            tapped = copy != null ? Cards.Get(copy.Value.CopiedDefId).EntersTapped
-                                  : tapped || Cards.Get(old.DefinitionId).EntersTapped;
+            tapped = tapped || (copy != null ? Cards.Get(copy.Value.CopiedDefId).EntersTapped
+                                             : Cards.Get(old.DefinitionId).EntersTapped);
         var lki = EffectHooks.LastKnownOf(old, State, Cards);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,

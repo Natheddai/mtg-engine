@@ -181,4 +181,25 @@ public static class EntersTappedTests
         Assert.True(tok!.Token.Tapped, "CR 614.12: a token that is a copy of an enters-tapped creature enters tapped");
         Finish(eng);
     }
+
+    // Ruling 7cf8241 §1: the caller's explicit flag only ever adds, on the copy branch too. No caller puts a copy
+    // onto the battlefield tapped today, so this drives MoveZone directly: a card in hand entering as a copy of an
+    // untapped-entering Grizzly with tapped=true must enter tapped (the pre-fix copy branch dropped the flag).
+    [MtgTest]
+    public static void Test_EntersTapped_CopyBranchKeepsCallerFlag()
+    {
+        var db = Overlay(TapBear, Clone);
+        var eng = Fresh2P(db, Mine(("forest", 20), ("t_clone", 4)),
+            TestHelpers.Deck(("forest", 20), ("grizzly", 4)), 706);
+        TestHelpers.SetupCreature(eng, 1, "grizzly");
+        // Any card in player 0's hand serves as the object entering as the copy (the copy effect decides what it is).
+        int clone = eng.State.Objects.Values.Where(o => o.Zone == Zone.Hand && o.OwnerIndex == 0).Min(o => o.Id);
+        Assert.False(db.Get("grizzly").EntersTapped, "the copied card does not say enters tapped");
+        var mz = typeof(GameEngine).GetMethod("MoveZone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        (string, List<string>, List<string>)? copy = ("grizzly", new List<string>(), new List<string>());
+        var mv = (ObjectMovedZoneEvent?)mz.Invoke(eng, new object?[] { clone, Zone.Battlefield, null, "test: copy entering tapped", null, true, false, copy, null, 0 });
+        Assert.NotNull(mv, "the copy never moved");
+        Assert.True(mv!.NewObject.Tapped, "caller asked for tapped; a copy branch must not drop it");
+        Finish(eng);
+    }
 }
