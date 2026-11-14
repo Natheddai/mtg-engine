@@ -744,4 +744,34 @@ public static class HardeningTests
         Assert.True(o.StartsWith("fail"), o);
         Assert.Contains(o, "unknown expect key");
     }
+
+    [MtgTest]
+    public static void Test_Capabilities_CardTypesAndSupertypesAreLoaderTables()
+    {
+        // Pin: the contract vocabulary at 0.2.19 (a change here is a deliberate contract change).
+        Assert.Equal("Creature,Instant,Land,Sorcery", string.Join(",", DslCapabilities.CardTypes));
+        Assert.Equal("Basic,Legendary", string.Join(",", DslCapabilities.Supertypes));
+        // Each manifest cardType is accepted by the loader as a single-type card (reason never names the type set).
+        foreach (var t in DslCapabilities.CardTypes)
+        {
+            string id = "ct_" + t.ToLowerInvariant();
+            var c = DslLoader.LoadFromJson(Doc(Mini(id, "\"" + t + "\"", ",\"power\":1,\"toughness\":1"))).Get(id);
+            Assert.True(c.UnsupportedReason == null || !c.UnsupportedReason.Contains("type set"), t + " accepted: " + c.UnsupportedReason);
+        }
+        // Outside the table, and any multi-type set, is a named rejection.
+        foreach (var kinds in new[] { "\"Artifact\"", "\"Creature\",\"Land\"" })
+        {
+            var c = DslLoader.LoadFromJson(Doc(Mini("ct_bad", kinds, ",\"power\":1,\"toughness\":1"))).Get("ct_bad");
+            Assert.False(c.Supported);
+            Assert.True(c.UnsupportedReason!.Contains("type set"), c.UnsupportedReason);
+        }
+        foreach (var st in DslCapabilities.Supertypes)
+        {
+            var c = DslLoader.LoadFromJson(Doc(Mini("st_ok", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"supertypes\":[\"" + st + "\"]"))).Get("st_ok");
+            Assert.True(c.UnsupportedReason == null || !c.UnsupportedReason.Contains("supertype"), st + " accepted: " + c.UnsupportedReason);
+        }
+        var bad = DslLoader.LoadFromJson(Doc(Mini("st_bad", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"supertypes\":[\"Snow\"]"))).Get("st_bad");
+        Assert.False(bad.Supported);
+        Assert.True(bad.UnsupportedReason!.Contains("supertype 'Snow'"), bad.UnsupportedReason);
+    }
 }

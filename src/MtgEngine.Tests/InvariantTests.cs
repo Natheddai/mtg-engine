@@ -462,6 +462,10 @@ public static class InvariantTests
         Assert.Equal(EngineVersion.Current, root.GetProperty("engine").GetString());
         Assert.Equal(DslVersion.Supported, root.GetProperty("dsl").GetString());
         Assert.Equal(RulesVersion.EffectiveDate, root.GetProperty("comprehensiveRules").GetString());
+        Assert.Equal(string.Join(",", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal)),
+            string.Join(",", root.GetProperty("cardTypes").EnumerateArray().Select(e => e.GetString())));
+        Assert.Equal(string.Join(",", DslVocabulary.Supertypes),
+            string.Join(",", root.GetProperty("supertypes").EnumerateArray().Select(e => e.GetString())));
         // 0.2.18 contract keys: each is its dispatch table, serialized.
         Assert.Equal(string.Join(",", DslVocabulary.Layouts),
             string.Join(",", root.GetProperty("layouts").EnumerateArray().Select(e => e.GetString())));
