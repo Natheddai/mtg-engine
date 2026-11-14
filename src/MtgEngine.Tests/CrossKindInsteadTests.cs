@@ -639,4 +639,26 @@ public static class CrossKindInsteadTests
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
+
+    // --- 0.2.18 fuzz finding 3: Seq is not a log index (replaced-away events leave gaps; I16) ---
+
+    [MtgTest]
+    public static void Test_Log_SeqGapsAreLegalAndLookupIsBySeq()
+    {
+        var db = Overlay(DamageToDraw(), Burn());
+        var eng = Fresh2P(db, Mine(("forest", 24), ("x_dd", 4)), TestHelpers.Deck(("swamp", 10), ("forest", 10), ("x_burn", 4)), 940);
+        TestHelpers.SetupCreature(eng, 0, "x_dd");
+        OppBurnsPlayerZero(eng);
+        TestHelpers.ResolveAll(eng);
+        var log = eng.Log;
+        Assert.True(log[log.Count - 1].Seq >= log.Count, "a replaced-away damage event must leave a Seq gap");
+        for (int i = 1; i < log.Count; i++) Assert.True(log[i].Seq > log[i - 1].Seq, "still strictly ascending (I16)");
+        var present = log.Select(e => e.Seq).ToHashSet();
+        int gapSeq = Enumerable.Range(0, log[log.Count - 1].Seq).First(q => !present.Contains(q));
+        Assert.False(FuzzTests.LogHasSeq(log, gapSeq), "a gap Seq is not in the log");
+        Assert.True(FuzzTests.LogHasSeq(log, log[log.Count - 1].Seq), "the last event is found even though Seq >= Count");
+        Assert.True(log.All(e => FuzzTests.LogHasSeq(log, e.Seq)), "every logged Seq is found");
+        FuzzTests.ValidateState(eng);
+        AssertReplayEqual(eng);
+    }
 }
