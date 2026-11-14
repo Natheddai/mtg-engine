@@ -110,5 +110,8 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   entry that would recurse (`DerivedTypes` -> `LayerEntriesFor` ->
   `EntryAppliesTo` -> `Matches` -> `DerivedTypes`), violating I15. A lowered
   `controller:"you"` keeps the source's *stored* controller. Declared 0.3.0
-  (slice A1); the `Selectors` module and its `Test_Inv21_*` IL pin land with A2,
-  so I21 has no executable pin yet. (I20 is reserved for D1.)
+  (slice A1), pinned in A2 by `Test_Inv21_SelectorsReadOnlyTheCharacteristicsView`:
+  no `Selectors` entry point takes game state, and nothing reachable from it
+  (transitively, through calls and lambdas) calls `Derived*`, `LayeredPT` or
+  `LayerEntriesFor`; a decoy shows the scan catches an indirect call. (I20 is
+  reserved for D1.)
