@@ -15,8 +15,10 @@ public static class FuzzTests
     public sealed class Reach
     {
         public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed;
+        public List<ulong> CappedSeeds = new();
+        public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -653,6 +655,7 @@ public static class FuzzTests
             if (reach != null)
             {
                 reach.Games++;
+                if (eng.Log.Count >= LogCap) reach.CappedSeeds.Add(seed);
                 if (sawPause) reach.Pause++;
                 if (sawResume) reach.Resume++;
                 if (eng.Log.Any(e => e is CopiedEvent or SpellCopiedEvent)) reach.Copy++;
@@ -691,6 +694,7 @@ public static class FuzzTests
         if (reach.Token == 0) zero.Add("token");
         if (reach.LayerStatic == 0) zero.Add("layerStatic");
         if (reach.ExamplePlayed == 0) zero.Add("exampleCardCast");
+        if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
 }
