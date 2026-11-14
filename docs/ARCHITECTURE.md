@@ -19,15 +19,15 @@
   (deterministic drivers), rule/behavior suites, `CheckCard` smoke harness,
   `SchemaDiff` machine version gate, `InvariantTests` (one test per
   `docs/INVARIANTS.md` item), `FuzzTests` (seeded random games + `ValidateState`).
-- `.github/workflows/ci.yml` — CI on every push/PR: both build shapes (suite +
-  fuzz, result line must be exactly `RESULT: ALL PASS`) and contract
+- `.github/workflows/ci.yml` — CI on every push/PR: gate 1 (suite +
+  fuzz, result line must be exactly `RESULT: ALL PASS`), the gate-2 build, and contract
   freshness (live `capabilities` == `contract/capabilities.json`).
 - `tools/single-assembly/` — a second build shape for the same suite: engine +
   tests compiled into one assembly (`MtgTests`), the shape the retired zip-era
-  browser harness used. No sources of its own; it globs the two `src/` folders. Both shapes are
-  required gates (CONTRIBUTING step 2): the two-project shape proves the
-  engine's public/`InternalsVisibleTo` surface, the single-assembly shape proves
-  the one-assembly compile (where `internal` is visible everywhere).
+  browser harness used. No sources of its own; it globs `**/*.cs` of the two `src/` folders. Gate 2 is
+  build-only (CONTRIBUTING step 2): the two-project shape is the real gate and
+  proves the engine's public/`InternalsVisibleTo` surface; this shape is the
+  permissive one (`internal` visible everywhere) and is never run.
 - `src/cards.json` + `src/schema/` — the 40-card test set (DSL 0.1) and the
   versioned card-DSL schemas (0.1/0.2/0.3/0.4/0.5) with spec/diff docs.
 - `src/data/formats.json` — canonical format/legality data (empty ban lists at

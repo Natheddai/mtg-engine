@@ -131,3 +131,12 @@ supersede with a new dated entry.
   runtime path since. The guard moved to the test: it locates the file like
   the schema-file test does, a missing file FAILS (the old test swallowed every
   exception and passed with no file on disk), and the two copies must be equal.
+
+- 2026-11-13 (0.2.18, gates) — Gate 2 (single-assembly) is build-only; it
+  supersedes the "both shapes are gates" wording of 0.2.17 and the CONTRIBUTING
+  step 2 it fed. The shape is the permissive one (the 0.2.17 finding: it passed
+  while the two-project build did not compile), and its only consumer, the
+  browser harness, is retired, so running the suite twice bought nothing but CI
+  time. It is still built, with recursive `**/*.cs` globs, so a missing or
+  stray file cannot slip in. CI also skips pushes that touch only `reports/` or
+  `rulings/` (a report-only SHA therefore has no run of its own).

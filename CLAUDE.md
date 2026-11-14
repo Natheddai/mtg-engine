@@ -11,16 +11,16 @@ C# / .NET 8 deterministic Magic: The Gathering rules engine. Event-sourced, immu
 These docs are the source of truth. This file only points at them and adds the Claude Code specifics.
 
 ## Commands
-Run from the repo root. The suite must pass in **both** build shapes (CONTRIBUTING step 2):
+Run from the repo root. Gate 1 (the two-project suite + fuzz) must pass; gate 2 (single-assembly) must **build** (CONTRIBUTING step 2):
 ```bash
 dotnet run --project src/MtgEngine.Tests                    # gate 1, two-project shape: full suite + 1000-game fuzz
-dotnet run --project tools/single-assembly                  # gate 2, single-assembly shape (engine + tests as one assembly)
+dotnet build tools/single-assembly -c Release               # gate 2: BUILD ONLY, never run (the permissive shape)
 dotnet run --project src/MtgEngine.Tests -- capabilities    # manifest (generated from DslVocabulary)
 dotnet run --project src/MtgEngine.Tests -- check-card <file.json>    # 0 pass / 2 unsupported / 1 fail
 dotnet run --project src/MtgEngine.Tests -- describe <file.json>
 dotnet run --project src/MtgEngine.Tests -- schema-diff <old.json> <new.json>   # exit 2 = version-rule violation
 ```
-No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attribute). Keep it that way: the single-assembly gate compiles the same 51 files as one assembly. (The zip-era browser Roslyn harness is retired as a gate; see DECISIONS 0.2.17 guardrails.)
+No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attribute). Keep it that way: the single-assembly gate compiles all `**/*.cs` of both projects as one assembly (build only). (The zip-era browser Roslyn harness is retired as a gate; see DECISIONS 0.2.17 guardrails.)
 ## Hard rules (summary; the full text is in INVARIANTS.md)
 - No network, clock, filesystem-at-runtime, or LLM use in the engine. Randomness comes only from `RngState` (SplitMix64) in state.
 - State is immutable. Every change is a logged event. Appliers are pure and generate no IDs. The log alone rebuilds state.
@@ -43,7 +43,7 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 
 ## Output discipline
 - Redirect every build/test run to a file; show only `tail -n 5` plus `grep -E "FAIL|SKIP|RESULT"`. Use `-nologo -v q` where supported.
-- Never print a full suite or fuzz log into the conversation. Run gates 1+2 locally before pushing, but **CI is the evidence**: don't attach or paste logs. Exception: one-line ablation failures.
+- Never print a full suite or fuzz log into the conversation. Run gate 1 and the gate-2 build locally before pushing, but **CI is the evidence**: don't attach or paste logs. Exception: one-line ablation failures.
 - Don't re-read a file you just wrote; grep for a symbol rather than reading a whole file.
 
 ## Contract pack for the compiler

@@ -3,8 +3,9 @@
     Single-assembly build shape: engine + tests compiled into ONE assembly ("MtgTests"),
     the shape the retired zip-era browser harness used. Internal members are visible here without
     InternalsVisibleTo, so this shape alone cannot prove the two-project build compiles.
-    Both shapes gate every slice (CONTRIBUTING step 2); the commands are in CONTRIBUTING.md
-    and src/README.md. Run from the repository root. Settings mirror
+    Gate 2 is BUILD-ONLY (0.2.18 audit ruling): this shape is the permissive one (it compiled
+    while the two-project build did not), so it is never run; CI only builds it. The commands are
+    in CONTRIBUTING.md and src/README.md. Run from the repository root. Settings mirror
     src/MtgEngine.Tests/MtgEngine.Tests.csproj; no warning suppression, so both shapes
     report the same diagnostics.
   -->
@@ -24,7 +25,8 @@
     <Using Remove="System.IO" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="$(MSBuildThisFileDirectory)../../src/MtgEngine/*.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)../../src/MtgEngine.Tests/*.cs" />
+    <!-- Recursive, so a file added in a subfolder cannot be missing from this shape. -->
+    <Compile Include="$(MSBuildThisFileDirectory)../../src/MtgEngine/**/*.cs" Exclude="$(MSBuildThisFileDirectory)../../src/MtgEngine/bin/**;$(MSBuildThisFileDirectory)../../src/MtgEngine/obj/**" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../src/MtgEngine.Tests/**/*.cs" Exclude="$(MSBuildThisFileDirectory)../../src/MtgEngine.Tests/bin/**;$(MSBuildThisFileDirectory)../../src/MtgEngine.Tests/obj/**" />
   </ItemGroup>
 </Project>
