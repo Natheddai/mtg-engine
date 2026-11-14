@@ -609,7 +609,9 @@ public static class ReplacementEngine
                     else if (e.InsteadNode == "moveZone" && e.InsteadDestination != null
                         && ZoneForMove(e.InsteadDestination, out Zone dest, out bool toTop))
                     {
-                        var nn = mv.NewObject with { Zone = dest };
+                        // 614.12: a permanent redirected onto the battlefield enters tapped if its definition says so.
+                        var nn = mv.NewObject with { Zone = dest,
+                            Tapped = mv.NewObject.Tapped || (dest == Zone.Battlefield && cards.Get(mv.NewObject.DefinitionId).EntersTapped) };
                         cur = mv with { NewObject = nn, InsertLibraryTop = dest == Zone.Library && toTop };
                         applied.Add(new ReplacementApplication(e.Id, "moveZone", null, false,
                             $"replacement #{e.Id} ({e.SourceDefId}) moved to {e.InsteadDestination} instead"));
