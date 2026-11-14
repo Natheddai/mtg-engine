@@ -1,0 +1,29 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+namespace MtgEngine.Tests;
+public static class GoldenGen
+{
+    [MtgTest]
+    public static void Test_GoldenGen_Write()
+    {
+        string dir = Environment.GetEnvironmentVariable("GOLDEN_DIR") ?? throw new Exception("GOLDEN_DIR");
+        Directory.CreateDirectory(dir);
+        void Dump(string kind, ulong seed, Action run)
+        {
+            run();
+            var eng = FuzzTests.LastEngine!;
+            var log = eng.Log.ToList();
+            string logJson = GameSerialization.LogToJson(log);
+            string hash = GameSerialization.StateHash(GameEngine.RebuildFromLog(log));
+            if (!GameSerialization.StatesEqual(eng.State, GameEngine.RebuildFromLog(log))) throw new Exception("old engine replay mismatch");
+            var sb = new StringBuilder();
+            sb.Append("{\"engine\":\"0.2.19\",\"base\":\"1cad938\",\"kind\":\"" + kind + "\",\"seed\":" + seed + ",\"events\":" + log.Count + ",\"stateHash\":\"" + hash + "\",\"log\":" + logJson + "}");
+            File.WriteAllText(Path.Combine(dir, $"{kind}-{seed}.json"), sb.ToString());
+            Console.WriteLine($"{kind}-{seed}: {log.Count} events, {logJson.Length} bytes");
+        }
+                foreach (ulong seed in new ulong[] { 2, 7, 15, 30, 41, 52, 63, 74 }) Dump("manaaware", seed, () => FuzzTests.RunOneManaAwareSeed(seed));
+    }
+}

@@ -1,0 +1,418 @@
+// DSL v0.6 vocabulary tables (engine 0.3.0, slice A1). Every legal v0.6 shape is a row here; the checker
+// (DslV06.cs) reads these tables and nothing else, and the capabilities manifest key "v06" is these tables
+// serialized (I12). Nothing in the checker switches on a literal that is not in a table.
+//
+// "Defined" vs "implemented": a value the v0.6 vocabulary defines but the engine cannot run yet is rejected with
+// cause Unimplemented (never silently accepted, never a crash). A1 implements exactly what lowers to the
+// pre-0.6 loader shapes; slices B..E turn more rows on by editing these tables.
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MtgEngine;
+
+/// <summary>Closed enum of loader rejection causes, in precedence order (lowest rank wins when a card has
+/// several failures). Exported in the manifest and in check-card output; reason strings stay unexported.</summary>
+public static class RejectionCauses
+{
+    public const string Structure = "Structure";       // shape: wrong JSON kind, unknown field, missing required field
+    public const string Vocabulary = "Vocabulary";     // a value the vocabulary does not define
+    public const string Position = "Position";         // a defined selector field used in a position that forbids it
+    public const string Slot = "Slot";                 // a defined value in a slot/ability kind that does not take it
+    public const string Parameter = "Parameter";       // a defined value with an illegal parameter (range, emptiness, format)
+    public const string Constraint = "Constraint";     // a cross-slot rule (constraint grammar, spell triples, effect count)
+    public const string Unimplemented = "Unimplemented"; // defined and well-formed, but the engine cannot run it yet
+    public static readonly string[] All = { Structure, Vocabulary, Position, Slot, Parameter, Constraint, Unimplemented };
+    public static int Rank(string cause) => Array.IndexOf(All, cause);
+}
+
+/// <summary>One field of an object, or one slot of an effect/cost/condition. Type is one of: enum, int, bool, string,
+/// strlist, mana, selector, amount, condition, conditions, costs, effects, object (Fields = nested spec; null = opaque).</summary>
+public sealed record FieldSpec(
+    string Type,
+    bool Required = false,
+    string[]? Values = null,        // defined values (enum, strlist)
+    string[]? Implemented = null,   // implemented subset of Values; null = all implemented
+    string? Position = null,        // selector position / amount class (effect|static|trigger) / condition position
+    int? Min = null,                // int minimum, amount minimum
+    bool NonEmpty = false,          // strlist must be non-empty
+    int? ImplLen = null,            // strlist: the only implemented length
+    Dictionary<string, FieldSpec>? Fields = null,
+    string? ValuesFrom = null);   // "subtypes": the value set is the v06.subtypes table (exported once)
+
+public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null);
+public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
+public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
+public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported);
+public sealed record StaticNode(string[] Allowed, string[] Required, bool AnyOf);
+public sealed record EffectNode(Dictionary<string, FieldSpec> Slots);
+public sealed record AbilityKind(
+    bool Supported,
+    bool Passthrough,                         // body not recomposed in A1 (replacement): the pre-0.6 shape is checked by its own loader
+    Dictionary<string, FieldSpec> Fields,
+    string[] Effects, string[] EffectsImplemented, int MaxEffects, int ImplementedEffects,
+    string[] Costs, string[] CostsImplemented, int ImplementedCosts);
+public sealed record Match(string Path, string Op, JsonElement? Value = null);
+public sealed record Constraint(string Id, string Scope, string Kind, Match[] If, Match[] Then);
+
+public sealed record V06Tables(
+    string[] Positions,
+    Dictionary<string, SelField> SelectorFields,
+    Dictionary<string, Dictionary<string, string>> Shorthands,   // position -> word -> selector JSON
+    Dictionary<string, AmountKind> AmountKinds,
+    Dictionary<string, CostKind> CostKinds,
+    Dictionary<string, ConditionKind> ConditionKinds,
+    Dictionary<string, AbilityKind> AbilityKinds,
+    Dictionary<string, EffectNode> EffectNodes,
+    Dictionary<string, StaticNode> StaticNodes,
+    Dictionary<string, string[]> TriggerShapes,                  // trigger effect node -> legal target words
+    Dictionary<string, string> KeywordExpansions,                // keyword -> template JSON ($costs = the keyword ability's costs)
+    Constraint[] Constraints)
+{
+    public static readonly string[] AllPositions =
+        { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject" };
+
+    public static V06Tables Default { get; } = Build();
+
+    // ---------------------------------------------------------------- self-consistency (startup check)
+    /// <summary>Throws when the tables contradict themselves: an effect node an ability kind lists without a slot
+    /// signature, an implemented value that is not defined, a shorthand that is not a valid selector at its position,
+    /// a constraint path nobody can evaluate. Run once at startup and by the table self-check test.</summary>
+    public void SelfCheck()
+    {
+        foreach (var (kname, k) in AbilityKinds)
+        {
+            foreach (var n in k.Effects)
+                if (!EffectNodes.ContainsKey(n)) throw new InvalidOperationException($"v06 tables: abilityKinds.{kname}.effects lists '{n}' with no effect slot signature");
+            foreach (var n in k.EffectsImplemented)
+                if (!k.Effects.Contains(n)) throw new InvalidOperationException($"v06 tables: abilityKinds.{kname}.effectsImplemented '{n}' is not in effects");
+            foreach (var c in k.Costs)
+                if (!CostKinds.ContainsKey(c)) throw new InvalidOperationException($"v06 tables: abilityKinds.{kname}.costs lists '{c}' with no cost kind");
+            foreach (var c in k.CostsImplemented)
+                if (!k.Costs.Contains(c)) throw new InvalidOperationException($"v06 tables: abilityKinds.{kname}.costsImplemented '{c}' is not in costs");
+        }
+        foreach (var (nname, n) in EffectNodes)
+            foreach (var (sname, s) in n.Slots)
+                if (s.Type == "selector" && (s.Position == null || !Positions.Contains(s.Position)))
+                    throw new InvalidOperationException($"v06 tables: effects.{nname}.slots.{sname} selector has no valid position");
+        foreach (var (pos, words) in Shorthands)
+        {
+            if (!Positions.Contains(pos)) throw new InvalidOperationException($"v06 tables: shorthand position '{pos}' unknown");
+            foreach (var (w, sel) in words)
+            {
+                using var d = JsonDocument.Parse(sel);
+                foreach (var p in d.RootElement.EnumerateObject())
+                    if (!SelectorFields.TryGetValue(p.Name, out var f) || !f.Positions.Contains(pos))
+                        throw new InvalidOperationException($"v06 tables: shorthand {pos}.{w} uses field '{p.Name}' that is not legal at {pos}");
+            }
+        }
+        foreach (var (kname, k) in KeywordExpansions) _ = JsonDocument.Parse(k);
+        foreach (var (en, w) in TriggerShapes)
+            if (!AbilityKinds["triggered"].EffectsImplemented.Contains(en))
+                throw new InvalidOperationException($"v06 tables: triggerShapes lists '{en}' which triggered does not implement");
+        foreach (var (sn, s) in StaticNodes)
+            foreach (var f in s.Allowed.Concat(s.Required))
+                if (!AbilityKinds["static"].Fields.ContainsKey(f)) throw new InvalidOperationException($"v06 tables: staticNodes.{sn} names param '{f}' that static does not carry");
+        foreach (var c in Constraints)
+            if (c.Scope is not ("card" or "ability" or "selector") || c.Kind is not ("implies" or "forbids"))
+                throw new InvalidOperationException($"v06 tables: constraint '{c.Id}' has an unknown scope/kind");
+    }
+
+    // ---------------------------------------------------------------- the data
+    private static FieldSpec Enum(string[] values, bool req = false, string[]? impl = null) => new("enum", req, values, impl);
+    private static FieldSpec Sel(string pos, bool req = false) => new("selector", req, Position: pos);
+    private static FieldSpec Amt(string cls, bool req, int min = 1) => new("amount", req, Position: cls, Min: min);
+    private static FieldSpec Int(bool req = false, int? min = null) => new("int", req, Min: min);
+    private static FieldSpec Str(bool req = false) => new("string", req);
+    private static FieldSpec Cond(string pos) => new("condition", false, Position: pos);
+
+    private static V06Tables Build()
+    {
+        string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
+        string[] allPos = AllPositions;
+        string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
+        var sel = new Dictionary<string, SelField>(StringComparer.Ordinal)
+        {
+            ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, allPos),
+            ["self"] = new("bool", null, new[] { "attachment", "costObject", "target", "triggerSource" }),
+            ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target" }),
+            ["types"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), allPos),
+            ["notTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), allPos),
+            ["subtypes"] = new("enumlist", SubtypeTable.All, allPos),
+            ["notSubtypes"] = new("enumlist", SubtypeTable.All, allPos),
+            ["supertypes"] = new("enumlist", DslVocabulary.Supertypes, allPos),
+            ["controller"] = new("enum", new[] { "any", "opponent", "you" }, allPos),
+            ["other"] = new("bool", null, allPos),
+            // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
+            ["stats"] = new("stats", null, new[] { "conditionObject", "effectCount", "target" },
+                new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } }),
+            ["state"] = new("enumlist", new[] { "attached", "tapped", "unattached", "untapped" }, notStatic),
+            ["zone"] = new("enum", new[] { "battlefield", "exile", "graveyard", "hand", "library", "stack" }, new[] { "conditionObject", "effectCount", "target" }),
+            ["mode"] = new("enum", new[] { "chosen", "each", "target" }, new[] { "resolutionAffected", "staticAffected", "target" }),
+            ["quantity"] = new("quantity", null, new[] { "resolutionAffected", "target" },
+                new() { ["kind"] = new[] { "all", "exactly", "one", "upTo" } }),
+            ["ref"] = new("enum", new[] { "createdByPreviousEffect", "movedByPreviousEffect" }, new[] { "target" }),
+            ["definition"] = new("string", null, new[] { "conditionObject" }),
+        };
+
+        // v0.5 target words, as selectors. The word -> selector map is the whole of the shorthand lowering.
+        var shorthands = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["target"] = new()
+            {
+                ["targetCreature"] = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                ["targetSpell"] = "{\"mode\":\"target\",\"of\":\"spell\"}",
+                ["targetAny"] = "{\"mode\":\"target\",\"of\":\"any\"}",
+                ["targetPlayer"] = "{\"mode\":\"target\",\"of\":\"player\"}",
+                ["targetOpponent"] = "{\"controller\":\"opponent\",\"mode\":\"target\",\"of\":\"player\"}",
+                ["you"] = "{\"controller\":\"you\",\"of\":\"player\"}",
+                ["eachOpponent"] = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"}",
+                ["eachPlayer"] = "{\"mode\":\"each\",\"of\":\"player\"}",
+                ["eachCreature"] = "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+            },
+            ["staticAffected"] = new()
+            {
+                ["eachCreature"] = "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                ["otherCreaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"other\":true,\"types\":[\"Creature\"]}",
+            },
+            ["triggerSource"] = new()
+            {
+                ["each"] = "{\"of\":\"any\"}",
+                ["self"] = "{\"self\":true}",
+                ["you"] = "{\"controller\":\"you\",\"of\":\"any\"}",
+            },
+        };
+
+        var amounts = new Dictionary<string, AmountKind>
+        {
+            ["fixed"] = new("parse", new[] { "effect", "static", "trigger" }, true, new() { ["n"] = Int(true) }),
+            ["x"] = new("announce", new[] { "effect" }, false),
+            ["count"] = new("resolve", new[] { "effect", "static", "trigger" }, false,
+                new() { ["of"] = Sel("effectCount", true), ["times"] = Int(false, 1) }),
+            ["statOf"] = new("resolve", new[] { "effect", "trigger" }, false,
+                new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Enum(new[] { "source", "target", "triggerObject" }, true) }),
+        };
+
+        var costs = new Dictionary<string, CostKind>
+        {
+            ["mana"] = new(new() { ["amount"] = new("mana", true) }, Array.Empty<string>(), new[] { "activated", "ward" }),
+            ["tap"] = new(new(), Array.Empty<string>(), new[] { "activated" }),
+            ["untap"] = new(new(), Array.Empty<string>(), new[] { "activated" }),
+            ["sacrifice"] = new(new() { ["selector"] = Sel("costObject", true) }, new[] { "self" }, new[] { "activated" }),
+            ["discard"] = new(new() { ["count"] = Int(false, 1), ["selector"] = Sel("costObject") }, new[] { "self" }, new[] { "activated" }),
+            ["payLife"] = new(new() { ["amount"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
+            ["removeCounters"] = new(new() { ["kind"] = Enum(new[] { "p1p1" }, true), ["count"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
+        };
+
+        string[] allCond = { "activateIf", "interveningIf", "unless", "while" };
+        var conds = new Dictionary<string, ConditionKind>
+        {
+            ["controls"] = new(new() { ["selector"] = Sel("conditionObject", true), ["atLeast"] = Int(false, 1) }, allCond, true),
+            ["controlsCommander"] = new(new(), allCond, true),
+            ["opponents"] = new(new() { ["atLeast"] = Int(true, 1) }, allCond, false),
+            ["selfState"] = new(new() { ["state"] = Enum(new[] { "attached", "tapped", "unattached", "untapped" }, true) }, new[] { "activateIf", "interveningIf", "while" }, false),
+            ["turn"] = new(new() { ["whose"] = Enum(new[] { "opponent", "you" }, true) }, new[] { "activateIf", "interveningIf" }, false),
+            ["not"] = new(new() { ["of"] = Cond("nested") with { Required = true } }, allCond, false),
+            ["all"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
+            ["any"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
+        };
+
+        // --- effect nodes: slot signatures. Slot names are the pre-0.6 field names, so lowering a v0.5 effect is a
+        // mechanical rewrite of the selector/amount slots and nothing else.
+        var tgt = Sel("target", true);
+        var nodes = new Dictionary<string, EffectNode>(StringComparer.Ordinal)
+        {
+            ["addCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "p1p1", "poison" }, true, new[] { "p1p1" }), ["target"] = tgt }),
+            ["addMana"] = new(new() { ["color"] = Enum(new[] { "B", "C", "G", "R", "U", "W" }, true), ["target"] = tgt }),
+            ["attach"] = new(new() { ["attachment"] = Sel("attachment", true), ["to"] = Sel("target", true) }),
+            ["copyPermanent"] = new(new()
+            {
+                ["target"] = tgt,
+                ["except"] = new("object", Fields: new() { ["keywords"] = new("strlist", Values: DslVocabulary.Keywords), ["types"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray()) }),
+                ["plusCounters"] = new("object", Fields: new() { ["kind"] = Enum(new[] { "p1p1" }, true), ["count"] = Int(true, 1) }),
+            }),
+            ["copySpell"] = new(new() { ["newTargets"] = Enum(DslVocabulary.CopyNewTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray()), ["target"] = tgt }),
+            ["counter"] = new(new() { ["target"] = tgt }),
+            ["createToken"] = new(new()
+            {
+                ["count"] = Amt("effect", false),
+                ["keywords"] = new("strlist", Values: DslVocabulary.Keywords),
+                ["name"] = Str(true),
+                ["power"] = Int(true),
+                ["subtypes"] = new("strlist", ValuesFrom: "subtypes"),
+                ["target"] = tgt,
+                ["toughness"] = Int(true),
+                ["types"] = new("strlist", true, DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1),
+            }),
+            ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
+            ["destroy"] = new(new() { ["target"] = tgt }),
+            ["destroyAll"] = new(new() { ["target"] = tgt }),
+            ["draw"] = new(new() { ["count"] = Amt("effect", true), ["target"] = tgt }),
+            ["enterTapped"] = new(new()),
+            ["enterWithCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "p1p1" }, true) }),
+            ["gainLife"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
+            ["loseLife"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
+            ["moveZone"] = new(new() { ["destination"] = Enum(Dest, true), ["target"] = tgt }),
+            ["preventDamage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
+            ["skip"] = new(new()),
+            ["unattach"] = new(new() { ["attachment"] = Sel("attachment", true) }),
+        };
+
+        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone", "unattach" };
+        string[] trigDefined = { "addCounters", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "unattach" };
+        string[] actDefined = { "addCounters", "addMana", "attach", "damage", "draw", "gainLife", "loseLife", "unattach" };
+
+        var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
+        {
+            ["spell"] = new(true, false,
+                new() { ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray()) },
+                spellDefined, DslVocabulary.SpellEffectNodes, 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0),
+            ["triggered"] = new(true, false,
+                new()
+                {
+                    ["delayUntil"] = Enum(DslVocabulary.DefinedDelaySteps.OrderBy(s => s, StringComparer.Ordinal).ToArray(), false, DslVocabulary.DelaySteps),
+                    ["effects"] = new("effects", true),
+                    ["interveningIf"] = Cond("interveningIf"),
+                    ["limit"] = Enum(new[] { "oncePerTurn" }, false, Array.Empty<string>()),
+                    ["trigger"] = new("object", true, Fields: new()
+                    {
+                        ["on"] = Enum(DslVocabulary.TriggerEventsByName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), true),
+                        ["source"] = Sel("triggerSource", true),
+                    }),
+                },
+                trigDefined, DslVocabulary.TriggerEffectNodes, 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0),
+            ["activated"] = new(true, false,
+                new()
+                {
+                    ["activateIf"] = Cond("activateIf"),
+                    ["costs"] = new("costs", true),
+                    ["effects"] = new("effects", true),
+                    ["limit"] = Enum(new[] { "oncePerTurn" }, false, Array.Empty<string>()),
+                    ["timing"] = Enum(new[] { "instant", "sorcery" }, false, new[] { "instant" }),
+                    ["zone"] = Enum(new[] { "battlefield", "hand" }, false, new[] { "battlefield" }),
+                },
+                actDefined, DslVocabulary.ActivatedEffectNodes, 2, DslVocabulary.EffectsFor("activated"),
+                new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedShapes.Select(a => a.Cost).Distinct().ToArray(), 1),
+            ["static"] = new(true, false,
+                new()
+                {
+                    ["addSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
+                    ["addTypes"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
+                    ["affected"] = Sel("staticAffected", true),
+                    ["colors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }),
+                    ["duration"] = Enum(DslVocabulary.DefinedDurations.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.Durations),
+                    ["keyword"] = new("enum", Values: DslVocabulary.Keywords),
+                    ["player"] = Enum(new[] { "opponent", "you" }),
+                    ["power"] = Int(),
+                    ["removeSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
+                    ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
+                    ["static"] = Enum(DslVocabulary.DefinedStaticEffects.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.StaticEffects),
+                    ["toughness"] = Int(),
+                    ["while"] = Cond("while"),
+                },
+                Array.Empty<string>(), Array.Empty<string>(), 0, 0, Array.Empty<string>(), Array.Empty<string>(), 0),
+            ["ward"] = new(true, false,
+                new() { ["costs"] = new("costs", true) },
+                Array.Empty<string>(), Array.Empty<string>(), 0, 0, new[] { "mana" }, DslVocabulary.WardCostKinds, 1),
+            ["replacement"] = new(true, true, new(), Array.Empty<string>(), Array.Empty<string>(), 0, 0, Array.Empty<string>(), Array.Empty<string>(), 0),
+            ["keyword"] = new(true, false,
+                new() { ["costs"] = new("costs"), ["keyword"] = Enum(new[] { "enchant", "equip", "livingWeapon", "reconfigure" }, true, Array.Empty<string>()) },
+                Array.Empty<string>(), Array.Empty<string>(), 0, 0, Array.Empty<string>(), Array.Empty<string>(), 0),
+        };
+
+        var statics = new Dictionary<string, StaticNode>
+        {
+            ["changeColors"] = new(new[] { "colors" }, new[] { "colors" }, false),
+            ["changeTypes"] = new(new[] { "addSubtypes", "addTypes", "removeSubtypes", "removeTypes" }, Array.Empty<string>(), true),
+            ["definePT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
+            ["grantKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false),
+            ["modifyPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
+            ["removeAllAbilities"] = new(Array.Empty<string>(), Array.Empty<string>(), false),
+            ["removeKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false),
+            ["setController"] = new(new[] { "player" }, new[] { "player" }, false),
+            ["setPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
+        };
+
+        // Trigger effect target words the pre-0.6 loader accepts, per node (TryTrigger reads this table).
+        var trigShapes = DslVocabulary.TriggerShapes.ToDictionary(k => k.Key, k => k.Value);
+
+        // Keyword expansions (walkthrough 3.6, amended 12.6). $costs is the keyword ability's own cost list.
+        // A1 ships these as data and proves they pass the same oracle as hand-written abilities; they stay
+        // Unimplemented until the attach family exists (slice B).
+        var expansions = new Dictionary<string, string>
+        {
+            ["equip"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]}]",
+            ["enchant"] = "[]",
+            ["livingWeapon"] = "[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"createToken\",\"name\":\"Phyrexian Germ\",\"types\":[\"Creature\"],\"power\":0,\"toughness\":0,\"target\":{\"controller\":\"you\",\"of\":\"player\"}},{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"ref\":\"createdByPreviousEffect\"}}]}]",
+            ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
+        };
+
+        return new V06Tables(allPos, sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel));
+    }
+
+    private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
+    private static Match M(string path, string op, string? json = null) => new(path, op, json == null ? null : J(json));
+
+    private static Constraint[] BuildConstraints(Dictionary<string, SelField> sel)
+    {
+        var l = new List<Constraint>
+        {
+            // card scope
+            new("spellBodyNotOnLand", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Land\"") }, Array.Empty<Match>()),
+            new("creatureSpellBodyIsCloneShape", "card", "implies", new[] { M("spell", "present"), M("types[*]", "eq", "\"Creature\"") }, new[] { M("spell.effects[0].node", "eq", "\"copyPermanent\"") }),
+            // ability scope
+            new("selfScopedTriggerNeedsSelfSource", "ability", "implies",
+                new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]") },
+                new[] { M("trigger.source.self", "eq", "true") }),
+            new("asLongAsNeedsWhile", "ability", "implies", new[] { M("duration", "eq", "\"asLongAs\"") }, new[] { M("while", "present") }),
+            new("whileNeedsAsLongAs", "ability", "implies", new[] { M("duration", "ne", "\"asLongAs\"") }, new[] { M("while", "absent") }),
+            new("sorceryTimingNotFromHand", "ability", "forbids", new[] { M("timing", "eq", "\"sorcery\""), M("zone", "eq", "\"hand\"") }, Array.Empty<Match>()),
+            // selector scope
+            new("targetModeNotOnCard", "selector", "forbids", new[] { M("mode", "eq", "\"target\""), M("of", "eq", "\"card\"") }, Array.Empty<Match>()),
+        };
+        // "self" excludes every other field except mode (generated from the field table, so a new field joins it).
+        foreach (var f in sel.Keys.OrderBy(s => s, StringComparer.Ordinal))
+            if (f is not ("self" or "mode"))
+                l.Add(new($"selfExcludes_{f}", "selector", "forbids", new[] { M("self", "present"), M(f, "present") }, Array.Empty<Match>()));
+        return l.ToArray();
+    }
+
+    // ---------------------------------------------------------------- manifest projection
+    public object ToManifest() => new Dictionary<string, object>
+    {
+        ["positions"] = Positions,
+        ["causes"] = RejectionCauses.All,
+        ["subtypes"] = SubtypeTable.All,
+        ["subtypeProvenance"] = SubtypeTable.Provenance,
+        ["manaPattern"] = ManaPattern,
+        ["selector"] = new Dictionary<string, object>
+        {
+            ["fields"] = SelectorFields.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)new Dictionary<string, object?>
+            {
+                ["type"] = k.Value.Type, ["values"] = k.Value.Type is "enum" or "enumlist" && k.Key is not ("subtypes" or "notSubtypes") ? k.Value.Values : null,
+                ["valuesFrom"] = k.Key is "subtypes" or "notSubtypes" ? "subtypes" : null,
+                ["positions"] = k.Value.Positions, ["sub"] = k.Value.Sub,
+            }),
+            ["shorthands"] = Shorthands,
+        },
+        ["amount"] = new Dictionary<string, object> { ["kinds"] = AmountKinds },
+        ["costs"] = new Dictionary<string, object> { ["kinds"] = CostKinds },
+        ["conditions"] = new Dictionary<string, object> { ["kinds"] = ConditionKinds },
+        ["abilityKinds"] = AbilityKinds,
+        ["effects"] = EffectNodes,
+        ["staticNodes"] = StaticNodes,
+        ["triggerShapes"] = TriggerShapes,
+        ["keywordExpansions"] = KeywordExpansions,
+        ["constraints"] = Constraints,
+    };
+
+    public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
+
+    public static readonly JsonSerializerOptions ManifestJson = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DictionaryKeyPolicy = null,
+    };
+}
