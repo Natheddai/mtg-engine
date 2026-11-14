@@ -9,6 +9,51 @@ namespace MtgEngine.Tests;
 
 public static class FuzzTests
 {
+    public const int LogCap = 20000;
+    /// <summary>Per-run reach: number of games that hit each commit-path feature the fuzz
+    /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
+    public sealed class Reach
+    {
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed;
+        public override string ToString() =>
+            $"FUZZ-REACH games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed}";
+    }
+
+    private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
+    /// <summary>Base cards + every supported, commander-free card in contract/examples,
+    /// overlaid like InvariantTests/CopyTests.Overlay (base ids are kept: plains etc.).
+    /// Null when contract/examples is not on disk.</summary>
+    public static (CardDatabase db, string[] exampleIds, int skipped)? ExamplePool()
+    {
+        if (_pool != null) return _pool;
+        string? root = HardeningTests.FindRepoRoot();
+        if (root == null) return null;
+        string dir = System.IO.Path.Combine(root, "contract", "examples");
+        if (!System.IO.Directory.Exists(dir)) return null;
+        var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
+        var ids = new List<string>();
+        int skipped = 0;
+        foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+        {
+            try
+            {
+                foreach (var d in DslLoader.LoadFromJson(System.IO.File.ReadAllText(f)).All)
+                {
+                    bool cmdr = (d.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.RequiresCommander)
+                        || (d.Statics ?? Enumerable.Empty<StaticDef>()).Any(x => x.WhileRequiresCommander)
+                        || (d.Replacements ?? Enumerable.Empty<ReplacementDef>()).Any(r => r.WhileRequiresCommander);
+                    if (!d.Supported || cmdr) { skipped++; continue; }
+                    if (merged.ContainsKey(d.Id)) { skipped++; continue; }
+                    merged[d.Id] = d;
+                    ids.Add(d.Id);
+                }
+            }
+            catch { skipped++; }
+        }
+        _pool = (new CardDatabase(merged.Values), ids.ToArray(), skipped);
+        return _pool;
+    }
     public static void ValidateState(GameEngine eng)
     {
         var s = eng.State;
@@ -417,8 +462,10 @@ public static class FuzzTests
         return $"ok {start}-{start + count - 1}";
     }
 
-    public static void RunOneManaAwareSeed(ulong seed)
+    public static void RunOneManaAwareSeed(ulong seed, Reach? reach = null)
     {
+            var pool = ExamplePool();
+            var cardDb = pool?.db ?? TestHelpers.Cards();
             var rng = new Random((int)(seed & 0x7FFFFFFF) + 7919);
             int nPlayers = seed % 10 == 0 ? 2 + (int)(seed % 5) : (rng.NextDouble() < 0.5 ? 2 : 2 + rng.Next(1, 3));
             nPlayers = Math.Clamp(nPlayers, 2, 6);
@@ -428,6 +475,9 @@ public static class FuzzTests
                 "soul_warden", "vigilant_guard", "swift_goblin", "sneak_thief", "pacifist_wall", "adamant_golem",
                 "shroud_elf", "ward_mage", "flash_spirit", "mire_imp", "fleeing_scout", "war_herald", "dawn_priest",
                 "dusk_rogue", "loyal_squire", "blood_scribe", "anthem_bearer", "omen_heron" };
+            if (pool != null) spells = spells.Concat(pool.Value.exampleIds).ToArray();
+            var exampleSet = pool == null ? new HashSet<string>() : pool.Value.exampleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool sawPause = false, sawResume = false, castExample = false;
             var decks = new List<List<string>>();
             for (int p = 0; p < nPlayers; p++)
             {
@@ -437,9 +487,11 @@ public static class FuzzTests
                 for (int i = 0; i < 16; i++) d.Add(spells[rng.Next(spells.Length)]);
                 decks.Add(d);
             }
-            var eng = TestHelpers.NewGame(decks, seed);
+            var eng = TestHelpers.NewGame(decks, seed, cardDb);
             int steps = 0;
-            while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000)
+            // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
+            // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
+            while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000 && eng.Log.Count < LogCap)
             {
                 var pend = eng.Pending;
                 if (pend == null) break;
@@ -462,13 +514,13 @@ public static class FuzzTests
                     case PriorityActionRequest pr:
                         {
                             // Mana-aware: filter CastSpell to payable only.
-                            var pool = eng.State.Players[pr.PlayerIndex].Mana;
+                            var mana = eng.State.Players[pr.PlayerIndex].Mana;
                             // Ward surprise guard: targeted spells may cost ward (702.21) — skip them
                             // while any ward permanent is on the battlefield (no cancel-cast exists).
                             bool wardOut = eng.State.Battlefield.Any(id =>
                             {
                                 if (!eng.State.Objects.TryGetValue(id, out var wo)) return false;
-                                return TestHelpers.Cards().TryGet(wo.DefinitionId, out var wod) && wod?.WardCost != null;
+                                return eng.Cards.TryGet(wo.DefinitionId, out var wod) && wod?.WardCost != null;
                             });
                             var payable = new List<AvailableAction> { pr.Available[0] }; // pass always
                             foreach (var a in pr.Available.Skip(1))
@@ -476,9 +528,9 @@ public static class FuzzTests
                                 if (a.Type == PriorityActionType.CastSpell)
                                 {
                                     if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
-                                    var def = TestHelpers.Cards().Get(ho.DefinitionId);
+                                    var def = eng.Cards.Get(ho.DefinitionId);
                                     var cost = def.Cost ?? ManaCost.Zero;
-                                    if (!pool.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
+                                    if (!mana.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
                                     if (def.NeedsTargets && wardOut) continue;
                                 }
                                 payable.Add(a);
@@ -516,9 +568,20 @@ public static class FuzzTests
                         }
                     case ReplacementOrderRequest ror2:
                         {
+                            sawPause = true;
                             var order = ror2.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
                             var r = eng.SubmitDecision(new ReplacementOrderResponse(ror2.RequestId, ror2.PlayerIndex, order));
                             if (!r.Ok) throw new Exception($"seed {seed}: replacement order: {r.Rejection}");
+                            sawResume = true;
+                            break;
+                        }
+                    case ChooseCopyTargetsRequest ccr2:
+                        {
+                            var cdef = eng.Cards.Get(ccr2.CopiedDefinitionId);
+                            var picks = ccr2.Options.OrderBy(_ => rng.Next()).Take(cdef.TargetsRequired)
+                                .Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
+                            var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr2.RequestId, ccr2.PlayerIndex, picks));
+                            if (!r.Ok) throw new Exception($"seed {seed}: choose-copy: {r.Rejection}");
                             break;
                         }
                     case DiscardRequest dr:
@@ -581,11 +644,21 @@ public static class FuzzTests
                 if (steps % 200 == 0) ValidateState(eng);
             }
             ValidateState(eng);
-            if (seed % 100 == 0)
+            if (seed % 10 == 0)
             {
                 var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
                 if (!GameSerialization.StatesEqual(eng.State, rebuilt))
                     throw new Exception($"seed {seed}: replay mismatch {GameSerialization.StateHash(eng.State)} vs {GameSerialization.StateHash(rebuilt)}");
+            }
+            if (reach != null)
+            {
+                reach.Games++;
+                if (sawPause) reach.Pause++;
+                if (sawResume) reach.Resume++;
+                if (eng.Log.Any(e => e is CopiedEvent or SpellCopiedEvent)) reach.Copy++;
+                if (eng.Log.Any(e => e is TokenCreatedEvent)) reach.Token++;
+                if (eng.Log.Any(e => e is ContinuousCreatedEvent)) reach.LayerStatic++;
+                if (exampleSet.Count > 0 && eng.Log.Any(e => e is SpellCastEvent sc && exampleSet.Contains(sc.DefinitionId))) reach.ExamplePlayed++;
             }
     }
 
@@ -598,7 +671,26 @@ public static class FuzzTests
         // We reimplement the priority branch here instead of using RunRandomGame's naive picker.
         // Seeds 0–999: the same range as every logged fuzz run before 0.2.17
         // (the harness chunks of RunSeedRangeJson), so seed 0 is covered.
+        // 0.2.18 slice A: the spell pool also holds every supported contract/examples card
+        // (a SKIP when the folder is absent; CI fails on it), and the run must reach each
+        // commit-path feature (floors > 0, real numbers printed as FUZZ-REACH).
+        if (ExamplePool() == null)
+            throw new SkipException("contract/examples not on disk; fuzz ran without the example pool");
+        var reach = new Reach();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         for (ulong seed = 0; seed < 1000; seed++)
-            RunOneManaAwareSeed(seed);
+        {
+            try { RunOneManaAwareSeed(seed, reach); }
+            catch (Exception ex) when (!ex.Message.StartsWith("seed ")) { throw new Exception($"seed {seed}: {ex.Message}", ex); }
+        }
+        Console.WriteLine(reach + $" poolExamples={ExamplePool()!.Value.exampleIds.Length} skippedExamples={ExamplePool()!.Value.skipped} secs={sw.Elapsed.TotalSeconds:F1}");
+        var zero = new List<string>();
+        if (reach.Pause == 0) zero.Add("appendReplaced>=2cand");
+        if (reach.Resume == 0) zero.Add("pausedResume");
+        if (reach.Copy == 0) zero.Add("copy");
+        if (reach.Token == 0) zero.Add("token");
+        if (reach.LayerStatic == 0) zero.Add("layerStatic");
+        if (reach.ExamplePlayed == 0) zero.Add("exampleCardCast");
+        if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
 }
