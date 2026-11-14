@@ -5,6 +5,11 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 
 ## [Unreleased] — docs + I1 hardening; non-string enum fields reject (I9)
 
+### CR pin move (no version bump)
+
+- `RulesVersion.EffectiveDate` 2025-11-07 -> 2026-06-19 (ruling f9ee7a7 ask 1). Manifest `comprehensiveRules` changes;
+  `contract/capabilities.json` refreshed. No loader or behaviour change. Cited-rule diff: see the report (old text unobtainable).
+
 ### Manifest limits, slice C (0.2.19)
 
 - New manifest keys, each a table the loader reads (I12): `cardTypes`, `supertypes`, `spellTriples` (node/target/targets;

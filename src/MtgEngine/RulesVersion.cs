@@ -10,5 +10,5 @@ namespace MtgEngine;
 public static class RulesVersion
 {
     /// <summary>Effective date of the pinned Comprehensive Rules edition.</summary>
-    public const string EffectiveDate = "2025-11-07";
+    public const string EffectiveDate = "2026-06-19";
 }

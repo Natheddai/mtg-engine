@@ -8,7 +8,7 @@
     "0.4",
     "0.5"
   ],
-  "comprehensiveRules": "2025-11-07",
+  "comprehensiveRules": "2026-06-19",
   "effectNodes": [
     "addCounters",
     "addMana",
