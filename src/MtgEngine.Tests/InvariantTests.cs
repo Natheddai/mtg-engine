@@ -296,6 +296,9 @@ public static class InvariantTests
         // draw / damage / life / zone-change event must call AppendReplaced, so no commit path can
         // bypass the hook. Allowlist: the named test hooks only; each must still construct one.
         var appendReplaced = typeof(GameEngine).GetMethod("AppendReplaced", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        // CommitThenTail is the one wrapper around AppendReplaced (0.2.18); it must itself call it (asserted below).
+        var commitThenTail = typeof(GameEngine).GetMethod("CommitThenTail", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        Assert.True(IlReferences(commitThenTail).Any(r => r is MethodInfo mi && mi == appendReplaced), "CommitThenTail must call AppendReplaced");
         var routedCtors = new[] { typeof(CardDrawnEvent), typeof(DamageDealtEvent), typeof(LifeChangedEvent), typeof(ObjectMovedZoneEvent) }
             .Select(t => t.GetConstructors().OrderByDescending(c => c.GetParameters().Length).First()).ToHashSet();
         var i6Allowed = new HashSet<string>(I6Allowlist);
@@ -311,7 +314,7 @@ public static class InvariantTests
             var owner = m.DeclaringType!;
             while (owner.DeclaringType != null && owner.Name.StartsWith('<')) owner = owner.DeclaringType;
             string name = owner.Name + "." + m.Name;
-            if (refs.Any(r => r is MethodInfo mi && mi == appendReplaced)) continue;
+            if (refs.Any(r => r is MethodInfo mi && (mi == appendReplaced || mi == commitThenTail))) continue;
             if (i6Allowed.Contains(name)) i6Seen.Add(name); else i6Bad.Add(name);
         }
         if (sites == 0) throw new SkipException("I6 behavioural half passed; structural half not run: this runtime cannot read method IL");

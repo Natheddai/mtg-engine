@@ -70,13 +70,13 @@ public static class TestHelpers
     public static List<string> LandHeavyDeck(string landId, int lands, string filler, int fillN)
         => Deck((landId, lands), (filler, fillN));
 
-    public static GameEngine NewGame(List<List<string>> decks, ulong seed = 1)
+    public static GameEngine NewGame(List<List<string>> decks, ulong seed = 1, CardDatabase? db = null)
         => GameEngine.NewGame(new NewGameOptions
         {
             PlayerCount = decks.Count,
             Decklists = decks,
             Seed = seed,
-            Cards = Cards(),
+            Cards = db ?? Cards(),
         });
 
     public static GameEngine New2P(ulong seed = 1, string land = "forest")

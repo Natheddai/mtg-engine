@@ -5,6 +5,14 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 
 ## [Unreleased] — docs + I1 hardening; non-string enum fields reject (I9)
 
+### Fuzz findings 1-3 + example-card fuzz pool (0.2.18)
+
+- `CommitThenTail`: one helper hands the caller's tail over after a pausable commit, never twice (spell resolved
+  through a damage->draw instead-emission moved the card twice). Resume path untouched.
+- `ApplyPlayerGone` prunes `BlockerOrders` (800.4a/506.4). `ValidateState` looks up trigger Seq (I16 gaps legal).
+- Fuzz spell pool includes the supported `contract/examples` cards; replay every 10th seed; reach floors; LogCap
+  accounting; 11 regression seeds by name. Manifest unchanged.
+
 ### Guardrails slice B (tests/CI/docs only; no engine behaviour change)
 
 - I14: guard fails if `src/data/formats.json` is missing or differs from `Formats.EmbeddedJson` (the old
