@@ -193,7 +193,7 @@ public sealed class GameEngine
 
     /// <summary>TEST-ONLY seam (ablation of MoveZone's loud failure): forces an instead-emission on
     /// the fast path for the given proposed event. Null in production; never set by engine code.</summary>
-    public Func<GameEvent, ReplacementEmission?>? TestEmitHook { get; set; }
+    internal Func<GameEvent, ReplacementEmission?>? TestEmitHook { get; set; }
 
     /// <summary>True while a 616.1 choice is pending (the last pausable call staged instead of committing).</summary>
     private bool Paused() => Pending is ReplacementOrderRequest;

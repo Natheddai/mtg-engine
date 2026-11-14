@@ -147,6 +147,12 @@ public static class InvariantTests
                 if (bad != null) offClock.Add($"{m.DeclaringType!.Name}.{m.Name} uses {bad}");
             }
         Assert.True(offClock.Count == 0, "engine library reads ambient time/entropy (I1): " + string.Join("; ", offClock.Distinct()));
+        // The commit-path test seam is never set from the engine library (0.2.19 ruling): only tests may.
+        var seamSetters = new List<string>();
+        foreach (var m in AllMethods(asm).Where(m => m.DeclaringType?.Namespace == "MtgEngine"))
+            if (IlReferences(m).Any(r => r is System.Reflection.MethodBase mb && mb.Name == "set_TestEmitHook"))
+                seamSetters.Add($"{m.DeclaringType!.Name}.{m.Name}");
+        Assert.True(seamSetters.Count == 0, "engine library sets TestEmitHook (test-only seam): " + string.Join(", ", seamSetters));
         // The allowlist must not outlive its reason: a listed method that no
         // longer touches the filesystem is a stale exception.
         Assert.Equal(string.Join(",", allowed.OrderBy(x => x)), string.Join(",", allowedSeen.OrderBy(x => x)));
