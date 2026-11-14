@@ -877,7 +877,16 @@ public static class EventApplier
                 bool attackerGone = !atk.Any(a => a.AttackerId == b.AttackerId);
                 if (blockerGone || attackerGone) blk = blk.Remove(b);
             }
-            combat = combat with { Attackers = atk, Blockers = blk };
+            // 800.4a / 506.4: the per-attacker blocker order follows its attackers and blockers out of combat
+            // (it kept naming removed creatures; fuzz finding 2). Entries shrink to the survivors; empty ones go.
+            var ord = ImmutableArray.CreateBuilder<OrderedBlockers>();
+            foreach (var o in combat.BlockerOrders)
+            {
+                if (!atk.Any(a => a.AttackerId == o.AttackerId)) continue;
+                var keep = o.OrderedBlockerIds.Where(id => blk.Any(b => b.AttackerId == o.AttackerId && b.BlockerId == id)).ToImmutableArray();
+                if (keep.Length > 0) ord.Add(o with { OrderedBlockerIds = keep });
+            }
+            combat = combat with { Attackers = atk, Blockers = blk, BlockerOrders = ord.ToImmutable() };
         }
         s2 = s2 with { QueuedTriggers = qt, DelayedTriggers = dt, Combat = combat };
         // 800.4a: all objects owned by the player leave the game (not a zone change: no zone events).
