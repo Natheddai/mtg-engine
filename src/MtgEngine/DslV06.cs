@@ -31,6 +31,8 @@ public sealed class V06Checker
     private readonly List<V06Failure> F = new();
     private readonly Dictionary<string, Dictionary<string, string>> _wordByCanon = new();
 
+    private bool _strictVocabulary = true;
+
     private V06Checker(V06Tables t)
     {
         T = t;
@@ -42,9 +44,12 @@ public sealed class V06Checker
         }
     }
 
-    public static V06Verdict Check(JsonElement card, V06Tables? tables = null)
+    /// <param name="strictVocabulary">Check the card's own subtype line against the subtype table, and fields that were free text
+    /// before 0.6 (`FieldSpec.LegacyFreeText`) against their value sets. True for files declaring 0.6; false for lowered v0.1-v0.5
+    /// cards (ruling 7cf8241 F2: pre-0.6 files keep loading as before).</param>
+    public static V06Verdict Check(JsonElement card, V06Tables? tables = null, bool strictVocabulary = true)
     {
-        var c = new V06Checker(tables ?? V06Tables.Default);
+        var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary };
         c.Card(card);
         return new V06Verdict(c.F);
     }
@@ -70,7 +75,7 @@ public sealed class V06Checker
             if (!DslVocabulary.Supertypes.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"supertype '{s}' unknown");
         var subSet = new HashSet<string>(T.SelectorFields["subtypes"].Values!, StringComparer.Ordinal);
         foreach (var s in StrArray(c, "subtypes", false, out _))
-            if (!subSet.Contains(s)) Fail(RejectionCauses.Vocabulary, $"subtype '{s}' not in the CR 205.3 table");
+            if (_strictVocabulary && !subSet.Contains(s)) Fail(RejectionCauses.Vocabulary, $"subtype '{s}' not in the CR 205.3 table");
         foreach (var k in StrArray(c, "keywords", false, out _))
             if (!DslVocabulary.KeywordSet.Contains(k.ToLowerInvariant().Replace("-", "_"))) Fail(RejectionCauses.Vocabulary, $"keyword '{k}' unknown");
         if (c.TryGetProperty("layout", out var lay))
@@ -206,7 +211,7 @@ public sealed class V06Checker
                     if (e.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); allStr = false; continue; }
                     string s = e.GetString()!;
                     var vals = ValuesOf(spec);
-                    if (vals != null && !vals.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown");
+                    if (vals != null && (_strictVocabulary || !spec.LegacyFreeText) && !vals.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown");
                     else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
                 }
                 if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
@@ -584,5 +589,52 @@ public static partial class DslLoader
         // The checker accepted it but the pre-0.6 loader did not: the tables over-promise. Surfaced loudly as a cause the
         // grid catches (oracle says supported, loader says Unimplemented).
         return def.Supported ? def : def with { UnsupportedCause = RejectionCauses.Unimplemented };
+    }
+
+    /// <summary>Test-only: parse every pre-0.6 card a second time with the pre-0.6 parser and throw on any difference from
+    /// the lowered result (Supported, the definition, token definitions). Off in production; the test runner turns it on.</summary>
+    public static bool LegacyCrossCheck { get; set; }
+    /// <summary>Test diagnostics: pre-0.6 card loads the cross-check compared (all equal, or the load threw), by outcome.</summary>
+    public static long CrossCheckedSupported { get; private set; }
+    public static long CrossCheckedUnsupported { get; private set; }
+
+    /// <summary>v0.1-v0.5 entry (0.3.0, slice A2): lower to v0.6, then check, reduce and parse. Supported-ness and the definition
+    /// come from that path. A card that ends unsupported keeps the pre-0.6 parser's reason text (v0.1-v0.5 files load as before)
+    /// and gains a cause.</summary>
+    private static CardDefinition ParseCardLowered(JsonElement c, HashSet<string> seen, List<CardDefinition> extra)
+    {
+        if (c.ValueKind != JsonValueKind.Object) return ParseCard(c, seen, extra); // structural error text as before
+        int extraBefore = extra.Count;
+        using var lowered = JsonDocument.Parse(DslLowering.ToV06(c).ToJsonString());
+        var verdict = V06Checker.Check(lowered.RootElement, strictVocabulary: false);
+        CardDefinition def;
+        if (verdict.Supported)
+        {
+            using var reduced = JsonDocument.Parse(V06Checker.Reduce(lowered.RootElement).ToJsonString());
+            def = ParseCard(reduced.RootElement.Clone(), seen, extra);
+            if (!def.Supported)
+                def = def with { UnsupportedReason = ParseCard(c, new HashSet<string>(StringComparer.OrdinalIgnoreCase), new List<CardDefinition>()).UnsupportedReason ?? def.UnsupportedReason,
+                                 UnsupportedCause = RejectionCauses.Unimplemented };
+        }
+        else
+        {
+            def = ParseCard(c, seen, extra);
+            // The checker rejects what the pre-0.6 parser accepted: the lowered path decides (and the cross-check fails loudly).
+            def = def.Supported ? def with { Supported = false, UnsupportedReason = verdict.Reason, UnsupportedCause = verdict.Cause }
+                                : def with { UnsupportedCause = verdict.Cause };
+        }
+        if (LegacyCrossCheck)
+        {
+            var shadowExtra = new List<CardDefinition>();
+            var legacy = ParseCard(c, new HashSet<string>(StringComparer.OrdinalIgnoreCase), shadowExtra);
+            string Dump(CardDefinition d) => JsonSerializer.Serialize(d with { UnsupportedCause = null });
+            string a = Dump(legacy), b = Dump(def);
+            string ta = string.Join("|", shadowExtra.Select(Dump)), tb = string.Join("|", extra.Skip(extraBefore).Select(Dump));
+            if (a != b || ta != tb)
+                throw new InvalidOperationException($"lowering cross-check: card '{def.Id}' differs from the pre-0.6 parse\n  legacy:  {a}\n  lowered: {b}"
+                    + (ta != tb ? $"\n  tokens legacy: {ta}\n  tokens lowered: {tb}" : ""));
+            if (def.Supported) CrossCheckedSupported++; else CrossCheckedUnsupported++;
+        }
+        return def;
     }
 }
