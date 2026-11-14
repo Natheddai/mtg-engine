@@ -59,7 +59,10 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `LayerOf`/`DependencyOrder` definition exists in the assembly.
 - I12. The capabilities manifest is generated from the interpreter's dispatch
   tables (`DslCapabilities` serializes `DslVocabulary`, the tables the loader
-  consults — never a hand copy).
+  consults — never a hand copy). Since 0.2.19 this covers every manifest key:
+  the loader reads the table (card types, supertypes, spell triples, effects per
+  ability, activated shapes, ward, unsupported card keys), and `effectTargets`
+  is derived from the triples.
 - I13. Schema changes follow semantic versioning, with a changelog entry. A
   schema version is bumped whenever the machine schema-diff tool would report
   `versionOk: false` against the prior version — a new field is never silently

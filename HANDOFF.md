@@ -3,7 +3,7 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## Heads
-- Engine release **0.2.18 = `2af578a`** (DSL 0.5). Last reviewed `main`: `1b1eecd`.
+- Engine release **0.2.19** (DSL 0.5; SHA in `reports/`, slice C). Previous: 0.2.18 = `2af578a`. Last reviewed `main`: `aa7cf25`.
 - Compiler vendors `contract/` at the release SHA the reviewer names.
 - Roles: Engine builder (this repo), Compiler builder (own repo; reads only
   `contract/`), Reviewer (separate chat; reads GitHub: commits, CI

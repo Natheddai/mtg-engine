@@ -140,3 +140,10 @@ supersede with a new dated entry.
   time. It is still built, with recursive `**/*.cs` globs, so a missing or
   stray file cannot slip in. CI also skips pushes that touch only `reports/` or
   `rulings/` (a report-only SHA therefore has no run of its own).
+
+- 2026-11-14 (0.2.19, manifest limits) — Every capabilities key is now a table the loader
+  consults (I12 covers all of them). `spellTriples` is authoritative for spell-effect shapes; the
+  loader checks membership first and the switch only reads parameters, so a shape cannot be
+  accepted by the manifest and rejected by the loader (or the reverse). `effectTargets` stays as
+  a derived union for compatibility and is deprecated. Reason strings stay unexported. Rejected:
+  a hand-kept parallel list per key (the drift I12 forbids).

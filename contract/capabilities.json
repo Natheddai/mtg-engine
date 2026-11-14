@@ -1,5 +1,5 @@
 {
-  "engine": "0.2.18",
+  "engine": "0.2.19",
   "dsl": "0.5",
   "dslAccepted": [
     "0.1",
@@ -164,15 +164,15 @@
     "you"
   ],
   "effectTargets": [
-    "targetCreature",
-    "targetPermanent",
-    "targetSpell",
-    "you",
+    "eachCreature",
     "eachOpponent",
     "eachPlayer",
     "targetAny",
+    "targetCreature",
+    "targetOpponent",
     "targetPlayer",
-    "targetOpponent"
+    "targetSpell",
+    "you"
   ],
   "spellTargets": [
     "none",
@@ -181,6 +181,167 @@
     "targetAny",
     "targetPlayer",
     "targetOpponent"
+  ],
+  "spellTriples": [
+    {
+      "node": "addCounters",
+      "target": "targetCreature",
+      "targets": "targetCreature"
+    },
+    {
+      "node": "copyPermanent",
+      "target": "targetCreature",
+      "targets": "targetCreature"
+    },
+    {
+      "node": "copySpell",
+      "target": "targetSpell",
+      "targets": "targetSpell"
+    },
+    {
+      "node": "counter",
+      "target": "targetSpell",
+      "targets": "targetSpell"
+    },
+    {
+      "node": "createToken",
+      "target": "eachOpponent",
+      "targets": "none"
+    },
+    {
+      "node": "createToken",
+      "target": "eachPlayer",
+      "targets": "none"
+    },
+    {
+      "node": "createToken",
+      "target": "you",
+      "targets": "none"
+    },
+    {
+      "node": "damage",
+      "target": "eachOpponent",
+      "targets": "none"
+    },
+    {
+      "node": "damage",
+      "target": "eachPlayer",
+      "targets": "none"
+    },
+    {
+      "node": "damage",
+      "target": "targetAny",
+      "targets": "targetAny"
+    },
+    {
+      "node": "damage",
+      "target": "targetCreature",
+      "targets": "targetCreature"
+    },
+    {
+      "node": "damage",
+      "target": "targetOpponent",
+      "targets": "targetOpponent"
+    },
+    {
+      "node": "damage",
+      "target": "targetPlayer",
+      "targets": "targetPlayer"
+    },
+    {
+      "node": "damage",
+      "target": "you",
+      "targets": "none"
+    },
+    {
+      "node": "destroy",
+      "target": "targetCreature",
+      "targets": "targetCreature"
+    },
+    {
+      "node": "destroyAll",
+      "target": "eachCreature",
+      "targets": "none"
+    },
+    {
+      "node": "draw",
+      "target": "you",
+      "targets": "none"
+    },
+    {
+      "node": "gainLife",
+      "target": "you",
+      "targets": "none"
+    },
+    {
+      "node": "loseLife",
+      "target": "eachOpponent",
+      "targets": "none"
+    },
+    {
+      "node": "loseLife",
+      "target": "eachPlayer",
+      "targets": "none"
+    },
+    {
+      "node": "loseLife",
+      "target": "targetOpponent",
+      "targets": "targetOpponent"
+    },
+    {
+      "node": "loseLife",
+      "target": "targetPlayer",
+      "targets": "targetPlayer"
+    },
+    {
+      "node": "loseLife",
+      "target": "you",
+      "targets": "none"
+    },
+    {
+      "node": "moveZone",
+      "target": "targetCreature",
+      "targets": "targetCreature"
+    }
+  ],
+  "selfScopedTriggerEvents": [
+    "attacks",
+    "dealsDamage",
+    "dies",
+    "entersBattlefield",
+    "leavesBattlefield"
+  ],
+  "effectsPerAbility": {
+    "activated": 1,
+    "spell": 1,
+    "trigger": 1
+  },
+  "activatedShapes": [
+    {
+      "cost": "tap",
+      "node": "addMana",
+      "target": "you"
+    }
+  ],
+  "ward": {
+    "costKinds": [
+      "mana"
+    ],
+    "maxPerCard": 1
+  },
+  "unsupportedCardKeys": [
+    "faces",
+    "modes"
+  ],
+  "cardTypes": [
+    "Creature",
+    "Instant",
+    "Land",
+    "Sorcery"
+  ],
+  "supertypes": [
+    "Basic",
+    "Legendary"
   ],
   "layouts": [
     "normal"
