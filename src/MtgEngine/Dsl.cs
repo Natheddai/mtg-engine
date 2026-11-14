@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.2.19"; // Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.0"; // Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 5;
+    public const int SupportedMinor = 6;
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -82,6 +82,12 @@ public static class DslVocabulary
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone" };
     public static readonly string[] TriggerEffectNodes = { "damage", "draw", "gainLife", "loseLife" };
     public static readonly string[] ActivatedEffectNodes = { "addMana" };
+    // Target words a triggered ability's effect node accepts (0.3.0: TryTrigger reads this table; the v0.6 tables project it).
+    public static readonly Dictionary<string, string[]> TriggerShapes = new(StringComparer.Ordinal)
+    {
+        ["damage"] = new[] { "eachOpponent", "eachPlayer", "you" }, ["draw"] = new[] { "you" },
+        ["gainLife"] = new[] { "you" }, ["loseLife"] = new[] { "eachOpponent", "eachPlayer", "you" },
+    };
     // Full closed effect vocabulary from the schema (spec §4). Nodes here but in
     // no implemented table load as Supported=false with a reason (never silent).
     // Static-only layer nodes (setController/changeTypes/changeColors/grant/
@@ -390,13 +396,16 @@ public static class DslCapabilities
             ["supertypes"] = Supertypes,
             ["layouts"] = Layouts,
             ["layoutsDefinedNotImplemented"] = LayoutsDefinedNotImplemented,
+            ["rejectionCauses"] = RejectionCauses.All,
+            ["triggerShapes"] = DslVocabulary.TriggerShapes.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => k.Value),
+            ["v06"] = JsonSerializer.SerializeToElement(V06Tables.Default.ToManifest(), V06Tables.ManifestJson),
         };
         return JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });
     }
 }
 
 /// <summary>DSL-driven card loader. Replaces the ad-hoc cards.json format.</summary>
-public static class DslLoader
+public static partial class DslLoader
 {
     public static CardDatabase LoadFromJson(string json)
     {
@@ -407,6 +416,7 @@ public static class DslLoader
         {
             var root = doc.RootElement;
             JsonElement cardsEl;
+            string fileVersion = "";
             if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("cards", out var c)
                 && c.ValueKind == JsonValueKind.Array)
             {
@@ -415,6 +425,7 @@ public static class DslLoader
                     ? v.GetString() ?? "" : "";
                 if (!DslVersion.IsCompatible(ver, out string reason))
                     throw new InvalidDataException($"Card file rejected: {reason}.");
+                fileVersion = ver;
             }
             else if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out _))
             {
@@ -423,23 +434,31 @@ public static class DslLoader
                     ? v.GetString() ?? "" : "";
                 if (!DslVersion.IsCompatible(ver, out string reason))
                     throw new InvalidDataException($"Card file rejected: {reason}.");
-                return LoadCards(new[] { root });
+                return LoadCards(new[] { root }, ver);
             }
             else throw new InvalidDataException("Card file must be a DSL doc {schemaVersion, cards[]} or a single card object with schemaVersion.");
             var list = new List<JsonElement>();
             foreach (var e in cardsEl.EnumerateArray()) list.Add(e);
-            return LoadCards(list);
+            return LoadCards(list, fileVersion);
         }
     }
 
-    private static CardDatabase LoadCards(IList<JsonElement> cards)
+    /// <summary>True when the file's MAJOR.MINOR is 0.6 (PATCH ignored): its cards go through the v0.6 checker.</summary>
+    private static bool IsV06(string version)
+    {
+        var p = version.Trim().Split('.');
+        return p.Length >= 2 && p[0] == "0" && p[1] == "6";
+    }
+
+    private static CardDatabase LoadCards(IList<JsonElement> cards, string version)
     {
         var defs = new List<CardDefinition>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // Loader-registered token defs (createToken) land in the same database
         // under deterministic ids, so the engine resolves them like any card.
         var extra = new List<CardDefinition>();
-        foreach (var c in cards) defs.Add(ParseCard(c, seen, extra));
+        bool v06 = IsV06(version);
+        foreach (var c in cards) defs.Add(v06 ? ParseCardV06(c, seen, extra) : ParseCard(c, seen, extra));
         defs.AddRange(extra);
         return new CardDatabase(defs);
     }
@@ -452,7 +471,8 @@ public static class DslLoader
         return v.GetString()!;
     }
 
-    private static CardDefinition ParseCard(JsonElement c, HashSet<string> seen, List<CardDefinition> extra)
+    private static CardDefinition ParseCard(JsonElement c, HashSet<string> seen, List<CardDefinition> extra,
+        string? forcedBad = null, string? forcedCause = null)
     {
         string id = Req(c, "id", "?");
         if (!seen.Add(id)) throw new InvalidDataException($"Duplicate card id '{id}'.");
@@ -465,7 +485,8 @@ public static class DslLoader
         // I9 (0.2.18): an enum-valued field holding a non-string never loads
         // silently and never crashes a later GetString(). Checked first, so it
         // is the card's reason and nothing below reads the bad value.
-        string? bad = NonStringEnumField(c); // first unsupported reason wins; card still loads
+        // 0.3.0: a v0.6 card the checker rejected arrives with its reason and cause (the abilities are then not parsed).
+        string? bad = forcedBad ?? NonStringEnumField(c); // first unsupported reason wins; card still loads
         CardKind kind = CardKind.Creature;
         var typeSet = new HashSet<string>(types, StringComparer.OrdinalIgnoreCase);
         if (typeSet.Count == 1 && DslVocabulary.CardTypeKinds.TryGetValue(typeSet.First(), out var tk)) kind = tk;
@@ -600,7 +621,7 @@ public static class DslLoader
             legendary, trigs, statics, keywords, ward, oracleId,
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
             new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
-            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets);
+            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null);
     }
 
     /// <summary>Clone shape: a creature carrying a spell body is only legal
@@ -773,12 +794,12 @@ public static class DslLoader
         // draw/gainLife carry their (single, you-targeted) legacy shape; damage/loseLife
         // take a fixed player set (no target selection exists for triggered abilities).
         bool fixedPlayers = node is "damage" or "loseLife";
-        if (fixedPlayers)
+        if (!DslVocabulary.TriggerShapes.TryGetValue(node, out var shapeWords) || !shapeWords.Contains(tgt))
         {
-            if (tgt != "you" && tgt != "eachOpponent" && tgt != "eachPlayer")
-            { why = $"trigger effect target '{tgt}' not implemented for '{node}' in Phase 2"; return null; }
+            why = fixedPlayers ? $"trigger effect target '{tgt}' not implemented for '{node}' in Phase 2"
+                               : $"trigger effect target '{tgt}' not implemented in Phase 2";
+            return null;
         }
-        else if (tgt != "you") { why = $"trigger effect target '{tgt}' not implemented in Phase 2"; return null; }
         int val = e.TryGetProperty("count", out var coEl) && coEl.TryGetInt32(out int cn) ? cn
             : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
         if (node == "draw" && val >= 1) return new TriggerDef(ev, CardEffect.DrawCards, val, ifControls, delayed, RequiresCommander: requiresCommander);

@@ -14,7 +14,7 @@ namespace MtgEngine.Tests;
 
 public static class CheckCard
 {
-    public sealed record CheckResult(string Card, string Outcome, string Reason);
+    public sealed record CheckResult(string Card, string Outcome, string Reason, string? Cause = null);
 
     /// <summary>Run the smoke check on DSL JSON (a doc or single card). Testable core.
     /// A card may carry an "expect" object (test-file only, stripped before
@@ -66,9 +66,11 @@ public static class CheckCard
         {
             ["engine"] = EngineVersion.Current,
             ["dsl"] = DslVersion.Supported,
-            ["results"] = results.Select(r => new Dictionary<string, string>
+            ["results"] = results.Select(r =>
             {
-                ["card"] = r.Card, ["outcome"] = r.Outcome, ["reason"] = r.Reason,
+                var d = new Dictionary<string, string> { ["card"] = r.Card, ["outcome"] = r.Outcome, ["reason"] = r.Reason };
+                if (r.Cause != null) d["cause"] = r.Cause;   // 0.3.0: RejectionCauses value, only for cards the v0.6 checker rejected
+                return d;
             }).ToList(),
         };
         return JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
@@ -95,7 +97,7 @@ public static class CheckCard
 
     private static CheckResult Smoke(CardDatabase db, CardDefinition def, string? expectRaw)
     {
-        if (!def.Supported) return new CheckResult(def.Id, "unsupported", def.UnsupportedReason ?? "unsupported");
+        if (!def.Supported) return new CheckResult(def.Id, "unsupported", def.UnsupportedReason ?? "unsupported", def.UnsupportedCause);
         try
         {
             string detail;

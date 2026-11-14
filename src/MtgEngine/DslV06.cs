@@ -1,0 +1,588 @@
+// DSL v0.6 checker, reducer and loader entry (engine 0.3.0, slice A1).
+//
+// The checker is a generic walk over the V06Tables rows: it never switches on a vocabulary literal. It COLLECTS every
+// failure (no early exit); a card's verdict is "supported" iff there are none, and its cause is the failure with the
+// lowest RejectionCauses rank (ties: first in traversal order). That makes the verdict independent of traversal order,
+// which is what lets an independent reader of the serialized manifest (the test oracle) reproduce it exactly.
+//
+// A supported v0.6 card is REDUCED to the pre-0.6 JSON shape and handed to the unchanged ParseCard, so it runs exactly
+// as the equivalent v0.5 card does (A1 adds no engine behaviour). An unsupported card still loads, as Supported=false
+// with the reason and, new in 0.3.0, the cause.
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace MtgEngine;
+
+public sealed record V06Failure(string Cause, string Reason);
+
+public sealed record V06Verdict(IReadOnlyList<V06Failure> Failures)
+{
+    public bool Supported => Failures.Count == 0;
+    private V06Failure? Top => Failures.Count == 0 ? null
+        : Failures.Select((f, i) => (f, i)).OrderBy(x => RejectionCauses.Rank(x.f.Cause)).ThenBy(x => x.i).First().f;
+    public string? Cause => Top?.Cause;
+    public string? Reason => Top?.Reason;
+}
+
+public sealed class V06Checker
+{
+    private readonly V06Tables T;
+    private readonly List<V06Failure> F = new();
+    private readonly Dictionary<string, Dictionary<string, string>> _wordByCanon = new();
+
+    private V06Checker(V06Tables t)
+    {
+        T = t;
+        foreach (var (pos, words) in t.Shorthands)
+        {
+            var m = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (w, sel) in words) { using var d = JsonDocument.Parse(sel); m[Canon(d.RootElement)] = w; }
+            _wordByCanon[pos] = m;
+        }
+    }
+
+    public static V06Verdict Check(JsonElement card, V06Tables? tables = null)
+    {
+        var c = new V06Checker(tables ?? V06Tables.Default);
+        c.Card(card);
+        return new V06Verdict(c.F);
+    }
+
+    private void Fail(string cause, string reason) => F.Add(new V06Failure(cause, reason));
+
+    // ------------------------------------------------------------------ card
+    private void Card(JsonElement c)
+    {
+        if (c.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "card must be an object"); return; }
+        var typeNames = StrArray(c, "types", required: true, out bool typesOk);
+        if (typesOk)
+        {
+            if (typeNames.Count == 0) Fail(RejectionCauses.Structure, "types must not be empty");
+            foreach (var t in typeNames)
+                if (!DslVocabulary.CardTypeKinds.Keys.Contains(t, StringComparer.Ordinal))
+                    Fail(RejectionCauses.Vocabulary, $"type '{t}' unknown");
+            if (typeNames.Count > 0 && typeNames.All(t => DslVocabulary.CardTypeKinds.Keys.Contains(t, StringComparer.Ordinal))
+                && typeNames.Distinct(StringComparer.Ordinal).Count() != 1)
+                Fail(RejectionCauses.Unimplemented, "multi-type cards not implemented");
+        }
+        foreach (var s in StrArray(c, "supertypes", false, out _))
+            if (!DslVocabulary.Supertypes.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"supertype '{s}' unknown");
+        var subSet = new HashSet<string>(T.SelectorFields["subtypes"].Values!, StringComparer.Ordinal);
+        foreach (var s in StrArray(c, "subtypes", false, out _))
+            if (!subSet.Contains(s)) Fail(RejectionCauses.Vocabulary, $"subtype '{s}' not in the CR 205.3 table");
+        foreach (var k in StrArray(c, "keywords", false, out _))
+            if (!DslVocabulary.KeywordSet.Contains(k.ToLowerInvariant().Replace("-", "_"))) Fail(RejectionCauses.Vocabulary, $"keyword '{k}' unknown");
+        if (c.TryGetProperty("layout", out var lay))
+        {
+            if (lay.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, "layout must be a string");
+            else if (!DslVocabulary.LayoutSet.Contains(lay.GetString()!))
+                Fail(DslVocabulary.DefinedLayouts.Contains(lay.GetString()!, StringComparer.OrdinalIgnoreCase) ? RejectionCauses.Unimplemented : RejectionCauses.Vocabulary,
+                    $"layout '{lay.GetString()}' not implemented");
+        }
+        foreach (var key in DslVocabulary.UnsupportedCardKeys)
+            if (c.TryGetProperty(key, out _)) Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented");
+        Constraints("card", c);
+
+        int wards = 0;
+        if (c.TryGetProperty("abilities", out var abs))
+        {
+            if (abs.ValueKind != JsonValueKind.Array) Fail(RejectionCauses.Structure, "abilities must be an array");
+            else foreach (var a in abs.EnumerateArray())
+            {
+                if (a.ValueKind == JsonValueKind.Object && a.TryGetProperty("kind", out var kk) && kk.ValueKind == JsonValueKind.String && kk.GetString() == "ward") wards++;
+                Ability(a, 0);
+            }
+        }
+        if (wards > DslVocabulary.WardMaxPerCard) Fail(RejectionCauses.Unimplemented, "multiple ward abilities not implemented");
+        if (c.TryGetProperty("spell", out var sp))
+        {
+            if (sp.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "spell must be an object");
+            else AbilityBody(sp, "spell", sp);
+        }
+    }
+
+    private List<string> StrArray(JsonElement o, string name, bool required, out bool ok)
+    {
+        var l = new List<string>(); ok = true;
+        if (!o.TryGetProperty(name, out var a))
+        { if (required) { Fail(RejectionCauses.Structure, $"missing '{name}'"); ok = false; } return l; }
+        if (a.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); ok = false; return l; }
+        foreach (var e in a.EnumerateArray())
+            if (e.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); ok = false; }
+            else l.Add(e.GetString()!);
+        return l;
+    }
+
+    // ------------------------------------------------------------------ abilities
+    private void Ability(JsonElement a, int depth)
+    {
+        if (a.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "ability must be an object"); return; }
+        if (!a.TryGetProperty("kind", out var kEl) || kEl.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "ability needs a string 'kind'"); return; }
+        string kind = kEl.GetString()!;
+        if (!T.AbilityKinds.TryGetValue(kind, out var spec)) { Fail(RejectionCauses.Vocabulary, $"ability kind '{kind}' unknown"); return; }
+        if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
+        if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
+        AbilityBody(a, kind, a);
+        if (kind == "keyword" && depth == 0) Expand(a);
+    }
+
+    private void AbilityBody(JsonElement obj, string kind, JsonElement owner)
+    {
+        var spec = T.AbilityKinds[kind];
+        Fields(obj, spec.Fields, new Ctx(kind, null, null), skip: "kind");
+        Constraints("ability", obj);
+        if (kind == "static") StaticParams(obj);
+    }
+
+    private void StaticParams(JsonElement a)
+    {
+        if (!a.TryGetProperty("static", out var s) || s.ValueKind != JsonValueKind.String || !T.StaticNodes.TryGetValue(s.GetString()!, out var node)) return;
+        var paramFields = T.AbilityKinds["static"].Fields.Where(f => f.Key is not ("static" or "affected" or "duration" or "while")).Select(f => f.Key);
+        foreach (var f in paramFields)
+            if (a.TryGetProperty(f, out _) && !node.Allowed.Contains(f)) Fail(RejectionCauses.Slot, $"static '{s.GetString()}' takes no '{f}'");
+        foreach (var f in node.Required)
+        {
+            if (!a.TryGetProperty(f, out var v)) Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs '{f}'");
+            else if (v.ValueKind == JsonValueKind.Array && v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, $"static '{s.GetString()}' needs a non-empty '{f}'");
+        }
+        if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
+            Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
+    }
+
+    private void Expand(JsonElement kw)
+    {
+        if (!kw.TryGetProperty("keyword", out var k) || k.ValueKind != JsonValueKind.String || !T.KeywordExpansions.TryGetValue(k.GetString()!, out var tmpl)) return;
+        string costs = kw.TryGetProperty("costs", out var c) ? c.GetRawText() : "[]";
+        using var doc = JsonDocument.Parse(tmpl.Replace("\"$costs\"", costs));
+        foreach (var a in doc.RootElement.EnumerateArray()) Ability(a.Clone(), 1);
+    }
+
+    // ------------------------------------------------------------------ generic field walk
+    private readonly record struct Ctx(string Kind, string? CondPos, JsonElement? Owner);
+
+    private void Fields(JsonElement obj, Dictionary<string, FieldSpec> specs, Ctx ctx, string? skip = null)
+    {
+        foreach (var p in obj.EnumerateObject())
+            if (p.Name != skip && !specs.ContainsKey(p.Name)) Fail(RejectionCauses.Structure, $"unknown field '{p.Name}'");
+        foreach (var (name, spec) in specs.OrderBy(k => k.Key, StringComparer.Ordinal))
+        {
+            if (!obj.TryGetProperty(name, out var v)) { if (spec.Required) Fail(RejectionCauses.Structure, $"missing '{name}'"); continue; }
+            Value(name, spec, v, ctx with { Owner = obj });
+        }
+    }
+
+    private void Value(string name, FieldSpec spec, JsonElement v, Ctx ctx)
+    {
+        if (v.ValueKind == JsonValueKind.Null) { Fail(RejectionCauses.Structure, $"'{name}' must not be null"); return; }
+        switch (spec.Type)
+        {
+            case "enum":
+                if (v.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be a string"); break; }
+                if (!spec.Values!.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{v.GetString()}' unknown");
+                else if (spec.Implemented != null && !spec.Implemented.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{v.GetString()}' not implemented");
+                break;
+            case "int":
+                if (v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int n)) { Fail(RejectionCauses.Structure, $"'{name}' must be an integer"); break; }
+                if (spec.Min != null && n < spec.Min) Fail(RejectionCauses.Parameter, $"'{name}' must be >= {spec.Min}");
+                break;
+            case "bool":
+                if (v.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail(RejectionCauses.Structure, $"'{name}' must be a boolean");
+                break;
+            case "string":
+                if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
+                else if (string.IsNullOrWhiteSpace(v.GetString())) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
+                break;
+            case "mana":
+                if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
+                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern)) Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
+                break;
+            case "strlist":
+                if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); break; }
+                int len = 0; bool allStr = true;
+                foreach (var e in v.EnumerateArray())
+                {
+                    len++;
+                    if (e.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); allStr = false; continue; }
+                    string s = e.GetString()!;
+                    var vals = ValuesOf(spec);
+                    if (vals != null && !vals.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown");
+                    else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
+                }
+                if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
+                if (allStr && spec.ImplLen != null && len > 0 && len != spec.ImplLen) Fail(RejectionCauses.Unimplemented, $"'{name}' with {len} entries not implemented");
+                break;
+            case "object":
+                if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an object"); break; }
+                if (spec.Fields != null) Fields(v, spec.Fields, ctx);
+                break;
+            case "selector":
+                {
+                    string? word = Selector(v, spec.Position!, out bool ok);
+                    if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource")
+                        Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
+                    if (ok && word != null && name == "target" && ctx.Kind != null) _lastTarget = word;
+                    break;
+                }
+            case "amount": Amount(name, v, spec); break;
+            case "condition": Condition(name, v, spec.Position == "nested" ? ctx.CondPos : spec.Position); break;
+            case "conditions":
+                if (v.ValueKind != JsonValueKind.Array) Fail(RejectionCauses.Structure, $"'{name}' must be an array of conditions");
+                else foreach (var e in v.EnumerateArray()) Condition(name, e, ctx.CondPos);
+                break;
+            case "costs": Costs(v, ctx.Kind); break;
+            case "effects": Effects(v, ctx.Kind, ctx.Owner!.Value); break;
+            default: Fail(RejectionCauses.Structure, $"table error: field type '{spec.Type}'"); break;
+        }
+    }
+
+    private string[]? ValuesOf(FieldSpec spec) => spec.ValuesFrom == "subtypes" ? T.SelectorFields["subtypes"].Values : spec.Values;
+
+    private string? _lastTarget;
+
+    // ------------------------------------------------------------------ selector
+    private string? Selector(JsonElement s, string position, out bool ok)
+    {
+        ok = false;
+        if (s.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "selector must be an object"); return null; }
+        int before = F.Count;
+        foreach (var p in s.EnumerateObject())
+        {
+            if (!T.SelectorFields.TryGetValue(p.Name, out var f)) { Fail(RejectionCauses.Vocabulary, $"selector field '{p.Name}' unknown"); continue; }
+            if (!f.Positions.Contains(position)) { Fail(RejectionCauses.Position, $"selector field '{p.Name}' not legal at position {position}"); continue; }
+            var v = p.Value;
+            switch (f.Type)
+            {
+                case "bool":
+                    if (v.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be a boolean");
+                    break;
+                case "string":
+                    if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be a string");
+                    else if (string.IsNullOrWhiteSpace(v.GetString())) Fail(RejectionCauses.Parameter, $"selector '{p.Name}' must not be empty");
+                    break;
+                case "enum":
+                    if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be a string");
+                    else if (!f.Values!.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{v.GetString()}' unknown");
+                    break;
+                case "enumlist":
+                    if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array"); break; }
+                    if (v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, $"selector '{p.Name}' must not be empty");
+                    foreach (var e in v.EnumerateArray())
+                        if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
+                        else if (!f.Values!.Contains(e.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown");
+                    break;
+                case "stats":
+                    if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "selector 'stats' must be an array"); break; }
+                    if (v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, "selector 'stats' must not be empty");
+                    foreach (var e in v.EnumerateArray())
+                    {
+                        if (e.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "stats entry must be an object"); continue; }
+                        foreach (var q in e.EnumerateObject()) if (q.Name is not ("stat" or "op" or "value")) Fail(RejectionCauses.Structure, $"unknown stats field '{q.Name}'");
+                        SubEnum(e, "stat", f.Sub!["stat"]); SubEnum(e, "op", f.Sub["op"]);
+                        if (!e.TryGetProperty("value", out var val) || val.ValueKind != JsonValueKind.Number || !val.TryGetInt32(out _)) Fail(RejectionCauses.Structure, "stats 'value' must be an integer");
+                    }
+                    break;
+                case "quantity":
+                    if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "selector 'quantity' must be an object"); break; }
+                    foreach (var q in v.EnumerateObject()) if (q.Name is not ("kind" or "n")) Fail(RejectionCauses.Structure, $"unknown quantity field '{q.Name}'");
+                    SubEnum(v, "kind", f.Sub!["kind"]);
+                    if (v.TryGetProperty("n", out var nn))
+                    {
+                        if (nn.ValueKind != JsonValueKind.Number || !nn.TryGetInt32(out int nv)) Fail(RejectionCauses.Structure, "quantity 'n' must be an integer");
+                        else if (nv < 1) Fail(RejectionCauses.Parameter, "quantity 'n' must be >= 1");
+                    }
+                    break;
+            }
+        }
+        if (!s.TryGetProperty("of", out _) && !s.TryGetProperty("self", out _)) Fail(RejectionCauses.Structure, "selector needs 'of' or 'self'");
+        if (F.Count != before) return null;
+        ok = true;
+        Constraints("selector", s);
+        if (F.Count != before) { ok = false; return null; }
+        return _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(s), out var w) ? w : null;
+    }
+
+    private void SubEnum(JsonElement o, string name, string[] values)
+    {
+        if (!o.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
+        else if (!values.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{v.GetString()}' unknown");
+    }
+
+    /// <summary>Canonical JSON: keys sorted, arrays of scalars sorted, no whitespace. Selector equality is equality of this form.</summary>
+    public static string Canon(JsonElement e)
+    {
+        switch (e.ValueKind)
+        {
+            case JsonValueKind.Object:
+                return "{" + string.Join(",", e.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => JsonSerializer.Serialize(p.Name) + ":" + Canon(p.Value))) + "}";
+            case JsonValueKind.Array:
+                var items = e.EnumerateArray().Select(Canon).ToList();
+                if (e.EnumerateArray().All(x => x.ValueKind is JsonValueKind.String or JsonValueKind.Number)) items.Sort(StringComparer.Ordinal);
+                return "[" + string.Join(",", items) + "]";
+            default: return e.GetRawText();
+        }
+    }
+
+    // ------------------------------------------------------------------ amount / cost / condition
+    private void Amount(string name, JsonElement v, FieldSpec spec)
+    {
+        if (v.ValueKind == JsonValueKind.Number)
+        {
+            if (!v.TryGetInt32(out int n)) Fail(RejectionCauses.Structure, $"'{name}' must be an integer");
+            else if (spec.Min != null && n < spec.Min) Fail(RejectionCauses.Parameter, $"'{name}' must be >= {spec.Min}");
+            return;
+        }
+        if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an integer or an amount object"); return; }
+        if (!v.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' amount needs a string 'kind'"); return; }
+        if (!T.AmountKinds.TryGetValue(k.GetString()!, out var ak)) { Fail(RejectionCauses.Vocabulary, $"amount kind '{k.GetString()}' unknown"); return; }
+        if (!ak.Positions.Contains(spec.Position!)) { Fail(RejectionCauses.Position, $"amount kind '{k.GetString()}' not legal in {spec.Position}"); return; }
+        var ps = ak.Params ?? new();
+        Fields(v, ps, new Ctx("amount", null, null), skip: "kind");
+        if (k.GetString() == "fixed" && v.TryGetProperty("n", out var nv) && nv.ValueKind == JsonValueKind.Number && nv.TryGetInt32(out int fn) && spec.Min != null && fn < spec.Min)
+            Fail(RejectionCauses.Parameter, $"'{name}' must be >= {spec.Min}");
+        if (!ak.Supported) Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' not implemented");
+    }
+
+    private void Costs(JsonElement v, string kind)
+    {
+        if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "costs must be an array"); return; }
+        var spec = T.AbilityKinds[kind];
+        int n = 0; bool allImpl = true;
+        foreach (var c in v.EnumerateArray())
+        {
+            n++;
+            if (c.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "cost must be an object"); allImpl = false; continue; }
+            if (!c.TryGetProperty("cost", out var ck) || ck.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "cost needs a string 'cost'"); allImpl = false; continue; }
+            string cn = ck.GetString()!;
+            if (!T.CostKinds.TryGetValue(cn, out var kind0)) { Fail(RejectionCauses.Vocabulary, $"cost '{cn}' unknown"); allImpl = false; continue; }
+            string cpos = kind == "keyword" ? "activated" : kind;
+            if (!kind0.Positions.Contains(cpos) || (spec.Costs.Length > 0 && !spec.Costs.Contains(cn))) { Fail(RejectionCauses.Slot, $"cost '{cn}' not legal for {kind}"); allImpl = false; continue; }
+            int before = F.Count;
+            Fields(c, kind0.Params, new Ctx("cost", null, null), skip: "cost");
+            if (kind0.ObjectScope.Length > 0 && c.TryGetProperty("selector", out var cs) && cs.ValueKind == JsonValueKind.Object && F.Count == before
+                && Canon(cs) != "{\"self\":true}") Fail(RejectionCauses.Constraint, $"cost '{cn}' selector must be {{self:true}} (objectScope)");
+            if (!spec.CostsImplemented.Contains(cn)) allImpl = false;
+        }
+        if (n == 0) Fail(RejectionCauses.Structure, "costs must not be empty");
+        else if (!allImpl || n != spec.ImplementedCosts) Fail(RejectionCauses.Unimplemented, "cost list not implemented");
+    }
+
+    private void Condition(string name, JsonElement v, string? pos)
+    {
+        if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be a condition object"); return; }
+        if (!v.TryGetProperty("condition", out var ck) || ck.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "condition needs a string 'condition'"); return; }
+        string cn = ck.GetString()!;
+        if (!T.ConditionKinds.TryGetValue(cn, out var kind)) { Fail(RejectionCauses.Vocabulary, $"condition '{cn}' unknown"); return; }
+        if (pos != null && !kind.Positions.Contains(pos)) { Fail(RejectionCauses.Position, $"condition '{cn}' not legal in {pos}"); return; }
+        int before = F.Count;
+        Fields(v, kind.Params, new Ctx("condition", pos, null), skip: "condition");
+        if (!kind.Supported) { Fail(RejectionCauses.Unimplemented, $"condition '{cn}' not implemented"); return; }
+        if (cn == "controls" && F.Count == before)
+        {
+            bool atLeastOk = !v.TryGetProperty("atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1);
+            bool shape = v.TryGetProperty("selector", out var sel) && ControlsDefinition(sel) != null;
+            if (!atLeastOk || !shape) Fail(RejectionCauses.Unimplemented, "controls condition shape not implemented (definition selector, atLeast 1 only)");
+        }
+    }
+
+    /// <summary>The engine-local definition id of a {of:permanent, definition:X} selector, else null.</summary>
+    public static string? ControlsDefinition(JsonElement sel)
+    {
+        if (sel.ValueKind != JsonValueKind.Object) return null;
+        var props = sel.EnumerateObject().ToList();
+        if (props.Count != 2 || !sel.TryGetProperty("of", out var of) || of.GetString() != "permanent"
+            || !sel.TryGetProperty("definition", out var d) || d.ValueKind != JsonValueKind.String) return null;
+        return d.GetString();
+    }
+
+    // ------------------------------------------------------------------ effects
+    private void Effects(JsonElement v, string kind, JsonElement owner)
+    {
+        if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "effects must be an array"); return; }
+        var ak = T.AbilityKinds[kind];
+        int count = v.GetArrayLength();
+        if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
+        if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
+        else if (count != ak.ImplementedEffects) Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
+        string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
+        string? costKind = null;
+        if (kind == "activated" && owner.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.GetArrayLength() == 1
+            && cs[0].ValueKind == JsonValueKind.Object && cs[0].TryGetProperty("cost", out var c0) && c0.ValueKind == JsonValueKind.String) costKind = c0.GetString();
+        foreach (var e in v.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "effect must be an object"); continue; }
+            if (!e.TryGetProperty("node", out var nEl) || nEl.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "effect needs a string 'node'"); continue; }
+            string node = nEl.GetString()!;
+            if (!T.EffectNodes.TryGetValue(node, out var en)) { Fail(RejectionCauses.Vocabulary, $"effect node '{node}' unknown"); continue; }
+            if (!ak.Effects.Contains(node)) { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
+            int before = F.Count; _lastTarget = null;
+            Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
+            if (!ak.EffectsImplemented.Contains(node)) { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
+            if (F.Count != before || _lastTarget == null) continue;
+            string w = _lastTarget;
+            bool shapeOk = kind switch
+            {
+                "spell" => DslVocabulary.SpellTripleSet.Contains((node, w, spellTargets ?? "none")),
+                "triggered" => T.TriggerShapes.TryGetValue(node, out var ws) && ws.Contains(w),
+                "activated" => costKind != null && DslVocabulary.ActivatedShapes.Any(x => x.Cost == costKind && x.Node == node && x.Target == w),
+                _ => true,
+            };
+            if (!shapeOk) Fail(RejectionCauses.Constraint, $"effect '{node}' with target '{w}' is not an implemented shape");
+        }
+    }
+
+    // ------------------------------------------------------------------ constraint grammar
+    private void Constraints(string scope, JsonElement obj)
+    {
+        foreach (var c in T.Constraints)
+        {
+            if (c.Scope != scope) continue;
+            bool allIf = c.If.All(m => Holds(m, obj));
+            bool violated = c.Kind == "forbids" ? allIf : allIf && !c.Then.All(m => Holds(m, obj));
+            if (violated) Fail(RejectionCauses.Constraint, $"constraint {c.Id}");
+        }
+    }
+
+    public static bool Holds(Match m, JsonElement root)
+    {
+        var vals = Resolve(root, m.Path);
+        switch (m.Op)
+        {
+            case "present": return vals.Count > 0;
+            case "absent": return vals.Count == 0;
+            case "eq": return vals.Any(v => JsonEq(v, m.Value!.Value));
+            case "ne": return vals.Any(v => !JsonEq(v, m.Value!.Value));
+            case "in": return vals.Any(v => m.Value!.Value.EnumerateArray().Any(x => JsonEq(v, x)));
+            default: throw new InvalidOperationException($"constraint op '{m.Op}' unknown");
+        }
+    }
+
+    private static bool JsonEq(JsonElement a, JsonElement b)
+        => a.ValueKind == b.ValueKind && (a.ValueKind is JsonValueKind.True or JsonValueKind.False || a.GetRawText() == b.GetRawText());
+
+    public static List<JsonElement> Resolve(JsonElement root, string path)
+    {
+        var cur = new List<JsonElement> { root };
+        foreach (var seg in path.Split('.'))
+        {
+            string name = seg; string? idx = null;
+            int br = seg.IndexOf('[');
+            if (br >= 0) { name = seg[..br]; idx = seg[(br + 1)..^1]; }
+            var next = new List<JsonElement>();
+            foreach (var e in cur)
+            {
+                if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out var child) || child.ValueKind == JsonValueKind.Null) continue;
+                if (idx == null) next.Add(child);
+                else if (child.ValueKind == JsonValueKind.Array)
+                {
+                    if (idx == "*") next.AddRange(child.EnumerateArray());
+                    else if (int.TryParse(idx, out int i) && i < child.GetArrayLength()) next.Add(child[i]);
+                }
+            }
+            cur = next;
+        }
+        return cur;
+    }
+
+    // ------------------------------------------------------------------ reducer: v0.6 -> pre-0.6 JSON
+    /// <summary>Rewrites a card the checker accepted into the pre-0.6 shape: selectors become target words (the shorthand
+    /// table inverted), fixed amounts become integers, trigger.source becomes scope, v0.6 conditions become the v0.5
+    /// permanent/commander form, static.affected becomes target. Everything else is copied.</summary>
+    public static JsonObject Reduce(JsonElement card, V06Tables? tables = null)
+    {
+        var t = tables ?? V06Tables.Default;
+        var chk = new V06Checker(t);
+        var o = JsonNode.Parse(card.GetRawText())!.AsObject();
+        if (o["abilities"] is JsonArray abs)
+            foreach (var an in abs)
+            {
+                if (an is not JsonObject a) continue;
+                switch ((string?)a["kind"])
+                {
+                    case "triggered":
+                        if (a["trigger"] is JsonObject tr && tr["source"] is JsonNode src)
+                        { tr["scope"] = chk.Word("triggerSource", src); tr.Remove("source"); }
+                        if (a["interveningIf"] is JsonObject ii) a["interveningIf"] = ReduceCondition(ii);
+                        chk.ReduceEffects(a);
+                        break;
+                    case "activated": chk.ReduceEffects(a); break;
+                    case "static":
+                        if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
+                        if (a["while"] is JsonObject w) a["while"] = ReduceCondition(w);
+                        break;
+                }
+            }
+        if (o["spell"] is JsonObject sp) chk.ReduceEffects(sp);
+        return o;
+    }
+
+    private string Word(string position, JsonNode sel)
+    {
+        using var d = JsonDocument.Parse(sel.ToJsonString());
+        return _wordByCanon[position][Canon(d.RootElement)];
+    }
+
+    private void ReduceEffects(JsonObject owner)
+    {
+        if (owner["effects"] is not JsonArray effs) return;
+        foreach (var en in effs)
+        {
+            if (en is not JsonObject e) continue;
+            foreach (var (slot, spec) in T.EffectNodes[(string)e["node"]!].Slots)
+            {
+                if (e[slot] is not JsonNode v) continue;
+                if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
+                else if (spec.Type == "amount") e[slot] = v is JsonObject ao ? (int)ao["n"]! : v.DeepClone();
+            }
+        }
+    }
+
+    private static JsonObject ReduceCondition(JsonObject c)
+    {
+        if ((string?)c["condition"] == "controlsCommander") return new JsonObject { ["condition"] = "controlsCommander" };
+        using var d = JsonDocument.Parse(c["selector"]!.ToJsonString());
+        return new JsonObject { ["condition"] = "controls", ["permanent"] = ControlsDefinition(d.RootElement) };
+    }
+}
+
+/// <summary>Amount evaluation dispatches on AmountKinds[kind].EvaluatedAt, a table value, so the evaluation time is a
+/// property of the kind and not of the file or of this code (second-opinion finding 17). A1 implements "parse"; the
+/// other times need a game context and are filled in by the slices that turn those kinds on.</summary>
+public static class AmountEvaluator
+{
+    public sealed record Context(int? AnnouncedX = null, Func<JsonElement, int>? CountAtResolution = null);
+
+    public static string EvaluatedAt(string kind, V06Tables? t = null) => (t ?? V06Tables.Default).AmountKinds[kind].EvaluatedAt;
+
+    public static int Evaluate(JsonElement amount, Context? ctx = null, V06Tables? t = null)
+    {
+        string kind = amount.ValueKind == JsonValueKind.Number ? "fixed" : amount.GetProperty("kind").GetString()!;
+        switch (EvaluatedAt(kind, t))
+        {
+            case "parse":
+                return amount.ValueKind == JsonValueKind.Number ? amount.GetInt32() : amount.GetProperty("n").GetInt32();
+            case "announce":
+                return ctx?.AnnouncedX ?? throw new InvalidOperationException($"amount '{kind}' is fixed at announcement; no announced value in this context");
+            case "resolve":
+                return ctx?.CountAtResolution?.Invoke(amount) ?? throw new InvalidOperationException($"amount '{kind}' is read when the effect resolves; not implemented in 0.3.0");
+            default: throw new InvalidOperationException($"amount kind '{kind}' has unknown evaluatedAt '{EvaluatedAt(kind, t)}'");
+        }
+    }
+}
+
+public static partial class DslLoader
+{
+    /// <summary>v0.6 entry: check, then either reduce+parse (supported) or load as unsupported with reason and cause.</summary>
+    private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra)
+    {
+        var verdict = V06Checker.Check(c);
+        if (!verdict.Supported)
+            return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
+        var reduced = V06Checker.Reduce(c);
+        using var doc = JsonDocument.Parse(reduced.ToJsonString());
+        var def = ParseCard(doc.RootElement.Clone(), seen, extra);
+        // The checker accepted it but the pre-0.6 loader did not: the tables over-promise. Surfaced loudly as a cause the
+        // grid catches (oracle says supported, loader says Unimplemented).
+        return def.Supported ? def : def with { UnsupportedCause = RejectionCauses.Unimplemented };
+    }
+}

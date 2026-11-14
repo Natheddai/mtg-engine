@@ -174,7 +174,8 @@ public sealed record CardDefinition(
     List<string>? CopyExceptKeywords = null, // copyPermanent: keywords to drop from the copy (707.2 exceptions)
     List<string>? CopyExceptTypes = null, // copyPermanent: types/subtypes to drop from the copy
     int CopyPlusCounters = 0, // copyPermanent: +1/+1 counters the copy enters with (layer 7d)
-    string? CopyNewTargets = null // copySpell: "same" (keep targets) or "choose" (707.10b resolution choice); null otherwise
+    string? CopyNewTargets = null, // copySpell: "same" (keep targets) or "choose" (707.10b resolution choice); null otherwise
+    string? UnsupportedCause = null // 0.3.0: RejectionCauses code when Supported is false and the card came through the v0.6 checker; null for pre-0.6 files
 )
 {
     public bool IsLand => Kind == CardKind.Land;
