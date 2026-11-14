@@ -138,6 +138,15 @@ public static class InvariantTests
         }
         if (!ilReadable) throw new SkipException("I1 behavioural checks passed; IO scan not run: this runtime cannot read method IL");
         Assert.True(offenders.Count == 0, "engine library touches the filesystem outside the I1 boundary: " + string.Join(", ", offenders));
+        // Ambient time/entropy (0.2.18 audit): same IL walker. Randomness comes only from RngState.
+        var offClock = new List<string>();
+        foreach (var m in AllMethods(asm).Where(m => m.DeclaringType?.Namespace == "MtgEngine"))
+            foreach (var r in IlReferences(m))
+            {
+                string? bad = ForbiddenAmbient(r);
+                if (bad != null) offClock.Add($"{m.DeclaringType!.Name}.{m.Name} uses {bad}");
+            }
+        Assert.True(offClock.Count == 0, "engine library reads ambient time/entropy (I1): " + string.Join("; ", offClock.Distinct()));
         // The allowlist must not outlive its reason: a listed method that no
         // longer touches the filesystem is a stale exception.
         Assert.Equal(string.Join(",", allowed.OrderBy(x => x)), string.Join(",", allowedSeen.OrderBy(x => x)));
@@ -282,7 +291,41 @@ public static class InvariantTests
         FuzzTests.ValidateState(eng2);
         AssertReplayEqual(eng);
         AssertReplayEqual(eng2);
+
+        // Structural half (0.2.18 audit, same walker as I19): every engine method that constructs a
+        // draw / damage / life / zone-change event must call AppendReplaced, so no commit path can
+        // bypass the hook. Allowlist: the named test hooks only; each must still construct one.
+        var appendReplaced = typeof(GameEngine).GetMethod("AppendReplaced", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var routedCtors = new[] { typeof(CardDrawnEvent), typeof(DamageDealtEvent), typeof(LifeChangedEvent), typeof(ObjectMovedZoneEvent) }
+            .Select(t => t.GetConstructors().OrderByDescending(c => c.GetParameters().Length).First()).ToHashSet();
+        var i6Allowed = new HashSet<string>(I6Allowlist);
+        var i6Seen = new HashSet<string>();
+        var i6Bad = new List<string>();
+        int sites = 0;
+        var asm6 = typeof(GameEngine).Assembly;
+        foreach (var m in AllMethods(asm6).Where(m => m.DeclaringType?.Namespace == "MtgEngine"))
+        {
+            var refs = IlReferences(m).ToList();
+            if (!refs.Any(r => r is ConstructorInfo ci && routedCtors.Contains(ci))) continue;
+            sites++;
+            var owner = m.DeclaringType!;
+            while (owner.DeclaringType != null && owner.Name.StartsWith('<')) owner = owner.DeclaringType;
+            string name = owner.Name + "." + m.Name;
+            if (refs.Any(r => r is MethodInfo mi && mi == appendReplaced)) continue;
+            if (i6Allowed.Contains(name)) i6Seen.Add(name); else i6Bad.Add(name);
+        }
+        if (sites == 0) throw new SkipException("I6 behavioural half passed; structural half not run: this runtime cannot read method IL");
+        Assert.True(i6Bad.Count == 0, "methods construct a routed event without AppendReplaced (I6): " + string.Join(", ", i6Bad.Distinct()));
+        Assert.Equal(string.Join(",", i6Allowed.OrderBy(x => x)), string.Join(",", i6Seen.OrderBy(x => x)));
+        // RebuildProposed only builds the base; the resume commit must go through ApplyOrdered.
+        var applyOrdered = typeof(ReplacementEngine).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).Single(x => x.Name == "ApplyOrdered");
+        Assert.True(IlReferences(typeof(GameEngine).GetMethod("CommitReplacementResume", BindingFlags.NonPublic | BindingFlags.Instance)!)
+            .Any(r => r is MethodInfo mi && mi == applyOrdered), "CommitReplacementResume must commit via ReplacementEngine.ApplyOrdered");
     }
+
+    /// <summary>Named exceptions to the I6 walker: the TestSetLife hook (TestMarkDamage builds DamageMarkedEvent, not a routed kind), plus RebuildProposed (the 616.1 resume's
+    /// fresh base event; it commits through ReplacementEngine.ApplyOrdered, asserted below). Nothing else without a ruling.</summary>
+    private static readonly string[] I6Allowlist = { "GameEngine.RebuildProposed", "GameEngine.TestSetLife" };
 
     // --- I7: pending triggers live in state; creation is logged ---
 
@@ -896,6 +939,20 @@ public static class InvariantTests
             Assert.False(IlReferences(m).Any(r => (r is Type t && t == typeof(TokenCreatedEvent))
                     || (r is MemberInfo mem && mem is not Type && mem.DeclaringType == typeof(TokenCreatedEvent))),
                 $"{m.DeclaringType?.Name}.{m.Name} references TokenCreatedEvent (I19: no token arm in replacement routing)");
+    }
+
+    /// <summary>I1: the ambient time/entropy members the engine must never reference (null = fine).</summary>
+    private static string? ForbiddenAmbient(MemberInfo r)
+    {
+        var dt = r is Type t ? t : r.DeclaringType;
+        if (dt == null) return null;
+        if (dt == typeof(DateTime) && r.Name is "get_Now" or "get_UtcNow" or "get_Today") return "DateTime." + r.Name;
+        if (dt == typeof(DateTimeOffset) && r.Name is "get_Now" or "get_UtcNow") return "DateTimeOffset." + r.Name;
+        if (dt == typeof(Environment) && r.Name is "get_TickCount" or "get_TickCount64") return "Environment." + r.Name;
+        if (dt == typeof(System.Diagnostics.Stopwatch)) return "Stopwatch." + r.Name;
+        if (dt == typeof(Random)) return "System.Random." + r.Name;
+        if (dt == typeof(Guid) && r.Name == "NewGuid") return "Guid.NewGuid";
+        return null;
     }
 
     private static IEnumerable<MethodBase> AllMethods(Assembly asm)
