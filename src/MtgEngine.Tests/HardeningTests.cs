@@ -809,4 +809,29 @@ public static class HardeningTests
         Assert.False(p.Supported);
         Assert.True(p.UnsupportedReason!.Contains("invalid parameters") && !p.UnsupportedReason.Contains("not implemented"), p.UnsupportedReason);
     }
+
+    [MtgTest]
+    public static void Test_Capabilities_LimitTablesAreLoaderTables()
+    {
+        // Pins (0.2.19 contract vocabulary) + behavior at the edge of each table.
+        Assert.Equal("activated=1,spell=1,trigger=1", string.Join(",", DslCapabilities.EffectsPerAbility.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value)));
+        Assert.Equal("attacks,dealsDamage,dies,entersBattlefield,leavesBattlefield", string.Join(",", DslCapabilities.SelfScopedTriggerEvents));
+        Assert.Equal("faces,modes", string.Join(",", DslCapabilities.UnsupportedCardKeys));
+        Assert.Equal(1, DslVocabulary.WardMaxPerCard);
+        Assert.Equal("tap/addMana/you", string.Join(",", DslVocabulary.ActivatedShapes.Select(a => a.Cost + "/" + a.Node + "/" + a.Target)));
+        // unsupportedCardKeys: each key present => unsupported; absent => the same card loads.
+        foreach (var key in DslCapabilities.UnsupportedCardKeys)
+        {
+            var c = DslLoader.LoadFromJson(Doc(Mini("uk_" + key, "\"Creature\"", ",\"power\":1,\"toughness\":1,\"" + key + "\":[]"))).Get("uk_" + key);
+            Assert.False(c.Supported, key + " must make the card unsupported");
+        }
+        Assert.True(DslLoader.LoadFromJson(Doc(Mini("uk_none", "\"Creature\"", ",\"power\":1,\"toughness\":1"))).Get("uk_none").Supported);
+        // effectsPerAbility: one effect loads, two do not (spell).
+        string two = ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1},{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}";
+        Assert.False(DslLoader.LoadFromJson(Doc(Mini("epa2", "\"Instant\"", two))).Get("epa2").Supported);
+        // ward: one mana ward loads; two wards do not.
+        string w1 = "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}";
+        Assert.True(DslLoader.LoadFromJson(Doc(Mini("w1", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"abilities\":[" + w1 + "]"))).Get("w1").Supported);
+        Assert.False(DslLoader.LoadFromJson(Doc(Mini("w2", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"abilities\":[" + w1 + "," + w1 + "]"))).Get("w2").Supported);
+    }
 }
