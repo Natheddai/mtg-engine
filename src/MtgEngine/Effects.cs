@@ -192,20 +192,14 @@ public static class EffectHooks
         return (defId, kw, ty);
     }
 
-    /// <summary>Does this team need the affected object to be a creature?
-    /// (All v0.2 teams are creature teams; "you"/"enchantedCreature" never load.)</summary>
-    private static bool TeamNeedsCreature(string target) => true;
-
+    /// <summary>Static-entry match (0.3.0, slice A2): the entry's pre-0.6 word stands for its `staticAffected` selector
+    /// (v06 shorthand table), evaluated by `Selectors` over the caller's characteristics view (I21). The entry keeps the word,
+    /// so the log shape is unchanged; an unknown word matches nothing.</summary>
     private static bool TeamMatches(string target, GameObject obj, int controller, List<string> types, GameObject src)
     {
-        bool isCreature = types.Contains("Creature");
-        return target switch
-        {
-            "otherCreaturesYouControl" => isCreature && controller == src.ControllerIndex && obj.Id != src.Id,
-            "creaturesYouControl" => isCreature && controller == src.ControllerIndex,
-            "eachCreature" => isCreature,
-            _ => false,
-        };
+        var sel = Selectors.Shorthand("staticAffected", target);
+        return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
+            new SelectorContext(src.Id, src.ControllerIndex));
     }
 
     /// <summary>Whether this static entry currently applies to this object at
@@ -244,11 +238,14 @@ public static class EffectHooks
             ops.Add(e);
         }
         if (ops.Count < 2 || (layer != 2 && layer != 4)) return ops.OrderBy(e => e.Timestamp).ToList();
-        var keys = ops.Select((e, i) => new LayerOpKey(i, e.Timestamp,
-            ReadsController: e.Target != "eachCreature",
-            ReadsTypes: TeamNeedsCreature(e.Target),
-            WritesController: layer == 2,
-            WritesTypes: layer == 4 && TouchesCreatureType(e))).ToList();
+        // 613.8 inputs (§12 finding 5): reads come from the selector's fields, not from a per-word guess.
+        var keys = ops.Select((e, i) =>
+        {
+            var (readsController, readsTypes) = Selectors.Reads(Selectors.Shorthand("staticAffected", e.Target));
+            return new LayerOpKey(i, e.Timestamp, readsController, readsTypes,
+                WritesController: layer == 2,
+                WritesTypes: layer == 4 && TouchesCreatureType(e));
+        }).ToList();
         var order = DependencyOrder(keys);
         return order.Select(i => ops[i]).ToList();
     }

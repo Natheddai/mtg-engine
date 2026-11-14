@@ -969,6 +969,82 @@ public static class InvariantTests
                 $"{m.DeclaringType?.Name}.{m.Name} references TokenCreatedEvent (I19: no token arm in replacement routing)");
     }
 
+    // --- I21: selectors read only the caller's characteristics view ---
+
+    /// <summary>Methods reachable from the roots through direct calls, ldftn (lambdas) and constructors, following any method
+    /// declared in the engine assembly or in a root's own assembly. Returns the first forbidden method reached, with its path.</summary>
+    private static string? I21Violation(IEnumerable<MethodBase> roots)
+    {
+        var engineAsm = typeof(GameEngine).Assembly;
+        var rootList = roots.ToList();
+        var follow = new HashSet<Assembly> { engineAsm };
+        foreach (var r in rootList) if (r.DeclaringType != null) follow.Add(r.DeclaringType.Assembly);
+        var from = new Dictionary<MethodBase, MethodBase?>();
+        var queue = new Queue<MethodBase>();
+        foreach (var r in rootList) if (from.TryAdd(r, null)) queue.Enqueue(r);
+        while (queue.Count > 0)
+        {
+            var m = queue.Dequeue();
+            if (m.DeclaringType == typeof(EffectHooks) && (m.Name.StartsWith("Derived", StringComparison.Ordinal)
+                    || m.Name is "LayeredPT" or "LayerEntriesFor"))
+            {
+                var path = new List<string>();
+                for (MethodBase? x = m; x != null; x = from[x]) path.Add($"{x.DeclaringType?.Name}.{x.Name}");
+                path.Reverse();
+                return string.Join(" -> ", path);
+            }
+            foreach (var r in IlReferences(m))
+                if (r is MethodBase mb && mb.DeclaringType != null && follow.Contains(mb.DeclaringType.Assembly) && from.TryAdd(mb, m))
+                    queue.Enqueue(mb);
+        }
+        return null;
+    }
+
+    private static IEnumerable<MethodBase> MethodsOf(params Type[] types)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        foreach (var t in types)
+        {
+            foreach (var n in t.GetNestedTypes(all).Concat(new[] { t }))
+            {
+                foreach (var m in n.GetMethods(all)) yield return m;
+                foreach (var c in n.GetConstructors(all)) yield return c;
+            }
+        }
+    }
+
+    [MtgTest]
+    public static void Test_Inv21_SelectorsReadOnlyTheCharacteristicsView()
+    {
+        // Signature half: no Selectors entry point takes game state; the only characteristics it can see are the CharView.
+        foreach (var m in typeof(Selectors).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            Assert.False(m.GetParameters().Any(p => p.ParameterType == typeof(GameState) || p.ParameterType == typeof(CardDatabase) || p.ParameterType == typeof(GameObject)),
+                $"Selectors.{m.Name} takes game state (I21: only a characteristics view)");
+        byte[]? probe;
+        try { probe = typeof(Selectors).GetMethod("Matches")!.GetMethodBody()?.GetILAsByteArray(); }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException) { probe = null; }
+        if (probe == null || probe.Length == 0)
+            throw new SkipException("I21 signature half passed; IL half not run: this runtime cannot read method IL");
+        // IL half: nothing reachable from Selectors (or the view/candidate types) calls Derived*, LayeredPT or LayerEntriesFor.
+        var roots = MethodsOf(typeof(Selectors), typeof(Selector), typeof(CharView), typeof(Candidate), typeof(SelectorContext)).ToList();
+        Assert.True(roots.Any(m => m.Name == "Matches") && roots.Any(m => m.Name == "Reads"), "the scan covers Matches and Reads");
+        string? v = I21Violation(roots);
+        Assert.True(v == null, "I21: Selectors reaches " + v);
+        // Ablation: the same scan over a decoy that reaches DerivedTypes through a helper must report it.
+        string? d = I21Violation(MethodsOf(typeof(I21Decoy)));
+        Assert.True(d != null && d.Contains("DerivedTypes"), "the scan must catch an indirect Derived* call (decoy), got: " + (d ?? "nothing"));
+        // The real caller side still derives: EntryAppliesTo's layered overload is where Derived* is called, not Selectors.
+        Assert.True(I21Violation(new MethodBase[] { typeof(EffectHooks).GetMethod("EntryAppliesTo", new[] { typeof(ContinuousEffectEntry), typeof(GameObject), typeof(GameState), typeof(CardDatabase) })! }) != null,
+            "control: the layered EntryAppliesTo overload derives the view (the scan is not blind)");
+    }
+
+    /// <summary>I21 ablation decoy: a "selector" that derives types itself, one call removed.</summary>
+    private static class I21Decoy
+    {
+        public static bool Matches(GameObject o, GameState s, CardDatabase c) => Helper(o, s, c).Contains("Creature");
+        private static List<string> Helper(GameObject o, GameState s, CardDatabase c) => EffectHooks.DerivedTypes(o, s, c).types;
+    }
+
     /// <summary>I1: the ambient time/entropy members the engine must never reference (null = fine).</summary>
     private static string? ForbiddenAmbient(MemberInfo r)
     {

@@ -1870,9 +1870,34 @@ public sealed class GameEngine
         return CanPlaySorcerySpeed(player);
     }
 
+    /// <summary>The spell's chosen-target selector (0.3.0, slice A2): its spellTriples target word, read through the
+    /// v06 `target` shorthand table. Null for a spell without a chosen target.</summary>
+    private static Selector? SpellTargetSelector(CardDefinition def) => Selectors.Shorthand("target", def.Effect switch
+    {
+        CardEffect.DamageAny or CardEffect.LoseLife => def.TargetType switch
+        {
+            "creature" => "targetCreature", "any" => "targetAny", "player" => "targetPlayer", "opponent" => "targetOpponent", _ => null,
+        },
+        CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.AddCounters or CardEffect.MoveZoneTo => "targetCreature",
+        CardEffect.CounterTargetSpell or CardEffect.CopySpell => "targetSpell",
+        _ => null,
+    });
+
+    // I21: the engine computes the characteristics view; Selectors only reads it.
+    private Candidate PermanentCandidate(GameObject o)
+        => new(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, State, Cards), EffectHooks.DerivedTypes(o, State, Cards).types));
+    private static Candidate PlayerCandidate(int p) => new(CandidateKind.Player, p, new CharView(p, Array.Empty<string>()));
+    private Candidate SpellCandidate(StackItem st)
+        => new(CandidateKind.Spell, st.StackId, new CharView(st.ControllerIndex,
+            Cards.TryGet(st.DefinitionId, out var sd) && sd?.Types != null ? sd.Types : (IReadOnlyList<string>)Array.Empty<string>()));
+    // A chosen target's selector is relative to the caster; target words name no `self`/`other`, so no source object.
+    private static SelectorContext CasterContext(int caster) => new(-1, caster);
+    private static bool TargetMatches(Selector? sel, Candidate c, int caster) => sel != null && Selectors.Matches(sel, c, CasterContext(caster));
+
     private ImmutableArray<TargetOption> LegalTargetOptions(CardDefinition def, int caster)
     {
         var b = ImmutableArray.CreateBuilder<TargetOption>();
+        var sel = SpellTargetSelector(def);
         if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo)
         {
             // One-shot targeted effects (destroy, damage, counters, zone change) all
@@ -1884,7 +1909,7 @@ public sealed class GameEngine
             if (wantCreatures) foreach (var id in State.Battlefield)
             {
                 if (!State.Objects.TryGetValue(id, out var o)) continue;
-                if (!IsCreature(o)) continue;
+                if (!TargetMatches(sel, PermanentCandidate(o), caster)) continue;
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { continue; }
                 // Hexproof (702.11): cannot be targeted by opponents.
@@ -1898,7 +1923,7 @@ public sealed class GameEngine
                 foreach (var p in State.Players)
                 {
                     if (!p.IsAlive) continue;
-                    if (def.TargetType == "opponent" && p.Index == caster) continue;
+                    if (!TargetMatches(sel, PlayerCandidate(p.Index), caster)) continue;
                     b.Add(new TargetOption(TargetType.Player, p.Index, $"player {p.Name}"));
                 }
             }
@@ -1906,7 +1931,7 @@ public sealed class GameEngine
         else if (def.Effect is CardEffect.CounterTargetSpell or CardEffect.CopySpell)
         {
             foreach (var st in State.Stack)
-                if (st.Kind == StackItemKind.Spell)
+                if (st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster))
                 {
                     string nm;
                     try { nm = Cards.Get(st.DefinitionId).Name; } catch { nm = st.DefinitionId; }
@@ -1918,6 +1943,7 @@ public sealed class GameEngine
 
     private string? ValidateTarget(CardDefinition def, Target t, int caster)
     {
+        var sel = SpellTargetSelector(def);
         switch (def.Effect)
         {
             case CardEffect.DestroyTargetCreature:
@@ -1930,7 +1956,7 @@ public sealed class GameEngine
                     return $"Target permanent {t.Id} is no longer on the battlefield.";
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
-                if (!IsCreature(o)) return $"Target {t.Id} ({od.Name}) is not a creature.";
+                if (!TargetMatches(sel, PermanentCandidate(o), caster)) return $"Target {t.Id} ({od.Name}) is not a creature.";
                 if (o.ControllerIndex != caster && HasKeyword(o, Keywords.Hexproof))
                     return $"Target {od.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
                 return null;
@@ -1943,7 +1969,7 @@ public sealed class GameEngine
                     return $"Target permanent {t.Id} is no longer on the battlefield.";
                 CardDefinition od2;
                 try { od2 = Cards.Get(o2.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
-                if (!IsCreature(o2)) return $"Target {t.Id} ({od2.Name}) is not a creature.";
+                if (!TargetMatches(sel, PermanentCandidate(o2), caster)) return $"Target {t.Id} ({od2.Name}) is not a creature.";
                 if (o2.ControllerIndex != caster && HasKeyword(o2, Keywords.Hexproof))
                     return $"Target {od2.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
                 return null;
@@ -1953,13 +1979,13 @@ public sealed class GameEngine
                 if (t.Type != TargetType.Player) return $"{def.Name} targets a player (got {t.Type}).";
                 if (t.Id < 0 || t.Id >= State.Players.Length || !State.Players[t.Id].IsAlive)
                     return $"Target player {t.Id} is not in the game.";
-                if (def.TargetType == "opponent" && t.Id == caster)
+                if (!TargetMatches(sel, PlayerCandidate(t.Id), caster))
                     return $"{def.Name} must target an opponent.";
                 return null;
             case CardEffect.CounterTargetSpell:
             case CardEffect.CopySpell:
                 if (t.Type != TargetType.StackItem) return $"Counterspells and spell-copies target spells on the stack (got {t.Type}).";
-                if (!State.Stack.Any(st => st.StackId == t.Id && st.Kind == StackItemKind.Spell))
+                if (!State.Stack.Any(st => st.StackId == t.Id && st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster)))
                     return $"Target spell (stack #{t.Id}) is no longer on the stack.";
                 return null;
             default:
