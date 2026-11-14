@@ -153,3 +153,5 @@ supersede with a new dated entry.
   walkthrough's §0 rules were verified against the new text only. No dated 2025-11-07 edition was found (editions
   seen: 2025-06-06, 2025-11-14, 2026-02-27, 2026-06-19). Rejected: keeping the old pin (it would label citations with
   a text nobody could check).
+
+- 2026-11-14 (v0.6 design, approximation) — For an Aura entering other than by resolving (CR 303.4f), the entering player's host choice is made before 616.1 ordering, not after (the CR order is the reverse; 614.12a puts entry choices before the permanent enters). Accepted (ruling f9ee7a7 ask 4) only while no DSL effect can put an Aura onto the battlefield uncast. Also decided: `RejectionCauses` codes (not reason strings) will be exported in the manifest. Design: `docs/walkthroughs/2026-11-14-v06-design.md` §7.2. Rejected: building the faithful form now (it adds a staging shape to pause/resume for no reachable card).
