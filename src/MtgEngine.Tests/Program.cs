@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 
 // Test entry point + headless commands:
 //   (no args)            run all tests (default `dotnet run` behavior)
+//   only <substring>      run only tests whose Type.Method name contains the substring
 //   capabilities          print the engine capabilities manifest (JSON)
 //   check-card <file>     smoke-check card(s) in a DSL file (exit 0 pass / 2 unsupported / 1 fail)
 //   describe <file>       render DSL card(s) as deterministic plain English (exit 0 ok / 1 file failure)
@@ -28,6 +29,7 @@ public static class Program
             Console.WriteLine(TestRunner.LastSkipped == 0 ? "RESULT: ALL PASS" : $"RESULT: ALL PASS, {TestRunner.LastSkipped} SKIPPED");
             return 0;
         }
+        if (args[0] == "only" && args.Length >= 2) return TestRunner.RunMatching(args[1]) > 0 ? 1 : 0;
         if (args[0] == "capabilities")
         {
             Console.WriteLine(DslCapabilities.ToJson());

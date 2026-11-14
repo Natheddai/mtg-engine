@@ -122,3 +122,12 @@ supersede with a new dated entry.
   that gives one of these names a non-string meaning must take it out of the
   table first. The property test mutates every such field in every shipped
   card, so a new silent or crashing read is caught without a new test.
+
+- 2026-11-13 (0.2.18, I14) — I14 reworded: format data is data, not per-card
+  code. `formats.json` is the source; `Formats.EmbeddedJson` is the engine's
+  copy, because I1 forbids runtime file reads. The old wording ("lives in
+  external data files, never in code") was already contradicted when
+  `LoadFromFile` was deleted for I1; the embedded string has been the only
+  runtime path since. The guard moved to the test: it locates the file like
+  the schema-file test does, a missing file FAILS (the old test swallowed every
+  exception and passed with no file on disk), and the two copies must be equal.
