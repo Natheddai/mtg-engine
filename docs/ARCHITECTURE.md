@@ -1,4 +1,4 @@
-# Architecture (engine 0.2.18, DSL 0.5)
+# Architecture (engine 0.3.0, DSL 0.6)
 
 ## Projects and modules
 
@@ -14,6 +14,12 @@
   SBA), `ReplacementOrder` (616.1 propose/commit staging + resumes/tails),
   `Serialization` (snapshot/log JSON, equality, hashing), `Formats` (external
   format/legality data loader), `RulesVersion` (Comprehensive Rules pin).
+  v0.6 loading (0.3.0): `DslV06Tables` (the `v06` manifest tables: selector
+  fields per position, shorthands, amount/cost/condition/ability kinds, effect
+  slot signatures, constraints as data), `SubtypeTable`, `DslV06` (`V06Checker`:
+  table-driven verdict + `RejectionCauses`; `Reduce` to the pre-0.6 shape;
+  `AmountEvaluator`), `DslLowering` (v0.1-v0.5 card -> v0.6), `Selectors` (pure
+  selector evaluation over a caller-computed characteristics view, I21).
 - `src/MtgEngine.Tests/` — self-contained console runner (no xUnit):
   `TestRunner` reflection runner, `TestFramework` asserts, `TestHelpers`
   (deterministic drivers), rule/behavior suites, `CheckCard` smoke harness,
@@ -29,7 +35,7 @@
   proves the engine's public/`InternalsVisibleTo` surface; this shape is the
   permissive one (`internal` visible everywhere) and is never run.
 - `src/cards.json` + `src/schema/` — the 40-card test set (DSL 0.1) and the
-  versioned card-DSL schemas (0.1/0.2/0.3/0.4/0.5) with spec/diff docs.
+  versioned card-DSL schemas (0.1-0.6) with spec/diff docs.
 - `src/data/formats.json` — canonical format/legality data (empty ban lists at
   adoption; the engine assumes nothing about formats).
 
@@ -61,10 +67,14 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
 - Combat (508/509/510, 702-part) incl. simultaneous damage: `Engine.cs`.
 - Triggers (603): queue/place/drop/resolve in `Engine.cs`; records in
   `Objects.cs`; APNAP/trigger-order decisions in `Decisions.cs`.
-- Layers (613): `Effects.cs` (`LayerOf`, `DependencyOrder`, `LayeredPT`).
+- Layers (613): `Effects.cs` (`LayerOf`, `DependencyOrder`, `LayeredPT`); which
+  objects a static entry affects, and its 613.8 read set, come from `Selectors`.
 - Replacement (614-616): `Effects.cs` (`ReplacementEngine`) + 616.1 staging in
   `ReplacementOrder.cs` + `Engine.cs` commit/resume paths.
 - Copies (707): snapshot/overlay in `Effects.cs`, stack arms + cease in
   `Engine.cs`, records in `Events.cs`/`Objects.cs`.
-- DSL/versions/capabilities: `Dsl.cs`; CR pin: `RulesVersion`;
+- DSL/versions/capabilities: `Dsl.cs`. Every card goes through the v0.6 path:
+  a 0.6 card is checked (`V06Checker`), reduced and parsed; a v0.1-v0.5 card is
+  lowered first (`DslLowering`). Chosen-target type checks use `Selectors`.
+  CR pin: `RulesVersion`;
   formats: `Formats` + `src/data/formats.json`.

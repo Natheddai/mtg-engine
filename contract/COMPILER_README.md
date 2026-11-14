@@ -221,6 +221,14 @@ Clarifications (docs only; no engine change, 0.2.19 behaviour as shipped):
 - **`unsupportedCardKeys`** — `["faces","modes"]`: top-level keys that make a card unsupported.
 - **`selfScopedTriggerEvents`** — trigger events that require `scope: "self"`.
 
+## Engine 0.3.0 slice A2: behaviour notes (manifest and schema unchanged)
+
+- A `mode:"target"` selector with `of:"any"` means CR 115.4's "any target": a player, or a creature (planeswalkers and battles
+  do not exist in the engine yet). Outside target mode `of:"any"` means any object.
+- v0.1-v0.5 files now load by lowering to v0.6; their results are unchanged (same support verdicts, definitions and reason
+  texts). `check-card` therefore also prints `cause` for an unsupported card in a pre-0.6 file.
+- Card subtypes and copy `except.types` are checked against their tables only in files declaring 0.6.
+
 ## Engine 0.3.0 / DSL 0.6 (slice A1): the `v06` manifest key
 
 Manifest delta from 0.2.19: `engine` 0.3.0, `dsl` 0.6, `dslAccepted` +`0.6`, new keys `rejectionCauses`,

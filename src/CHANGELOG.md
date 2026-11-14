@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.0 slice A2: Selectors live; v0.1-v0.5 load through lowering
+
+- `Selectors` (pure, I21): static entries (`TeamMatches`) and chosen-target type checks; entries keep their word (no log change).
+- `LayerOpKey` reads come from selector fields (finding 5); `TeamNeedsCreature` removed. `LayerEntriesFor` order digest unchanged
+  vs 7cf8241 (54,293 lists, 238 decided by dependency). I21 IL pin (transitive) + decoy ablation.
+- v0.1-v0.5 cards: `DslLowering` -> check (non-strict vocabulary, F2) -> reduce -> parse. Old reason texts kept; `cause` added.
+  Test runs cross-check every pre-0.6 load against the pre-A2 parse (13,627 equal).
+- `MoveZone` copy branch keeps the caller's tapped flag (ruling s1). Capabilities and schema unchanged.
+
 ## [Unreleased] — 0.3.0 slice A1: DSL v0.6 loader tables + manifest oracle
 
 - `card-dsl.v0.6.json` (additive: new `$defs` + appended `oneOf` branches; `schema-diff` v0.5->v0.6 `versionOk: true`). Engine 0.3.0, `dslAccepted` +0.6.
