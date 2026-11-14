@@ -15,7 +15,9 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   (`Describe.RunFile`, `CheckCard`, `SchemaDiff`, test helpers) touch the
   filesystem, with embedded fallbacks where a file may be absent. Since 0.2.18
   `Test_Inv01` pins this from IL: `Describe.RunFile` is the only engine-library
-  method allowed to reference `File`/`Directory`/`FileStream`.
+  method allowed to reference `File`/`Directory`/`FileStream`, and no engine
+  method may reference `DateTime.Now/UtcNow/Today`, `Environment.TickCount`,
+  `Stopwatch`, `System.Random` or `Guid.NewGuid`.
 - I2. State is immutable. Every change is an event appended to the log
   (`GameState`/`PlayerState`/`GameObject` are records; the applier folds with
   `with`, never mutates).
@@ -34,7 +36,10 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
 - I6. Every draw, damage, life change, and zone change passes through the single
   pre-event hook: plain commits via `EffectHooks.Propose`, the four routed kinds
   via `ReplacementEngine.CandidatesFor`/`Apply`/`ApplyOrdered` inside
-  `AppendReplaced`/`SubmitReplacementOrder` — the only two commit paths.
+  `AppendReplaced`/`SubmitReplacementOrder` — the only two commit paths. Since
+  0.2.18 `Test_Inv06` also pins it from IL: every engine method that constructs
+  a draw/damage/life/zone-move event calls `AppendReplaced`; allowlisted:
+  `TestSetLife` and `RebuildProposed` (its commit goes through `ApplyOrdered`).
 - I7. Pending triggers live in state (`QueuedTriggers`, `DelayedTriggers`), and
   trigger creation is logged (`TriggerQueuedEvent` cites the triggering `Seq`;
   every `TriggerPlacedEvent` pairs with a queued fact).
