@@ -5,6 +5,14 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 
 ## [Unreleased] — docs + I1 hardening; non-string enum fields reject (I9)
 
+### Guardrails slice B (tests/CI/docs only; no engine behaviour change)
+
+- I14: guard fails if `src/data/formats.json` is missing or differs from `Formats.EmbeddedJson` (the old
+  try/catch hid a mismatch); I14 reworded. I1 bans ambient time/entropy; I6 IL walker. `only <substr>` runner mode.
+- Gate 2 (single-assembly) is build-only, recursive globs; CI skips `reports/`+`rulings/` pushes.
+- `tools/check-contract.sh`: every file in `contract/` byte-checked or allowlisted.
+- `rulings/` + report-header ritual; HANDOFF open items. Manifest unchanged.
+
 ### Token diet (docs only; gates and invariants unchanged)
 
 - `HANDOFF.md` rewritten as heads + open/deferred items (12 KB → 1.3 KB);
