@@ -462,6 +462,8 @@ public static class InvariantTests
         Assert.Equal(EngineVersion.Current, root.GetProperty("engine").GetString());
         Assert.Equal(DslVersion.Supported, root.GetProperty("dsl").GetString());
         Assert.Equal(RulesVersion.EffectiveDate, root.GetProperty("comprehensiveRules").GetString());
+        Assert.Equal(string.Join(",", DslVocabulary.SpellTriples.Select(x => x.Node + "/" + x.Target + "/" + x.Targets)),
+            string.Join(",", root.GetProperty("spellTriples").EnumerateArray().Select(e => e.GetProperty("node").GetString() + "/" + e.GetProperty("target").GetString() + "/" + e.GetProperty("targets").GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal)),
             string.Join(",", root.GetProperty("cardTypes").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.Supertypes),
