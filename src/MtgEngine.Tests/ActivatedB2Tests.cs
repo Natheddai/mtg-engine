@@ -369,3 +369,30 @@ public static class ActivatedB2Tests
         Assert.True(EffectHooks.DependencyOrder(ablated).SequenceEqual(new[] { 1, 0 }), "ablation: the static goes first, the dependency test fails");
     }
 }
+
+/// <summary>0.3.2 fix of a B1 bug found in B2 verification: a generic activated ability (here a creature's mana ability, which
+/// B2 routes to the generic path) is removed by a layer-6 removeAllAbilities (613.1f). Kept out of LayerTests so the A2 order
+/// gate's observed scenario set is unchanged.</summary>
+public static class ActivatedB2FixTests
+{
+    [MtgTest]
+    public static void Test_B2Fix_Humility_RemovesGenericActivatedAbility_613_1f()
+    {
+        var db = LayerTests.Overlay(LayerTests.Hum(), LayerTests.Dork());
+        var eng = LayerTests.Fresh2P(db, TestHelpers.Deck(("forest", 24), ("plains", 8), ("t_hum", 4), ("t_dork", 4)), LayerTests.OppForestDeck(), 905);
+        TestHelpers.SetupCreature(eng, 0, "t_hum");
+        int dork = TestHelpers.SetupCreature(eng, 0, "t_dork");
+        Assert.True(db.Get("t_dork").Produces == null && db.Get("t_dork").Activated?[0].IsManaAbility == true, "the dork is a generic mana ability");
+        int t0 = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t0 && e.State.ActivePlayer == 0 && e.State.Step == TurnStep.Main1
+            && e.Pending is PriorityActionRequest p0 && p0.PlayerIndex == 0, 1500); // P0's next turn: the dork is not sick
+        var pr = (PriorityActionRequest)eng.Pending!;
+        Assert.False(pr.Available.Any(a => a.Type == PriorityActionType.ActivateAbility && a.CardObjectId == dork),
+            "613.1f: Humility removes the dork's activated ability (layer 6)");
+        string h = GameSerialization.StateHash(eng.State); int n = eng.Log.Count;
+        Assert.False(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.ActivateAbility, dork, 0)).Ok, "submitting it is rejected");
+        Assert.True(h == GameSerialization.StateHash(eng.State) && n == eng.Log.Count, "and nothing changed");
+        FuzzTests.ValidateState(eng);
+        Assert.True(GameSerialization.StatesEqual(eng.State, GameEngine.RebuildFromLog(eng.Log.ToList())), "replay-from-log equals live state");
+    }
+}

@@ -10,6 +10,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
   613.7b own-Seq timestamp, 113.7a resolved controller); locked entries read neither controller nor types in 613.8 ordering.
 - Mana abilities derived (605.1a incl. the library criterion): no stack (`ManaAbilityActivatedEvent`), `ManaChoiceRequest` after costs,
   painland `[addMana, damage you]`. Only the legacy land shape stays `produces`; a creature's `{T}: add` is now subject to 302.6.
+- Fix in earlier work (B1, found in B2 verification): generic activated abilities ignored a layer-6 `removeAllAbilities` (613.1f).
 - Fuzz reach: +`manaAbilityGeneric`, +`lockedEffect`. Golden logs and the A2 layer-order digest unchanged.
 
 ## [0.3.1] — CR 2026-11-06 pin, CR subtype table, slice B1

@@ -381,6 +381,10 @@ public static class EffectHooks
         return AbilityWiped(obj, state, cards) ? new List<TriggerDef>() : new List<TriggerDef>(def.Triggers);
     }
 
+    /// <summary>613.1f: whether a layer-6 removeAllAbilities applies, so the object has none of its printed activated abilities
+    /// (0.3.2; B1 read the printed list without this check).</summary>
+    public static bool AbilitiesRemoved(GameObject obj, GameState state, CardDatabase cards) => AbilityWiped(obj, state, cards);
+
     /// <summary>Effective mana ability after layer 6 (null when wiped).</summary>
     public static ManaColor? EffectiveProduces(GameObject obj, GameState state, CardDatabase cards)
     {
