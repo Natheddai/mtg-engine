@@ -109,7 +109,7 @@ public sealed record BlockerOption(int CreatureId, string Label, ImmutableArray<
 public sealed record DeclareBlockersRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackerInfo> Attackers, ImmutableArray<BlockerOption> LegalBlockers)
     : DecisionRequest(RequestId, PlayerIndex, "DeclareBlockers");
 
-/// <summary>Order multiple blockers of one attacker (509.2). Asked of the attacking player.</summary>
+/// <summary>Order multiple blockers of one attacker (pre-Foundations 509.2; not in the current CR, see HANDOFF). Asked of the attacking player.</summary>
 public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int AttackerId, ImmutableArray<int> BlockerIds)
     : DecisionRequest(RequestId, PlayerIndex, "OrderBlockers");
 

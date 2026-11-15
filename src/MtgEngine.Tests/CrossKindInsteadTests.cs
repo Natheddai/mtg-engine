@@ -6,7 +6,7 @@ using System.Text.Json;
 // Cross-kind instead pairings (engine 0.2.16, DSL 0.5): draw→token
 // (Hullbreacher shape), damage→draw, damage→gainLife (flat), damage→token.
 // The answered rule question first: an emitting edge reads the
-// ALREADY-REDUCED amount in cur at its turn in the 616.1 pass (CR 616.1c
+// ALREADY-REDUCED amount in cur at its turn in the 616.1 pass (CR 616.1f
 // sequential application), fixed substituted count, beneficiary is the entry
 // controller, gated on a positive remainder — a fully-prevented remainder is
 // a no-op (no application, no emission). The proof test below pins exactly

@@ -27,7 +27,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Not routed through `Selectors` yet: fixed player sets (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement `scope`/`instead` matching (slice C), trigger `scope` (slice E).
 
 - Skip-a-death replacement + lethal damage loops the SBA pass forever (found in B1 fuzz; not fixed; the fuzz pool avoids it).
-- CR citation findings not yet fixed: `docs/cr/citation-audit-20261106.md` (13 wrong/missing citations).
+- Declared approximations (B1, accepted in ruling 7ed61a8): activation costs are paid in one fixed order (601.2h lets the
+  player choose); ward is an added cost, not a trigger (702.21a). Both in DECISIONS (0.3.1 activation path).
 
 ## Deferred slices (written walkthrough + go-ahead before any code)
 - Auras / attachment (`enchantedCreature` static target).

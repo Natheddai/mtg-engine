@@ -179,7 +179,7 @@ public static class NodeWiringTests
         Assert.Equal(18, eng.State.Players[1].Life);
         var cast = eng.Log.OfType<SpellCastEvent>().First(e => e.DefinitionId == "t_edict");
         Assert.False(eng.Log.OfType<DamageDealtEvent>().Any(d => d.CauseStackId == cast.StackId),
-            "life loss must not log damage (119.6)");
+            "life loss must not log damage (119.3)");
         Assert.True(eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.LifeLoss));
         FuzzTests.ValidateState(eng);
     }

@@ -179,3 +179,7 @@ supersede with a new dated entry.
   `PlayerTurnBeganEvent`, so pre-B logs (which lack it) rebuild to their recorded hashes; every new field serializes only when
   set. Rejected: copying the spell path (pays mana before the move, has no cancel), and a `LastTurnStarted` folded from
   `TurnStartedEvent` (it would change every pre-B state hash).
+
+- 2026-11-15 (citations) — The 13 wrong citations of `docs/cr/citation-audit-20261106.md` are fixed in code comments, test
+  messages, `DESIGN.md`, `COMPILER_README.md` and the slice-B walkthrough (ruling 7ed61a8 F2). CHANGELOG, DECISIONS, reports and
+  rulings keep their historical numbers; the audit file maps old to current.

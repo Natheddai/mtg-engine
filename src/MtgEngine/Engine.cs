@@ -822,7 +822,7 @@ public sealed partial class GameEngine
     /// abilities as controller-anchored entries (the spell never enters the
     /// battlefield, so DetectReplacementEntry never fires for it). Plain facts
     /// before the spell's own stack->graveyard/cease move: the new shields
-    /// are live for that move (608.2m last-step ordering), and with >=2
+    /// are live for that move (608.2n last-step ordering), and with >=2
     /// covering it they stage the 616.1 choice carrying this same tail — no
     /// new tail shape, and tailConsumed stays false (zone moves never emit).
     /// Timestamp is the creation fact's own Seq (distinct, monotonic).</summary>
@@ -1145,7 +1145,7 @@ public sealed partial class GameEngine
         catch { return SubmitResult.Fail($"Unknown card {ho.DefinitionId}."); }
         if (!def.Supported)
             return SubmitResult.Fail($"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.");
-        if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (115.2a).");
+        if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (116.2a).");
         if (!CanCastNow(req.PlayerIndex, def))
             return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
         if (def.NeedsTargets)
@@ -1631,7 +1631,7 @@ public sealed partial class GameEngine
             .Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield)
             .ToHashSet();
         if (resp.OrderedBlockerIds.Length != live.Count || !resp.OrderedBlockerIds.All(live.Contains))
-            return SubmitResult.Fail($"Must order exactly the {live.Count} current blockers of attacker {req.AttackerId} (509.2).");
+            return SubmitResult.Fail($"Must order exactly the {live.Count} current blockers of attacker {req.AttackerId} (pre-Foundations 509.2).");
         if (resp.OrderedBlockerIds.Distinct().Count() != resp.OrderedBlockerIds.Length)
             return SubmitResult.Fail("Duplicate blockers in order.");
         Pending = null;
@@ -1801,7 +1801,7 @@ public sealed partial class GameEngine
         return true;
     }
 
-    /// <summary>Blockers strike back (509.5), from retry index startBj. Pauses stage the remainder.</summary>
+    /// <summary>Blockers strike back (510.1d), from retry index startBj. Pauses stage the remainder.</summary>
     private void EmitCombatBlockersFrom(bool fss, ImmutableArray<int> attackerIds, int startBj)
     {
         var c = State.Combat;
@@ -1867,7 +1867,7 @@ public sealed partial class GameEngine
         CardDefinition def;
         try { def = Cards.Get(o.DefinitionId); } catch { return $"Unknown card {o.DefinitionId}."; }
         if (!def.IsLand) return $"{def.Name} is not a land.";
-        if (!TurnStructure.IsMainPhase(State.Step)) return "Lands can only be played during a main phase (115.2a).";
+        if (!TurnStructure.IsMainPhase(State.Step)) return "Lands can only be played during a main phase (116.2a).";
         if (player != State.ActivePlayer) return "Lands can only be played during your own main phase.";
         if (!State.Stack.IsEmpty) return "Lands cannot be played while the stack is non-empty.";
         if (pl.LandsPlayedThisTurn >= 1) return "You have already played a land this turn (one per turn).";
@@ -2089,7 +2089,7 @@ public sealed partial class GameEngine
             {
                 if (_damageDealtFor != (State.TurnNumber, State.Step))
                 {
-                    // Blocker order (509.2) is declared before damage is assigned.
+                    // Blocker order (pre-Foundations 509.2) is declared before damage is assigned.
                     int? needOrder = FirstAttackerNeedingOrder();
                     if (needOrder.HasValue)
                     {
@@ -2644,7 +2644,7 @@ public sealed partial class GameEngine
                 {
                     if (top.Targets.Length > 0)
                     {
-                        // Targeted player (targetPlayer/targetOpponent): that player loses the life (119.6).
+                        // Targeted player (targetPlayer/targetOpponent): that player loses the life (119.3).
                         Target? tgt = null;
                         foreach (var t in top.Targets)
                             if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }

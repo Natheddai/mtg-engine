@@ -120,7 +120,7 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
 
      Cross-kind edges (`damage`→draw/gainLife/token, `draw`→token) give the
      substitute to the entry's **controller**, read the already-reduced amount
-     (CR 616.1c), and do nothing on a zero remainder. `replaces.damageScope`
+     (CR 616.1f), and do nothing on a zero remainder. `replaces.damageScope`
      (`all` default, `combat`) is valid on `damage` only. Chosen-target
      instead targets (`targetPlayer`, `targetCreature`, …, i.e. anything not in
      `insteadTargets`) load unsupported.

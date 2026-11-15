@@ -37,8 +37,8 @@ Death-path unification (regression-tested): SBA deaths (704.5f/g, legend) and de
 
 | Emitter (Engine.cs) | Reason (CR) | Why explicit |
 |---|---|---|
-| `PlayLand` | special action retains priority (116.2c) | holder + pass-count reset is new information |
-| `ActivateManaAbility` | mana ability, no priority pass (605.1b/117.1c) | same |
+| `PlayLand` | special action retains priority (116.3) | holder + pass-count reset is new information |
+| `ActivateManaAbility` | mana ability, no priority pass (605.3b) | same |
 | cast announcement (`BeginCast` mana leg) | caster retains priority after casting (117.3c) | same |
 | draw-step entry (AutoAdvance) | first priority holder of the step | step advance only clears; someone must name the holder |
 | trigger placement (`PlaceTriggers`) | active player gets priority after 603.3 | same |
@@ -54,7 +54,7 @@ Requests: `Mulligan→BottomCards`, `PriorityAction(Available=[Pass always, Play
 
 - `DeclareAttackersRequest(LegalAttackers[AttackerOption: CreatureId, CanAttackPlayerIndices])` → `DeclareAttackersResponse(AttackAssignment(AttackerId, DefenderPlayerIndex)[])`. Empty is always legal (may simply attack with no one). 508 validation: untapped, no sickness (`EnteredTurnNumber`, haste excepted), no `defender`, no `cant_attack`, attack targets a live opponent (multiplayer choice).
 - `DeclareBlockersRequest(Attackers[AttackerInfo], LegalBlockers[BlockerOption: CreatureId, CanBlockAttackerIds])` → response, **one per defending player that is attacked**. 509.1 validation per pair: untapped, no `cant_block`, evasion matrix (flying blocked only by flying/reach; 702.9), menace count rule (§7). Empty always legal.
-- `OrderBlockersRequest(AttackerId, BlockerIds)` → `OrderedBlockerIds` permutation, asked of the attacking player when an attacker has 2+ blockers (509.2). Stored per-attacker in `CombatState.BlockerOrders` so replay reproduces damage assignment without re-deciding.
+- `OrderBlockersRequest(AttackerId, BlockerIds)` → `OrderedBlockerIds` permutation, asked of the attacking player when an attacker has 2+ blockers (pre-Foundations 509.2; the current CR has no such step, see HANDOFF). Stored per-attacker in `CombatState.BlockerOrders` so replay reproduces damage assignment without re-deciding.
 
 ## 6. Trigger system (603, 603.7, 608.2h, 603.10)
 
@@ -69,12 +69,12 @@ Firing order: simultaneous triggers queue in APNAP order (603.3b); multi-trigger
 Steps: Beginning-of-Combat → DeclareAttackers → DeclareBlockers (+ order) → First-Strike damage → regular damage → End-of-Combat. FS/regular steps skip when no creature would deal damage in them (510.4-style); with no attackers the whole combat is priority-only. `WasBlocked` is set at declaration (509.1h: stays blocked even if blockers die — tested); leaving the battlefield removes from combat (`removedCombat`, 509.1h/508.1j: deals no damage — tested via Murder-after-blockers).
 
 - 508.1/509.1 legality as in §5. Menace (702.111) simplification **M1**: a single-blocker declaration on a menace attacker is rejected **only for the defender who could fix it** (has an unassigned able blocker, evasion-respecting via `CanFixMenace`); otherwise the violation stands and is attributed to earlier declarations. Exact cross-defender coordination is out of scope for Phase 2.
-- Damage assignment (`DealCombatDamage`): per attacker, lethal-to-each-blocker-in-order then trample remainder to the defending player (702.18/510.1c); blocked-with-no-live-blockers + no trample deals nothing (510.1c, tested); first-strike kills don't strike back (tested); double strike deals in both steps; deathtouch flags `DeathtouchDamage` (any amount lethal, 702.2); lifelink states `LifeGained` on the event. All damage in a step is simultaneous (state applied from the computed set). Cleanup clears damage + `DeathtouchDamage`.
+- Damage assignment (`DealCombatDamage`): per attacker, lethal-to-each-blocker-in-order then trample remainder to the defending player (702.19/510.1c); blocked-with-no-live-blockers + no trample deals nothing (510.1c, tested); first-strike kills don't strike back (tested); double strike deals in both steps; deathtouch flags `DeathtouchDamage` (any amount lethal, 702.2); lifelink states `LifeGained` on the event. All damage in a step is simultaneous (state applied from the computed set). Cleanup clears damage + `DeathtouchDamage`.
 - Leaving-player filtering (800.4a): declarations involving a player who left are dropped from `CombatState` without aborting combat (4-player split tested: P3 concedes mid-combat, game continues).
 
 ## 8. Keywords in engine (all once, CR-cited unit tests)
 
-flying + reach evasion matrix (702.9), first strike (702.7), double strike (702.4), deathtouch (702.2), trample (702.18), lifelink (702.15), vigilance (702.20, no tap on attack), haste (302.6), menace (702.111, M1), defender (cannot attack; can block — wall), indestructible (702.12: no destroy by damage/effects; still dies to 0 toughness, 704.5f), hexproof (excluded from opponent target options + `ValidateTarget` rejects), ward (added generic cost at 601 announcement; unpaid = no cast), flash (cast any time you could cast an instant; sorcery lock otherwise). `cant_attack`/`cant_block` exist as keywords and are enforced, but no test-set card carries them (engine-tested only via defender/menace paths).
+flying + reach evasion matrix (702.9), first strike (702.7), double strike (702.4), deathtouch (702.2), trample (702.19), lifelink (702.15), vigilance (702.20, no tap on attack), haste (302.6), menace (702.111, M1), defender (cannot attack; can block — wall), indestructible (702.12: no destroy by damage/effects; still dies to 0 toughness, 704.5f), hexproof (excluded from opponent target options + `ValidateTarget` rejects), ward (added generic cost at 601 announcement; unpaid = no cast), flash (cast any time you could cast an instant; sorcery lock otherwise). `cant_attack`/`cant_block` exist as keywords and are enforced, but no test-set card carries them (engine-tested only via defender/menace paths).
 
 ## 9. Durations/expiry + static pump (611, 514.2)
 
