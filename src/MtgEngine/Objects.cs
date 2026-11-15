@@ -200,7 +200,7 @@ public sealed record BlockerDecl(
     int AttackerId
 );
 
-/// <summary>Ordered blockers for one attacker (509.2/509.3).</summary>
+/// <summary>Ordered blockers for one attacker (pre-Foundations 509.2; not in the current CR, see HANDOFF).</summary>
 public sealed record OrderedBlockers(
     int AttackerId,
     ImmutableArray<int> OrderedBlockerIds
@@ -213,6 +213,6 @@ public sealed record CombatState(
     ImmutableArray<BlockerDecl> Blockers,
     ImmutableHashSet<int> RemovedFromCombat, // object ids removed from combat (509.1h etc.)
     bool FirstStrikeDamageDone,              // first-strike damage step completed this combat
-    ImmutableArray<OrderedBlockers> BlockerOrders, // per-attacker blocker order (509.2)
+    ImmutableArray<OrderedBlockers> BlockerOrders, // per-attacker blocker order (pre-Foundations 509.2)
     ImmutableHashSet<int> BlockersDeclaredBy // defending players that declared this combat (replay fidelity)
 );

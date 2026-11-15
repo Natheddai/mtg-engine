@@ -151,7 +151,7 @@ internal sealed record PendingCopyChoice(int RequestId, int PlayerIndex, int Twi
 
 internal static class ReplacementOrderSupport
 {
-    /// <summary>Affected player per event kind (616.1a analog): the player who
+    /// <summary>Affected player per event kind (616.1: the affected player or controller chooses): the player who
     /// orders. Damage to a permanent -> its controller; moves -> moved
     /// object's controller; draws/life -> the player.</summary>
     public static int AffectedPlayerOf(GameEvent proposed, GameState state)

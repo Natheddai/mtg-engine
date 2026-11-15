@@ -46,6 +46,7 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 - Redirect every build/test run to a file; show only `tail -n 5` plus `grep -E "FAIL|SKIP|RESULT"`. Use `-nologo -v q` where supported.
 - Never print a full suite or fuzz log into the conversation. Run gate 1 and the gate-2 build locally before pushing, but **CI is the evidence**: don't attach or paste logs. Exception: one-line ablation failures.
 - Don't re-read a file you just wrote; grep for a symbol rather than reading a whole file.
+- **Never attach bundles or patches; the push is the deliverable.** The reviewer reads GitHub (ruling 7ed61a8).
 
 ## Contract pack for the compiler
 On each release, refresh in `contract/` only what changed: `capabilities.json` (CI checks it), `COMPILER_README.md`, `cards.json` if `src/cards.json` changed, and a **new** schema + schema-diff when a version is cut. `card-dsl.v0.1`–`v0.4`, the existing schema-diffs, `examples/` and the v0.1/v0.2 spec docs are frozen (CONTRIBUTING). The compiler repo vendors this folder. Never read or edit compiler code from this repo.

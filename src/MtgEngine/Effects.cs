@@ -647,7 +647,7 @@ public static class ReplacementEngine
                     && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, state):
                 {
                     // Emitting edges (0.2.16) read the ALREADY-REDUCED amount in
-                    // cur at their turn in the pass (CR 616.1c sequential
+                    // cur at their turn in the pass (CR 616.1f sequential
                     // application): fixed substituted count, beneficiary is the
                     // entry controller, gated on a positive remainder — a
                     // fully-prevented remainder is a no-op (no application, no

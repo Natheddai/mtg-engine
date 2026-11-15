@@ -10,7 +10,9 @@ were checked by rule heading against the citing sentence.
 rely on, by name: "Handling Illegal Actions" is now **rule 734** (602.2 and 701.9c both point to it). Nothing in scope cited
 its old number.
 
-## Findings (one line per changed, missing or wrong citation; none fixed in this commit)
+## Findings (one line per changed, missing or wrong citation)
+
+Rows 1–13 were fixed in the citations commit of ruling 7ed61a8 (F2); history files keep the old numbers.
 
 | # | citation | where | finding | correct rule |
 |---|---|---|---|---|

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
-// CR 500-514 (turn structure), 103.7a (first-turn skip), 115 (special actions), 402/514 (cleanup).
+// CR 500-514 (turn structure), 103.8a (first-turn skip), 115 (special actions), 402/514 (cleanup).
 namespace MtgEngine.Tests;
 
 public static class RuleTests_Turns
@@ -71,7 +71,7 @@ public static class RuleTests_Turns
     {
         var eng = TestHelpers.New2P(seed: 25);
         TestHelpers.KeepAllMulligans(eng);
-        // Turn 1 active P0 skips draw (103.7a).
+        // Turn 1 active P0 skips draw (103.8a).
         int lib0 = eng.State.Players[0].Library.Length;
         int hand0 = eng.State.Players[0].Hand.Length;
         TestHelpers.GoToMain1(eng); // passes Upkeep + Draw

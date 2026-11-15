@@ -104,7 +104,7 @@ public sealed record ObjectMovedZoneEvent(int Seq, int OldObjectId, GameObject N
 /// <summary>One discrete draw: top-of-library OldObjectId becomes hand object NewObjectId.</summary>
 public sealed record CardDrawnEvent(int Seq, int PlayerIndex, int OldObjectId, int NewObjectId) : GameEvent(Seq);
 public sealed record DrawAttemptedEmptyEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
-/// <summary>Land play count (115.2a, one per turn). Engine states the new count; applier installs it.</summary>
+/// <summary>Land play count (116.2a, one per turn). Engine states the new count; applier installs it.</summary>
 public sealed record LandPlayedEvent(int Seq, int PlayerIndex, int NewLandsPlayed) : GameEvent(Seq);
 
 // --- stack (v2: moves are ObjectMovedZoneEvents; resolution markers only pop) ---

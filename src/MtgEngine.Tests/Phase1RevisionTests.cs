@@ -166,7 +166,7 @@ public static class Phase1RevisionTests
     [MtgTest]
     public static void Test_Phase1_DeathShapeUnified_SpellAndSBA()
     {
-        // 701.7 + 704: both spell-destroy and SBA lethal produce the same
+        // 701.8 + 704: both spell-destroy and SBA lethal produce the same
         // first-class death fact — ObjectMovedZoneEvent BF->GY with LKI — and both
         // queue the victim's dies trigger off the logged move (TriggeringEventSeq).
         var decks = new List<List<string>>

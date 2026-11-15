@@ -1063,7 +1063,7 @@ public static class CheckCard
             if (def.Effect == CardEffect.DamageAny && def.TargetsRequired > 0 && def.TargetType is "player" or "opponent" or "any")
             {
                 // Targeted player damage (targetPlayer/targetOpponent, or the player
-                // arm of targetAny): the chosen player takes the damage (119.6).
+                // arm of targetAny): the chosen player takes the damage (120.3a).
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
                 EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
@@ -1106,7 +1106,7 @@ public static class CheckCard
             else if (def.Effect == CardEffect.LoseLife && def.TargetsRequired > 0)
             {
                 // Targeted player life loss (targetPlayer/targetOpponent): that
-                // player loses the life; life loss is never damage (119.6).
+                // player loses the life; life loss is never damage (119.3).
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
                 EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
@@ -1117,7 +1117,7 @@ public static class CheckCard
                 if (eng.State.Players[1].Life != wantt)
                     throw new Exception($"player 1 life {eng.State.Players[1].Life} != {wantt} after targeted life loss");
                 if (castt != null && eng.Log.OfType<DamageDealtEvent>().Any(d => d.CauseStackId == castt.StackId))
-                    throw new Exception("life loss logged damage (119.6: life loss is not damage)");
+                    throw new Exception("life loss logged damage (119.3: life loss is not damage)");
             }
             else if (def.Effect == CardEffect.LoseLife)
             {
@@ -1131,7 +1131,7 @@ public static class CheckCard
                         throw new Exception($"player {p} life {eng.State.Players[p].Life} != {want} after life loss");
                 }
                 if (cast != null && eng.Log.OfType<DamageDealtEvent>().Any(d => d.CauseStackId == cast.StackId))
-                    throw new Exception("life loss logged damage (119.6: life loss is not damage)");
+                    throw new Exception("life loss logged damage (119.3: life loss is not damage)");
             }
             else if (def.Effect == CardEffect.CreateToken)
             {
