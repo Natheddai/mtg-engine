@@ -35,7 +35,7 @@ public static class LayerTests
             + "\"power\":" + p + ",\"toughness\":" + t + ",\"abilities\":[" + abilities + "]}";
 
     // All engine-test statics ride generic {3} creatures (no color screw, no auto-play).
-    private static string Hum() => Critter("t_hum", "Humility Monk", "{3}", 2, 2,
+    internal static string Hum() => Critter("t_hum", "Humility Monk", "{3}", 2, 2,
         St("removeAllAbilities", "eachCreature", "indefinite") + ","
         + St("setPT", "eachCreature", "indefinite", ",\"power\":1,\"toughness\":1"));
     private static string Ran() => Critter("t_ran", "Rancor Pup", "{3}", 2, 2,
@@ -66,7 +66,7 @@ public static class LayerTests
         St("changeColors", "eachCreature", "indefinite", ",\"colors\":[\"R\"]"));
     private static string Eotm() => Critter("t_eotm", "Brief Pup", "{3}", 2, 2,
         St("modifyPT", "eachCreature", "untilEndOfTurn", ",\"power\":1,\"toughness\":1"));
-    private static string Dork() => Critter("t_dork", "Llanowar Test", "{1}{G}", 1, 1,
+    internal static string Dork() => Critter("t_dork", "Llanowar Test", "{1}{G}", 1, 1,
         "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"G\",\"amount\":1,\"target\":\"you\"}]}");
     private static string Gate() => Critter("t_gate", "Gated Wings", "{1}{W}", 2, 2,
         St("grantKeyword", "creaturesYouControl", "asLongAs",
@@ -83,7 +83,7 @@ public static class LayerTests
         + "\"manaCost\":\"{1}{G}\",\"types\":[\"Creature\"],\"subtypes\":[\"Bear\"],"
         + "\"power\":2,\"toughness\":2,\"keywords\":[\"trample\"]}";
 
-    private static CardDatabase Overlay(params string[] cards)
+    internal static CardDatabase Overlay(params string[] cards)
     {
         var over = DslLoader.LoadFromJson(Doc(cards));
         var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -92,7 +92,7 @@ public static class LayerTests
         return new CardDatabase(merged.Values);
     }
 
-    private static GameEngine Fresh2P(CardDatabase db, List<string> mine, List<string> opps, ulong seed)
+    internal static GameEngine Fresh2P(CardDatabase db, List<string> mine, List<string> opps, ulong seed)
     {
         var eng = GameEngine.NewGame(new NewGameOptions
         {
@@ -107,7 +107,7 @@ public static class LayerTests
     }
 
     private static List<string> OppMurderDeck() => TestHelpers.Deck(("swamp", 28), ("murder", 4));
-    private static List<string> OppForestDeck() => TestHelpers.Deck(("forest", 40));
+    internal static List<string> OppForestDeck() => TestHelpers.Deck(("forest", 40));
 
     private static void OppMurders(GameEngine eng, int victim)
     {

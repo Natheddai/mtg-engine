@@ -77,6 +77,7 @@ public sealed partial class GameEngine
         if (!State.Objects.TryGetValue(objId, out var o)) return false;
         if (!Cards.TryGet(o.DefinitionId, out var d) || d == null || d.Activated == null) return false;
         if (idx < 0 || idx >= d.Activated.Count) return false;
+        if (o.Zone == Zone.Battlefield && EffectHooks.AbilitiesRemoved(o, State, Cards)) return false; // 613.1f: layer 6 removed them
         obj = o; def = d; ab = d.Activated[idx];
         return true;
     }
