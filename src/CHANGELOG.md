@@ -3,7 +3,13 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.0 slice A2: Selectors live; v0.1-v0.5 load through lowering
+## [Unreleased] — 0.3.1: CR 2026-11-06 pin, CR subtype table, slice B1
+
+### CR pin move (no version bump; ruling 50fa442 Part 1)
+- `RulesVersion.EffectiveDate` 2026-06-19 -> 2026-11-06 (official text supplied by the user, kept at `docs/cr/`, reference only:
+  the engine never reads it, I1). Manifest `comprehensiveRules` changes. Cited-rule audit: `docs/cr/citation-audit-20261106.md`.
+
+## [0.3.0] — slice A2: Selectors live; v0.1-v0.5 load through lowering Selectors live; v0.1-v0.5 load through lowering
 
 - `Selectors` (pure, I21): static entries (`TeamMatches`) and chosen-target type checks; entries keep their word (no log change).
 - `LayerOpKey` reads come from selector fields (finding 5); `TeamNeedsCreature` removed. `LayerEntriesFor` order digest unchanged
