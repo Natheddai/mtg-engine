@@ -11,6 +11,8 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - Subtype table regenerated from CR 205.3 (2026-11-06) by `tools/gen-subtype-table.py`: +Child, +Contraption; -Chorus,
   -Mindless-One, -Undercity, -Vengeance (Forge-only). U+2019 is read as U+0027 everywhere a subtype is read; manifest
   `v06.subtypeNormalize` states it and the oracle applies it. Schema unchanged.
+- Fixes in earlier work (found during slice B1): a targeted `loseLife` spell had no target options (never castable); a
+  spell copy was owned by the original's owner (707.10: the copier); a leaving player's owned spell stayed on the stack (800.4a).
 
 ## [0.3.0] — slice A2: Selectors live; v0.1-v0.5 load through lowering Selectors live; v0.1-v0.5 load through lowering
 

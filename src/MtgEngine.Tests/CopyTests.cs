@@ -462,6 +462,7 @@ public static class CopyTests
         Assert.NotNull(copied, "no SpellCopiedEvent for the divination");
         Assert.Equal(1, eng.Log.OfType<SpellCastEvent>().Count(e => e.DefinitionId == "divination"), "the copy is never cast");
         Assert.Equal(0, copied!.Controller, "copy controller is the twincaster");
+        Assert.Equal(0, copied.Copy.OwnerIndex, "707.10: a spell copy is owned by the player who put it on the stack (0.3.1 fix)");
         // The copy (controlled by me) draws 2 for me; the original draws 2 for the opponent.
         Assert.Equal(2, eng.Log.OfType<CardDrawnEvent>().Count(x => x.PlayerIndex == 0) - d0you, "copy draws 2 for its controller");
         Assert.Equal(2, eng.Log.OfType<CardDrawnEvent>().Count(x => x.PlayerIndex == 1) - d0opp, "original draws 2");
@@ -728,6 +729,7 @@ public static class CopyTests
             Assert.NotNull(copied, "no SpellCopiedEvent for the murder");
             Assert.Equal(0, copied!.Controller, "copy controller is the twincaster");
             Assert.Equal(bearA, copied.Targets.Single().Id, "copy retargeted onto A");
+            Assert.Equal(0, copied.Copy.OwnerIndex, "707.10: owned by the twincaster, not the original's owner (0.3.1 fix)");
             Assert.True(eng.Log.Skip(mark).OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.Copy), "no Copy resolution in log");
             Assert.True(eng.Log.OfType<DecisionLoggedEvent>().Any(e => e.Response is ChooseCopyTargetsResponse), "choice audit-logged");
             Assert.True(eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>()

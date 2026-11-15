@@ -904,10 +904,11 @@ public static class EventApplier
             exile.Remove(id);
             command.Remove(id);
         }
-        // Remove spells/abilities they control from the stack.
+        // Remove spells/abilities they control from the stack, and (800.4a) any spell whose object they owned: that object
+        // just left the game with them (e.g. a spell copy they own that another player controls). Fixed 0.3.1, fuzz finding.
         var st = s2.Stack;
         foreach (var item in s2.Stack)
-            if (item.ControllerIndex == playerIndex)
+            if (item.ControllerIndex == playerIndex || (item.Kind == StackItemKind.Spell && toRemove.Contains(item.SourceObjectId)))
             {
                 st = st.Remove(item);
                 if (objs.TryGetValue(item.SourceObjectId, out var so) && so.Zone == Zone.Stack && so.ControllerIndex == playerIndex)
