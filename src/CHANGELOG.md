@@ -10,6 +10,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
   vs 7cf8241 (54,293 lists, 238 decided by dependency). I21 IL pin (transitive) + decoy ablation.
 - v0.1-v0.5 cards: `DslLowering` -> check (non-strict vocabulary, F2) -> reduce -> parse. Old reason texts kept; `cause` added.
   Test runs cross-check every pre-0.6 load against the pre-A2 parse (13,627 equal).
+- F5 (ruling 107f608): `DslLoader.LegacyCrossCheck` is `internal`; I1's IL scan also forbids library setters of it and of `TestPostLower`.
 - `MoveZone` copy branch keeps the caller's tapped flag (ruling s1). Capabilities and schema unchanged.
 
 ## [Unreleased] — 0.3.0 slice A1: DSL v0.6 loader tables + manifest oracle

@@ -592,8 +592,8 @@ public static partial class DslLoader
     }
 
     /// <summary>Test-only: parse every pre-0.6 card a second time with the pre-0.6 parser and throw on any difference from
-    /// the lowered result (Supported, the definition, token definitions). Off in production; the test runner turns it on.</summary>
-    public static bool LegacyCrossCheck { get; set; }
+    /// the lowered result (Supported, the definition, token definitions). Off in production; the test runner turns it on. Internal (0.3.0 F5): like TestEmitHook, only tests may set it (pinned by I1's IL scan).</summary>
+    internal static bool LegacyCrossCheck { get; set; }
     /// <summary>Test diagnostics: pre-0.6 card loads the cross-check compared (all equal, or the load threw), by outcome.</summary>
     public static long CrossCheckedSupported { get; private set; }
     public static long CrossCheckedUnsupported { get; private set; }
