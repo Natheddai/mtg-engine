@@ -501,7 +501,7 @@ public static partial class DslLoader
             else if (s.Equals("Legendary", StringComparison.OrdinalIgnoreCase)) legendary = true;
             else basic = true;
         }
-        var subtypes = StrList(c, "subtypes");
+        var subtypes = StrList(c, "subtypes").Select(SubtypeTable.Normalize).ToList(); // 0.3.1: CR U+2019 read as U+0027
 
         ManaCost? cost = null;
         if (c.TryGetProperty("manaCost", out var costEl) && costEl.ValueKind == JsonValueKind.String
@@ -981,7 +981,7 @@ public static partial class DslLoader
         if (e.TryGetProperty("subtypes", out var sEl) && sEl.ValueKind == JsonValueKind.Array)
             foreach (var s in sEl.EnumerateArray())
                 if (s.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(s.GetString()))
-                    subtypes.Add(s.GetString()!.Trim());
+                    subtypes.Add(SubtypeTable.Normalize(s.GetString()!.Trim()));
         List<string>? keywords = null;
         if (e.TryGetProperty("keywords", out var kEl) && kEl.ValueKind == JsonValueKind.Array)
         {
@@ -1067,7 +1067,7 @@ public static partial class DslLoader
         string? keyword = a.TryGetProperty("keyword", out var kEl) && kEl.ValueKind == JsonValueKind.String ? kEl.GetString() : null;
         if (keyword != null) keyword = keyword.Trim().ToLowerInvariant().Replace("-", "_");
         List<string>? addT = StrListOpt(a, "addTypes"), remT = StrListOpt(a, "removeTypes");
-        List<string>? addS = StrListOpt(a, "addSubtypes"), remS = StrListOpt(a, "removeSubtypes");
+        List<string>? addS = StrListOpt(a, "addSubtypes")?.Select(SubtypeTable.Normalize).ToList(), remS = StrListOpt(a, "removeSubtypes")?.Select(SubtypeTable.Normalize).ToList();
         switch (st)
         {
             case "pump":

@@ -19,7 +19,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   Combat + a decision type, so walkthrough first.
 - I2 checks record-ness, not immutability. I11 checks only that `DependencyOrder` exists. Both owed.
 
-- **Subtype table is still Forge's list** (marked as such). When the user supplies the official CR TXT (2026-06-19), regenerate it from 205.3 as its own commit (provenance = file name + date; one finding line per difference from Forge) (ruling 7cf8241).
+- Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).
 - **Origin flag** on `ContinuousEffectEntry` (static vs resolution-created; default "static" for old logs) must land **before the first resolution-created continuous effect: slice B at the latest** (ruling 7cf8241 F6).
 - Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).
 - Not routed through `Selectors` yet: fixed player sets (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement `scope`/`instead` matching (slice C), trigger `scope` (slice E).

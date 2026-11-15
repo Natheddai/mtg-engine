@@ -75,7 +75,7 @@ public sealed class V06Checker
             if (!DslVocabulary.Supertypes.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"supertype '{s}' unknown");
         var subSet = new HashSet<string>(T.SelectorFields["subtypes"].Values!, StringComparer.Ordinal);
         foreach (var s in StrArray(c, "subtypes", false, out _))
-            if (_strictVocabulary && !subSet.Contains(s)) Fail(RejectionCauses.Vocabulary, $"subtype '{s}' not in the CR 205.3 table");
+            if (_strictVocabulary && !subSet.Contains(SubtypeTable.Normalize(s))) Fail(RejectionCauses.Vocabulary, $"subtype '{s}' not in the CR 205.3 table");
         foreach (var k in StrArray(c, "keywords", false, out _))
             if (!DslVocabulary.KeywordSet.Contains(k.ToLowerInvariant().Replace("-", "_"))) Fail(RejectionCauses.Vocabulary, $"keyword '{k}' unknown");
         if (c.TryGetProperty("layout", out var lay))
@@ -209,7 +209,7 @@ public sealed class V06Checker
                 {
                     len++;
                     if (e.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); allStr = false; continue; }
-                    string s = e.GetString()!;
+                    string s = spec.ValuesFrom == "subtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!;
                     var vals = ValuesOf(spec);
                     if (vals != null && (_strictVocabulary || !spec.LegacyFreeText) && !vals.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown");
                     else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
@@ -274,7 +274,7 @@ public sealed class V06Checker
                     if (v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, $"selector '{p.Name}' must not be empty");
                     foreach (var e in v.EnumerateArray())
                         if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
-                        else if (!f.Values!.Contains(e.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown");
+                        else if (!f.Values!.Contains(p.Name is "subtypes" or "notSubtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown");
                     break;
                 case "stats":
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "selector 'stats' must be an array"); break; }
