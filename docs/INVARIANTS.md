@@ -17,7 +17,9 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `Test_Inv01` pins this from IL: `Describe.RunFile` is the only engine-library
   method allowed to reference `File`/`Directory`/`FileStream`, and no engine
   method may reference `DateTime.Now/UtcNow/Today`, `Environment.TickCount`,
-  `Stopwatch`, `System.Random` or `Guid.NewGuid`.
+  `Stopwatch`, `System.Random` or `Guid.NewGuid`. Since 0.3.0 (F5) the same scan
+  forbids any engine-library method from setting the test-only seams `TestEmitHook`,
+  `DslLoader.LegacyCrossCheck` or `DslLowering.TestPostLower` (all `internal`).
 - I2. State is immutable. Every change is an event appended to the log
   (`GameState`/`PlayerState`/`GameObject` are records; the applier folds with
   `with`, never mutates).
