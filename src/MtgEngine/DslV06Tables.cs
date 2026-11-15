@@ -387,6 +387,7 @@ public sealed record V06Tables(
         ["causes"] = RejectionCauses.All,
         ["subtypes"] = SubtypeTable.All,
         ["subtypeProvenance"] = SubtypeTable.Provenance,
+        ["subtypeNormalize"] = new Dictionary<string, string> { ["\u2019"] = "'" }, // read every subtype with these characters replaced
         ["manaPattern"] = ManaPattern,
         ["selector"] = new Dictionary<string, object>
         {

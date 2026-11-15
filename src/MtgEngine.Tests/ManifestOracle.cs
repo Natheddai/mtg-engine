@@ -61,6 +61,12 @@ public sealed class ManifestOracle
     private static string? Str(JsonElement o, string n) => Prop(o, n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     private static bool Flag(JsonElement o, string n) => Prop(o, n, out var v) && v.ValueKind == JsonValueKind.True;
     private JsonElement Subtypes => V.GetProperty("subtypes");
+    /// <summary>The manifest's subtype normalization (`v06.subtypeNormalize`, character -> replacement), applied before lookup.</summary>
+    private string NormSub(string s)
+    {
+        if (V.TryGetProperty("subtypeNormalize", out var m)) foreach (var p in m.EnumerateObject()) s = s.Replace(p.Name, p.Value.GetString());
+        return s;
+    }
 
     // ---------------------------------------------------------------- card
     private void Card(JsonElement c)
@@ -75,7 +81,7 @@ public sealed class ManifestOracle
             if (types.Count > 0 && types.All(t => Has(cardTypes, t)) && types.Distinct().Count() != 1) Bad("Unimplemented");
         }
         foreach (var s in Strings(c, "supertypes", false) ?? new()) if (!Has(M.GetProperty("supertypes"), s)) Bad("Vocabulary");
-        foreach (var s in Strings(c, "subtypes", false) ?? new()) if (!Has(Subtypes, s)) Bad("Vocabulary");
+        foreach (var s in Strings(c, "subtypes", false) ?? new()) if (!Has(Subtypes, NormSub(s))) Bad("Vocabulary");
         foreach (var k in Strings(c, "keywords", false) ?? new()) if (!Has(M.GetProperty("keywords"), k.ToLowerInvariant().Replace("-", "_"))) Bad("Vocabulary");
         if (Prop(c, "layout", out var lay))
         {
@@ -209,7 +215,7 @@ public sealed class ManifestOracle
                     {
                         len++;
                         if (e.ValueKind != JsonValueKind.String) { Bad("Structure"); all = false; continue; }
-                        if (set != null && !set.Contains(e.GetString()!)) Bad("Vocabulary");
+                        if (set != null && !set.Contains(Str(spec, "valuesFrom") == "subtypes" ? NormSub(e.GetString()!) : e.GetString()!)) Bad("Vocabulary");
                         else if (impl.ValueKind == JsonValueKind.Array && !Has(impl, e.GetString()!)) Bad("Unimplemented");
                     }
                     if (all && Flag(spec, "nonEmpty") && len == 0) Bad("Parameter");
@@ -267,7 +273,7 @@ public sealed class ManifestOracle
                     if (val.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
                     if (val.GetArrayLength() == 0) Bad("Parameter");
                     foreach (var e in val.EnumerateArray())
-                        if (e.ValueKind != JsonValueKind.String) Bad("Structure"); else if (!set!.Contains(e.GetString()!)) Bad("Vocabulary");
+                        if (e.ValueKind != JsonValueKind.String) Bad("Structure"); else if (!set!.Contains(Str(f, "valuesFrom") == "subtypes" ? NormSub(e.GetString()!) : e.GetString()!)) Bad("Vocabulary");
                     break;
                 case "stats":
                     if (val.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }

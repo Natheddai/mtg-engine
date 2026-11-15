@@ -492,8 +492,8 @@
       "Cave",
       "Centaur",
       "Chandra",
+      "Child",
       "Chimera",
-      "Chorus",
       "Citizen",
       "Class",
       "Cleric",
@@ -503,6 +503,7 @@
       "Comet",
       "Communicator",
       "Construct",
+      "Contraption",
       "Coward",
       "Coyote",
       "Crab",
@@ -717,7 +718,6 @@
       "Mercenary",
       "Merfolk",
       "Metathran",
-      "Mindless-One",
       "Mine",
       "Minion",
       "Minotaur",
@@ -945,7 +945,6 @@
       "Tyvar",
       "Ugin",
       "Ulgrotha",
-      "Undercity",
       "Unicorn",
       "Unknown Planet",
       "Urza",
@@ -957,7 +956,6 @@
       "Vau-N\u0027Akat",
       "Vedalken",
       "Vehicle",
-      "Vengeance",
       "Venser",
       "Vibranium",
       "Villain",
@@ -1000,7 +998,10 @@
       "Zombie",
       "Zubera"
     ],
-    "subtypeProvenance": "Card-Forge/forge TypeLists.txt (master, 2026-11-14); not CR 205.3 text; unverified against the 2026-06-19 pin",
+    "subtypeProvenance": "CR 205.3, Comprehensive Rules 2026-11-06 (cr-205.3-subtypes-20261106.json); apostrophes normalized U\u002B2019 -\u003E U\u002B0027",
+    "subtypeNormalize": {
+      "\u2019": "\u0027"
+    },
     "manaPattern": "^(\\{([0-9]\u002B|[WUBRGC])\\})\u002B$",
     "selector": {
       "fields": {

@@ -8,6 +8,9 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 ### CR pin move (no version bump; ruling 50fa442 Part 1)
 - `RulesVersion.EffectiveDate` 2026-06-19 -> 2026-11-06 (official text supplied by the user, kept at `docs/cr/`, reference only:
   the engine never reads it, I1). Manifest `comprehensiveRules` changes. Cited-rule audit: `docs/cr/citation-audit-20261106.md`.
+- Subtype table regenerated from CR 205.3 (2026-11-06) by `tools/gen-subtype-table.py`: +Child, +Contraption; -Chorus,
+  -Mindless-One, -Undercity, -Vengeance (Forge-only). U+2019 is read as U+0027 everywhere a subtype is read; manifest
+  `v06.subtypeNormalize` states it and the oracle applies it. Schema unchanged.
 
 ## [0.3.0] — slice A2: Selectors live; v0.1-v0.5 load through lowering Selectors live; v0.1-v0.5 load through lowering
 

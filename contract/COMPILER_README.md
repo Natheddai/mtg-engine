@@ -256,8 +256,9 @@ in the schema, but the engine has no behaviour for it yet; this seventh cause is
   `v06.effects`, `v06.staticNodes`, `v06.triggerShapes`): per-kind field lists, `implemented` subsets and `maxEffects`.
   `replacement` bodies pass through unchanged until the replacement slice.
 - **Subtypes** (`v06.subtypes`, `subtypeProvenance`): a closed table, checked for the card's own subtypes and for
-  selector `subtypes`. **It is a Forge-derived proxy, not CR 205.3 text** (see `subtypeProvenance`); treat additions as a
-  manifest change, not a schema change.
+  selector `subtypes`. Since engine 0.3.1 it is **CR 205.3, Comprehensive Rules 2026-11-06** (see `subtypeProvenance`);
+  it moves with the CR pin, so treat additions as a manifest change, not a schema change. Before lookup, replace every
+  character listed in `v06.subtypeNormalize` (today: U+2019 -> U+0027), so `Urza’s` and `Urza's` are the same subtype.
 - **Constraints** (`v06.constraints`): data, `{id, scope: card|ability|selector, kind: implies|forbids, if:[Match],
   then:[Match]}` with `Match = {path, op: eq|ne|in|present|absent, value}`; a path supports `a.b[*]` and `[n]`.
   Evaluate with: `implies` fails when every `if` holds and some `then` does not; `forbids` fails whenever every `if`
