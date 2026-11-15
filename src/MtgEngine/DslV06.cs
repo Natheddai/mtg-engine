@@ -32,6 +32,7 @@ public sealed class V06Checker
     private readonly Dictionary<string, Dictionary<string, string>> _wordByCanon = new();
 
     private bool _strictVocabulary = true;
+    private int _minor = 6; // 0.3.2: the file's schema MINOR; vocabulary marked Since a later minor is unknown to it
 
     private V06Checker(V06Tables t)
     {
@@ -47,14 +48,15 @@ public sealed class V06Checker
     /// <param name="strictVocabulary">Check the card's own subtype line against the subtype table, and fields that were free text
     /// before 0.6 (`FieldSpec.LegacyFreeText`) against their value sets. True for files declaring 0.6; false for lowered v0.1-v0.5
     /// cards (ruling 7cf8241 F2: pre-0.6 files keep loading as before).</param>
-    public static V06Verdict Check(JsonElement card, V06Tables? tables = null, bool strictVocabulary = true)
+    public static V06Verdict Check(JsonElement card, V06Tables? tables = null, bool strictVocabulary = true, int minor = 6)
     {
-        var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary };
+        var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor };
         c.Card(card);
         return new V06Verdict(c.F);
     }
 
     private void Fail(string cause, string reason) => F.Add(new V06Failure(cause, reason));
+    private bool InVersion(string? since) => since == null || int.Parse(since.Split('.')[1]) <= _minor;
 
     // ------------------------------------------------------------------ card
     private void Card(JsonElement c)
@@ -169,9 +171,10 @@ public sealed class V06Checker
     private void Fields(JsonElement obj, Dictionary<string, FieldSpec> specs, Ctx ctx, string? skip = null)
     {
         foreach (var p in obj.EnumerateObject())
-            if (p.Name != skip && !specs.ContainsKey(p.Name)) Fail(RejectionCauses.Structure, $"unknown field '{p.Name}'");
+            if (p.Name != skip && (!specs.TryGetValue(p.Name, out var ps) || !InVersion(ps.Since))) Fail(RejectionCauses.Structure, $"unknown field '{p.Name}'");
         foreach (var (name, spec) in specs.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
+            if (!InVersion(spec.Since)) continue;
             if (!obj.TryGetProperty(name, out var v)) { if (spec.Required) Fail(RejectionCauses.Structure, $"missing '{name}'"); continue; }
             Value(name, spec, v, ctx with { Owner = obj });
         }
@@ -410,7 +413,8 @@ public sealed class V06Checker
         int count = v.GetArrayLength();
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
-        else if (count != ak.ImplementedEffects) Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
+        else if (ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects) Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
+        int targeted = 0;
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         string? costKind = null;
         if (kind == "activated" && owner.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.GetArrayLength() == 1
@@ -420,20 +424,20 @@ public sealed class V06Checker
             if (e.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "effect must be an object"); continue; }
             if (!e.TryGetProperty("node", out var nEl) || nEl.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "effect needs a string 'node'"); continue; }
             string node = nEl.GetString()!;
-            if (!T.EffectNodes.TryGetValue(node, out var en)) { Fail(RejectionCauses.Vocabulary, $"effect node '{node}' unknown"); continue; }
+            if (!T.EffectNodes.TryGetValue(node, out var en) || !InVersion(en.Since)) { Fail(RejectionCauses.Vocabulary, $"effect node '{node}' unknown"); continue; }
             if (!ak.Effects.Contains(node)) { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
             int before = F.Count; _lastTarget = null;
             Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
             if (!ak.EffectsImplemented.Contains(node)) { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
             if (F.Count != before || _lastTarget == null) continue;
             string w = _lastTarget;
+            if (w.StartsWith("target", StringComparison.Ordinal) && ak.MaxTargetedEffects is int mt && ++targeted > mt)
+                Fail(RejectionCauses.Unimplemented, $"{kind} with more than {mt} targeted effect not implemented");
             bool shapeOk = kind switch
             {
                 "spell" => DslVocabulary.SpellTripleSet.Contains((node, w, spellTargets ?? "none")),
                 "triggered" => T.TriggerShapes.TryGetValue(node, out var ws) && ws.Contains(w),
-                "activated" => node == "addMana"
-                    ? costKind != null && DslVocabulary.ActivatedShapes.Any(x => x.Cost == costKind && x.Node == node && x.Target == w)
-                    : T.ActivatedTargets.TryGetValue(node, out var aws) && aws.Contains(w),
+                "activated" => T.ActivatedTargets.TryGetValue(node, out var aws) && aws.Contains(w), // 0.3.2: addMana too
                 _ => true,
             };
             if (!shapeOk) Fail(RejectionCauses.Constraint, $"effect '{node}' with target '{w}' is not an implemented shape");
@@ -585,9 +589,9 @@ public static class AmountEvaluator
 public static partial class DslLoader
 {
     /// <summary>v0.6 entry: check, then either reduce+parse (supported) or load as unsupported with reason and cause.</summary>
-    private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra)
+    private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra, int minor = 6)
     {
-        var verdict = V06Checker.Check(c);
+        var verdict = V06Checker.Check(c, minor: minor);
         if (!verdict.Supported)
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
         var reduced = V06Checker.Reduce(c);

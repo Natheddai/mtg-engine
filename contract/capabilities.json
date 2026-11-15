@@ -1,13 +1,14 @@
 {
-  "engine": "0.3.1",
-  "dsl": "0.6",
+  "engine": "0.3.2",
+  "dsl": "0.7",
   "dslAccepted": [
     "0.1",
     "0.2",
     "0.3",
     "0.4",
     "0.5",
-    "0.6"
+    "0.6",
+    "0.7"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -21,9 +22,12 @@
     "destroy",
     "destroyAll",
     "draw",
+    "gainControl",
     "gainLife",
+    "grantKeyword",
     "loseLife",
-    "moveZone"
+    "moveZone",
+    "pump"
   ],
   "effectNodesDefinedNotImplemented": [
     "preventDamage",
@@ -313,7 +317,7 @@
     "leavesBattlefield"
   ],
   "effectsPerAbility": {
-    "activated": 1,
+    "activated": 2,
     "spell": 1,
     "trigger": 1
   },
@@ -1313,7 +1317,9 @@
           "you": "{\u0022controller\u0022:\u0022you\u0022,\u0022of\u0022:\u0022player\u0022}",
           "eachOpponent": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022player\u0022}",
           "eachPlayer": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022player\u0022}",
-          "eachCreature": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
+          "eachCreature": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
+          "self": "{\u0022self\u0022:true}",
+          "creaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
         },
         "staticAffected": {
           "eachCreature": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
@@ -1869,8 +1875,11 @@
           "attach",
           "damage",
           "draw",
+          "gainControl",
           "gainLife",
+          "grantKeyword",
           "loseLife",
+          "pump",
           "unattach"
         ],
         "effectsImplemented": [
@@ -1878,8 +1887,11 @@
           "addMana",
           "damage",
           "draw",
+          "gainControl",
           "gainLife",
-          "loseLife"
+          "grantKeyword",
+          "loseLife",
+          "pump"
         ],
         "maxEffects": 2,
         "implementedEffects": 1,
@@ -1902,7 +1914,9 @@
           "untap"
         ],
         "implementedCosts": 1,
-        "implementedCostsMax": 7
+        "implementedCostsMax": 7,
+        "implementedEffectsMax": 2,
+        "maxTargetedEffects": 1
       },
       "static": {
         "supported": true,
@@ -2178,6 +2192,27 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "amount": {
+            "type": "int",
+            "required": false,
+            "min": 1,
+            "nonEmpty": false,
+            "since": "0.7"
+          },
+          "orColors": {
+            "type": "strlist",
+            "required": false,
+            "values": [
+              "B",
+              "C",
+              "G",
+              "R",
+              "U",
+              "W"
+            ],
+            "nonEmpty": true,
+            "since": "0.7"
           }
         }
       },
@@ -2529,6 +2564,100 @@
       "skip": {
         "slots": {}
       },
+      "gainControl": {
+        "slots": {
+          "duration": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "indefinite",
+              "untilEndOfTurn"
+            ],
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          }
+        },
+        "since": "0.7"
+      },
+      "grantKeyword": {
+        "slots": {
+          "duration": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "indefinite",
+              "untilEndOfTurn"
+            ],
+            "nonEmpty": false
+          },
+          "keyword": {
+            "type": "enum",
+            "required": true,
+            "values": [
+              "cant_attack",
+              "cant_block",
+              "deathtouch",
+              "defender",
+              "double_strike",
+              "first_strike",
+              "flash",
+              "flying",
+              "haste",
+              "hexproof",
+              "indestructible",
+              "lifelink",
+              "menace",
+              "reach",
+              "trample",
+              "vigilance",
+              "ward"
+            ],
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          }
+        },
+        "since": "0.7"
+      },
+      "pump": {
+        "slots": {
+          "duration": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "indefinite",
+              "untilEndOfTurn"
+            ],
+            "nonEmpty": false
+          },
+          "power": {
+            "type": "int",
+            "required": true,
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          },
+          "toughness": {
+            "type": "int",
+            "required": true,
+            "nonEmpty": false
+          }
+        },
+        "since": "0.7"
+      },
       "unattach": {
         "slots": {
           "attachment": {
@@ -2648,6 +2777,9 @@
       "addCounters": [
         "targetCreature"
       ],
+      "addMana": [
+        "you"
+      ],
       "damage": [
         "eachOpponent",
         "eachPlayer",
@@ -2660,8 +2792,16 @@
       "draw": [
         "you"
       ],
+      "gainControl": [
+        "targetCreature"
+      ],
       "gainLife": [
         "you"
+      ],
+      "grantKeyword": [
+        "creaturesYouControl",
+        "self",
+        "targetCreature"
       ],
       "loseLife": [
         "eachOpponent",
@@ -2669,6 +2809,11 @@
         "targetOpponent",
         "targetPlayer",
         "you"
+      ],
+      "pump": [
+        "creaturesYouControl",
+        "self",
+        "targetCreature"
       ]
     },
     "keywordExpansions": {

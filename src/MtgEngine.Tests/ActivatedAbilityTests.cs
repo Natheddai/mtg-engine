@@ -14,7 +14,7 @@ namespace MtgEngine.Tests;
 public static class ActivatedAbilityTests
 {
     // ------------------------------------------------------------------ harness
-    private static GameEngine Game(ulong seed, (string, int)[] mine, (string, int)[]? opp = null, string land = "forest", int turn = 5)
+    internal static GameEngine Game(ulong seed, (string, int)[] mine, (string, int)[]? opp = null, string land = "forest", int turn = 5)
     {
         var mineDeck = TestHelpers.Deck(new[] { (land, 24) }.Concat(mine).ToArray());
         var oppDeck = TestHelpers.Deck(opp ?? new[] { ("forest", 24), ("grizzly", 16) });
@@ -25,21 +25,21 @@ public static class ActivatedAbilityTests
     }
 
     internal static GameEngine? LastEngine;
-    private static void Check(GameEngine eng)
+    internal static void Check(GameEngine eng)
     {
         FuzzTests.ValidateState(eng);
         Assert.True(GameSerialization.StatesEqual(eng.State, GameEngine.RebuildFromLog(eng.Log.ToList())), "replay-from-log equals live state");
     }
 
     /// <summary>Pass (no stack) until `p` holds priority in `p`'s own next Main1 (a new turn: creatures that were there are unsick).</summary>
-    private static void NextMain(GameEngine eng, int p)
+    internal static void NextMain(GameEngine eng, int p)
     {
         int t0 = eng.State.TurnNumber;
         TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t0 && e.State.ActivePlayer == p && e.State.Step == TurnStep.Main1
             && e.Pending is PriorityActionRequest pr && pr.PlayerIndex == p, 1500);
     }
 
-    private static PriorityActionRequest Prio(GameEngine eng, int p)
+    internal static PriorityActionRequest Prio(GameEngine eng, int p)
     {
         LastEngine = eng;
         TestHelpers.AutoHandleNonPriority(eng);
@@ -53,12 +53,12 @@ public static class ActivatedAbilityTests
         return pr;
     }
 
-    private static bool Avail(GameEngine eng, int p, int obj, int idx = 0)
+    internal static bool Avail(GameEngine eng, int p, int obj, int idx = 0)
         => Prio(eng, p).Available.Any(a => a.Type == PriorityActionType.ActivateAbility && a.CardObjectId == obj && a.AbilityIndex == idx);
 
     /// <summary>Activate and answer the activation's own requests (target by id if given, else the first option; option 0 for
     /// cost and mana choices). Returns the priority submission's result.</summary>
-    private static SubmitResult Act(GameEngine eng, int p, int obj, int idx = 0, int? target = null, int costOption = 0, int manaOption = 0)
+    internal static SubmitResult Act(GameEngine eng, int p, int obj, int idx = 0, int? target = null, int costOption = 0, int manaOption = 0)
     {
         var pr = Prio(eng, p);
         var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, p, PriorityActionType.ActivateAbility, obj, idx));
@@ -80,11 +80,11 @@ public static class ActivatedAbilityTests
         return r;
     }
 
-    private static int Mana(GameEngine eng, int p) => TestHelpers.PlayLandThenTapAll(eng, p);
-    private static void Must(SubmitResult r, string what) => Assert.True(r.Ok, what + ": " + r.Rejection?.Reason);
-    private static int Opp(GameEngine eng, string def) => eng.State.Battlefield.First(id => eng.State.Objects[id].ControllerIndex == 1 && eng.State.Objects[id].DefinitionId == def);
-    private static StackItem Item(GameEngine eng, int sid) => eng.State.Stack.Single(s => s.StackId == sid);
-    private static int LastActivated(GameEngine eng) => eng.Log.OfType<AbilityActivatedEvent>().Last().Item.StackId;
+    internal static int Mana(GameEngine eng, int p) => TestHelpers.PlayLandThenTapAll(eng, p);
+    internal static void Must(SubmitResult r, string what) => Assert.True(r.Ok, what + ": " + r.Rejection?.Reason);
+    internal static int Opp(GameEngine eng, string def) => eng.State.Battlefield.First(id => eng.State.Objects[id].ControllerIndex == 1 && eng.State.Objects[id].DefinitionId == def);
+    internal static StackItem Item(GameEngine eng, int sid) => eng.State.Stack.Single(s => s.StackId == sid);
+    internal static int LastActivated(GameEngine eng) => eng.Log.OfType<AbilityActivatedEvent>().Last().Item.StackId;
 
     // ------------------------------------------------------------------ 602.2 order, 602.2a, 118.10, 603.3b
     [MtgTest]
@@ -599,5 +599,34 @@ public static class ActivatedAbilityTests
             Check(e);
         }
         Assert.False(m0.SubmitDecision(new AbilityManaPaymentResponse(mreq.RequestId, 0, -1)).Ok, "an unlisted option is rejected");
+
+        // 0.3.2 (B2) ManaChoiceRequest: prism ({T}: add one mana of any color). Asked after the cost (605.3b/106.1).
+        GameEngine ChoiceScenario()
+        {
+            var e = Game(9131, new[] { ("zorvax_prism", 16) });
+            int pz = TestHelpers.SetupCreature(e, 0, "zorvax_prism");
+            NextMain(e, 0);
+            var pr = Prio(e, 0);
+            Assert.True(e.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.ActivateAbility, pz, 0)).Ok);
+            return e;
+        }
+        var k0 = ChoiceScenario();
+        var kreq = (ManaChoiceRequest)k0.Pending!;
+        Assert.Equal("White,Blue,Black,Red,Green", string.Join(",", kreq.Options), "(a) every color the ability can add is listed");
+        Assert.True(kreq.PlayerIndex == 0 && k0.State.Objects[kreq.SourceObjectId].ControllerIndex == 0 && kreq.Amount == 1,
+            "(b) the request names only the activator, its own permanent and the amount (public information)");
+        for (int i = 0; i < kreq.Options.Length; i++)
+        {
+            var e = ChoiceScenario(); var q = (ManaChoiceRequest)e.Pending!;
+            var before = e.State.Players[0].Mana;
+            Assert.True(e.SubmitDecision(new ManaChoiceResponse(q.RequestId, 0, i)).Ok, $"color option {i} accepted");
+            Assert.Equal(before.Total + 1, e.State.Players[0].Mana.Total, "one mana added");
+            Assert.Equal(1, e.State.Players[0].Mana.ForColor(q.Options[i]) - before.ForColor(q.Options[i]), "of the chosen color");
+            Check(e);
+        }
+        string kh = GameSerialization.StateHash(k0.State); int kn = k0.Log.Count;
+        Assert.False(k0.SubmitDecision(new ManaChoiceResponse(kreq.RequestId, 0, kreq.Options.Length)).Ok, "an unlisted option is rejected");
+        Assert.False(k0.SubmitDecision(new ManaChoiceResponse(kreq.RequestId, 1, 0)).Ok, "another player's answer is rejected");
+        Assert.True(kh == GameSerialization.StateHash(k0.State) && kn == k0.Log.Count, "and nothing changed");
     }
 }

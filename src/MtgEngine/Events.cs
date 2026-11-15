@@ -69,6 +69,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
+[JsonDerivedType(typeof(ManaAbilityActivatedEvent), "manaAbilityActivated")]
 public abstract record GameEvent(int Seq);
 
 // --- setup (v2: Version carried; shuffle states its resulting order) ---
@@ -85,6 +86,9 @@ public sealed record PlayerTurnBeganEvent(int Seq, int Player, int TurnNumber) :
 /// <summary>0.3.1 (slice B1): an activated ability was put on the stack (602.2a), before its costs are paid. States the stack
 /// item (id validated against NextStackId) and whether it spends a once-each-turn use (602.5b).</summary>
 public sealed record AbilityActivatedEvent(int Seq, StackItem Item, bool OncePerTurn) : GameEvent(Seq);
+/// <summary>0.3.2 (slice B2): a mana ability was activated (605.3b: no stack). Logged before its costs, for the audit trail
+/// and the once-each-turn use (602.5b).</summary>
+public sealed record ManaAbilityActivatedEvent(int Seq, int Player, int SourceObjectId, int AbilityIndex, bool OncePerTurn) : GameEvent(Seq);
 public sealed record StepAdvancedEvent(int Seq, TurnStep NewStep) : GameEvent(Seq);
 
 // --- mana / tapping ---
@@ -116,7 +120,7 @@ public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEv
 public sealed record TriggerPlacedEvent(int Seq, int TriggerId, int StackId, int Controller, string DefinitionId, int SourceObjectId, string TriggerName, ImmutableArray<Target> Targets, string? ConditionControlsDef = null, bool FromDelayed = false, CardEffect Effect = CardEffect.None, int EffectValue = 0, TurnStep? DelayedUntilStep = null, string? EffectTargetPlayer = null, bool RequiresCommander = false) : GameEvent(Seq);
 /// <summary>A queued trigger was dropped (intervening-if false at placement). Consumes the queue entry.</summary>
 public sealed record TriggerDroppedEvent(int Seq, int TriggerId, string Reason) : GameEvent(Seq);
-public enum SpellOutcome { EnterBattlefield, Draw, Destroy, Counter, Fizzle, AbilityDraw, AbilityLife, Delayed, None, Damage, LifeLoss, Token, Counters, ZoneChange, AbilityDamage, AbilityLifeLoss, MassDestroy, Copy, CopyToken }
+public enum SpellOutcome { EnterBattlefield, Draw, Destroy, Counter, Fizzle, AbilityDraw, AbilityLife, Delayed, None, Damage, LifeLoss, Token, Counters, ZoneChange, AbilityDamage, AbilityLifeLoss, MassDestroy, Copy, CopyToken, AbilityEffects }
 /// <summary>Thin resolution marker: pops StackId. All object moves/draws are separate events.</summary>
 public sealed record SpellResolvedEvent(int Seq, int StackId, SpellOutcome Outcome, int? TargetObjectId, int? TargetStackId) : GameEvent(Seq);
 /// <summary>A delayed trigger was created at resolution (603.7). Appends to state DelayedTriggers.</summary>
@@ -257,6 +261,9 @@ public static class EventApplier
             DecisionLoggedEvent e => s,
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
+            ManaAbilityActivatedEvent e => e.OncePerTurn
+                ? s with { ActivationsThisTurn = (s.ActivationsThisTurn ?? ImmutableList<ActivationUse>.Empty).Add(new ActivationUse(e.SourceObjectId, e.AbilityIndex)) }
+                : s,
             PlayerTurnBeganEvent e => s with
             {
                 TurnMarks = (s.TurnMarks ?? ImmutableList<TurnMark>.Empty).RemoveAll(m => m.Player == e.Player).Add(new TurnMark(e.Player, e.TurnNumber, e.Seq)),
@@ -687,6 +694,8 @@ public static class EventApplier
     {
         if (e.Effect.Id != s.NextContinuousId)
             throw new InvalidOperationException($"ContinuousCreated: id {e.Effect.Id} != NextContinuousId {s.NextContinuousId}.");
+        if (e.Effect.Origin == "resolution" && e.Effect.Timestamp != e.Seq) // 613.7b: a resolution effect's timestamp is its creation
+            throw new InvalidOperationException($"ContinuousCreated: resolution effect timestamp {e.Effect.Timestamp} != its Seq {e.Seq}.");
         return s with
         {
             NextContinuousId = s.NextContinuousId + 1,
@@ -950,7 +959,9 @@ public static class EventApplier
         var gone = toRemove.ToHashSet();
         var ce = s2.ContinuousEffects;
         foreach (var e in s2.ContinuousEffects)
-            if (gone.Contains(e.SourceObjectId)) ce = ce.Remove(e);
+            // A resolution effect outlives its source (611.2c), so only a control effect giving control to the gone player ends
+            // with them (800.4a); its other resolution effects end by duration.
+            if (e.Origin == "resolution" ? e.ControllerPlayer == playerIndex : gone.Contains(e.SourceObjectId)) ce = ce.Remove(e);
         var re = s2.ReplacementEffects;
         foreach (var e in s2.ReplacementEffects)
             // Spell-anchored entries (0.2.12) name no live source (a ceased

@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -301,8 +301,12 @@ public static class FuzzTests
         };
         if (actReq != eng.StagedActivation)
             throw new Exception($"Staging/pending mismatch: activation request {actReq} vs staged {eng.StagedActivation}.");
-        if (eng.StagedActivationRemainderStackId is int ars && !s.Stack.Any(st => st.StackId == ars && st.Kind == StackItemKind.ActivatedAbility))
+        if (eng.StagedActivationRemainderStackId is int ars && ars >= 0 && !s.Stack.Any(st => st.StackId == ars && st.Kind == StackItemKind.ActivatedAbility))
             throw new Exception($"Staged ActivationRemainder pays for stack #{ars}, which is not an activated ability on the stack.");
+        // 0.3.2: a mana-color choice (mana ability or ability resolution) is pending iff its staging is held, for the same source/ability/player.
+        var mcReq = eng.Pending is ManaChoiceRequest mcr ? (mcr.SourceObjectId, mcr.AbilityIndex, mcr.PlayerIndex) : ((int, int, int)?)null;
+        if (mcReq != eng.StagedManaChoice)
+            throw new Exception($"Staging/pending mismatch: mana choice request {mcReq} vs staged {eng.StagedManaChoice}.");
         // choose-target staging sanity: a ChooseCopyTargetsRequest pending holds
         // staged inputs only (matching request/player/stack ids, copied spell
         // still on the stack, non-empty options, target count consistent);
@@ -500,6 +504,12 @@ public static class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
                         break;
                     }
+                case ManaChoiceRequest mcq:
+                    {
+                        var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
+                        if (!r.Ok) throw new Exception($"seed {seed}: mana choice rejected: {r.Rejection}");
+                        break;
+                    }
                 case DiscardRequest dr:
                     {
                         var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
@@ -673,6 +683,12 @@ public static class FuzzTests
                             if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
                             break;
                         }
+                    case ManaChoiceRequest mcq:
+                        {
+                            var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
+                            if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
+                            break;
+                        }
                     case DiscardRequest dr:
                         {
                             var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
@@ -754,6 +770,8 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome != SpellOutcome.Fizzle)) reach.AbilityResolved++;
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome == SpellOutcome.Fizzle)) reach.AbilityFizzled++;
                 if (sawActPause) reach.ActivationPaused++;
+                if (eng.Log.Any(e => e is ManaAbilityActivatedEvent)) reach.ManaAbilityGeneric++;
+                if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
             }
     }
 
@@ -789,6 +807,8 @@ public static class FuzzTests
         if (reach.AbilityActivated == 0) zero.Add("abilityActivated");
         if (reach.AbilityResolved == 0) zero.Add("abilityResolved");
         if (reach.ActivationPaused == 0) zero.Add("activationPaused");
+        if (reach.ManaAbilityGeneric == 0) zero.Add("manaAbilityGeneric");
+        if (reach.LockedEffect == 0) zero.Add("lockedEffect");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }

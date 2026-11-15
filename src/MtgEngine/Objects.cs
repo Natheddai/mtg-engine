@@ -54,7 +54,8 @@ public sealed record StackItem(
     bool RequiresCommander = false, // intervening-if controlsCommander (checked at queue + place + resolve)
     // 0.3.1 (slice B1): activated abilities. Serialized only when set, so pre-B states hash as before.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0, // index into CardDefinition.Activated
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastKnownInfo? SourceLki = null // 113.7a/608.2h: refreshed when the source moves
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastKnownInfo? SourceLki = null, // 113.7a/608.2h: refreshed when the source moves
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<AbilityEffect>? Effects = null // 0.3.2: the ability's effect list (finding 13)
 );
 
 /// <summary>
@@ -136,7 +137,12 @@ public sealed record ContinuousEffectEntry(
     List<string>? AddTypes = null, // changeTypes additions (card types)
     List<string>? RemoveTypes = null, // changeTypes removals (card types)
     List<string>? AddSubtypes = null, // changeTypes additions (subtypes)
-    List<string>? RemoveSubtypes = null // changeTypes removals (subtypes)
+    List<string>? RemoveSubtypes = null, // changeTypes removals (subtypes)
+    // 0.3.2 (slice B2, finding 4/F6): resolution-created entries. Null/default on every static entry and every pre-B2 log.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,          // "resolution"; null = static ability
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<int>? AffectedIds = null,  // 611.2c: locked set (object ids)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ControllerPlayer = null,  // setController: the resolved "you" (113.7a)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatedTurn = null        // turn created (302.6 after gain control)
 );
 
 /// <summary>One active replacement effect (CR 614-616; hook slice carries the

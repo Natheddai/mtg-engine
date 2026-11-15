@@ -62,6 +62,32 @@ public static class BCards
         Card("zorvax_pyre", "Creature", "{2}", 1, 1, Act(Life(1) + "," + SacSelf, Dmg(2, TgtAny))),                             // §4: pay life, then sacrifice
     };
 
+    private const string Mine = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}";
+    public static string AddMana(string color, string more = "") => "{\"node\":\"addMana\",\"color\":\"" + color + "\",\"target\":" + You + more + "}";
+    public static string Pump(int p, int t, string tgt, string dur = "") => "{\"node\":\"pump\",\"power\":" + p + ",\"toughness\":" + t + ",\"target\":" + tgt
+        + (dur == "" ? "" : ",\"duration\":\"" + dur + "\"") + "}";
+    public static string Grant(string kw, string tgt) => "{\"node\":\"grantKeyword\",\"keyword\":\"" + kw + "\",\"target\":" + tgt + "}";
+    public static string Steal(string dur) => "{\"node\":\"gainControl\",\"target\":" + TgtCreature + ",\"duration\":\"" + dur + "\"}";
+    public const string SelfSel = Self, TargetCreatureSel = TgtCreature, MineSel = Mine;
+
+    /// <summary>Slice B2 (0.3.2) cards, DSL v0.7: mana abilities (605.1a), effect lists, resolution-created continuous effects.</summary>
+    public static readonly string[] V07 =
+    {
+        Card("zorvax_dork", "Creature", "{1}", 1, 1, Act(Tap, AddMana("G"))),                                           // non-land {T}: add {G} (sick)
+        Card("zorvax_prism", "Creature", "{2}", 0, 1, Act(Tap, AddMana("W", ",\"orColors\":[\"U\",\"B\",\"R\",\"G\"]"))), // any color
+        Card("zorvax_border", "Land", "", 0, 0, Act(Tap, AddMana("R", ",\"orColors\":[\"W\"]"))),                      // {R} or {W}
+        Card("zorvax_painland", "Land", "", 0, 0, Act(Tap, AddMana("B") + "," + Dmg(1, You))),                         // painland [addMana, damage you]
+        Card("zorvax_ritualist", "Creature", "{2}", 1, 1, Act(SacSelf, AddMana("R", ",\"amount\":2"))),               // sacrifice: add {R}{R}
+        Card("zorvax_seer", "Creature", "{2}", 1, 1, Act(Tap, AddMana("U") + "," + Draw(1))),                          // 605.1a: draw -> not a mana ability
+        Card("zorvax_shard", "Creature", "{2}", 1, 1, Act(Tap, AddMana("R") + "," + Dmg(1, TgtCreature))),            // 605.1a: targeted -> stack
+        Card("zorvax_brute", "Creature", "{2}", 2, 2, Act(Mana("{1}"), Pump(1, 1, Self))),                              // firebreathing-like
+        Card("zorvax_captain", "Creature", "{3}", 2, 2, Act(Mana("{2}") + "," + Tap, Pump(1, 0, Mine))),                 // team pump, locked set
+        Card("zorvax_coach", "Creature", "{2}", 1, 2, Act(Tap, Pump(2, 2, TgtCreature) + "," + Gain(1))),               // targeted pump + gain
+        Card("zorvax_wingsmith", "Creature", "{2}", 1, 1, Act(Mana("{1}"), Grant("flying", TgtCreature))),
+        Card("zorvax_thief", "Creature", "{3}", 1, 1, Act(Mana("{2}") + "," + Tap, Steal("untilEndOfTurn"))),          // threaten-like
+        Card("zorvax_tyrant", "Creature", "{4}", 2, 2, Act(Mana("{3}") + "," + SacSelf, Steal("indefinite"))),         // control persists after source leaves
+    };
+
     /// <summary>Dies replacements (v0.2 shape, as ReplacementOrderTests): two at once make a sacrifice cost pause (616.1). Neither is
     /// "skip": a skipped lethal-damage death loops the SBA pass forever (pre-existing; reported, not fixed here).</summary>
     public static readonly string[] Replacements =
@@ -78,6 +104,7 @@ public static class BCards
 
     public static IEnumerable<CardDefinition> Load()
         => DslLoader.LoadFromJson("{\"schemaVersion\":\"0.6\",\"cards\":[" + string.Join(",", V06) + "]}").All
+            .Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.7\",\"cards\":[" + string.Join(",", V07) + "]}").All)
             .Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.2\",\"cards\":[" + string.Join(",", Replacements) + "]}").All);
 
     public static string[] Ids => Load().Select(d => d.Id).ToArray();

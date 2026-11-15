@@ -1,10 +1,10 @@
-# Card-compiler contract — MTG engine 0.3.0 / Card DSL 0.6
+# Card-compiler contract — MTG engine 0.3.2 / Card DSL 0.7
 
 This folder is the whole interface between the engine and the card compiler.
 The compiler vendors a copy, pinned by engine version, and never edits it. The
 engine never reads compiler code.
 
-Source of truth for **shape**: `card-dsl.v0.6.json` (JSON Schema, draft
+Source of truth for **shape**: `card-dsl.v0.7.json` (JSON Schema, draft
 2020-12; `additionalProperties: false` everywhere, so typos fail loudly).
 Source of truth for **what the engine runs**: `capabilities.json`, the output
 of the engine's `capabilities` command (generated from the loader's dispatch
@@ -18,11 +18,11 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
   unsupported. Since 0.2.18 the manifest also carries the loader's version,
   layout, instead-pairing, instead-target and copy-target tables (see
   "Manifest keys added in 0.2.18"): read them instead of hard-coding.
-- `card-dsl.v0.1.json` … `card-dsl.v0.6.json` — every schema version. Older
+- `card-dsl.v0.1.json` … `card-dsl.v0.7.json` — every schema version. Older
   files keep loading (see rule 1).
-- `schema-diff-v01-v02.json`, `-v02-v03`, `-v03-v04`, `-v04-v05` — the engine's
+- `schema-diff-v01-v02.json`, `-v02-v03`, `-v03-v04`, `-v04-v05`, `-v05-v06`, `-v06-v07` — the engine's
   machine `schema-diff` output for each step (all `versionOk: true`, all MINOR,
-  0 breaking). Unchanged since 0.2.16 (no schema change in 0.2.17, 0.2.18 or 0.2.19).
+  0 breaking). v05-v06 was added in 0.3.0, v06-v07 in 0.3.2.
 - `card-dsl-v0.1-spec.md` — versioning + loader contract (schema wins on shape,
   spec wins on process). `card-dsl-v0.2-diff.md` — the v0.1→v0.2 design note.
 - `cards.json` — the engine's 40-card test set (DSL 0.1, all Supported). Copy
@@ -218,6 +218,29 @@ every other activated ability is described by the v0.6 tables:
   can never be activated (CR 118.3).
 - `timing` (`instant`/`sorcery`), `limit` (`oncePerTurn`), `zone` (`battlefield`/`hand`) and `activateIf` with `controls`
   or `controlsCommander` are implemented.
+
+**Engine 0.3.2 / DSL 0.7 (slice B2): effect lists, mana abilities, resolution-created effects.** `schema-diff` v0.6 -> v0.7
+is `versionOk: true`, MINOR (`schema-diff-v06-v07.json`; it lists the three node-enum additions; the new effect properties
+`keyword`, `duration`, `orColors` are additions to `effectV06.properties` as well). Manifest delta:
+- **`since`** on a `v06.effects` node or slot: the entry exists only in files declaring that schema version or later. A
+  v0.6 file using `pump`, `grantKeyword`, `gainControl`, or `addMana` `amount`/`orColors` is rejected (`Vocabulary` for a
+  node, `Structure` for a slot), exactly as before the version existed.
+- `v06.abilityKinds.activated`: **`implementedEffectsMax`** (2) — an activated ability loads with 1..max effects, run in the
+  order written; **`maxTargetedEffects`** (1) — at most one of them may have a `target` selector (`Unimplemented` otherwise).
+  `effectsPerAbility.activated` is 2. Two effects were already schema-valid in v0.6 (`maxEffects` 2), so a two-effect
+  ability made of v0.6 nodes (e.g. painland `[addMana, damage you]`) also loads from a v0.6 file.
+- `v06.activatedTargets` gains `addMana: [you]`, `pump`/`grantKeyword: [creaturesYouControl, self, targetCreature]`,
+  `gainControl: [targetCreature]`; `v06.selector.shorthands.target` gains `self` and `creaturesYouControl`.
+- New nodes: `pump` (`power`, `toughness`, `duration`), `grantKeyword` (`keyword` from `keywords`, `duration`),
+  `gainControl` (`duration`); `duration` is `untilEndOfTurn` (default) or `indefinite`. Each creates a continuous effect at
+  resolution whose affected set is fixed then (CR 611.2c): "creatures you control" means those you control as it resolves.
+- **Mana abilities are derived, not declared** (CR 605.1a): an activated ability is one iff it has an `addMana` effect, no
+  effect with a target, and no `draw` (its effect must not move a card from a library). It does not use the stack. `addMana`
+  takes `amount` (default 1) and `orColors` (the other colors the player may choose; the choice is made after costs are
+  paid). Only the legacy land shape (a Land, `[tap]`, one `addMana` of one color and amount 1, nothing else) still loads as
+  `produces`; every other mana ability, including a creature's `{T}: add {G}`, is a generic ability (summoning sickness
+  applies to a creature's `{T}`, CR 302.6).
+- Top-level `effectNodes` is the union over ability kinds and versions; read `since` for what a given version allows.
 
 Clarifications (docs only; no engine change, 0.2.19 behaviour as shipped):
 - **`activatedShapes` is the set of allowed (cost kind, node, target) triples, one

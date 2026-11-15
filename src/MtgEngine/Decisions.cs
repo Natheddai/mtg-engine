@@ -25,6 +25,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(AbilityTargetsRequest), "abilityTargets")]
 [JsonDerivedType(typeof(AbilityCostChoiceRequest), "abilityCostChoice")]
 [JsonDerivedType(typeof(AbilityManaPaymentRequest), "abilityMana")]
+[JsonDerivedType(typeof(ManaChoiceRequest), "manaChoice")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind);
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
@@ -75,6 +76,11 @@ public sealed record AbilityCostChoiceRequest(int RequestId, int PlayerIndex, in
 public sealed record AbilityManaPaymentRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ManaCost Cost, ManaPool Available,
     ImmutableArray<ManaAllocation> Options)
     : DecisionRequest(RequestId, PlayerIndex, "AbilityMana");
+
+/// <summary>0.3.2: choose the color of mana an ability adds ("add one mana of any color", "add {R} or {W}"), asked as the ability
+/// resolves (605.3b), after its costs. Options are every color it can add; Amount is how many of that color.</summary>
+public sealed record ManaChoiceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Amount, ImmutableArray<ManaColor> Options)
+    : DecisionRequest(RequestId, PlayerIndex, "ManaChoice");
 
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>
 public sealed record ManaAllocation(int White, int Blue, int Black, int Red, int Green, int Colorless)
@@ -130,6 +136,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AbilityTargetsResponse), "abilityTargets")]
 [JsonDerivedType(typeof(AbilityCostChoiceResponse), "abilityCostChoice")]
 [JsonDerivedType(typeof(AbilityManaPaymentResponse), "abilityMana")]
+[JsonDerivedType(typeof(ManaChoiceResponse), "manaChoice")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -139,6 +146,7 @@ public sealed record PriorityActionResponse(int RequestId, int PlayerIndex, Prio
 public sealed record AbilityTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityCostChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityManaPaymentResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
+public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record TargetSelectionResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ChooseCopyTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaPaymentResponse(int RequestId, int PlayerIndex, Dictionary<ManaColor, int>? GenericFrom) : DecisionResponse(RequestId, PlayerIndex);

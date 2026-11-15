@@ -44,6 +44,15 @@ public enum CardEffect
     CopySpell = 12,
     /// <summary>Destroy every creature on the battlefield (e.g. Wrath of God).</summary>
     DestroyAll = 10,
+    // 0.3.2 (slice B2): activated-ability effects.
+    /// <summary>Add mana (a fixed color, or a choice among colors) to the controller's pool.</summary>
+    AddMana = 13,
+    /// <summary>Resolution-created +N/+M (layer 7c) on a locked set (611.2c).</summary>
+    Pump = 14,
+    /// <summary>Resolution-created keyword grant (layer 6) on a locked set.</summary>
+    GrantKeyword = 15,
+    /// <summary>Resolution-created control change (layer 2) to the ability's controller.</summary>
+    GainControl = 16,
 }
 
 public enum TriggerEvent
@@ -71,24 +80,43 @@ public sealed record AbilityCosts(
     int PayLife = 0,
     int RemoveP1P1 = 0);
 
-/// <summary>A non-mana activated ability (CR 602), slice B1. Index = position in CardDefinition.Activated (the ability index
-/// carried by AvailableAction / PriorityActionResponse / StackItem). Effect fields mirror a one-effect spell (the loader maps
-/// the effect through the spell triple table), so target legality and resolution reuse the spell machinery.</summary>
+/// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell
+/// (Effect/Value/TargetsRequired/TargetType/TargetPlayer/CounterKind, via the spell triple table); AddMana carries a color or a
+/// choice; Pump/GrantKeyword/GainControl carry their layer parameters, the affected word ("self", "targetCreature",
+/// "creaturesYouControl") and a duration. Serialized on the stack item, so the item states what it will do.</summary>
+public sealed record AbilityEffect(
+    CardEffect Effect,
+    int Value,
+    int TargetsRequired,
+    string TargetType,           // "" | creature | any | player | opponent
+    string? TargetPlayer,        // fixed player set when untargeted ("you", "eachOpponent", ...)
+    string? CounterKind,
+    string Word,                 // the effect's target word (shorthand)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? Color = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor[]? Choice = null, // "add one mana of any of these"
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Power = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Toughness = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Keyword = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Duration = null);
+
+/// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
+/// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
 public sealed record ActivatedDef(
     int Index,
     AbilityCosts Costs,
     string Timing,               // "instant" | "sorcery" (602.5d)
     bool OncePerTurn,            // 602.5b: tracked per object (400.7: a new object starts fresh)
     string Zone,                 // "battlefield" | "hand"
-    CardEffect Effect,
-    int EffectValue,
-    int TargetsRequired,
-    string TargetType,           // "" | creature | any | player | opponent
-    string? EffectTargetPlayer,  // fixed player set when untargeted
-    string? CounterKind,
+    List<AbilityEffect> Effects, // 1..2 (painland: [addMana, damage you]); at most one targets
+    bool IsManaAbility,          // 605.1a: no target, adds mana, not loyalty, no card to/from a library; no stack (605.3b)
     string? IfControlsDef = null,        // activateIf controls (definition)
     bool IfControlsCommander = false,    // activateIf controlsCommander
-    string Text = "");
+    string Text = "")
+{
+    /// <summary>The effect that targets (at most one), else the first: target legality reads it.</summary>
+    [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];
+    [JsonIgnore] public int TargetsRequired => Primary.TargetsRequired;
+}
 
 public sealed record TriggerDef(
     TriggerEvent Event,
