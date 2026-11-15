@@ -4,7 +4,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 ## Heads
 - Engine **0.3.0 slice A2** (DSL 0.6; SHA in `reports/`). A1 = `6f58832` (approved, ruling 7cf8241). Last reviewed `main`: `7cf8241`.
-- **Next: slice B's walkthrough** (ruling 7cf8241), then B -> D1 -> D2 -> E -> C (walkthrough §8).
+- A2 approved (ruling 107f608); F5 fixed. **Slice B walkthrough written** (`docs/walkthroughs/2026-11-14-slice-b.md`): waiting for go-ahead and its asks. Then B -> D1 -> D2 -> E -> C.
 - Compiler vendors `contract/` at the release SHA the reviewer names.
 - Roles: Engine builder (this repo), Compiler builder (own repo; reads only
   `contract/`), Reviewer (separate chat; reads GitHub: commits, CI
