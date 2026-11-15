@@ -1193,8 +1193,7 @@ public sealed class GameEngine
         Pending = null;
         _pendingCopyChoice = null;
         int nid = State.NextObjectId, sid = State.NextStackId;
-        int owner = State.Objects.TryGetValue(tst.SourceObjectId, out var so)
-            ? so.OwnerIndex : req.PlayerIndex;
+        int owner = req.PlayerIndex; // 707.10: a copy of a spell is owned by the player who put it on the stack (0.3.1 fix)
         // 707.10a: the copy is flagged so every off-stack path ceases it
         // instead of moving it to a zone (same flag as same-targets copies).
         var copyObj = new GameObject(nid, tst.DefinitionId, owner, req.PlayerIndex,
@@ -1898,7 +1897,9 @@ public sealed class GameEngine
     {
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         var sel = SpellTargetSelector(def);
-        if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo)
+        // 0.3.1 fix: LoseLife with a chosen player was missing here, so a targeted loseLife spell had no options (never castable).
+        if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo
+            || (def.Effect == CardEffect.LoseLife && def.TargetsRequired > 0))
         {
             // One-shot targeted effects (destroy, damage, counters, zone change) all
             // target a creature on the battlefield; hexproof/ward apply equally (702.11/702.21).
@@ -2822,8 +2823,7 @@ public sealed class GameEngine
                         }
                     }
                     int nid = State.NextObjectId, sid = State.NextStackId;
-                    int owner = State.Objects.TryGetValue(tst.SourceObjectId, out var so)
-                        ? so.OwnerIndex : top.ControllerIndex;
+                    int owner = top.ControllerIndex; // 707.10: owned by the player who put it on the stack (0.3.1 fix)
                     // 707.10a: the copy is flagged so every off-stack path
                     // (resolve/fizzle/counter) ceases it instead of moving
                     // it to a zone. Permanent Clones are unaffected (real
