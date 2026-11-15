@@ -162,3 +162,8 @@ supersede with a new dated entry.
 
 - 2026-11-14 (0.3.0 slice A2, selectors + lowering) — `Selectors` is the only place selector semantics live; it reads a characteristics view its caller computed (I21), never game state. Static entries keep their pre-0.6 word in the log and resolve it through the shorthand table at match time, so no log shape changes and old logs replay unchanged; the 613.8 read set is derived from the selector's fields. v0.1-v0.5 cards are lowered and take the v0.6 path; a pre-0.6 card that ends unsupported keeps the pre-0.6 reason text (reason strings are unexported, and pre-0.6 files must load as before) and gains a cause. Vocabulary that was free text before 0.6 (card subtypes, copy `except.types`) is enforced only in 0.6 files. Equivalence is proven continuously: every test run parses every pre-0.6 card both ways (`LegacyCrossCheck`). Rejected: storing selectors in `ContinuousEffectEntry` now (a log-format change with no behaviour to show for it; revisit with the origin flag before slice B's resolution-created effects); deleting the pre-0.6 parser (the v0.6 path reduces onto it until slices replace its arms).
 
+- 2026-11-14 (CR pin 2026-11-06) — `RulesVersion` moved to 2026-11-06, the official edition the user supplied (PDF; text
+  conversion by the reviewer, committed at `docs/cr/MagicCompRules_20261106.txt` with the 205.3 subtype JSON and the
+  2026-09-25 -> 2026-11-06 rule diff). From here on walkthrough CR claims quote that file, not a summarising fetch. Rules
+  712-733 were renumbered in this edition; every citation in docs, comments and tests was checked against the file
+  (`docs/cr/citation-audit-20261106.md`). Rejected: keeping 2026-06-19 (we now hold a newer primary text).
