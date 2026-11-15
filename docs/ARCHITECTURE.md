@@ -1,4 +1,4 @@
-# Architecture (engine 0.3.0, DSL 0.6)
+# Architecture (engine 0.3.1, DSL 0.6)
 
 ## Projects and modules
 
@@ -11,7 +11,10 @@
   `Decisions` (request/response records + `Rejection`), `Effects`
   (`EffectHooks.Propose` pre-event hook, layer engine, `ReplacementEngine`),
   `Engine` (`GameEngine`: construction, commit paths, decision handling, combat,
-  SBA), `ReplacementOrder` (616.1 propose/commit staging + resumes/tails),
+  SBA), `EngineActivated` (0.3.1, slice B1: the activation path of CR 602 as a
+  `partial` of `GameEngine`: choices first, then one commit — `AbilityActivatedEvent`,
+  costs, priority; routed costs pause as an `ActivationRemainder`; resolution of
+  activated stack items; 302.6 summoning sickness from `TurnMarks`), `ReplacementOrder` (616.1 propose/commit staging + resumes/tails),
   `Serialization` (snapshot/log JSON, equality, hashing), `Formats` (external
   format/legality data loader), `RulesVersion` (Comprehensive Rules pin).
   v0.6 loading (0.3.0): `DslV06Tables` (the `v06` manifest tables: selector
@@ -55,7 +58,8 @@ Replay (`RebuildFromLog`) refolds the bare log with no card database (I4).
 
 The engine never blocks: `AutoAdvance` runs until `PendingRequest` (mulligan,
 bottom, priority, targets, mana, trigger order, replacement order, copy-target
-choice, discard, attackers/blockers/order) or game over. Answers go through
+choice, discard, attackers/blockers/order; 0.3.1: ability targets, ability cost
+choice, ability mana allocation) or game over. Answers go through
 `SubmitDecision`, which validates (wrong player/stale/duplicates/illegals →
 `Rejection`, nothing logged) or commits and audit-logs (`DecisionLoggedEvent`
 after the applied facts, I18). Pauses stage inputs only (never outcomes);
@@ -73,6 +77,9 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   `ReplacementOrder.cs` + `Engine.cs` commit/resume paths.
 - Copies (707): snapshot/overlay in `Effects.cs`, stack arms + cease in
   `Engine.cs`, records in `Events.cs`/`Objects.cs`.
+- Activated abilities (602, 605 later), costs (118), summoning sickness (302.6):
+  `EngineActivated.cs`; `ActivatedDef`/`AbilityCosts` in `Cards.cs`; the loader arm
+  `TryActivated` in `Dsl.cs` maps the one effect through the spell triple table.
 - DSL/versions/capabilities: `Dsl.cs`. Every card goes through the v0.6 path:
   a 0.6 card is checked (`V06Checker`), reduced and parsed; a v0.1-v0.5 card is
   lowered first (`DslLowering`). Chosen-target type checks use `Selectors`.

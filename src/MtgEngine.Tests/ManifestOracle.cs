@@ -343,7 +343,7 @@ public sealed class ManifestOracle
     {
         if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); return; }
         var spec = V.GetProperty("abilityKinds").GetProperty(kind);
-        int n = 0; bool allImpl = true;
+        int n = 0; bool allImpl = true; var seenKinds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in v.EnumerateArray())
         {
             n++;
@@ -357,9 +357,10 @@ public sealed class ManifestOracle
             Fields(c, ck.GetProperty("params"), "cost", null, c, "cost");
             if (ck.GetProperty("objectScope").GetArrayLength() > 0 && Prop(c, "selector", out var cs) && cs.ValueKind == JsonValueKind.Object && bad.Count == before && Canon(cs) != "{\"self\":true}") Bad("Constraint");
             if (!Has(spec.GetProperty("costsImplemented"), cn)) allImpl = false;
+            if (!seenKinds.Add(cn) && Prop(spec, "implementedCostsMax", out _)) allImpl = false;
         }
         if (n == 0) Bad("Structure");
-        else if (!allImpl || n != spec.GetProperty("implementedCosts").GetInt32()) Bad("Unimplemented");
+        else if (!allImpl || (Prop(spec, "implementedCostsMax", out var mx) ? n > mx.GetInt32() : n != spec.GetProperty("implementedCosts").GetInt32())) Bad("Unimplemented");
     }
 
     private void Condition(JsonElement v, string? pos)
@@ -409,7 +410,9 @@ public sealed class ManifestOracle
             {
                 "spell" => M.GetProperty("spellTriples").EnumerateArray().Any(t => Str(t, "node") == node && Str(t, "target") == w && Str(t, "targets") == (spellTargets ?? "none")),
                 "triggered" => V.GetProperty("triggerShapes").TryGetProperty(node, out var ws) && Has(ws, w),
-                "activated" => costKind != null && M.GetProperty("activatedShapes").EnumerateArray().Any(a => Str(a, "cost") == costKind && Str(a, "node") == node && Str(a, "target") == w),
+                "activated" => node == "addMana"
+                    ? costKind != null && M.GetProperty("activatedShapes").EnumerateArray().Any(a => Str(a, "cost") == costKind && Str(a, "node") == node && Str(a, "target") == w)
+                    : V.GetProperty("activatedTargets").TryGetProperty(node, out var aws) && Has(aws, w),
                 _ => true,
             };
             if (!shape) Bad("Constraint");

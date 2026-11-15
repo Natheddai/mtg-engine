@@ -17,7 +17,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.0"; // Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.1"; // 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
@@ -81,7 +81,17 @@ public static class DslVocabulary
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone" };
     public static readonly string[] TriggerEffectNodes = { "damage", "draw", "gainLife", "loseLife" };
-    public static readonly string[] ActivatedEffectNodes = { "addMana" };
+    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "damage", "draw", "gainLife", "loseLife" };
+    // 0.3.1 (slice B1): target words each non-mana activated effect node accepts. Derived from the spell triple table, so an
+    // activated effect has exactly the shapes (and the resolution code) of the one-effect spell with the same node and word.
+    // addMana keeps the legacy shape table (ActivatedShapes); mana abilities are slice B2.
+    public static Dictionary<string, string[]> ActivatedTargets => _activatedTargets ??= ActivatedEffectNodes.Where(n => n != "addMana")
+        .ToDictionary(n => n, n => SpellTriples.Where(t => t.Node == n).Select(t => t.Target).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+    private static Dictionary<string, string[]>? _activatedTargets; // lazy: SpellTriples is initialised below this line
+    /// <summary>The spell-triple "targets" operand for an activated (node, word): the triple is unique per pair.</summary>
+    public static string ActivatedSpellTargets(string node, string word) => SpellTriples.Single(t => t.Node == node && t.Target == word).Targets;
+    // Cost kinds a non-mana activated ability may combine (each at most once), and the timing/limit/zone values implemented.
+    public static readonly string[] ActivatedCostKinds = { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" };
     // Target words a triggered ability's effect node accepts (0.3.0: TryTrigger reads this table; the v0.6 tables project it).
     public static readonly Dictionary<string, string[]> TriggerShapes = new(StringComparer.Ordinal)
     {
@@ -536,6 +546,7 @@ public static partial class DslLoader
         List<string>? statics = null;
         List<StaticDef>? sdefs = null;
         List<ReplacementDef>? rdefs = null;
+        List<ActivatedDef>? acts = null;
 
         if (c.TryGetProperty("abilities", out var abEl) && abEl.ValueKind == JsonValueKind.Array)
         {
@@ -547,10 +558,17 @@ public static partial class DslLoader
                     ? akEl.GetString()! : "";
                 switch (ak)
                 {
-                    case "activated":
+                    case "activated" when IsAddMana(a):
                         if (!TryLandMana(a, out ManaColor col, out string why)) bad = why;
                         else produces = col;
                         break;
+                    case "activated":
+                        {
+                            acts ??= new List<ActivatedDef>();
+                            var ad = TryActivated(a, acts.Count, id, oracleId, extra, out string? awhy);
+                            if (ad == null) bad = awhy; else acts.Add(ad);
+                            break;
+                        }
                     case "triggered":
                         trigs ??= new List<TriggerDef>();
                         var td = TryTrigger(a, out string? twhy);
@@ -621,7 +639,7 @@ public static partial class DslLoader
             legendary, trigs, statics, keywords, ward, oracleId,
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
             new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
-            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null);
+            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts);
     }
 
     /// <summary>Clone shape: a creature carrying a spell body is only legal
@@ -699,6 +717,78 @@ public static partial class DslLoader
 
     private static int? IntProp(JsonElement c, string prop)
         => c.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : null;
+
+    private static bool IsAddMana(JsonElement a)
+        => a.TryGetProperty("effects", out var ef) && ef.ValueKind == JsonValueKind.Array
+           && ef.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "addMana");
+
+    /// <summary>0.3.1 (slice B1): a non-mana activated ability. Costs: each kind at most once; sacrifice/discard selectors are
+    /// {self:true} only (objectScope). The one effect is parsed as the one-effect spell with the same (node, word) triple.</summary>
+    private static ActivatedDef? TryActivated(JsonElement a, int index, string cardId, string oracleId, List<CardDefinition> extra, out string? why)
+    {
+        why = null;
+        if (!a.TryGetProperty("costs", out var costs) || costs.ValueKind != JsonValueKind.Array || costs.GetArrayLength() == 0)
+        { why = "activated ability needs a non-empty cost list"; return null; }
+        var k = new AbilityCosts();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var co in costs.EnumerateArray())
+        {
+            string ck = co.ValueKind == JsonValueKind.Object && co.TryGetProperty("cost", out var ckEl) && ckEl.ValueKind == JsonValueKind.String ? ckEl.GetString()! : "";
+            if (!DslVocabulary.ActivatedCostKinds.Contains(ck)) { why = $"activated ability cost '{ck}' not implemented"; return null; }
+            if (!seen.Add(ck)) { why = $"activated ability cost '{ck}' listed twice not implemented"; return null; }
+            bool self = co.TryGetProperty("selector", out var sel) && sel.ValueKind == JsonValueKind.Object
+                && sel.TryGetProperty("self", out var sv) && sv.ValueKind == JsonValueKind.True;
+            int Int(string f, int dflt) => co.TryGetProperty(f, out var v) && v.TryGetInt32(out int n) ? n : dflt;
+            switch (ck)
+            {
+                case "mana":
+                    string amt = co.TryGetProperty("amount", out var am) && am.ValueKind == JsonValueKind.String ? am.GetString()! : "";
+                    try { k = k with { Mana = ManaCost.Parse(amt) }; } catch (FormatException) { why = $"mana cost '{amt}' unparseable"; return null; }
+                    break;
+                case "tap": k = k with { Tap = true }; break;
+                case "untap": k = k with { Untap = true }; break;
+                case "sacrifice":
+                    if (!self) { why = "sacrifice cost of another permanent not implemented"; return null; }
+                    k = k with { SacrificeSelf = true }; break;
+                case "discard":
+                    if (self) k = k with { DiscardSelf = true };
+                    else if (co.TryGetProperty("selector", out _)) { why = "discard cost selector other than self not implemented"; return null; }
+                    else k = k with { DiscardCount = Int("count", 1) };
+                    break;
+                case "payLife": k = k with { PayLife = Int("amount", 0) }; break;
+                case "removeCounters":
+                    string kind = co.TryGetProperty("kind", out var kd) && kd.ValueKind == JsonValueKind.String ? kd.GetString()! : "";
+                    if (kind != "p1p1") { why = $"removeCounters kind '{kind}' not implemented"; return null; }
+                    k = k with { RemoveP1P1 = Int("count", 0) }; break;
+            }
+        }
+        if (k.PayLife < 0 || k.RemoveP1P1 < 0 || k.DiscardCount < 0) { why = "negative cost amount"; return null; }
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() != DslVocabulary.EffectsFor("activated"))
+        { why = $"activated ability needs exactly {DslVocabulary.EffectsFor("activated")} effect"; return null; }
+        var e = ef[0];
+        string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
+        string word = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        if (!DslVocabulary.ActivatedTargets.TryGetValue(node, out var words) || !words.Contains(word))
+        { why = $"activated effect '{node}' with target '{word}' not implemented"; return null; }
+        if (!TrySpellEffect(e, DslVocabulary.ActivatedSpellTargets(node, word), CardKind.Instant, cardId, oracleId, extra,
+            out CardEffect eff, out int val, out int treq, out string ttype, out string? tplayer, out _, out string? ckind,
+            out _, out _, out _, out _, out _, out _, out string? ewhy)) { why = ewhy; return null; }
+        string Str(string f, string dflt) => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : dflt;
+        string timing = Str("timing", "instant"), zone = Str("zone", "battlefield");
+        if (timing is not ("instant" or "sorcery")) { why = $"timing '{timing}' not implemented"; return null; }
+        if (zone is not ("battlefield" or "hand")) { why = $"zone '{zone}' not implemented"; return null; }
+        bool once = Str("limit", "") == "oncePerTurn";
+        if (a.TryGetProperty("limit", out var lim) && !once) { why = $"limit '{lim}' not implemented"; return null; }
+        string? ifDef = null; bool ifCmd = false;
+        if (a.TryGetProperty("activateIf", out var ai) && ai.ValueKind == JsonValueKind.Object)
+        {
+            string cond = ai.TryGetProperty("condition", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString()! : "";
+            if (cond == "controlsCommander") ifCmd = true;
+            else if (cond == "controls" && ai.TryGetProperty("permanent", out var pEl) && pEl.ValueKind == JsonValueKind.String) ifDef = pEl.GetString();
+            else { why = $"activateIf condition '{cond}' not implemented"; return null; }
+        }
+        return new ActivatedDef(index, k, timing, once, zone, eff, val, treq, ttype, tplayer, ckind, ifDef, ifCmd, $"{node} {word}");
+    }
 
     private static bool TryLandMana(JsonElement a, out ManaColor color, out string why)
     {

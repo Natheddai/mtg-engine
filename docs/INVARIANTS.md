@@ -19,7 +19,8 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   method may reference `DateTime.Now/UtcNow/Today`, `Environment.TickCount`,
   `Stopwatch`, `System.Random` or `Guid.NewGuid`. Since 0.3.0 (F5) the same scan
   forbids any engine-library method from setting the test-only seams `TestEmitHook`,
-  `DslLoader.LegacyCrossCheck` or `DslLowering.TestPostLower` (all `internal`).
+  `DslLoader.LegacyCrossCheck`, `DslLowering.TestPostLower` or (0.3.1)
+  `GameEngine.TestCostStepRewrite` (all `internal`).
 - I2. State is immutable. Every change is an event appended to the log
   (`GameState`/`PlayerState`/`GameObject` are records; the applier folds with
   `with`, never mutates).

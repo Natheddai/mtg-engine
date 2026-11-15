@@ -265,6 +265,7 @@ public static class V06Grid
         string? word = null;
         if (kind == "spell") word = MJ.GetProperty("spellTriples").EnumerateArray().Where(t => t.GetProperty("node").GetString() == node).Select(t => t.GetProperty("target").GetString()).FirstOrDefault();
         else if (kind == "triggered" && V06.GetProperty("triggerShapes").TryGetProperty(node, out var ws)) word = ws[0].GetString();
+        else if (kind == "activated" && V06.TryGetProperty("activatedTargets", out var aw) && aw.TryGetProperty(node, out var awn)) word = awn[0].GetString();
         else if (kind == "activated") word = MJ.GetProperty("activatedShapes").EnumerateArray().Where(t => t.GetProperty("node").GetString() == node).Select(t => t.GetProperty("target").GetString()).FirstOrDefault();
         var sh = V06.GetProperty("selector").GetProperty("shorthands");
         if (sh.TryGetProperty(pos, out var m) && m.TryGetProperty(word ?? "you", out var sel)) return sel.GetString()!;

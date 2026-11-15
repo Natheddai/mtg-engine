@@ -4,7 +4,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 ## Heads
 - Engine **0.3.0 slice A2** (DSL 0.6; SHA in `reports/`). A1 = `6f58832` (approved, ruling 7cf8241). Last reviewed `main`: `7cf8241`.
-- A2 approved (ruling 107f608); F5 fixed. **Slice B walkthrough written** (`docs/walkthroughs/2026-11-14-slice-b.md`): waiting for go-ahead and its asks. Then B -> D1 -> D2 -> E -> C.
+- Engine **0.3.1**: CR pin 2026-11-06; slice **B1** (activated abilities, costs, timing/limits, 302.6, fizzle) per ruling 50fa442.
+  **Next: B2** (resolution-created effects with origin flag / locked set / 613.7b, `gainControl` + layer-2 order gate, mana
+  abilities incl. 605.1a's new library criterion and the mana-choice decision), then D1 -> D2 -> E -> C.
 - Compiler vendors `contract/` at the release SHA the reviewer names.
 - Roles: Engine builder (this repo), Compiler builder (own repo; reads only
   `contract/`), Reviewer (separate chat; reads GitHub: commits, CI
@@ -20,9 +22,12 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - I2 checks record-ness, not immutability. I11 checks only that `DependencyOrder` exists. Both owed.
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).
-- **Origin flag** on `ContinuousEffectEntry` (static vs resolution-created; default "static" for old logs) must land **before the first resolution-created continuous effect: slice B at the latest** (ruling 7cf8241 F6).
+- **Origin flag** (B2) on `ContinuousEffectEntry` (static vs resolution-created; default "static" for old logs) must land **before the first resolution-created continuous effect: slice B at the latest** (ruling 7cf8241 F6).
 - Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).
 - Not routed through `Selectors` yet: fixed player sets (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement `scope`/`instead` matching (slice C), trigger `scope` (slice E).
+
+- Skip-a-death replacement + lethal damage loops the SBA pass forever (found in B1 fuzz; not fixed; the fuzz pool avoids it).
+- CR citation findings not yet fixed: `docs/cr/citation-audit-20261106.md` (13 wrong/missing citations).
 
 ## Deferred slices (written walkthrough + go-ahead before any code)
 - Auras / attachment (`enchantedCreature` static target).

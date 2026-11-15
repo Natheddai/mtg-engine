@@ -67,6 +67,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
+[JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
+[JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
 public abstract record GameEvent(int Seq);
 
 // --- setup (v2: Version carried; shuffle states its resulting order) ---
@@ -77,6 +79,12 @@ public sealed record MulliganKeptEvent(int Seq, int PlayerIndex) : GameEvent(Seq
 
 // --- turns ---
 public sealed record TurnStartedEvent(int Seq, int TurnNumber, int ActivePlayer) : GameEvent(Seq);
+/// <summary>0.3.1: the active player's turn began (follows TurnStartedEvent). Folds TurnMarks for 302.6/602.5a. A separate fact
+/// (not a field on TurnStartedEvent) so pre-B logs, which lack it, rebuild to their recorded state hash.</summary>
+public sealed record PlayerTurnBeganEvent(int Seq, int Player, int TurnNumber) : GameEvent(Seq);
+/// <summary>0.3.1 (slice B1): an activated ability was put on the stack (602.2a), before its costs are paid. States the stack
+/// item (id validated against NextStackId) and whether it spends a once-each-turn use (602.5b).</summary>
+public sealed record AbilityActivatedEvent(int Seq, StackItem Item, bool OncePerTurn) : GameEvent(Seq);
 public sealed record StepAdvancedEvent(int Seq, TurnStep NewStep) : GameEvent(Seq);
 
 // --- mana / tapping ---
@@ -248,6 +256,11 @@ public static class EventApplier
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
+            AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
+            PlayerTurnBeganEvent e => s with
+            {
+                TurnMarks = (s.TurnMarks ?? ImmutableList<TurnMark>.Empty).RemoveAll(m => m.Player == e.Player).Add(new TurnMark(e.Player, e.TurnNumber, e.Seq)),
+            },
             _ => throw new InvalidOperationException($"Unknown event {ev.GetType().Name}"),
         };
     }
@@ -359,6 +372,7 @@ public static class EventApplier
             ExtraTurns = extra,
             Combat = null,
             Mulligan = null,
+            ActivationsThisTurn = null, // 602.5b: "once each turn" uses end with the turn
         };
     }
 
@@ -499,6 +513,10 @@ public static class EventApplier
             case Zone.Command: cmd = cmd.Add(e.NewObject.Id); break;
             case Zone.Stack: break;
         }
+        // 0.3.1 (113.7a, 608.2h): an activated ability whose source just moved keeps that source's last-known information.
+        var stack = s.Stack;
+        if (stack.Any(it => it.Kind == StackItemKind.ActivatedAbility && it.SourceObjectId == e.OldObjectId))
+            stack = stack.Select(it => it.Kind == StackItemKind.ActivatedAbility && it.SourceObjectId == e.OldObjectId ? it with { SourceLki = e.LastKnown } : it).ToImmutableArray();
         return s with
         {
             NextObjectId = s.NextObjectId + 1,
@@ -507,6 +525,7 @@ public static class EventApplier
             Exile = ex,
             Command = cmd,
             Players = players,
+            Stack = stack,
         };
     }
 
@@ -535,6 +554,18 @@ public static class EventApplier
     {
         var p = s.Players[e.PlayerIndex];
         return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { LandsPlayedThisTurn = e.NewLandsPlayed }) };
+    }
+
+    private static GameState ApplyAbilityActivated(GameState s, AbilityActivatedEvent e)
+    {
+        var it = e.Item;
+        if (it.StackId != s.NextStackId)
+            throw new InvalidOperationException($"AbilityActivated: stack id {it.StackId} != NextStackId {s.NextStackId}.");
+        if (it.Kind != StackItemKind.ActivatedAbility)
+            throw new InvalidOperationException($"AbilityActivated: item kind {it.Kind}.");
+        var uses = s.ActivationsThisTurn;
+        if (e.OncePerTurn) uses = (uses ?? ImmutableList<ActivationUse>.Empty).Add(new ActivationUse(it.SourceObjectId, it.AbilityIndex));
+        return s with { NextStackId = s.NextStackId + 1, Stack = s.Stack.Add(it), ActivationsThisTurn = uses };
     }
 
     private static GameState ApplyCast(GameState s, SpellCastEvent e)

@@ -167,3 +167,15 @@ supersede with a new dated entry.
   2026-09-25 -> 2026-11-06 rule diff). From here on walkthrough CR claims quote that file, not a summarising fetch. Rules
   712-733 were renumbered in this edition; every citation in docs, comments and tests was checked against the file
   (`docs/cr/citation-audit-20261106.md`). Rejected: keeping 2026-06-19 (we now hold a newer primary text).
+
+- 2026-11-14 (0.3.1 slice B1, activation path) — An activation makes every choice first (each answer audit-logged, nothing
+  else) and then commits in one run: the stack item (`AbilityActivatedEvent`, 602.2a), mana, tap/untap, counters, then the
+  routed costs (pay life, discard, sacrifice self, in that fixed order) and priority back. A 616.1 pause inside a routed cost
+  is a new staging shape, `ActivationRemainder`, holding intent-only steps rebuilt from live state when they run (I18); a step
+  that is no longer payable at resume is an engine bug and throws. Declared approximations: 601.2h lets the player order
+  costs; the engine uses one fixed order (no observable difference found: no player gets priority and no trigger is put on
+  the stack between them). Mana is pool-first (no mana abilities mid-payment, as for spells). Ward stays an added cost (702.21a
+  makes it a trigger; same model as spells). Summoning sickness reads `TurnMarks`, folded only from the new
+  `PlayerTurnBeganEvent`, so pre-B logs (which lack it) rebuild to their recorded hashes; every new field serializes only when
+  set. Rejected: copying the spell path (pays mana before the move, has no cancel), and a `LastTurnStarted` folded from
+  `TurnStartedEvent` (it would change every pre-B state hash).

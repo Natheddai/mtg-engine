@@ -31,7 +31,7 @@ public sealed record SubmitResult(bool Ok, Rejection? Rejection = null)
 
 internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets);
 
-public sealed class GameEngine
+public sealed partial class GameEngine
 {
     public GameState State { get; private set; } = null!;
     public IReadOnlyList<GameEvent> Log => _log;
@@ -112,6 +112,7 @@ public sealed class GameEngine
         var withSeq = proposed with { Seq = _seq++ };
         _log.Add(withSeq);
         State = EventApplier.Apply(State, withSeq);
+        if (withSeq is TurnStartedEvent ts) Append(new PlayerTurnBeganEvent(0, ts.ActivePlayer, ts.TurnNumber)); // 0.3.1: 302.6 marks
         return withSeq;
     }
 
@@ -375,6 +376,9 @@ public sealed class GameEngine
             case CombatRemainder cr:
                 ContinueCombat(cr);
                 break;
+            case ActivationRemainder ar:
+                RunActivationSteps(ar.StackId, ar.Steps, ar.Tail, resume: true);
+                break;
             case InsteadEmissionRemainder ier:
                 // The emission runs tail-less; the wrapped tail/remainder runs after it.
                 RunEmission(ier.Emission, NoTail.Instance);
@@ -415,6 +419,9 @@ public sealed class GameEngine
                 return true;
             case DrawPhaseTail dp:
                 Append(new PriorityResetEvent(0, dp.Holder));
+                return true;
+            case ActivationTail at:
+                Append(new PriorityResetEvent(0, at.Controller)); // 117.3c: the activator receives priority afterward
                 return true;
             default: throw new InvalidOperationException($"bad tail {tail.GetType().Name}");
         }
@@ -647,6 +654,9 @@ public sealed class GameEngine
             (DeclareAttackersRequest dar, DeclareAttackersResponse daresp) => SubmitDeclareAttackers(dar, daresp),
             (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),
             (OrderBlockersRequest obr, OrderBlockersResponse obresp) => SubmitOrderBlockers(obr, obresp),
+            (AbilityTargetsRequest atr, AbilityTargetsResponse atresp) => SubmitAbilityTargets(atr, atresp),
+            (AbilityCostChoiceRequest acr, AbilityCostChoiceResponse acresp) => SubmitAbilityCostChoice(acr, acresp),
+            (AbilityManaPaymentRequest amr, AbilityManaPaymentResponse amresp) => SubmitAbilityMana(amr, amresp),
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
@@ -662,6 +672,7 @@ public sealed class GameEngine
         _cast = null;
         _pendingReplacement = null; // 616.1 staging never survives a player leaving (like other Pending)
         _pendingCopyChoice = null; // staged copy-target choice is discarded the same way
+        _activation = null; // an activation's choices are discarded the same way (nothing was logged)
         bool wasActive = playerIndex == State.ActivePlayer;
         Append(new PlayerLeftEvent(0, playerIndex));
         Pending = null;
@@ -1038,9 +1049,12 @@ public sealed class GameEngine
     {
         if (resp.Action != PriorityActionType.Pass)
         {
-            var avail = req.Available.FirstOrDefault(a => a.Type == resp.Action && a.CardObjectId == resp.CardObjectId);
+            var avail = req.Available.FirstOrDefault(a => a.Type == resp.Action && a.CardObjectId == resp.CardObjectId && a.AbilityIndex == resp.AbilityIndex);
             if (avail == null)
             {
+                if (resp.Action == PriorityActionType.ActivateAbility)
+                    return SubmitResult.Fail(WhyCannotActivate(req.PlayerIndex, resp.CardObjectId, resp.AbilityIndex)
+                        ?? $"Ability #{resp.AbilityIndex} of {resp.CardObjectId}: no legal target you could pay for (602.2).");
                 if (resp.Action == PriorityActionType.PlayLand)
                 {
                     string? why = ValidatePlayLand(req.PlayerIndex, resp.CardObjectId);
@@ -1077,6 +1091,8 @@ public sealed class GameEngine
                 return ActivateMana(req, resp.CardObjectId);
             case PriorityActionType.CastSpell:
                 return BeginCast(req, resp.CardObjectId);
+            case PriorityActionType.ActivateAbility:
+                return BeginActivation(req, resp.CardObjectId, resp.AbilityIndex);
             default:
                 return SubmitResult.Fail($"Unknown action {resp.Action}.");
         }
@@ -1337,7 +1353,7 @@ public sealed class GameEngine
 
     // ============ combat decisions ============
 
-    private bool IsSick(GameObject o) => o.EnteredTurnNumber == State.TurnNumber && !HasKeyword(o, Keywords.Haste);
+    private bool IsSick(GameObject o) => IsSummoningSick(o); // 0.3.1: 302.6 in full (controlled since the controller's most recent turn began)
 
     private List<AttackerOption> LegalAttackers(int player)
     {
@@ -2004,8 +2020,9 @@ public sealed class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; return; }
             if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest) return; // unwound from a pause; resume continues
+            if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
             if (State.Status == GameStatus.PreGameMulligan)
             {
@@ -2364,6 +2381,7 @@ public sealed class GameEngine
             try { def = Cards.Get(bo.DefinitionId); } catch { continue; }
             if (ProducesOf(bo) != null) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id));
         }
+        avail.AddRange(AvailableAbilities(pi)); // 0.3.1 (slice B1)
         bool canSorcery = CanPlaySorcerySpeed(pi);
         Pending = new PriorityActionRequest(NextReq(), pi, State.Step, canSorcery, avail.ToImmutable());
     }
@@ -2425,6 +2443,7 @@ public sealed class GameEngine
                 Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
             return;
         }
+        if (top.Kind == StackItemKind.ActivatedAbility) { ResolveActivated(top, def); return; } // 0.3.1: own legality (608.2b)
         bool needsTargets = def.TargetsRequired > 0 || top.Targets.Length > 0;
         if (needsTargets && top.Targets.Length > 0)
         {

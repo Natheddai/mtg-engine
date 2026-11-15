@@ -34,7 +34,7 @@ public static class A2OrderGateTests
         public void Add(string line) { H.AppendData(Encoding.UTF8.GetBytes(line + "\n")); }
     }
 
-    private static void TraceState(GameState s, CardDatabase cards, Trace t, string tag)
+    private static void TraceState(GameState s, CardDatabase cards, Trace t, string tag, Func<int, int> ts)
     {
         if (s.ContinuousEffects.IsEmpty) return;
         t.States++;
@@ -56,7 +56,7 @@ public static class A2OrderGateTests
                     // DependencyOrder put an entry ahead of an earlier timestamp: the dependency edges decided this list.
                     if (!l.Select(e => e.Timestamp).SequenceEqual(l.Select(e => e.Timestamp).OrderBy(x => x))) t.Reordered++;
                 }
-                t.Add($"{tag}|{id}|{layer}|" + string.Join(",", l.Select(e => $"{e.SourceObjectId}#{e.Timestamp}")));
+                t.Add($"{tag}|{id}|{layer}|" + string.Join(",", l.Select(e => $"{e.SourceObjectId}#{ts(e.Timestamp)}")));
             }
         }
     }
@@ -64,10 +64,17 @@ public static class A2OrderGateTests
     private static void Fold(IReadOnlyList<GameEvent> log, CardDatabase cards, Trace t, string tag)
     {
         var s = GameEngine.RebuildFromLog(new[] { log[0] });
-        for (int i = 1; i < log.Count; i++)
+        // 0.3.1: PlayerTurnBeganEvent (one per turn, new in slice B1) folds only TurnMarks, which LayerEntriesFor never reads; it
+        // is skipped and not counted, so the prefixes and their indices are the ones recorded at 7cf8241.
+        // Timestamps are Seqs, and each PlayerTurnBeganEvent consumes one: the trace prints a timestamp minus the number of those
+        // events before it, i.e. the Seq the pre-B engine gave the same entry (the order itself is not touched).
+        var began = log.Where(e => e is PlayerTurnBeganEvent).Select(e => e.Seq).ToArray();
+        int Ts(int seq) { int n = 0; foreach (var b in began) if (b < seq) n++; return seq - n; }
+        for (int i = 1, j = 1; i < log.Count; i++)
         {
             s = EventApplier.Apply(s, log[i]);
-            TraceState(s, cards, t, tag + "@" + i);
+            if (log[i] is PlayerTurnBeganEvent) continue;
+            TraceState(s, cards, t, tag + "@" + j++, Ts);
         }
     }
 
@@ -101,9 +108,21 @@ public static class A2OrderGateTests
                 }
         }
         finally { FuzzTests.ValidateStateObserver = null; }
-        foreach (var (tag, e) in DependencyScenarios()) { order.Add(e); seen[e] = tag; }
         foreach (var e in order) Fold(e.Log.ToList(), e.Cards, t, seen[e]);
+        // 0.3.1: the six dependency scenarios are folded from logs the base engine (c365f17, A2 as approved) wrote, not from a live
+        // replay: slice B1's 302.6 fix changes which creatures may attack under a control-changing static, so a live run plays a
+        // different game. The live scenarios still run (ValidateState + replay equality); the gate reads the recorded inputs.
+        foreach (var (tag, e) in DependencyScenarios()) Fold(RecordedDependencyLog(tag), e.Cards, t, tag);
         return t;
+    }
+
+    private static List<GameEvent> RecordedDependencyLog(string tag)
+    {
+        string f = V06GridTests.RepoFile($"src/MtgEngine.Tests/golden/a2-dep/a2-{tag}.json.gz");
+        using var gz = new GZipStream(File.OpenRead(f), CompressionMode.Decompress);
+        using var rd = new StreamReader(gz);
+        using var doc = JsonDocument.Parse(rd.ReadToEnd());
+        return GameSerialization.LogFromJson(doc.RootElement.GetProperty("log").GetRawText());
     }
 
     [MtgTest]
