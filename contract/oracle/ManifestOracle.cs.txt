@@ -32,9 +32,13 @@ public sealed class ManifestOracle
 
     private ManifestOracle(ManifestOracle proto) { M = proto.M; V = proto.V; Ranks = proto.Ranks; wordOf = proto.wordOf; }
 
-    public Result Check(string cardJson)
+    private int minor = 6;
+    /// <summary>0.3.2: an entry (node or field) carrying "since" exists only in files of that schema version or later.</summary>
+    private bool InVersion(JsonElement spec) => !Prop(spec, "since", out var sv) || int.Parse(sv.GetString()!.Split('.')[1]) <= minor;
+
+    public Result Check(string cardJson, string version = "0.6")
     {
-        var o = new ManifestOracle(this);
+        var o = new ManifestOracle(this) { minor = int.Parse(version.Split('.')[1]) };
         o.BuildWords();
         using var d = JsonDocument.Parse(cardJson);
         o.Card(d.RootElement);
@@ -167,9 +171,10 @@ public sealed class ManifestOracle
 
     private void Fields(JsonElement obj, JsonElement specs, string kind, string? condPos, JsonElement owner, string? skip)
     {
-        foreach (var p in obj.EnumerateObject()) if (p.Name != skip && !specs.TryGetProperty(p.Name, out _)) Bad("Structure");
+        foreach (var p in obj.EnumerateObject()) if (p.Name != skip && (!specs.TryGetProperty(p.Name, out var ps) || !InVersion(ps))) Bad("Structure");
         foreach (var s in specs.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
         {
+            if (!InVersion(s.Value)) continue;
             if (!obj.TryGetProperty(s.Name, out var v)) { if (Flag(s.Value, "required")) Bad("Structure"); continue; }
             Value(s.Name, s.Value, v, kind, condPos, obj);
         }
@@ -390,7 +395,8 @@ public sealed class ManifestOracle
         int count = v.GetArrayLength();
         if (count == 0) { Bad("Structure"); return; }
         if (count > ak.GetProperty("maxEffects").GetInt32()) Bad("Constraint");
-        else if (count != ak.GetProperty("implementedEffects").GetInt32()) Bad("Unimplemented");
+        else if (Prop(ak, "implementedEffectsMax", out var emx) ? count > emx.GetInt32() : count != ak.GetProperty("implementedEffects").GetInt32()) Bad("Unimplemented");
+        int targeted = 0;
         string? spellTargets = Str(owner, "targets");
         string? costKind = null;
         if (kind == "activated" && Prop(owner, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.GetArrayLength() == 1) costKind = Str(cs[0], "cost");
@@ -399,20 +405,19 @@ public sealed class ManifestOracle
             if (e.ValueKind != JsonValueKind.Object) { Bad("Structure"); continue; }
             var node = Str(e, "node");
             if (node == null) { Bad("Structure"); continue; }
-            if (!V.GetProperty("effects").TryGetProperty(node, out var en)) { Bad("Vocabulary"); continue; }
+            if (!V.GetProperty("effects").TryGetProperty(node, out var en) || !InVersion(en)) { Bad("Vocabulary"); continue; }
             if (!Has(ak.GetProperty("effects"), node)) { Bad("Slot"); continue; }
             int before = bad.Count; lastWord = null;
             Fields(e, en.GetProperty("slots"), kind, null, e, "node");
             if (!Has(ak.GetProperty("effectsImplemented"), node)) { Bad("Unimplemented"); continue; }
             if (bad.Count != before || lastWord == null) continue;
             string w = lastWord;
+            if (w.StartsWith("target", StringComparison.Ordinal) && Prop(ak, "maxTargetedEffects", out var mt) && ++targeted > mt.GetInt32()) Bad("Unimplemented");
             bool shape = kind switch
             {
                 "spell" => M.GetProperty("spellTriples").EnumerateArray().Any(t => Str(t, "node") == node && Str(t, "target") == w && Str(t, "targets") == (spellTargets ?? "none")),
                 "triggered" => V.GetProperty("triggerShapes").TryGetProperty(node, out var ws) && Has(ws, w),
-                "activated" => node == "addMana"
-                    ? costKind != null && M.GetProperty("activatedShapes").EnumerateArray().Any(a => Str(a, "cost") == costKind && Str(a, "node") == node && Str(a, "target") == w)
-                    : V.GetProperty("activatedTargets").TryGetProperty(node, out var aws) && Has(aws, w),
+                "activated" => V.GetProperty("activatedTargets").TryGetProperty(node, out var aws) && Has(aws, w),
                 _ => true,
             };
             if (!shape) Bad("Constraint");

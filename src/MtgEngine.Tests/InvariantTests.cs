@@ -518,7 +518,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.7", "9.9" })
+        foreach (var v in new[] { "1.0", "0.8", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }

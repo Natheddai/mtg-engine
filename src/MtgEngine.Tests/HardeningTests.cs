@@ -127,23 +127,23 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
-        foreach (var v in DslVersion.Accepted.Concat(new[] { "0.6.9", "0.1.0", " 0.6 " }))
+        foreach (var v in DslVersion.Accepted.Concat(new[] { "0.6.9", "0.7.9", "0.1.0", " 0.7 " }))
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.7", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.6 (need MAJOR 0, MINOR <= 6).", VersionError(v));
+        foreach (var v in new[] { "0.8", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.7 (need MAJOR 0, MINOR <= 7).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.6 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.7 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7).", VersionError(v));
     }
 
     [MtgTest]
@@ -814,7 +814,7 @@ public static class HardeningTests
     public static void Test_Capabilities_LimitTablesAreLoaderTables()
     {
         // Pins (0.2.19 contract vocabulary) + behavior at the edge of each table.
-        Assert.Equal("activated=1,spell=1,trigger=1", string.Join(",", DslCapabilities.EffectsPerAbility.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value)));
+        Assert.Equal("activated=2,spell=1,trigger=1", string.Join(",", DslCapabilities.EffectsPerAbility.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value)));
         Assert.Equal("attacks,dealsDamage,dies,entersBattlefield,leavesBattlefield", string.Join(",", DslCapabilities.SelfScopedTriggerEvents));
         Assert.Equal("faces,modes", string.Join(",", DslCapabilities.UnsupportedCardKeys));
         Assert.Equal(1, DslVocabulary.WardMaxPerCard);

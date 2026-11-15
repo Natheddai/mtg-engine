@@ -183,3 +183,16 @@ supersede with a new dated entry.
 - 2026-11-15 (citations) — The 13 wrong citations of `docs/cr/citation-audit-20261106.md` are fixed in code comments, test
   messages, `DESIGN.md`, `COMPILER_README.md` and the slice-B walkthrough (ruling 7ed61a8 F2). CHANGELOG, DECISIONS, reports and
   rulings keep their historical numbers; the audit file maps old to current.
+
+- 2026-11-15 (0.3.2 slice B2, DSL 0.7 + resolution effects) — **Schema v0.7 is cut** (MINOR): the v0.6 effect-node enum and
+  `effectV06.properties` are closed, so `pump`, `grantKeyword`, `gainControl` and the `addMana` slots `amount`/`orColors` cannot
+  be absorbed into v0.6 (I13). Table entries carry `since`; the checker and the oracle drop an entry for a file below it.
+  Lowering (v0.1-v0.5 -> v0.6) treats a 0.7 slot as no slot (dropped, its pre-0.6 meaning). **Effect lists** run through
+  tails (`AbilityEffectsTail`), so a 616.1 pause inside one effect resumes with the rest. **Resolution-created entries**
+  (`Origin = resolution`) lock their set as object ids at creation (611.2c), take their own creating event's Seq as timestamp
+  (613.7b, applier-checked), name the resolved controller (113.7a) and are never retired with their source; in 613.8
+  ordering they read neither controller nor types (`EffectHooks.OpKeyFor`). **Mana abilities are derived** (605.1a, with the
+  2026-11-06 library criterion: an effect that draws disqualifies) and run without a stack item (`ManaAbilityActivatedEvent`,
+  stack id -1 in staging); a color choice is a `ManaChoiceRequest` asked after the costs. Only the legacy land shape keeps
+  `produces` (golden logs unchanged); a creature's `{T}: add` is a generic ability (302.6 now applies to it). Rejected:
+  declaring mana abilities in the DSL; snapshotting the affected set as a selector re-evaluated later (that is the static path).

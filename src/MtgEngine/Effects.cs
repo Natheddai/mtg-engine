@@ -211,6 +211,7 @@ public static class EffectHooks
     public static bool EntryAppliesTo(ContinuousEffectEntry e, GameObject obj, int controller, List<string> types, GameState state, CardDatabase cards)
     {
         if (obj.Zone != Zone.Battlefield) return false;
+        if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set; no source, no team match
         if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
         if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state)) return false;
         return TeamMatches(e.Target, obj, controller, types, src);
@@ -241,13 +242,21 @@ public static class EffectHooks
         // 613.8 inputs (§12 finding 5): reads come from the selector's fields, not from a per-word guess.
         var keys = ops.Select((e, i) =>
         {
-            var (readsController, readsTypes) = Selectors.Reads(Selectors.Shorthand("staticAffected", e.Target));
-            return new LayerOpKey(i, e.Timestamp, readsController, readsTypes,
-                WritesController: layer == 2,
-                WritesTypes: layer == 4 && TouchesCreatureType(e));
+            return OpKeyFor(e, i, layer);
         }).ToList();
         var order = DependencyOrder(keys);
         return order.Select(i => ops[i]).ToList();
+    }
+
+    /// <summary>613.8 inputs of one entry. A resolution-created entry's set is locked (611.2c), so it reads neither controller
+    /// nor types (nothing can change which objects it applies to); it still writes what its layer writes (0.3.2, walkthrough §7).</summary>
+    public static LayerOpKey OpKeyFor(ContinuousEffectEntry e, int index, int layer)
+    {
+        var (readsController, readsTypes) = e.Origin == "resolution" ? (false, false)
+            : Selectors.Reads(Selectors.Shorthand("staticAffected", e.Target));
+        return new LayerOpKey(index, e.Timestamp, readsController, readsTypes,
+            WritesController: layer == 2,
+            WritesTypes: layer == 4 && TouchesCreatureType(e));
     }
 
     private static bool TouchesCreatureType(ContinuousEffectEntry e)
@@ -262,7 +271,9 @@ public static class EffectHooks
         var types = PrintedTypes(obj, state, cards);
         foreach (var e in LayerEntriesFor(obj, 2, c, types, state, cards))
         {
-            if (e.Node != "setController" || e.Player == null) continue;
+            if (e.Node != "setController") continue;
+            if (e.ControllerPlayer is int cp) { c = cp; continue; } // 0.3.2: resolution control effect names its player
+            if (e.Player == null) continue;
             if (!state.Objects.TryGetValue(e.SourceObjectId, out var src)) continue;
             c = e.Player == "you" ? src.ControllerIndex : state.NextAliveAfter(src.ControllerIndex);
         }

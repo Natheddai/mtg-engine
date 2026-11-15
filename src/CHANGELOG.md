@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.1: CR 2026-11-06 pin, CR subtype table, slice B1
+## [Unreleased] — 0.3.2: slice B2 (ruling 7ed61a8-B2), DSL 0.7
+- Effect lists on activated abilities (1..2, at most one targeted; 608.2c order); `StackItem.Effects`. Schema **v0.7** (MINOR):
+  nodes `pump`, `grantKeyword`, `gainControl`, `addMana` `amount`/`orColors`; manifest `since`, `implementedEffectsMax`, `maxTargetedEffects`.
+- Resolution-created continuous effects: `ContinuousEffectEntry.Origin/AffectedIds/ControllerPlayer/CreatedTurn` (611.2c locked set,
+  613.7b own-Seq timestamp, 113.7a resolved controller); locked entries read neither controller nor types in 613.8 ordering.
+- Mana abilities derived (605.1a incl. the library criterion): no stack (`ManaAbilityActivatedEvent`), `ManaChoiceRequest` after costs,
+  painland `[addMana, damage you]`. Only the legacy land shape stays `produces`; a creature's `{T}: add` is now subject to 302.6.
+- Fuzz reach: +`manaAbilityGeneric`, +`lockedEffect`. Golden logs and the A2 layer-order digest unchanged.
+
+## [0.3.1] — CR 2026-11-06 pin, CR subtype table, slice B1
 
 ### CR pin move (no version bump; ruling 50fa442 Part 1)
 - `RulesVersion.EffectiveDate` 2026-06-19 -> 2026-11-06 (official text supplied by the user, kept at `docs/cr/`, reference only:

@@ -1,0 +1,14 @@
+{
+  "oldVersion": "0.6",
+  "newVersion": "0.7",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/effectV06/properties/node/enum: \u002BgainControl",
+    "enum #/$defs/effectV06/properties/node/enum: \u002BgrantKeyword",
+    "enum #/$defs/effectV06/properties/node/enum: \u002Bpump"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}

@@ -40,21 +40,24 @@ public sealed record FieldSpec(
     string? ValuesFrom = null,    // "subtypes": the value set is the v06.subtypes table (exported once)
     // Free text before 0.6: the value set is enforced only in files declaring 0.6 (lowered v0.1-v0.5 cards keep loading as
     // before, ruling 7cf8241 F2). Not exported: the compiler writes 0.6 files only.
-    [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false);
+    [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false,
+    string? Since = null);          // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null);
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
 public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
 public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported);
 public sealed record StaticNode(string[] Allowed, string[] Required, bool AnyOf);
-public sealed record EffectNode(Dictionary<string, FieldSpec> Slots);
+public sealed record EffectNode(Dictionary<string, FieldSpec> Slots, string? Since = null); // Since: first schema version with the node
 public sealed record AbilityKind(
     bool Supported,
     bool Passthrough,                         // body not recomposed in A1 (replacement): the pre-0.6 shape is checked by its own loader
     Dictionary<string, FieldSpec> Fields,
     string[] Effects, string[] EffectsImplemented, int MaxEffects, int ImplementedEffects,
     string[] Costs, string[] CostsImplemented, int ImplementedCosts,
-    int? ImplementedCostsMax = null);         // 0.3.1: when set, any 1..max implemented costs, each kind at most once (implementedCosts is then unused)
+    int? ImplementedCostsMax = null,          // 0.3.1: when set, any 1..max implemented costs, each kind at most once (implementedCosts is then unused)
+    int? ImplementedEffectsMax = null,        // 0.3.2: when set, any 1..max effects are implemented (implementedEffects is then the minimum)
+    int? MaxTargetedEffects = null);          // 0.3.2: at most this many effects may target (one target per ability in slice B)
 public sealed record Match(string Path, string Op, JsonElement? Value = null);
 public sealed record Constraint(string Id, string Scope, string Kind, Match[] If, Match[] Then);
 
@@ -173,6 +176,9 @@ public sealed record V06Tables(
                 ["eachOpponent"] = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"}",
                 ["eachPlayer"] = "{\"mode\":\"each\",\"of\":\"player\"}",
                 ["eachCreature"] = "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                // 0.3.2 (B2): an activated pump/grantKeyword affects "this creature" or "creatures you control" (no target).
+                ["self"] = "{\"self\":true}",
+                ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
             },
             ["staticAffected"] = new()
             {
@@ -228,7 +234,12 @@ public sealed record V06Tables(
         var nodes = new Dictionary<string, EffectNode>(StringComparer.Ordinal)
         {
             ["addCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "p1p1", "poison" }, true, new[] { "p1p1" }), ["target"] = tgt }),
-            ["addMana"] = new(new() { ["color"] = Enum(new[] { "B", "C", "G", "R", "U", "W" }, true), ["target"] = tgt }),
+            ["addMana"] = new(new()
+            {
+                ["color"] = Enum(new[] { "B", "C", "G", "R", "U", "W" }, true), ["target"] = tgt,
+                ["amount"] = Int(false, 1) with { Since = "0.7" },                                                       // {R}{R}: color R, amount 2
+                ["orColors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }, NonEmpty: true, Since: "0.7"), // a choice among color + these
+            }),
             ["attach"] = new(new() { ["attachment"] = Sel("attachment", true), ["to"] = Sel("target", true) }),
             ["copyPermanent"] = new(new()
             {
@@ -260,12 +271,16 @@ public sealed record V06Tables(
             ["moveZone"] = new(new() { ["destination"] = Enum(Dest, true), ["target"] = tgt }),
             ["preventDamage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["skip"] = new(new()),
+            // 0.3.2 (schema v0.7): resolution-created continuous effects of activated abilities (611.2c locked set, 613.7b).
+            ["gainControl"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["target"] = tgt }, "0.7"),
+            ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["keyword"] = Enum(DslVocabulary.Keywords, true), ["target"] = tgt }, "0.7"),
+            ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = Int(true), ["target"] = tgt, ["toughness"] = Int(true) }, "0.7"),
             ["unattach"] = new(new() { ["attachment"] = Sel("attachment", true) }),
         };
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone", "unattach" };
         string[] trigDefined = { "addCounters", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "unattach" };
-        string[] actDefined = { "addCounters", "addMana", "attach", "damage", "draw", "gainLife", "loseLife", "unattach" };
+        string[] actDefined = { "addCounters", "addMana", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "unattach" };
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
@@ -296,9 +311,9 @@ public sealed record V06Tables(
                     ["timing"] = Enum(new[] { "instant", "sorcery" }, false, new[] { "instant", "sorcery" }),
                     ["zone"] = Enum(new[] { "battlefield", "hand" }, false, new[] { "battlefield", "hand" }),
                 },
-                actDefined, DslVocabulary.ActivatedEffectNodes, 2, DslVocabulary.EffectsFor("activated"),
+                actDefined, DslVocabulary.ActivatedEffectNodes, 2, 1,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
-                DslVocabulary.ActivatedCostKinds.Length),
+                DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects),
             ["static"] = new(true, false,
                 new()
                 {

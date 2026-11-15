@@ -28,6 +28,17 @@ internal sealed record ActivationRemainder(int StackId, ImmutableArray<CostStep>
 /// <summary>End of an activation: the activator receives priority (117.3c).</summary>
 internal sealed record ActivationTail(int StackId, int Controller) : ReplacementTail;
 
+/// <summary>0.3.2: one run of an ability's effect list (a resolving stack ability, or a mana ability with StackId -1).
+/// Engine memory only (rides tails/remainders); each effect reads live state when it runs (I18).</summary>
+internal sealed record AbilityRun(int StackId, int Controller, int SourceId, string DefId, int AbilityIndex, Target? Target,
+    LastKnownInfo? SourceLki, List<AbilityEffect> Effects);
+/// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
+internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
+/// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
+/// <summary>Ability damage to a fixed player set from a gone source (LKI keywords), one player per step.</summary>
+internal sealed record DamagePlayersTail(int SourceId, int Controller, int Amount, int Cause, LastKnownInfo Lki, ImmutableArray<int> Players, ReplacementTail Next) : ReplacementTail;
+internal sealed record PendingManaChoice(AbilityRun Run, AbilityEffect Effect, ReplacementTail Next);
+
 public sealed partial class GameEngine
 {
     private PendingActivation? _activation; // non-null iff Pending is an Ability* request
@@ -51,7 +62,13 @@ public sealed partial class GameEngine
     /// runs on the resume path. Null in production; never set by engine code (I1 IL scan).</summary>
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
-    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest;
+    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest;
+
+    private PendingManaChoice? _manaChoice; // non-null iff Pending is a ManaChoiceRequest
+
+    /// <summary>Test/ValidateState accessor: the source of the mana ability whose color choice is pending, if any.</summary>
+    public (int SourceObjectId, int AbilityIndex, int Player)? StagedManaChoice
+        => _manaChoice == null ? null : (_manaChoice.Run.SourceId, _manaChoice.Run.AbilityIndex, _manaChoice.Run.Controller);
 
     // ------------------------------------------------------------------ lookup
     private bool TryAbility(int objId, int idx, out GameObject obj, out CardDefinition def, out ActivatedDef ab)
@@ -65,11 +82,18 @@ public sealed partial class GameEngine
     }
 
     /// <summary>The ability seen as the one-effect spell with the same effect: target legality and resolution reuse the spell code.</summary>
-    private static CardDefinition AbilityAsSpell(CardDefinition def, ActivatedDef ab) => def with
+    /// <summary>The ability's targeted (or first) effect seen as the one-effect spell with the same effect: target legality reuses
+    /// the spell code. The layer effects target "target creature" exactly like addCounters, so they borrow its legality.</summary>
+    private static CardDefinition AbilityAsSpell(CardDefinition def, ActivatedDef ab)
     {
-        Effect = ab.Effect, EffectValue = ab.EffectValue, TargetsRequired = ab.TargetsRequired, TargetType = ab.TargetType,
-        EffectTargetPlayer = ab.EffectTargetPlayer, CounterKind = ab.CounterKind,
-    };
+        var p = ab.Primary;
+        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl ? CardEffect.AddCounters : p.Effect;
+        return def with
+        {
+            Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
+            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind,
+        };
+    }
 
     // ------------------------------------------------------------------ 302.6 / 602.5a
     /// <summary>CR 302.6 / 602.5a: a creature is "sick" unless it has been under its controller's control continuously since
@@ -84,7 +108,8 @@ public sealed partial class GameEngine
         if (mark == null) return State.TurnMarks == null ? o.EnteredTurnNumber == State.TurnNumber : true;
         if (o.EnteredTurnNumber >= mark.TurnNumber) return true;
         foreach (var e in State.ContinuousEffects)
-            if (EffectHooks.LayerOf(e.Node) == 2 && e.Timestamp > mark.Seq && EffectHooks.EntryAppliesTo(e, o, State, Cards)) return true;
+            if (EffectHooks.LayerOf(e.Node) == 2 && (e.CreatedTurn is int ct ? ct >= mark.TurnNumber : e.Timestamp > mark.Seq)
+                && EffectHooks.EntryAppliesTo(e, o, State, Cards)) return true;
         return false;
     }
 
@@ -281,11 +306,27 @@ public sealed partial class GameEngine
     // ------------------------------------------------------------------ commit phase
     private void CommitActivation(PendingActivation a, GameObject o, CardDefinition def, ActivatedDef ab)
     {
-        int sid = State.NextStackId;
-        var item = new StackItem(sid, StackItemKind.ActivatedAbility, def.Id, a.Player, o.Id, a.Targets,
-            TriggerName: $"{def.Name}: {ab.Text}", Effect: ab.Effect, EffectValue: ab.EffectValue, EffectTargetPlayer: ab.EffectTargetPlayer,
-            AbilityIndex: ab.Index, SourceLki: EffectHooks.LastKnownOf(o, State, Cards));
-        Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
+        var lki = EffectHooks.LastKnownOf(o, State, Cards);
+        int sid = -1;
+        ReplacementTail tail;
+        if (ab.IsManaAbility)
+        {
+            // 605.3b: no stack. The activation is logged (audit + once-each-turn), costs are paid, then the effects run
+            // immediately (a color choice is asked after the costs), then priority comes back.
+            Append(new ManaAbilityActivatedEvent(0, a.Player, o.Id, ab.Index, ab.OncePerTurn));
+            var run = new AbilityRun(-1, a.Player, o.Id, def.Id, ab.Index, null, lki, ab.Effects);
+            tail = new AbilityEffectsTail(run, 0, new ActivationTail(-1, a.Player));
+        }
+        else
+        {
+            sid = State.NextStackId;
+            var p = ab.Primary;
+            var item = new StackItem(sid, StackItemKind.ActivatedAbility, def.Id, a.Player, o.Id, a.Targets,
+                TriggerName: $"{def.Name}: {ab.Text}", Effect: p.Effect, EffectValue: p.Value, EffectTargetPlayer: p.TargetPlayer,
+                AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects);
+            Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
+            tail = new ActivationTail(sid, a.Player);
+        }
         var cost = TotalAbilityCost(ab, a.Targets, a.Player);
         if (!cost.IsZero)
         {
@@ -301,7 +342,7 @@ public sealed partial class GameEngine
         foreach (var id in a.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, a.Player, "discarded (cost)"));
         if (ab.Costs.DiscardSelf) steps.Add(new CostMoveStep(o.Id, Zone.Hand, a.Player, "discarded (cost)"));
         if (ab.Costs.SacrificeSelf) steps.Add(new CostMoveStep(o.Id, Zone.Battlefield, a.Player, "sacrificed (cost)"));
-        RunActivationSteps(sid, steps.ToImmutable(), new ActivationTail(sid, a.Player), resume: false);
+        RunActivationSteps(sid, steps.ToImmutable(), tail, resume: false);
     }
 
     /// <summary>Pay the routed costs in order; each step is built from live state when it runs. On a 616.1 pause the rest is
@@ -329,7 +370,7 @@ public sealed partial class GameEngine
                     LoseLifeNPausable(pl.Player, pl.Amount); // 119.4: paying life is losing that much life (routed, I6)
                     break;
                 case CostMoveStep mv:
-                    MoveZone(mv.ObjectId, Zone.Graveyard, sid, mv.Reason); // 701.9a discard / 701.21a sacrifice (routed, I6)
+                    MoveZone(mv.ObjectId, Zone.Graveyard, sid < 0 ? null : sid, mv.Reason); // 701.9a discard / 701.21a sacrifice (routed, I6)
                     break;
             }
             if (Paused())
@@ -343,8 +384,8 @@ public sealed partial class GameEngine
 
     // ------------------------------------------------------------------ resolution
     /// <summary>608.2b: recheck the target with the ability's own legality (the controller is the ability's, 113.7a); all illegal
-    /// means the ability does nothing and leaves the stack. The source leaving is not a fizzle; damage keywords come from the
-    /// source's last-known information when it is gone (608.2h).</summary>
+    /// means the ability does nothing and leaves the stack. The source leaving is not a fizzle. Then the effect list runs in
+    /// order (608.2c), each effect reading live state when it runs.</summary>
     private void ResolveActivated(StackItem top, CardDefinition def)
     {
         int ctl = top.ControllerIndex;
@@ -359,68 +400,137 @@ public sealed partial class GameEngine
                 if (IsTargetLegal(t, sdef, ctl)) { tgt = t; break; }
             if (tgt == null) { Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null)); return; }
         }
-        int src = top.SourceObjectId;
-        switch (top.Effect)
+        var effects = top.Effects ?? ab.Effects; // B1 items carried one effect in the item's single fields; the def has the same list
+        var run = new AbilityRun(top.StackId, ctl, top.SourceObjectId, def.Id, top.AbilityIndex, tgt, top.SourceLki, effects);
+        RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
+    }
+
+    private bool RunAbilityEffects(AbilityRun run, int i, ReplacementTail final)
+    {
+        if (i >= run.Effects.Count) return RunTail(final, null);
+        return RunAbilityEffect(run, run.Effects[i], new AbilityEffectsTail(run, i + 1, final));
+    }
+
+    /// <summary>One effect; completes by running `next`, or stages it (616.1 pause, or the mana-color choice) and returns false.</summary>
+    private bool RunAbilityEffect(AbilityRun run, AbilityEffect e, ReplacementTail next)
+    {
+        int ctl = run.Controller, src = run.SourceId, cause = run.StackId < 0 ? -1 : run.StackId;
+        var tgt = e.TargetsRequired > 0 ? run.Target : null;
+        // 608.2h: a source that left keeps its last-known information (used for damage keywords).
+        var lki = State.Objects.TryGetValue(src, out var so) && so.Zone is Zone.Battlefield or Zone.Hand ? null : run.SourceLki;
+        switch (e.Effect)
         {
             case CardEffect.DrawCards:
-                DrawN(ctl, top.EffectValue, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDraw));
-                return;
+                DrawN(ctl, e.Value, next); return !Paused();
             case CardEffect.GainLife:
-                {
-                    var tail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLife);
-                    if (!State.Players[ctl].IsAlive) { RunTail(tail, null); return; } // the helper is a silent no-op for a gone player
-                    GainLifeNPausable(ctl, State.Players[ctl].Life + top.EffectValue, tail);
-                    return;
-                }
+                if (!State.Players[ctl].IsAlive) return RunTail(next, null); // the helper is a silent no-op for a gone player
+                return GainLifeNPausable(ctl, State.Players[ctl].Life + e.Value, next);
             case CardEffect.AddCounters:
-                if (State.Objects.TryGetValue(tgt!.Id, out var co))
-                    Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + top.EffectValue));
-                Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Counters, tgt.Id, null));
-                return;
+                if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var co))
+                    Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));
+                return RunTail(next, null);
             case CardEffect.DamageAny when tgt != null:
-                {
-                    var tail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDamage);
-                    var lki = State.Objects.ContainsKey(src) ? null : top.SourceLki;
-                    if (tgt.Type == TargetType.Player) DealAbilityDamage(src, ctl, top.EffectValue, tgt.Id, null, top.StackId, lki, tail);
-                    else DealAbilityDamage(src, ctl, top.EffectValue, null, tgt.Id, top.StackId, lki, tail);
-                    return;
-                }
+                return tgt.Type == TargetType.Player
+                    ? DealAbilityDamage(src, ctl, e.Value, tgt.Id, null, cause, lki, next)
+                    : DealAbilityDamage(src, ctl, e.Value, null, tgt.Id, cause, lki, next);
             case CardEffect.LoseLife when tgt != null:
-                {
-                    var tail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLifeLoss);
-                    if (!State.Players[tgt.Id].IsAlive) { RunTail(tail, null); return; }
-                    LoseLifeNPausable(tgt.Id, top.EffectValue, tail);
-                    return;
-                }
+                if (!State.Players[tgt.Id].IsAlive) return RunTail(next, null);
+                return LoseLifeNPausable(tgt.Id, e.Value, next);
             case CardEffect.DamageAny:
                 {
-                    var players = PlayerSet(top.EffectTargetPlayer, ctl).ToImmutableArray();
-                    var dtail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDamage);
+                    var players = PlayerSet(e.TargetPlayer, ctl).ToImmutableArray();
+                    if (lki != null) // gone source: damage with LKI keywords, one player at a time (each step's tail carries the rest)
+                        return RunTail(new DamagePlayersTail(src, ctl, e.Value, cause, lki, players, next), null);
                     for (int i = 0; i < players.Length; i++)
-                        if (!DealEffectDamagePausable(src, ctl, top.EffectValue, players[i], null, top.StackId))
+                        if (!DealEffectDamagePausable(src, ctl, e.Value, players[i], null, cause))
                         {
-                            _pendingReplacement!.SetRemainder(new DamageSetRemainder(src, ctl, top.EffectValue, top.StackId, players.Skip(i + 1).ToImmutableArray(), dtail));
-                            return;
+                            _pendingReplacement!.SetRemainder(new DamageSetRemainder(src, ctl, e.Value, cause, players.Skip(i + 1).ToImmutableArray(), next));
+                            return false;
                         }
-                    RunTail(dtail, null);
-                    return;
+                    return RunTail(next, null);
                 }
             case CardEffect.LoseLife:
                 {
-                    var players = PlayerSet(top.EffectTargetPlayer, ctl).ToImmutableArray();
-                    var ltail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLifeLoss);
+                    var players = PlayerSet(e.TargetPlayer, ctl).ToImmutableArray();
                     for (int i = 0; i < players.Length; i++)
-                        if (!LoseLifeNPausable(players[i], top.EffectValue))
+                        if (!LoseLifeNPausable(players[i], e.Value))
                         {
-                            _pendingReplacement!.SetRemainder(new LifeSetRemainder(top.EffectValue, players.Skip(i + 1).ToImmutableArray(), ltail));
-                            return;
+                            _pendingReplacement!.SetRemainder(new LifeSetRemainder(e.Value, players.Skip(i + 1).ToImmutableArray(), next));
+                            return false;
                         }
-                    RunTail(ltail, null);
-                    return;
+                    return RunTail(next, null);
                 }
+            case CardEffect.AddMana:
+                if (e.Choice is { Length: > 1 } choice)
+                {
+                    // 605.3b / 106.1: the color is chosen as the ability resolves (after its costs). All options listed (§3a).
+                    _manaChoice = new PendingManaChoice(run, e, next);
+                    Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, choice.ToImmutableArray());
+                    return false;
+                }
+                Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice![0], e.Value));
+                return RunTail(next, null);
+            case CardEffect.Pump:
+            case CardEffect.GrantKeyword:
+            case CardEffect.GainControl:
+                CreateResolutionEffect(run, e, tgt);
+                return RunTail(next, null);
             default:
-                throw new InvalidOperationException($"activated effect {top.Effect} has no resolution (loader should have rejected it)");
+                throw new InvalidOperationException($"activated effect {e.Effect} has no resolution (loader should have rejected it)");
         }
+    }
+
+    private SubmitResult SubmitManaChoice(ManaChoiceRequest req, ManaChoiceResponse resp)
+    {
+        var mc = _manaChoice;
+        if (mc == null || mc.Run.SourceId != req.SourceObjectId || mc.Run.AbilityIndex != req.AbilityIndex)
+            return SubmitResult.Fail("No matching mana choice in progress (stale request).");
+        if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
+        _manaChoice = null;
+        Pending = null;
+        Append(new ManaAddedEvent(0, req.PlayerIndex, req.Options[resp.OptionIndex], req.Amount));
+        RunTail(mc.Next, null);
+        if (Pending != null) return SubmitResult.Success(); // a later effect paused or asked again
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>611.2c / 613.7b: a resolution-created continuous effect. Its affected set is locked now (object ids; a later
+    /// object, or this one after a zone change (400.7), is not affected); its timestamp is its own creating event's Seq; a
+    /// control change names the resolved controller (113.7a). The set is computed by Selectors over views the resolver builds
+    /// (I21).</summary>
+    private void CreateResolutionEffect(AbilityRun run, AbilityEffect e, Target? tgt)
+    {
+        var ids = new List<int>();
+        switch (e.Word)
+        {
+            case "self":
+                if (State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield) ids.Add(run.SourceId); // gone: affects nothing
+                break;
+            case "targetCreature":
+                if (tgt != null && State.Objects.ContainsKey(tgt.Id)) ids.Add(tgt.Id);
+                break;
+            default:
+                {
+                    var sel = Selectors.Shorthand("staticAffected", e.Word)
+                        ?? throw new InvalidOperationException($"no selector for affected word '{e.Word}'");
+                    var ctx = new SelectorContext(run.SourceId, run.Controller);
+                    foreach (var id in State.Battlefield)
+                    {
+                        var o = State.Objects[id];
+                        var view = new CharView(EffectHooks.DerivedController(o, State, Cards), EffectHooks.DerivedTypes(o, State, Cards).types);
+                        if (Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, id, view), ctx)) ids.Add(id);
+                    }
+                    break;
+                }
+        }
+        string node = e.Effect switch { CardEffect.Pump => "modifyPT", CardEffect.GrantKeyword => "grantKeyword", _ => "setController" };
+        int seq = _seq; // 613.7b: the creating event's own Seq (Append assigns _seq next; the applier checks it)
+        var entry = new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, run.DefId, node, e.Power, e.Toughness, e.Word,
+            e.Duration ?? "untilEndOfTurn", null, false, seq, Keyword: e.Keyword,
+            Origin: "resolution", AffectedIds: ids, ControllerPlayer: e.Effect == CardEffect.GainControl ? run.Controller : null,
+            CreatedTurn: State.TurnNumber);
+        Append(new ContinuousCreatedEvent(0, entry));
     }
 
     /// <summary>Ability damage: the source's deathtouch/lifelink come from the live object, or from its last-known definition

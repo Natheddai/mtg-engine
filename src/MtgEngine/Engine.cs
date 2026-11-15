@@ -423,6 +423,12 @@ public sealed partial class GameEngine
             case ActivationTail at:
                 Append(new PriorityResetEvent(0, at.Controller)); // 117.3c: the activator receives priority afterward
                 return true;
+            case AbilityEffectsTail aet:
+                return RunAbilityEffects(aet.Run, aet.Next, aet.Final); // 0.3.2: the next effect of an ability's list
+            case DamagePlayersTail dpt:
+                if (dpt.Players.IsEmpty) return RunTail(dpt.Next, null);
+                return DealAbilityDamage(dpt.SourceId, dpt.Controller, dpt.Amount, dpt.Players[0], null, dpt.Cause, dpt.Lki,
+                    dpt.Players.Length == 1 ? dpt.Next : dpt with { Players = dpt.Players.RemoveAt(0) });
             default: throw new InvalidOperationException($"bad tail {tail.GetType().Name}");
         }
     }
@@ -657,6 +663,7 @@ public sealed partial class GameEngine
             (AbilityTargetsRequest atr, AbilityTargetsResponse atresp) => SubmitAbilityTargets(atr, atresp),
             (AbilityCostChoiceRequest acr, AbilityCostChoiceResponse acresp) => SubmitAbilityCostChoice(acr, acresp),
             (AbilityManaPaymentRequest amr, AbilityManaPaymentResponse amresp) => SubmitAbilityMana(amr, amresp),
+            (ManaChoiceRequest mcr, ManaChoiceResponse mcresp) => SubmitManaChoice(mcr, mcresp),
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
@@ -673,6 +680,7 @@ public sealed partial class GameEngine
         _pendingReplacement = null; // 616.1 staging never survives a player leaving (like other Pending)
         _pendingCopyChoice = null; // staged copy-target choice is discarded the same way
         _activation = null; // an activation's choices are discarded the same way (nothing was logged)
+        _manaChoice = null; // a pending mana color choice of the leaver's ability is dropped with it
         bool wasActive = playerIndex == State.ActivePlayer;
         Append(new PlayerLeftEvent(0, playerIndex));
         Pending = null;
@@ -847,8 +855,8 @@ public sealed partial class GameEngine
     /// battlefield unless its duration says otherwise — none outlast exit).</summary>
     private void RetireSourceEffects(int sourceObjectId, string reason)
     {
-        foreach (var e in State.ContinuousEffects.Where(e => e.SourceObjectId == sourceObjectId).ToArray())
-            Append(new ContinuousRetiredEvent(0, e.Id, reason));
+        foreach (var e in State.ContinuousEffects.Where(e => e.SourceObjectId == sourceObjectId && e.Origin != "resolution").ToArray())
+            Append(new ContinuousRetiredEvent(0, e.Id, reason)); // 0.3.2: resolution effects don't depend on their source (611.2c)
         // Spell-anchored entries (0.2.12, explicit controller) name no
         // battlefield source to track; they end via expiry/exhaustion/
         // player-gone, never source-exit. (Stack exits never reach here anyway.)
@@ -2020,7 +2028,7 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; _manaChoice = null; return; }
             if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest) return; // unwound from a pause; resume continues
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
