@@ -14,7 +14,14 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - Fixes in earlier work (found during slice B1): a targeted `loseLife` spell had no target options (never castable); a
   spell copy was owned by the original's owner (707.10: the copier); a leaving player's owned spell stayed on the stack (800.4a).
 
-## [0.3.0] — slice A2: Selectors live; v0.1-v0.5 load through lowering Selectors live; v0.1-v0.5 load through lowering
+### Slice B1: generic activated abilities (ruling 50fa442 Part 2; walkthrough 2026-11-14-slice-b.md)
+- Activation (602.2): choices first (targets, discard set, ambiguous mana), then `AbilityActivatedEvent` -> costs -> priority.
+  Costs: mana (+ward), tap, untap, removeCounters, payLife, discard (N / this card), sacrifice self. Timing, once per turn, activateIf.
+- New pause shape: `ActivationRemainder` (routed costs re-derived at resume; unpayable at resume throws). 3 decision types.
+- 302.6/602.5a in full (`PlayerTurnBeganEvent` -> `TurnMarks`); `SourceLki` on ability items (113.7a, 608.2h).
+- Effects: draw, gainLife, loseLife, damage, addCounters (the spell triples). Manifest: `activatedTargets`, `implementedCostsMax`.
+
+## [0.3.0] — slice A2: Selectors live; v0.1-v0.5 load through lowering
 
 - `Selectors` (pure, I21): static entries (`TeamMatches`) and chosen-target type checks; entries keep their word (no log change).
 - `LayerOpKey` reads come from selector fields (finding 5); `TeamNeedsCreature` removed. `LayerEntriesFor` order digest unchanged

@@ -290,8 +290,9 @@ public static class V06GridTests
         // that is not, a cost kind dropped, an amount kind position added, a shorthand removed.
         var lies = new Dictionary<string, Action<JsonNode>>
         {
-            ["draw listed implemented for activated"] = m => m["v06"]!["abilityKinds"]!["activated"]!["effectsImplemented"]!.AsArray().Add("draw"),
-            ["timing sorcery marked implemented"] = m => m["v06"]!["abilityKinds"]!["activated"]!["fields"]!["timing"]!["implemented"]!.AsArray().Add("sorcery"),
+            // 0.3.1 (slice B1): draw in activated and sorcery timing became true, so the lies moved to what B1 still lacks.
+            ["attach listed implemented for activated"] = m => m["v06"]!["abilityKinds"]!["activated"]!["effectsImplemented"]!.AsArray().Add("attach"),
+            ["selfState condition marked supported"] = m => m["v06"]!["conditions"]!["kinds"]!["selfState"]!["supported"] = true,
             ["x amount marked supported"] = m => m["v06"]!["amount"]!["kinds"]!["x"]!["supported"] = true,
             ["shorthand targetAny removed"] = m => m["v06"]!["selector"]!["shorthands"]!["target"]!.AsObject().Remove("targetAny"),
             ["cost payLife dropped"] = m => m["v06"]!["costs"]!["kinds"]!.AsObject().Remove("payLife"),
@@ -357,7 +358,7 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.0", m.GetProperty("engine").GetString());
+        Assert.Equal("0.3.1", m.GetProperty("engine").GetString());
         Assert.Equal("0.6", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));

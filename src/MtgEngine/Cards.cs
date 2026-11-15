@@ -59,6 +59,37 @@ public enum TriggerEvent
     Draw,              // whenever you draw a card (Phase 2)
 }
 
+/// <summary>An activated ability's cost list (CR 602.1a, 118), slice B1. Each kind appears at most once (loader-enforced).
+/// Paid all together during activation (601.2h via 602.2b); payability is checked before anything is logged.</summary>
+public sealed record AbilityCosts(
+    ManaCost? Mana = null,
+    bool Tap = false,
+    bool Untap = false,
+    bool SacrificeSelf = false,
+    int DiscardCount = 0,        // "discard N cards": the activator chooses from their hand
+    bool DiscardSelf = false,    // "discard this card" (hand-zone abilities, e.g. cycling)
+    int PayLife = 0,
+    int RemoveP1P1 = 0);
+
+/// <summary>A non-mana activated ability (CR 602), slice B1. Index = position in CardDefinition.Activated (the ability index
+/// carried by AvailableAction / PriorityActionResponse / StackItem). Effect fields mirror a one-effect spell (the loader maps
+/// the effect through the spell triple table), so target legality and resolution reuse the spell machinery.</summary>
+public sealed record ActivatedDef(
+    int Index,
+    AbilityCosts Costs,
+    string Timing,               // "instant" | "sorcery" (602.5d)
+    bool OncePerTurn,            // 602.5b: tracked per object (400.7: a new object starts fresh)
+    string Zone,                 // "battlefield" | "hand"
+    CardEffect Effect,
+    int EffectValue,
+    int TargetsRequired,
+    string TargetType,           // "" | creature | any | player | opponent
+    string? EffectTargetPlayer,  // fixed player set when untargeted
+    string? CounterKind,
+    string? IfControlsDef = null,        // activateIf controls (definition)
+    bool IfControlsCommander = false,    // activateIf controlsCommander
+    string Text = "");
+
 public sealed record TriggerDef(
     TriggerEvent Event,
     CardEffect Effect,
@@ -175,7 +206,8 @@ public sealed record CardDefinition(
     List<string>? CopyExceptTypes = null, // copyPermanent: types/subtypes to drop from the copy
     int CopyPlusCounters = 0, // copyPermanent: +1/+1 counters the copy enters with (layer 7d)
     string? CopyNewTargets = null, // copySpell: "same" (keep targets) or "choose" (707.10b resolution choice); null otherwise
-    string? UnsupportedCause = null // 0.3.0: RejectionCauses code when Supported is false and the card came through the v0.6 checker; null for pre-0.6 files
+    string? UnsupportedCause = null, // 0.3.0: RejectionCauses code when Supported is false and the card came through the v0.6 checker; null for pre-0.6 files
+    List<ActivatedDef>? Activated = null // 0.3.1 (slice B1): non-mana activated abilities, by ability index
 )
 {
     public bool IsLand => Kind == CardKind.Land;

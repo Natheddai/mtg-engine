@@ -6,6 +6,8 @@ using System.Linq;
 // events by the engine. RebuildFromLog folds events with no Cards database.
 using System.Collections.Immutable;
 
+using System.Text.Json.Serialization;
+
 namespace MtgEngine;
 
 public enum TurnStep
@@ -63,6 +65,11 @@ public sealed record PlayerState(
     public bool IsAlive => !HasLost && !HasLeft;
 }
 
+/// <summary>One use of a once-each-turn activated ability (602.5b): the object and its ability index.</summary>
+public sealed record ActivationUse(int ObjectId, int AbilityIndex);
+/// <summary>When a player's most recent turn began: its turn number and the Seq of the PlayerTurnBeganEvent (302.6).</summary>
+public sealed record TurnMark(int Player, int TurnNumber, int Seq);
+
 public sealed record MulliganState(
     ImmutableArray<int> Order, // player indices in decision order (seating)
     int Position               // next index in Order needing a decision
@@ -99,7 +106,12 @@ public sealed record GameState(
     CombatState? Combat,                   // combat declarations for this turn (null outside combat)
     GameStatus Status,
     MulliganState? Mulligan,
-    int? Winner                  // seating index if exactly one remains / game over
+    int? Winner,                 // seating index if exactly one remains / game over
+    // 0.3.1 (slice B1). Both are null in every pre-B state and serialized only when set, so pre-B logs rebuild to the same hash.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableList<ActivationUse>? ActivationsThisTurn = null, // 602.5b once-each-turn uses, keyed by object id (400.7); cleared at turn start
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableList<TurnMark>? TurnMarks = null // latest turn start per player (302.6/602.5a); folded from PlayerTurnBeganEvent only
 )
 {
     public IEnumerable<int> AliveIndices =>

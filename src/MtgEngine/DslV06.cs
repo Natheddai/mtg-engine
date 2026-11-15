@@ -353,6 +353,7 @@ public sealed class V06Checker
         if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "costs must be an array"); return; }
         var spec = T.AbilityKinds[kind];
         int n = 0; bool allImpl = true;
+        var seenKinds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in v.EnumerateArray())
         {
             n++;
@@ -367,9 +368,10 @@ public sealed class V06Checker
             if (kind0.ObjectScope.Length > 0 && c.TryGetProperty("selector", out var cs) && cs.ValueKind == JsonValueKind.Object && F.Count == before
                 && Canon(cs) != "{\"self\":true}") Fail(RejectionCauses.Constraint, $"cost '{cn}' selector must be {{self:true}} (objectScope)");
             if (!spec.CostsImplemented.Contains(cn)) allImpl = false;
+            if (!seenKinds.Add(cn) && spec.ImplementedCostsMax != null) allImpl = false; // a kind twice: not implemented
         }
         if (n == 0) Fail(RejectionCauses.Structure, "costs must not be empty");
-        else if (!allImpl || n != spec.ImplementedCosts) Fail(RejectionCauses.Unimplemented, "cost list not implemented");
+        else if (!allImpl || (spec.ImplementedCostsMax is int mx ? n > mx : n != spec.ImplementedCosts)) Fail(RejectionCauses.Unimplemented, "cost list not implemented");
     }
 
     private void Condition(string name, JsonElement v, string? pos)
@@ -429,7 +431,9 @@ public sealed class V06Checker
             {
                 "spell" => DslVocabulary.SpellTripleSet.Contains((node, w, spellTargets ?? "none")),
                 "triggered" => T.TriggerShapes.TryGetValue(node, out var ws) && ws.Contains(w),
-                "activated" => costKind != null && DslVocabulary.ActivatedShapes.Any(x => x.Cost == costKind && x.Node == node && x.Target == w),
+                "activated" => node == "addMana"
+                    ? costKind != null && DslVocabulary.ActivatedShapes.Any(x => x.Cost == costKind && x.Node == node && x.Target == w)
+                    : T.ActivatedTargets.TryGetValue(node, out var aws) && aws.Contains(w),
                 _ => true,
             };
             if (!shapeOk) Fail(RejectionCauses.Constraint, $"effect '{node}' with target '{w}' is not an implemented shape");
@@ -510,7 +514,10 @@ public sealed class V06Checker
                         if (a["interveningIf"] is JsonObject ii) a["interveningIf"] = ReduceCondition(ii);
                         chk.ReduceEffects(a);
                         break;
-                    case "activated": chk.ReduceEffects(a); break;
+                    case "activated":
+                        if (a["activateIf"] is JsonObject ai) a["activateIf"] = ReduceCondition(ai);
+                        chk.ReduceEffects(a);
+                        break;
                     case "static":
                         if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
                         if (a["while"] is JsonObject w) a["while"] = ReduceCondition(w);

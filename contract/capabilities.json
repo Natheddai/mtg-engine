@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.0",
+  "engine": "0.3.1",
   "dsl": "0.6",
   "dslAccepted": [
     "0.1",
@@ -1831,7 +1831,9 @@
             "values": [
               "oncePerTurn"
             ],
-            "implemented": [],
+            "implemented": [
+              "oncePerTurn"
+            ],
             "nonEmpty": false
           },
           "timing": {
@@ -1842,7 +1844,8 @@
               "sorcery"
             ],
             "implemented": [
-              "instant"
+              "instant",
+              "sorcery"
             ],
             "nonEmpty": false
           },
@@ -1854,7 +1857,8 @@
               "hand"
             ],
             "implemented": [
-              "battlefield"
+              "battlefield",
+              "hand"
             ],
             "nonEmpty": false
           }
@@ -1870,7 +1874,12 @@
           "unattach"
         ],
         "effectsImplemented": [
-          "addMana"
+          "addCounters",
+          "addMana",
+          "damage",
+          "draw",
+          "gainLife",
+          "loseLife"
         ],
         "maxEffects": 2,
         "implementedEffects": 1,
@@ -1884,9 +1893,16 @@
           "untap"
         ],
         "costsImplemented": [
-          "tap"
+          "discard",
+          "mana",
+          "payLife",
+          "removeCounters",
+          "sacrifice",
+          "tap",
+          "untap"
         ],
-        "implementedCosts": 1
+        "implementedCosts": 1,
+        "implementedCostsMax": 7
       },
       "static": {
         "supported": true,
@@ -2625,6 +2641,33 @@
       "loseLife": [
         "eachOpponent",
         "eachPlayer",
+        "you"
+      ]
+    },
+    "activatedTargets": {
+      "addCounters": [
+        "targetCreature"
+      ],
+      "damage": [
+        "eachOpponent",
+        "eachPlayer",
+        "targetAny",
+        "targetCreature",
+        "targetOpponent",
+        "targetPlayer",
+        "you"
+      ],
+      "draw": [
+        "you"
+      ],
+      "gainLife": [
+        "you"
+      ],
+      "loseLife": [
+        "eachOpponent",
+        "eachPlayer",
+        "targetOpponent",
+        "targetPlayer",
         "you"
       ]
     },

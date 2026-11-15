@@ -116,7 +116,7 @@ public static class Phase1RevisionTests
             "DamageDealt src=83 amt=1 rec=92 combat=True dt=False life+0",
             "ObjectMovedZone 87->97 Battlefield->Graveyard mire_imp cause=sba lki=mire_imp reason=[704.5g: lethal damage]",
             "RemovedFromCombat obj=87 reason=[704.5g: lethal damage]",
-            "TriggerQueued id=1 def=mire_imp fx=DrawCards trigSeq=1196 lki=mire_imp",
+            "TriggerQueued id=1 def=mire_imp fx=DrawCards trigSeq=1213 lki=mire_imp",
             "TriggerPlaced id=1 stack=4 def=mire_imp",
             "PriorityReset p=0",
             "DecisionLogged OrderBlockersRequest->OrderBlockersResponse",

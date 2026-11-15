@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -61,6 +61,7 @@ public static class FuzzTests
         if (!System.IO.Directory.Exists(dir)) return null;
         var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
+        foreach (var d in BCards.Load()) merged[d.Id] = d; // 0.3.1: slice B1 test-side cards (contract/examples stays frozen)
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -289,6 +290,19 @@ public static class FuzzTests
                 if (!s.ReplacementEffects.Any(e => e.Id == id))
                     throw new Exception($"Staged candidate {id} is not an active replacement.");
         }
+        // 0.3.1 activation staging sanity: an Ability* request pending <=> an activation's choices are staged (same source, ability,
+        // player); a staged ActivationRemainder pays for an item that is on the stack.
+        var actReq = eng.Pending switch
+        {
+            AbilityTargetsRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            AbilityCostChoiceRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            AbilityManaPaymentRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            _ => ((int, int, int)?)null,
+        };
+        if (actReq != eng.StagedActivation)
+            throw new Exception($"Staging/pending mismatch: activation request {actReq} vs staged {eng.StagedActivation}.");
+        if (eng.StagedActivationRemainderStackId is int ars && !s.Stack.Any(st => st.StackId == ars && st.Kind == StackItemKind.ActivatedAbility))
+            throw new Exception($"Staged ActivationRemainder pays for stack #{ars}, which is not an activated ability on the stack.");
         // choose-target staging sanity: a ChooseCopyTargetsRequest pending holds
         // staged inputs only (matching request/player/stack ids, copied spell
         // still on the stack, non-empty options, target count consistent);
@@ -466,6 +480,26 @@ public static class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: choose-copy rejected: {r.Rejection}");
                         break;
                     }
+                case AbilityTargetsRequest atr:
+                    {
+                        if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
+                        var pick = atr.Options[rng.Next(atr.Options.Length)];
+                        var r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                        if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
+                        break;
+                    }
+                case AbilityCostChoiceRequest acr:
+                    {
+                        var r = eng.SubmitDecision(new AbilityCostChoiceResponse(acr.RequestId, acr.PlayerIndex, rng.Next(acr.Options.Length)));
+                        if (!r.Ok) throw new Exception($"seed {seed}: ability cost choice rejected: {r.Rejection}");
+                        break;
+                    }
+                case AbilityManaPaymentRequest amr:
+                    {
+                        var r = eng.SubmitDecision(new AbilityManaPaymentResponse(amr.RequestId, amr.PlayerIndex, rng.Next(amr.Options.Length)));
+                        if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
+                        break;
+                    }
                 case DiscardRequest dr:
                     {
                         var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
@@ -509,8 +543,9 @@ public static class FuzzTests
                 "shroud_elf", "ward_mage", "flash_spirit", "mire_imp", "fleeing_scout", "war_herald", "dawn_priest",
                 "dusk_rogue", "loyal_squire", "blood_scribe", "anthem_bearer", "omen_heron" };
             if (pool != null) spells = spells.Concat(pool.Value.exampleIds).ToArray();
+            spells = spells.Concat(BCards.Ids).ToArray(); // 0.3.1 (slice B1): test-side activated-ability cards (in the pool db)
             var exampleSet = pool == null ? new HashSet<string>() : pool.Value.exampleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool sawPause = false, sawResume = false, castExample = false;
+            bool sawPause = false, sawResume = false, castExample = false, sawActPause = false;
             var decks = new List<List<string>>();
             for (int p = 0; p < nPlayers; p++)
             {
@@ -573,7 +608,7 @@ public static class FuzzTests
                                 : payable[1 + rng.Next(payable.Count - 1)];
                             PriorityActionResponse resp = pick.Type == PriorityActionType.Pass
                                 ? new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)
-                                : new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, pick.Type, pick.CardObjectId);
+                                : new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, pick.Type, pick.CardObjectId, pick.AbilityIndex);
                             var r = eng.SubmitDecision(resp);
                             if (!r.Ok) throw new Exception($"seed {seed}: priority {pick.Type}: {r.Rejection}");
                             break;
@@ -602,6 +637,7 @@ public static class FuzzTests
                     case ReplacementOrderRequest ror2:
                         {
                             sawPause = true;
+                            if (eng.StagedActivationRemainderStackId != null) sawActPause = true; // 616.1 pause inside an activation (B1)
                             var order = ror2.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
                             var r = eng.SubmitDecision(new ReplacementOrderResponse(ror2.RequestId, ror2.PlayerIndex, order));
                             if (!r.Ok) throw new Exception($"seed {seed}: replacement order: {r.Rejection}");
@@ -615,6 +651,26 @@ public static class FuzzTests
                                 .Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
                             var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr2.RequestId, ccr2.PlayerIndex, picks));
                             if (!r.Ok) throw new Exception($"seed {seed}: choose-copy: {r.Rejection}");
+                            break;
+                        }
+                    case AbilityTargetsRequest atr:
+                        {
+                            if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
+                            var pick = atr.Options[rng.Next(atr.Options.Length)];
+                            var r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                            if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
+                            break;
+                        }
+                    case AbilityCostChoiceRequest acr:
+                        {
+                            var r = eng.SubmitDecision(new AbilityCostChoiceResponse(acr.RequestId, acr.PlayerIndex, rng.Next(acr.Options.Length)));
+                            if (!r.Ok) throw new Exception($"seed {seed}: ability cost choice rejected: {r.Rejection}");
+                            break;
+                        }
+                    case AbilityManaPaymentRequest amr:
+                        {
+                            var r = eng.SubmitDecision(new AbilityManaPaymentResponse(amr.RequestId, amr.PlayerIndex, rng.Next(amr.Options.Length)));
+                            if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
                             break;
                         }
                     case DiscardRequest dr:
@@ -693,6 +749,11 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is TokenCreatedEvent)) reach.Token++;
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent)) reach.LayerStatic++;
                 if (exampleSet.Count > 0 && eng.Log.Any(e => e is SpellCastEvent sc && exampleSet.Contains(sc.DefinitionId))) reach.ExamplePlayed++;
+                var actIds = eng.Log.OfType<AbilityActivatedEvent>().Select(e => e.Item.StackId).ToHashSet();
+                if (actIds.Count > 0) reach.AbilityActivated++;
+                if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome != SpellOutcome.Fizzle)) reach.AbilityResolved++;
+                if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome == SpellOutcome.Fizzle)) reach.AbilityFizzled++;
+                if (sawActPause) reach.ActivationPaused++;
             }
     }
 
@@ -725,6 +786,9 @@ public static class FuzzTests
         if (reach.Token == 0) zero.Add("token");
         if (reach.LayerStatic == 0) zero.Add("layerStatic");
         if (reach.ExamplePlayed == 0) zero.Add("exampleCardCast");
+        if (reach.AbilityActivated == 0) zero.Add("abilityActivated");
+        if (reach.AbilityResolved == 0) zero.Add("abilityResolved");
+        if (reach.ActivationPaused == 0) zero.Add("activationPaused");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }

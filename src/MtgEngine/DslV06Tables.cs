@@ -53,7 +53,8 @@ public sealed record AbilityKind(
     bool Passthrough,                         // body not recomposed in A1 (replacement): the pre-0.6 shape is checked by its own loader
     Dictionary<string, FieldSpec> Fields,
     string[] Effects, string[] EffectsImplemented, int MaxEffects, int ImplementedEffects,
-    string[] Costs, string[] CostsImplemented, int ImplementedCosts);
+    string[] Costs, string[] CostsImplemented, int ImplementedCosts,
+    int? ImplementedCostsMax = null);         // 0.3.1: when set, any 1..max implemented costs, each kind at most once (implementedCosts is then unused)
 public sealed record Match(string Path, string Op, JsonElement? Value = null);
 public sealed record Constraint(string Id, string Scope, string Kind, Match[] If, Match[] Then);
 
@@ -69,7 +70,8 @@ public sealed record V06Tables(
     Dictionary<string, StaticNode> StaticNodes,
     Dictionary<string, string[]> TriggerShapes,                  // trigger effect node -> legal target words
     Dictionary<string, string> KeywordExpansions,                // keyword -> template JSON ($costs = the keyword ability's costs)
-    Constraint[] Constraints)
+    Constraint[] Constraints,
+    Dictionary<string, string[]> ActivatedTargets)               // 0.3.1: non-mana activated effect node -> legal target words
 {
     public static readonly string[] AllPositions =
         { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject" };
@@ -290,12 +292,13 @@ public sealed record V06Tables(
                     ["activateIf"] = Cond("activateIf"),
                     ["costs"] = new("costs", true),
                     ["effects"] = new("effects", true),
-                    ["limit"] = Enum(new[] { "oncePerTurn" }, false, Array.Empty<string>()),
-                    ["timing"] = Enum(new[] { "instant", "sorcery" }, false, new[] { "instant" }),
-                    ["zone"] = Enum(new[] { "battlefield", "hand" }, false, new[] { "battlefield" }),
+                    ["limit"] = Enum(new[] { "oncePerTurn" }, false, new[] { "oncePerTurn" }),
+                    ["timing"] = Enum(new[] { "instant", "sorcery" }, false, new[] { "instant", "sorcery" }),
+                    ["zone"] = Enum(new[] { "battlefield", "hand" }, false, new[] { "battlefield", "hand" }),
                 },
                 actDefined, DslVocabulary.ActivatedEffectNodes, 2, DslVocabulary.EffectsFor("activated"),
-                new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedShapes.Select(a => a.Cost).Distinct().ToArray(), 1),
+                new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
+                DslVocabulary.ActivatedCostKinds.Length),
             ["static"] = new(true, false,
                 new()
                 {
@@ -350,7 +353,7 @@ public sealed record V06Tables(
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
 
-        return new V06Tables(allPos, sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel));
+        return new V06Tables(allPos, sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets);
     }
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -406,6 +409,7 @@ public sealed record V06Tables(
         ["effects"] = EffectNodes,
         ["staticNodes"] = StaticNodes,
         ["triggerShapes"] = TriggerShapes,
+        ["activatedTargets"] = ActivatedTargets,
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
     };

@@ -17,3 +17,9 @@ engines and six dependency scenarios. Its expected constants were recorded by ru
 `A2_TRACE_RECORD=1 dotnet run --project src/MtgEngine.Tests -c Release -- only A2OrderGateTests`:
 54,293 lists, 3,869 layer-2/4 lists with two or more entries, 238 of them ordered by dependency rather than timestamp,
 sha256 `B079F5E1…CCDE8A`.
+
+Since 0.3.1 the six dependency scenarios are folded from `src/MtgEngine.Tests/golden/a2-dep/a2-dep{0..5}.json.gz`, logs the
+**c365f17** engine (A2 as approved, before slice B1) wrote by running the scenarios (the generator was three lines added to
+`DependencyScenarios` in a scratch worktree, writing `{"log": ...}` gzipped). Slice B1's 302.6 fix makes a live run play a
+different game (control-changed creatures are sick), so the gate reads these fixed inputs. `PlayerTurnBeganEvent` (new in B1)
+is skipped and timestamps are printed as the pre-B Seq, so the digest is still the one recorded at 7cf8241.

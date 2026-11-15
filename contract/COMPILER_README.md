@@ -207,6 +207,18 @@ instead of hard-coding limits.
 - **`activatedShapes`** — `[{"cost":"tap","node":"addMana","target":"you"}]`: activated-ability shapes.
 - **`ward`** — `{"costKinds":["mana"],"maxPerCard":1}`.
 
+**Engine 0.3.1 (slice B1): generic activated abilities.** `activatedShapes` now covers only the mana ability (`addMana`);
+every other activated ability is described by the v0.6 tables:
+- `v06.activatedTargets` — node -> legal target words for a non-mana activated effect (today `addCounters`, `damage`,
+  `draw`, `gainLife`, `loseLife`; the words are exactly that node's `spellTriples` targets). One effect per ability.
+- `v06.abilityKinds.activated.costsImplemented` + **`implementedCostsMax`** — when `implementedCostsMax` is present, a cost
+  list of 1..max costs loads if every kind is implemented and **no kind appears twice** (otherwise `Unimplemented`); when it
+  is absent (ward), `implementedCosts` is the exact count. `sacrifice`/`discard` selectors are `{self:true}` (objectScope);
+  `discard` may instead take `count`. A cost the object can't pay where it is (e.g. `tap` on a hand-zone ability) loads but
+  can never be activated (CR 118.3).
+- `timing` (`instant`/`sorcery`), `limit` (`oncePerTurn`), `zone` (`battlefield`/`hand`) and `activateIf` with `controls`
+  or `controlsCommander` are implemented.
+
 Clarifications (docs only; no engine change, 0.2.19 behaviour as shipped):
 - **`activatedShapes` is the set of allowed (cost kind, node, target) triples, one
   cost per entry.** It is *not* "the cost list is exactly that one cost": today only

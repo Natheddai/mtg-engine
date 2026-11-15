@@ -5,6 +5,8 @@ using System.Linq;
 // New IDs are always stated in events by the engine; the applier never generates them.
 using System.Collections.Immutable;
 
+using System.Text.Json.Serialization;
+
 namespace MtgEngine;
 
 public enum Zone { Library, Hand, Battlefield, Graveyard, Stack, Exile, Command }
@@ -49,7 +51,10 @@ public sealed record StackItem(
     int EffectValue = 0,
     TurnStep? DelayedUntilStep = null, // delay routing stated at queue time (603.7)
     string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
-    bool RequiresCommander = false // intervening-if controlsCommander (checked at queue + place + resolve)
+    bool RequiresCommander = false, // intervening-if controlsCommander (checked at queue + place + resolve)
+    // 0.3.1 (slice B1): activated abilities. Serialized only when set, so pre-B states hash as before.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0, // index into CardDefinition.Activated
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastKnownInfo? SourceLki = null // 113.7a/608.2h: refreshed when the source moves
 );
 
 /// <summary>
