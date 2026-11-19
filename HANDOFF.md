@@ -8,8 +8,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Engine **0.3.2**, DSL **0.7**: slice **B2** (effect lists, resolution-created effects with origin flag / locked set / 613.7b,
   `pump`/`grantKeyword`/`gainControl`, derived mana abilities with 605.1a's library criterion, `ManaChoiceRequest`, painland)
   per ruling 7ed61a8-B2, approved in ruling 9be8fc7.
-- Engine **0.3.4**, DSL **0.8**: D1 copy commit (707.2, walkthrough approved in ruling d6bfe2f). D1 continues with a walkthrough
-  for the F1 SBA loop (INT-1: a draw) and the layer 2/4 re-check finding (stop for review), then scenario conversion. Then D2 -> E -> C.
+- Engine **0.3.4**, DSL **0.8**: D1 copy commit (707.2, walkthrough approved in ruling d6bfe2f); D1 walkthrough `0d02ded` (INT-1 SBA
+  loop, layer 2/4 re-check) awaits go-ahead, no code yet. Corpus re-vendored; Perchance trigger scenarios encoded (all 40 subjects
+  rejected by the loader: non-self enters/dies triggers, Artifact/Enchantment types, auras, batching). Then D2 -> E -> C.
 - Engine 0.3.3, DSL 0.8: contract fixes per ruling 9be8fc7 (+ copy amendment).
 - Compiler vendors `contract/` at the release SHA the reviewer names.
 - Roles: Engine builder (this repo), Compiler builder (own repo; reads only

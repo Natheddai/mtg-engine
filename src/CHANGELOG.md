@@ -7,6 +7,8 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - A permanent that is a copy (Clone's enter-as-copy) now offers and activates the copied object's activated abilities; it loses its printed ones (`AbilityDefOf` = `TryEffectiveDef`, layer 1). Layer 6 removal still applies after (613.1f).
 - Readers changed: `TryAbility`, `AvailableAbilities`. Stack items and mana-ability runs record the effective definition id. No event shape change; logs of games without copies are byte-identical.
 - Six tests (`CopyActivatedTests`), each with ValidateState + replay; both orders on the sacrifice pause. DSL and manifest unchanged except the engine version.
+- Compiler corpus re-vendored (stamp 0.8, sha256 e7e2371b…): all 1,299 schema-valid lines equal; 253 schema-invalid lines differ in cause only (listed). Cross-check oracle now reads each line's stamp (fix to c5df5f9).
+- 40 Perchance trigger scenarios (`PerchanceTriggerTests`, scenario file verbatim + 38-card v0.8 pool): every subject card is rejected by the loader (verdicts pinned; rejected cast + ValidateState + replay per scenario). No engine change.
 
 ## 0.3.3: contract fixes (ruling 9be8fc7), DSL 0.8 contract fixes (ruling 9be8fc7), DSL 0.8
 - Schema **v0.8** = v0.7 with `$defs/ability` an `anyOf` (F1: the `oneOf` double-matched every valid v0.6+ activated ability).
