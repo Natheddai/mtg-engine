@@ -23,7 +23,10 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `GameEngine.TestCostStepRewrite` (all `internal`).
 - I2. State is immutable. Every change is an event appended to the log
   (`GameState`/`PlayerState`/`GameObject` are records; the applier folds with
-  `with`, never mutates).
+  `with`, never mutates). Since 0.3.4 (D1) `Test_Inv02_StateTypesHoldNoMutableCollection` walks every type reachable from
+  `GameState` (generic arguments, nullables, engine subtypes) and fails on any `List`, `Dictionary`, `HashSet` or array
+  member; no allowlist. The ten members it found (`ContinuousEffectEntry` colors/types/subtypes/`AffectedIds`, `CopyEntry`
+  exceptions, `StackItem.Effects`, `AbilityEffect.Choice`) are `ImmutableArray<T>?` (same JSON; golden logs unchanged).
 - I3. Events are facts, never commands. Each carries a sequence number (`Seq`),
   a cause (`CauseStackId`/reason), and explicit object IDs. IDs are never
   generated inside event appliers — every applier validates stated IDs against

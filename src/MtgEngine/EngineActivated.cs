@@ -31,7 +31,7 @@ internal sealed record ActivationTail(int StackId, int Controller) : Replacement
 /// <summary>0.3.2: one run of an ability's effect list (a resolving stack ability, or a mana ability with StackId -1).
 /// Engine memory only (rides tails/remainders); each effect reads live state when it runs (I18).</summary>
 internal sealed record AbilityRun(int StackId, int Controller, int SourceId, string DefId, int AbilityIndex, Target? Target,
-    LastKnownInfo? SourceLki, List<AbilityEffect> Effects);
+    LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects);
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
 /// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
@@ -334,7 +334,7 @@ public sealed partial class GameEngine
             var p = ab.Primary;
             var item = new StackItem(sid, StackItemKind.ActivatedAbility, def.Id, a.Player, o.Id, a.Targets,
                 TriggerName: $"{def.Name}: {ab.Text}", Effect: p.Effect, EffectValue: p.Value, EffectTargetPlayer: p.TargetPlayer,
-                AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects);
+                AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull());
             Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
@@ -411,7 +411,7 @@ public sealed partial class GameEngine
                 if (IsTargetLegal(t, sdef, ctl)) { tgt = t; break; }
             if (tgt == null) { Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null)); return; }
         }
-        var effects = top.Effects ?? ab.Effects; // B1 items carried one effect in the item's single fields; the def has the same list
+        IReadOnlyList<AbilityEffect> effects = top.Effects is { } te ? te : ab.Effects; // B1 items carried one effect in the item's single fields; the def has the same list
         var run = new AbilityRun(top.StackId, ctl, top.SourceObjectId, def.Id, top.AbilityIndex, tgt, top.SourceLki, effects);
         RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
     }
@@ -479,7 +479,7 @@ public sealed partial class GameEngine
                     Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, choice.ToImmutableArray());
                     return false;
                 }
-                Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice![0], e.Value));
+                Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice!.Value[0], e.Value));
                 return RunTail(next, null);
             case CardEffect.Pump:
             case CardEffect.GrantKeyword:
@@ -539,7 +539,7 @@ public sealed partial class GameEngine
         int seq = _seq; // 613.7b: the creating event's own Seq (Append assigns _seq next; the applier checks it)
         var entry = new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, run.DefId, node, e.Power, e.Toughness, e.Word,
             e.Duration ?? "untilEndOfTurn", null, false, seq, Keyword: e.Keyword,
-            Origin: "resolution", AffectedIds: ids, ControllerPlayer: e.Effect == CardEffect.GainControl ? run.Controller : null,
+            Origin: "resolution", AffectedIds: ids.ToImmutableOrNull(), ControllerPlayer: e.Effect == CardEffect.GainControl ? run.Controller : null,
             CreatedTurn: State.TurnNumber);
         Append(new ContinuousCreatedEvent(0, entry));
     }

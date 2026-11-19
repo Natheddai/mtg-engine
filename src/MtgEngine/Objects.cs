@@ -55,7 +55,7 @@ public sealed record StackItem(
     // 0.3.1 (slice B1): activated abilities. Serialized only when set, so pre-B states hash as before.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0, // index into CardDefinition.Activated
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastKnownInfo? SourceLki = null, // 113.7a/608.2h: refreshed when the source moves
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<AbilityEffect>? Effects = null // 0.3.2: the ability's effect list (finding 13)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? Effects = null // 0.3.2: the ability's effect list (finding 13)
 );
 
 /// <summary>
@@ -132,15 +132,15 @@ public sealed record ContinuousEffectEntry(
     bool WhileRequiresCommander, // asLongAs: controlsCommander (read-time gate)
     int Timestamp, // creating event's Seq (613.7; simultaneous ETBs get distinct Seqs)
     string? Player = null, // setController target player ("you"/"opponent")
-    List<string>? Colors = null, // changeColors color list
+    ImmutableArray<string>? Colors = null, // changeColors color list
     string? Keyword = null, // grantKeyword/removeKeyword keyword (lowercase)
-    List<string>? AddTypes = null, // changeTypes additions (card types)
-    List<string>? RemoveTypes = null, // changeTypes removals (card types)
-    List<string>? AddSubtypes = null, // changeTypes additions (subtypes)
-    List<string>? RemoveSubtypes = null, // changeTypes removals (subtypes)
+    ImmutableArray<string>? AddTypes = null, // changeTypes additions (card types)
+    ImmutableArray<string>? RemoveTypes = null, // changeTypes removals (card types)
+    ImmutableArray<string>? AddSubtypes = null, // changeTypes additions (subtypes)
+    ImmutableArray<string>? RemoveSubtypes = null, // changeTypes removals (subtypes)
     // 0.3.2 (slice B2, finding 4/F6): resolution-created entries. Null/default on every static entry and every pre-B2 log.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,          // "resolution"; null = static ability
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<int>? AffectedIds = null,  // 611.2c: locked set (object ids)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? AffectedIds = null,  // 611.2c: locked set (object ids)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ControllerPlayer = null,  // setController: the resolved "you" (113.7a)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatedTurn = null        // turn created (302.6 after gain control)
 );
@@ -187,8 +187,8 @@ public sealed record CopyEntry(
     int Id, // deterministic, stated in CopiedEvent (validated like trigger ids)
     int ObjectId, // the copying object (a zone change gives a new id, so the entry retires with its object)
     string CopiedDefId, // ultimate printed definition id being copied
-    List<string>? ExceptKeywords, // keywords dropped from the copy (707.2 exceptions)
-    List<string>? ExceptTypes, // types/subtypes dropped from the copy
+    ImmutableArray<string>? ExceptKeywords, // keywords dropped from the copy (707.2 exceptions)
+    ImmutableArray<string>? ExceptTypes, // types/subtypes dropped from the copy
     int Timestamp // entering event's Seq
 );
 
@@ -222,3 +222,9 @@ public sealed record CombatState(
     ImmutableArray<OrderedBlockers> BlockerOrders, // per-attacker blocker order (pre-Foundations 509.2)
     ImmutableHashSet<int> BlockersDeclaredBy // defending players that declared this combat (replay fidelity)
 );
+
+/// <summary>I2 (D1): state records hold immutable collections; built from loader/definition lists at the point they enter state.</summary>
+internal static class ImmutableState
+{
+    public static ImmutableArray<T>? ToImmutableOrNull<T>(this IEnumerable<T>? xs) => xs == null ? null : xs.ToImmutableArray();
+}

@@ -162,11 +162,11 @@ public static class EffectHooks
         def = copied with
         {
             Keywords = copied.Keywords == null ? null
-                : copied.Keywords.Where(k => noKw == null || !noKw.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList(),
+                : copied.Keywords.Where(k => noKw == null || !noKw.Value.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList(),
             Types = copied.Types == null ? null
-                : copied.Types.Where(t => noTy == null || !noTy.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList(),
+                : copied.Types.Where(t => noTy == null || !noTy.Value.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList(),
             Subtypes = copied.Subtypes == null ? null
-                : copied.Subtypes.Where(t => noTy == null || !noTy.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList(),
+                : copied.Subtypes.Where(t => noTy == null || !noTy.Value.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList(),
         };
         return true;
     }

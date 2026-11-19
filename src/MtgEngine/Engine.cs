@@ -449,7 +449,7 @@ public sealed partial class GameEngine
         {
             int cid = State.NextCopyId;
             Append(new CopiedEvent(0, new CopyEntry(cid, ev.NewObject.Id,
-                copy.CopiedDefId, copy.ExceptKeywords, copy.ExceptTypes, ev.Seq)));
+                copy.CopiedDefId, copy.ExceptKeywords.ToImmutableOrNull(), copy.ExceptTypes.ToImmutableOrNull(), ev.Seq)));
         }
         DetectZoneTriggers(ev);
         if (ev.FromZone == Zone.Battlefield)
@@ -813,7 +813,8 @@ public sealed partial class GameEngine
             Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(
                 id, entered.Id, def.Id, st.Node, st.Power, st.Toughness,
                 st.Target, st.Duration, st.WhileControlsDef, st.WhileRequiresCommander, enterSeq,
-                st.Player, st.Colors, st.Keyword, st.AddTypes, st.RemoveTypes, st.AddSubtypes, st.RemoveSubtypes)));
+                st.Player, st.Colors.ToImmutableOrNull(), st.Keyword, st.AddTypes.ToImmutableOrNull(), st.RemoveTypes.ToImmutableOrNull(),
+                st.AddSubtypes.ToImmutableOrNull(), st.RemoveSubtypes.ToImmutableOrNull())));
         }
     }
 
@@ -2845,7 +2846,7 @@ public sealed partial class GameEngine
                         Zone.Battlefield, Cards.Get(snap.CopiedDefId).EntersTapped, 0, 0, State.TurnNumber); // 614.12: the copy's definition, not the spell's
                     int cid = State.NextCopyId;
                     var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, $"{def.Name} creates a token copy", top.StackId));
-                    Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes, tev.Seq)));
+                    Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords.ToImmutableOrNull(), snap.ExceptTypes.ToImmutableOrNull(), tev.Seq)));
                     DetectStaticEntry(nobj, tev.Seq);
                     DetectReplacementEntry(nobj, tev.Seq);
                     DetectTokenEntryTriggers(nobj, tev.Seq);
