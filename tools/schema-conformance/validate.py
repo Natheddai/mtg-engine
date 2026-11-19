@@ -8,6 +8,8 @@ Every check is fatal on failure and a missing input is a failure, never a skip:
             v0.6 and v0.7 carry the known F1 defect ($defs/ability oneOf double match; fixed in v0.8, those two
             files stay published unchanged, I13): a file stamped 0.6/0.7 that fails its stamped schema passes only
             if it validates once that single oneOf is read as anyOf. The count of such files is printed.
+  examples  every contract/examples-v06/*.json validates against its stamped schema exactly when
+            contract/examples-v06/expected.json says `schemaValid: true` (F2).
 """
 import copy, json, pathlib, sys
 from jsonschema import Draft202012Validator
@@ -65,7 +67,25 @@ def accepted(path):
             fail(f"engine-accepted card {doc['cards'][0].get('id')} @{doc['schemaVersion']} is schema-invalid: {err}")
     print(f"conformance: {len(lines)} engine-accepted v0.6+ card files; {f1} stamped 0.6/0.7 pass only with the F1 fix")
 
+def examples():
+    d = ROOT / "contract" / "examples-v06"
+    exp_p = d / "expected.json"
+    if not exp_p.exists():
+        raise SystemExit(f"FAIL missing {exp_p}")
+    exp = json.loads(exp_p.read_text(encoding="utf-8"))
+    files = sorted(p for p in d.glob("*.json") if p.name != "expected.json")
+    if len(files) != len(exp) or not files:
+        fail(f"examples-v06: {len(files)} files vs {len(exp)} expected entries")
+    for p in files:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        ok, _, err = check(doc)
+        want = exp.get(p.name, {}).get("schemaValid")
+        if ok != want:
+            fail(f"example {p.name}: schemaValid {ok}, expected {want} ({err})")
+    print(f"conformance: {len(files)} examples-v06 files")
+
 accepted(sys.argv[2])
+examples()
 for m in fails[:25]:
     print("FAIL", m)
 if fails:
