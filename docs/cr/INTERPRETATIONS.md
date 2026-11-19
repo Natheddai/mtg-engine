@@ -1,0 +1,28 @@
+# Rules interpretations
+
+Rulings for questions the Comprehensive Rules leave vague, silent or apparently conflicting (CLAUDE.md, "Rules
+interpretations"). The reviewer supplies each, with source and authority level: **1** CR text; **2** official Wizards card
+rulings / release notes; **3** Wizards rules-team statements; **4** judge sources (persuasive only). Each entry is pinned
+by a test and cited by its ID in code. Where no source settles a point, the point is a declared approximation in
+`docs/DECISIONS.md` instead. CR pin: 2026-11-06 (`docs/cr/`).
+
+## INT-1 — Does a state-based action whose event a replacement effect replaced count as "performed" (704.3)?
+
+- **Question.** A creature has lethal damage marked (704.5g) and a "skip" dies-replacement applies, so it stays on the
+  battlefield still lethally damaged. Was a state-based action *performed* by that check, so the check repeats (704.3)?
+- **Ruling: yes (Reading A).** The game performs the action; 614.6 ("If an event is replaced, it never happens") says the
+  replaced *event* never happens, not that no action was performed. So the check repeats. A skip that leaves the
+  creature lethally damaged repeats forever with only mandatory actions: **the game is a draw** (104.4b, 733.4). A 616.1
+  order choice inside the loop is a required choice, not an optional action; the loop is treated as mandatory (that last
+  point is a declared approximation, `docs/DECISIONS.md` 2026-11-19).
+- **Sources.**
+  - Level 1: CR 704.3: the game "performs all applicable state-based actions … If any state-based actions are
+    performed as a result of a check, the check is repeated." CR 704.7's example (Lich's Mirror replacing a state-based
+    game loss, "you keep playing") treats a replaced SBA as handled by that check.
+  - Level 4 (persuasive): Irina Samonova, L2 judge, "State-Based Actions",
+    https://cantrip.ru/en/mtg-judge/SBA.shtml : on Lich's Mirror replacing an SBA loss, SBAs are checked again because
+    one SBA "has happened (even though the player didn't actually lose…)".
+- **Date.** Ruling 9be8fc7, 2026-11-19 (`rulings/2026-11-19-9be8fc7-contract-fixes.md` §2).
+- **Level.** 1 (CR 704.3, 704.7), supported by 4.
+- **Test.** Pending D1 (the fix needs the pause staging; detection of "a check performed actions and left the state
+  identical" is decided in the D1 walkthrough). Until then the HANDOFF item stands and the fuzz pool has no skip-dies card.

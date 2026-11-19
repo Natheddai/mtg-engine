@@ -196,3 +196,9 @@ supersede with a new dated entry.
   stack id -1 in staging); a color choice is a `ManaChoiceRequest` asked after the costs. Only the legacy land shape keeps
   `produces` (golden logs unchanged); a creature's `{T}: add` is a generic ability (302.6 now applies to it). Rejected:
   declaring mana abilities in the DSL; snapshotting the affected set as a selector re-evaluated later (that is the static path).
+
+- 2026-11-19 (ruling 9be8fc7 §2, INT-1) — **Declared approximation: a 616.1 order choice inside an SBA loop is not an
+  optional action.** INT-1 rules that a replaced SBA counts as performed, so a skip that leaves a creature lethally
+  damaged loops; 104.4b/733.4 make a loop of only mandatory actions a draw, and loops containing an optional action are
+  not. No source found settles whether choosing the order of applicable replacement effects (616.1) is "optional"; the
+  engine treats it as a required choice, so such a loop is mandatory and the game is a draw. Implementation: D1.

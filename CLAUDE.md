@@ -31,6 +31,7 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 - The capabilities manifest is generated from the dispatch tables. Never hand-edit it (I12).
 - Schema: if `schema-diff` reports `versionOk: false`, cut a new version name. Never absorb an addition into an existing version (I13).
 - Token creation is a replacement **sink**. `TokenCreatedEvent` never routes through `AppendReplaced`. Routing it requires re-proving instead-chain termination in a written walkthrough first (I19).
+- **Rules interpretations.** When the CR is vague, silent or seems to conflict, the reviewer supplies a ruling with source and authority level: 1 CR text; 2 official Wizards card rulings / release notes; 3 Wizards rules-team statements; 4 judge sources (persuasive only). Record each in `docs/cr/INTERPRETATIONS.md` (ID, question, ruling text, source URL, date, level, test name once one exists), pin it with a test, and cite the ID in code. Never decide one from memory. If no source settles it, record a declared approximation in DECISIONS.
 
 ## How work is done here
 - **One slice per change set, then stop for external review.** The reviewer is a separate chat and reads GitHub: commits, CI check-runs, `reports/`.
