@@ -16,7 +16,9 @@ for f in contract/*; do
       for g in "$tmp"/ex/*; do same "$f/$(basename "$g")" "$g"; done
       for g in "$f"/*; do [ -f "$tmp/ex/$(basename "$g")" ] || { echo "DRIFT: $g is not generated"; fail=1; }; done ;;
     capabilities.json) $ENG capabilities > "$tmp/caps.json" 2>/dev/null; same "$f" "$tmp/caps.json" ;;
-    oracle) same contract/oracle/ManifestOracle.cs.txt src/MtgEngine.Tests/ManifestOracle.cs ;;   # reference oracle (reads only the manifest)
+    oracle) same contract/oracle/ManifestOracle.cs.txt src/MtgEngine.Tests/ManifestOracle.cs     # reference oracle (reads only the manifest)
+      $ENG verdicts-random > "$tmp/verdicts.jsonl" 2>/dev/null; same contract/oracle/verdicts-random-2000.jsonl "$tmp/verdicts.jsonl"   # 0.3.3: loader verdicts on the compiler's fixture
+      for g in contract/oracle/*; do case "$(basename "$g")" in ManifestOracle.cs.txt|verdicts-random-2000.jsonl) ;; *) echo "DRIFT: $g is neither checked nor allowlisted"; fail=1 ;; esac; done ;;
     cards.json) same "$f" src/cards.json ;;
     card-dsl*) [ -f "src/schema/$b" ] && same "$f" "src/schema/$b" || { echo "DRIFT: no src/schema/$b for $f"; fail=1; } ;;
     schema-diff-v??-v??.json)
