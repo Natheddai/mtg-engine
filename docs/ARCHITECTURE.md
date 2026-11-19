@@ -1,4 +1,4 @@
-# Architecture (engine 0.3.2, DSL 0.7)
+# Architecture (engine 0.3.3, DSL 0.8)
 
 ## Projects and modules
 
@@ -85,6 +85,10 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
 - Resolution-created continuous effects (611.2c, 613.7b): `ContinuousEffectEntry` with
   `Origin = "resolution"` (locked `AffectedIds`, `ControllerPlayer`, `CreatedTurn`); read in
   `EffectHooks.EntryAppliesTo` and `OpKeyFor` (613.8 inputs), created in `EngineActivated.cs`.
+- Contract conformance (0.3.3): `tools/schema-conformance/validate.py` (Python `jsonschema`, CI only, outside both
+  projects) validates the cards the suite's loader accepted (runner env `MTG_EMIT_ACCEPTED_V06`, test seam
+  `DslLoader.TestLoadHook`), `contract/examples-v06/` and the compiler fixture under `tests/fixtures/`. Generators in the
+  test runner: `examples-v06`, `verdicts-random`; `tools/check-contract.sh` regenerates and byte-compares their outputs.
 - Schema versions above 0.6 reuse the v0.6 tables: an entry with `since` exists only from that
   version (`V06Checker`, `ManifestOracle`); lowering targets v0.6 and drops 0.7 slots.
 - DSL/versions/capabilities: `Dsl.cs`. Every card goes through the v0.6 path:

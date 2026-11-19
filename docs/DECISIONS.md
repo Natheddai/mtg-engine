@@ -202,3 +202,13 @@ supersede with a new dated entry.
   damaged loops; 104.4b/733.4 make a loop of only mandatory actions a draw, and loops containing an optional action are
   not. No source found settles whether choosing the order of applicable replacement effects (616.1) is "optional"; the
   engine treats it as a required choice, so such a loop is mandatory and the game is a draw. Implementation: D1.
+
+- 2026-11-19 (0.3.3, ruling 9be8fc7) — **Contract fixes.** (1) Schema v0.8 fixes the `$defs/ability` double match by making
+  that `oneOf` an `anyOf` over the same branches, not by removing the legacy branches (that would be breaking: MAJOR) nor
+  by patching v0.6/v0.7 (I13); `schema-diff` classifies oneOf -> anyOf over identical branches as a loosening (MINOR).
+  (2) Schema conformance runs in Python in CI, so the engine projects stay free of NuGet; its input is what the loader
+  accepted during the suite (a test seam), because test cards are built inline. The stamped v0.6/v0.7 schemas are read
+  with the F1 fix as the only allowance. (3) A v0.6+ card's keys are checked against `v06.cardFields` and `layout`
+  exactly; lowered pre-0.6 cards keep their old reading so their logs and verdicts are unchanged. (4) The compiler's
+  fixture is never edited; every engine/compiler difference is listed by reason in an engine-side file and the test
+  fails on an unlisted or stale entry.
