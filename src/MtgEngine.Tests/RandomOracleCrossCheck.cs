@@ -60,7 +60,10 @@ public static class RandomOracleCrossCheck
         {
             n++;
             var (s, c, why) = LoaderVerdict(f.File);
-            if (s == f.Supported && c == f.Cause) equal++; else diff.Add(f.N);
+            // Ruling 1641bdf ask 1 (b): on schema-invalid input the contract is "rejected" (supported = false); the cause is
+            // unspecified, so only `supported` is compared there.
+            bool same = invalidAll.Contains(f.N) ? s == f.Supported : s == f.Supported && c == f.Cause;
+            if (same) equal++; else diff.Add(f.N);
             if (invalidAll.Contains(f.N))
             {
                 if (s) bad.Add($"n={f.N}: schema-invalid but the loader accepts it");
@@ -75,7 +78,7 @@ public static class RandomOracleCrossCheck
         foreach (var x in diff.Except(invalidDiff).Except(skew).OrderBy(x => x)) bad.Add($"n={x}: unlisted difference from the compiler's verdict");
         foreach (var x in invalidDiff.Concat(skew).Except(diff).OrderBy(x => x)) bad.Add($"n={x}: listed as a difference but the verdicts agree");
         Assert.True(bad.Count == 0, $"{bad.Count} problems:\n  " + string.Join("\n  ", bad.Take(40)));
-        Console.WriteLine($"  random-oracle cross-check: {equal}/{n} equal to the compiler; {invalidDiff.Count} schema-invalid + {skew.Count} manifest-skew differences, all listed; oracle == loader on {n - invalidAll.Count} schema-valid lines");
+        Console.WriteLine($"  random-oracle cross-check: {equal}/{n} equal to the compiler (cause compared on schema-valid lines only); {invalidDiff.Count} schema-invalid + {skew.Count} manifest-skew differences, all listed; oracle == loader on {n - invalidAll.Count} schema-valid lines");
     }
 
     /// <summary>`verdicts-random`: the loader's verdict per fixture line (same n), JSON lines, for contract/oracle/.</summary>
