@@ -78,6 +78,10 @@ emits v0.6+ directly should produce what this rewrite produces:
 6. An enum field holding JSON `null` is dropped (pre-0.6 read it as absent).
 Nothing else changes: ids, names, costs, types, subtypes, keywords' order and every other field are copied.
 
+## Known limitations
+
+- A permanent that becomes a copy does not yet gain the copied object's activated abilities (CR 707.2); fix scheduled first in D1.
+
 ## Rules the compiler must obey
 
 1. **Version.** Every file (set or single card) declares `schemaVersion`. The

@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.2: slice B2 (ruling 7ed61a8-B2), DSL 0.7
+## [Unreleased] — 0.3.3: contract fixes (ruling 9be8fc7), DSL 0.8
+- Schema **v0.8** = v0.7 with `$defs/ability` an `anyOf` (F1: the `oneOf` double-matched every valid v0.6+ activated ability).
+- `schema-diff` sees added/removed `properties` and combinator changes (R3); frozen diff files checked as subsets of live output.
+- CI: Python `jsonschema` conformance step over every engine-accepted v0.6+ test card, `examples-v06/`, the compiler fixture (F1b).
+- `contract/examples-v06/` (30 lowered examples + expected verdicts) and a README lowering section (F2).
+- Loader rejects schema-invalid v0.6+ cards it used to accept: unknown card key (`v06.cardFields`), layout case (fixture finding).
+- F3 oracle input contract stated; F4 `selfExcludes_definition` removed; F5 decoded-value comparisons (loader + oracle).
+- 2,000-line compiler fixture cross-check; loader verdicts in `contract/oracle/verdicts-random-2000.jsonl`.
+
+## [0.3.2] — slice B2 (ruling 7ed61a8-B2), DSL 0.7
 - Effect lists on activated abilities (1..2, at most one targeted; 608.2c order); `StackItem.Effects`. Schema **v0.7** (MINOR):
   nodes `pump`, `grantKeyword`, `gainControl`, `addMana` `amount`/`orColors`; manifest `since`, `implementedEffectsMax`, `maxTargetedEffects`.
 - Resolution-created continuous effects: `ContinuousEffectEntry.Origin/AffectedIds/ControllerPlayer/CreatedTurn` (611.2c locked set,
