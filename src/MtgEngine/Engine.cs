@@ -45,6 +45,12 @@ public sealed partial class GameEngine
     private PendingCopyChoice? _pendingCopyChoice; // choose staging; non-null iff Pending is ChooseCopyTargetsRequest
     private int _nextRequestId = 1;
     private (int Turn, TurnStep Step)? _damageDealtFor; // engine-memory: combat damage auto-action already done
+    // D1 (INT-1, 704.3, 104.4b): engine memory, never state, never logged. The state at the start of the last SBA pass that
+    // acted, so the next pass can see a fixed point (SbaStep); _sbaMarkRequest is the 616.1 request id when that pass paused.
+    // It exists only across a 616.1 pause, and 616.1 staging is not logged (I18): CheckSbaMark makes it null whenever
+    // AutoAdvance returns with anything else pending, so it is invisible wherever an engine could be re-created from its log.
+    private GameState? _sbaMark;
+    private int? _sbaMarkRequest;
     private int NextReq() => _nextRequestId++;
 
     private GameEngine(CardDatabase cards) { Cards = cards; }
@@ -678,6 +684,7 @@ public sealed partial class GameEngine
         if (!State.Players[playerIndex].IsAlive) return;
         _cast = null;
         _pendingReplacement = null; // 616.1 staging never survives a player leaving (like other Pending)
+        _sbaMark = null; _sbaMarkRequest = null; // nor does the SBA mark that rides it (D1)
         _pendingCopyChoice = null; // staged copy-target choice is discarded the same way
         _activation = null; // an activation's choices are discarded the same way (nothing was logged)
         _manaChoice = null; // a pending mana color choice of the leaver's ability is dropped with it
@@ -2025,10 +2032,25 @@ public sealed partial class GameEngine
 
     private void AutoAdvance()
     {
+        AutoAdvanceCore();
+        CheckSbaMark();
+    }
+
+    /// <summary>D1 bug trap (ruling 1641bdf, condition 2 re-ruled): the SBA mark may outlive AutoAdvance only while that SBA
+    /// pass's own 616.1 request is pending. Anything else is an engine bug (I15: fail hard).</summary>
+    private void CheckSbaMark()
+    {
+        if (_sbaMark == null) return;
+        if (Pending is ReplacementOrderRequest r && r.RequestId == _sbaMarkRequest) return;
+        throw new InvalidOperationException($"D1: SBA fixed-point mark outlived its pass (pending {Pending?.GetType().Name ?? "none"}).");
+    }
+
+    private void AutoAdvanceCore()
+    {
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; _manaChoice = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; return; }
             if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest) return; // unwound from a pause; resume continues
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
@@ -2038,7 +2060,7 @@ public sealed partial class GameEngine
                 continue;
             }
 
-            if (RunSbaOnce()) continue;
+            if (SbaStep()) continue;
 
             if (State.Status == GameStatus.InProgress && !State.Players[State.ActivePlayer].IsAlive)
             {
@@ -2247,6 +2269,31 @@ public sealed partial class GameEngine
     {
         State = State with { Mulligan = null };
         Append(new TurnStartedEvent(0, 1, FirstPlayerIndex()));
+    }
+
+    /// <summary>D1 (INT-1, `docs/cr/INTERPRETATIONS.md`): one SBA step with fixed-point detection. A replaced SBA counts as
+    /// performed (704.3), so the check repeats; a pass that acted and left the whole state unchanged would repeat forever with
+    /// only mandatory actions (a 616.1 order choice counts as mandatory, DECISIONS 2026-11-19), so the game is a draw (104.4b,
+    /// 733.4). The test is state equality (the replay comparator), not a cap: any progress (a zone, life or effect change) is not
+    /// a repeat. After a 616.1 pause the pass completes at resume, and the comparison runs at the top of the next step, before a
+    /// second order request is asked. Returns true when the loop should re-run from the top.</summary>
+    private bool SbaStep()
+    {
+        if (_sbaMark != null && GameSerialization.StatesEqual(_sbaMark, State))
+        {
+            Append(new GameEndedEvent(0, null)); // 104.4b: a draw for the whole game; the loop top tears down (clears the mark)
+            return true;
+        }
+        var before = State;
+        if (RunSbaOnce())
+        {
+            _sbaMark = before;
+            _sbaMarkRequest = Pending is ReplacementOrderRequest r ? r.RequestId : null;
+            return true;
+        }
+        _sbaMark = null;
+        _sbaMarkRequest = null;
+        return false;
     }
 
     /// <summary>Run one SBA pass (704). Returns true if anything was applied.</summary>
