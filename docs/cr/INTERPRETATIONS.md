@@ -24,5 +24,6 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
     one SBA "has happened (even though the player didn't actually lose…)".
 - **Date.** Ruling 9be8fc7, 2026-11-19 (`rulings/2026-11-19-9be8fc7-contract-fixes.md` §2).
 - **Level.** 1 (CR 704.3, 704.7), supported by 4.
-- **Test.** Pending D1 (the fix needs the pause staging; detection of "a check performed actions and left the state
-  identical" is decided in the D1 walkthrough). Until then the HANDOFF item stands and the fuzz pool has no skip-dies card.
+- **Test.** `D1SbaLoopTests` (0.3.4, D1 Part A): `Test_D1Sba_SkipDies_LethalDamage_IsADraw`,
+  `Test_D1Sba_TwoDiesReplacements_BothOrders`, `Test_D1Sba_ProgressIsNotARepeat_BlockerDiesThenFixedPoint`,
+  `Test_D1Sba_ThreePlayers_DrawEndsTheWholeGame`, `Test_D1Sba_ReexecutedEngine_SameContinuation`. Code: `GameEngine.SbaStep`.

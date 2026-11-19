@@ -30,8 +30,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).
 - Not routed through `Selectors` yet: fixed player sets (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement `scope`/`instead` matching (slice C), trigger `scope` (slice E).
 
-- F1: skip-a-death replacement + lethal damage loops the SBA pass forever (found in B1 fuzz; not fixed; the fuzz pool avoids
-  it). Ruled INT-1 (`docs/cr/INTERPRETATIONS.md`): a replaced SBA counts as performed, the loop is a draw (104.4b). D1.
+- F1 fixed in D1 Part A (0.3.4): a fixed-point SBA pass ends the game as a draw (INT-1, 104.4b). The fuzz pool still has no
+  skip-dies card (no new fuzz vocabulary in D1).
 - Layer 2/4 applicability is decided once against printed controller/types; an entry that depends on another (613.8a) is
   ordered after it but its own applicability is not re-checked. Observable with 3+ players since B2 (gain control vs an
   "other creatures you control" control static). Layers: walkthrough first. (B2 finding; D1 per ruling 9be8fc7)

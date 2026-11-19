@@ -212,3 +212,12 @@ supersede with a new dated entry.
   exactly; lowered pre-0.6 cards keep their old reading so their logs and verdicts are unchanged. (4) The compiler's
   fixture is never edited; every engine/compiler difference is listed by reason in an engine-side file and the test
   fails on an unlisted or stale entry.
+
+- 2026-11-19 (0.3.4, D1 Part A, ruling 1641bdf) — **SBA loop: fixed point by state equality, the mark is engine memory.** A pass
+  that acted and left the whole `GameState` unchanged (`GameSerialization.StatesEqual`, the replay comparator) ends the game as a
+  draw (`GameEndedEvent`, Winner null; INT-1, 104.4b). No field is excluded from the comparison: `GameState` has no per-event
+  counter (Seq lives in the log; `Next*Id` move only on creation), and the replaced pass changes no field (pinned by test 1).
+  **The mark exists only across a 616.1 pause, and 616.1 staging is not logged (I18);** a bug trap (`CheckSbaMark`) requires it to
+  be null whenever `AutoAdvance` returns with anything else pending. The 5000-iteration guard stays as a bug trap, not the detector.
+  Rejected: a cap as detector (cannot tell a loop from slow progress); the mark in `GameState` (a new event per acting pass, every
+  golden log with an SBA would change).
