@@ -392,16 +392,24 @@ public sealed record V06Tables(
             new("targetModeNotOnCard", "selector", "forbids", new[] { M("mode", "eq", "\"target\""), M("of", "eq", "\"card\"") }, Array.Empty<Match>()),
         };
         // "self" excludes every other field except mode (generated from the field table, so a new field joins it).
+        // 0.3.3 (ruling 9be8fc7 F4): only for fields that can share a position with `self`; a pair with no common position
+        // (e.g. `definition`, conditionObject only) is already rejected by the position check, so its constraint was unreachable.
         foreach (var f in sel.Keys.OrderBy(s => s, StringComparer.Ordinal))
-            if (f is not ("self" or "mode"))
+            if (f is not ("self" or "mode") && sel[f].Positions.Intersect(sel["self"].Positions).Any())
                 l.Add(new($"selfExcludes_{f}", "selector", "forbids", new[] { M("self", "present"), M(f, "present") }, Array.Empty<Match>()));
         return l.ToArray();
     }
 
     // ---------------------------------------------------------------- manifest projection
+    /// <summary>0.3.3 (ruling 9be8fc7, fixture finding): the card-level keys of a v0.6+ card (the schema's card properties).
+    /// Any other key is Structure in a v0.6+ file; lowered pre-0.6 cards are not checked for it (they load as before).</summary>
+    public static readonly string[] CardFields = { "abilities", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
+        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types" };
+
     public object ToManifest() => new Dictionary<string, object>
     {
         ["positions"] = Positions,
+        ["cardFields"] = CardFields,
         ["causes"] = RejectionCauses.All,
         ["subtypes"] = SubtypeTable.All,
         ["subtypeProvenance"] = SubtypeTable.Provenance,

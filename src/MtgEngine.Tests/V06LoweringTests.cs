@@ -99,6 +99,13 @@ public static class V06LoweringTests
     private static string Dump(CardDefinition d)
         => JsonSerializer.Serialize(d with { UnsupportedCause = null }, new JsonSerializerOptions { WriteIndented = false });
 
+    private static string Bare(JsonElement singleCardRoot)
+    {
+        var o = JsonNode.Parse(singleCardRoot.GetRawText())!.AsObject();
+        o.Remove("schemaVersion");
+        return o.ToJsonString();
+    }
+
     private static List<(string Source, string Version, string CardJson)> AllCards()
     {
         var l = new List<(string, string, string)>();
@@ -108,7 +115,7 @@ public static class V06LoweringTests
             var root = doc.RootElement;
             string ver = root.GetProperty("schemaVersion").GetString()!;
             if (root.TryGetProperty("cards", out var arr)) foreach (var c in arr.EnumerateArray()) l.Add((rel, ver, c.GetRawText()));
-            else l.Add((rel, ver, root.GetRawText()));
+            else l.Add((rel, ver, Bare(root))); // a single-card file: its schemaVersion is the file's, not a card field (0.3.3)
         }
         Add("src/cards.json");
         string dir = Path.GetDirectoryName(V06GridTests.RepoFile("contract/examples/burn.json"))!;
@@ -157,7 +164,7 @@ public static class V06LoweringTests
             string text = File.ReadAllText(f);
             using var doc = JsonDocument.Parse(text);
             string ver = doc.RootElement.GetProperty("schemaVersion").GetString()!;
-            var cardsEl = doc.RootElement.TryGetProperty("cards", out var arr) ? arr.EnumerateArray().Select(c => c.GetRawText()).ToList() : new List<string> { doc.RootElement.GetRawText() };
+            var cardsEl = doc.RootElement.TryGetProperty("cards", out var arr) ? arr.EnumerateArray().Select(c => c.GetRawText()).ToList() : new List<string> { Bare(doc.RootElement) };
             string before = CheckCard.RunJson(text);
             string after = CheckCard.RunJson(Doc("0.6", cardsEl.Select(c => Translate(c, out _))));
             Assert.Equal(string.Join(",", Outcomes(before)), string.Join(",", Outcomes(after)), "check-card outcome for " + Path.GetFileName(f));

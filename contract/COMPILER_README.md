@@ -254,6 +254,14 @@ files stay published unchanged (I13). `card-dsl.v0.8.json` is v0.7 with that one
 branches (`schema-diff-v07-v08.json`: MINOR, `versionOk: true`); no vocabulary changed, and the engine reads v0.6, v0.7
 and v0.8 files through the same v0.6 checker (`since` entries apply from 0.7). `schema-diff` now also reports added and
 removed `properties` and combinator changes; the frozen diff files keep their bytes (the live output is a superset).
+Also in 0.3.3 (ruling 9be8fc7 F3-F5), for v0.6+ files:
+- **Validate against the schema first.** The reference oracle (`oracle/ManifestOracle.cs.txt`) assumes schema-valid input;
+  its verdict on a schema-invalid card means nothing (e.g. `{"kind":"spell"}` inside `abilities`). The loader rejects it.
+- New manifest key `v06.cardFields`: the card-level keys. Any other key on a v0.6+ card is `Structure` (it was silently
+  ignored before 0.3.3). `layout` is matched exactly (`"NORMAL"` is `Vocabulary`). Pre-0.6 files load as before.
+- Constraint `selfExcludes_definition` is gone: `definition` (conditionObject only) never shares a position with `self`, so
+  the position check always decided first. Remaining `selfExcludes_*` are generated only for fields that can.
+- Every comparison (selector equality, constraint `eq`/`ne`/`in`) is on **decoded** JSON values: `"\u0070layer"` is `"player"`.
 
 **Engine 0.3.2 / DSL 0.7 (slice B2): effect lists, mana abilities, resolution-created effects.** `schema-diff` v0.6 -> v0.7
 is `versionOk: true`, MINOR (`schema-diff-v06-v07.json`; it lists the three node-enum additions; the new effect properties

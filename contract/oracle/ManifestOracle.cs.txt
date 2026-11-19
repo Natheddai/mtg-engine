@@ -4,6 +4,11 @@
 // It only parses the manifest JSON text it is given. If the oracle accepts a card the loader rejects, the manifest
 // over-promises; if it rejects a card the loader accepts, the manifest under-reports. Either fails the grid.
 //
+// INPUT CONTRACT (0.3.3, ruling 9be8fc7 F3): the card is assumed SCHEMA-VALID. Validate it against the JSON schema its file
+// stamps first; on schema-invalid input this oracle's verdict is meaningless (it may say supported, e.g. for
+// {"kind":"spell"} inside `abilities`, which the schema rejects). The loader never accepts such a card.
+// Every comparison is on decoded JSON values, never raw text ("\u0070layer" is "player", F5).
+//
 // The same source ships in contract/oracle/ManifestOracle.cs.txt as documentation for the compiler to port. Constraints are
 // DATA (closed grammar: implies / forbids over {path, op, value}); this file contains no constraint names.
 using System;
@@ -89,10 +94,12 @@ public sealed class ManifestOracle
         foreach (var k in Strings(c, "keywords", false) ?? new()) if (!Has(M.GetProperty("keywords"), k.ToLowerInvariant().Replace("-", "_"))) Bad("Vocabulary");
         if (Prop(c, "layout", out var lay))
         {
+            // exact match (the schema enum is case-sensitive)
             if (lay.ValueKind != JsonValueKind.String) Bad("Structure");
-            else if (!M.GetProperty("layouts").EnumerateArray().Any(x => string.Equals(x.GetString(), lay.GetString(), StringComparison.OrdinalIgnoreCase)))
-                Bad(M.GetProperty("layoutsDefinedNotImplemented").EnumerateArray().Any(x => string.Equals(x.GetString(), lay.GetString(), StringComparison.OrdinalIgnoreCase)) || string.Equals(lay.GetString(), "normal", StringComparison.OrdinalIgnoreCase) ? "Unimplemented" : "Vocabulary");
+            else if (!Has(M.GetProperty("layouts"), lay.GetString()!))
+                Bad(Has(M.GetProperty("layoutsDefinedNotImplemented"), lay.GetString()!) ? "Unimplemented" : "Vocabulary");
         }
+        foreach (var p in c.EnumerateObject()) if (!Has(V.GetProperty("cardFields"), p.Name)) Bad("Structure"); // unknown card key
         foreach (var k in M.GetProperty("unsupportedCardKeys").EnumerateArray()) if (Prop(c, k.GetString()!, out _)) Bad("Unimplemented");
         Constraints("card", c);
         int wards = 0;
@@ -323,8 +330,16 @@ public sealed class ManifestOracle
             if (e.EnumerateArray().All(x => x.ValueKind is JsonValueKind.String or JsonValueKind.Number)) items.Sort(StringComparer.Ordinal);
             return "[" + string.Join(",", items) + "]";
         }
-        return e.GetRawText();
+        return Scalar(e);
     }
+
+    // A scalar by its decoded value, never its raw text: "\u0070layer" is "player" (ruling 9be8fc7 F5).
+    private static string Scalar(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.String => JsonSerializer.Serialize(e.GetString()),
+        JsonValueKind.Number => e.TryGetDecimal(out var d) ? d.ToString("G29", System.Globalization.CultureInfo.InvariantCulture) : e.GetDouble().ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        _ => e.GetRawText(),
+    };
 
     // ---------------------------------------------------------------- amount / costs / conditions
     private void Amount(JsonElement v, JsonElement spec, int? min)
@@ -451,7 +466,7 @@ public sealed class ManifestOracle
         }
     }
 
-    private static bool Same(JsonElement a, JsonElement b) => a.ValueKind == b.ValueKind && (a.ValueKind is JsonValueKind.True or JsonValueKind.False || a.GetRawText() == b.GetRawText());
+    private static bool Same(JsonElement a, JsonElement b) => a.ValueKind == b.ValueKind && (a.ValueKind is JsonValueKind.True or JsonValueKind.False || Canon(a) == Canon(b));
 
     private static List<JsonElement> Walk(JsonElement root, string path)
     {

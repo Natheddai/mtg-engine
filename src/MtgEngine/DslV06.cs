@@ -82,11 +82,17 @@ public sealed class V06Checker
             if (!DslVocabulary.KeywordSet.Contains(k.ToLowerInvariant().Replace("-", "_"))) Fail(RejectionCauses.Vocabulary, $"keyword '{k}' unknown");
         if (c.TryGetProperty("layout", out var lay))
         {
+            // 0.3.3: a v0.6+ file is matched exactly (the schema's enum is case-sensitive); lowered pre-0.6 cards keep the old
+            // case-insensitive reading.
+            var cmp = _strictVocabulary ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
             if (lay.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, "layout must be a string");
-            else if (!DslVocabulary.LayoutSet.Contains(lay.GetString()!))
-                Fail(DslVocabulary.DefinedLayouts.Contains(lay.GetString()!, StringComparer.OrdinalIgnoreCase) ? RejectionCauses.Unimplemented : RejectionCauses.Vocabulary,
+            else if (!DslVocabulary.Layouts.Contains(lay.GetString()!, cmp))
+                Fail(DslVocabulary.DefinedLayouts.Contains(lay.GetString()!, cmp) ? RejectionCauses.Unimplemented : RejectionCauses.Vocabulary,
                     $"layout '{lay.GetString()}' not implemented");
         }
+        if (_strictVocabulary) // 0.3.3: an unknown card key in a v0.6+ file is Structure (the schema has additionalProperties:false)
+            foreach (var p in c.EnumerateObject())
+                if (!V06Tables.CardFields.Contains(p.Name, StringComparer.Ordinal)) Fail(RejectionCauses.Structure, $"unknown card field '{p.Name}'");
         foreach (var key in DslVocabulary.UnsupportedCardKeys)
             if (c.TryGetProperty(key, out _)) Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented");
         Constraints("card", c);
@@ -327,9 +333,17 @@ public sealed class V06Checker
                 var items = e.EnumerateArray().Select(Canon).ToList();
                 if (e.EnumerateArray().All(x => x.ValueKind is JsonValueKind.String or JsonValueKind.Number)) items.Sort(StringComparer.Ordinal);
                 return "[" + string.Join(",", items) + "]";
-            default: return e.GetRawText();
+            default: return Scalar(e);
         }
     }
+
+    /// <summary>0.3.3 (ruling 9be8fc7 F5): a scalar by its decoded value, never its raw text ("\u0070layer" is "player").</summary>
+    public static string Scalar(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.String => JsonSerializer.Serialize(e.GetString()),
+        JsonValueKind.Number => e.TryGetDecimal(out var d) ? d.ToString("G29", System.Globalization.CultureInfo.InvariantCulture) : e.GetDouble().ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        _ => e.GetRawText(),
+    };
 
     // ------------------------------------------------------------------ amount / cost / condition
     private void Amount(string name, JsonElement v, FieldSpec spec)
@@ -471,7 +485,7 @@ public sealed class V06Checker
     }
 
     private static bool JsonEq(JsonElement a, JsonElement b)
-        => a.ValueKind == b.ValueKind && (a.ValueKind is JsonValueKind.True or JsonValueKind.False || a.GetRawText() == b.GetRawText());
+        => a.ValueKind == b.ValueKind && (a.ValueKind is JsonValueKind.True or JsonValueKind.False || Canon(a) == Canon(b)); // F5: decoded
 
     public static List<JsonElement> Resolve(JsonElement root, string path)
     {
