@@ -171,7 +171,7 @@ public static class ActivatedB2Tests
         Must(Act(eng, 0, seer), "seer");
         int sid = LastActivated(eng);
         var it = Item(eng, sid);
-        Assert.True(it.Kind == StackItemKind.ActivatedAbility && it.Effects?.Count == 2, "605.1a: [addMana, draw] goes on the stack with its effect list");
+        Assert.True(it.Kind == StackItemKind.ActivatedAbility && it.Effects?.Length == 2, "605.1a: [addMana, draw] goes on the stack with its effect list");
         int u = eng.State.Players[0].Mana.Blue, hand = eng.State.Players[0].Hand.Length;
         int from = eng.Log.Count;
         TestHelpers.ResolveAll(eng);
@@ -203,7 +203,7 @@ public static class ActivatedB2Tests
         Must(Act(eng, 0, coach, target: g), "coach");
         int sid = LastActivated(eng);
         var item = Item(eng, sid);
-        Assert.Equal("Pump,GainLife", string.Join(",", item.Effects!.Select(e => e.Effect)), "the item carries the effect list in order");
+        Assert.Equal("Pump,GainLife", string.Join(",", item.Effects!.Value.Select(e => e.Effect)), "the item carries the effect list in order");
         Check(eng);
         int from = eng.Log.Count;
         TestHelpers.ResolveAll(eng);
@@ -232,7 +232,7 @@ public static class ActivatedB2Tests
         Must(Act(eng, 0, cap), "captain: creatures you control get +1/+0");
         TestHelpers.ResolveAll(eng);
         var entry = eng.State.ContinuousEffects.Single(e => e.Origin == "resolution");
-        Assert.True(entry.AffectedIds!.OrderBy(x => x).SequenceEqual(new[] { cap, g1 }.OrderBy(x => x)), "the set is the creatures I control at resolution");
+        Assert.True(entry.AffectedIds!.Value.OrderBy(x => x).SequenceEqual(new[] { cap, g1 }.OrderBy(x => x)), "the set is the creatures I control at resolution");
         Assert.Equal(3, PT(eng, g1).Item1, "grizzly 2 -> 3");
         Check(eng);
         // A creature that enters later (same turn) is not affected.

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 // Card definitions: data-driven test set (JSON in src/cards.json).
 // Keywords are read by the engine through EffectHooks query helpers so Phase 3
@@ -93,7 +94,7 @@ public sealed record AbilityEffect(
     string? CounterKind,
     string Word,                 // the effect's target word (shorthand)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? Color = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor[]? Choice = null, // "add one mana of any of these"
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ManaColor>? Choice = null, // "add one mana of any of these"
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Power = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Toughness = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Keyword = null,

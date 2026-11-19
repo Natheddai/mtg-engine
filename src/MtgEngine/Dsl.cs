@@ -797,7 +797,7 @@ public static partial class DslLoader
                     }
                     int amount = Int("amount", 1);
                     if (amount < 1) { why = "addMana amount must be >= 1"; return null; }
-                    return new AbilityEffect(CardEffect.AddMana, amount, 0, "", "you", null, word, Color: choice == null ? col : null, Choice: choice);
+                    return new AbilityEffect(CardEffect.AddMana, amount, 0, "", "you", null, word, Color: choice == null ? col : null, Choice: choice.ToImmutableOrNull());
                 }
             case "pump":
                 return new AbilityEffect(CardEffect.Pump, 0, targeted ? 1 : 0, ttype, null, null, word,

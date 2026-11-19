@@ -175,6 +175,58 @@ public static class InvariantTests
         }
     }
 
+    /// <summary>I2 (D1, ruling 1641bdf Q4): immutability, not only record-ness. Walks every type reachable from `GameState`'s
+    /// properties and fields (generic arguments, nullables, and every engine subtype of an abstract or polymorphic engine type) and
+    /// fails on any `List`, `Dictionary`, `HashSet` or array member. No allowlist (an allowlist erodes I2).</summary>
+    [MtgTest]
+    public static void Test_Inv02_StateTypesHoldNoMutableCollection()
+    {
+        var bad = MutableCollectionMembers(typeof(GameState));
+        Assert.True(bad.Count == 0, "mutable collection reachable from GameState: " + string.Join(", ", bad));
+        // Not vacuous: the walk reaches the copy overlay and a known decoy is caught.
+        Assert.True(ReachableTypes(typeof(GameState)).Contains(typeof(CopyEntry)), "the walk reaches CopyEntry (via GameState.CopyEffects)");
+        Assert.Equal(1, MutableCollectionMembers(typeof(Inv02Decoy)).Count, "the decoy's List<string> member is caught");
+    }
+
+    private sealed record Inv02Decoy(int A, List<string> Bad);
+
+    internal static HashSet<Type> ReachableTypes(Type root)
+    {
+        var engineAsm = typeof(GameState).Assembly;
+        var seen = new HashSet<Type>();
+        var todo = new Stack<Type>(); todo.Push(root);
+        while (todo.Count > 0)
+        {
+            var t = todo.Pop();
+            if (!seen.Add(t)) continue;
+            foreach (var g in t.IsGenericType ? t.GetGenericArguments() : Type.EmptyTypes) todo.Push(g);
+            if (t.IsArray) todo.Push(t.GetElementType()!);
+            if (t.Assembly != engineAsm && t.Assembly != typeof(InvariantTests).Assembly) continue;
+            foreach (var sub in engineAsm.GetTypes().Where(x => x != t && t.IsAssignableFrom(x))) todo.Push(sub);
+            foreach (var m in t.GetProperties(BindingFlags.Public | BindingFlags.Instance)) todo.Push(m.PropertyType);
+            foreach (var m in t.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)) todo.Push(m.FieldType);
+        }
+        return seen;
+    }
+
+    internal static List<string> MutableCollectionMembers(Type root)
+    {
+        static bool Mutable(Type t) => t.IsArray
+            || (t.IsGenericType && (t.GetGenericTypeDefinition() == typeof(List<>) || t.GetGenericTypeDefinition() == typeof(Dictionary<,>)
+                                    || t.GetGenericTypeDefinition() == typeof(HashSet<>)));
+        static Type Unwrap(Type t) => Nullable.GetUnderlyingType(t) ?? t;
+        var engineAsm = typeof(GameState).Assembly;
+        var bad = new List<string>();
+        foreach (var t in ReachableTypes(root).Where(t => t.Assembly == engineAsm || t.Assembly == typeof(InvariantTests).Assembly).OrderBy(t => t.FullName, StringComparer.Ordinal))
+        {
+            foreach (var m in t.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(m => m.DeclaringType == t))
+                if (Mutable(Unwrap(m.PropertyType))) bad.Add($"{t.Name}.{m.Name}");
+            foreach (var m in t.GetFields(BindingFlags.Public | BindingFlags.Instance).Where(m => m.DeclaringType == t))
+                if (Mutable(Unwrap(m.FieldType))) bad.Add($"{t.Name}.{m.Name}");
+        }
+        return bad;
+    }
+
     // --- I3: events are facts; no ID generation in appliers ---
 
     [MtgTest]
