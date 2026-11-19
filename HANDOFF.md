@@ -24,7 +24,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   old 510.1c). Current CR 510.1c–d (Nov 2025): a blocked or multiply-blocking creature's damage is
   "divided as its controller chooses among them" at the damage step; no order is announced at declare blockers.
   Combat + a decision type, so walkthrough first.
-- I2 checks record-ness, not immutability. I11 checks only that `DependencyOrder` exists. Both owed.
+- D1 Part B (layer 2/4 re-check, 613.8a) stopped at walkthrough B5: the A2 order gate moved. Evidence and a proposed gate shape
+  are in the D1 report; the code waits for a ruling (not pushed).
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).
 - Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).
