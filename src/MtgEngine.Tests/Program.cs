@@ -10,6 +10,7 @@ using System.Collections.Immutable;
 //   check-card <file>     smoke-check card(s) in a DSL file (exit 0 pass / 2 unsupported / 1 fail)
 //   describe <file>       render DSL card(s) as deterministic plain English (exit 0 ok / 1 file failure)
 //   schema-diff <old> <new>  compare two card-DSL schemas (exit 0 versioned / 2 version-rule violation / 1 IO failure)
+// env MTG_EMIT_ACCEPTED_V06=<file> (no args): also write every v0.6+ card the loader accepted, one doc per line (CI conformance)
 namespace MtgEngine.Tests;
 
 public static class Program
@@ -21,7 +22,28 @@ public static class Program
             Console.WriteLine("MTG Core Engine — Phase 2 tests");
             Console.WriteLine("================================");
             DslLoader.LegacyCrossCheck = true; // A2: every pre-0.6 card loaded by the suite and the fuzz is parsed both ways
+            string? emit = Environment.GetEnvironmentVariable("MTG_EMIT_ACCEPTED_V06"); // 0.3.3 F1b: CI's schema-conformance input
+            var accepted = new SortedSet<string>(StringComparer.Ordinal);
+            if (!string.IsNullOrEmpty(emit))
+                DslLoader.TestLoadHook = (ver, raws, defs) =>
+                {
+                    var p = ver.Trim().Split('.');
+                    if (p.Length < 2 || p[0] != "0" || !int.TryParse(p[1], out int minor) || minor < 6) return;
+                    for (int i = 0; i < raws.Count; i++)
+                        if (defs[i].Supported)
+                        {
+                            var card = System.Text.Json.Nodes.JsonNode.Parse(raws[i])!.AsObject();
+                            card.Remove("schemaVersion"); // a single-card file (check-card) carries it on the card itself
+                            lock (accepted) accepted.Add("{\"schemaVersion\":" + System.Text.Json.JsonSerializer.Serialize(ver) + ",\"cards\":[" + card.ToJsonString() + "]}");
+                        }
+                };
             int failures = TestRunner.RunAll();
+            if (!string.IsNullOrEmpty(emit))
+            {
+                DslLoader.TestLoadHook = null;
+                System.IO.File.WriteAllLines(emit, accepted);
+                Console.WriteLine($"EMIT accepted v0.6+ card files: {accepted.Count} -> {emit}");
+            }
             Console.WriteLine($"LOWERING-CROSSCHECK pre-0.6 card loads parsed both ways and equal: {DslLoader.CrossCheckedSupported} supported, {DslLoader.CrossCheckedUnsupported} unsupported");
             if (failures > 0)
             {

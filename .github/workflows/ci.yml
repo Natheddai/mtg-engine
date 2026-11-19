@@ -16,13 +16,19 @@ jobs:
       - name: Two-project shape (suite + 1000 fuzz)
         shell: bash
         run: |
-          dotnet run --project src/MtgEngine.Tests | tee two.txt
+          MTG_EMIT_ACCEPTED_V06=accepted-v06.jsonl dotnet run --project src/MtgEngine.Tests | tee two.txt
           grep -q "^RESULT: ALL PASS$" two.txt
       - name: Single-assembly shape (build only; gate 2 is not run)
         shell: bash
         run: |
           dotnet build tools/single-assembly -c Release -nologo | tee sa.txt
           grep -q "Build succeeded" sa.txt
+      - name: Schema conformance (Python jsonschema, Draft 2020-12; outside both engine projects)
+        shell: bash
+        run: |
+          python3 -m pip install --quiet "jsonschema==4.26.0"
+          python3 tools/schema-conformance/validate.py . accepted-v06.jsonl | tee conformance.txt
+          grep -q "^SCHEMA-CONFORMANCE: ALL PASS$" conformance.txt
       - name: Contract freshness (every file in contract/ byte-checked against its source)
         shell: bash
         # --no-build: on a cold build `dotnet run` prints compiler warnings to stdout
@@ -44,6 +50,7 @@ jobs:
               echo "| two-project | ${result#RESULT: } | ${count:-?} | ${skips:-0} | ${fuzz:-not reached} |"
               [ -n "$reach" ] && echo "" && echo "\`$reach\`"
             else echo "| two-project | not run | | | |"; fi
+            [ -f conformance.txt ] && echo "" && echo "schema conformance: \`$(tail -n 1 conformance.txt)\`"
             if [ -f sa.txt ]; then echo "| single-assembly | $(grep -q 'Build succeeded' sa.txt && echo 'build ok (not run)' || echo 'BUILD FAILED') | – | – | – |"; else echo "| single-assembly | not run | | | |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

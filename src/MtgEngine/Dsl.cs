@@ -473,6 +473,11 @@ public static partial class DslLoader
         return p.Length >= 2 && p[0] == "0" && int.TryParse(p[1], out int m) ? m : -1;
     }
 
+    /// <summary>Test-only seam (0.3.3, ruling 9be8fc7 F1b): sees each loaded file's version, raw card texts and their
+    /// definitions (same order), so the runner can export the cards it accepted for the schema-conformance CI step.
+    /// Only tests may set it (pinned by I1's IL scan).</summary>
+    internal static Action<string, IReadOnlyList<string>, IReadOnlyList<CardDefinition>>? TestLoadHook { get; set; }
+
     private static CardDatabase LoadCards(IList<JsonElement> cards, string version)
     {
         var defs = new List<CardDefinition>();
@@ -483,6 +488,7 @@ public static partial class DslLoader
         bool v06 = IsV06(version);
         int minor = V06Minor(version);
         foreach (var c in cards) defs.Add(v06 ? ParseCardV06(c, seen, extra, minor) : ParseCardLowered(c, seen, extra)); // 0.3.0: pre-0.6 cards are lowered
+        TestLoadHook?.Invoke(version, cards.Select(c => c.GetRawText()).ToList(), defs);
         defs.AddRange(extra);
         return new CardDatabase(defs);
     }
