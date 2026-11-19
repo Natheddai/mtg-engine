@@ -1,10 +1,10 @@
-# Card-compiler contract — MTG engine 0.3.2 / Card DSL 0.7
+# Card-compiler contract — MTG engine 0.3.3 / Card DSL 0.8
 
 This folder is the whole interface between the engine and the card compiler.
 The compiler vendors a copy, pinned by engine version, and never edits it. The
 engine never reads compiler code.
 
-Source of truth for **shape**: `card-dsl.v0.7.json` (JSON Schema, draft
+Source of truth for **shape**: `card-dsl.v0.8.json` (JSON Schema, draft
 2020-12; `additionalProperties: false` everywhere, so typos fail loudly).
 Source of truth for **what the engine runs**: `capabilities.json`, the output
 of the engine's `capabilities` command (generated from the loader's dispatch
@@ -18,11 +18,11 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
   unsupported. Since 0.2.18 the manifest also carries the loader's version,
   layout, instead-pairing, instead-target and copy-target tables (see
   "Manifest keys added in 0.2.18"): read them instead of hard-coding.
-- `card-dsl.v0.1.json` … `card-dsl.v0.7.json` — every schema version. Older
+- `card-dsl.v0.1.json` … `card-dsl.v0.8.json` — every schema version. Older
   files keep loading (see rule 1).
-- `schema-diff-v01-v02.json`, `-v02-v03`, `-v03-v04`, `-v04-v05`, `-v05-v06`, `-v06-v07` — the engine's
+- `schema-diff-v01-v02.json`, `-v02-v03`, `-v03-v04`, `-v04-v05`, `-v05-v06`, `-v06-v07`, `-v07-v08` — the engine's
   machine `schema-diff` output for each step (all `versionOk: true`, all MINOR,
-  0 breaking). v05-v06 was added in 0.3.0, v06-v07 in 0.3.2.
+  0 breaking). v05-v06 was added in 0.3.0, v06-v07 in 0.3.2, v07-v08 in 0.3.3.
 - `card-dsl-v0.1-spec.md` — versioning + loader contract (schema wins on shape,
   spec wins on process). `card-dsl-v0.2-diff.md` — the v0.1→v0.2 design note.
 - `cards.json` — the engine's 40-card test set (DSL 0.1, all Supported). Copy
@@ -218,6 +218,14 @@ every other activated ability is described by the v0.6 tables:
   can never be activated (CR 118.3).
 - `timing` (`instant`/`sorcery`), `limit` (`oncePerTurn`), `zone` (`battlefield`/`hand`) and `activateIf` with `controls`
   or `controlsCommander` are implemented.
+
+**Engine 0.3.3 / DSL 0.8 (ruling 9be8fc7 F1): stamp new v0.6-style files `0.8`.** In `card-dsl.v0.6.json` and
+`card-dsl.v0.7.json`, `$defs/ability` is a `oneOf` whose legacy `activatedAbility`/`triggeredAbility` branches also match
+v0.6 shapes, so a Draft 2020-12 validator rejects every valid v0.6+ activated ability ("valid under each of"). Those two
+files stay published unchanged (I13). `card-dsl.v0.8.json` is v0.7 with that one `oneOf` made an `anyOf` over the same
+branches (`schema-diff-v07-v08.json`: MINOR, `versionOk: true`); no vocabulary changed, and the engine reads v0.6, v0.7
+and v0.8 files through the same v0.6 checker (`since` entries apply from 0.7). `schema-diff` now also reports added and
+removed `properties` and combinator changes; the frozen diff files keep their bytes (the live output is a superset).
 
 **Engine 0.3.2 / DSL 0.7 (slice B2): effect lists, mana abilities, resolution-created effects.** `schema-diff` v0.6 -> v0.7
 is `versionOk: true`, MINOR (`schema-diff-v06-v07.json`; it lists the three node-enum additions; the new effect properties

@@ -1,0 +1,12 @@
+{
+  "oldVersion": "0.7",
+  "newVersion": "0.8",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "combinator #/$defs/ability: oneOf -\u003E anyOf (same branches: accepts a superset)"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}
