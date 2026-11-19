@@ -1158,7 +1158,8 @@ public static class InvariantTests
             throw new SkipException("I21 signature half passed; IL half not run: this runtime cannot read method IL");
         // IL half: nothing reachable from Selectors (or the view/candidate types) calls Derived*, LayeredPT or LayerEntriesFor.
         var roots = MethodsOf(typeof(Selectors), typeof(Selector), typeof(CharView), typeof(Candidate), typeof(SelectorContext)).ToList();
-        Assert.True(roots.Any(m => m.Name == "Matches") && roots.Any(m => m.Name == "Reads"), "the scan covers Matches and Reads");
+        // D1 Part B retired Selectors.Reads (the structural 613.8 keys); Shorthand is the other entry point the layer pass uses.
+        Assert.True(roots.Any(m => m.Name == "Matches") && roots.Any(m => m.Name == "Shorthand"), "the scan covers Matches and Shorthand");
         string? v = I21Violation(roots);
         Assert.True(v == null, "I21: Selectors reaches " + v);
         // Ablation: the same scan over a decoy that reaches DerivedTypes through a helper must report it.
