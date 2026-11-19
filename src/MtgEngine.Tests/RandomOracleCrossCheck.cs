@@ -16,7 +16,7 @@ public static class RandomOracleCrossCheck
 {
     public const string FixturePath = "tests/fixtures/oracle_v06_random.jsonl";
     public const string ExpectedDiffPath = "tests/fixtures/oracle_v06_random.expected-diff.json";
-    public const string FixtureSha256 = "d069889c89cf8f8fc7e5fabd7d4562090520dde01ffe6b5069507aaeb0ab283b";
+    public const string FixtureSha256 = "e7e2371b9a43c22e5142cabed64ac9251663b02dd4f96d5080f5d78c4870f767";
 
     /// <summary>The loader's verdict on one file (its single card). A file the loader refuses outright (throws: e.g. a missing
     /// id) is unsupported with cause Structure.</summary>

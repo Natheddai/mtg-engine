@@ -273,6 +273,13 @@ Also in 0.3.3 (ruling 9be8fc7 F3-F5), for v0.6+ files:
   (slice B2) changed those verdicts; re-run against this manifest. The engine's list with reasons:
   `tests/fixtures/oracle_v06_random.expected-diff.json` in the engine repo.
 
+**Engine 0.3.4: random fixture re-vendored (ruling d6bfe2f, corpus addendum).** `oracle/verdicts-random-2000.jsonl` is now
+the loader's verdict on your regenerated `oracle_v06_random.jsonl` (sha256 `e7e2371b…f767`, stamp 0.8, 2,000 lines). All
+1,299 schema-valid lines equal yours, and the reference oracle equals the loader on each when given the line's stamp.
+253 of the 701 schema-invalid lines differ in **cause only**: both sides reject; you schema-gate to `Structure`, the loader
+reports the first cause it detects. The contract does not specify the cause on schema-invalid input; the engine has asked
+the reviewer to rule on it. List: `tests/fixtures/oracle_v06_random.expected-diff.json` in the engine repo.
+
 **Engine 0.3.2 / DSL 0.7 (slice B2): effect lists, mana abilities, resolution-created effects.** `schema-diff` v0.6 -> v0.7
 is `versionOk: true`, MINOR (`schema-diff-v06-v07.json`; it lists the three node-enum additions; the new effect properties
 `keyword`, `duration`, `orColors` are additions to `effectV06.properties` as well). Manifest delta:
