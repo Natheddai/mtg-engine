@@ -18,7 +18,21 @@ for f in contract/*; do
     schema-diff-v??-v??.json)
       o=$(echo "$b" | sed -E 's/^schema-diff-v(.)(.)-v(.)(.)\.json$/\1.\2/'); n=$(echo "$b" | sed -E 's/^schema-diff-v(.)(.)-v(.)(.)\.json$/\3.\4/')
       $ENG schema-diff "src/schema/card-dsl.v$o.json" "src/schema/card-dsl.v$n.json" > "$tmp/$b" 2>/dev/null
-      same "$f" "$tmp/$b" ;;
+      case "$b" in
+        # Frozen before 0.3.3 (CONTRIBUTING 6). The R3 fix lets the tool see added properties and combinator
+        # changes, so its output for these pairs has MORE additions now. Check: same versions, requiredBump,
+        # breaking list and versionOk, and the frozen additions are a subset of the live ones.
+        schema-diff-v01-v02.json|schema-diff-v02-v03.json|schema-diff-v03-v04.json|schema-diff-v04-v05.json|schema-diff-v05-v06.json|schema-diff-v06-v07.json)
+          python3 - "$f" "$tmp/$b" <<'PY' || fail=1
+import json, sys
+a = json.load(open(sys.argv[1])); b = json.load(open(sys.argv[2]))
+keys = ("oldVersion", "newVersion", "requiredBump", "actualBump", "breaking", "compatible", "versionOk")
+bad = [k for k in keys if a[k] != b[k]] + (["additions"] if not set(a["additions"]) <= set(b["additions"]) else [])
+if bad: print(f"DRIFT: {sys.argv[1]} vs live schema-diff: {bad}"); sys.exit(1)
+PY
+          ;;
+        *) same "$f" "$tmp/$b" ;;
+      esac ;;
     *) echo "DRIFT: $f is neither checked nor allowlisted"; fail=1 ;;
   esac
 done
