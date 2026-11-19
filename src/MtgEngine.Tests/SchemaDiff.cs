@@ -103,6 +103,27 @@ public static class SchemaDiff
         foreach (var ch in Narrowings(oldDoc.RootElement, newDoc.RootElement))
             breaking.Add(ch);
 
+        // 0.3.3 (ruling 9be8fc7 R3): property sets. A property added to an object schema is an addition (with
+        // additionalProperties:false it was rejected before); a property removed is breaking. Before 0.3.3 these were not seen.
+        var oldProps = Properties(oldDoc.RootElement);
+        var newProps = Properties(newDoc.RootElement);
+        foreach (var path in oldProps.Keys.Union(newProps.Keys).OrderBy(p => p, StringComparer.Ordinal))
+        {
+            oldProps.TryGetValue(path, out var o);
+            newProps.TryGetValue(path, out var n);
+            o ??= new HashSet<string>();
+            n ??= new HashSet<string>();
+            foreach (var v in n.Except(o).OrderBy(v => v, StringComparer.Ordinal))
+                additions.Add($"property {path}: +{v}");
+            foreach (var v in o.Except(n).OrderBy(v => v, StringComparer.Ordinal))
+                breaking.Add($"property {path}: -{v}");
+        }
+
+        // 0.3.3: combinators. oneOf -> anyOf over the same branches accepts a superset (addition); anything else that
+        // changes the keyword at a path (anyOf -> oneOf, to/from allOf, a combinator dropped) is breaking.
+        foreach (var ch in Combinators(oldDoc.RootElement, newDoc.RootElement))
+            (ch.Loosening ? additions : breaking).Add(ch.Text);
+
         string requiredBump = breaking.Count > 0 ? "major" : additions.Count > 0 ? "minor" : "none";
         string? oldV = ExtractVersion(oldDoc.RootElement);
         string? newV = ExtractVersion(newDoc.RootElement);
@@ -208,6 +229,68 @@ public static class SchemaDiff
             else return false;
         }
         return true;
+    }
+
+    // path -> property names, for every object schema with a "properties" object.
+    private static Dictionary<string, HashSet<string>> Properties(JsonElement root)
+    {
+        var out_ = new Dictionary<string, HashSet<string>>();
+        void Walk(JsonElement el, string path)
+        {
+            if (el.ValueKind == JsonValueKind.Object)
+            {
+                if (el.TryGetProperty("properties", out var pr) && pr.ValueKind == JsonValueKind.Object)
+                    out_[path] = new HashSet<string>(pr.EnumerateObject().Select(p => p.Name));
+                foreach (var p in el.EnumerateObject()) Walk(p.Value, path + "/" + p.Name);
+            }
+            else if (el.ValueKind == JsonValueKind.Array)
+            {
+                int i = 0;
+                foreach (var v in el.EnumerateArray()) Walk(v, path + "/" + (i++));
+            }
+        }
+        Walk(root, "#");
+        return out_;
+    }
+
+    private static readonly string[] CombinatorKeys = { "oneOf", "anyOf", "allOf" };
+
+    // Same-position objects whose combinator keyword changed. Walks old and new in parallel through object members
+    // and through the branches of a combinator present on both sides (so a renamed combinator does not hide changes below).
+    private static List<(string Text, bool Loosening)> Combinators(JsonElement oldRoot, JsonElement newRoot)
+    {
+        var out_ = new List<(string, bool)>();
+        void Walk(JsonElement o, JsonElement n, string path)
+        {
+            if (o.ValueKind == JsonValueKind.Object && n.ValueKind == JsonValueKind.Object)
+            {
+                string? ok = CombinatorKeys.FirstOrDefault(k => o.TryGetProperty(k, out _));
+                string? nk = CombinatorKeys.FirstOrDefault(k => n.TryGetProperty(k, out _));
+                if (ok != null && nk != null)
+                {
+                    var ob = o.GetProperty(ok); var nb = n.GetProperty(nk);
+                    if (ok != nk)
+                    {
+                        bool sameBranches = ob.GetArrayLength() == nb.GetArrayLength()
+                            && ob.EnumerateArray().Zip(nb.EnumerateArray()).All(z => z.First.GetRawText() == z.Second.GetRawText());
+                        bool loosening = ok == "oneOf" && nk == "anyOf" && sameBranches;
+                        out_.Add(($"combinator {path}: {ok} -> {nk}" + (loosening ? " (same branches: accepts a superset)" : ""), loosening));
+                    }
+                    int i = 0;
+                    foreach (var (a, b) in ob.EnumerateArray().Zip(nb.EnumerateArray())) Walk(a, b, path + "/" + nk + "/" + (i++));
+                }
+                else if (ok != null) out_.Add(($"combinator {path}: {ok} removed", false));
+                foreach (var p in o.EnumerateObject())
+                    if (!CombinatorKeys.Contains(p.Name) && n.TryGetProperty(p.Name, out var nv)) Walk(p.Value, nv, path + "/" + p.Name);
+            }
+            else if (o.ValueKind == JsonValueKind.Array && n.ValueKind == JsonValueKind.Array)
+            {
+                int i = 0;
+                foreach (var (a, b) in o.EnumerateArray().Zip(n.EnumerateArray())) Walk(a, b, path + "/" + (i++));
+            }
+        }
+        Walk(oldRoot, newRoot, "#");
+        return out_.OrderBy(c => c.Item1, StringComparer.Ordinal).ToList();
     }
 
     private static HashSet<string> Defs(JsonElement root)    {

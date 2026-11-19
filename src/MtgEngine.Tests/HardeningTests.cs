@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -626,6 +627,36 @@ public static class HardeningTests
         Assert.Equal("major", actual3);
         Assert.True(ok3, "1.0 covers the breaking change");
         Assert.False(compat3);
+    }
+
+    // 0.3.3 (ruling 9be8fc7 R3): an added property is an addition, a removed one is breaking; before 0.3.3 neither was seen.
+    [MtgTest]
+    public static void Test_SchemaDiff_PropertiesAreSeen_R3()
+    {
+        string Obj(string version, string props) => MiniSchema(version, ",\"thing\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{" + props + "}}");
+        var oldS = Obj("0.1", "\"a\":{\"type\":\"string\"}");
+        var added = Obj("0.1", "\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"string\"}");
+        var (req, _, ok, compat, adds, _) = ParseReport(SchemaDiff.CompareJson(oldS, added));
+        Assert.True(req == "minor" && !ok && compat, "a new property needs a MINOR bump");
+        Assert.True(adds.Contains("property #/$defs/thing: +b"), "the addition is named: " + string.Join("; ", adds));
+        var (req2, _, ok2, compat2, _, breaks2) = ParseReport(SchemaDiff.CompareJson(added, Obj("0.2", "\"a\":{\"type\":\"string\"}")));
+        Assert.True(req2 == "major" && !ok2 && !compat2 && breaks2.Contains("property #/$defs/thing: -b"), "a removed property is breaking");
+        // The real case the ruling names: v0.6 -> v0.7 added keyword/duration/orColors to effectV06; versionOk still holds.
+        var (rq, _, vok, _, adds3, _) = ParseReport(SchemaDiff.CompareJson(File.ReadAllText(V06GridTests.RepoFile("src/schema/card-dsl.v0.6.json")),
+            File.ReadAllText(V06GridTests.RepoFile("src/schema/card-dsl.v0.7.json"))));
+        Assert.True(rq == "minor" && vok, "v0.6 -> v0.7 stays a valid MINOR");
+        foreach (var p in new[] { "duration", "keyword", "orColors" }) Assert.True(adds3.Contains("property #/$defs/effectV06: +" + p), "v0.7 adds " + p);
+    }
+
+    // 0.3.3: oneOf -> anyOf over the same branches accepts a superset (MINOR); anyOf -> oneOf narrows (MAJOR).
+    [MtgTest]
+    public static void Test_SchemaDiff_CombinatorChanges()
+    {
+        string Comb(string version, string kw) => MiniSchema(version, ",\"ab\":{\"" + kw + "\":[{\"type\":\"string\"},{\"minLength\":1}]}");
+        var (req, _, ok, compat, adds, _) = ParseReport(SchemaDiff.CompareJson(Comb("0.1", "oneOf"), Comb("0.2", "anyOf")));
+        Assert.True(req == "minor" && ok && compat && adds.Any(a => a.StartsWith("combinator #/$defs/ab: oneOf -> anyOf")), "loosening: " + string.Join("; ", adds));
+        var (req2, _, ok2, _, _, breaks2) = ParseReport(SchemaDiff.CompareJson(Comb("0.1", "anyOf"), Comb("0.2", "oneOf")));
+        Assert.True(req2 == "major" && !ok2 && breaks2.Any(b => b.StartsWith("combinator #/$defs/ab: anyOf -> oneOf")), "narrowing is breaking");
     }
 
     [MtgTest]
