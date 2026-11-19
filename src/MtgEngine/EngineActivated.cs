@@ -71,11 +71,21 @@ public sealed partial class GameEngine
         => _manaChoice == null ? null : (_manaChoice.Run.SourceId, _manaChoice.Run.AbilityIndex, _manaChoice.Run.Controller);
 
     // ------------------------------------------------------------------ lookup
+    /// <summary>The definition an object's activated abilities come from: its copiable values (CR 707.2, layer 1 / 613.1a), i.e. the
+    /// copied definition when the object is a copy, else its printed one. Layer 6 removal is applied by the callers (613.1f).</summary>
+    private bool AbilityDefOf(GameObject o, out CardDefinition d)
+    {
+        d = null!;
+        if (!EffectHooks.TryEffectiveDef(o, State, Cards, out var e) || e == null) return false;
+        d = e;
+        return true;
+    }
+
     private bool TryAbility(int objId, int idx, out GameObject obj, out CardDefinition def, out ActivatedDef ab)
     {
         obj = null!; def = null!; ab = null!;
         if (!State.Objects.TryGetValue(objId, out var o)) return false;
-        if (!Cards.TryGet(o.DefinitionId, out var d) || d == null || d.Activated == null) return false;
+        if (!AbilityDefOf(o, out var d) || d.Activated == null) return false;
         if (idx < 0 || idx >= d.Activated.Count) return false;
         if (o.Zone == Zone.Battlefield && EffectHooks.AbilitiesRemoved(o, State, Cards)) return false; // 613.1f: layer 6 removed them
         obj = o; def = d; ab = d.Activated[idx];
@@ -181,7 +191,7 @@ public sealed partial class GameEngine
         var pl = State.Players[pi];
         foreach (var id in State.Battlefield.Concat(pl.Hand))
         {
-            if (!State.Objects.TryGetValue(id, out var o) || !Cards.TryGet(o.DefinitionId, out var def) || def?.Activated == null) continue;
+            if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
             foreach (var ab in def.Activated)
             {
                 if (WhyCannotActivate(pi, id, ab.Index) != null) continue;

@@ -3,7 +3,12 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.3: contract fixes (ruling 9be8fc7), DSL 0.8
+## [Unreleased] — 0.3.4: D1 copy commit (CR 707.2)
+- A permanent that is a copy (Clone's enter-as-copy) now offers and activates the copied object's activated abilities; it loses its printed ones (`AbilityDefOf` = `TryEffectiveDef`, layer 1). Layer 6 removal still applies after (613.1f).
+- Readers changed: `TryAbility`, `AvailableAbilities`. Stack items and mana-ability runs record the effective definition id. No event shape change; logs of games without copies are byte-identical.
+- Six tests (`CopyActivatedTests`), each with ValidateState + replay; both orders on the sacrifice pause. DSL and manifest unchanged except the engine version.
+
+## 0.3.3: contract fixes (ruling 9be8fc7), DSL 0.8 contract fixes (ruling 9be8fc7), DSL 0.8
 - Schema **v0.8** = v0.7 with `$defs/ability` an `anyOf` (F1: the `oneOf` double-matched every valid v0.6+ activated ability).
 - `schema-diff` sees added/removed `properties` and combinator changes (R3); frozen diff files checked as subsets of live output.
 - CI: Python `jsonschema` conformance step over every engine-accepted v0.6+ test card, `examples-v06/`, the compiler fixture (F1b).

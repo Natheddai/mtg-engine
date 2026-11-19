@@ -1,4 +1,4 @@
-# Card-compiler contract — MTG engine 0.3.3 / Card DSL 0.8
+# Card-compiler contract — MTG engine 0.3.4 / Card DSL 0.8
 
 This folder is the whole interface between the engine and the card compiler.
 The compiler vendors a copy, pinned by engine version, and never edits it. The
@@ -80,7 +80,7 @@ Nothing else changes: ids, names, costs, types, subtypes, keywords' order and ev
 
 ## Known limitations
 
-- A permanent that becomes a copy does not yet gain the copied object's activated abilities (CR 707.2); fix scheduled first in D1.
+None at 0.3.4. (0.3.4 fixed the one listed before: a permanent that becomes a copy now has the copied object's activated abilities, CR 707.2.)
 
 ## Rules the compiler must obey
 
