@@ -262,6 +262,12 @@ Also in 0.3.3 (ruling 9be8fc7 F3-F5), for v0.6+ files:
 - Constraint `selfExcludes_definition` is gone: `definition` (conditionObject only) never shares a position with `self`, so
   the position check always decided first. Remaining `selfExcludes_*` are generated only for fields that can.
 - Every comparison (selector equality, constraint `eq`/`ne`/`in`) is on **decoded** JSON values: `"\u0070layer"` is `"player"`.
+- `oracle/verdicts-random-2000.jsonl`: the loader's verdict (`supported`, `cause`) on each line of your 2,000-line
+  `oracle_v06_random.jsonl` (same `n`; fixture kept unchanged in the engine repo under `tests/fixtures/`). 1,912 equal
+  yours. 72 differ on lines that are schema-invalid even with the F1 fix (53 of them you report `supported`; validate
+  first). 16 differ on schema-valid lines because the fixture was made with the **0.3.1** manifest and engine 0.3.2
+  (slice B2) changed those verdicts; re-run against this manifest. The engine's list with reasons:
+  `tests/fixtures/oracle_v06_random.expected-diff.json` in the engine repo.
 
 **Engine 0.3.2 / DSL 0.7 (slice B2): effect lists, mana abilities, resolution-created effects.** `schema-diff` v0.6 -> v0.7
 is `versionOk: true`, MINOR (`schema-diff-v06-v07.json`; it lists the three node-enum additions; the new effect properties

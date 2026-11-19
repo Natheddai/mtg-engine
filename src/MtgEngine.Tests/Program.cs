@@ -62,6 +62,7 @@ public static class Program
         if (args[0] == "check-card" && args.Length >= 2) return CheckCard.RunFile(args[1]);
         if (args[0] == "describe" && args.Length >= 2) return Describe.RunFile(args[1]);
         if (args[0] == "schema-diff" && args.Length >= 3) return SchemaDiff.RunFiles(args[1], args[2]);
+        if (args[0] == "verdicts-random") return RandomOracleCrossCheck.RunVerdicts();
         if (args[0] == "examples-v06" && args.Length >= 2) return ExamplesV06.Run(args[1]);
         Console.Error.WriteLine("usage: [capabilities | check-card <file> | describe <file> | schema-diff <old> <new>]");
         return 3;
