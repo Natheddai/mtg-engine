@@ -66,8 +66,9 @@ public static class RandomOracleCrossCheck
                 if (s) bad.Add($"n={f.N}: schema-invalid but the loader accepts it");
                 continue;
             }
-            var card = JsonNode.Parse(f.File)!["cards"]![0]!.ToJsonString();
-            var o = oracle.Check(card, "0.6");
+            var doc = JsonNode.Parse(f.File)!;
+            var card = doc["cards"]![0]!.ToJsonString();
+            var o = oracle.Check(card, (string)doc["schemaVersion"]!); // the line's stamp ('since' entries apply from 0.7)
             if (o.Supported != s || (!s && o.Cause != c)) bad.Add($"n={f.N}: oracle {o.Supported}/{o.Cause} vs loader {s}/{c} ({why})");
         }
         Assert.Equal(2000, n, "2,000 lines");
