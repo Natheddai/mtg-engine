@@ -23,3 +23,10 @@ Since 0.3.1 the six dependency scenarios are folded from `src/MtgEngine.Tests/go
 `DependencyScenarios` in a scratch worktree, writing `{"log": ...}` gzipped). Slice B1's 302.6 fix makes a live run play a
 different game (control-changed creatures are sick), so the gate reads these fixed inputs. `PlayerTurnBeganEvent` (new in B1)
 is skipped and timestamps are printed as the pre-B Seq, so the digest is still the one recorded at 7cf8241.
+
+**Re-recorded in D1 Part B (0.3.4, ruling 368d9d7).** Layers 2 and 4 now trace `AppliedLayerEntries` (what the 613.8a-c
+battlefield-wide pass applied, in order); layers 5-7 are unchanged. Recorded with `A2_TRACE_RECORD=1` on the Part B tree:
+54,293 lists, 6,833 layer-2/4 applied lists with two or more entries, 24 applied out of timestamp order, sha256
+`98327E09…EB0EA3E`. `a2-gate-partB-diff.tsv` lists the 4,439 lines that moved against the pre-Part-B derivation (same line
+format, dumped with `A2_TRACE_DUMP=<file>` from the base worktree with a temporary old-derivation reader): dep0 L4 6,
+dep2 L2 6, dep3 L2 2,407, dep4 L2 2,020; no golden or LayerTests/CopyTests line moved.

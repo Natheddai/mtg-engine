@@ -241,31 +241,6 @@ public static class LayerTests
         Assert.Contains(d2.UnsupportedReason ?? "", "while");
     }
 
-    [MtgTest]
-    public static void Test_Layer_DependencyOrderUnit()
-    {
-        // Chain: writer first regardless of timestamps.
-        var chain = new List<EffectHooks.LayerOpKey>
-        {
-            new(0, 100, ReadsController: true, ReadsTypes: false, WritesController: false, WritesTypes: false),
-            new(1, 50, ReadsController: false, ReadsTypes: false, WritesController: true, WritesTypes: false),
-        };
-        Assert.Equal("1,0", string.Join(",", EffectHooks.DependencyOrder(chain)));
-        // Independent ops: pure timestamp.
-        var indep = new List<EffectHooks.LayerOpKey>
-        {
-            new(0, 100, false, false, false, false),
-            new(1, 50, false, false, false, false),
-        };
-        Assert.Equal("1,0", string.Join(",", EffectHooks.DependencyOrder(indep)));
-        // Mutual dependency: 613.8b loop fallback is pure timestamp.
-        var loop = new List<EffectHooks.LayerOpKey>
-        {
-            new(0, 100, ReadsController: true, ReadsTypes: true, WritesController: true, WritesTypes: true),
-            new(1, 50, ReadsController: true, ReadsTypes: true, WritesController: true, WritesTypes: true),
-        };
-        Assert.Equal("1,0", string.Join(",", EffectHooks.DependencyOrder(loop)));
-    }
 
     [MtgTest]
     public static void Test_Layer_ManifestFlip()

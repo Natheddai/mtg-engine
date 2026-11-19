@@ -221,3 +221,14 @@ supersede with a new dated entry.
   be null whenever `AutoAdvance` returns with anything else pending. The 5000-iteration guard stays as a bug trap, not the detector.
   Rejected: a cap as detector (cannot tell a loop from slow progress); the mark in `GameState` (a new event per acting pass, every
   golden log with an SBA would change).
+
+- 2026-11-19 (0.3.4, D1 Part B, ruling 368d9d7) — **Layers 2 and 4: one battlefield-wide 613.8a-c pass per state.**
+  `EffectHooks.LayerPass` applies the layer's entries one at a time: an entry that depends on no other remaining entry (judged
+  on the running controllers/types of every battlefield object: what it applies to and, in layer 2, what it does, INT-2);
+  if all remaining entries wait on dependency loops, the earliest-timestamp member of a loop that depends on nothing outside
+  itself (613.8b); re-evaluated after each application (613.8c); ties by entry id. Objects that are not the state's battlefield
+  object (probes of departed objects) replay the pass's order against their own values. Memoised per `GameState`
+  (`ConditionalWeakTable`; speed only, pinned). Retired: the structural `LayerOpKey`/`DependencyOrder`/`OpKeyFor`/
+  `Selectors.Reads` and the whole-set timestamp fallback. Kept as an approximation: layers 5-7 still read a static's "you" as
+  its source's stored controller. Rejected: per-object dependency (wrong in a two-entry case, walkthrough §1.3); computing the
+  order once (613.8c). Cost O(k^3 N) per pass (k layer-2/4 entries, N battlefield objects), once per state.

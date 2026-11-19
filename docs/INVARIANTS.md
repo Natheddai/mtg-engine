@@ -57,14 +57,16 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   never a crash, never a silent no-op — and casting one returns a `Rejection`.
 - I10. Derived characteristics are computed, never cached inside objects.
   `GameObject` stores only identity/location/counters/markers; power/toughness,
-  keywords, types, and colors are derived live (`LayeredPT`, layer-6/4/5 views).
+  keywords, types, and colors are derived live (`LayeredPT`, layer-6/4/5 views). Since 0.3.4 (D1 Part B) the layer-2/4
+  pass is memoised per `GameState` outside objects and state (`EffectHooks.LayerPass`, a `ConditionalWeakTable`); the memo
+  only affects speed (`Test_D1Layer_MemoBypassed_SameResults`).
 - I11. Rule logic for layers, replacement effects, and state-based actions lives
   only in its designated module: layers in `EffectHooks` (`LayerOf`,
-  `DependencyOrder`, `LayeredPT`), replacement in `ReplacementEngine` +
+  `LayerPass` (613.8a-c for layers 2 and 4, battlefield-wide; D1 Part B), `LayeredPT`), replacement in `ReplacementEngine` +
   `ReplacementOrder.cs`, SBA in `GameEngine` (`RunSbaOnce` pass; the fixed-point check in `SbaStep`, its only caller). No second
-  `LayerOf`/`DependencyOrder` definition exists in the assembly. Since 0.3.4 (D1) behaviour is pinned too:
-  `Test_Inv11_DependencyOrderIsTheOnlyLayer24Ordering` (every layer-2/4 list equals `DependencyOrder` over its entries, whatever the
-  state's list order) and `Test_Inv11_SbaFixedPointLivesNextToRunSbaOnce` (IL: `SbaStep` is the only caller of `RunSbaOnce`).
+  `LayerOf` definition exists in the assembly. Behaviour is pinned too: `Test_Inv11_LayerPassIsTheOnlyLayer24Ordering` (IL:
+  the 613.8 ordering is reached only through `LayerPass`; `LayerEntriesFor` refuses layers 2/4; applied lists do not depend on
+  the state's list order) and `Test_Inv11_SbaFixedPointLivesNextToRunSbaOnce` (IL: `SbaStep` is the only caller of `RunSbaOnce`).
 - I12. The capabilities manifest is generated from the interpreter's dispatch
   tables (`DslCapabilities` serializes `DslVocabulary`, the tables the loader
   consults — never a hand copy). Since 0.2.19 this covers every manifest key:

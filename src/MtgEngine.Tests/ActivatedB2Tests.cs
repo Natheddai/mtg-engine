@@ -329,8 +329,6 @@ public static class ActivatedB2Tests
     // ------------------------------------------------------------------ §7: layer-2 dependency with a locked entry, and its ablation
     private const string StaticCo = "{\"id\":\"zb_co\",\"oracleId\":\"zb_co\",\"name\":\"zb_co\",\"manaCost\":\"{2}\",\"types\":[\"Creature\"],\"subtypes\":[\"Test\"],"
         + "\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"static\",\"static\":\"setController\",\"target\":\"otherCreaturesYouControl\",\"duration\":\"indefinite\",\"player\":\"opponent\"}]}";
-    private static readonly MethodInfo LayerEntriesFor = typeof(EffectHooks).GetMethod("LayerEntriesFor", BindingFlags.NonPublic | BindingFlags.Static)!;
-    private static readonly MethodInfo PrintedTypes = typeof(EffectHooks).GetMethod("PrintedTypes", BindingFlags.NonPublic | BindingFlags.Static)!;
 
     [MtgTest]
     public static void Test_B2_Layer2_LockedEntry_DependencyOrder_WithAblation()
@@ -352,21 +350,15 @@ public static class ActivatedB2Tests
         TestHelpers.ResolveAll(eng);
         Check(eng);
         var s = eng.State; var o = s.Objects[g];
-        var printed = (List<string>)PrintedTypes.Invoke(null, new object[] { o, s, db })!;
-        var list = (List<ContinuousEffectEntry>)LayerEntriesFor.Invoke(null, new object[] { o, 2, o.ControllerIndex, printed, s, db })!;
-        Assert.Equal(2, list.Count, "both layer-2 entries apply to the grizzly");
-        var stat = list.Single(e => e.Origin == null); var locked = list.Single(e => e.Origin == "resolution");
+        var applied = EffectHooks.AppliedLayerEntries(o, 2, s, db);
+        var stat = s.ContinuousEffects.Single(e => e.Node == "setController" && e.Origin == null);
+        var locked = s.ContinuousEffects.Single(e => e.Node == "setController" && e.Origin == "resolution");
         Assert.True(stat.Timestamp < locked.Timestamp, "setup: the static is older");
-        Assert.True(list[0] == locked && list[1] == stat,
-            "613.8a: the static's set depends on control (it reads controller), the locked entry's does not (611.2c), so the locked entry applies first despite its later timestamp");
+        // D1 Part B (613.8a-c, battlefield-wide): the static depends on the locked entry (the locked entry moves the grizzly out
+        // of "other creatures P0 controls"), the locked entry depends on nothing (611.2c). Locked first; the static then no longer
+        // applies to the grizzly. (The key-level ablation of 0.3.2 retired with the structural keys; the D1 pins cover it.)
+        Assert.Equal(locked.Id.ToString(), string.Join(",", applied.Select(e => e.Id)), "applied: the locked entry only");
         Assert.Equal(1, Ctl(eng, g), "P1 controls it");
-        // Ablation (walkthrough §7): declare the locked entry as reading controller. Each then depends on the other: a loop, so
-        // timestamp order (613.8b) puts the static first, and the dependency assertion above fails.
-        var keys = list.Select((e, i) => EffectHooks.OpKeyFor(e, i, 2)).ToList();
-        Assert.True(!keys[0].ReadsController && !keys[0].ReadsTypes && keys[0].WritesController && keys[1].ReadsController, "the keys as built");
-        Assert.True(EffectHooks.DependencyOrder(keys).SequenceEqual(new[] { 0, 1 }), "real keys: locked first");
-        var ablated = keys.Select((k, i) => i == 0 ? k with { ReadsController = true } : k).ToList();
-        Assert.True(EffectHooks.DependencyOrder(ablated).SequenceEqual(new[] { 1, 0 }), "ablation: the static goes first, the dependency test fails");
     }
 }
 

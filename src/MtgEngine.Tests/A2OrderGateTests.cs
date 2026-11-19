@@ -1,9 +1,10 @@
-// Slice A2 gate (ruling 7cf8241 s3): `LayerEntriesFor` order is identical before and after `Selectors` replaced `TeamMatches`
-// and the `LayerOpKey` builder. The trace folds the 8 golden logs and every engine the LayerTests/CopyTests scenarios hand to
-// ValidateState, event by event; at every prefix with live continuous effects it calls `LayerEntriesFor` for each battlefield
-// object and layer 2/4/5/6/7 with the inputs its real callers use, and hashes the ordered (source#timestamp) lists. The expected
-// digest was recorded with this same file at base 7cf8241 (before any A2 layer change). Not vacuous: the test requires
-// layer-2/4 lists with two or more entries (the only lists `DependencyOrder` reorders).
+// Slice A2 gate (ruling 7cf8241 s3), reshaped in D1 Part B (ruling 368d9d7 Q1/gate): the trace folds the 8 golden logs, every
+// engine the LayerTests/CopyTests scenarios hand to ValidateState, and the six recorded dependency logs, event by event; at every
+// prefix with live continuous effects it hashes, per battlefield object, the entries the derivation applied in layers 2 and 4
+// (`AppliedLayerEntries`, in application order) and the `LayerEntriesFor` lists of layers 5/6/7 with the inputs their real
+// callers use. Re-recorded once on the D1 Part B commit; `tools/golden/a2-gate-partB-diff.tsv` lists every line that moved
+// (old = the derivation before Part B). Not vacuous: the trace must contain layer-2/4 applied lists with two or more entries
+// applied out of timestamp order. `A2_TRACE_DUMP=<file>` writes the lines (for that diff).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,11 +19,11 @@ namespace MtgEngine.Tests;
 
 public static class A2OrderGateTests
 {
-    // Recorded at 7cf8241 (see tools/golden/README.md, "order trace").
+    // Re-recorded on the D1 Part B commit (ruling 368d9d7).
     private const long ExpectedLists = 54293;
-    private const long ExpectedMulti24 = 3869;
-    private const long ExpectedReordered = 238;
-    private const string ExpectedHash = "B079F5E191A169E5968E285DBDB27C01998A32C2A5F65EFA4CD65A4F70CCDE8A";
+    private const long ExpectedMulti24 = 6833;
+    private const long ExpectedReordered = 24;
+    private const string ExpectedHash = "98327E09BA61396AC634F5E2E2E9A610FE2972D1D86830FB432BE7129EB0EA3E";
 
     private static readonly MethodInfo LayerEntriesFor = typeof(EffectHooks).GetMethod("LayerEntriesFor", BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly MethodInfo PrintedTypes = typeof(EffectHooks).GetMethod("PrintedTypes", BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -31,7 +32,8 @@ public static class A2OrderGateTests
     {
         public long Lists, Multi24, Reordered, States;
         public readonly IncrementalHash H = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        public void Add(string line) { H.AppendData(Encoding.UTF8.GetBytes(line + "\n")); }
+        public StreamWriter? Dump;
+        public void Add(string line) { H.AppendData(Encoding.UTF8.GetBytes(line + "\n")); Dump?.WriteLine(line); }
     }
 
     private static void TraceState(GameState s, CardDatabase cards, Trace t, string tag, Func<int, int> ts)
@@ -41,19 +43,19 @@ public static class A2OrderGateTests
         foreach (int id in s.Battlefield)
         {
             if (!s.Objects.TryGetValue(id, out var obj)) continue;
-            var printed = (List<string>)PrintedTypes.Invoke(null, new object[] { obj, s, cards })!;
             int ctl = EffectHooks.DerivedController(obj, s, cards);
             var derived = EffectHooks.DerivedTypes(obj, s, cards).types;
             foreach (int layer in new[] { 2, 4, 5, 6, 7 })
             {
-                var (c, ty) = layer switch { 2 => (obj.ControllerIndex, printed), 4 => (ctl, printed), _ => (ctl, derived) };
-                var l = (List<ContinuousEffectEntry>)LayerEntriesFor.Invoke(null, new object[] { obj, layer, c, new List<string>(ty), s, cards })!;
+                // Layers 2/4: what the 613.8 pass applied (D1 Part B). Layers 5-7: LayerEntriesFor with the callers' inputs.
+                var l = layer is 2 or 4 ? EffectHooks.AppliedLayerEntries(obj, layer, s, cards).ToList()
+                    : (List<ContinuousEffectEntry>)LayerEntriesFor.Invoke(null, new object[] { obj, layer, ctl, new List<string>(derived), s, cards })!;
                 if (l.Count == 0) continue;
                 t.Lists++;
                 if (l.Count >= 2 && layer is 2 or 4)
                 {
                     t.Multi24++;
-                    // DependencyOrder put an entry ahead of an earlier timestamp: the dependency edges decided this list.
+                    // Applied ahead of an earlier timestamp: dependency (613.8) decided this list.
                     if (!l.Select(e => e.Timestamp).SequenceEqual(l.Select(e => e.Timestamp).OrderBy(x => x))) t.Reordered++;
                 }
                 t.Add($"{tag}|{id}|{layer}|" + string.Join(",", l.Select(e => $"{e.SourceObjectId}#{ts(e.Timestamp)}")));
@@ -81,6 +83,8 @@ public static class A2OrderGateTests
     public static Trace Run()
     {
         var t = new Trace();
+        var dumpPath = Environment.GetEnvironmentVariable("A2_TRACE_DUMP");
+        if (!string.IsNullOrEmpty(dumpPath)) t.Dump = new StreamWriter(dumpPath);
         var db = FuzzTests.ExamplePool()?.db ?? TestHelpers.Cards();
         string dir = Path.GetDirectoryName(V06GridTests.RepoFile("src/MtgEngine.Tests/golden/manaaware-2.json.gz"))!;
         foreach (var f in Directory.GetFiles(dir, "*.json.gz").OrderBy(f => f, StringComparer.Ordinal))
@@ -113,6 +117,7 @@ public static class A2OrderGateTests
         // replay: slice B1's 302.6 fix changes which creatures may attack under a control-changing static, so a live run plays a
         // different game. The live scenarios still run (ValidateState + replay equality); the gate reads the recorded inputs.
         foreach (var (tag, e) in DependencyScenarios()) Fold(RecordedDependencyLog(tag), e.Cards, t, tag);
+        t.Dump?.Dispose();
         return t;
     }
 
@@ -132,11 +137,11 @@ public static class A2OrderGateTests
         string hash = Convert.ToHexString(t.H.GetHashAndReset());
         Console.WriteLine($"  layer order trace: {t.States} states, {t.Lists} non-empty lists, {t.Multi24} layer-2/4 lists with >=2 entries ({t.Reordered} ordered by dependency, not timestamp), sha256 {hash}");
         if (Environment.GetEnvironmentVariable("A2_TRACE_RECORD") == "1") return; // recording run at the base SHA
-        Assert.True(t.Multi24 > 0 && t.Reordered > 0, "the trace must contain layer-2/4 lists that dependency ordering decides (else the gate is vacuous)");
+        Assert.True(t.Multi24 > 0 && t.Reordered > 0, "the trace must contain layer-2/4 applied lists that dependency ordering decides (else the gate is vacuous)");
         Assert.Equal(ExpectedReordered, t.Reordered, "lists ordered by dependency");
-        Assert.Equal(ExpectedLists, t.Lists, "non-empty LayerEntriesFor lists");
+        Assert.Equal(ExpectedLists, t.Lists, "non-empty lists");
         Assert.Equal(ExpectedMulti24, t.Multi24, "layer-2/4 lists with >=2 entries");
-        Assert.Equal(ExpectedHash, hash, "LayerEntriesFor order digest (recorded at 7cf8241)");
+        Assert.Equal(ExpectedHash, hash, "layer order digest (re-recorded on the D1 Part B commit)");
     }
 
     // Scenarios with several layer-2 and layer-4 entries on one object (the only lists DependencyOrder reorders), mixing the

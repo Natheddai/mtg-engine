@@ -24,9 +24,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   old 510.1c). Current CR 510.1c–d (Nov 2025): a blocked or multiply-blocking creature's damage is
   "divided as its controller chooses among them" at the damage step; no order is announced at declare blockers.
   Combat + a decision type, so walkthrough first.
-- D1 Part B (613.8a-c, ruled option 3) and Part C (704.3 simultaneous SBAs): walkthrough
-  `docs/walkthroughs/2026-11-19-d1-partB-rev-and-704-3.md` waits for a ruling (Q1-Q5); no code. The shelved per-object Part B
-  is superseded by it.
+- D1 Part B done (613.8a-c battlefield-wide, INT-2). Part C (704.3 simultaneous SBAs, INT-3) next, per walkthrough
+  `docs/walkthroughs/2026-11-19-d1-partB-rev-and-704-3.md` (approved, ruling 368d9d7).
+- Approximation left: layers 5-7 read a static's "you" as its source's stored controller (Part B made layers 2/4 running).
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).
 - Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).

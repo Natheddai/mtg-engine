@@ -68,17 +68,6 @@ public static class Selectors
     public static Selector? Shorthand(string position, string? word)
         => word != null && ShorthandCache.TryGetValue(position, out var m) && m.TryGetValue(word, out var s) ? s : null;
 
-    /// <summary>613.8 dependency inputs (walkthrough §12 finding 5): what the selector reads when it matches. A selector that
-    /// names a controller reads the controller; one that filters on types, subtypes or supertypes reads types; `relation`
-    /// (host) reads neither. A missing selector is treated as reading both (the conservative edge).</summary>
-    public static (bool ReadsController, bool ReadsTypes) Reads(Selector? s)
-    {
-        if (s == null) return (true, true);
-        bool ctl = s.Controller != null && s.Controller != "any";
-        bool ty = !s.Types.IsEmpty || !s.NotTypes.IsEmpty || !s.Subtypes.IsEmpty || !s.NotSubtypes.IsEmpty || !s.Supertypes.IsEmpty;
-        return (ctl, ty);
-    }
-
     public static bool Matches(Selector s, Candidate c, SelectorContext ctx)
     {
         if (!s.Unhandled.IsEmpty)
