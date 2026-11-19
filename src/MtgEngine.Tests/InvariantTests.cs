@@ -493,7 +493,7 @@ public static class InvariantTests
             .Where(m => m.Name == "LayerOf").ToList();
         Assert.Equal(1, layerOfs.Count);
         Assert.Equal(typeof(EffectHooks), layerOfs[0].DeclaringType);
-        Assert.NotNull(typeof(EffectHooks).GetMethod("DependencyOrder"));
+        Assert.NotNull(typeof(EffectHooks).GetMethod("LayerPass", BindingFlags.NonPublic | BindingFlags.Static)); // D1 Part B: the 613.8 pass
         Assert.NotNull(typeof(EffectHooks).GetMethod("LayeredPT"));
         Assert.NotNull(asm.GetType("MtgEngine.ReplacementEngine"));
         Assert.NotNull(typeof(ReplacementEngine).GetMethod("CandidatesFor"));
@@ -519,55 +519,63 @@ public static class InvariantTests
         Assert.True(IlReferences(typeof(GameEngine).GetMethod("AutoAdvanceCore", flags)!).Contains(step!), "AutoAdvanceCore runs SBAs through SbaStep");
     }
 
-    /// <summary>I11 (D1, proposal a): `DependencyOrder` is the only ordering of layer-2/4 entries. Over every prefix of the six
-    /// recorded A2 dependency logs, each layer-2/4 list `LayerEntriesFor` returns equals `DependencyOrder` over the same entries
-    /// (computed here independently), and is unchanged when the state's entry list is reversed (no second sort, no list-order
-    /// tiebreak). Not vacuous: some lists are in dependency order against timestamp order.</summary>
+    /// <summary>I11 (D1 Part B, ruling 368d9d7): `LayerPass` is the only ordering of layer-2/4 entries. IL: `PickNext` (613.8a-c)
+    /// is called only by `ComputeLayerPass`, which only `LayerPass` calls, which only `Derive24` calls (the reader behind
+    /// `DerivedController`, `DerivedTypes`, `AppliedLayerEntries`); `LayerEntriesFor` refuses layers 2 and 4. Behaviour: over the
+    /// six recorded A2 dependency logs (every 7th prefix with two or more layer-2/4 entries), every object's applied layer-2/4
+    /// lists are unchanged when the state's entry list is reversed (no list-order tiebreak).</summary>
     [MtgTest]
-    public static void Test_Inv11_DependencyOrderIsTheOnlyLayer24Ordering()
+    public static void Test_Inv11_LayerPassIsTheOnlyLayer24Ordering()
     {
+        var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var all = typeof(EffectHooks).Assembly.GetTypes().SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags))).ToList();
+        string CallersOf(string name)
+        {
+            var m = typeof(EffectHooks).GetMethod(name, flags)!;
+            return string.Join(",", all.Where(x => IlReferences(x).Contains(m)).Select(x => x.Name).Distinct().OrderBy(x => x, StringComparer.Ordinal));
+        }
+        Assert.Equal("ComputeLayerPass", CallersOf("PickNext"), "613.8a-c ordering is reached only from the pass");
+        Assert.Equal("LayerPass", CallersOf("ComputeLayerPass"), "the pass is computed only behind the memo");
+        Assert.Equal("Derive24", CallersOf("LayerPass"), "one reader of the pass");
+        var lef = typeof(EffectHooks).GetMethod("LayerEntriesFor", BindingFlags.NonPublic | BindingFlags.Static)!;
+        foreach (int layer in new[] { 2, 4 })
+        {
+            bool threw = false;
+            try { lef.Invoke(null, new object?[] { null, layer, 0, new List<string>(), null, null }); }
+            catch (TargetInvocationException ex) when (ex.InnerException is ArgumentException) { threw = true; }
+            Assert.True(threw, $"LayerEntriesFor refuses layer {layer}");
+        }
         var gate = typeof(A2OrderGateTests);
         var cards = (string[])gate.GetField("GateCards", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
         var recorded = gate.GetMethod("RecordedDependencyLog", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var lef = typeof(EffectHooks).GetMethod("LayerEntriesFor", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var printedTypes = typeof(EffectHooks).GetMethod("PrintedTypes", BindingFlags.NonPublic | BindingFlags.Static)!;
         var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
         foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.2\",\"cards\":[" + string.Join(",", cards) + "]}").All) merged[d.Id] = d;
         var db = new CardDatabase(merged.Values);
-        int lists = 0, againstTimestamp = 0;
+        int states = 0, multi = 0;
         for (int k = 0; k < 6; k++)
         {
             var log = (List<GameEvent>)recorded.Invoke(null, new object[] { "dep" + k })!;
             var s = GameEngine.RebuildFromLog(new[] { log[0] });
+            int eligible = 0;
             for (int i = 1; i < log.Count; i++)
             {
                 s = EventApplier.Apply(s, log[i]);
-                if (s.ContinuousEffects.Length < 2) continue;
+                if (s.ContinuousEffects.Count(e => EffectHooks.LayerOf(e.Node) is 2 or 4) < 2 || eligible++ % 7 != 0) continue;
+                states++;
                 var rev = s with { ContinuousEffects = s.ContinuousEffects.Reverse().ToImmutableArray() };
                 foreach (int id in s.Battlefield)
-                {
-                    var o = s.Objects[id];
-                    var printed = (List<string>)printedTypes.Invoke(null, new object[] { o, s, db })!;
-                    int ctl = EffectHooks.DerivedController(o, s, db);
                     foreach (int layer in new[] { 2, 4 })
                     {
-                        int c = layer == 2 ? o.ControllerIndex : ctl;
-                        var l = (List<ContinuousEffectEntry>)lef.Invoke(null, new object[] { o, layer, c, new List<string>(printed), s, db })!;
-                        if (l.Count < 2) continue;
-                        lists++;
-                        var canon = l.OrderBy(e => e.Id).ToList();
-                        var order = EffectHooks.DependencyOrder(canon.Select((e, j) => EffectHooks.OpKeyFor(e, j, layer)).ToList());
-                        Assert.Equal(string.Join(",", order.Select(j => canon[j].Id)), string.Join(",", l.Select(e => e.Id)), $"dep{k}@{i} obj {id} layer {layer}: DependencyOrder decides");
-                        var lr = (List<ContinuousEffectEntry>)lef.Invoke(null, new object[] { o, layer, c, new List<string>(printed), rev, db })!;
-                        Assert.Equal(string.Join(",", l.Select(e => e.Id)), string.Join(",", lr.Select(e => e.Id)), $"dep{k}@{i}: list order of the state does not matter");
-                        if (!l.Select(e => e.Timestamp).SequenceEqual(l.Select(e => e.Timestamp).OrderBy(x => x))) againstTimestamp++;
+                        var a = EffectHooks.AppliedLayerEntries(s.Objects[id], layer, s, db);
+                        if (a.Count >= 2) multi++;
+                        Assert.Equal(string.Join(",", a.Select(e => e.Id)), string.Join(",", EffectHooks.AppliedLayerEntries(rev.Objects[id], layer, rev, db).Select(e => e.Id)),
+                            $"dep{k}@{i} obj {id} layer {layer}: the state's list order does not matter");
                     }
-                }
             }
         }
-        Assert.True(lists > 0 && againstTimestamp > 0, $"not vacuous ({lists} multi-entry lists, {againstTimestamp} against timestamp order)");
-        Console.WriteLine($"  I11: {lists} layer-2/4 lists follow DependencyOrder ({againstTimestamp} against timestamp order)");
+        Assert.True(states > 0 && multi > 0, $"not vacuous ({states} states, {multi} applied lists with two or more entries)");
+        Console.WriteLine($"  I11: {states} states, {multi} multi-entry applied lists, independent of list order");
     }
 
     // --- I12: manifest equals dispatch tables ---

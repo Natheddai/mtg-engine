@@ -73,8 +73,11 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
 - Combat (508/509/510, 702-part) incl. simultaneous damage: `Engine.cs`.
 - Triggers (603): queue/place/drop/resolve in `Engine.cs`; records in
   `Objects.cs`; APNAP/trigger-order decisions in `Decisions.cs`.
-- Layers (613): `Effects.cs` (`LayerOf`, `DependencyOrder`, `LayeredPT`); which
-  objects a static entry affects, and its 613.8 read set, come from `Selectors`.
+- Layers (613): `Effects.cs` (`LayerOf`, `LayerPass`, `LayeredPT`). Layers 2 and 4 (since 0.3.4, D1 Part B) are one
+  battlefield-wide 613.8a-c pass per state (`LayerPass`, memoised per `GameState`): dependency is judged on the running
+  controllers/types of every battlefield object, loops in timestamp order among their members (613.8b), re-evaluated
+  after each application (613.8c); `DerivedController`/`DerivedTypes`/`AppliedLayerEntries` read it. Layers 5-7 use
+  `LayerEntriesFor` in timestamp order. Which objects a static entry affects comes from `Selectors`.
 - Replacement (614-616): `Effects.cs` (`ReplacementEngine`) + 616.1 staging in
   `ReplacementOrder.cs` + `Engine.cs` commit/resume paths.
 - Copies (707): snapshot/overlay in `Effects.cs`, stack arms + cease in
@@ -84,7 +87,7 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   arm `TryActivated`/`TryAbilityEffect` in `Dsl.cs` (one-shot effects via the spell triple table).
 - Resolution-created continuous effects (611.2c, 613.7b): `ContinuousEffectEntry` with
   `Origin = "resolution"` (locked `AffectedIds`, `ControllerPlayer`, `CreatedTurn`); read in
-  `EffectHooks.EntryAppliesTo` and `OpKeyFor` (613.8 inputs), created in `EngineActivated.cs`.
+  `EffectHooks.EntryAppliesTo` and the layer pass, created in `EngineActivated.cs`.
 - Contract conformance (0.3.3): `tools/schema-conformance/validate.py` (Python `jsonschema`, CI only, outside both
   projects) validates the cards the suite's loader accepted (runner env `MTG_EMIT_ACCEPTED_V06`, test seam
   `DslLoader.TestLoadHook`), `contract/examples-v06/` and the compiler fixture under `tests/fixtures/`. Generators in the

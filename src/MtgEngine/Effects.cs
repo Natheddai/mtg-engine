@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 // Placeholder effect interfaces so later phases (layers, replacement, combat) hook in
 // without rewrites. Engine calls EffectHooks at defined points; Phase 1 registers nothing.
 // Schema v2: Propose is the single pre-event interception point ("would" hook).
@@ -76,44 +77,6 @@ public static class EffectHooks
         "pump" or "modifyPT" => 73,
         _ => 73,
     };
-
-    /// <summary>One layer op for dependency ordering (613.8): which
-    /// characteristics an op reads (for its target match) and writes.</summary>
-    public sealed record LayerOpKey(int Index, int Timestamp, bool ReadsController, bool ReadsTypes, bool WritesController, bool WritesTypes);
-
-    /// <summary>613.8 application order within one layer: dependency first
-    /// (an op that another's target match depends on goes first), else
-    /// timestamp (613.7). Dependency loops fall back to pure timestamp
-    /// order (613.8b). Returns the op indices in application order.
-    /// Pure, deterministic, no engine state — unit-tested directly.</summary>
-    public static int[] DependencyOrder(IList<LayerOpKey> ops)
-    {
-        int n = ops.Count;
-        var succ = new List<int>[n];
-        for (int i = 0; i < n; i++) succ[i] = new List<int>();
-        var indeg = new int[n];
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < n; j++)
-            {
-                if (i == j) continue;
-                bool iDependsOnJ = (ops[j].WritesController && ops[i].ReadsController)
-                    || (ops[j].WritesTypes && ops[i].ReadsTypes);
-                if (iDependsOnJ) { succ[j].Add(i); indeg[i]++; }
-            }
-        var ready = new SortedSet<(int ts, int pos)>();
-        for (int i = 0; i < n; i++) if (indeg[i] == 0) ready.Add((ops[i].Timestamp, i));
-        var order = new List<int>();
-        while (ready.Count > 0)
-        {
-            var first = ready.Min; ready.Remove(first);
-            order.Add(ops[first.pos].Index);
-            foreach (int k in succ[first.pos])
-                if (--indeg[k] == 0) ready.Add((ops[k].Timestamp, k));
-        }
-        if (order.Count != n)
-            return ops.OrderBy(o => o.Timestamp).ThenBy(o => o.Index).Select(o => o.Index).ToArray();
-        return order.ToArray();
-    }
 
     private static List<string> PrintedTypes(GameObject obj, GameState state, CardDatabase cards)
     {
@@ -217,19 +180,21 @@ public static class EffectHooks
         return TeamMatches(e.Target, obj, controller, types, src);
     }
 
-    /// <summary>Layer-appropriate applicability: L2 sees the printed
-    /// controller, L4 the printed types (+derived controller), L5+ the fully
-    /// derived values — the sequential layered derivation, read as one call.</summary>
+    /// <summary>Layer-appropriate applicability, read as one call. Layers 2 and 4 (D1 Part B): membership in the entries the
+    /// layer pass actually applied to this object (`AppliedLayerEntries`), so 302.6's control-duration check and the derivation
+    /// agree. L5+ see the fully derived values.</summary>
     public static bool EntryAppliesTo(ContinuousEffectEntry e, GameObject obj, GameState state, CardDatabase cards)
     {
         int layer = LayerOf(e.Node);
-        int controller = layer == 2 ? obj.ControllerIndex : DerivedController(obj, state, cards);
-        var types = layer <= 4 ? PrintedTypes(obj, state, cards) : DerivedTypes(obj, state, cards).types;
-        return EntryAppliesTo(e, obj, controller, types, state, cards);
+        if (layer is 2 or 4) return AppliedLayerEntries(obj, layer, state, cards).Any(a => a.Id == e.Id);
+        return EntryAppliesTo(e, obj, DerivedController(obj, state, cards), DerivedTypes(obj, state, cards).types, state, cards);
     }
 
+    /// <summary>Entries of layer 5, 6 or 7 for one object, in timestamp order (613.7). Layers 2 and 4 are ordered only by
+    /// `LayerPass` (613.8, I11); asking for them here is an engine bug.</summary>
     private static List<ContinuousEffectEntry> LayerEntriesFor(GameObject obj, int layer, int controller, List<string> types, GameState state, CardDatabase cards)
     {
+        if (layer is 2 or 4) throw new ArgumentException("layers 2 and 4 are ordered by LayerPass only (613.8, I11)", nameof(layer));
         var ops = new List<ContinuousEffectEntry>();
         foreach (var e in state.ContinuousEffects)
         {
@@ -238,65 +203,240 @@ public static class EffectHooks
             if (!EntryAppliesTo(e, obj, controller, types, state, cards)) continue;
             ops.Add(e);
         }
-        if (ops.Count < 2 || (layer != 2 && layer != 4)) return ops.OrderBy(e => e.Timestamp).ToList();
-        // 613.8 inputs (§12 finding 5): reads come from the selector's fields, not from a per-word guess.
-        var keys = ops.Select((e, i) =>
-        {
-            return OpKeyFor(e, i, layer);
-        }).ToList();
-        var order = DependencyOrder(keys);
-        return order.Select(i => ops[i]).ToList();
+        return ops.OrderBy(e => e.Timestamp).ToList();
     }
 
-    /// <summary>613.8 inputs of one entry. A resolution-created entry's set is locked (611.2c), so it reads neither controller
-    /// nor types (nothing can change which objects it applies to); it still writes what its layer writes (0.3.2, walkthrough §7).</summary>
-    public static LayerOpKey OpKeyFor(ContinuousEffectEntry e, int index, int layer)
+    // ---- D1 Part B: layers 2 and 4 by 613.8a-c, battlefield-wide (walkthrough 2026-11-19-d1-partB-rev-and-704-3) ----
+
+    /// <summary>One application of a layer-2/4 entry in the pass, in order. `SourceController` is the source's running
+    /// controller at that point (INT-2), `ToPlayer` what a layer-2 entry gives the object (null: nothing).</summary>
+    internal sealed record LayerStep(ContinuousEffectEntry Entry, int? SourceController, int? ToPlayer);
+
+    /// <summary>The result of the layer-2 and layer-4 passes over one state's battlefield. Read-only once built.</summary>
+    internal sealed class LayerPassResult
     {
-        var (readsController, readsTypes) = e.Origin == "resolution" ? (false, false)
-            : Selectors.Reads(Selectors.Shorthand("staticAffected", e.Target));
-        return new LayerOpKey(index, e.Timestamp, readsController, readsTypes,
-            WritesController: layer == 2,
-            WritesTypes: layer == 4 && TouchesCreatureType(e));
+        public readonly Dictionary<int, int> Controller = new();
+        public readonly Dictionary<int, List<ContinuousEffectEntry>> Applied2 = new(), Applied4 = new();
+        public readonly Dictionary<int, (List<string> Types, List<string> Subtypes)> Types = new();
+        public readonly List<LayerStep> Order2 = new(), Order4 = new();
     }
 
-    private static bool TouchesCreatureType(ContinuousEffectEntry e)
-        => (e.AddTypes?.Contains("Creature") == true) || (e.RemoveTypes?.Contains("Creature") == true);
+    private sealed class LayerMemo { public CardDatabase? Cards; public LayerPassResult? Result; }
+    private static readonly ConditionalWeakTable<GameState, LayerMemo> LayerMemos = new();
 
-    /// <summary>Derived controller after layer 2 (control-changing). "you" is
-    /// the source's controller; "opponent" is the next alive player in seating
-    /// order after the source's controller (the opponent in 2-player games).</summary>
-    public static int DerivedController(GameObject obj, GameState state, CardDatabase cards)
+    /// <summary>Test seam (ruling 368d9d7 Q1 pin): when true, every read recomputes the pass instead of using the per-state memo.
+    /// The memo only affects speed: the pass is a pure function of (state, cards).</summary>
+    internal static bool BypassLayerMemo;
+
+    private static bool HasLayer24(GameState state) => state.ContinuousEffects.Any(e => LayerOf(e.Node) is 2 or 4);
+
+    /// <summary>The layer-2/4 pass for this state, memoised per (state, cards) (ruling 368d9d7 Q1).</summary>
+    internal static LayerPassResult LayerPass(GameState state, CardDatabase cards)
     {
-        int c = obj.ControllerIndex;
-        var types = PrintedTypes(obj, state, cards);
-        foreach (var e in LayerEntriesFor(obj, 2, c, types, state, cards))
+        if (BypassLayerMemo) return ComputeLayerPass(state, cards);
+        var memo = LayerMemos.GetValue(state, _ => new LayerMemo());
+        lock (memo)
         {
-            if (e.Node != "setController") continue;
-            if (e.ControllerPlayer is int cp) { c = cp; continue; } // 0.3.2: resolution control effect names its player
-            if (e.Player == null) continue;
-            if (!state.Objects.TryGetValue(e.SourceObjectId, out var src)) continue;
-            c = e.Player == "you" ? src.ControllerIndex : state.NextAliveAfter(src.ControllerIndex);
+            if (memo.Result == null || !ReferenceEquals(memo.Cards, cards)) { memo.Result = ComputeLayerPass(state, cards); memo.Cards = cards; }
+            return memo.Result;
         }
-        return c;
     }
 
-    /// <summary>Derived types/subtypes after layer 4 (type-changing).</summary>
+    /// <summary>Whether a layer-2/4 entry applies to the object, given the object's running controller and types and the
+    /// source's running controller (INT-2). Candidacy (611.2a/c, the selector's self/other) and the match in one place.</summary>
+    private static bool AppliesInPass(ContinuousEffectEntry e, GameObject obj, int controller, IReadOnlyList<string> types, int? sourceController, GameState state)
+    {
+        if (obj.Zone != Zone.Battlefield) return false;
+        if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set
+        if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
+        if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state)) return false;
+        var sel = Selectors.Shorthand("staticAffected", e.Target);
+        return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
+            new SelectorContext(src.Id, sourceController ?? src.ControllerIndex));
+    }
+
+    /// <summary>What a layer-2 entry gives the object: its named player, or its source's running controller ("you") or that
+    /// player's next opponent (INT-2). Null when the entry gives nothing.</summary>
+    private static int? GivesController(ContinuousEffectEntry e, int? sourceController, GameState state)
+    {
+        if (e.Node != "setController") return null;
+        if (e.ControllerPlayer is int cp) return cp; // 0.3.2: resolution control effect names its player
+        if (e.Player == null || !state.Objects.TryGetValue(e.SourceObjectId, out var src)) return null;
+        int sc = sourceController ?? src.ControllerIndex;
+        return e.Player == "you" ? sc : state.NextAliveAfter(sc);
+    }
+
+    private static LayerPassResult ComputeLayerPass(GameState state, CardDatabase cards)
+    {
+        var r = new LayerPassResult();
+        var objs = state.Battlefield.Where(id => state.Objects.ContainsKey(id)).ToList();
+        var printed = objs.ToDictionary(x => x, x => (IReadOnlyList<string>)PrintedTypes(state.Objects[x], state, cards));
+
+        // Layer 2: running controller of every battlefield object.
+        var R = objs.ToDictionary(x => x, x => state.Objects[x].ControllerIndex);
+        foreach (var x in objs) r.Applied2[x] = new List<ContinuousEffectEntry>();
+        int? SrcCtl(ContinuousEffectEntry e, Dictionary<int, int> rr) => e.Origin != "resolution" && rr.TryGetValue(e.SourceObjectId, out var c) ? c : null;
+        bool A2(ContinuousEffectEntry e, int x, Dictionary<int, int> rr)
+            => GivesController(e, SrcCtl(e, rr), state) != null && AppliesInPass(e, state.Objects[x], rr[x], printed[x], SrcCtl(e, rr), state);
+        Dictionary<int, int> After2(ContinuousEffectEntry f, Dictionary<int, int> rr)
+        {
+            var to = GivesController(f, SrcCtl(f, rr), state);
+            var n = new Dictionary<int, int>(rr);
+            if (to != null) foreach (var x in objs) if (A2(f, x, rr)) n[x] = to.Value;
+            return n;
+        }
+        bool Depends2(ContinuousEffectEntry e, Dictionary<int, int> rr, Dictionary<int, int> r2)
+        {
+            foreach (var x in objs)
+            {
+                bool before = A2(e, x, rr);
+                if (before != A2(e, x, r2)) return true;                                              // what it applies to
+                if (before && GivesController(e, SrcCtl(e, rr), state) != GivesController(e, SrcCtl(e, r2), state)) return true; // what it does
+            }
+            return false;
+        }
+        var rem2 = state.ContinuousEffects.Where(e => LayerOf(e.Node) == 2).ToList();
+        while (rem2.Count > 0)
+        {
+            var afters = rem2.ToDictionary(f => f.Id, f => After2(f, R));
+            var pick = PickNext(rem2, (e, f) => Depends2(e, R, afters[f.Id]));
+            rem2.Remove(pick);
+            var sc = SrcCtl(pick, R);
+            var to = GivesController(pick, sc, state);
+            r.Order2.Add(new LayerStep(pick, sc, to));
+            if (to == null) continue;
+            var nR = new Dictionary<int, int>(R);
+            foreach (var x in objs) if (A2(pick, x, R)) { nR[x] = to.Value; r.Applied2[x].Add(pick); }
+            R = nR;
+        }
+        foreach (var x in objs) r.Controller[x] = R[x];
+
+        // Layer 4: running types (controller fixed by layer 2; "you" reads the source's layer-2 controller).
+        var T = objs.ToDictionary(x => x, x => new List<string>(printed[x]));
+        var S = objs.ToDictionary(x => x, x => PrintedSubtypes(state.Objects[x], state, cards));
+        foreach (var x in objs) r.Applied4[x] = new List<ContinuousEffectEntry>();
+        int? Src4(ContinuousEffectEntry e) => e.Origin != "resolution" && R.TryGetValue(e.SourceObjectId, out var c) ? c : null;
+        bool A4(ContinuousEffectEntry e, int x, Dictionary<int, List<string>> tt)
+            => e.Node == "changeTypes" && AppliesInPass(e, state.Objects[x], R[x], tt[x], Src4(e), state);
+        Dictionary<int, List<string>> After4(ContinuousEffectEntry f, Dictionary<int, List<string>> tt)
+        {
+            var n = new Dictionary<int, List<string>>(tt);
+            foreach (var x in objs) if (A4(f, x, tt)) n[x] = ChangeTypes(tt[x], f.RemoveTypes, f.AddTypes);
+            return n;
+        }
+        var rem4 = state.ContinuousEffects.Where(e => LayerOf(e.Node) == 4).ToList();
+        while (rem4.Count > 0)
+        {
+            var afters = rem4.ToDictionary(f => f.Id, f => After4(f, T));
+            var pick = PickNext(rem4, (e, f) => objs.Any(x => A4(e, x, T) != A4(e, x, afters[f.Id])));
+            rem4.Remove(pick);
+            r.Order4.Add(new LayerStep(pick, Src4(pick), null));
+            var nT = new Dictionary<int, List<string>>(T);
+            foreach (var x in objs)
+                if (A4(pick, x, T))
+                {
+                    nT[x] = ChangeTypes(T[x], pick.RemoveTypes, pick.AddTypes);
+                    S[x] = ChangeTypes(S[x], pick.RemoveSubtypes, pick.AddSubtypes);
+                    r.Applied4[x].Add(pick);
+                }
+            T = nT;
+        }
+        foreach (var x in objs) r.Types[x] = (T[x], S[x]);
+        return r;
+    }
+
+    private static List<string> ChangeTypes(List<string> cur, IEnumerable<string>? remove, IEnumerable<string>? add)
+    {
+        var n = new List<string>(cur);
+        foreach (var t in remove ?? Enumerable.Empty<string>()) n.Remove(t);
+        foreach (var t in add ?? Enumerable.Empty<string>()) if (!n.Contains(t)) n.Add(t);
+        return n;
+    }
+
+    /// <summary>613.8a-c: among the remaining entries, one that depends on no other remaining entry; if every remaining entry
+    /// waits on a dependency loop, the members of the loops that depend on nothing outside their loop (613.8b). Earliest
+    /// timestamp among those, then entry id. The caller re-evaluates after each application (613.8c).</summary>
+    private static ContinuousEffectEntry PickNext(List<ContinuousEffectEntry> rem, Func<ContinuousEffectEntry, ContinuousEffectEntry, bool> dependsOn)
+    {
+        var deps = rem.ToDictionary(e => e.Id, e => rem.Where(f => f.Id != e.Id && dependsOn(e, f)).Select(f => f.Id).ToHashSet());
+        var free = rem.Where(e => deps[e.Id].Count == 0).ToList();
+        if (free.Count == 0)
+        {
+            var loops = StronglyConnected(rem.Select(e => e.Id).ToList(), deps).Where(c => c.Count > 1 && c.All(y => deps[y].IsSubsetOf(c)));
+            var members = loops.SelectMany(c => c).ToHashSet();
+            free = rem.Where(e => members.Contains(e.Id)).ToList();
+            if (free.Count == 0) throw new InvalidOperationException("613.8b: no entry is ready (dependency graph without a source loop)");
+        }
+        return free.OrderBy(e => e.Timestamp).ThenBy(e => e.Id).First();
+    }
+
+    /// <summary>Tarjan's strongly connected components (deterministic: nodes and edges visited in ascending id order).</summary>
+    private static List<HashSet<int>> StronglyConnected(List<int> nodes, Dictionary<int, HashSet<int>> edges)
+    {
+        var index = new Dictionary<int, int>(); var low = new Dictionary<int, int>(); var stack = new Stack<int>(); var on = new HashSet<int>();
+        var result = new List<HashSet<int>>(); int counter = 0;
+        void Visit(int v)
+        {
+            index[v] = low[v] = counter++; stack.Push(v); on.Add(v);
+            foreach (var w in edges[v].OrderBy(x => x))
+            {
+                if (!index.ContainsKey(w)) { Visit(w); low[v] = Math.Min(low[v], low[w]); }
+                else if (on.Contains(w)) low[v] = Math.Min(low[v], index[w]);
+            }
+            if (low[v] != index[v]) return;
+            var comp = new HashSet<int>(); int u;
+            do { u = stack.Pop(); on.Remove(u); comp.Add(u); } while (u != v);
+            result.Add(comp);
+        }
+        foreach (var v in nodes.OrderBy(x => x)) if (!index.ContainsKey(v)) Visit(v);
+        return result;
+    }
+
+    /// <summary>Whether this object is the state's own battlefield object (the pass covers it); anything else (a probe of a
+    /// departed object, a hypothetical copy) is derived by replaying the pass's global order against its own values.</summary>
+    private static bool InPass(GameObject obj, GameState state)
+        => obj.Zone == Zone.Battlefield && state.Objects.TryGetValue(obj.Id, out var cur) && cur.Zone == Zone.Battlefield && cur == obj;
+
+    private static (int controller, List<ContinuousEffectEntry> applied2, List<string> types, List<string> subtypes, List<ContinuousEffectEntry> applied4) Derive24(GameObject obj, GameState state, CardDatabase cards)
+    {
+        if (obj.Zone != Zone.Battlefield || !HasLayer24(state))
+            return (obj.ControllerIndex, new(), PrintedTypes(obj, state, cards), PrintedSubtypes(obj, state, cards), new());
+        var pass = LayerPass(state, cards);
+        if (InPass(obj, state))
+        {
+            var (t, s) = pass.Types[obj.Id];
+            return (pass.Controller[obj.Id], new(pass.Applied2[obj.Id]), new(t), new(s), new(pass.Applied4[obj.Id]));
+        }
+        // Not the state's battlefield object: apply the pass's order (613.8 is one order for the layer) to its own values.
+        int c = obj.ControllerIndex; var ty = PrintedTypes(obj, state, cards); var sub = PrintedSubtypes(obj, state, cards);
+        var a2 = new List<ContinuousEffectEntry>(); var a4 = new List<ContinuousEffectEntry>();
+        foreach (var st in pass.Order2)
+            if (st.ToPlayer is int to && AppliesInPass(st.Entry, obj, c, ty, st.SourceController, state)) { c = to; a2.Add(st.Entry); }
+        foreach (var st in pass.Order4)
+            if (st.Entry.Node == "changeTypes" && AppliesInPass(st.Entry, obj, c, ty, st.SourceController, state))
+            { ty = ChangeTypes(ty, st.Entry.RemoveTypes, st.Entry.AddTypes); sub = ChangeTypes(sub, st.Entry.RemoveSubtypes, st.Entry.AddSubtypes); a4.Add(st.Entry); }
+        return (c, a2, ty, sub, a4);
+    }
+
+    /// <summary>Derived controller after layer 2 (613.1b), from the battlefield-wide 613.8 pass (`LayerPass`). "you" is the
+    /// source's running controller, "opponent" the next alive player after it (INT-2).</summary>
+    public static int DerivedController(GameObject obj, GameState state, CardDatabase cards) => Derive24(obj, state, cards).controller;
+
+    /// <summary>Derived types/subtypes after layer 4 (613.1d), from the same pass.</summary>
     public static (List<string> types, List<string> subtypes) DerivedTypes(GameObject obj, GameState state, CardDatabase cards)
     {
-        var types = PrintedTypes(obj, state, cards);
-        var subs = PrintedSubtypes(obj, state, cards);
-        int controller = DerivedController(obj, state, cards);
-        foreach (var e in LayerEntriesFor(obj, 4, controller, PrintedTypes(obj, state, cards), state, cards))
-        {
-            if (e.Node != "changeTypes") continue;
-            if (!EntryAppliesTo(e, obj, controller, types, state, cards)) continue;
-            foreach (var t in e.RemoveTypes ?? Enumerable.Empty<string>()) types.Remove(t);
-            foreach (var t in e.AddTypes ?? Enumerable.Empty<string>()) if (!types.Contains(t)) types.Add(t);
-            foreach (var s in e.RemoveSubtypes ?? Enumerable.Empty<string>()) subs.Remove(s);
-            foreach (var s in e.AddSubtypes ?? Enumerable.Empty<string>()) if (!subs.Contains(s)) subs.Add(s);
-        }
-        return (types, subs);
+        var d = Derive24(obj, state, cards);
+        return (d.types, d.subtypes);
     }
+
+    /// <summary>D1 Part B: the layer-2 or layer-4 entries the pass applied to this object, in application order.</summary>
+    public static IReadOnlyList<ContinuousEffectEntry> AppliedLayerEntries(GameObject obj, int layer, GameState state, CardDatabase cards)
+        => layer switch
+        {
+            2 => Derive24(obj, state, cards).applied2,
+            4 => Derive24(obj, state, cards).applied4,
+            _ => throw new ArgumentOutOfRangeException(nameof(layer), "layers 2 and 4 only"),
+        };
 
     /// <summary>Whether the object is a creature after layer 4 (uses derived types).</summary>
     public static bool IsCreatureDerived(GameObject obj, GameState state, CardDatabase cards)

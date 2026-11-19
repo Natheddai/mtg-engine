@@ -42,29 +42,6 @@ public static class A2SelectorTests
         Assert.Equal(96, cells);
     }
 
-    [MtgTest]
-    public static void Test_A2_LayerOpKey_ReadsFromSelectorFields()
-    {
-        // Pre-A2 builder: ReadsController = target != "eachCreature"; ReadsTypes = TeamNeedsCreature(target) = true.
-        foreach (var w in new[] { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" })
-        {
-            var (c, t) = Selectors.Reads(Selectors.Shorthand("staticAffected", w));
-            Assert.Equal(w != "eachCreature", c, "ReadsController " + w);
-            Assert.True(t, "ReadsTypes " + w);
-        }
-        // §12 finding 5: a host relation reads neither (the old builder said types=true for every entry).
-        using (var d = JsonDocument.Parse("{\"of\":\"permanent\",\"relation\":\"host\",\"mode\":\"each\"}"))
-            Assert.Equal((false, false), Selectors.Reads(Selectors.Parse(d.RootElement)));
-        using (var d = JsonDocument.Parse("{\"of\":\"permanent\",\"controller\":\"any\",\"subtypes\":[\"Elf\"]}"))
-            Assert.Equal((false, true), Selectors.Reads(Selectors.Parse(d.RootElement)));
-        // Why the reads matter (613.8): a controller-writing op at a later timestamp goes first only for ops that read the
-        // controller. eachCreature (reads none) keeps timestamp order; creaturesYouControl is reordered.
-        var writer = new EffectHooks.LayerOpKey(0, 20, false, true, true, false);
-        var each = new EffectHooks.LayerOpKey(1, 10, false, true, false, false);
-        var mine = new EffectHooks.LayerOpKey(1, 10, true, true, false, false);
-        Assert.Equal("1,0", string.Join(",", EffectHooks.DependencyOrder(new[] { writer, each })));
-        Assert.Equal("0,1", string.Join(",", EffectHooks.DependencyOrder(new[] { writer, mine })));
-    }
 
     [MtgTest]
     public static void Test_A2_TargetSelectors_Semantics()

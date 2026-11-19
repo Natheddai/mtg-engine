@@ -27,3 +27,20 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Test.** `D1SbaLoopTests` (0.3.4, D1 Part A): `Test_D1Sba_SkipDies_LethalDamage_IsADraw`,
   `Test_D1Sba_TwoDiesReplacements_BothOrders`, `Test_D1Sba_ProgressIsNotARepeat_BlockerDiesThenFixedPoint`,
   `Test_D1Sba_ThreePlayers_DrawEndsTheWholeGame`, `Test_D1Sba_ReexecutedEngine_SameContinuation`. Code: `GameEngine.SbaStep`.
+
+## INT-2 — Inside layer 2, is a static ability's "you" its source's running controller?
+
+- **Question.** A static control-changing effect gives objects to "you" (or "an opponent" of you), and its source is itself a
+  permanent whose controller another layer-2 effect changes. While layer 2 is being applied, does "you" mean the source's
+  controller as layer 2 has left it so far, or its controller before layer 2 (the stored controller)?
+- **Ruling: the running controller (reading R).** 109.5: for a static ability, "you" is "the current controller of the object
+  it's on", and controller is the characteristic layer 2 is computing. An entry whose source another entry moves therefore
+  changes "what it does", which 613.8a names as a dependency; 613.8c re-evaluates the order after each application. The same
+  reading is used in layer 4 (the source's controller after layer 2).
+- **Sources.** Level 1: CR 109.5; 613.8a (b) ("what it does to any of the things it applies to"); 613.8c (reevaluation after
+  each effect is applied); the reviewer's reading of the CR text. No level-2 or level-3 source was found for the mid-layer case.
+- **Date.** Ruling 368d9d7, 2026-11-19 (`rulings/2026-11-19-368d9d7-partB-partC-code.md`, Q2).
+- **Level.** 1.
+- **Test.** `D1LayerPassTests.Test_D1Layer_Int2_Dep3At3676_SourceRunningController` (dep3 @3676: P1, applied E1, E3, E2);
+  ablation: the source's stored controller gives applied E1, E2 (shown failing in the D1 Part B report). Code:
+  `EffectHooks.ComputeLayerPass` (`SrcCtl`, `GivesController`).
