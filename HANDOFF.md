@@ -34,8 +34,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Layer 2/4 applicability is decided once against printed controller/types; an entry that depends on another (613.8a) is
   ordered after it but its own applicability is not re-checked. Observable with 3+ players since B2 (gain control vs an
   "other creatures you control" control static). Layers: walkthrough first. (B2 finding; D1 per ruling 9be8fc7)
-- Compiler fixture (`tests/fixtures/oracle_v06_random.jsonl`): 16 schema-valid lines differ because it was made with the
-  0.3.1 manifest; the compiler should regenerate it against 0.3.3 (`expected-diff.json` lists them).
+- Compiler fixture (`tests/fixtures/oracle_v06_random.jsonl`) re-vendored at stamp 0.8 (0.3.4): all schema-valid lines equal;
+  253 schema-invalid lines differ in cause only (compiler `Structure` vs loader's first cause). Contract gap, ask in the report.
 - Declared approximations (B1, accepted in ruling 7ed61a8): activation costs are paid in one fixed order (601.2h lets the
   player choose); ward is an added cost, not a trigger (702.21a). Both in DECISIONS (0.3.1 activation path).
 
