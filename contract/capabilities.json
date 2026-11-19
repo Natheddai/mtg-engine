@@ -397,6 +397,27 @@
       "attachment",
       "conditionObject"
     ],
+    "cardFields": [
+      "abilities",
+      "colorIdentity",
+      "entersTapped",
+      "faces",
+      "id",
+      "keywords",
+      "layout",
+      "loyalty",
+      "manaCost",
+      "modes",
+      "name",
+      "oracleId",
+      "power",
+      "spell",
+      "subtypes",
+      "supertypes",
+      "text",
+      "toughness",
+      "types"
+    ],
     "causes": [
       "Structure",
       "Vocabulary",
@@ -2972,22 +2993,6 @@
           },
           {
             "path": "controller",
-            "op": "present"
-          }
-        ],
-        "then": []
-      },
-      {
-        "id": "selfExcludes_definition",
-        "scope": "selector",
-        "kind": "forbids",
-        "if": [
-          {
-            "path": "self",
-            "op": "present"
-          },
-          {
-            "path": "definition",
             "op": "present"
           }
         ],

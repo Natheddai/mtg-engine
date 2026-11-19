@@ -455,7 +455,11 @@ public static partial class DslLoader
                     ? v.GetString() ?? "" : "";
                 if (!DslVersion.IsCompatible(ver, out string reason))
                     throw new InvalidDataException($"Card file rejected: {reason}.");
-                return LoadCards(new[] { root }, ver);
+                // 0.3.3: the file's schemaVersion is not a card field; the card is read without it.
+                var bare = System.Text.Json.Nodes.JsonNode.Parse(root.GetRawText())!.AsObject();
+                bare.Remove("schemaVersion");
+                using var bareDoc = JsonDocument.Parse(bare.ToJsonString());
+                return LoadCards(new[] { bareDoc.RootElement.Clone() }, ver);
             }
             else throw new InvalidDataException("Card file must be a DSL doc {schemaVersion, cards[]} or a single card object with schemaVersion.");
             var list = new List<JsonElement>();
