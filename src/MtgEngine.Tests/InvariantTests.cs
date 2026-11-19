@@ -501,6 +501,75 @@ public static class InvariantTests
             "SBA must live in GameEngine");
     }
 
+    /// <summary>I11 (D1, proposal b): the SBA fixed-point check lives in `GameEngine` next to `RunSbaOnce`: `SbaStep` is the only
+    /// caller of `RunSbaOnce`, it holds the `StatesEqual` test and the draw, and `AutoAdvanceCore` reaches the SBA only through it.</summary>
+    [MtgTest]
+    public static void Test_Inv11_SbaFixedPointLivesNextToRunSbaOnce()
+    {
+        var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var run = typeof(GameEngine).GetMethod("RunSbaOnce", flags)!;
+        var step = typeof(GameEngine).GetMethod("SbaStep", flags);
+        Assert.NotNull(step, "GameEngine.SbaStep exists");
+        var callers = typeof(GameEngine).Assembly.GetTypes().SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags)))
+            .Where(m => IlReferences(m).Contains(run)).Select(m => m.DeclaringType!.Name + "." + m.Name).ToList();
+        Assert.Equal("GameEngine.SbaStep", string.Join(",", callers), "RunSbaOnce is called only by SbaStep");
+        var refs = IlReferences(step!).ToList();
+        Assert.True(refs.Contains(typeof(GameSerialization).GetMethod("StatesEqual")!), "SbaStep holds the state-equality test");
+        Assert.True(refs.Any(r => r is ConstructorInfo c && c.DeclaringType == typeof(GameEndedEvent)), "SbaStep declares the draw");
+        Assert.True(IlReferences(typeof(GameEngine).GetMethod("AutoAdvanceCore", flags)!).Contains(step!), "AutoAdvanceCore runs SBAs through SbaStep");
+    }
+
+    /// <summary>I11 (D1, proposal a): `DependencyOrder` is the only ordering of layer-2/4 entries. Over every prefix of the six
+    /// recorded A2 dependency logs, each layer-2/4 list `LayerEntriesFor` returns equals `DependencyOrder` over the same entries
+    /// (computed here independently), and is unchanged when the state's entry list is reversed (no second sort, no list-order
+    /// tiebreak). Not vacuous: some lists are in dependency order against timestamp order.</summary>
+    [MtgTest]
+    public static void Test_Inv11_DependencyOrderIsTheOnlyLayer24Ordering()
+    {
+        var gate = typeof(A2OrderGateTests);
+        var cards = (string[])gate.GetField("GateCards", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        var recorded = gate.GetMethod("RecordedDependencyLog", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var lef = typeof(EffectHooks).GetMethod("LayerEntriesFor", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var printedTypes = typeof(EffectHooks).GetMethod("PrintedTypes", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
+        foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.2\",\"cards\":[" + string.Join(",", cards) + "]}").All) merged[d.Id] = d;
+        var db = new CardDatabase(merged.Values);
+        int lists = 0, againstTimestamp = 0;
+        for (int k = 0; k < 6; k++)
+        {
+            var log = (List<GameEvent>)recorded.Invoke(null, new object[] { "dep" + k })!;
+            var s = GameEngine.RebuildFromLog(new[] { log[0] });
+            for (int i = 1; i < log.Count; i++)
+            {
+                s = EventApplier.Apply(s, log[i]);
+                if (s.ContinuousEffects.Length < 2) continue;
+                var rev = s with { ContinuousEffects = s.ContinuousEffects.Reverse().ToImmutableArray() };
+                foreach (int id in s.Battlefield)
+                {
+                    var o = s.Objects[id];
+                    var printed = (List<string>)printedTypes.Invoke(null, new object[] { o, s, db })!;
+                    int ctl = EffectHooks.DerivedController(o, s, db);
+                    foreach (int layer in new[] { 2, 4 })
+                    {
+                        int c = layer == 2 ? o.ControllerIndex : ctl;
+                        var l = (List<ContinuousEffectEntry>)lef.Invoke(null, new object[] { o, layer, c, new List<string>(printed), s, db })!;
+                        if (l.Count < 2) continue;
+                        lists++;
+                        var canon = l.OrderBy(e => e.Id).ToList();
+                        var order = EffectHooks.DependencyOrder(canon.Select((e, j) => EffectHooks.OpKeyFor(e, j, layer)).ToList());
+                        Assert.Equal(string.Join(",", order.Select(j => canon[j].Id)), string.Join(",", l.Select(e => e.Id)), $"dep{k}@{i} obj {id} layer {layer}: DependencyOrder decides");
+                        var lr = (List<ContinuousEffectEntry>)lef.Invoke(null, new object[] { o, layer, c, new List<string>(printed), rev, db })!;
+                        Assert.Equal(string.Join(",", l.Select(e => e.Id)), string.Join(",", lr.Select(e => e.Id)), $"dep{k}@{i}: list order of the state does not matter");
+                        if (!l.Select(e => e.Timestamp).SequenceEqual(l.Select(e => e.Timestamp).OrderBy(x => x))) againstTimestamp++;
+                    }
+                }
+            }
+        }
+        Assert.True(lists > 0 && againstTimestamp > 0, $"not vacuous ({lists} multi-entry lists, {againstTimestamp} against timestamp order)");
+        Console.WriteLine($"  I11: {lists} layer-2/4 lists follow DependencyOrder ({againstTimestamp} against timestamp order)");
+    }
+
     // --- I12: manifest equals dispatch tables ---
 
     [MtgTest]

@@ -61,8 +61,10 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
 - I11. Rule logic for layers, replacement effects, and state-based actions lives
   only in its designated module: layers in `EffectHooks` (`LayerOf`,
   `DependencyOrder`, `LayeredPT`), replacement in `ReplacementEngine` +
-  `ReplacementOrder.cs`, SBA in `GameEngine` (`RunOneSBA` pass). No second
-  `LayerOf`/`DependencyOrder` definition exists in the assembly.
+  `ReplacementOrder.cs`, SBA in `GameEngine` (`RunSbaOnce` pass; the fixed-point check in `SbaStep`, its only caller). No second
+  `LayerOf`/`DependencyOrder` definition exists in the assembly. Since 0.3.4 (D1) behaviour is pinned too:
+  `Test_Inv11_DependencyOrderIsTheOnlyLayer24Ordering` (every layer-2/4 list equals `DependencyOrder` over its entries, whatever the
+  state's list order) and `Test_Inv11_SbaFixedPointLivesNextToRunSbaOnce` (IL: `SbaStep` is the only caller of `RunSbaOnce`).
 - I12. The capabilities manifest is generated from the interpreter's dispatch
   tables (`DslCapabilities` serializes `DslVocabulary`, the tables the loader
   consults — never a hand copy). Since 0.2.19 this covers every manifest key:
