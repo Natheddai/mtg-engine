@@ -128,23 +128,23 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
-        foreach (var v in DslVersion.Accepted.Concat(new[] { "0.6.9", "0.7.9", "0.1.0", " 0.7 " }))
+        foreach (var v in DslVersion.Accepted.Concat(new[] { "0.6.9", "0.7.9", "0.8.9", "0.1.0", " 0.8 " }))
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.8", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.7 (need MAJOR 0, MINOR <= 7).", VersionError(v));
+        foreach (var v in new[] { "0.9", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.8 (need MAJOR 0, MINOR <= 8).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.7 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.8 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8).", VersionError(v));
     }
 
     [MtgTest]
@@ -864,5 +864,36 @@ public static class HardeningTests
         string w1 = "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}";
         Assert.True(DslLoader.LoadFromJson(Doc(Mini("w1", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"abilities\":[" + w1 + "]"))).Get("w1").Supported);
         Assert.False(DslLoader.LoadFromJson(Doc(Mini("w2", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"abilities\":[" + w1 + "," + w1 + "]"))).Get("w2").Supported);
+    }
+}
+
+/// <summary>Ruling 9be8fc7 F1: in v0.6/v0.7, $defs/ability was a oneOf whose legacy activated/triggered branches also match
+/// v0.6 shapes, so a valid v0.6+ activated ability matched twice and failed. v0.8 is the same schema with that oneOf an anyOf
+/// over the same branches (the v0.6/v0.7 files stay published unchanged, I13). The validator run itself is the Python CI step
+/// (tools/schema-conformance); this pins the structure.</summary>
+public static class SchemaV08Tests
+{
+    [MtgTest]
+    public static void Test_SchemaV08_AbilityIsAnyOfOverTheV07Branches_F1()
+    {
+        using var v7 = System.Text.Json.JsonDocument.Parse(File.ReadAllText(V06GridTests.RepoFile("src/schema/card-dsl.v0.7.json")));
+        using var v8 = System.Text.Json.JsonDocument.Parse(File.ReadAllText(V06GridTests.RepoFile("src/schema/card-dsl.v0.8.json")));
+        var a7 = v7.RootElement.GetProperty("$defs").GetProperty("ability");
+        var a8 = v8.RootElement.GetProperty("$defs").GetProperty("ability");
+        bool shape = a7.TryGetProperty("oneOf", out var b7) & !a8.TryGetProperty("oneOf", out _) & a8.TryGetProperty("anyOf", out var b8);
+        Assert.True(shape, "v0.7 oneOf, v0.8 anyOf");
+        Assert.Equal(b7.GetRawText(), b8.GetRawText(), "same branches");
+        // Everything else is v0.7 apart from the version markers and the two descriptions.
+        var n7 = System.Text.Json.Nodes.JsonNode.Parse(v7.RootElement.GetRawText())!.AsObject();
+        var n8 = System.Text.Json.Nodes.JsonNode.Parse(v8.RootElement.GetRawText())!.AsObject();
+        foreach (var n in new[] { n7, n8 })
+        {
+            foreach (var k in new[] { "$id", "title", "description" }) n.Remove(k);
+            n["properties"]!["schemaVersion"]!.AsObject().Remove("pattern");
+            var ab = n["$defs"]!["ability"]!.AsObject(); ab.Remove("description");
+            var br = ab["oneOf"] ?? ab["anyOf"]; ab.Remove("oneOf"); ab.Remove("anyOf"); ab["branches"] = br!.DeepClone();
+        }
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(n7, n8), "v0.8 = v0.7 + the combinator change");
+        Assert.True(DslVersion.IsCompatible("0.8", out _), "the engine accepts v0.8 files");
     }
 }
