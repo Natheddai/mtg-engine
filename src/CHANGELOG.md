@@ -13,6 +13,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
   (slot `to`) is shape-checked there as in the engine. Test `Test_T1_Oracle_AttachToSlot_IsShapeChecked` (fails on the old line).
 - Tests: `EnchantmentTests` (P1, P2 with two ablations, oracle test). Pins: card-type pin, 3 Perchance verdicts, engine version.
 - Auras: walkthrough reviewed and sound, **parked** until after slice E (ruling 669541a).
+- Corpus re-vendored (compiler 8ba2d48 via reviewer relay, sha256 6fd74559…, ruling 9b8ced6): 1965/2000 equal; 35 manifest-skew lines listed.
 
 ## 0.3.5: slice AE, Artifacts + Equipment (ruling f6ebf39)
 - AE fix (own bug, found by the grid): constraint `spellBodyNotOnArtifact`. A spell body on an Artifact was accepted by the
