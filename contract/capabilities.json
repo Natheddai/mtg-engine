@@ -2952,6 +2952,25 @@
         "then": []
       },
       {
+        "id": "equipNeedsEquipmentSubtype",
+        "scope": "card",
+        "kind": "implies",
+        "if": [
+          {
+            "path": "abilities[*].keyword",
+            "op": "eq",
+            "value": "equip"
+          }
+        ],
+        "then": [
+          {
+            "path": "subtypes[*]",
+            "op": "eq",
+            "value": "Equipment"
+          }
+        ]
+      },
+      {
         "id": "selfScopedTriggerNeedsSelfSource",
         "scope": "ability",
         "kind": "implies",

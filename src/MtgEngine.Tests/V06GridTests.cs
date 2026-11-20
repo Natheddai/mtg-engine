@@ -329,7 +329,7 @@ public static class V06GridTests
     {
         var t = new Tally();
         var exp = JsonDocument.Parse(V06Grid.Manifest).RootElement.GetProperty("v06").GetProperty("keywordExpansions");
-        var creature = V06Grid.Fillers.First(f => f.Name == "keyword").Json;
+        var creature = V06Grid.Fillers.First(f => f.Name == "keyword").Json; // an Equipment since 0.3.5 T1
         int templates = 0;
         foreach (var kw in exp.EnumerateObject())
         {

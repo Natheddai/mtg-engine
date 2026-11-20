@@ -7,7 +7,7 @@
     "n": []
   },
   "manifestSkew": {
-    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew: the fixture's compiler verdicts were computed against the engine 0.3.3 manifest, and engine 0.3.5 (slice AE) added the `Artifact` card type and implemented `equip`. Per line: 687 Artifact (compiler Vocabulary, loader supported); 740 equip with a payLife cost on a Creature (compiler Unimplemented, loader supported); 1396 the same (Unimplemented -> supported); 1655 Artifact (Vocabulary -> Parameter: draw count must be >= 1); 1720 equip on a Sorcery, like any activated ability on a Sorcery (Unimplemented -> supported); 1990 Artifact (Vocabulary -> Constraint selfScopedTriggerNeedsSelfSource). The manifest oracle agrees with the loader on all six.",
+    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew: the fixture's compiler verdicts were computed against the engine 0.3.3 manifest, and engine 0.3.5 (slice AE) added the `Artifact` card type, implemented `equip`, and (T1, ruling edb1cc6) rejects equip on a card without the Equipment subtype. Per line: 687 Artifact (compiler Vocabulary, loader supported); 740 equip with a payLife cost on a Creature (compiler Unimplemented, loader Constraint equipNeedsEquipmentSubtype, 0.3.5 T1); 1396 the same (Unimplemented -> Constraint equipNeedsEquipmentSubtype); 1655 Artifact (Vocabulary -> Parameter: draw count must be >= 1); 1720 equip on a Sorcery (Unimplemented -> Constraint equipNeedsEquipmentSubtype); 1990 Artifact (Vocabulary -> Constraint selfScopedTriggerNeedsSelfSource). The manifest oracle agrees with the loader on all six.",
     "n": [
       687,
       740,

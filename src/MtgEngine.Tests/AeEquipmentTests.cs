@@ -432,6 +432,25 @@ public static class AeEquipmentTests
         Check(eng);
     }
 
+    // ------------------------------------------------------------------ T1: equipNeedsEquipmentSubtype ablation
+    /// <summary>T1 (ruling edb1cc6). The constraint is load-bearing: with it deleted from the tables, the checker accepts a
+    /// Creature carrying equip (a card whose equip could never attach anything, the silent no-op the loader must not admit).</summary>
+    [MtgTest]
+    public static void Test_AE_T1_EquipNeedsEquipmentSubtype_Ablation()
+    {
+        string card = "{\"id\":\"x_eqcre\",\"oracleId\":\"x_eqcre\",\"name\":\"x_eqcre\",\"manaCost\":\"{1}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,"
+            + "\"abilities\":[{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}]}";
+        using var doc = System.Text.Json.JsonDocument.Parse(card);
+        var live = V06Checker.Check(doc.RootElement, minor: 8);
+        Assert.True(!live.Supported && live.Cause == RejectionCauses.Constraint && live.Reason == "constraint equipNeedsEquipmentSubtype", "live: " + live.Reason);
+        var t = V06Tables.Default with { Constraints = V06Tables.Default.Constraints.Where(c => c.Id != "equipNeedsEquipmentSubtype").ToArray() };
+        var ablated = V06Checker.Check(doc.RootElement, t, minor: 8);
+        Assert.True(ablated.Supported, "ablation: without the constraint the Creature with equip is accepted (" + ablated.Reason + ")");
+        // The Equipment subtype satisfies it.
+        using var ok = System.Text.Json.JsonDocument.Parse(card.Replace("\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,", "\"types\":[\"Artifact\"],\"subtypes\":[\"Equipment\"],"));
+        Assert.True(V06Checker.Check(ok.RootElement, minor: 8).Supported, "an Equipment with equip is accepted");
+    }
+
     // ------------------------------------------------------------------ L1: loader rows
     [MtgTest]
     public static void Test_AE_L1_LoaderRows()
@@ -461,6 +480,14 @@ public static class AeEquipmentTests
         // AE fix (0.3.5): a spell body on an Artifact is a Constraint (the tables used to over-promise it; the loader rejected it).
         Rejected("0.8", "{\"id\":\"x_artsp\",\"oracleId\":\"x_artsp\",\"name\":\"x_artsp\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],"
             + "\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"count\":1,\"target\":" + You + "}]}}", "x_artsp", "constraint spellBodyNotOnArtifact", RejectionCauses.Constraint);
+        // T1 (ruling edb1cc6): equip on a card without the Equipment subtype would never do anything (301.5, 701.3b).
+        string eqKw = "{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}";
+        Rejected("0.8", "{\"id\":\"x_eqcre\",\"oracleId\":\"x_eqcre\",\"name\":\"x_eqcre\",\"manaCost\":\"{1}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[" + eqKw + "]}",
+            "x_eqcre", "constraint equipNeedsEquipmentSubtype", RejectionCauses.Constraint);
+        Rejected("0.8", "{\"id\":\"x_eqsor\",\"oracleId\":\"x_eqsor\",\"name\":\"x_eqsor\",\"manaCost\":\"{1}\",\"types\":[\"Sorcery\"],\"abilities\":[" + eqKw + "]}",
+            "x_eqsor", "constraint equipNeedsEquipmentSubtype", RejectionCauses.Constraint);
+        Rejected("0.8", "{\"id\":\"x_eqart\",\"oracleId\":\"x_eqart\",\"name\":\"x_eqart\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],\"abilities\":[" + eqKw + "]}",
+            "x_eqart", "constraint equipNeedsEquipmentSubtype", RejectionCauses.Constraint);
         // Attach on another object (Hammer of Nazahn shape): attachment selector without an engine shape.
         Rejected("0.8", Eq("x_other", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}],\"effects\":[{\"node\":\"attach\",\"attachment\":{\"of\":\"permanent\",\"types\":[\"Artifact\"]},\"to\":{\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}"),
             "x_other", "no engine shape", RejectionCauses.Unimplemented);
