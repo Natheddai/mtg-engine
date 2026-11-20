@@ -58,7 +58,8 @@ public static class DslLowering
         }
     }
 
-    /// <summary>Pre-0.6: an enum field (or enum-array field) holding JSON null is read as absent (Dsl.cs NonStringEnumField).</summary>
+    /// <summary>Pre-0.6: an enum field (or enum-array field) holding JSON null is read as absent (Dsl.cs NonStringEnumField).
+    /// Dropping it is not a T1 drop: null carries no content, so nothing is lost (confirmed, ruling 4323f8e ask 3).</summary>
     private static void DropNullEnums(JsonNode? n)
     {
         if (n is JsonObject o)
