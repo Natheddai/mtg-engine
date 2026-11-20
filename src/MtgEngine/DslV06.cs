@@ -644,6 +644,8 @@ public static partial class DslLoader
         else
         {
             def = ParseCard(c, seen, extra);
+            if (!def.Supported && def.UnsupportedReason == DslLoader.TokenSupertypesReason)
+                return def with { UnsupportedCause = RejectionCauses.Unimplemented }; // named, not a Structure error (ruling 4d25501)
             // The checker rejects what the pre-0.6 parser accepted: the lowered path decides (and the cross-check fails loudly).
             def = def.Supported ? def with { Supported = false, UnsupportedReason = verdict.Reason, UnsupportedCause = verdict.Cause }
                                 : def with { UnsupportedCause = verdict.Cause };

@@ -1150,6 +1150,9 @@ public static partial class DslLoader
     }
 
 /// <summary>Register a loader-generated token definition (deterministic id) for createToken.</summary>
+    /// <summary>D1 cleanup (ruling 4d25501): the named rejection of a pre-0.6 `createToken` `supertypes` field (cause Unimplemented).</summary>
+    internal const string TokenSupertypesReason = "createToken.supertypes not implemented in Phase 2";
+
     private static bool TryTokenDef(JsonElement e, string cardId, string oracleId,
         List<CardDefinition> extra, out string? tokenId, out string? why)
     {
@@ -1166,7 +1169,7 @@ public static partial class DslLoader
         { why = $"createToken types [{string.Join(", ", types)}] not implemented in Phase 2 (creature tokens only)"; return false; }
         // D1 cleanup (ruling 4d25501): token supertypes were read by nobody, so "Legendary" was a silent no-op. Named rejection
         // until legendary tokens exist as vocabulary (the v0.6+ loader already rejects the unknown field, cause Structure).
-        if (e.TryGetProperty("supertypes", out _)) { why = "createToken.supertypes not implemented in Phase 2"; return false; }
+        if (e.TryGetProperty("supertypes", out _)) { why = TokenSupertypesReason; return false; }
         int? power = e.TryGetProperty("power", out var pEl) && pEl.TryGetInt32(out int pn) ? pn : null;
         int? toughness = e.TryGetProperty("toughness", out var hEl) && hEl.TryGetInt32(out int hn) ? hn : null;
         if (power == null || toughness == null) { why = "createToken needs integer power and toughness"; return false; }
