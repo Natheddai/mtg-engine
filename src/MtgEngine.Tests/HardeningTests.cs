@@ -446,6 +446,8 @@ public static class HardeningTests
             Assert.False(db.Get(id).Supported, id + " must be unsupported");
             Assert.Contains(db.Get(id).UnsupportedReason ?? "", needle);
         }
+        // D1 cleanup (ruling 4d25501): the token supertypes rejection is named and has cause Unimplemented (not a Structure error).
+        Assert.Equal(RejectionCauses.Unimplemented, DslLoader.LoadFromJson(Doc(unsupported.First(u => u.id == "u_stoksup").json)).Get("u_stoksup").UnsupportedCause);
     }
 
     [MtgTest]

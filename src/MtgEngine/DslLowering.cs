@@ -42,7 +42,8 @@ public static class DslLowering
             // definition, which the cross-check (DslLoader.LegacyCrossCheck) reports.
             if (e["node"] is JsonValue nv && nv.TryGetValue<string>(out var node) && V06Tables.Default.EffectNodes.TryGetValue(node, out var spec))
                 foreach (var k in e.Select(kv => kv.Key).ToList())
-                    if (k != "node" && (!spec.Slots.TryGetValue(k, out var slot) || slot.Since != null)) e.Remove(k); // 0.3.2: a 0.7+ slot is not a v0.6 slot
+                    if (k != "node" && !(node == "createToken" && k == "supertypes") // D1 cleanup (ruling 4d25501): kept, so it is rejected by name
+                        && (!spec.Slots.TryGetValue(k, out var slot) || slot.Since != null)) e.Remove(k); // 0.3.2: a 0.7+ slot is not a v0.6 slot
             if (e["target"] is JsonValue) e["target"] = Sel("target", e["target"]);
         }
     }
