@@ -39,6 +39,7 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   reading is used in layer 4 (the source's controller after layer 2).
 - **Sources.** Level 1: CR 109.5; 613.8a (b) ("what it does to any of the things it applies to"); 613.8c (reevaluation after
   each effect is applied); the reviewer's reading of the CR text. No level-2 or level-3 source was found for the mid-layer case.
+- **Scope.** Layers 2 and 4: layer 4 reads the source's controller as layer 2 left it (ruling f215951, 2026-11-20).
 - **Date.** Ruling 368d9d7, 2026-11-19 (`rulings/2026-11-19-368d9d7-partB-partC-code.md`, Q2).
 - **Level.** 1.
 - **Test.** `D1LayerPassTests.Test_D1Layer_Int2_Dep3At3676_SourceRunningController` (dep3 @3676: P1, applied E1, E3, E2);
