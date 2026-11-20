@@ -1100,6 +1100,53 @@ public static class InvariantTests
                 $"{m.DeclaringType?.Name}.{m.Name} references TokenCreatedEvent (I19: no token arm in replacement routing)");
     }
 
+    // --- I20: attachment state (slice AE, walkthrough 2026-11-20 §3) ---
+
+    /// <summary>I20 structural scan over `methods`: AttachedEvent is built only by GameEngine.AttachObject/UnattachObject;
+    /// GameObject.AttachedTo is read only by EffectHooks.HostOf (and GameObject's own record members); attach legality
+    /// (LegalEquipHost) is called only from equip resolution and the 704.5n gather. Returns one line per violation.</summary>
+    internal static List<string> I20Violations(IEnumerable<MethodBase> methods)
+    {
+        var v = new List<string>();
+        var ctor = typeof(AttachedEvent).GetConstructors().Single(c => c.GetParameters().Length == 6);
+        var getAttached = typeof(GameObject).GetProperty("AttachedTo")!.GetMethod!;
+        var legal = typeof(GameEngine).GetMethod("LegalEquipHost", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        foreach (var m in methods)
+        {
+            string n = $"{m.DeclaringType?.Name}.{m.Name}";
+            var refs = IlReferences(m).ToList();
+            if (refs.Any(r => r is ConstructorInfo ci && ci == ctor) && n is not ("GameEngine.AttachObject" or "GameEngine.UnattachObject"))
+                v.Add($"{n} builds an AttachedEvent (I20: only AttachObject/UnattachObject)");
+            if (refs.Any(r => r is MethodInfo mi && mi == getAttached) && m.DeclaringType != typeof(GameObject) && n != "EffectHooks.HostOf")
+                v.Add($"{n} reads GameObject.AttachedTo (I20: only through EffectHooks.HostOf)");
+            if (refs.Any(r => r is MethodInfo mi && mi == legal) && n != "GameEngine.ResolveAttach" && !m.Name.Contains("IllegalAttachments", StringComparison.Ordinal))
+                v.Add($"{n} decides attach legality (I20: only equip resolution and 704.5n)");
+        }
+        return v;
+    }
+
+    // Decoy for the I20 ablation: appends the event outside the helpers.
+    private static GameEvent I20Decoy() => new AttachedEvent(0, 1, null, new Target(TargetType.Permanent, 2), "decoy", null);
+
+    [MtgTest]
+    public static void Test_Inv20_AttachmentStateHasOneWriterAndOneReader()
+    {
+        byte[]? probe;
+        try { probe = typeof(EffectHooks).GetMethod("HostOf")!.GetMethodBody()?.GetILAsByteArray(); }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException) { probe = null; }
+        if (probe == null || probe.Length == 0) throw new SkipException("I20 structural scan not run: this runtime cannot read method IL");
+        var engine = AllMethods(typeof(GameEngine).Assembly).ToList();
+        var found = I20Violations(engine);
+        Assert.True(found.Count == 0, "I20 violations: " + string.Join("; ", found));
+        // Not vacuous: the helpers are the construction sites, HostOf is a reader, and both legality callers exist.
+        var ctor = typeof(AttachedEvent).GetConstructors().Single(c => c.GetParameters().Length == 6);
+        Assert.Equal(2, engine.Count(m => IlReferences(m).Any(r => r is ConstructorInfo ci && ci == ctor)), "two AttachedEvent construction sites");
+        Assert.True(IlReferences(typeof(EffectHooks).GetMethod("HostOf")!).Any(r => r is MethodInfo mi && mi.Name == "get_AttachedTo"), "HostOf reads AttachedTo");
+        // Ablation: a method that appends the event directly is caught.
+        var decoy = typeof(InvariantTests).GetMethod(nameof(I20Decoy), BindingFlags.NonPublic | BindingFlags.Static)!;
+        Assert.True(I20Violations(engine.Append(decoy)).Any(x => x.StartsWith("InvariantTests.I20Decoy", StringComparison.Ordinal)), "ablation: the decoy is reported");
+    }
+
     // --- I21: selectors read only the caller's characteristics view ---
 
     /// <summary>Methods reachable from the roots through direct calls, ldftn (lambdas) and constructors, following any method

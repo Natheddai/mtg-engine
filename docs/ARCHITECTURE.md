@@ -91,6 +91,11 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
 - Activated abilities (602), mana abilities (605), costs (118), summoning sickness (302.6):
   `EngineActivated.cs`; `ActivatedDef`/`AbilityEffect`/`AbilityCosts` in `Cards.cs`; the loader
   arm `TryActivated`/`TryAbilityEffect` in `Dsl.cs` (one-shot effects via the spell triple table).
+- Attachment (0.3.5, slice AE: 301.5, 701.3, 702.6, 704.5n, 613.7e): `EngineAttach.cs` (`LegalEquipHost`,
+  `AttachObject`/`UnattachObject`, `ResolveAttach`, the 704.5n gather); state `GameObject.AttachedTo`/`AttachTimestamp`
+  and `AttachedEvent` (`Objects.cs`/`Events.cs`); `EffectHooks.HostOf` (the only reader, I20) and `EffectiveTimestamp`
+  (613.7e) in `Effects.cs`; selector `relation:"host"` in `Selectors` via `SelectorContext.HostId`. Equip is the v0.6 keyword
+  expansion, reduced by `V06Checker.Reduce` to an activated `attach` (`CardEffect.Attach`, resolved in `EngineActivated.cs`).
 - Resolution-created continuous effects (611.2c, 613.7b): `ContinuousEffectEntry` with
   `Origin = "resolution"` (locked `AffectedIds`, `ControllerPlayer`, `CreatedTurn`); read in
   `EffectHooks.EntryAppliesTo` and the layer pass, created in `EngineActivated.cs`.
@@ -99,7 +104,8 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   `DslLoader.TestLoadHook`), `contract/examples-v06/` and the compiler fixture under `tests/fixtures/`. Generators in the
   test runner: `examples-v06`, `verdicts-random`; `tools/check-contract.sh` regenerates and byte-compares their outputs.
 - Schema versions above 0.6 reuse the v0.6 tables: an entry with `since` exists only from that
-  version (`V06Checker`, `ManifestOracle`); lowering targets v0.6 and drops 0.7 slots.
+  version (`V06Checker`, `ManifestOracle`); lowering targets v0.6 and drops 0.7 slots. Shorthand rows in
+  `V06Tables.V06OnlyShorthands` (AE) exist only for v0.6+ input: lowering skips them.
 - DSL/versions/capabilities: `Dsl.cs`. Every card goes through the v0.6 path:
   a 0.6 card is checked (`V06Checker`), reduced and parsed; a v0.1-v0.5 card is
   lowered first (`DslLowering`). Chosen-target type checks use `Selectors`.

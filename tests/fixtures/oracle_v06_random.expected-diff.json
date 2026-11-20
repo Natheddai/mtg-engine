@@ -1,14 +1,21 @@
 {
   "fixture": "tests/fixtures/oracle_v06_random.jsonl",
   "fixtureSha256": "e7e2371b9a43c22e5142cabed64ac9251663b02dd4f96d5080f5d78c4870f767",
-  "note": "Engine 0.3.4 (ruling d6bfe2f, addendum corpus). Compiler fixture regenerated against engine 0.3.3 / schema v0.8, schema-first (stamp 0.8). Every fixture line whose compiler verdict differs from the loader's, by reason (on schema-invalid lines only `supported` is compared, ruling 1641bdf ask 1 (b)). Written by the engine side; the fixture itself is never edited.",
+  "note": "Engine 0.3.5 (slice AE, ruling f6ebf39; was 0.3.4, ruling d6bfe2f, addendum corpus). Compiler fixture regenerated against engine 0.3.3 / schema v0.8, schema-first (stamp 0.8). Every fixture line whose compiler verdict differs from the loader's, by reason (on schema-invalid lines only `supported` is compared, ruling 1641bdf ask 1 (b)). Written by the engine side; the fixture itself is never edited.",
   "schemaInvalid": {
     "reason": "Schema-invalid lines whose `supported` differs from the loader's. None: the contract for schema-invalid input is 'rejected' and the cause is unspecified (ruling 1641bdf ask 1 (b)), so cause-only differences are not differences.",
     "n": []
   },
   "manifestSkew": {
-    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew. None: all schema-valid lines equal.",
-    "n": []
+    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew: the fixture's compiler verdicts were computed against the engine 0.3.3 manifest, and engine 0.3.5 (slice AE) added the `Artifact` card type and implemented `equip`. Per line: 687 Artifact (compiler Vocabulary, loader supported); 740 equip with a payLife cost on a Creature (compiler Unimplemented, loader supported); 1396 the same (Unimplemented -> supported); 1655 Artifact (Vocabulary -> Parameter: draw count must be >= 1); 1720 equip on a Sorcery, like any activated ability on a Sorcery (Unimplemented -> supported); 1990 Artifact (Vocabulary -> Constraint selfScopedTriggerNeedsSelfSource). The manifest oracle agrees with the loader on all six.",
+    "n": [
+      687,
+      740,
+      1396,
+      1655,
+      1720,
+      1990
+    ]
   },
   "schemaInvalidAll": {
     "reason": "Every fixture line that is schema-invalid even with the F1 fix (Python CI step recomputes this set). The loader rejects all of them.",

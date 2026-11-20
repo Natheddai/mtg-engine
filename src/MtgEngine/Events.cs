@@ -71,6 +71,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
 [JsonDerivedType(typeof(ManaAbilityActivatedEvent), "manaAbilityActivated")]
+[JsonDerivedType(typeof(AttachedEvent), "attached")]
 public abstract record GameEvent(int Seq);
 
 // --- setup (v2: Version carried; shuffle states its resulting order) ---
@@ -96,6 +97,11 @@ public sealed record StepAdvancedEvent(int Seq, TurnStep NewStep) : GameEvent(Se
 public sealed record ManaAddedEvent(int Seq, int PlayerIndex, ManaColor Color, int Amount) : GameEvent(Seq);
 public sealed record ManaPoolSetEvent(int Seq, int PlayerIndex, ManaPool NewPool) : GameEvent(Seq);
 public sealed record ObjectTappedEvent(int Seq, int ObjectId, bool Tapped) : GameEvent(Seq);
+
+/// <summary>AE (I20, CR 701.3): an attachment becomes attached to <paramref name="NewHost"/>, or unattached when it is null.
+/// Appended only by GameEngine.AttachObject / UnattachObject; a direct append, never routed (no replacement can match it).
+/// <paramref name="OldHost"/> is the live host before (EffectHooks.HostOf), audit only. Reasons: "equip", "sba 704.5n".</summary>
+public sealed record AttachedEvent(int Seq, int AttachmentId, Target? OldHost, Target? NewHost, string Reason, int? CauseStackId) : GameEvent(Seq);
 public sealed record UntapAllEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 
 // --- zones (v2: first-class facts; IDs stated by engine, never generated here) ---
@@ -200,10 +206,11 @@ public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(S
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
 public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, DecisionResponse Response) : GameEvent(Seq);
-/// <summary>One state-based action of a 704.3 check: a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
+/// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
 /// <summary>D1 Part C (704.3, ruling 368d9d7 Q4): the start of one simultaneous state-based-action event. Lists every action the
-/// check gathered from the state before it, in the order performed (moves in battlefield order, then losses in seat order); the
+/// check gathered from the state before it, in the order performed (704.5n unattaches, then moves, in battlefield order, then
+/// losses in seat order); the
 /// member events follow. Audit only: the applier changes nothing.</summary>
 public sealed record StateBasedActionsEvent(int Seq, ImmutableArray<SbaAction> Actions) : GameEvent(Seq);
 public sealed record GameEndedEvent(int Seq, int? Winner) : GameEvent(Seq);
@@ -227,6 +234,7 @@ public static class EventApplier
             ManaAddedEvent e => ApplyManaAdded(s, e),
             ManaPoolSetEvent e => ApplyManaSet(s, e),
             ObjectTappedEvent e => ApplyTapped(s, e),
+            AttachedEvent e => ApplyAttached(s, e),
             UntapAllEvent e => ApplyUntapAll(s, e),
             ObjectMovedZoneEvent e => ApplyZoneMove(s, e),
             CardDrawnEvent e => ApplyDraw(s, e),
@@ -419,6 +427,15 @@ public static class EventApplier
     {
         if (!s.Objects.TryGetValue(e.ObjectId, out var o)) return s;
         return s with { Objects = s.Objects.SetItem(e.ObjectId, o with { Tapped = e.Tapped }) };
+    }
+
+    // AE: 613.7e/701.3c, an attach gives the attachment a new timestamp (this event's Seq); an unattach keeps it (unread).
+    private static GameState ApplyAttached(GameState s, AttachedEvent e)
+    {
+        if (!s.Objects.TryGetValue(e.AttachmentId, out var o)) return s;
+        return s with { Objects = s.Objects.SetItem(e.AttachmentId, e.NewHost != null
+            ? o with { AttachedTo = e.NewHost, AttachTimestamp = e.Seq }
+            : o with { AttachedTo = null }) };
     }
 
     private static GameState ApplyUntapAll(GameState s, UntapAllEvent e)

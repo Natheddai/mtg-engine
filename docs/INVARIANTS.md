@@ -114,6 +114,17 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   for a token event are empty) and structurally from the engine's IL, because
   with zero candidates `AppendReplaced` commits exactly like `Append`, so a
   routing change alone is invisible behaviourally. Added 0.2.17.
+- I20. Attachment state has one writer and one reader. `AttachedEvent` is
+  appended only by `GameEngine.AttachObject` / `UnattachObject` (a direct
+  `Append`, never routed: no replacement can match "would attach", so I19 and
+  the instead-chain are untouched). `GameObject.AttachedTo` is read only through
+  `EffectHooks.HostOf` (plus the applier, serialization and `ValidateState`), so
+  "attached" always means `HostOf != null`: a host that left the battlefield
+  leaves a stale id that reads as unattached (701.3d, no event). Attach legality
+  (301.5, 301.5c, 701.3b) is decided only by `LegalEquipHost`, called from equip
+  resolution and the 704.5n gather. Pinned by `Test_Inv20_AttachmentStateHasOneWriterAndOneReader`
+  (IL scan over the engine; a decoy that appends the event directly is reported).
+  Added 0.3.5 (slice AE, ruling f6ebf39).
 - I21. Selector evaluation is a pure function of an explicit **characteristics
   view** (controller, types, P/T) computed up to what the calling layer entry
   needs. It never calls `EffectHooks.Derived*` or `LayeredPT`: from a layer-N

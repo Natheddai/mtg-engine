@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.4",
+  "engine": "0.3.5",
   "dsl": "0.8",
   "dslAccepted": [
     "0.1",
@@ -15,6 +15,7 @@
   "effectNodes": [
     "addCounters",
     "addMana",
+    "attach",
     "copyPermanent",
     "copySpell",
     "counter",
@@ -340,6 +341,7 @@
     "modes"
   ],
   "cardTypes": [
+    "Artifact",
     "Creature",
     "Instant",
     "Land",
@@ -1096,6 +1098,7 @@
         "notTypes": {
           "type": "enumlist",
           "values": [
+            "Artifact",
             "Creature",
             "Instant",
             "Land",
@@ -1291,6 +1294,7 @@
         "types": {
           "type": "enumlist",
           "values": [
+            "Artifact",
             "Creature",
             "Instant",
             "Land",
@@ -1341,9 +1345,14 @@
           "eachPlayer": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022player\u0022}",
           "eachCreature": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "self": "{\u0022self\u0022:true}",
-          "creaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
+          "creaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
+          "targetCreatureYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
+        },
+        "attachment": {
+          "self": "{\u0022self\u0022:true}"
         },
         "staticAffected": {
+          "equippedCreature": "{\u0022of\u0022:\u0022permanent\u0022,\u0022relation\u0022:\u0022host\u0022}",
           "eachCreature": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "creaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "otherCreaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022other\u0022:true,\u0022types\u0022:[\u0022Creature\u0022]}"
@@ -1353,6 +1362,17 @@
           "self": "{\u0022self\u0022:true}",
           "you": "{\u0022controller\u0022:\u0022you\u0022,\u0022of\u0022:\u0022any\u0022}"
         }
+      },
+      "v06OnlyShorthands": {
+        "attachment": [
+          "self"
+        ],
+        "staticAffected": [
+          "equippedCreature"
+        ],
+        "target": [
+          "targetCreatureYouControl"
+        ]
       }
     },
     "amount": {
@@ -1907,6 +1927,7 @@
         "effectsImplemented": [
           "addCounters",
           "addMana",
+          "attach",
           "damage",
           "draw",
           "gainControl",
@@ -1954,6 +1975,7 @@
             "type": "strlist",
             "required": false,
             "values": [
+              "Artifact",
               "Creature",
               "Instant",
               "Land",
@@ -2045,6 +2067,7 @@
             "type": "strlist",
             "required": false,
             "values": [
+              "Artifact",
               "Creature",
               "Instant",
               "Land",
@@ -2151,7 +2174,9 @@
               "livingWeapon",
               "reconfigure"
             ],
-            "implemented": [],
+            "implemented": [
+              "equip"
+            ],
             "nonEmpty": false
           }
         },
@@ -2159,9 +2184,26 @@
         "effectsImplemented": [],
         "maxEffects": 0,
         "implementedEffects": 0,
-        "costs": [],
-        "costsImplemented": [],
-        "implementedCosts": 0
+        "costs": [
+          "discard",
+          "mana",
+          "payLife",
+          "removeCounters",
+          "sacrifice",
+          "tap",
+          "untap"
+        ],
+        "costsImplemented": [
+          "discard",
+          "mana",
+          "payLife",
+          "removeCounters",
+          "sacrifice",
+          "tap",
+          "untap"
+        ],
+        "implementedCosts": 1,
+        "implementedCostsMax": 7
       }
     },
     "effects": {
@@ -2295,6 +2337,7 @@
                 "type": "strlist",
                 "required": false,
                 "values": [
+                  "Artifact",
                   "Creature",
                   "Instant",
                   "Land",
@@ -2420,6 +2463,7 @@
             "type": "strlist",
             "required": true,
             "values": [
+              "Artifact",
               "Creature",
               "Instant",
               "Land",
@@ -2729,7 +2773,8 @@
         "required": [
           "keyword"
         ],
-        "anyOf": false
+        "anyOf": false,
+        "hostAffected": true
       },
       "modifyPT": {
         "allowed": [
@@ -2740,7 +2785,8 @@
           "power",
           "toughness"
         ],
-        "anyOf": false
+        "anyOf": false,
+        "hostAffected": true
       },
       "removeAllAbilities": {
         "allowed": [],
@@ -2801,6 +2847,9 @@
       ],
       "addMana": [
         "you"
+      ],
+      "attach": [
+        "targetCreatureYouControl"
       ],
       "damage": [
         "eachOpponent",

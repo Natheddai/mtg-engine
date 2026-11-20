@@ -1961,6 +1961,7 @@ public sealed partial class GameEngine
         },
         CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.AddCounters or CardEffect.MoveZoneTo => "targetCreature",
         CardEffect.CounterTargetSpell or CardEffect.CopySpell => "targetSpell",
+        CardEffect.Attach => "targetCreatureYouControl", // AE: equip (702.6a), the controller read through the derived view (301.5b)
         _ => null,
     });
 
@@ -1981,6 +1982,7 @@ public sealed partial class GameEngine
         var sel = SpellTargetSelector(def);
         // 0.3.1 fix: LoseLife with a chosen player was missing here, so a targeted loseLife spell had no options (never castable).
         if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo
+                or CardEffect.Attach // AE: equip targets a creature you control (the selector carries "you control")
             || (def.Effect == CardEffect.LoseLife && def.TargetsRequired > 0))
         {
             // One-shot targeted effects (destroy, damage, counters, zone change) all
@@ -2034,12 +2036,14 @@ public sealed partial class GameEngine
             case CardEffect.DamageAny when def.TargetType is "creature":
             case CardEffect.AddCounters:
             case CardEffect.MoveZoneTo:
+            case CardEffect.Attach: // AE: equip, a creature you control (702.6a)
                 if (t.Type != TargetType.Permanent) return $"{def.Name} targets permanents (got {t.Type}).";
                 if (!State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield)
                     return $"Target permanent {t.Id} is no longer on the battlefield.";
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
-                if (!TargetMatches(sel, PermanentCandidate(o), caster)) return $"Target {t.Id} ({od.Name}) is not a creature.";
+                if (!TargetMatches(sel, PermanentCandidate(o), caster))
+                    return $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
                 if (o.ControllerIndex != caster && HasKeyword(o, Keywords.Hexproof))
                     return $"Target {od.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
                 return null;
@@ -2421,12 +2425,19 @@ public sealed partial class GameEngine
             if (losers.Count > 0) { losers.RemoveRange(1, losers.Count - 1); moveRule.Clear(); }
             else if (ruleOrder.Count > 0) { var keep = ruleOrder[0]; var r0 = moveRule[keep]; moveRule.Clear(); moveRule[keep] = r0; }
         }
-        if (losers.Count == 0 && moveRule.Count == 0) return false;
+        // 704.5n (AE): Equipment attached to a permanent it can't equip becomes unattached. An object that also leaves in this
+        // batch (a 704.5j member) isn't unattached first: it leaves as a new object anyway (400.7).
+        var unattach = IllegalAttachments().Where(id => !moveRule.ContainsKey(id)).ToList();
+        if (losers.Count == 0 && moveRule.Count == 0 && unattach.Count == 0) return false;
         var moves = s0.Battlefield.Where(moveRule.ContainsKey).Select(id => (id, moveRule[id])).ToImmutableArray();
-        var actions = moves.Select(m => new SbaAction(Rule(m.Item2), m.id, null))
+        var actions = unattach.Select(id => new SbaAction("704.5n", id, null))
+            .Concat(moves.Select(m => new SbaAction(Rule(m.Item2), m.id, null)))
             .Concat(losers.Select(l => new SbaAction(Rule(l.Reason), null, l.PlayerIndex))).ToImmutableArray();
         Append(new StateBasedActionsEvent(0, actions));
         _sbaBatch = new SbaBatch { S0 = s0, Members = moveRule.Keys.ToImmutableHashSet() };
+        // 704.3: the unattaches are performed first. They are unreplaceable and never pause, and nothing later in the batch reads
+        // them (moves, LKI and triggers look back at S0, INT-3), so the pause/resume staging (SbaBatchRemainder) is unchanged.
+        foreach (var id in unattach) UnattachObject(State.Objects[id], "sba 704.5n");
         ContinueSbaBatch(moves, losers.ToImmutableArray());
         return true;
 
@@ -2697,7 +2708,7 @@ public sealed partial class GameEngine
         if (def.IsSpell && def.Replacements?.Count > 0) CreateSpellShields(top, def);
         switch (def.Effect)
         {
-            case CardEffect.None when def.IsCreature || def.IsLand:
+            case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact: // 608.3: a permanent spell enters
                 {
                     MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
                         "spell resolved", top.ControllerIndex, def.EntersTapped,

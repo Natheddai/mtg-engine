@@ -111,6 +111,9 @@ public static class CheckCard
                 case CardKind.Creature: detail = SmokeCreature(db, def, expectRaw); break;
                 case CardKind.Instant:
                 case CardKind.Sorcery: detail = SmokeSpell(db, def, expectRaw); break;
+                case CardKind.Artifact:
+                    if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
+                    detail = SmokeArtifact(db, def); break;
                 default: return new CheckResult(def.Id, "fail", $"kind {def.Kind} has no smoke driver");
             }
             return new CheckResult(def.Id, "pass", detail);
@@ -194,6 +197,31 @@ public static class CheckCard
         if (!eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId == def.Id))
             throw new Exception("land did not enter the battlefield");
         Validate(eng);
+    }
+
+    /// <summary>AE (0.3.5) artifact driver: cast it; an Equipment equips a grizzly (an AttachedEvent "equip" must follow);
+    /// any other first activated ability is activated once and resolved. ValidateState throughout.</summary>
+    private static string SmokeArtifact(CardDatabase db, CardDefinition def)
+    {
+        var eng = NewGame(db, TestHelpers.Deck((LandFor(def.Cost), 16), (def.Id, 4), ("grizzly", 4)), 2101, CommandersFor(def));
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.AdvanceRamping(eng, 7);
+        int me = TestHelpers.SetupCreature(eng, 0, def.Id);
+        if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
+        Validate(eng);
+        var acts = def.Activated ?? new List<ActivatedDef>();
+        if (acts.Count == 0) return "smoke scenario completed (cast); state valid";
+        bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
+        int bear = equip ? TestHelpers.SetupCreature(eng, 0, "grizzly") : -1;
+        ActivatedAbilityTests.NextMain(eng, 0);
+        ActivatedAbilityTests.Mana(eng, 0);
+        var r = ActivatedAbilityTests.Act(eng, 0, me, 0, target: equip ? bear : null);
+        if (!r.Ok) throw new Exception("activation: " + r.Rejection?.Reason);
+        TestHelpers.ResolveAll(eng);
+        if (equip && !eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == me && a.NewHost?.Id == bear))
+            throw new Exception("equip resolved without attaching");
+        Validate(eng);
+        return equip ? "smoke scenario completed (cast, equip); state valid" : "smoke scenario completed (cast, activate); state valid";
     }
 
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)

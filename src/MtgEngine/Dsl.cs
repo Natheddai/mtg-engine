@@ -17,7 +17,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.4"; // 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.5"; // 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
@@ -81,13 +81,14 @@ public static class DslVocabulary
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone" };
     public static readonly string[] TriggerEffectNodes = { "damage", "draw", "gainLife", "loseLife" };
-    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
+    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
     // 0.3.2: target words for the non-triple nodes (addMana: the activator; layer effects: the affected set).
     private static readonly Dictionary<string, string[]> ActivatedExtraTargets = new()
     {
         ["addMana"] = new[] { "you" },
+        ["attach"] = new[] { "targetCreatureYouControl" }, // AE: equip (702.6a), v0.6+ only
         ["gainControl"] = new[] { "targetCreature" },
         ["grantKeyword"] = new[] { "creaturesYouControl", "self", "targetCreature" },
         ["pump"] = new[] { "creaturesYouControl", "self", "targetCreature" },
@@ -148,6 +149,7 @@ public static class DslVocabulary
     {
         ["Creature"] = CardKind.Creature, ["Land"] = CardKind.Land,
         ["Instant"] = CardKind.Instant, ["Sorcery"] = CardKind.Sorcery,
+        ["Artifact"] = CardKind.Artifact, // AE (ruling f6ebf39): single-type artifacts; Artifact Creature/Land stay multi-type rejections
     };
     // Supertypes the loader accepts (read by the loader; manifest "supertypes").
     public static readonly string[] Supertypes = { "Basic", "Legendary" };
@@ -505,8 +507,10 @@ public static partial class DslLoader
         return v.GetString()!;
     }
 
+    /// <param name="v06Words">AE: the card is a reduced v0.6+ card, so the v0.6-only words (V06Tables.V06OnlyShorthands) and the
+    /// attach node are accepted. False for the pre-0.6 parse (the lowering cross-check), which keeps rejecting them.</param>
     private static CardDefinition ParseCard(JsonElement c, HashSet<string> seen, List<CardDefinition> extra,
-        string? forcedBad = null, string? forcedCause = null)
+        string? forcedBad = null, string? forcedCause = null, bool v06Words = false)
     {
         string id = Req(c, "id", "?");
         if (!seen.Add(id)) throw new InvalidDataException($"Duplicate card id '{id}'.");
@@ -589,7 +593,7 @@ public static partial class DslLoader
                     case "activated":
                         {
                             acts ??= new List<ActivatedDef>();
-                            var ad = TryActivated(a, acts.Count, id, oracleId, extra, out string? awhy);
+                            var ad = TryActivated(a, acts.Count, id, oracleId, extra, out string? awhy, v06Words);
                             if (ad == null) bad = awhy; else acts.Add(ad);
                             break;
                         }
@@ -600,7 +604,7 @@ public static partial class DslLoader
                         else trigs.Add(td);
                         break;
                     case "static":
-                        if (!TryStatic(a, out StaticDef? sd, out string swhy)) bad = swhy;
+                        if (!TryStatic(a, out StaticDef? sd, out string swhy, v06Words)) bad = swhy;
                         else { statics ??= new List<string>(); statics.Add(sd!.Node); sdefs ??= new List<StaticDef>(); sdefs.Add(sd); }
                         break;
                     case "ward":
@@ -766,12 +770,14 @@ public static partial class DslLoader
 
     /// <summary>0.3.2: one effect of an activated ability. One-shot nodes go through the spell triple table (same shapes and
     /// resolution as the one-effect spell); addMana, pump, grantKeyword and gainControl are parsed here.</summary>
-    private static AbilityEffect? TryAbilityEffect(JsonElement e, string cardId, string oracleId, List<CardDefinition> extra, out string? why)
+    private static AbilityEffect? TryAbilityEffect(JsonElement e, string cardId, string oracleId, List<CardDefinition> extra, out string? why, bool v06Words = false)
     {
         why = null;
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
-        string word = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
-        if (!DslVocabulary.ActivatedTargets.TryGetValue(node, out var words) || !words.Contains(word))
+        // AE: attach names its chosen target `to` (702.6a); its attachment is its own source ("self", the only reduced word).
+        string word = e.TryGetProperty(node == "attach" ? "to" : "target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        if (!DslVocabulary.ActivatedTargets.TryGetValue(node, out var words) || !words.Contains(word)
+            || (!v06Words && node == "attach"))
         { why = $"activated effect '{node}' with target '{word}' not implemented"; return null; }
         int Int(string f, int dflt) => e.TryGetProperty(f, out var v) && v.TryGetInt32(out int n) ? n : dflt;
         string? Str(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -779,6 +785,12 @@ public static partial class DslLoader
         string ttype = word switch { "targetCreature" => "creature", "targetAny" => "any", "targetPlayer" => "player", "targetOpponent" => "opponent", _ => "" };
         switch (node)
         {
+            case "attach":
+                {
+                    string att = e.TryGetProperty("attachment", out var atEl) && atEl.ValueKind == JsonValueKind.String ? atEl.GetString()! : "";
+                    if (att != "self") { why = $"attach with attachment '{att}' not implemented"; return null; }
+                    return new AbilityEffect(CardEffect.Attach, 0, 1, "creature", null, null, word); // "you control": the selector (SpellTargetSelector)
+                }
             case "addMana":
                 {
                     var col = ColorOf(Str("color") ?? "");
@@ -819,7 +831,7 @@ public static partial class DslLoader
 
     /// <summary>0.3.1 (slice B1): a non-mana activated ability. Costs: each kind at most once; sacrifice/discard selectors are
     /// {self:true} only (objectScope). The one effect is parsed as the one-effect spell with the same (node, word) triple.</summary>
-    private static ActivatedDef? TryActivated(JsonElement a, int index, string cardId, string oracleId, List<CardDefinition> extra, out string? why)
+    private static ActivatedDef? TryActivated(JsonElement a, int index, string cardId, string oracleId, List<CardDefinition> extra, out string? why, bool v06Words = false)
     {
         why = null;
         if (!a.TryGetProperty("costs", out var costs) || costs.ValueKind != JsonValueKind.Array || costs.GetArrayLength() == 0)
@@ -864,7 +876,7 @@ public static partial class DslLoader
         var effs = new List<AbilityEffect>();
         foreach (var e in ef.EnumerateArray())
         {
-            var ae = TryAbilityEffect(e, cardId, oracleId, extra, out string? ewhy);
+            var ae = TryAbilityEffect(e, cardId, oracleId, extra, out string? ewhy, v06Words);
             if (ae == null) { why = ewhy; return null; }
             effs.Add(ae);
         }
@@ -1204,7 +1216,7 @@ public static partial class DslLoader
         return true;
     }
 
-    private static bool TryStatic(JsonElement a, out StaticDef? sdef, out string why)
+    private static bool TryStatic(JsonElement a, out StaticDef? sdef, out string why, bool v06Words = false)
     {
         sdef = null; why = "";
         string st = a.TryGetProperty("static", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "";
@@ -1219,7 +1231,11 @@ public static partial class DslLoader
             return false;
         }
         string tgt = a.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
-        if (!DslVocabulary.StaticTargetSet.Contains(tgt))
+        // AE: "equippedCreature" (relation host) is a v0.6-only word, for grantKeyword and modifyPT only (walkthrough §2.4).
+        bool hostWord = tgt == "equippedCreature" && v06Words;
+        if (hostWord && st is not ("grantKeyword" or "modifyPT"))
+        { why = $"static '{st}' affecting the equipped creature not implemented"; return false; }
+        if (!hostWord && !DslVocabulary.StaticTargetSet.Contains(tgt))
         {
             why = (tgt == "you" || tgt == "enchantedCreature")
                 ? $"static target '{tgt}' not implemented in Phase 2 (player-statics and auras need attachment; layers slice covers creature teams)"

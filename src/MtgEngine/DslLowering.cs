@@ -17,7 +17,8 @@ public static class DslLowering
     private static JsonNode? Sel(string position, JsonNode? word)
     {
         if (word is JsonValue v && v.TryGetValue<string>(out var w)
-            && V06Tables.Default.Shorthands.TryGetValue(position, out var m) && m.TryGetValue(w, out var json))
+            && V06Tables.Default.Shorthands.TryGetValue(position, out var m) && m.TryGetValue(w, out var json)
+            && !V06Tables.V06OnlyShorthands.Contains((position, w))) // AE: v0.6-only words are not v0.5 vocabulary
             return JsonNode.Parse(json);
         return word?.DeepClone(); // not a known word: left for the checker to reject
     }

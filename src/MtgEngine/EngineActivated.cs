@@ -407,8 +407,9 @@ public sealed partial class GameEngine
         Target? tgt = null;
         if (ab.TargetsRequired > 0)
         {
+            bool noRecheck = (TestAttachAblation & AttachAblation.NoEquipTargetRecheck) != 0 && sdef.Effect == CardEffect.Attach; // AE ablation E4
             foreach (var t in top.Targets)
-                if (IsTargetLegal(t, sdef, ctl)) { tgt = t; break; }
+                if (noRecheck || IsTargetLegal(t, sdef, ctl)) { tgt = t; break; }
             if (tgt == null) { Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null)); return; }
         }
         IReadOnlyList<AbilityEffect> effects = top.Effects is { } te ? te : ab.Effects; // B1 items carried one effect in the item's single fields; the def has the same list
@@ -485,6 +486,10 @@ public sealed partial class GameEngine
             case CardEffect.GrantKeyword:
             case CardEffect.GainControl:
                 CreateResolutionEffect(run, e, tgt);
+                return RunTail(next, null);
+            case CardEffect.Attach:
+                // AE (702.6a): the target was rechecked above (608.2b); the source and 701.3b are checked by ResolveAttach.
+                if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var host)) ResolveAttach(src, host, run.StackId);
                 return RunTail(next, null);
             default:
                 throw new InvalidOperationException($"activated effect {e.Effect} has no resolution (loader should have rejected it)");

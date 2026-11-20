@@ -83,6 +83,29 @@ emits v0.6+ directly should produce what this rewrite produces:
 6. An enum field holding JSON `null` is dropped (pre-0.6 read it as absent).
 Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords' order and every other field are copied.
 
+7. **Since 0.3.5 (slice AE), some shorthand words are v0.6-only** (`v06.selector.v06OnlyShorthands`: `target`
+   `targetCreatureYouControl`, `staticAffected` `equippedCreature`, `attachment` `self`). The rewrite does not apply them, so a
+   v0.1-v0.5 file that uses one is rejected; and `attach` is not a v0.5 node.
+
+## Engine 0.3.5 slice AE: artifacts and Equipment (ruling f6ebf39)
+
+- **Contract fact: equip and "equipped creature" statics load only from v0.6+ files; a v0.5 file gains only the `Artifact`
+  card type.** Write Equipment as v0.6+ (v0.8 is current).
+- `cardTypes` gains `Artifact` (single-type only: "Artifact Creature", "Artifact Land" stay multi-type rejections), and so do
+  the selector `types`/`notTypes` values and `changeTypes` `addTypes`/`removeTypes`. No schema change (`types` is a free
+  string array), so there is no new schema version.
+- `abilityKinds.keyword.keyword.implemented` = `["equip"]`, with the activated cost kinds (the expansion is checked as an
+  activated ability: equip `[Cost]` may be any implemented activated cost list). `enchant`, `livingWeapon`, `reconfigure`
+  stay Unimplemented.
+- `attach` is implemented in `activated` (`activatedTargets.attach` = `["targetCreatureYouControl"]`): only the equip shape,
+  `attachment: {"self":true}` and `to: {"controller":"you","mode":"target","of":"permanent","types":["Creature"]}`. Any other
+  `attachment` selector has no engine shape (Unimplemented).
+- "Equipped creature" is `affected: {"of":"permanent","relation":"host"}` (shorthand `equippedCreature`), implemented only for
+  the static nodes marked `staticNodes.<node>.hostAffected: true` (`grantKeyword`, `modifyPT`); on any other static node it
+  is Unimplemented. New manifest keys: `staticNodes.<node>.hostAffected` (written only when true) and
+  `selector.v06OnlyShorthands` (position -> words), both generated from the tables.
+- `sacrifice` with `selector:{"self":true}` on an artifact works as on any permanent (implemented since B1).
+
 ## Known limitations
 
 None at 0.3.4. (0.3.4 fixed the one listed before: a permanent that becomes a copy now has the copied object's activated abilities, CR 707.2.)

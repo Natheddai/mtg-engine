@@ -29,7 +29,12 @@ public sealed record GameObject(
     int PlusOneCounters = 0, // +1/+1 counters (Phase 2, layer 7d)
     int EnteredTurnNumber = 0, // turn this object entered its current zone (summoning-sickness tracking, Phase 2)
     bool DeathtouchDamage = false, // marked by damage from a deathtouch source (704.5g; cleared with damage)
-    bool IsCopy = false // 707.10a: spell-copy flag (stack copies only; Clone permanents are real)
+    bool IsCopy = false, // 707.10a: spell-copy flag (stack copies only; Clone permanents are real)
+    // AE (I20): the permanent or player this attachment is attached to (301.5c: one at most). Read only through
+    // EffectHooks.HostOf: "attached" means HostOf != null (701.3d: a host that left leaves this stale, no event).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Target? AttachedTo = null,
+    // 613.7e: Seq of the AttachedEvent that last attached it (an Equipment gets a new timestamp each time it becomes attached).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AttachTimestamp = 0
 );
 
 public sealed record Target(TargetType Type, int Id);

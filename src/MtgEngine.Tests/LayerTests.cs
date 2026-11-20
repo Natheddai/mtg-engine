@@ -247,7 +247,7 @@ public static class LayerTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.4", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.5", root.GetProperty("engine").GetString());
         var statics = root.GetProperty("staticEffects").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         // 0.2.9 rename-with-compat: modifyPT is the only 7c dispatch name. The old
         // "pump" spelling is a loader parsing alias, not a capability — it must

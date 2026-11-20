@@ -47,7 +47,9 @@ public sealed record SelField(string Type, string[]? Values, string[] Positions,
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
 public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
 public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported);
-public sealed record StaticNode(string[] Allowed, string[] Required, bool AnyOf);
+/// <param name="HostAffected">AE: true when the node is implemented with `affected: {relation:"host"}` ("equipped creature");
+/// null otherwise (manifest: written only when true). Walkthrough 2026-11-20 AE §2.4/§6.2: layer 6 and 7c only.</param>
+public sealed record StaticNode(string[] Allowed, string[] Required, bool AnyOf, bool? HostAffected = null);
 public sealed record EffectNode(Dictionary<string, FieldSpec> Slots, string? Since = null); // Since: first schema version with the node
 public sealed record AbilityKind(
     bool Supported,
@@ -179,9 +181,16 @@ public sealed record V06Tables(
                 // 0.3.2 (B2): an activated pump/grantKeyword affects "this creature" or "creatures you control" (no target).
                 ["self"] = "{\"self\":true}",
                 ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                // AE (v0.6-only): equip's target (702.6a).
+                ["targetCreatureYouControl"] = "{\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+            },
+            ["attachment"] = new()
+            {
+                ["self"] = "{\"self\":true}", // AE (v0.6-only): equip attaches its own source
             },
             ["staticAffected"] = new()
             {
+                ["equippedCreature"] = "{\"of\":\"permanent\",\"relation\":\"host\"}", // AE (v0.6-only): 301.5a; only for StaticNodes with HostAffected
                 ["eachCreature"] = "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 ["otherCreaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"other\":true,\"types\":[\"Creature\"]}",
@@ -336,9 +345,11 @@ public sealed record V06Tables(
                 new() { ["costs"] = new("costs", true) },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0, new[] { "mana" }, DslVocabulary.WardCostKinds, 1),
             ["replacement"] = new(true, true, new(), Array.Empty<string>(), Array.Empty<string>(), 0, 0, Array.Empty<string>(), Array.Empty<string>(), 0),
+            // AE: equip is implemented (its expansion is checked as an activated ability, so its costs are the activated ones).
             ["keyword"] = new(true, false,
-                new() { ["costs"] = new("costs"), ["keyword"] = Enum(new[] { "enchant", "equip", "livingWeapon", "reconfigure" }, true, Array.Empty<string>()) },
-                Array.Empty<string>(), Array.Empty<string>(), 0, 0, Array.Empty<string>(), Array.Empty<string>(), 0),
+                new() { ["costs"] = new("costs"), ["keyword"] = Enum(new[] { "enchant", "equip", "livingWeapon", "reconfigure" }, true, new[] { "equip" }) },
+                Array.Empty<string>(), Array.Empty<string>(), 0, 0,
+                new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1, DslVocabulary.ActivatedCostKinds.Length),
         };
 
         var statics = new Dictionary<string, StaticNode>
@@ -346,8 +357,8 @@ public sealed record V06Tables(
             ["changeColors"] = new(new[] { "colors" }, new[] { "colors" }, false),
             ["changeTypes"] = new(new[] { "addSubtypes", "addTypes", "removeSubtypes", "removeTypes" }, Array.Empty<string>(), true),
             ["definePT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
-            ["grantKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false),
-            ["modifyPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
+            ["grantKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false, true), // AE: equipped creature (layer 6)
+            ["modifyPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false, true),  // AE: equipped creature (layer 7c)
             ["removeAllAbilities"] = new(Array.Empty<string>(), Array.Empty<string>(), false),
             ["removeKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false),
             ["setController"] = new(new[] { "player" }, new[] { "player" }, false),
@@ -358,8 +369,8 @@ public sealed record V06Tables(
         var trigShapes = DslVocabulary.TriggerShapes.ToDictionary(k => k.Key, k => k.Value);
 
         // Keyword expansions (walkthrough 3.6, amended 12.6). $costs is the keyword ability's own cost list.
-        // A1 ships these as data and proves they pass the same oracle as hand-written abilities; they stay
-        // Unimplemented until the attach family exists (slice B).
+        // A1 ships these as data and proves they pass the same oracle as hand-written abilities. AE implements equip; the others
+        // stay Unimplemented (enchant: Auras slice; livingWeapon, reconfigure: attachment follow-ups).
         var expansions = new Dictionary<string, string>
         {
             ["equip"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]}]",
@@ -424,6 +435,9 @@ public sealed record V06Tables(
                 ["positions"] = k.Value.Positions, ["sub"] = k.Value.Sub,
             }),
             ["shorthands"] = Shorthands,
+            // AE: shorthand rows a v0.1-v0.5 file can't use (lowering skips them); position -> words.
+            ["v06OnlyShorthands"] = V06OnlyShorthands.GroupBy(x => x.Position).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Word).OrderBy(w => w, StringComparer.Ordinal).ToArray()),
         },
         ["amount"] = new Dictionary<string, object> { ["kinds"] = AmountKinds },
         ["costs"] = new Dictionary<string, object> { ["kinds"] = CostKinds },
@@ -436,6 +450,11 @@ public sealed record V06Tables(
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
     };
+
+    /// <summary>AE (walkthrough §2.4): shorthand rows that exist only for v0.6+ input. `DslLowering.Sel` skips them, so a
+    /// v0.1-v0.5 file using one of these words stays rejected both ways (the lowering cross-check stays equal).</summary>
+    public static readonly (string Position, string Word)[] V06OnlyShorthands =
+        { ("attachment", "self"), ("staticAffected", "equippedCreature"), ("target", "targetCreatureYouControl") };
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
 

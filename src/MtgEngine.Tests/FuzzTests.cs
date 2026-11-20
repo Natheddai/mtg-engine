@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -62,6 +62,7 @@ public static class FuzzTests
         var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
         foreach (var d in BCards.Load()) merged[d.Id] = d; // 0.3.1: slice B1 test-side cards (contract/examples stays frozen)
+        foreach (var d in AeEquipmentTests.Load()) merged[d.Id] = d; // 0.3.5: slice AE test-side artifacts and Equipment
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -111,6 +112,17 @@ public static class FuzzTests
             if (p.Mana.Total < 0) throw new Exception("Negative mana.");
             if (p.Mana.White < 0 || p.Mana.Blue < 0 || p.Mana.Black < 0 || p.Mana.Red < 0 || p.Mana.Green < 0 || p.Mana.Colorless < 0)
                 throw new Exception("Negative mana pile.");
+        }
+        // AE (I20, walkthrough §3): attachment state. AttachedTo only on battlefield objects, naming an id that was issued; the
+        // attach timestamp is a logged Seq; nothing is attached to itself. (Legality is the SBA's job, 704.5n, not checked here.)
+        int lastSeq = eng.Log.Count > 0 ? eng.Log[eng.Log.Count - 1].Seq : 0;
+        foreach (var o in s.Objects.Values)
+        {
+            if (o.AttachedTo == null) { if (o.AttachTimestamp != 0 && o.Zone != Zone.Battlefield) throw new Exception($"Object {o.Id} off the battlefield keeps an attach timestamp."); continue; }
+            if (o.Zone != Zone.Battlefield) throw new Exception($"Object {o.Id} in {o.Zone} is attached (400.7: a moved object is new).");
+            if (o.AttachedTo.Type == TargetType.Permanent && o.AttachedTo.Id >= s.NextObjectId) throw new Exception($"Object {o.Id} attached to never-issued id {o.AttachedTo.Id}.");
+            if (o.AttachTimestamp <= 0 || o.AttachTimestamp > lastSeq) throw new Exception($"Object {o.Id} attach timestamp {o.AttachTimestamp} is not a logged Seq.");
+            if (EffectHooks.HostOf(o, s)?.Id == o.Id) throw new Exception($"Object {o.Id} is attached to itself (301.5c).");
         }
         // Battlefield / stack objects.
         foreach (var id in s.Battlefield)
@@ -557,6 +569,7 @@ public static class FuzzTests
                 "dusk_rogue", "loyal_squire", "blood_scribe", "anthem_bearer", "omen_heron" };
             if (pool != null) spells = spells.Concat(pool.Value.exampleIds).ToArray();
             spells = spells.Concat(BCards.Ids).ToArray(); // 0.3.1 (slice B1): test-side activated-ability cards (in the pool db)
+            spells = spells.Concat(AeEquipmentTests.Ids).ToArray(); // 0.3.5 (slice AE): artifacts and Equipment (in the pool db)
             var exampleSet = pool == null ? new HashSet<string>() : pool.Value.exampleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
             bool sawPause = false, sawResume = false, castExample = false, sawActPause = false;
             var decks = new List<List<string>>();
@@ -775,6 +788,8 @@ public static class FuzzTests
                 if (sawActPause) reach.ActivationPaused++;
                 if (eng.Log.Any(e => e is ManaAbilityActivatedEvent)) reach.ManaAbilityGeneric++;
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
+                if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
+                if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "sba 704.5n")) reach.Sba704_5n++;  // printed; no floor (needs a type-removing static)
             }
     }
 
@@ -812,6 +827,7 @@ public static class FuzzTests
         if (reach.ActivationPaused == 0) zero.Add("activationPaused");
         if (reach.ManaAbilityGeneric == 0) zero.Add("manaAbilityGeneric");
         if (reach.LockedEffect == 0) zero.Add("lockedEffect");
+        if (reach.Attached == 0) zero.Add("attached");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }

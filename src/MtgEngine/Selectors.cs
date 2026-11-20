@@ -18,8 +18,9 @@ public readonly record struct CharView(int Controller, IReadOnlyList<string> Typ
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
-/// <summary>SourceController is the source's stored controller (for a spell's targets: the caster).</summary>
-public readonly record struct SelectorContext(int SourceObjectId, int SourceController);
+/// <summary>SourceController is the source's stored controller (for a spell's targets: the caster). HostId (AE): the permanent the
+/// source is attached to, computed by the caller from state (EffectHooks.HostOf reads ids and zones only, so I21 holds).</summary>
+public readonly record struct SelectorContext(int SourceObjectId, int SourceController, int? HostId = null);
 
 public sealed record Selector(
     string? Of, string? Mode, bool Self, string? Relation, string? Controller, bool Other,
@@ -72,8 +73,11 @@ public static class Selectors
     {
         if (!s.Unhandled.IsEmpty)
             throw new InvalidOperationException($"selector field(s) {string.Join(", ", s.Unhandled)} have no behaviour in engine 0.3.0 (loader should have rejected the card)");
-        if (s.Relation != null || !s.Subtypes.IsEmpty || !s.NotSubtypes.IsEmpty || !s.Supertypes.IsEmpty)
-            throw new InvalidOperationException("selector relation/subtypes/supertypes have no behaviour in engine 0.3.0 (loader should have rejected the card)");
+        if ((s.Relation != null && s.Relation != "host") || !s.Subtypes.IsEmpty || !s.NotSubtypes.IsEmpty || !s.Supertypes.IsEmpty)
+            throw new InvalidOperationException("selector relation (other than host)/subtypes/supertypes have no behaviour (loader should have rejected the card)");
+        // AE: relation "host" = the permanent the source is attached to (301.5a "equipped creature"), whatever its types (611.3a,
+        // DECISIONS 0.3.5 AE: the window before 704.5n unattaches is not observable).
+        if (s.Relation == "host" && (c.Kind != CandidateKind.Permanent || ctx.HostId != c.Id)) return false;
 
         switch (s.Of)
         {
