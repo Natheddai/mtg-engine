@@ -18,7 +18,7 @@ public static class HardeningTests
 
     private static string SpellCard(string id, string kind, string cost, string targets, string node, string ttarget, string countKey, int count)
         => Mini(id, "\"" + kind + "\"", ",\"manaCost\":\"" + cost + "\",\"spell\":{\"targets\":\"" + targets
-            + "\",\"effects\":[{\"node\":\"" + node + "\",\"target\":\"" + ttarget + "\",\"" + countKey + "\":" + count + "}]}");
+            + "\",\"effects\":[{\"node\":\"" + node + "\",\"target\":\"" + ttarget + "\"" + (count == 0 ? "" : ",\"" + countKey + "\":" + count) + "}]}"); // T1: no count on destroy/counter (no such field; lowering would drop it)
 
     // --- capabilities: generated from the interpreter's dispatch tables ---
 
@@ -438,6 +438,10 @@ public static class HardeningTests
             ("u_spsn", Mini("u_spsn", "\"Instant\"", ",\"manaCost\":\"{G}\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"addCounters\",\"kind\":\"poison\",\"count\":1,\"target\":\"targetCreature\"}]}"), "poison"),
             ("u_stok", Mini("u_stok", "\"Sorcery\"", ",\"manaCost\":\"{2}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":\"you\",\"name\":\"Rock\",\"power\":0,\"toughness\":3,\"types\":[\"Artifact\"],\"count\":1}]}"), "createToken"),
             ("u_stoksup", Mini("u_stoksup", "\"Sorcery\"", ",\"manaCost\":\"{2}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":\"you\",\"name\":\"Crown\",\"power\":1,\"toughness\":1,\"types\":[\"Creature\"],\"supertypes\":[\"Legendary\"],\"count\":1}]}"), "createToken.supertypes"),
+            // T1 (ruling 8f3814e): a pre-0.6 field lowering would drop is rejected by name (cause Unimplemented).
+            ("u_lmana2", Mini("u_lmana2", "\"Land\"", ",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"R\",\"amount\":2,\"target\":\"you\"}]}]"), "addMana.amount"),
+            ("u_lmanaor", Mini("u_lmanaor", "\"Land\"", ",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"R\",\"amount\":1,\"orColors\":[\"G\"],\"target\":\"you\"}]}]"), "addMana.orColors"),
+            ("u_sdrawx", Mini("u_sdrawx", "\"Sorcery\"", ",\"manaCost\":\"{U}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1,\"bonus\":2}]}"), "draw.bonus"),
             ("u_sopp", Mini("u_sopp", "\"Sorcery\"", ",\"manaCost\":\"{B}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"loseLife\",\"target\":\"targetOpponent\",\"amount\":2}]}"), "loseLife"),
         };
         foreach (var (id, json, needle) in unsupported)
@@ -448,6 +452,8 @@ public static class HardeningTests
         }
         // D1 cleanup (ruling 4d25501): the token supertypes rejection is named and has cause Unimplemented (not a Structure error).
         Assert.Equal(RejectionCauses.Unimplemented, DslLoader.LoadFromJson(Doc(unsupported.First(u => u.id == "u_stoksup").json)).Get("u_stoksup").UnsupportedCause);
+        foreach (var id in new[] { "u_lmana2", "u_lmanaor", "u_sdrawx" })
+            Assert.Equal(RejectionCauses.Unimplemented, DslLoader.LoadFromJson(Doc(unsupported.First(u => u.id == id).json)).Get(id).UnsupportedCause);
     }
 
     [MtgTest]
@@ -814,7 +820,9 @@ public static class HardeningTests
     {
         // Valid parameters for every node, held fixed: the triple is then the only thing that varies,
         // so acceptance <=> membership in spellTriples, and a rejection here is a triple rejection.
-        const string good = ",\"count\":1,\"amount\":1,\"kind\":\"p1p1\",\"destination\":\"hand\",\"name\":\"Tok\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1";
+        // T1 (ruling 8f3814e): each node gets only its own v0.6 fields (a field lowering would drop is a named rejection).
+        var goodFields = new (string key, string json)[] { ("count", "1"), ("amount", "1"), ("kind", "\"p1p1\""), ("destination", "\"hand\""), ("name", "\"Tok\""), ("types", "[\"Creature\"]"), ("power", "1"), ("toughness", "1") };
+        string Good(string node) => string.Concat(goodFields.Where(f => V06Tables.Default.EffectNodes.TryGetValue(node, out var sp) && sp.Slots.TryGetValue(f.key, out var sl) && sl.Since == null).Select(f => ",\"" + f.key + "\":" + f.json));
         Assert.Equal(24, DslVocabulary.SpellTriples.Length); // pin: the 0.2.19 contract vocabulary
         var listed = DslVocabulary.SpellTriples.ToHashSet();
         var effectTargets = DslVocabulary.EffectTargets.Concat(new[] { "eachCreature" }).Distinct().ToArray();
@@ -825,7 +833,7 @@ public static class HardeningTests
                 {
                     string id = "grid_" + n++;
                     string json = Mini(id, "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"" + targets
-                        + "\",\"effects\":[{\"node\":\"" + node + "\",\"target\":\"" + tgt + "\"" + good + "}]}");
+                        + "\",\"effects\":[{\"node\":\"" + node + "\",\"target\":\"" + tgt + "\"" + Good(node) + "}]}");
                     var c = DslLoader.LoadFromJson(Doc(json)).Get(id);
                     bool inTable = listed.Contains((node, tgt, targets));
                     if (inTable) { accepted++; Assert.True(c.Supported, $"{node}/{tgt}/{targets} is in spellTriples but rejected: {c.UnsupportedReason}"); }
@@ -839,7 +847,7 @@ public static class HardeningTests
         Assert.Equal(DslVocabulary.SpellTriples.Length, accepted);
         Assert.Equal(DslVocabulary.SpellEffectNodes.Length * effectTargets.Length * DslVocabulary.SpellTargets.Length, accepted + rejected);
         // Parameter rejection is a different cause: a listed triple with count 0 is rejected, and not as a triple.
-        var p = DslLoader.LoadFromJson(Doc(Mini("grid_p", "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"count\":0}]}"))).Get("grid_p");
+        var p = DslLoader.LoadFromJson(Doc(Mini("grid_p", "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"amount\":0}]}"))).Get("grid_p"); // T1: amount, damage's own field
         Assert.False(p.Supported);
         Assert.True(p.UnsupportedReason!.Contains("invalid parameters") && !p.UnsupportedReason.Contains("not implemented"), p.UnsupportedReason);
     }

@@ -44,7 +44,7 @@ public static class Program
                 System.IO.File.WriteAllLines(emit, accepted);
                 Console.WriteLine($"EMIT accepted v0.6+ card files: {accepted.Count} -> {emit}");
             }
-            Console.WriteLine($"LOWERING-CROSSCHECK pre-0.6 card loads parsed both ways and equal: {DslLoader.CrossCheckedSupported} supported, {DslLoader.CrossCheckedUnsupported} unsupported");
+            Console.WriteLine($"LOWERING-CROSSCHECK pre-0.6 card loads parsed both ways and equal: {DslLoader.CrossCheckedSupported} supported, {DslLoader.CrossCheckedUnsupported} unsupported; {DslLoader.CrossCheckedDropRejected} rejected by name for a dropped field (T1)");
             if (failures > 0)
             {
                 Console.WriteLine($"RESULT: {failures} FAILURE(S)");

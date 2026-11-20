@@ -27,6 +27,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   marker; INT-3 look-back to S0), awaiting review.
 - D1 closed (cleanup slice): 704.5j groups by `DerivedController`; the pre-0.6 loader rejects `createToken.supertypes` (named).
   Legendary tokens are future vocabulary. A three-copy legend batch is still not expressible (one effect per spell).
+- T1 (ruling 8f3814e): pre-0.6 lowering rejects, by name, every field it would drop (addMana `amount: 1` is the identity
+  exception). Awaiting review; next is the AE walkthrough (ruling 8f3814e §2), no code before go-ahead.
 - Approximation left: layers 5-7 read a static's "you" as its source's stored controller (Part B made layers 2/4 running).
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).

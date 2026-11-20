@@ -72,11 +72,16 @@ emits v0.6+ directly should produce what this rewrite produces:
 4. The static alias `pump` becomes `modifyPT` (power/toughness default 1) only when the pre-0.6 pump rules hold
    (symmetric deltas, none of keyword/colors/player/type params); otherwise it stays `pump`, which v0.6 does not
    define for statics, so the card is unsupported with the pre-0.6 reason.
-5. An effect field with no v0.6 slot is dropped: the pre-0.6 parser never read it. That includes a slot whose
-   manifest entry has `since` above 0.6 (`addMana` `amount`/`orColors`), so a lowered `addMana` is always one
-   mana. **`addMana.amount` exists since 0.7**: emit it only in files stamped 0.7 or later.
+5. **Since 0.3.4 T1 (ruling 8f3814e), a field the rewrite would drop rejects the card by name** (`supported: false`,
+   cause `Unimplemented`, reason `<node>.<field> not implemented (pre-0.6 field with no v0.6 slot)`). That covers an
+   effect field with no v0.6 slot, or whose manifest entry has `since` above 0.6 (`addMana` `amount`/`orColors`):
+   e.g. a v0.5 `addMana` with `amount: 2` is rejected (it used to load as one mana). The one exception is `addMana`
+   `amount: 1`, which every pre-0.6 schema requires and which means exactly what v0.6 `addMana` does. It also covers
+   extra keys on a `controls` condition (`controls.<field>`) and an existing `trigger.source` / static `affected`
+   that the renames in item 1 would overwrite. **`addMana.amount` exists since 0.7**: emit it only in files stamped
+   0.7 or later.
 6. An enum field holding JSON `null` is dropped (pre-0.6 read it as absent).
-Nothing else changes: ids, names, costs, types, subtypes, keywords' order and every other field are copied.
+Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords' order and every other field are copied.
 
 ## Known limitations
 
