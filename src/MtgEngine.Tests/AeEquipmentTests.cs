@@ -458,6 +458,9 @@ public static class AeEquipmentTests
         Rejected("0.8", Eq("x_en", "{\"kind\":\"keyword\",\"keyword\":\"enchant\"}"), "x_en", "enchant", RejectionCauses.Unimplemented);
         Rejected("0.8", "{\"id\":\"x_den\",\"oracleId\":\"x_den\",\"name\":\"Ancient Den\",\"types\":[\"Artifact\",\"Land\"]}", "x_den", "multi-type", RejectionCauses.Unimplemented);
         Rejected("0.8", "{\"id\":\"x_ac\",\"oracleId\":\"x_ac\",\"name\":\"x_ac\",\"manaCost\":\"{2}\",\"types\":[\"Artifact\",\"Creature\"],\"power\":2,\"toughness\":2}", "x_ac", "multi-type", RejectionCauses.Unimplemented);
+        // AE fix (0.3.5): a spell body on an Artifact is a Constraint (the tables used to over-promise it; the loader rejected it).
+        Rejected("0.8", "{\"id\":\"x_artsp\",\"oracleId\":\"x_artsp\",\"name\":\"x_artsp\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],"
+            + "\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"count\":1,\"target\":" + You + "}]}}", "x_artsp", "constraint spellBodyNotOnArtifact", RejectionCauses.Constraint);
         // Attach on another object (Hammer of Nazahn shape): attachment selector without an engine shape.
         Rejected("0.8", Eq("x_other", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}],\"effects\":[{\"node\":\"attach\",\"attachment\":{\"of\":\"permanent\",\"types\":[\"Artifact\"]},\"to\":{\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}"),
             "x_other", "no engine shape", RejectionCauses.Unimplemented);

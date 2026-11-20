@@ -104,6 +104,7 @@ Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords
   the static nodes marked `staticNodes.<node>.hostAffected: true` (`grantKeyword`, `modifyPT`); on any other static node it
   is Unimplemented. New manifest keys: `staticNodes.<node>.hostAffected` (written only when true) and
   `selector.v06OnlyShorthands` (position -> words), both generated from the tables.
+- Constraint `spellBodyNotOnArtifact` (0.3.5 fix): an Artifact card has no `spell` body (use triggered/activated abilities).
 - `sacrifice` with `selector:{"self":true}` on an artifact works as on any permanent (implemented since B1).
 
 ## Known limitations

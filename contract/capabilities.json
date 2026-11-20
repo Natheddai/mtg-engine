@@ -2935,6 +2935,23 @@
         ]
       },
       {
+        "id": "spellBodyNotOnArtifact",
+        "scope": "card",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "spell",
+            "op": "present"
+          },
+          {
+            "path": "types[*]",
+            "op": "eq",
+            "value": "Artifact"
+          }
+        ],
+        "then": []
+      },
+      {
         "id": "selfScopedTriggerNeedsSelfSource",
         "scope": "ability",
         "kind": "implies",
