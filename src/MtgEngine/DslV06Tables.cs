@@ -76,7 +76,8 @@ public sealed record V06Tables(
     Dictionary<string, string[]> TriggerShapes,                  // trigger effect node -> legal target words
     Dictionary<string, string> KeywordExpansions,                // keyword -> template JSON ($costs = the keyword ability's costs)
     Constraint[] Constraints,
-    Dictionary<string, string[]> ActivatedTargets)               // 0.3.1: non-mana activated effect node -> legal target words
+    Dictionary<string, string[]> ActivatedTargets,               // 0.3.1: non-mana activated effect node -> legal target words
+    string[] UnimplementedSubtypes)                              // 0.3.6 T1: Enchantment subtypes rejected by name (walkthrough §2.3)
 {
     public static readonly string[] AllPositions =
         { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject" };
@@ -379,7 +380,7 @@ public sealed record V06Tables(
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
 
-        return new V06Tables(allPos, sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets);
+        return new V06Tables(allPos, sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
     }
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -395,6 +396,8 @@ public sealed record V06Tables(
             // 0.3.5 AE fix: a spell body belongs to instants and sorceries (Creature: the clone shape only). An Artifact with one
             // was over-promised by the tables (the loader rejects it); found when the grid's keyword filler became an Equipment.
             new("spellBodyNotOnArtifact", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Artifact\"") }, Array.Empty<Match>()),
+            // 0.3.6 T1 (ruling 669541a): the same lesson, added with the type so the tables never over-promise a spell body on an enchantment.
+            new("spellBodyNotOnEnchantment", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Enchantment\"") }, Array.Empty<Match>()),
             // 0.3.5 T1 (ruling edb1cc6): equip can only ever attach an Equipment (301.5, 701.3b), so on any other card it would be
             // a silent no-op. (`keyword` with value "equip" exists only on keyword abilities: no static keyword is named equip.)
             new("equipNeedsEquipmentSubtype", "card", "implies", new[] { M("abilities[*].keyword", "eq", "\"equip\"") }, new[] { M("subtypes[*]", "eq", "\"Equipment\"") }),
@@ -455,7 +458,14 @@ public sealed record V06Tables(
         ["activatedTargets"] = ActivatedTargets,
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
+        ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
     };
+
+    /// <summary>T1 (ruling 669541a, walkthrough §2.3): Enchantment subtypes that carry rules of their own (Aura: 303.4; Saga 714;
+    /// Class 716; Room 709; Case 719; Role 303.7; Background 702.124) would otherwise load as plain enchantments and silently lack
+    /// those rules. A card of type Enchantment with one of these is Unimplemented by name. The manifest key `unimplementedSubtypes` is
+    /// this table (I12). Shrine and Cartouche carry no rules of their own, so they are not listed.</summary>
+    public static string[] DefaultUnimplementedSubtypes => new[] { "Aura", "Background", "Case", "Class", "Role", "Room", "Saga" }; // a property: `Default` is built by a static initializer that runs before later fields
 
     /// <summary>AE (walkthrough §2.4): shorthand rows that exist only for v0.6+ input. `DslLowering.Sel` skips them, so a
     /// v0.1-v0.5 file using one of these words stays rejected both ways (the lowering cross-check stays equal).</summary>

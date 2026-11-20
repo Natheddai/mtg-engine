@@ -73,6 +73,10 @@ public sealed class V06Checker
                 && typeNames.Distinct(StringComparer.Ordinal).Count() != 1)
                 Fail(RejectionCauses.Unimplemented, "multi-type cards not implemented");
         }
+        if (typesOk && typeNames.Contains("Enchantment", StringComparer.Ordinal))
+            foreach (var s in StrArray(c, "subtypes", false, out _))
+                if (T.UnimplementedSubtypes.Contains(SubtypeTable.Normalize(s), StringComparer.Ordinal))
+                    Fail(RejectionCauses.Unimplemented, $"enchantment subtype '{s}' not implemented");
         foreach (var s in StrArray(c, "supertypes", false, out _))
             if (!DslVocabulary.Supertypes.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"supertype '{s}' unknown");
         var subSet = new HashSet<string>(T.SelectorFields["subtypes"].Values!, StringComparer.Ordinal);

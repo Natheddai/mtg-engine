@@ -2708,7 +2708,7 @@ public sealed partial class GameEngine
         if (def.IsSpell && def.Replacements?.Count > 0) CreateSpellShields(top, def);
         switch (def.Effect)
         {
-            case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact: // 608.3: a permanent spell enters
+            case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact || def.IsEnchantment: // 608.3 / 303.2: a permanent spell enters
                 {
                     MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
                         "spell resolved", top.ControllerIndex, def.EntersTapped,
