@@ -12,7 +12,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   loop, layer 2/4 re-check) awaits go-ahead, no code yet. Corpus re-vendored; Perchance trigger scenarios encoded (all 40 subjects
   rejected by the loader: non-self enters/dies triggers, Artifact/Enchantment types, auras, batching). Then AE -> Auras/Enchantment -> C -> E -> attachment follow-ups -> multi-type cards (ruling f6ebf39; re-ranked after each slice).
 - Engine **0.3.6**, DSL 0.8: plain **Enchantment** type + subtype gate (ruling 669541a). **Auras are parked**: the walkthrough
-  `docs/walkthroughs/2026-11-20-auras-enchantment.md` was reviewed and is sound; resume after slice E. Next: E walkthrough (trigger scope).
+  `docs/walkthroughs/2026-11-20-auras-enchantment.md` was reviewed and is sound; resume after slice E. Corpus re-vendored (compiler 8ba2d48, ruling 9b8ced6). E walkthrough
+  `docs/walkthroughs/2026-11-20-e-trigger-scope.md` awaits go-ahead, no code (proposes E1/E2 split, schema v0.9 `token`/`oneOrMore`).
 - Engine 0.3.5, DSL 0.8: slice **AE** (Artifact type, Equipment, equip, 704.5n, 613.7e, I20), approved in ruling
   edb1cc6; T1 `equipNeedsEquipmentSubtype` + own fix `spellBodyNotOnArtifact`. Auras/Enchantment walkthrough
   `docs/walkthroughs/2026-11-20-auras-enchantment.md` awaits go-ahead, no code (needs schema v0.9 for the enchant selector).
