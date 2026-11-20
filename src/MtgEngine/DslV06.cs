@@ -622,6 +622,12 @@ public static partial class DslLoader
     /// <summary>Test diagnostics: pre-0.6 card loads the cross-check compared (all equal, or the load threw), by outcome.</summary>
     public static long CrossCheckedSupported { get; private set; }
     public static long CrossCheckedUnsupported { get; private set; }
+    /// <summary>Test diagnostics (T1): pre-0.6 card loads rejected by name because lowering drops a field.</summary>
+    public static long CrossCheckedDropRejected { get; private set; }
+
+    /// <summary>T1 (ruling 8f3814e): reason text for a pre-0.6 card whose lowering drops content-bearing fields.</summary>
+    internal static string DroppedFieldsReason(IReadOnlyList<string> dropped)
+        => string.Join(", ", dropped.Distinct(StringComparer.Ordinal)) + " not implemented (pre-0.6 field with no v0.6 slot)";
 
     /// <summary>v0.1-v0.5 entry (0.3.0, slice A2): lower to v0.6, then check, reduce and parse. Supported-ness and the definition
     /// come from that path. A card that ends unsupported keeps the pre-0.6 parser's reason text (v0.1-v0.5 files load as before)
@@ -630,7 +636,21 @@ public static partial class DslLoader
     {
         if (c.ValueKind != JsonValueKind.Object) return ParseCard(c, seen, extra); // structural error text as before
         int extraBefore = extra.Count;
-        using var lowered = JsonDocument.Parse(DslLowering.ToV06(c).ToJsonString());
+        using var lowered = JsonDocument.Parse(DslLowering.ToV06(c, out var dropped).ToJsonString());
+        if (dropped.Count > 0)
+        {
+            // T1 (ruling 8f3814e): a field the lowering would drop is a named rejection, never a silent drop. Checked first, so
+            // the reason names the dropped field whatever else the card holds. The pre-0.6 parse is not this card's meaning
+            // (it read some of these fields, e.g. activated addMana amount), so the cross-check asserts the rejection instead.
+            var rej = ParseCard(c, seen, extra, forcedBad: DroppedFieldsReason(dropped), forcedCause: RejectionCauses.Unimplemented);
+            if (LegacyCrossCheck)
+            {
+                if (rej.Supported || rej.UnsupportedCause != RejectionCauses.Unimplemented || rej.UnsupportedReason != DroppedFieldsReason(dropped))
+                    throw new InvalidOperationException($"lowering cross-check: card '{rej.Id}' drops {string.Join(", ", dropped)} but is not rejected by name");
+                CrossCheckedDropRejected++;
+            }
+            return rej;
+        }
         var verdict = V06Checker.Check(lowered.RootElement, strictVocabulary: false);
         CardDefinition def;
         if (verdict.Supported)
