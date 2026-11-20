@@ -96,7 +96,8 @@ Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords
   string array), so there is no new schema version.
 - `abilityKinds.keyword.keyword.implemented` = `["equip"]`, with the activated cost kinds (the expansion is checked as an
   activated ability: equip `[Cost]` may be any implemented activated cost list). `enchant`, `livingWeapon`, `reconfigure`
-  stay Unimplemented.
+  stay Unimplemented. Constraint `equipNeedsEquipmentSubtype` (T1, ruling edb1cc6): a card with equip must have `Equipment`
+  in its printed `subtypes` (else the ability could never attach anything).
 - `attach` is implemented in `activated` (`activatedTargets.attach` = `["targetCreatureYouControl"]`): only the equip shape,
   `attachment: {"self":true}` and `to: {"controller":"you","mode":"target","of":"permanent","types":["Creature"]}`. Any other
   `attachment` selector has no engine shape (Unimplemented).

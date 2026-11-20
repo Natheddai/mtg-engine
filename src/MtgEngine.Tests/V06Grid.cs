@@ -31,7 +31,8 @@ public static class V06Grid
         new("activated", "activated", "abilities[0]", "{" + Head + "\"types\":[\"Land\"],\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"G\",\"target\":" + You + "}]}]}"),
         new("static", "static", "abilities[0]", "{" + Head + "\"types\":[\"Creature\"],\"abilities\":[{\"kind\":\"static\",\"static\":\"modifyPT\",\"affected\":" + Team + ",\"duration\":\"indefinite\",\"power\":1,\"toughness\":1}]}"),
         new("ward", "ward", "abilities[0]", "{" + Head + "\"types\":[\"Creature\"],\"abilities\":[{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}]}"),
-        new("keyword", "keyword", "abilities[0]", "{" + Head + "\"types\":[\"Creature\"],\"abilities\":[{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}]}]}"),
+        // 0.3.5 T1 (ruling edb1cc6): an Equipment, since equip needs the Equipment subtype (constraint equipNeedsEquipmentSubtype).
+        new("keyword", "keyword", "abilities[0]", "{" + Head + "\"types\":[\"Artifact\"],\"subtypes\":[\"Equipment\"],\"abilities\":[{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}]}]}"),
     };
 
     /// <summary>One filler per (ability kind, effect node the kind defines): the base filler with its effect replaced by that node's

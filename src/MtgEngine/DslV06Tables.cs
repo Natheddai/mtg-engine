@@ -395,6 +395,9 @@ public sealed record V06Tables(
             // 0.3.5 AE fix: a spell body belongs to instants and sorceries (Creature: the clone shape only). An Artifact with one
             // was over-promised by the tables (the loader rejects it); found when the grid's keyword filler became an Equipment.
             new("spellBodyNotOnArtifact", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Artifact\"") }, Array.Empty<Match>()),
+            // 0.3.5 T1 (ruling edb1cc6): equip can only ever attach an Equipment (301.5, 701.3b), so on any other card it would be
+            // a silent no-op. (`keyword` with value "equip" exists only on keyword abilities: no static keyword is named equip.)
+            new("equipNeedsEquipmentSubtype", "card", "implies", new[] { M("abilities[*].keyword", "eq", "\"equip\"") }, new[] { M("subtypes[*]", "eq", "\"Equipment\"") }),
             // ability scope
             new("selfScopedTriggerNeedsSelfSource", "ability", "implies",
                 new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]") },
