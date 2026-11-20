@@ -11,8 +11,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Engine **0.3.4**, DSL **0.8**: D1 copy commit (707.2, walkthrough approved in ruling d6bfe2f); D1 walkthrough `0d02ded` (INT-1 SBA
   loop, layer 2/4 re-check) awaits go-ahead, no code yet. Corpus re-vendored; Perchance trigger scenarios encoded (all 40 subjects
   rejected by the loader: non-self enters/dies triggers, Artifact/Enchantment types, auras, batching). Then AE -> Auras/Enchantment -> C -> E -> attachment follow-ups -> multi-type cards (ruling f6ebf39; re-ranked after each slice).
-- Engine **0.3.5**, DSL 0.8: slice **AE** (Artifact type, Equipment, equip, 704.5n, 613.7e, I20), walkthrough approved in
-  ruling f6ebf39; awaiting review (SHA in `reports/`).
+- Engine **0.3.5**, DSL 0.8: slice **AE** (Artifact type, Equipment, equip, 704.5n, 613.7e, I20), approved in ruling
+  edb1cc6; T1 `equipNeedsEquipmentSubtype` + own fix `spellBodyNotOnArtifact`. Auras/Enchantment walkthrough
+  `docs/walkthroughs/2026-11-20-auras-enchantment.md` awaits go-ahead, no code (needs schema v0.9 for the enchant selector).
 - Engine 0.3.3, DSL 0.8: contract fixes per ruling 9be8fc7 (+ copy amendment).
 - Compiler vendors `contract/` at the release SHA the reviewer names.
 - Roles: Engine builder (this repo), Compiler builder (own repo; reads only
