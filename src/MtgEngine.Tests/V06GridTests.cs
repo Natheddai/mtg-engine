@@ -48,8 +48,8 @@ public static class V06GridTests
         {
             var lv = V06Grid.Loader(f.Json); var ov = OracleVerdict(Oracle, f.Json);
             Assert.Equal(V06Grid.Show(lv), V06Grid.Show(ov), $"baseline {f.Name}");
-            if (f.Name == "keyword") Assert.Equal("rejected:Unimplemented", V06Grid.Show(lv), "keyword baseline is defined-but-unimplemented");
-            else Assert.True(lv.Item1, $"baseline {f.Name} must be a supported card: {V06Grid.Show(lv)}");
+            // 0.3.5 (AE): the keyword baseline is equip, now implemented, so it is a supported card like the others.
+            Assert.True(lv.Item1, $"baseline {f.Name} must be a supported card: {V06Grid.Show(lv)}");
         }
     }
 
@@ -291,7 +291,8 @@ public static class V06GridTests
         var lies = new Dictionary<string, Action<JsonNode>>
         {
             // 0.3.1 (slice B1): draw in activated and sorcery timing became true, so the lies moved to what B1 still lacks.
-            ["attach listed implemented for activated"] = m => m["v06"]!["abilityKinds"]!["activated"]!["effectsImplemented"]!.AsArray().Add("attach"),
+            // 0.3.5 (AE): attach in activated became true; the lie moved to unattach, which AE still lacks.
+            ["unattach listed implemented for activated"] = m => m["v06"]!["abilityKinds"]!["activated"]!["effectsImplemented"]!.AsArray().Add("unattach"),
             ["selfState condition marked supported"] = m => m["v06"]!["conditions"]!["kinds"]!["selfState"]!["supported"] = true,
             ["x amount marked supported"] = m => m["v06"]!["amount"]!["kinds"]!["x"]!["supported"] = true,
             ["shorthand targetAny removed"] = m => m["v06"]!["selector"]!["shorthands"]!["target"]!.AsObject().Remove("targetAny"),
@@ -335,7 +336,8 @@ public static class V06GridTests
             string card = V06Grid.Apply(creature, ("abilities[0].keyword", JsonSerializer.Serialize(kw.Name)));
             Compare(Oracle, "keyword " + kw.Name, card, t);
             var lv = V06Grid.Loader(card);
-            Assert.Equal("rejected:Unimplemented", V06Grid.Show(lv), $"keyword '{kw.Name}' is structurally valid and not yet implemented");
+            if (kw.Name == "equip") Assert.Equal("supported", V06Grid.Show(lv), "keyword 'equip' is implemented (0.3.5 AE)");
+            else Assert.Equal("rejected:Unimplemented", V06Grid.Show(lv), $"keyword '{kw.Name}' is structurally valid and not yet implemented");
             // the expanded abilities, written out by hand, take the same path
             using var tmpl = JsonDocument.Parse(kw.Value.GetString()!.Replace("\"$costs\"", "[{\"cost\":\"mana\",\"amount\":\"{2}\"}]"));
             foreach (var a in tmpl.RootElement.EnumerateArray())
@@ -343,7 +345,12 @@ public static class V06GridTests
                 templates++;
                 string hand = V06Grid.Apply(creature, ("abilities[0]", a.GetRawText()));
                 Compare(Oracle, "expansion " + kw.Name, hand, t);
-                Assert.Equal("rejected:Unimplemented", V06Grid.Show(V06Grid.Loader(hand)), $"expansion of '{kw.Name}' has no structural failure below Unimplemented");
+                // 0.3.5 (AE): an expanded ability that is exactly equip's (an activated attach, no activateIf) is implemented;
+                // every other expanded ability (reconfigure's unattach, living weapon's trigger) is still Unimplemented.
+                bool equipShape = a.GetProperty("kind").GetString() == "activated" && !a.TryGetProperty("activateIf", out _)
+                    && a.GetProperty("effects").GetArrayLength() == 1 && a.GetProperty("effects")[0].GetProperty("node").GetString() == "attach";
+                Assert.Equal(equipShape ? "supported" : "rejected:Unimplemented", V06Grid.Show(V06Grid.Loader(hand)),
+                    $"expansion of '{kw.Name}' has no structural failure below Unimplemented (an equip-shaped ability is implemented, 0.3.5 AE)");
                 var causes = Oracle.Check(hand).Causes.Distinct().ToList();
                 Assert.True(causes.All(c => c == "Unimplemented"), $"expansion of '{kw.Name}' fails only as Unimplemented: {string.Join(",", causes)}");
             }
@@ -358,7 +365,7 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.4", m.GetProperty("engine").GetString());
+        Assert.Equal("0.3.5", m.GetProperty("engine").GetString());
         Assert.Equal("0.8", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));

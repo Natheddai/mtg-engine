@@ -158,12 +158,27 @@ public static class EffectHooks
     /// <summary>Static-entry match (0.3.0, slice A2): the entry's pre-0.6 word stands for its `staticAffected` selector
     /// (v06 shorthand table), evaluated by `Selectors` over the caller's characteristics view (I21). The entry keeps the word,
     /// so the log shape is unchanged; an unknown word matches nothing.</summary>
-    private static bool TeamMatches(string target, GameObject obj, int controller, List<string> types, GameObject src)
+    private static bool TeamMatches(string target, GameObject obj, int controller, List<string> types, GameObject src, GameState state)
     {
         var sel = Selectors.Shorthand("staticAffected", target);
         return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
-            new SelectorContext(src.Id, src.ControllerIndex));
+            new SelectorContext(src.Id, src.ControllerIndex, HostOf(src, state)?.Id));
     }
+
+    /// <summary>AE (I20, 701.3d, v06 §12.10): the permanent this object is attached to, or null. The only reader of
+    /// `AttachedTo`: a stale id (host left the battlefield) reads as unattached. Ids and zones only (no Derived*, I21).</summary>
+    public static GameObject? HostOf(GameObject obj, GameState state)
+        => obj.AttachedTo is { Type: TargetType.Permanent } t && state.Objects.TryGetValue(t.Id, out var h) && h.Zone == Zone.Battlefield ? h : null;
+
+    /// <summary>AE (613.7a + 613.7e): an entry's effective timestamp. A static's effect has its source's timestamp, and an
+    /// attachment gets a new one each time it becomes attached (kept when it is unattached). Every site that orders continuous
+    /// entries reads this (LayerEntriesFor, EffectiveKeywords, the 613.8 pass); the logged entry keeps its creation timestamp.</summary>
+    /// <summary>Test seam (AE ablation E6): when true, entries keep their creation timestamp (613.7e off).</summary>
+    internal static bool TestNoAttachTimestamp;
+
+    internal static int EffectiveTimestamp(ContinuousEffectEntry e, GameState state)
+        => !TestNoAttachTimestamp && e.Origin != "resolution" && state.Objects.TryGetValue(e.SourceObjectId, out var src) && src.AttachTimestamp > e.Timestamp
+            ? src.AttachTimestamp : e.Timestamp;
 
     /// <summary>Whether this static entry currently applies to this object at
     /// the given layer context (controller/types already derived through
@@ -177,7 +192,7 @@ public static class EffectHooks
         if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set; no source, no team match
         if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
         if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state)) return false;
-        return TeamMatches(e.Target, obj, controller, types, src);
+        return TeamMatches(e.Target, obj, controller, types, src, state);
     }
 
     /// <summary>Layer-appropriate applicability, read as one call. Layers 2 and 4 (D1 Part B): membership in the entries the
@@ -203,7 +218,7 @@ public static class EffectHooks
             if (!EntryAppliesTo(e, obj, controller, types, state, cards)) continue;
             ops.Add(e);
         }
-        return ops.OrderBy(e => e.Timestamp).ToList();
+        return ops.OrderBy(e => EffectiveTimestamp(e, state)).ToList();
     }
 
     // ---- D1 Part B: layers 2 and 4 by 613.8a-c, battlefield-wide (walkthrough 2026-11-19-d1-partB-rev-and-704-3) ----
@@ -252,7 +267,7 @@ public static class EffectHooks
         if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state)) return false;
         var sel = Selectors.Shorthand("staticAffected", e.Target);
         return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
-            new SelectorContext(src.Id, sourceController ?? src.ControllerIndex));
+            new SelectorContext(src.Id, sourceController ?? src.ControllerIndex, HostOf(src, state)?.Id));
     }
 
     /// <summary>What a layer-2 entry gives the object: its named player, or its source's running controller ("you") or that
@@ -299,7 +314,7 @@ public static class EffectHooks
         while (rem2.Count > 0)
         {
             var afters = rem2.ToDictionary(f => f.Id, f => After2(f, R));
-            var pick = PickNext(rem2, (e, f) => Depends2(e, R, afters[f.Id]));
+            var pick = PickNext(rem2, (e, f) => Depends2(e, R, afters[f.Id]), state);
             rem2.Remove(pick);
             var sc = SrcCtl(pick, R);
             var to = GivesController(pick, sc, state);
@@ -328,7 +343,7 @@ public static class EffectHooks
         while (rem4.Count > 0)
         {
             var afters = rem4.ToDictionary(f => f.Id, f => After4(f, T));
-            var pick = PickNext(rem4, (e, f) => objs.Any(x => A4(e, x, T) != A4(e, x, afters[f.Id])));
+            var pick = PickNext(rem4, (e, f) => objs.Any(x => A4(e, x, T) != A4(e, x, afters[f.Id])), state);
             rem4.Remove(pick);
             r.Order4.Add(new LayerStep(pick, Src4(pick), null));
             var nT = new Dictionary<int, List<string>>(T);
@@ -356,7 +371,7 @@ public static class EffectHooks
     /// <summary>613.8a-c: among the remaining entries, one that depends on no other remaining entry; if every remaining entry
     /// waits on a dependency loop, the members of the loops that depend on nothing outside their loop (613.8b). Earliest
     /// timestamp among those, then entry id. The caller re-evaluates after each application (613.8c).</summary>
-    private static ContinuousEffectEntry PickNext(List<ContinuousEffectEntry> rem, Func<ContinuousEffectEntry, ContinuousEffectEntry, bool> dependsOn)
+    private static ContinuousEffectEntry PickNext(List<ContinuousEffectEntry> rem, Func<ContinuousEffectEntry, ContinuousEffectEntry, bool> dependsOn, GameState state)
     {
         var deps = rem.ToDictionary(e => e.Id, e => rem.Where(f => f.Id != e.Id && dependsOn(e, f)).Select(f => f.Id).ToHashSet());
         var free = rem.Where(e => deps[e.Id].Count == 0).ToList();
@@ -367,7 +382,7 @@ public static class EffectHooks
             free = rem.Where(e => members.Contains(e.Id)).ToList();
             if (free.Count == 0) throw new InvalidOperationException("613.8b: no entry is ready (dependency graph without a source loop)");
         }
-        return free.OrderBy(e => e.Timestamp).ThenBy(e => e.Id).First();
+        return free.OrderBy(e => EffectiveTimestamp(e, state)).ThenBy(e => e.Id).First();
     }
 
     /// <summary>Tarjan's strongly connected components (deterministic: nodes and edges visited in ascending id order).</summary>
@@ -476,7 +491,7 @@ public static class EffectHooks
         int controller = DerivedController(obj, state, cards);
         var ops = LayerEntriesFor(obj, 6, controller, types, state, cards);
         // Same-application ties: grants before that application's own removals.
-        var grantsFirst = ops.OrderBy(e => e.Timestamp)
+        var grantsFirst = ops.OrderBy(e => EffectiveTimestamp(e, state))
             .ThenBy(e => e.Node is "grantKeyword" ? 0 : 1).ToList();
         foreach (var e in grantsFirst)
         {

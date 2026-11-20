@@ -117,6 +117,7 @@ public static class Describe
             "otherCreaturesYouControl" => "Other creatures you control",
             "creaturesYouControl" => "Creatures you control",
             "eachCreature" => "All creatures",
+            "equippedCreature" => "Equipped creature", // AE (301.5a)
             _ => "Creatures",
         };
         string tail = s.Duration switch

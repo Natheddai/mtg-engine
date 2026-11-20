@@ -246,3 +246,19 @@ supersede with a new dated entry.
   an `SbaBatchRemainder` (remaining moves, losers). Rejected: one event for everything (each move needs its own replacement
   pass); no marker (adjacent checks indistinguishable); sources last (fails when members are each other's sources). Supersedes
   the one-action-per-pass approximation (2026-11-14).
+
+- 2026-11-20 (0.3.5, slice AE, ruling f6ebf39) — **Attachment is state on the attachment; 704.5n runs first in the 704.3
+  batch; 613.7e through one effective timestamp.** `GameObject.AttachedTo` (+ `AttachTimestamp`) and one `AttachedEvent`
+  (reasons `equip`, `sba 704.5n`), a direct append (I20). `HostOf` is the only reader; a host that left leaves a stale id
+  read as unattached, with no event (701.3d, v06 §12.10). 704.5n is gathered from S0 and performed right after the marker,
+  before the moves: it is unreplaceable, never pauses and nothing later in the batch reads it (INT-3 looks back at S0), so
+  `SbaBatchRemainder` and the pause/resume staging are unchanged. "Equipped creature" is selector `relation:"host"`, matched
+  from `SelectorContext.HostId` computed by the caller (I21 holds); implemented only for `grantKeyword` (layer 6) and
+  `modifyPT` (7c), where no 613.8a dependency can arise (no `staticAffected` word matches a noncreature artifact), so
+  `LayerPass`/`LayerOf` are unedited; to be re-argued when Auras bring layer-4 host statics or an Equipment can be a creature.
+  613.7e: `EffectiveTimestamp(entry) = max(entry.Timestamp, source.AttachTimestamp)` at every ordering site, `LayerPass`
+  included (a no-op in AE; the A2 digest is unchanged). Rejected: `AttachedTo` on the host (one Equipment, one host, 301.5c);
+  routing attach through `AppendReplaced` (no replacement exists; I19 re-proof for nothing).
+  **CR reading (ruling f6ebf39 ask 2):** a host static applies to the attached permanent whatever its types (301.5a, 611.3a),
+  including a host that has stopped being a creature until 704.5n unattaches it; that window closes before any player gets
+  priority. If a card ever makes it observable, it becomes an INT entry.

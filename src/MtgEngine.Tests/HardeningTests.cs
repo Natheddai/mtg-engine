@@ -788,8 +788,8 @@ public static class HardeningTests
     [MtgTest]
     public static void Test_Capabilities_CardTypesAndSupertypesAreLoaderTables()
     {
-        // Pin: the contract vocabulary at 0.2.19 (a change here is a deliberate contract change).
-        Assert.Equal("Creature,Instant,Land,Sorcery", string.Join(",", DslCapabilities.CardTypes));
+        // Pin: the contract vocabulary (a change here is a deliberate contract change). 0.3.5 (AE, ruling f6ebf39): + Artifact.
+        Assert.Equal("Artifact,Creature,Instant,Land,Sorcery", string.Join(",", DslCapabilities.CardTypes));
         Assert.Equal("Basic,Legendary", string.Join(",", DslCapabilities.Supertypes));
         // Each manifest cardType is accepted by the loader as a single-type card (reason never names the type set).
         foreach (var t in DslCapabilities.CardTypes)
@@ -799,7 +799,7 @@ public static class HardeningTests
             Assert.True(c.UnsupportedReason == null || !c.UnsupportedReason.Contains("type set"), t + " accepted: " + c.UnsupportedReason);
         }
         // Outside the table, and any multi-type set, is a named rejection.
-        foreach (var kinds in new[] { "\"Artifact\"", "\"Creature\",\"Land\"" })
+        foreach (var kinds in new[] { "\"Enchantment\"", "\"Creature\",\"Land\"" }) // 0.3.5: Artifact is in the table now
         {
             var c = DslLoader.LoadFromJson(Doc(Mini("ct_bad", kinds, ",\"power\":1,\"toughness\":1"))).Get("ct_bad");
             Assert.False(c.Supported);

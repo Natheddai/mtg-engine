@@ -161,6 +161,9 @@ public sealed class V06Checker
         }
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
+        // AE (walkthrough §2.4/§6.2): "equipped creature" only where the 613.8a argument holds (StaticNode.HostAffected).
+        if (a.TryGetProperty("affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _) && node.HostAffected != true)
+            Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' affecting the equipped creature not implemented");
     }
 
     private void Expand(JsonElement kw)
@@ -233,9 +236,10 @@ public sealed class V06Checker
             case "selector":
                 {
                     string? word = Selector(v, spec.Position!, out bool ok);
-                    if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource")
+                    if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
-                    if (ok && word != null && name == "target" && ctx.Kind != null) _lastTarget = word;
+                    // AE: an effect's chosen-target slot is the one at position "target" (attach names it `to`).
+                    if (ok && word != null && spec.Position == "target" && ctx.Kind != null) _lastTarget = word;
                     break;
                 }
             case "amount": Amount(name, v, spec); break;
@@ -536,6 +540,19 @@ public sealed class V06Checker
                         if (a["activateIf"] is JsonObject ai) a["activateIf"] = ReduceCondition(ai);
                         chk.ReduceEffects(a);
                         break;
+                    case "keyword":
+                        // AE: an implemented keyword ability is its expansion (v06 §3.6), reduced like any activated ability.
+                        // Only equip is implemented, and its expansion is one ability, so the replacement keeps ability indices.
+                        {
+                            var kwName = (string?)a["keyword"];
+                            if (kwName == null || !t.KeywordExpansions.TryGetValue(kwName, out var tmpl)) break;
+                            var exp = JsonNode.Parse(tmpl.Replace("\"$costs\"", a["costs"]?.ToJsonString() ?? "[]"))!.AsArray();
+                            if (exp.Count != 1 || exp[0] is not JsonObject ea) throw new InvalidOperationException($"keyword '{kwName}' expansion is not one ability (not implemented)");
+                            a.Clear();
+                            foreach (var (k, v) in ea.ToList()) { ea.Remove(k); a[k] = v; }
+                            chk.ReduceEffects(a);
+                            break;
+                        }
                     case "static":
                         if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
                         if (a["while"] is JsonObject w) a["while"] = ReduceCondition(w);
@@ -610,7 +627,7 @@ public static partial class DslLoader
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
         var reduced = V06Checker.Reduce(c);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
-        var def = ParseCard(doc.RootElement.Clone(), seen, extra);
+        var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true);
         // The checker accepted it but the pre-0.6 loader did not: the tables over-promise. Surfaced loudly as a cause the
         // grid catches (oracle says supported, loader says Unimplemented).
         return def.Supported ? def : def with { UnsupportedCause = RejectionCauses.Unimplemented };
@@ -656,7 +673,7 @@ public static partial class DslLoader
         if (verdict.Supported)
         {
             using var reduced = JsonDocument.Parse(V06Checker.Reduce(lowered.RootElement).ToJsonString());
-            def = ParseCard(reduced.RootElement.Clone(), seen, extra);
+            def = ParseCard(reduced.RootElement.Clone(), seen, extra); // lowered pre-0.6: no v0.6-only words (AE)
             if (!def.Supported)
                 def = def with { UnsupportedReason = ParseCard(c, new HashSet<string>(StringComparer.OrdinalIgnoreCase), new List<CardDefinition>()).UnsupportedReason ?? def.UnsupportedReason,
                                  UnsupportedCause = RejectionCauses.Unimplemented };

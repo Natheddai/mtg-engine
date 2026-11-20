@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.4: D1 copy commit (CR 707.2)
+## [Unreleased] — 0.3.5: slice AE, Artifacts + Equipment (ruling f6ebf39)
+- `Artifact` card type (single-type); Equipment; equip (the v0.6 keyword expansion) as an activated `attach` (702.6a: sorcery
+  timing, target creature you control, 608.2b recheck, 701.3b). State `AttachedTo`/`AttachTimestamp`, `AttachedEvent`, I20.
+- 704.5n performed first in the 704.3 batch (pause/resume staging unchanged). 613.7e via `EffectiveTimestamp` at every
+  ordering site (A2 digest unchanged). "Equipped creature" (`relation:"host"`) for `grantKeyword`/`modifyPT`.
+- Contract: manifest `cardTypes` +Artifact, equip implemented, `attach` in activated, new keys `hostAffected` and
+  `v06OnlyShorthands`; no schema change. Equip/host statics are v0.6+ only. Expected-diff: 6 manifest-skew lines.
+- Tests: `AeEquipmentTests` (E1-E12, L1; 5 ablations; E9 both orders), `Test_Inv20_*`, artifact check-card driver, fuzz pool
+  +AE cards (`attached`, `sba704_5n` reach). Pins updated: card-type pin, 4 Perchance verdicts, 3 V06 grid expectations.
+
+## 0.3.4: D1 copy commit (CR 707.2)
 - A permanent that is a copy (Clone's enter-as-copy) now offers and activates the copied object's activated abilities; it loses its printed ones (`AbilityDefOf` = `TryEffectiveDef`, layer 1). Layer 6 removal still applies after (613.1f).
 - Readers changed: `TryAbility`, `AvailableAbilities`. Stack items and mana-ability runs record the effective definition id. No event shape change; logs of games without copies are byte-identical.
 - Six tests (`CopyActivatedTests`), each with ValidateState + replay; both orders on the sacrifice pause. DSL and manifest unchanged except the engine version.

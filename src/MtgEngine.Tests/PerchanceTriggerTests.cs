@@ -23,15 +23,16 @@ public static class PerchanceTriggerTests
     public const string ScenarioPath = "tests/scenarios/perchance/triggered-abilities-01.txt";
     public const string PoolPath = "tests/scenarios/perchance/triggered-abilities-01.cards.jsonl";
 
-    /// <summary>Loader verdict per card name in engine 0.3.4 (supported, cause, reason). Changing a verdict is a reviewed change.</summary>
+    /// <summary>Loader verdict per card name in engine 0.3.5 (supported, cause, reason). Changing a verdict is a reviewed change
+    /// (0.3.5 AE changed four: Bonepit Altar, Copper Token, Copperpin Assembler, Shatterglass Spray).</summary>
     private static readonly Dictionary<string, (bool Supported, string? Cause, string? Reason)> Pinned = new()
     {
-        ["Bonepit Altar"] = (false, RejectionCauses.Vocabulary, "type 'Artifact' unknown"),
+        ["Bonepit Altar"] = (false, RejectionCauses.Constraint, "cost 'sacrifice' selector must be {self:true} (objectScope)"), // 0.3.5 AE: was type 'Artifact' unknown
         ["Brasswhisker Watcher"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
         ["Broodcaller Warden"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
         ["Broodcount Spider"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Copper Token"] = (false, RejectionCauses.Vocabulary, "type 'Artifact' unknown"),
-        ["Copperpin Assembler"] = (false, RejectionCauses.Vocabulary, "type 'Artifact' unknown"),
+        ["Copper Token"] = (true, null, null), // 0.3.5 AE: a vanilla single-type artifact loads (was type 'Artifact' unknown)
+        ["Copperpin Assembler"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"), // 0.3.5 AE: was type 'Artifact' unknown
         ["Copperpin Chronicler"] = (false, RejectionCauses.Vocabulary, "effect node 'discard' unknown"),
         ["Culling Rebirth"] = (false, RejectionCauses.Constraint, "spell takes at most 1 effects"),
         ["Duskfield Ox"] = (true, null, null),
@@ -50,7 +51,7 @@ public static class PerchanceTriggerTests
         ["Quillbelly Piglet"] = (true, null, null),
         ["Quillwick Warden"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
         ["Rotjaw Swarm"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Shatterglass Spray"] = (false, RejectionCauses.Vocabulary, "selector 'types' value 'Artifact' unknown"),
+        ["Shatterglass Spray"] = (false, RejectionCauses.Unimplemented, "selector 'target' has no engine shape yet"), // 0.3.5 AE: was selector 'types' value 'Artifact' unknown
         ["Shriveling Mist"] = (false, RejectionCauses.Slot, "effect node 'pump' not legal in a spell"),
         ["Snarlfang Drummer"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
         ["Sparkspine Archer"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
