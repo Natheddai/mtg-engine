@@ -51,6 +51,38 @@ public sealed partial class GameEngine
     // AutoAdvance returns with anything else pending, so it is invisible wherever an engine could be re-created from its log.
     private GameState? _sbaMark;
     private int? _sbaMarkRequest;
+    // D1 Part C (704.3, INT-3): the batch in progress. S0 is the state the check gathered from (fixed history, like an LKI, so
+    // reading it at a resume is consistent with I18); Members are the objects it moves; Departed collects the members that left
+    // the battlefield, whose source retirements are logged at the batch end. Engine memory only across the batch's own 616.1
+    // pauses (CheckSbaMark traps any other survival), so a rebuilt engine never needs it.
+    private SbaBatch? _sbaBatch;
+    private sealed class SbaBatch
+    {
+        public required GameState S0 { get; init; }
+        public required ImmutableHashSet<int> Members { get; init; }
+        public List<(int Id, string Reason)> Departed { get; } = new();
+    }
+
+    /// <summary>Test/ValidateState accessor (D1 Part C): the batch members that already left the battlefield while their batch is
+    /// paused on a 616.1 choice. Their source retirements are deferred to the batch end (INT-3), so only they may have live
+    /// replacement/copy entries without a battlefield object. Empty outside a batch.</summary>
+    public IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
+
+    /// <summary>TEST-ONLY ablation seams for D1 Part C (each shown failing in D1SbaBatchTests). None in production.</summary>
+    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8 }
+    internal SbaAblation TestSbaAblation { get; set; }
+
+    /// <summary>INT-3: the look-back state for a proposed event, S0 when it is the move of a member of the batch in progress.</summary>
+    private GameState? LookBackFor(GameEvent proposed)
+        => _sbaBatch != null && (TestSbaAblation & SbaAblation.NoReplacementLookBack) == 0
+           && proposed is ObjectMovedZoneEvent mv && _sbaBatch.Members.Contains(mv.OldObjectId) ? _sbaBatch.S0 : null;
+
+    /// <summary>LKI of an object about to move: for a batch member, as it last existed at S0 (603.10a: the members leave in one
+    /// event, so the earlier members' departures are not part of what a later member last looked like).</summary>
+    private LastKnownInfo LkiOf(GameObject old)
+        => _sbaBatch != null && (TestSbaAblation & SbaAblation.NoTriggerLookBack) == 0 && _sbaBatch.Members.Contains(old.Id)
+           && _sbaBatch.S0.Objects.TryGetValue(old.Id, out var o0)
+            ? EffectHooks.LastKnownOf(o0, _sbaBatch.S0, Cards) : EffectHooks.LastKnownOf(old, State, Cards);
     private int NextReq() => _nextRequestId++;
 
     private GameEngine(CardDatabase cards) { Cards = cards; }
@@ -139,11 +171,12 @@ public sealed partial class GameEngine
     {
         tail ??= NoTail.Instance;
         tailConsumed = false;
-        var cands = ReplacementEngine.CandidatesFor(proposed0, State, Cards, excluded);
+        var lookBack = LookBackFor(proposed0);
+        var cands = ReplacementEngine.CandidatesFor(proposed0, State, Cards, excluded, lookBack);
         if (cands.Count < 2)
         {
             int seq = _seq++;
-            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, State, Cards, excluded, depth);
+            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, State, Cards, excluded, depth, lookBack);
             if (outcome.Event != null)
             {
                 _log.Add(outcome.Event);
@@ -246,7 +279,7 @@ public sealed partial class GameEngine
                 new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
                     old.PlusOneCounters, State.TurnNumber),
-                old.Zone, m.CauseStack, m.Reason, EffectHooks.LastKnownOf(old, State, Cards), m.ToTop),
+                old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
             DamageResume g => new DamageDealtEvent(0, g.SourceId, g.SourceController, g.Amount,
@@ -271,7 +304,7 @@ public sealed partial class GameEngine
         }
         int seq = _seq++;
         var outcome = ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, State, Cards,
-            staged.ExcludedIds, staged.Depth);
+            staged.ExcludedIds, staged.Depth, LookBackFor(main0));
         GameEvent? main = null;
         if (outcome.Event != null)
         {
@@ -373,6 +406,9 @@ public sealed partial class GameEngine
             case MassDestroyRemainder mdr:
                 ContinueMassDestroy(mdr.StackId, mdr.SpellObjectId);
                 break;
+            case SbaBatchRemainder sbr:
+                ContinueSbaBatch(sbr.RemainingMoves, sbr.Losers);
+                break;
             case DamageSetRemainder dsr:
                 ContinueDamageSet(dsr);
                 break;
@@ -454,8 +490,14 @@ public sealed partial class GameEngine
         DetectZoneTriggers(ev);
         if (ev.FromZone == Zone.Battlefield)
         {
-            RetireSourceEffects(ev.OldObjectId, $"source left the battlefield ({ev.Reason})");
-            RetireCopyOf(ev.OldObjectId, $"copy left the battlefield ({ev.Reason})");
+            // INT-3 (D1 Part C): a batch member's effects existed immediately before the batch, so they keep applying to the
+            // later members; its retirements are logged at the batch end (EndSbaBatch), in departure order.
+            if (_sbaBatch != null && _sbaBatch.Members.Contains(ev.OldObjectId)) _sbaBatch.Departed.Add((ev.OldObjectId, ev.Reason));
+            else
+            {
+                RetireSourceEffects(ev.OldObjectId, $"source left the battlefield ({ev.Reason})");
+                RetireCopyOf(ev.OldObjectId, $"copy left the battlefield ({ev.Reason})");
+            }
         }
         if (ev.NewObject.Zone == Zone.Battlefield)
         {
@@ -674,6 +716,7 @@ public sealed partial class GameEngine
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
         if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp));
+        CheckSbaMark(); // D1 Part C: a resume that pauses again returns without AutoAdvance; the trap holds here too
         return r;
     }
 
@@ -684,7 +727,7 @@ public sealed partial class GameEngine
         if (!State.Players[playerIndex].IsAlive) return;
         _cast = null;
         _pendingReplacement = null; // 616.1 staging never survives a player leaving (like other Pending)
-        _sbaMark = null; _sbaMarkRequest = null; // nor does the SBA mark that rides it (D1)
+        _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; // nor do the SBA mark and batch that ride it (D1)
         _pendingCopyChoice = null; // staged copy-target choice is discarded the same way
         _activation = null; // an activation's choices are discarded the same way (nothing was logged)
         _manaChoice = null; // a pending mana color choice of the leaver's ability is dropped with it
@@ -783,7 +826,7 @@ public sealed partial class GameEngine
         if (toZone == Zone.Battlefield)
             tapped = tapped || (copy != null ? Cards.Get(copy.Value.CopiedDefId).EntersTapped
                                              : Cards.Get(old.DefinitionId).EntersTapped);
-        var lki = EffectHooks.LastKnownOf(old, State, Cards);
+        var lki = LkiOf(old);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, old.PlusOneCounters, State.TurnNumber);
@@ -950,11 +993,18 @@ public sealed partial class GameEngine
             mv.LastKnown.ControllerIndex, mv.LastKnown.ControllerIndex, Zone.Battlefield);
         GameObject selfProbe = probe;
         CardDefinition selfDef = def;
+        var view = State;
+        // 603.10a with 704.3 (D1 Part C): a batch member's leaves/dies abilities are looked back at as of S0, the state the
+        // simultaneous event began from; an earlier member's departure (e.g. a removeAllAbilities source) does not change them.
+        if (_sbaBatch != null && (TestSbaAblation & SbaAblation.NoTriggerLookBack) == 0 && _sbaBatch.Members.Contains(mv.OldObjectId)
+            && mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield
+            && _sbaBatch.S0.Objects.TryGetValue(mv.OldObjectId, out var o0))
+        { selfProbe = o0; view = _sbaBatch.S0; }
         if (mv.NewObject.Zone == Zone.Battlefield
             && State.Objects.TryGetValue(mv.NewObject.Id, out var entered)
             && EffectHooks.TryEffectiveDef(entered, State, Cards, out var edef) && edef != null)
         { selfProbe = entered; selfDef = edef; }
-        foreach (var tr in EffectHooks.EffectiveTriggers(selfProbe, State, Cards))
+        foreach (var tr in EffectHooks.EffectiveTriggers(selfProbe, view, Cards))
         {
             bool fire = tr.Event switch
             {
@@ -2038,12 +2088,17 @@ public sealed partial class GameEngine
     }
 
     /// <summary>D1 bug trap (ruling 1641bdf, condition 2 re-ruled): the SBA mark may outlive AutoAdvance only while that SBA
-    /// pass's own 616.1 request is pending. Anything else is an engine bug (I15: fail hard).</summary>
+    /// pass's own 616.1 request is pending. Anything else is an engine bug (I15: fail hard).
+    /// Part C: the same holds for the batch context, and the request must be the batch's CURRENT one (`_sbaMarkRequest` is
+    /// updated at each of its pauses). Also checked at every SubmitDecision return, since a resume that pauses again returns
+    /// without AutoAdvance.</summary>
     private void CheckSbaMark()
     {
-        if (_sbaMark == null) return;
-        if (Pending is ReplacementOrderRequest r && r.RequestId == _sbaMarkRequest) return;
-        throw new InvalidOperationException($"D1: SBA fixed-point mark outlived its pass (pending {Pending?.GetType().Name ?? "none"}).");
+        if (_sbaMark == null && _sbaBatch == null) return;
+        if (_sbaMark != null && Pending is ReplacementOrderRequest r && r.RequestId == _sbaMarkRequest) return;
+        throw new InvalidOperationException(_sbaMark == null
+            ? "D1: SBA batch context outlived its pass."
+            : $"D1: SBA fixed-point mark outlived its pass (pending {Pending?.GetType().Name ?? "none"}, request {(Pending as ReplacementOrderRequest)?.RequestId.ToString() ?? "-"}, mark request {_sbaMarkRequest?.ToString() ?? "-"}).");
     }
 
     private void AutoAdvanceCore()
@@ -2051,7 +2106,7 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; return; }
             if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest) return; // unwound from a pause; resume continues
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
@@ -2297,79 +2352,117 @@ public sealed partial class GameEngine
         return false;
     }
 
-    /// <summary>Run one SBA pass (704). Returns true if anything was applied.</summary>
+    /// <summary>One state-based-action check (704.3, D1 Part C): every applicable action is gathered from S0, the state at the
+    /// start of the check, and performed as one event. Logged as a `StateBasedActionsEvent` marker (the group's first event,
+    /// I16), the moves in S0 battlefield order (each its own 616.1 event through MoveZone), then one loss per loser in seat
+    /// order (the creatures die first, then 800.4a removes the loser's objects and the triggers they control; two losses in a
+    /// two-player game give a draw, 104.4a, through the applier). Nothing is re-read between members: replacements, LKI and
+    /// leaves/dies abilities look back at S0 (INT-3, 603.10a), and members' source retirements wait for the batch end.
+    /// Returns true if anything was gathered (INT-1: the batch acted).</summary>
     private bool RunSbaOnce()
     {
-        // 704.5a: 0 or less life.
-        foreach (var pl in State.Players)
-            if (pl.IsAlive && pl.Life <= 0)
-            {
-                Append(new PlayerLostEvent(0, pl.Index, "704.5a: life 0 or less"));
-                return true;
-            }
-        // 704.5b: drew from empty since last check.
-        foreach (var pl in State.Players)
-            if (pl.IsAlive && pl.AttemptedDrawFromEmpty)
-            {
-                Append(new PlayerLostEvent(0, pl.Index, "704.5b: drew from an empty library"));
-                return true;
-            }
-        // 704.5f: toughness 0 or less (indestructible does not prevent this).
-        foreach (var id in State.Battlefield.ToArray())
+        var s0 = State;
+        var losers = new List<(int PlayerIndex, string Reason)>();
+        foreach (var pl in s0.Players)
         {
-            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (!pl.IsAlive) continue;
+            if (pl.Life <= 0) losers.Add((pl.Index, "704.5a: life 0 or less"));
+            else if (pl.AttemptedDrawFromEmpty) losers.Add((pl.Index, "704.5b: drew from an empty library"));
+        }
+        // Each object once, by the first rule that applies (f, then g, then j).
+        var moveRule = new Dictionary<int, string>();
+        var ruleOrder = new List<int>(); // gathering order (f, g, j): only the OnePerPass ablation reads it
+        void Gather(int id, string reason) { if (moveRule.TryAdd(id, reason)) ruleOrder.Add(id); }
+        // 704.5f: toughness 0 or less (indestructible does not prevent this).
+        foreach (var id in s0.Battlefield)
+        {
+            if (!s0.Objects.TryGetValue(id, out var o)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
-            if (Tou(o) <= 0)
-            {
-                MoveZone(id, Zone.Graveyard, null, "704.5f: toughness 0 or less");
-                return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
-            }
+            if (Tou(o) <= 0) Gather(id, "704.5f: toughness 0 or less");
         }
         // 704.5g: lethal damage or deathtouch (indestructible is not destroyed this way, 702.12).
-        foreach (var id in State.Battlefield.ToArray())
+        foreach (var id in s0.Battlefield)
         {
-            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            if (!s0.Objects.TryGetValue(id, out var o)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (HasKeyword(o, Keywords.Indestructible)) continue;
             int tough = Tou(o);
-            if (tough > 0 && o.Damage >= tough)
-            {
-                MoveZone(id, Zone.Graveyard, null, "704.5g: lethal damage");
-                return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
-            }
-            if (o.Damage > 0 && o.DeathtouchDamage)
-            {
-                MoveZone(id, Zone.Graveyard, null, "704.5g: deathtouch");
-                return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
-            }
+            if (tough > 0 && o.Damage >= tough) Gather(id, "704.5g: lethal damage");
+            else if (o.Damage > 0 && o.DeathtouchDamage) Gather(id, "704.5g: deathtouch");
         }
-        // 704.5j: legend rule (keep earliest; player choice later).
-        foreach (var pl in State.Players)
+        // 704.5j: legend rule. Every duplicate but the kept one (lowest id: the existing approximation of the player's choice).
+        foreach (var pl in s0.Players)
         {
             if (!pl.IsAlive) continue;
             var groups = new Dictionary<string, List<int>>();
-            foreach (var id in State.Battlefield)
+            foreach (var id in s0.Battlefield)
             {
-                if (!State.Objects.TryGetValue(id, out var o)) continue;
+                if (!s0.Objects.TryGetValue(id, out var o)) continue;
                 if (o.ControllerIndex != pl.Index) continue;
                 // Copies share their model's name (707.2), so group by effective
                 // name: a Clone of a legend collides with the legend itself.
-                if (!EffectHooks.TryEffectiveDef(o, State, Cards, out var def) || def == null || !def.IsLegendary) continue;
+                if (!EffectHooks.TryEffectiveDef(o, s0, Cards, out var def) || def == null || !def.IsLegendary) continue;
                 if (!groups.TryGetValue(def.Name, out var l)) groups[def.Name] = l = new List<int>();
                 l.Add(id);
             }
             foreach (var kv in groups)
                 if (kv.Value.Count > 1)
                 {
-                    // One move per SBA pass: keep the earliest (lowest id) and
-                    // move the next one. The caller re-runs SBA until nothing
-                    // changes, so any further duplicates go on later passes.
                     kv.Value.Sort();
-                    MoveZone(kv.Value[1], Zone.Graveyard, null, "704.5j: legend rule");
-                    return true; // paused too (loop-top guard unwinds; resume re-runs SBA)
+                    foreach (var id in kv.Value.Skip(1)) Gather(id, "704.5j: legend rule");
                 }
         }
-        return false;
+        if ((TestSbaAblation & SbaAblation.OnePerPass) != 0)
+        {
+            // Ablation: the pre-Part C shape, one action per check in rule order (losses first).
+            if (losers.Count > 0) { losers.RemoveRange(1, losers.Count - 1); moveRule.Clear(); }
+            else if (ruleOrder.Count > 0) { var keep = ruleOrder[0]; var r0 = moveRule[keep]; moveRule.Clear(); moveRule[keep] = r0; }
+        }
+        if (losers.Count == 0 && moveRule.Count == 0) return false;
+        var moves = s0.Battlefield.Where(moveRule.ContainsKey).Select(id => (id, moveRule[id])).ToImmutableArray();
+        var actions = moves.Select(m => new SbaAction(Rule(m.Item2), m.id, null))
+            .Concat(losers.Select(l => new SbaAction(Rule(l.Reason), null, l.PlayerIndex))).ToImmutableArray();
+        Append(new StateBasedActionsEvent(0, actions));
+        _sbaBatch = new SbaBatch { S0 = s0, Members = moveRule.Keys.ToImmutableHashSet() };
+        ContinueSbaBatch(moves, losers.ToImmutableArray());
+        return true;
+
+        static string Rule(string reason) => reason.Substring(0, reason.IndexOf(':'));
+    }
+
+    /// <summary>The batch's member moves from `moves` on, then its end. A 616.1 pause stages the rest as an SbaBatchRemainder
+    /// and moves the INT-1 trap to the batch's current request.</summary>
+    private void ContinueSbaBatch(ImmutableArray<(int ObjectId, string Reason)> moves, ImmutableArray<(int PlayerIndex, string Reason)> losers)
+    {
+        for (int i = 0; i < moves.Length; i++)
+        {
+            var (id, reason) = moves[i];
+            // Defensive: members are all on the battlefield at S0 and only members move until the batch ends.
+            if (!State.Objects.TryGetValue(id, out var o) || o.Zone != Zone.Battlefield) continue;
+            MoveZone(id, Zone.Graveyard, null, reason);
+            if (Paused())
+            {
+                _pendingReplacement!.SetRemainder(new SbaBatchRemainder(moves.RemoveRange(0, i + 1), losers));
+                if ((TestSbaAblation & SbaAblation.NoMarkRequestUpdate) == 0)
+                    _sbaMarkRequest = ((ReplacementOrderRequest)Pending!).RequestId;
+                return;
+            }
+        }
+        EndSbaBatch(losers);
+    }
+
+    /// <summary>Batch end: the deferred source retirements (611.2a, 707), then the losses (800.4a; 104.4a through the applier).</summary>
+    private void EndSbaBatch(ImmutableArray<(int PlayerIndex, string Reason)> losers)
+    {
+        var b = _sbaBatch ?? throw new InvalidOperationException("D1: SBA batch end without a batch.");
+        _sbaBatch = null;
+        foreach (var (id, reason) in b.Departed)
+        {
+            RetireSourceEffects(id, $"source left the battlefield ({reason})");
+            RetireCopyOf(id, $"copy left the battlefield ({reason})");
+        }
+        foreach (var (p, reason) in losers)
+            if (State.Players[p].IsAlive) Append(new PlayerLostEvent(0, p, reason));
     }
 
     /// <summary>Place queued triggers APNAP (603.3b). Returns false if a request was emitted.</summary>

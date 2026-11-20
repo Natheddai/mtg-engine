@@ -654,7 +654,7 @@ public static class ReplacementEngine
     /// active replacements. Returns the event to commit (possibly rewritten),
     /// or null when skip dropped it.</summary>
     public static ReplacementOutcome Apply(GameEvent ev, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, int depth = 0)
+        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null)
     {
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
@@ -663,9 +663,10 @@ public static class ReplacementEngine
         {
             if (cur == null) break; // a skip/instead already dropped the event
             if (excluded?.Contains(e.Id) == true) continue; // 614.5 chain exclusion
-            if (!GateHolds(e, state)) continue;
-            if (!ControllerOf(e, state, out int controller)) continue;
-            TryApplyOne(e, controller, ref cur, state, cards, applied, excluded, depth, ref emission);
+            var es = EvalState(e, state, lookBack);
+            if (!GateHolds(e, es)) continue;
+            if (!ControllerOf(e, es, out int controller)) continue;
+            TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
         return new ReplacementOutcome(cur, applied, emission);
     }
@@ -677,17 +678,18 @@ public static class ReplacementEngine
     /// emits a ReplacementOrderRequest when this yields ≥2 (0/1 keep the
     /// synchronous fast path through Apply).</summary>
     public static List<ReplacementEntry> CandidatesFor(GameEvent proposed, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null)
+        ImmutableArray<int>? excluded = null, GameState? lookBack = null)
     {
         var list = new List<ReplacementEntry>();
         foreach (var e in Active(state))
         {
             if (excluded?.Contains(e.Id) == true) continue; // 614.5: no second opportunity down-chain
-            if (!GateHolds(e, state)) continue;
-            if (!ControllerOf(e, state, out int controller)) continue;
+            var es = EvalState(e, state, lookBack); // INT-3 (only a 704.3 batch member's move passes lookBack)
+            if (!GateHolds(e, es)) continue;
+            if (!ControllerOf(e, es, out int controller)) continue;
             switch (proposed)
             {
-                case ObjectMovedZoneEvent mv when MatchesZone(e, mv, controller, state, cards)
+                case ObjectMovedZoneEvent mv when MatchesZone(e, mv, controller, es, cards)
                     && (e.InsteadNode == "skip"
                         || (e.InsteadNode == "moveZone" && e.InsteadDestination != null
                             && ZoneForMove(e.InsteadDestination, out _, out _))):
@@ -701,8 +703,8 @@ public static class ReplacementEngine
                     list.Add(e);
                     break;
                 case DamageDealtEvent dd when e.ReplacesEvent == "damage"
-                    && MatchesDamageTarget(e, dd, controller, state, cards)
-                    && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, state)
+                    && MatchesDamageTarget(e, dd, controller, es, cards)
+                    && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, es)
                     && dd.Amount > 0
                     && (e.InsteadNode == "preventDamage" ? e.ShieldRemaining > 0
                         : e.InsteadNode == "draw" ? e.InsteadAmount >= 1
@@ -711,7 +713,7 @@ public static class ReplacementEngine
                         : e.InsteadNode == "skip"):
                     list.Add(e);
                     break;
-                case LifeChangedEvent lf when MatchesLife(e, lf, controller, state)
+                case LifeChangedEvent lf when MatchesLife(e, lf, controller, es)
                     && (e.InsteadNode == "skip"
                         || (e.InsteadNode == "gainLife" && (e.InsteadAmount >= 1 || e.InsteadDoubles))):
                     list.Add(e);
@@ -725,7 +727,7 @@ public static class ReplacementEngine
     /// player's chosen order. Runs at resume time against live state; the
     /// skip/moveZone/preventDamage arms are byte-identical (TryApplyOne).</summary>
     public static ReplacementOutcome ApplyOrdered(GameEvent ev, IList<int> order, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, int depth = 0)
+        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null)
     {
         var byId = new Dictionary<int, ReplacementEntry>();
         foreach (var e in Active(state)) byId[e.Id] = e;
@@ -737,9 +739,10 @@ public static class ReplacementEngine
             if (cur == null) break;
             if (excluded?.Contains(id) == true) continue; // defensive: validated pre-pass; exclusion wins
             if (!byId.TryGetValue(id, out var e)) continue; // stale id: validated earlier; defensive skip
-            if (!GateHolds(e, state)) continue;
-            if (!ControllerOf(e, state, out int controller)) continue;
-            TryApplyOne(e, controller, ref cur, state, cards, applied, excluded, depth, ref emission);
+            var es = EvalState(e, state, lookBack);
+            if (!GateHolds(e, es)) continue;
+            if (!ControllerOf(e, es, out int controller)) continue;
+            TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
         return new ReplacementOutcome(cur, applied, emission);
     }
@@ -889,6 +892,14 @@ public static class ReplacementEngine
         foreach (var a in applied) set.Add(a.Id);
         return set.ToImmutableArray();
     }
+
+    /// <summary>INT-3 (`docs/cr/INTERPRETATIONS.md`, D1 Part C): a replacement effect applies to an event if it exists
+    /// immediately before the event, even when its source leaves in that same event. For a member's move inside a 704.3
+    /// batch the engine passes S0 as lookBack: an entry that existed at S0 is judged there (its source's controller and
+    /// zone, its gate, the moving object's characteristics), so a source that already left earlier in the batch still
+    /// applies. The entry itself (and its remaining count) is the live one. Entries created after S0 are judged live.</summary>
+    private static GameState EvalState(ReplacementEntry e, GameState state, GameState? lookBack)
+        => lookBack != null && lookBack.ReplacementEffects.Any(x => x.Id == e.Id) ? lookBack : state;
 
     private static List<ReplacementEntry> Active(GameState state)
         => state.ReplacementEffects.OrderBy(e => e.Timestamp).ThenBy(e => e.Id).ToList();

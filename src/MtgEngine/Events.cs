@@ -66,6 +66,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
+[JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
@@ -199,6 +200,12 @@ public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(S
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
 public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, DecisionResponse Response) : GameEvent(Seq);
+/// <summary>One state-based action of a 704.3 check: a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
+public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
+/// <summary>D1 Part C (704.3, ruling 368d9d7 Q4): the start of one simultaneous state-based-action event. Lists every action the
+/// check gathered from the state before it, in the order performed (moves in battlefield order, then losses in seat order); the
+/// member events follow. Audit only: the applier changes nothing.</summary>
+public sealed record StateBasedActionsEvent(int Seq, ImmutableArray<SbaAction> Actions) : GameEvent(Seq);
 public sealed record GameEndedEvent(int Seq, int? Winner) : GameEvent(Seq);
 
 /// <summary>Pure fold: Apply(state, event) = new state. No Cards database, no RNG calls, no ID generation.</summary>
@@ -259,6 +266,7 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            StateBasedActionsEvent e => s, // audit marker (D1 Part C)
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
             ManaAbilityActivatedEvent e => e.OncePerTurn

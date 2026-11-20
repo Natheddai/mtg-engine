@@ -232,3 +232,17 @@ supersede with a new dated entry.
   `Selectors.Reads` and the whole-set timestamp fallback. Kept as an approximation: layers 5-7 still read a static's "you" as
   its source's stored controller. Rejected: per-object dependency (wrong in a two-entry case, walkthrough §1.3); computing the
   order once (613.8c). Cost O(k^3 N) per pass (k layer-2/4 entries, N battlefield objects), once per state.
+
+- 2026-11-20 (0.3.4, D1 Part C, rulings 368d9d7 and f215951) — **704.3: one check is one event, gathered from S0.**
+  `RunSbaOnce` gathers every applicable action from S0 (losses 704.5a/b; moves 704.5f/g/j, each object once) and logs a
+  `StateBasedActionsEvent` marker first (no-op applier, I16), then the moves in S0 battlefield order (each its own 616.1 event
+  through `MoveZone`), then one loss per loser in seat order (104.4a through the existing applier; 800.4a after the deaths).
+  Inside the batch, S0 is looked back at: replacement candidacy (INT-3, `ReplacementEngine.EvalState`), the members' LKI and
+  their leaves/dies ability view (603.10a); the members' source retirements (611.2a, 707) are logged at the batch end.
+  **Reading S0 at a resume is consistent with I18:** S0 is fixed history, like an LKI, not a snapshotted outcome; each member's
+  candidates and outcome are still computed when its turn comes. The batch context (`_sbaBatch`) is engine memory with the
+  same lifetime as the INT-1 mark (only across the batch's own 616.1 pauses; `CheckSbaMark` traps any other survival, and now
+  also runs at every `SubmitDecision` return, because a resume that pauses again returns without `AutoAdvance`). A pause stages
+  an `SbaBatchRemainder` (remaining moves, losers). Rejected: one event for everything (each move needs its own replacement
+  pass); no marker (adjacent checks indistinguishable); sources last (fails when members are each other's sources). Supersedes
+  the one-action-per-pass approximation (2026-11-14).

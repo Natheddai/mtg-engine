@@ -18,14 +18,16 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   check-runs, `reports/`).
 
 ## Open items
-- 704.3 simultaneity: SBAs are applied one action per pass (e.g. two lethal-damaged creatures, one shrinking the other). Needs its own walkthrough; recorded as a known approximation in DECISIONS (2026-11-14).
 - Faithful Aura entry (v0.6 design §7.2): the Aura's host is chosen **before** 616.1 ordering (declared approximation, accepted in ruling f9ee7a7). A faithful form (choice after ordering, before commit) is **required before any effect can put an Aura onto the battlefield without casting it**; until then the loader must reject such effects (reachability gate, v0.6 §6.6).
 - Retire damage-assignment order. The engine's `BlockerOrders` models the pre-Foundations rule (CR 509.2 /
   old 510.1c). Current CR 510.1c–d (Nov 2025): a blocked or multiply-blocking creature's damage is
   "divided as its controller chooses among them" at the damage step; no order is announced at declare blockers.
   Combat + a decision type, so walkthrough first.
-- D1 Part B done (613.8a-c battlefield-wide, INT-2). Part C (704.3 simultaneous SBAs, INT-3) next, per walkthrough
-  `docs/walkthroughs/2026-11-19-d1-partB-rev-and-704-3.md` (approved, ruling 368d9d7).
+- D1 Part B done (613.8a-c battlefield-wide, INT-2). D1 Part C done (704.3: one check is one event, `StateBasedActionsEvent`
+  marker; INT-3 look-back to S0), awaiting review.
+- 704.5j groups legends by **stored** controller (a control-changing static does not bring legends together), and the loader
+  drops `supertypes` on `createToken` tokens without a rejection (a "Legendary" token is not legendary). Both found in Part C;
+  not fixed. Together they make a three-copy legend batch unconstructible today.
 - Approximation left: layers 5-7 read a static's "you" as its source's stored controller (Part B made layers 2/4 running).
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).
