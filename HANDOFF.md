@@ -25,9 +25,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   Combat + a decision type, so walkthrough first.
 - D1 Part B done (613.8a-c battlefield-wide, INT-2). D1 Part C done (704.3: one check is one event, `StateBasedActionsEvent`
   marker; INT-3 look-back to S0), awaiting review.
-- 704.5j groups legends by **stored** controller (a control-changing static does not bring legends together), and the loader
-  drops `supertypes` on `createToken` tokens without a rejection (a "Legendary" token is not legendary). Both found in Part C;
-  not fixed. Together they make a three-copy legend batch unconstructible today.
+- D1 closed (cleanup slice): 704.5j groups by `DerivedController`; the pre-0.6 loader rejects `createToken.supertypes` (named).
+  Legendary tokens are future vocabulary. A three-copy legend batch is still not expressible (one effect per spell).
 - Approximation left: layers 5-7 read a static's "you" as its source's stored controller (Part B made layers 2/4 running).
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).

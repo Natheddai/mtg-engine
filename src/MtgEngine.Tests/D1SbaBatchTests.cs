@@ -25,10 +25,11 @@ public static class D1SbaBatchTests
     {
         Spell("zc_doom", "{\"node\":\"loseLife\",\"target\":\"eachPlayer\",\"amount\":40}"),
         Spell("zc_pact", "{\"node\":\"loseLife\",\"target\":\"you\",\"amount\":19}"),
-        // 704.5j: a legend and a copy-token spell (CopyTests shape). A three-copy batch is not constructible today (findings in
-        // the Part C report: token supertypes are dropped by the loader; 704.5j groups by stored controller).
+        // 704.5j: a legend and copy-token spells (CopyTests shape).
         "{\"id\":\"zc_legend\",\"oracleId\":\"zc_legend\",\"name\":\"zc_legend\",\"manaCost\":\"{2}\",\"types\":[\"Creature\"],\"subtypes\":[\"Spirit\"],"
             + "\"supertypes\":[\"Legendary\"],\"power\":1,\"toughness\":1,\"abilities\":[]}",
+        // D1 cleanup: a control-changing static.
+        Critter("zc_gain", "{\"kind\":\"static\",\"static\":\"setController\",\"target\":\"eachCreature\",\"duration\":\"indefinite\",\"player\":\"you\"}"),
         "{\"id\":\"zc_mirror\",\"oracleId\":\"zc_mirror\",\"name\":\"zc_mirror\",\"manaCost\":\"{2}\",\"types\":[\"Sorcery\"],"
             + "\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":\"targetCreature\"}]}}",
         Critter("zc_imp", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}"),
@@ -288,7 +289,8 @@ public static class D1SbaBatchTests
         Assert.True(eng.State.Battlefield.Contains(van), "ablated: one member per check, the skip repeats first and the draw comes before the other creature dies");
     }
 
-    // 7: legend rule (deviation: two copies, see the report) --------------------------------------------------------------
+    // 7: legend rule (two copies; a third needs two copy effects in one resolution, which the vocabulary cannot express: spells take
+    // exactly one effect and copyPermanent has no trigger/activated triple, and SBAs run between resolutions) --------------------------------------------------------------
     [MtgTest]
     public static void Test_D1Batch_LegendRule_CopyToken_OneMarker()
     {
@@ -373,5 +375,37 @@ public static class D1SbaBatchTests
                 "ablated: the mark still names the first request while the second is pending, and the trap trips at the submit (got: " + (msg ?? "no throw") + ")");
         }
         finally { TestHelpers.AutoAnswerReplacementOrder = true; }
+    }
+
+    // D1 cleanup, 704.5j by DerivedController -------------------------------------------------------------------------------
+    private static (GameEngine eng, int l0, int l1) Seized(GameEngine.SbaAblation abl)
+    {
+        var eng = Game(9610, new[] { ("zc_legend", 8), ("zc_gain", 8) }, new[] { ("zc_legend", 16) });
+        int l0 = TestHelpers.SetupCreature(eng, 0, "zc_legend");
+        int l1 = TestHelpers.SetupCreature(eng, 1, "zc_legend"); // same name, other controller: no legend rule yet
+        Assert.Equal(0, Markers(eng).Count, "setup: legends under different controllers do not collide");
+        eng.TestSbaAblation = abl;
+        TestHelpers.SetupCreature(eng, 0, "zc_gain"); // "each creature is controlled by you": P1's legend comes under P0
+        return (eng, l0, l1);
+    }
+
+    [MtgTest]
+    public static void Test_D1Batch_LegendRule_UsesDerivedController()
+    {
+        var (eng, l0, l1) = Seized(GameEngine.SbaAblation.None);
+        Assert.Equal(0, EffectHooks.DerivedController(eng.State.Objects.TryGetValue(l1, out var o1) ? o1 : eng.State.Objects[l0], eng.State, eng.Cards) == 0 ? 0 : 1, "setup: the derived controller of the seized legend is P0");
+        var ms = Markers(eng);
+        Assert.Equal(1, ms.Count, "one check");
+        Assert.Equal($"704.5j:{l1}", Acts(ms[0]), "704.5j: P0 controls two legends named alike (layer 2 result); the later one goes");
+        Assert.True(eng.State.Battlefield.Contains(l0) && !eng.State.Battlefield.Contains(l1), "the lowest id is kept");
+        Check(eng);
+    }
+
+    [MtgTest]
+    public static void Test_D1Batch_Ablation_StoredControllerLegend_BothStay()
+    {
+        var (eng, l0, l1) = Seized(GameEngine.SbaAblation.StoredControllerLegend);
+        Assert.Equal(0, Markers(eng).Count, "ablated: stored controllers differ, no legend rule");
+        Assert.True(eng.State.Battlefield.Contains(l0) && eng.State.Battlefield.Contains(l1), "ablated: both legends stay (DerivedController is load-bearing)");
     }
 }

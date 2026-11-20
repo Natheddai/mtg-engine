@@ -1164,6 +1164,9 @@ public static partial class DslLoader
                     types.Add(t.GetString()!.Trim());
         if (types.Count != 1 || !types[0].Equals("Creature", StringComparison.OrdinalIgnoreCase))
         { why = $"createToken types [{string.Join(", ", types)}] not implemented in Phase 2 (creature tokens only)"; return false; }
+        // D1 cleanup (ruling 4d25501): token supertypes were read by nobody, so "Legendary" was a silent no-op. Named rejection
+        // until legendary tokens exist as vocabulary (the v0.6+ loader already rejects the unknown field, cause Structure).
+        if (e.TryGetProperty("supertypes", out _)) { why = "createToken.supertypes not implemented in Phase 2"; return false; }
         int? power = e.TryGetProperty("power", out var pEl) && pEl.TryGetInt32(out int pn) ? pn : null;
         int? toughness = e.TryGetProperty("toughness", out var hEl) && hEl.TryGetInt32(out int hn) ? hn : null;
         if (power == null || toughness == null) { why = "createToken needs integer power and toughness"; return false; }

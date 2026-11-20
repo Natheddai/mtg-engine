@@ -69,7 +69,7 @@ public sealed partial class GameEngine
     public IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
 
     /// <summary>TEST-ONLY ablation seams for D1 Part C (each shown failing in D1SbaBatchTests). None in production.</summary>
-    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8 }
+    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16 }
     internal SbaAblation TestSbaAblation { get; set; }
 
     /// <summary>INT-3: the look-back state for a proposed event, S0 when it is the move of a member of the batch in progress.</summary>
@@ -2398,7 +2398,10 @@ public sealed partial class GameEngine
             foreach (var id in s0.Battlefield)
             {
                 if (!s0.Objects.TryGetValue(id, out var o)) continue;
-                if (o.ControllerIndex != pl.Index) continue;
+                // 704.5j: "a player controls two or more legendary permanents": the controller after layer 2 (DerivedController;
+                // a control-changing static brings legends together). TestSbaAblation.StoredControllerLegend is the ablation.
+                int ctl = (TestSbaAblation & SbaAblation.StoredControllerLegend) != 0 ? o.ControllerIndex : EffectHooks.DerivedController(o, s0, Cards);
+                if (ctl != pl.Index) continue;
                 // Copies share their model's name (707.2), so group by effective
                 // name: a Clone of a legend collides with the legend itself.
                 if (!EffectHooks.TryEffectiveDef(o, s0, Cards, out var def) || def == null || !def.IsLegendary) continue;
