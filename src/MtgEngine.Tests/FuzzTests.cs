@@ -242,7 +242,9 @@ public static class FuzzTests
                 continue;
             }
             // 614 analog of 611.2a: entries retire when their source leaves,
-            // so every active entry's source is on the battlefield.
+            // so every active entry's source is on the battlefield. D1 Part C (INT-3): except a 704.3 batch member that already
+            // left while its batch is paused; its retirement is logged at the batch end.
+            if (eng.SbaBatchDeparted.Contains(e.SourceObjectId)) continue;
             if (!s.Objects.TryGetValue(e.SourceObjectId, out var rsrc))
                 throw new Exception($"Replacement {e.Id} source {e.SourceObjectId} missing.");
             if (rsrc.Zone != Zone.Battlefield)
@@ -254,6 +256,7 @@ public static class FuzzTests
         {
             if (!seenCopy.Add(e.Id)) throw new Exception($"Duplicate copy id {e.Id}.");
             if (e.Id >= s.NextCopyId) throw new Exception($"Copy {e.Id} >= watermark {s.NextCopyId}.");
+            if (eng.SbaBatchDeparted.Contains(e.ObjectId)) continue; // D1 Part C: retired at its batch end
             if (!s.Objects.TryGetValue(e.ObjectId, out var cobj))
                 throw new Exception($"Copy {e.Id} object {e.ObjectId} missing.");
             if (cobj.Zone != Zone.Battlefield)

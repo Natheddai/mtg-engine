@@ -56,6 +56,12 @@ next `Seq`, appends to the log, and folds `EventApplier.Apply` (pure mechanical
 update, watermark-validated). `ValidateState` pins log/`Seq` lockstep (I16).
 Replay (`RebuildFromLog`) refolds the bare log with no card database (I4).
 
+State-based actions (704.3, D1 Part C): one check gathers every applicable action from the state it began from (S0) and is
+one event: a `StateBasedActionsEvent` marker (no-op applier), the member moves in S0 battlefield order (each through
+`AppendReplaced`; a pause stages an `SbaBatchRemainder`), then the losses. While the batch runs, replacement candidacy (INT-3),
+the members' LKI and their leaves/dies ability view read S0, and the members' source retirements wait for the batch end. The
+batch context (`_sbaBatch`) is engine memory that lives only across the batch's own 616.1 pauses, like the INT-1 mark.
+
 ## The decision-request protocol
 
 The engine never blocks: `AutoAdvance` runs until `PendingRequest` (mulligan,

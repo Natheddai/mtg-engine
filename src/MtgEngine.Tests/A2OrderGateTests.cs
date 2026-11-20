@@ -70,12 +70,14 @@ public static class A2OrderGateTests
         // is skipped and not counted, so the prefixes and their indices are the ones recorded at 7cf8241.
         // Timestamps are Seqs, and each PlayerTurnBeganEvent consumes one: the trace prints a timestamp minus the number of those
         // events before it, i.e. the Seq the pre-B engine gave the same entry (the order itself is not touched).
-        var began = log.Where(e => e is PlayerTurnBeganEvent).Select(e => e.Seq).ToArray();
+        // D1 Part C (ruling 368d9d7 Q4): StateBasedActionsEvent, the 704.3 marker, is skipped and discounted the same way. Its
+        // applier is a no-op, so its prefix repeats the previous state; the gate inputs and digest stay the ones Part B recorded.
+        var began = log.Where(e => e is PlayerTurnBeganEvent or StateBasedActionsEvent).Select(e => e.Seq).ToArray();
         int Ts(int seq) { int n = 0; foreach (var b in began) if (b < seq) n++; return seq - n; }
         for (int i = 1, j = 1; i < log.Count; i++)
         {
             s = EventApplier.Apply(s, log[i]);
-            if (log[i] is PlayerTurnBeganEvent) continue;
+            if (log[i] is PlayerTurnBeganEvent or StateBasedActionsEvent) continue;
             TraceState(s, cards, t, tag + "@" + j++, Ts);
         }
     }

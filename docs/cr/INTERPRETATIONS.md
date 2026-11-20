@@ -45,3 +45,25 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Test.** `D1LayerPassTests.Test_D1Layer_Int2_Dep3At3676_SourceRunningController` (dep3 @3676: P1, applied E1, E3, E2);
   ablation: the source's stored controller gives applied E1, E2 (shown failing in the D1 Part B report). Code:
   `EffectHooks.ComputeLayerPass` (`SrcCtl`, `GivesController`).
+
+## INT-3 — Does a replacement effect whose source leaves in an event still apply to that event?
+
+- **Question.** One 704.3 check puts several objects into the graveyard at once, and one of them is the source of a
+  replacement effect (e.g. "if a creature would die, exile it instead"). The engine moves the members one at a time. Once the
+  source has moved, does its effect still apply to the members that move after it?
+- **Ruling: yes.** A replacement effect applies to an event if it exists immediately before the event, even when its source
+  leaves in that same event. All members of one 704.3 batch are one event, so every replacement effect that existed at S0
+  (the state the check began from) applies to every member.
+- **Sources.**
+  - Level 2: Wizards ruling on Rest in Peace (2018-03-16): "If Rest in Peace is destroyed by a spell, Rest in Peace will be
+    exiled and then the spell will be put into its owner's graveyard." Its effect applies to its own leaving event, then is
+    gone for the later one.
+  - Level 4 (persuasive, for why): the Magic Judges Rules Tips blog (Jen Wong,
+    https://blogs.magicjudges.org/rulestips/?p=3188) explains that at the time Rest in Peace would be destroyed, its effect
+    is still applying.
+- **Date.** Ruling 368d9d7, 2026-11-19 (`rulings/2026-11-19-368d9d7-partB-partC-code.md`, Q3).
+- **Level.** 2, supported by 4.
+- **Test.** `D1SbaBatchTests.Test_D1Batch_Int3_DyingSourceStillReplaces_BothMemberOrders` (both member orders); ablation
+  `Test_D1Batch_Ablation_NoLookBack_LaterMemberDies` (no look-back: the later member dies). Also exercised by
+  `Test_D1Batch_TwoOrderRequestsInOneBatch_ReexecuteAndTrap` (the second member's candidates include the first member's
+  effect). Code: `ReplacementEngine.EvalState`, `GameEngine.LookBackFor`.

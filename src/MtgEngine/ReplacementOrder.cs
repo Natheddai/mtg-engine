@@ -67,6 +67,11 @@ internal sealed record LifeSetRemainder(int Amount, ImmutableArray<int> Remainin
 /// pending, so live recompute equals pause-time values plus committed damage).</summary>
 internal sealed record CombatRemainder(bool FirstStrikeStep, ImmutableArray<int> AttackerIds,
     int AttackerIdx, int BlockerIdx, int RemainingPower, bool InBlockersBack, int BlockerBackIdx) : ReplacementRemainder;
+/// <summary>D1 Part C (704.3): the remaining member moves of one state-based-action batch (rule text per member), then the
+/// batch end (deferred source retirements, then the losses in seat order). S0 and the member set are engine memory
+/// (`GameEngine._sbaBatch`), alive only across this batch's own 616.1 pauses, like the INT-1 mark.</summary>
+internal sealed record SbaBatchRemainder(ImmutableArray<(int ObjectId, string Reason)> RemainingMoves,
+    ImmutableArray<(int PlayerIndex, string Reason)> Losers) : ReplacementRemainder;
 /// <summary>Counter's second move (the first already committed pre-pause).</summary>
 internal sealed record CounterSecondMoveRemainder(MoveIntent Second, ReplacementTail Tail) : ReplacementRemainder;
 /// <summary>Instead production (CR 614): emit the substituted draw/life events

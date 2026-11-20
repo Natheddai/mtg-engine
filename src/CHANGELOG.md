@@ -11,6 +11,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - 40 Perchance trigger scenarios (`PerchanceTriggerTests`, scenario file verbatim + 38-card v0.8 pool): every subject card is rejected by the loader (verdicts pinned; rejected cast + ValidateState + replay per scenario). No engine change.
 - D1 Part A: an SBA pass that acts and leaves the state unchanged ends the game as a draw (INT-1, 104.4b; `GameEndedEvent`, Winner null). Bug trap `CheckSbaMark`.
 - D1 Part B: layers 2/4 by one battlefield-wide 613.8a-c pass per state (`LayerPass`, memoised); INT-2 (a static's "you" is its source's running controller in layer 2). A2 gate re-recorded on applied lists (`tools/golden/a2-gate-partB-diff.tsv`).
+- D1 Part C (704.3): one SBA check is one event: a `StateBasedActionsEvent` marker, the moves in battlefield order, then the losses (104.4a: two losses in a two-player game are a draw). Replacements look back at S0 (INT-3), as do the members' LKI and dies/leaves abilities (603.10a); their source retirements are logged at the batch end. `CheckSbaMark` also runs at every `SubmitDecision` return. New logs gain the marker; no applier changes, old logs replay as before. 13 tests (`D1SbaBatchTests`, 5 of them ablations).
 - I2 pins immutability (ten state members to `ImmutableArray<T>?`, same JSON); I11 pins `DependencyOrder` and `SbaStep` by behaviour/IL. Cross-check: cause compared on schema-valid lines only.
 
 ## 0.3.3: contract fixes (ruling 9be8fc7), DSL 0.8 contract fixes (ruling 9be8fc7), DSL 0.8
