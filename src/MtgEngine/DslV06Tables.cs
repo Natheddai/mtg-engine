@@ -392,6 +392,9 @@ public sealed record V06Tables(
             // card scope
             new("spellBodyNotOnLand", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Land\"") }, Array.Empty<Match>()),
             new("creatureSpellBodyIsCloneShape", "card", "implies", new[] { M("spell", "present"), M("types[*]", "eq", "\"Creature\"") }, new[] { M("spell.effects[0].node", "eq", "\"copyPermanent\"") }),
+            // 0.3.5 AE fix: a spell body belongs to instants and sorceries (Creature: the clone shape only). An Artifact with one
+            // was over-promised by the tables (the loader rejects it); found when the grid's keyword filler became an Equipment.
+            new("spellBodyNotOnArtifact", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Artifact\"") }, Array.Empty<Match>()),
             // ability scope
             new("selfScopedTriggerNeedsSelfSource", "ability", "implies",
                 new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]") },

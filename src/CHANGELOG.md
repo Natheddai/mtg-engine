@@ -4,6 +4,8 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
 ## [Unreleased] — 0.3.5: slice AE, Artifacts + Equipment (ruling f6ebf39)
+- AE fix (own bug, found by the grid): constraint `spellBodyNotOnArtifact`. A spell body on an Artifact was accepted by the
+  tables and the manifest oracle but rejected (Unimplemented) by the loader; now both say Constraint.
 - `Artifact` card type (single-type); Equipment; equip (the v0.6 keyword expansion) as an activated `attach` (702.6a: sorcery
   timing, target creature you control, 608.2b recheck, 701.3b). State `AttachedTo`/`AttachTimestamp`, `AttachedEvent`, I20.
 - 704.5n performed first in the 704.3 batch (pause/resume staging unchanged). 613.7e via `EffectiveTimestamp` at every
