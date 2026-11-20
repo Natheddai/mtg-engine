@@ -11,7 +11,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Engine **0.3.4**, DSL **0.8**: D1 copy commit (707.2, walkthrough approved in ruling d6bfe2f); D1 walkthrough `0d02ded` (INT-1 SBA
   loop, layer 2/4 re-check) awaits go-ahead, no code yet. Corpus re-vendored; Perchance trigger scenarios encoded (all 40 subjects
   rejected by the loader: non-self enters/dies triggers, Artifact/Enchantment types, auras, batching). Then AE -> Auras/Enchantment -> C -> E -> attachment follow-ups -> multi-type cards (ruling f6ebf39; re-ranked after each slice).
-- Engine **0.3.5**, DSL 0.8: slice **AE** (Artifact type, Equipment, equip, 704.5n, 613.7e, I20), approved in ruling
+- Engine **0.3.6**, DSL 0.8: plain **Enchantment** type + subtype gate (ruling 669541a). **Auras are parked**: the walkthrough
+  `docs/walkthroughs/2026-11-20-auras-enchantment.md` was reviewed and is sound; resume after slice E. Next: E walkthrough (trigger scope).
+- Engine 0.3.5, DSL 0.8: slice **AE** (Artifact type, Equipment, equip, 704.5n, 613.7e, I20), approved in ruling
   edb1cc6; T1 `equipNeedsEquipmentSubtype` + own fix `spellBodyNotOnArtifact`. Auras/Enchantment walkthrough
   `docs/walkthroughs/2026-11-20-auras-enchantment.md` awaits go-ahead, no code (needs schema v0.9 for the enchant selector).
 - Engine 0.3.3, DSL 0.8: contract fixes per ruling 9be8fc7 (+ copy amendment).
@@ -33,7 +35,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - T1 (ruling 8f3814e): pre-0.6 lowering rejects, by name, every field it would drop (addMana `amount: 1` is the identity
   exception). Approved (ruling 4323f8e).
 - AE (Artifacts + Equipment): walkthrough `docs/walkthroughs/2026-11-20-ae-artifacts-equipment.md` approved (ruling f6ebf39);
-  implemented (engine 0.3.5). Awaiting review. Order after AE: Auras/Enchantment -> C (enters-tapped + replacement scope) -> E (trigger scope, incl.
+  implemented (engine 0.3.5). Awaiting review. Order after AE (revised in ruling 669541a: Auras parked after E): plain Enchantment (done) -> E walkthrough -> C (enters-tapped + replacement scope) -> E (trigger scope, incl.
   "whenever equipped creature attacks/dies") -> attachment follow-ups -> multi-type cards (Ancient Den stays rejected).
 - Approximation left: layers 5-7 read a static's "you" as its source's stored controller (Part B made layers 2/4 running).
 

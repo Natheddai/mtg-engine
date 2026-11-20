@@ -112,6 +112,7 @@ public static class CheckCard
                 case CardKind.Instant:
                 case CardKind.Sorcery: detail = SmokeSpell(db, def, expectRaw); break;
                 case CardKind.Artifact:
+                case CardKind.Enchantment:
                     if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
                     detail = SmokeArtifact(db, def); break;
                 default: return new CheckResult(def.Id, "fail", $"kind {def.Kind} has no smoke driver");

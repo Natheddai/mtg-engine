@@ -1,6 +1,6 @@
 # MTG rules engine — Claude Code project memory
 
-C# / .NET 8 deterministic Magic: The Gathering rules engine. Event-sourced, immutable state, cards as DSL data only. Current: engine 0.3.5, Card DSL schema v0.8.
+C# / .NET 8 deterministic Magic: The Gathering rules engine. Event-sourced, immutable state, cards as DSL data only. Current: engine 0.3.6, Card DSL schema v0.8.
 
 ## Read at session start
 - Always: this file, `docs/INVARIANTS.md` (I1–I19, each pinned by `Test_InvNN_*`), `HANDOFF.md` (heads, open and deferred items).

@@ -11,7 +11,7 @@ using System.Text.Json.Serialization;
 
 namespace MtgEngine;
 
-public enum CardKind { Land, Creature, Instant, Sorcery, Artifact } // Artifact: slice AE (single-type only)
+public enum CardKind { Land, Creature, Instant, Sorcery, Artifact, Enchantment } // Artifact: slice AE; Enchantment: slice T1 of ruling 669541a (both single-type only)
 
 public enum CardEffect
 {
@@ -244,6 +244,7 @@ public sealed record CardDefinition(
     public bool IsLand => Kind == CardKind.Land;
     public bool IsCreature => Kind == CardKind.Creature;
     public bool IsArtifact => Kind == CardKind.Artifact; // AE: a noncreature artifact permanent (301)
+    public bool IsEnchantment => Kind == CardKind.Enchantment; // T1: a plain (non-Aura) enchantment permanent (303.1, 303.2)
     public bool IsSpell => Kind is CardKind.Instant or CardKind.Sorcery;
     public bool NeedsTargets => TargetsRequired > 0;
 }

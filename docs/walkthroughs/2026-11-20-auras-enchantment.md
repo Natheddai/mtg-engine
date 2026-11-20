@@ -1,5 +1,9 @@
 # Walkthrough — slice Auras / Enchantment
 
+> **PARKED** (ruling 669541a): reviewed and sound; resume after slice E. Only §2 (plain enchantments) was built, in engine 0.3.6.
+> Asks 1–5 are answered there: no "enchant creature an opponent controls"; `hostAffected` stays on the two AE nodes (add per need);
+> the §6 gate (303.4f) is confirmed for when Auras ship; v0.9 is fine for the compiler then.
+
 Ruling edb1cc6 "Next". Base: T1 `44d730c` (plus the AE fix `0df8c32`). **No code until go-ahead.** Builds on AE (approved,
 ruling edb1cc6) and on the still-valid Aura parts of the v0.6 design (`2026-11-14-v06-design.md` §6.2, §6.3, §6.6, §7.2,
 §7.3 and its §12 amendments), cited as **v06 §n**. Changes from that plan are marked **new**.

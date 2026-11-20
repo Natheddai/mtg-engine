@@ -3,7 +3,18 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.5: slice AE, Artifacts + Equipment (ruling f6ebf39)
+## [Unreleased] — 0.3.6: plain Enchantment (ruling 669541a)
+- `Enchantment` card type (single-type, non-Aura): `CardKind.Enchantment`, the permanent-spell arm (303.2, 608.3). Its static,
+  triggered and activated abilities need nothing new. No schema change (DSL 0.8).
+- Subtype gate: an Enchantment with Aura, Saga, Class, Room, Case, Role or Background is Unimplemented by name
+  (`enchantment subtype 'X' not implemented`); table `V06Tables.UnimplementedSubtypes`, manifest key `unimplementedSubtypes`.
+- Constraint `spellBodyNotOnEnchantment` (added with the type, per the AE lesson).
+- Oracle fix (reference oracle, test-side): the chosen-target slot is read by position, not field name, so `activatedTargets.attach`
+  (slot `to`) is shape-checked there as in the engine. Test `Test_T1_Oracle_AttachToSlot_IsShapeChecked` (fails on the old line).
+- Tests: `EnchantmentTests` (P1, P2 with two ablations, oracle test). Pins: card-type pin, 3 Perchance verdicts, engine version.
+- Auras: walkthrough reviewed and sound, **parked** until after slice E (ruling 669541a).
+
+## 0.3.5: slice AE, Artifacts + Equipment (ruling f6ebf39)
 - AE fix (own bug, found by the grid): constraint `spellBodyNotOnArtifact`. A spell body on an Artifact was accepted by the
   tables and the manifest oracle but rejected (Unimplemented) by the loader; now both say Constraint.
 - T1 (ruling edb1cc6): constraint `equipNeedsEquipmentSubtype` (card scope): equip requires `Equipment` in the printed

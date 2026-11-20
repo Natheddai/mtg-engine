@@ -23,8 +23,8 @@ public static class PerchanceTriggerTests
     public const string ScenarioPath = "tests/scenarios/perchance/triggered-abilities-01.txt";
     public const string PoolPath = "tests/scenarios/perchance/triggered-abilities-01.cards.jsonl";
 
-    /// <summary>Loader verdict per card name in engine 0.3.5 (supported, cause, reason). Changing a verdict is a reviewed change
-    /// (0.3.5 AE changed four: Bonepit Altar, Copper Token, Copperpin Assembler, Shatterglass Spray).</summary>
+    /// <summary>Loader verdict per card name in engine 0.3.6 (supported, cause, reason). Changing a verdict is a reviewed change
+    /// (0.3.5 AE changed four: Bonepit Altar, Copper Token, Copperpin Assembler, Shatterglass Spray; 0.3.6 T1 changed three: Goblinmask Charm, Quietgravemist, Mindloop Circlet).</summary>
     private static readonly Dictionary<string, (bool Supported, string? Cause, string? Reason)> Pinned = new()
     {
         ["Bonepit Altar"] = (false, RejectionCauses.Constraint, "cost 'sacrifice' selector must be {self:true} (objectScope)"), // 0.3.5 AE: was type 'Artifact' unknown
@@ -40,14 +40,14 @@ public static class PerchanceTriggerTests
         ["Flickerwisp Toss"] = (true, null, null),
         ["Gloomcap Mourner"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
         ["Gloomcap Sipper"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Goblinmask Charm"] = (false, RejectionCauses.Vocabulary, "type 'Enchantment' unknown"),
+        ["Goblinmask Charm"] = (true, null, null), // 0.3.6 T1: a plain Enchantment loads (was Vocabulary: type 'Enchantment' unknown)
         ["Gravebell Listener"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
         ["Gravebloom Return"] = (false, RejectionCauses.Constraint, "constraint targetModeNotOnCard"),
-        ["Mindloop Circlet"] = (false, RejectionCauses.Vocabulary, "type 'Enchantment' unknown"),
+        ["Mindloop Circlet"] = (false, RejectionCauses.Unimplemented, "enchantment subtype 'Aura' not implemented"), // 0.3.6 T1: Aura is rejected by name (parked)
         ["Mirrorbelly Mimic"] = (true, null, null),
         ["Murkveil Conjuring"] = (false, RejectionCauses.Structure, "unknown field 'faceDown'"),
         ["Pebbleback Goblin"] = (true, null, null),
-        ["Quietgravemist"] = (false, RejectionCauses.Vocabulary, "type 'Enchantment' unknown"),
+        ["Quietgravemist"] = (true, null, null), // 0.3.6 T1: a plain Enchantment loads
         ["Quillbelly Piglet"] = (true, null, null),
         ["Quillwick Warden"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
         ["Rotjaw Swarm"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
