@@ -437,6 +437,7 @@ public static class HardeningTests
             ("u_sdt", Mini("u_sdt", "\"Sorcery\"", ",\"manaCost\":\"{R}\",\"spell\":{\"targets\":\"targetSpell\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetSpell\",\"amount\":3}]}"), "damage"),
             ("u_spsn", Mini("u_spsn", "\"Instant\"", ",\"manaCost\":\"{G}\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"addCounters\",\"kind\":\"poison\",\"count\":1,\"target\":\"targetCreature\"}]}"), "poison"),
             ("u_stok", Mini("u_stok", "\"Sorcery\"", ",\"manaCost\":\"{2}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":\"you\",\"name\":\"Rock\",\"power\":0,\"toughness\":3,\"types\":[\"Artifact\"],\"count\":1}]}"), "createToken"),
+            ("u_stoksup", Mini("u_stoksup", "\"Sorcery\"", ",\"manaCost\":\"{2}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":\"you\",\"name\":\"Crown\",\"power\":1,\"toughness\":1,\"types\":[\"Creature\"],\"supertypes\":[\"Legendary\"],\"count\":1}]}"), "createToken.supertypes"),
             ("u_sopp", Mini("u_sopp", "\"Sorcery\"", ",\"manaCost\":\"{B}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"loseLife\",\"target\":\"targetOpponent\",\"amount\":2}]}"), "loseLife"),
         };
         foreach (var (id, json, needle) in unsupported)
