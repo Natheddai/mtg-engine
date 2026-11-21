@@ -12,9 +12,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   loop, layer 2/4 re-check) awaits go-ahead, no code yet. Corpus re-vendored; Perchance trigger scenarios encoded (all 40 subjects
   rejected by the loader: non-self enters/dies triggers, Artifact/Enchantment types, auras, batching). Then AE -> Auras/Enchantment -> C -> E -> attachment follow-ups -> multi-type cards (ruling f6ebf39; re-ranked after each slice).
 - Engine **0.3.7**, DSL **0.9**: slice **E1** (watcher triggers for dies/enters/leaves, trigger groups, INT-4, I22, LKI
-  characteristics + attachments, `GameObject.IsToken`), ruling 4ff86d6. Awaiting review. Next: E2 as a short walkthrough
-  addendum (attacks / combat damage to a player / "whenever equipped creature attacks"), then stop. 14 of the 40 Perchance
-  scenarios are games now.
+  characteristics + attachments, `GameObject.IsToken`), ruling 4ff86d6; approved in ruling a079afb, with T1 fixes (watcher
+  derived controller; `ResolveAll` settles). E2 addendum `docs/walkthroughs/2026-11-21-e2-attacks-combat-damage.md` awaits
+  go-ahead, no code (needs schema v0.10). 14 of the 40 Perchance scenarios are games now.
 - Engine 0.3.6, DSL 0.8: plain **Enchantment** type + subtype gate (ruling 669541a). **Auras are parked**: the walkthrough
   `docs/walkthroughs/2026-11-20-auras-enchantment.md` was reviewed and is sound; resume after slice E. Corpus re-vendored (compiler 8ba2d48, ruling 9b8ced6). E walkthrough
   `docs/walkthroughs/2026-11-20-e-trigger-scope.md` awaits go-ahead, no code (proposes E1/E2 split, schema v0.9 `token`/`oneOrMore`).
