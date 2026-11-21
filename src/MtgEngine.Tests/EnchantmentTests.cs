@@ -117,4 +117,22 @@ public static class EnchantmentTests
             if (!d.Supported) Assert.Equal(RejectionCauses.Constraint, o.Cause, "an unimplemented attach target is a Constraint");
         }
     }
+
+    // ------------------------------------------------------------------ oracle: the subtype gate (ruling 4ff86d6 compiler finding)
+    // `unimplementedSubtypes` is generated under the manifest's `v06` object; the 0.3.6 oracle read it from the root and threw.
+    [MtgTest]
+    public static void Test_T1_Oracle_UnimplementedSubtypes_ReadFromV06()
+    {
+        var oracle = new ManifestOracle(DslCapabilities.ToJson());
+        foreach (var (id, sub) in new[] { ("en_o_saga", "\"Saga\""), ("en_o_shrine", "\"Shrine\""), ("en_o_none", "") })
+        {
+            string json = Ench(id, sub, Anthem);
+            var d = DslLoader.LoadFromJson(Doc("0.8", json)).All.First();
+            ManifestOracle.Result o;
+            try { o = oracle.Check(json, "0.8"); }
+            catch (Exception ex) { Assert.True(false, $"{id}: oracle threw {ex.GetType().Name}: {ex.Message}"); return; }
+            Assert.True(o.Supported == d.Supported && (d.Supported || o.Cause == d.UnsupportedCause),
+                $"{id}: oracle {o.Supported}/{o.Cause} vs loader {d.Supported}/{d.UnsupportedCause} ({d.UnsupportedReason})");
+        }
+    }
 }
