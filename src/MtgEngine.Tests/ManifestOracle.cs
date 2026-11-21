@@ -90,7 +90,7 @@ public sealed class ManifestOracle
             if (types.Count > 0 && types.All(t => Has(cardTypes, t)) && types.Distinct().Count() != 1) Bad("Unimplemented");
         }
         if (types != null && types.Contains("Enchantment"))
-            foreach (var s in Strings(c, "subtypes", false) ?? new()) if (Has(M.GetProperty("unimplementedSubtypes"), NormSub(s))) Bad("Unimplemented");
+            foreach (var s in Strings(c, "subtypes", false) ?? new()) if (Has(V.GetProperty("unimplementedSubtypes"), NormSub(s))) Bad("Unimplemented"); // 0.3.6 fix (ruling 4ff86d6): the key is under v06
         foreach (var s in Strings(c, "supertypes", false) ?? new()) if (!Has(M.GetProperty("supertypes"), s)) Bad("Vocabulary");
         foreach (var s in Strings(c, "subtypes", false) ?? new()) if (!Has(Subtypes, NormSub(s))) Bad("Vocabulary");
         foreach (var k in Strings(c, "keywords", false) ?? new()) if (!Has(M.GetProperty("keywords"), k.ToLowerInvariant().Replace("-", "_"))) Bad("Vocabulary");
