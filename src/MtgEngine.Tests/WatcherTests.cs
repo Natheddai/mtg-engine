@@ -172,7 +172,44 @@ public static partial class PerchanceTriggerTests
         if (_stealDb != null) return _stealDb;
         var merged = ScenarioDb().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
         foreach (var d in BCards.Load()) merged[d.Id] = d;
+        string diesGain = "{\"id\":\"" + DiesGain + "\",\"oracleId\":\"" + DiesGain + "\",\"name\":\"Mournful Boar\",\"manaCost\":\"{2}\",\"types\":[\"Creature\"],\"power\":2,\"toughness\":1,"
+            + "\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}";
+        foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.9\",\"cards\":[" + diesGain + "]}").All)
+        { Assert.True(d.Supported, "setup: " + d.Id + " (" + d.UnsupportedReason + ")"); merged[d.Id] = d; }
         return _stealDb = new CardDatabase(merged.Values);
+    }
+
+    private const string DiesGain = "e1_dies_gain";
+
+    /// <summary>Ruling b40c0c9: the stolen creature's OWN "when this dies" trigger goes to the thief (603.3a, derived controller).</summary>
+    private static (int Thief, int Owner, int ThiefLife, int OwnerLife) StolenSelfDies(GameEngine.WatcherAblation ab, out GameEngine eng)
+    {
+        eng = Game(9625, Deck(("zorvax_tyrant", 6)), Deck((DiesGain, 6), (Strike, 6)), StealDb());
+        int boar = Play(eng, 1, DiesGain);
+        int ty = Play(eng, 0, "zorvax_tyrant");
+        NextMain(eng, 0);
+        Mana(eng, 0);
+        Must(Act(eng, 0, ty, target: boar), "Alice steals Bob's boar");
+        Settle(eng);
+        Assert.True(EffectHooks.DerivedController(eng.State.Objects[boar], eng.State, eng.Cards) == 0 && eng.State.Objects[boar].ControllerIndex == 1, "derived Alice, stored Bob");
+        eng.TestWatcherAblation = ab;
+        int mark = eng.Log.Count, a = Life(eng, 0), b = Life(eng, 1);
+        Play(eng, 1, Strike, boar);
+        var q = eng.Log.Skip(mark).OfType<TriggerQueuedEvent>().Where(e => e.Trigger.DefinitionId == DiesGain).ToList();
+        return (q.Count(e => e.Trigger.Controller == 0), q.Count(e => e.Trigger.Controller == 1), Life(eng, 0) - a, Life(eng, 1) - b);
+    }
+
+    [MtgTest]
+    public static void Test_E2_T1_StolenCreaturesOwnDiesTrigger_GoesToThief()
+    {
+        var r = StolenSelfDies(GameEngine.WatcherAblation.None, out var eng);
+        Assert.True(r.Thief == 1 && r.Owner == 0, $"603.3a: the thief controls its dies trigger (thief {r.Thief}, owner {r.Owner})");
+        Assert.True(r.ThiefLife == 1 && r.OwnerLife == 0, $"the thief gains 1 ({r.ThiefLife}, {r.OwnerLife})");
+        Check(eng);
+        var a = StolenSelfDies(GameEngine.WatcherAblation.StoredSelfLeaveController, out var e2);
+        Console.WriteLine($"  E2 ablation StoredSelfLeaveController: thief {a.Thief}, owner {a.Owner} (live 1, 0)");
+        Assert.True(a.Thief == 0 && a.Owner == 1, "ablation (stored controller): the owner gets it");
+        Check(e2);
     }
 
     private static (int Thief, int Owner) StolenDies(GameEngine.WatcherAblation ab, out GameEngine eng)

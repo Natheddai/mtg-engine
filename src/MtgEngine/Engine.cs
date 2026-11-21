@@ -1025,13 +1025,25 @@ public sealed partial class GameEngine
             };
             if (!fire) continue;
             bool isEnter = tr.Event == TriggerEvent.EntersBattlefield;
-            int controller = isEnter ? mv.NewObject.ControllerIndex : mv.LastKnown.ControllerIndex;
+            int controller = isEnter ? mv.NewObject.ControllerIndex : LeaverController(mv);
             var named = isEnter ? selfDef : def;
             string what = tr.Event == TriggerEvent.EntersBattlefield ? "ETB"
                 : tr.Event == TriggerEvent.Dies ? "dies" : "leaves";
             QueueTrigger(controller, named.Id, mv.OldObjectId, $"{named.Name} {what}",
                 tr.Effect, tr.EffectValue, mv.Seq, mv.LastKnown, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
         }
+    }
+
+    /// <summary>603.3a (ruling b40c0c9): a leaves/dies trigger of the departing object itself is controlled by whoever controlled
+    /// it immediately before the event, as the layers derive it (a gainControl effect is a layer-2 entry), not its stored
+    /// controller. Read from the look-back state: S0 of its SBA batch or destroyAll group, else the state just before its move.</summary>
+    private int LeaverController(ObjectMovedZoneEvent mv)
+    {
+        if ((TestWatcherAblation & WatcherAblation.StoredSelfLeaveController) != 0) return mv.LastKnown.ControllerIndex;
+        GameState? s0 = _sbaBatch != null && _sbaBatch.Members.Contains(mv.OldObjectId) ? _sbaBatch.S0
+            : GroupLookBack(mv.OldObjectId) ?? (_preMove.Seq == mv.Seq ? _preMove.S0 : null);
+        return s0 != null && s0.Objects.TryGetValue(mv.OldObjectId, out var o0)
+            ? EffectHooks.DerivedController(o0, s0, Cards) : mv.LastKnown.ControllerIndex;
     }
 
     /// <summary>Token ETB detection (copy-tokens carry a copied box that may
