@@ -245,4 +245,32 @@ public static partial class PerchanceTriggerTests
         Assert.True(t2 == 0 && o2 == 1, $"ablation (stored controller): the owner's watcher triggers instead, got thief {t2} owner {o2}");
         Check(e2);
     }
+
+    // ------------------------------------------------------------------ own B2 bug: a stolen creature attacks for its controller
+    [MtgTest]
+    public static void Test_E2_StolenCreature_AttacksForItsController()
+    {
+        var eng = Game(9630, TestHelpers.Deck(("forest", 40), ("zorvax_tyrant", 6)), TestHelpers.Deck(("forest", 40), (Piglet, 8)), StealDb());
+        int pig = Play(eng, 1, Piglet);
+        int keep = Play(eng, 1, Piglet); // Bob keeps one, so he is asked to declare attackers
+        int ty = Play(eng, 0, "zorvax_tyrant");
+        NextMain(eng, 0);
+        Mana(eng, 0);
+        Must(Act(eng, 0, ty, target: pig), "Alice steals Bob's Piglet (indefinite)");
+        Settle(eng);
+        // Bob's turn: he no longer controls it (508.1a).
+        var bobDar = TestHelpers.PassToDeclare(eng, 1);
+        Assert.False(bobDar.LegalAttackers.Any(o => o.CreatureId == pig), "Bob can't attack with a creature Alice controls");
+        Assert.True(bobDar.LegalAttackers.Any(o => o.CreatureId == keep), "control: his other Piglet can");
+        Assert.True(eng.SubmitDecision(new DeclareAttackersResponse(bobDar.RequestId, 1, ImmutableArray<AttackAssignment>.Empty)).Ok, "Bob: no attack");
+        TestHelpers.FinishCombat(eng);
+        // Alice's next turn: controlled since her turn began (302.6), so it can attack for her.
+        var dar = TestHelpers.PassToDeclare(eng, 0);
+        Assert.True(dar.LegalAttackers.Any(o => o.CreatureId == pig), "508.1a: Alice may attack with the creature she controls");
+        int bob = Life(eng, 1);
+        Assert.True(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray.Create(new AttackAssignment(pig, 1)))).Ok, "declared");
+        TestHelpers.FinishCombat(eng);
+        Assert.Equal(bob - 2, Life(eng, 1), "the Piglet deals 2 to its owner");
+        Check(eng);
+    }
 }
