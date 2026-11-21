@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.7: slice E1, watcher triggers (ruling 4ff86d6)
+## [Unreleased] — 0.3.8: slice E2, attacks + combat damage (ruling b40c0c9)
+- Attack watchers (one declaration = one event, INT-4 ext.); "whenever equipped creature attacks / deals combat damage to a
+  player" (`relation: host`; Equipment controller, 301.5d). Combat damage step and damage instructions are groups.
+- INT-5: unqualified "deals damage" once per event; "...to a player/opponent" once per matching recipient (self path changed).
+- Schema **v0.10**: `trigger.combat`, `trigger.recipient` (position `damageRecipient`; permanent rejected by name).
+  `selfScopedTriggerNeedsSelfSource` retired; +3 constraints.
+- Fixes: a departing object's own dies/leaves trigger and damage triggers use the derived controller (603.3a); attack/block
+  legality reads the derived controller (own B2 bug).
+- Tests: E2Tests (10, 6 ablations, both orders in a combat step), fuzz reach `attackWatcher`/`damageWatcher`.
+
+## 0.3.7: slice E1, watcher triggers (ruling 4ff86d6)
 - Triggers whose source is a selector over permanents ("whenever another creature you control dies") for dies, enters and
   leaves; detected once per event group (INT-4), look-back from S0 + logged LKI (603.10a), look-forward for enters (603.6a). I22.
 - Schema **v0.9**: `selector.token`, `trigger.oneOrMore` (603.2c). Manifest `v06.watcherSource`; `relation` legal at

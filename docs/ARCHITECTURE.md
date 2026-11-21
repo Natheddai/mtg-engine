@@ -102,6 +102,10 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   `CommitLogged` (the one log-append path) keeps the pre-move state for single moves. Loader: `TriggerDef.Source`/`OneOrMore`
   from a reduced card's `scope: "watcher"` (`V06Checker.Reduce`); tables `V06Tables.WatcherEvents`/`WatcherSourceFields`
   (manifest `v06.watcherSource`). State: `GameObject.IsToken`; `LastKnownInfo.Types`/`Subtypes`/`IsToken`/`Attachments`.
+  E2 (0.3.8, INT-4/INT-5): `DetectAttackWatchers` (after `SubmitDeclareAttackers`), groups `combat` (`OpenCombatGroup` in
+  `DealCombatDamage`, closed there or in `ContinueCombat`) and `damage` (`OpenDamageGroup` around the damage-set loops, closed
+  there or in `ContinueDamageSet`); `QueueDealsDamageTriggers` now hands every damage event to `WatchDamage`, and `DetectDamage`
+  runs the self and watcher damage triggers per event. `TriggerDef.Combat`/`Recipient`.
 - Resolution-created continuous effects (611.2c, 613.7b): `ContinuousEffectEntry` with
   `Origin = "resolution"` (locked `AffectedIds`, `ControllerPlayer`, `CreatedTurn`); read in
   `EffectHooks.EntryAppliesTo` and the layer pass, created in `EngineActivated.cs`.

@@ -453,12 +453,14 @@ public sealed partial class GameEngine
                     var players = PlayerSet(e.TargetPlayer, ctl).ToImmutableArray();
                     if (lki != null) // gone source: damage with LKI keywords, one player at a time (each step's tail carries the rest)
                         return RunTail(new DamagePlayersTail(src, ctl, e.Value, cause, lki, players, next), null);
+                    OpenDamageGroup(); // E2 (INT-5)
                     for (int i = 0; i < players.Length; i++)
                         if (!DealEffectDamagePausable(src, ctl, e.Value, players[i], null, cause))
                         {
                             _pendingReplacement!.SetRemainder(new DamageSetRemainder(src, ctl, e.Value, cause, players.Skip(i + 1).ToImmutableArray(), next));
                             return false;
                         }
+                    CloseDamageGroup();
                     return RunTail(next, null);
                 }
             case CardEffect.LoseLife:
@@ -562,6 +564,6 @@ public sealed partial class GameEngine
             ll = creature && ld.Keywords?.Contains(Keywords.Lifelink) == true;
         }
         return CommitThenTail(new DamageDealtEvent(0, sourceId, controller, amount, recipPlayer, recipObj, false, ll ? amount : 0, dt, causeStack), tail,
-            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(sourceId, controller, d.Seq); });
+            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 }

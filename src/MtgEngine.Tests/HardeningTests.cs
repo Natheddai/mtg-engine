@@ -128,7 +128,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -136,15 +136,15 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.10", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.9 (need MAJOR 0, MINOR <= 9).", VersionError(v));
+        foreach (var v in new[] { "0.11", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.10 (need MAJOR 0, MINOR <= 10).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.9 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.10 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10).", VersionError(v));
     }
 
     [MtgTest]
@@ -172,7 +172,7 @@ public static class HardeningTests
         }
         var onDisk = System.IO.Directory.GetFiles(dir, "card-dsl.v*.json")
             .Select(f => System.IO.Path.GetFileName(f)!["card-dsl.v".Length..^".json".Length])
-            .OrderBy(v => v, StringComparer.Ordinal).ToArray();
+            .OrderBy(v => int.Parse(v.Split('.')[0])).ThenBy(v => int.Parse(v.Split('.')[1])).ToArray(); // 0.3.8: numeric (0.10 after 0.9)
         Assert.Equal(string.Join(",", DslVersion.Accepted), string.Join(",", onDisk));
     }
 

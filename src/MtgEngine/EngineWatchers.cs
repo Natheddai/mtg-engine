@@ -26,11 +26,13 @@ public sealed partial class GameEngine
         public ImmutableHashSet<int> LookBack { get; init; } = ImmutableHashSet<int>.Empty; // members whose LKI is read at S0
         public List<ObjectMovedZoneEvent> Moves { get; } = new();
         public List<TokenCreatedEvent> Created { get; } = new();
+        public List<DamageDealtEvent> Damage { get; } = new(); // E2: combat | damage groups
     }
     private TriggerGroup? _group;
 
     /// <summary>TEST-ONLY ablation seams for E1/I22 (each shown failing in WatcherTests). None in production.</summary>
-    [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4, StoredMoverController = 8, StoredSelfLeaveController = 16 }
+    [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4, StoredMoverController = 8, StoredSelfLeaveController = 16,
+        OneGroupForBothSteps = 32, HostController301_5d = 64, PerEventSelfDamage = 128, PerSourceQualified = 256 }
     internal WatcherAblation TestWatcherAblation { get; set; }
 
     /// <summary>Opens the group of a multi-member event. Groups don't nest (an SBA batch or a destroyAll never starts inside
@@ -85,6 +87,7 @@ public sealed partial class GameEngine
         var entered = g.Moves.Where(m => m.NewObject.Zone == Zone.Battlefield).Select(m => (m.NewObject.Id, m.Seq))
             .Concat(g.Created.Select(t => (t.Token.Id, t.Seq))).ToList();
         if (entered.Count > 0) DetectEnterWatchers(entered);
+        if (g.Damage.Count > 0) DetectDamage(g.Damage); // E2: combat / damage groups
     }
 
     /// <summary>Leaves/dies watchers, looking back (603.10a). I22: reads only `view` (the group's S0) and the movers' logged LKI;
@@ -162,5 +165,127 @@ public sealed partial class GameEngine
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
                 targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+    }
+
+    // ================================================================== E2: attacks, damage (ruling b40c0c9; addendum 2026-11-21)
+
+    /// <summary>E2 (INT-4, 510.2/510.4): one combat damage step is one event. Ablation OneGroupForBothSteps (test only) carries
+    /// the first-strike step's members into the regular step's group instead of detecting them.</summary>
+    private void OpenCombatGroup()
+    {
+        OpenGroup("combat", State);
+        if (_carriedDamage != null) { _group!.Damage.AddRange(_carriedDamage); _carriedDamage = null; }
+    }
+    private List<DamageDealtEvent>? _carriedDamage;
+
+    private void CloseCombatGroup(bool firstStrikeStep)
+    {
+        if (_group == null || _group.Kind != "combat") return;
+        if (firstStrikeStep && (TestWatcherAblation & WatcherAblation.OneGroupForBothSteps) != 0)
+        { _carriedDamage = _group.Damage.ToList(); _group = null; return; }
+        CloseGroup("combat");
+    }
+
+    /// <summary>E2 (INT-5): one "deals N damage to each ..." instruction is one event (Blaze Commando ruling).</summary>
+    private void OpenDamageGroup() { if (_group == null) OpenGroup("damage", State); }
+    private void CloseDamageGroup() { if (_group != null && _group.Kind == "damage") CloseGroup("damage"); }
+
+    /// <summary>A committed damage event (amount > 0): a member of the open combat/damage group, or an event of its own.</summary>
+    private void WatchDamage(DamageDealtEvent d)
+    {
+        if (_group != null && _group.Kind is "combat" or "damage" && (TestWatcherAblation & WatcherAblation.PerMemberDetection) == 0)
+        { _group.Damage.Add(d); return; }
+        DetectDamage(new List<DamageDealtEvent> { d });
+    }
+
+    private Candidate LiveCandidate(GameObject o)
+    {
+        var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
+        bool leg = false, basic = false;
+        if (EffectHooks.TryEffectiveDef(o, State, Cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
+        return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, State, Cards),
+            types, subs.Select(SubtypeTable.Normalize).ToList(), Supers(leg, basic), o.IsToken));
+    }
+
+    /// <summary>Recipient filter: a player recipient matching the selector, relative to the trigger's controller.</summary>
+    private static bool RecipientOk(Selector? r, DamageDealtEvent d, int ctl)
+        => r == null || d.RecipientPlayerIndex is int p
+            && Selectors.Matches(r, new Candidate(CandidateKind.Player, p, new CharView(p, Array.Empty<string>())), new SelectorContext(-1, ctl));
+
+    /// <summary>Damage triggers of one event (603.10: look forward; the sources still exist). INT-5: an unqualified "whenever ~
+    /// deals damage" triggers once per (source, event); a recipient-qualified one once per (source, matching recipient).</summary>
+    private void DetectDamage(List<DamageDealtEvent> members)
+    {
+        if (members.Count == 0) return;
+        var sources = members.Select(d => d.SourceObjectId).Distinct().ToList();
+        bool perEvent = (TestWatcherAblation & WatcherAblation.PerEventSelfDamage) != 0;
+        bool perSource = (TestWatcherAblation & WatcherAblation.PerSourceQualified) != 0;
+        // ---- self: the damage source's own abilities; controlled by its controller now (603.3a, layer 2)
+        foreach (var sid in sources)
+        {
+            if (!State.Objects.TryGetValue(sid, out var so) || !Cards.TryGet(so.DefinitionId, out var def) || def == null) continue;
+            int ctl = EffectHooks.DerivedController(so, State, Cards);
+            foreach (var tr in EffectHooks.EffectiveTriggers(so, State, Cards))
+            {
+                if (tr.Source != null || tr.Event != TriggerEvent.DealsDamage) continue;
+                var mine = members.Where(d => d.SourceObjectId == sid && (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, ctl)).ToList();
+                if (mine.Count == 0) continue;
+                var hits = perEvent ? mine
+                    : tr.Recipient == null || perSource ? mine.Take(1).ToList()
+                    : mine.GroupBy(d => d.RecipientPlayerIndex).Select(g => g.First()).ToList();
+                foreach (var d in hits)
+                    QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
+                        EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+            }
+        }
+        // ---- watchers (combat damage only, damageWatcherNeedsCombat)
+        foreach (var wid in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(wid, out var w)) continue;
+            if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
+            int wctl = EffectHooks.DerivedController(w, State, Cards);
+            int? host = EffectHooks.HostOf(w, State)?.Id;
+            foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
+            {
+                if (tr.Source == null || tr.Event != TriggerEvent.DealsDamage) continue;
+                var hits = new List<int>();
+                foreach (var sid in sources)
+                {
+                    if (!State.Objects.TryGetValue(sid, out var so) || so.Zone != Zone.Battlefield) continue;
+                    if (!Selectors.Matches(tr.Source, LiveCandidate(so), new SelectorContext(wid, wctl, host))) continue;
+                    var mine = members.Where(d => d.SourceObjectId == sid && (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, wctl)).ToList();
+                    if (mine.Count == 0) continue;
+                    hits.AddRange(tr.Recipient == null || perSource ? new[] { mine[0].Seq }
+                        : mine.GroupBy(d => d.RecipientPlayerIndex).Select(g => g.First().Seq));
+                }
+                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals combat damage");
+            }
+        }
+    }
+
+    /// <summary>301.5d/603.3a: an Equipment's trigger is its controller's, not the equipped creature's. Ablation: the host's.</summary>
+    private int WatcherController(GameObject w, int wctl, int? host)
+        => (TestWatcherAblation & WatcherAblation.HostController301_5d) != 0 && host is int h && State.Objects.TryGetValue(h, out var ho)
+            ? EffectHooks.DerivedController(ho, State, Cards) : wctl;
+
+    /// <summary>E2 (508.1m, 508.3a/d, INT-4): watchers of one declaration of attackers, look forward (live state after it).</summary>
+    private void DetectAttackWatchers(IReadOnlyList<int> attackers, int declSeq)
+    {
+        if (attackers.Count == 0) return;
+        foreach (var wid in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(wid, out var w)) continue;
+            if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
+            int wctl = EffectHooks.DerivedController(w, State, Cards);
+            int? host = EffectHooks.HostOf(w, State)?.Id;
+            foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
+            {
+                if (tr.Source == null || tr.Event != TriggerEvent.Attacks) continue;
+                var hits = attackers.Where(a => State.Objects.TryGetValue(a, out var ao) && ao.Zone == Zone.Battlefield
+                    && Selectors.Matches(tr.Source, LiveCandidate(ao), new SelectorContext(wid, wctl, host))).Select(_ => declSeq).ToList();
+                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "attacks");
+            }
+        }
     }
 }

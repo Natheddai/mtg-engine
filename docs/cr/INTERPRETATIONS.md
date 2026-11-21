@@ -78,7 +78,9 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   once per creature, although the artifact dies at the same time); **one combat damage step** (510.2: all combat damage in a
   step is dealt simultaneously; a first-strike step and the regular step are two events, 510.4); **one `CreateTokens` call**
   (603.6a: "each time an event puts one or more permanents onto the battlefield"); **one SBA batch** (704.3, INT-3).
-  Declaring attackers as one event is *not* part of INT-4 (a declared approximation in DECISIONS, revisited in E2).
+  **One declaration of attackers** (extension, ruling b40c0c9 ask 1, level 1): 508.1m (abilities that trigger on attackers
+  being declared trigger at one point, after the whole declaration) and 508.3d (a "one or more declared" condition reads the
+  declaration as one occurrence).
 - **Sources.**
   - Level 1: CR 603.2c, 603.6a, 603.10a (and its example), 510.2, 510.4, 704.3 (`docs/cr/MagicCompRules_20261106.txt`).
   - Level 2 (secondary, quoted to the reviewer, not checked on Gatherer itself): the Blood Artist ruling, that it triggers for
@@ -90,4 +92,24 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   `Test_Perchance_T30_A_creature_dies_once_per_creature` and `Test_Perchance_T09_*` (per creature, dying watcher included),
   `Test_Perchance_T07_Token_pair_triggers_twice` (one `CreateTokens` call), `Test_Perchance_T23_*` (SBA batch after combat
   damage); ablations `WatcherTests.Test_E1_I22_Ablation_*`. Code: `GameEngine.OpenGroup`/`DetectWatchers` (`EngineWatchers.cs`).
-  The combat-damage-step grouping has no reader yet (E2: "deals combat damage to a player").
+  E2 (0.3.8): `Test_E2_AttackWatchers_PerAttackerAndOneOrMore` (one declaration),
+  `Test_E2_OneOrMoreCombatDamage_OncePerStep_TwoStepsTwoEvents` (one combat damage step; first strike + regular = two events),
+  ablations `PerMemberDetection` and `OneGroupForBothSteps`. Code: `OpenCombatGroup`/`DetectAttackWatchers`.
+
+## INT-5 — How often does "whenever ~ deals damage" trigger when one source damages several recipients at once?
+
+- **Question.** One event can have one source deal damage to several recipients (trample over a blocker; "deals 1 damage to
+  each opponent"). Does "whenever ~ deals damage" trigger once or once per recipient? And "...deals damage to an opponent"?
+- **Ruling.** An unqualified "whenever ~ deals damage" triggers **once per event**, whatever the number of recipients. A
+  recipient-qualified trigger ("...to a player", "...to an opponent") triggers **once per matching recipient**. "One event" is
+  INT-4's (one combat damage step; one damage instruction such as "deals N damage to each opponent").
+- **Sources.** Level 2 (seen quoted on secondary sites — the Magic Judges forum, TappedOut — not on Gatherer directly, per
+  the reviewer): the Archangel of Thune ruling (a single lifelink creature dealing combat damage to several recipients at once
+  is one event; the ability triggers once); the Blaze Commando ruling (triggers once per "deals" instruction however many
+  players or permanents are dealt damage); the Quest for Pure Flame ruling (triggers multiple times if one source deals damage
+  to multiple opponents at once).
+- **Date.** Ruling b40c0c9, 2026-11-21 (`rulings/2026-11-21-b40c0c9-e2-go.md`, ask 3).
+- **Level.** 2 (with the caveat above).
+- **Tests.** `PerchanceTriggerTests.Test_E2_INT5_TrampleOver_UnqualifiedOncePerEvent` (ablation `PerEventSelfDamage`: twice),
+  `Test_E2_INT5_EachOpponent_QualifiedOncePerRecipient` (ablation `PerSourceQualified`: once). Code: `GameEngine.DetectDamage`
+  (`EngineWatchers.cs`), damage groups `OpenDamageGroup`/`OpenCombatGroup`.

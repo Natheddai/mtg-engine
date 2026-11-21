@@ -130,7 +130,9 @@ public sealed record TriggerDef(
     string? TargetPlayer = null, // fixed player selector for one-shot trigger effects ("you"/"eachOpponent"/"eachPlayer")
     bool RequiresCommander = false, // intervening-if controlsCommander (checked at trigger + place + resolve)
     Selector? Source = null, // E1: a watcher source (603.6a/603.6c); null = the ability's own source (the self path)
-    bool OneOrMore = false   // E1: 603.2c, once per event when at least one member matches (INT-4)
+    bool OneOrMore = false,  // E1: 603.2c, once per event when at least one member matches (INT-4)
+    bool Combat = false,     // E2: dealsDamage counts combat damage only (510)
+    Selector? Recipient = null // E2: dealsDamage "...to a player/opponent/you"; INT-5: once per matching recipient
 );
 
 /// <summary>One structured static ability (CR 604/611; layers slice wires all

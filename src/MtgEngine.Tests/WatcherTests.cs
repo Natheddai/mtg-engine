@@ -138,7 +138,7 @@ public static partial class PerchanceTriggerTests
             ("w_oom8", "{\"on\":\"dies\",\"source\":{\"of\":\"permanent\"},\"oneOrMore\":true}", "0.8", false, RejectionCauses.Structure, "unknown field 'oneOrMore'"),
             ("w_any", "{\"on\":\"dies\",\"source\":{\"of\":\"any\"}}", "0.9", false, RejectionCauses.Constraint, "watcherEventSourceIsPermanent"),
             ("w_upk", "{\"on\":\"upkeep\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]}}", "0.9", false, RejectionCauses.Constraint, "watcherSourceNeedsWatcherEvent"),
-            ("w_att", "{\"on\":\"attacks\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]}}", "0.9", false, RejectionCauses.Constraint, "selfScopedTriggerNeedsSelfSource"),
+            ("w_att", "{\"on\":\"attacks\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]}}", "0.9", true, null, null), // 0.3.8 E2: attacks takes a watcher source
             ("w_selfoom", "{\"on\":\"dies\",\"source\":{\"self\":true},\"oneOrMore\":true}", "0.9", false, RejectionCauses.Constraint, "oneOrMoreNeedsWatcherSource"),
             ("w_state", "{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"state\":[\"tapped\"]}}", "0.9", false, RejectionCauses.Unimplemented, "has no engine shape yet"),
         };

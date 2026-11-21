@@ -1,13 +1,13 @@
 {
   "fixture": "tests/fixtures/oracle_v06_random.jsonl",
   "fixtureSha256": "6fd74559febe0aa9c5754a54ef8dbf4d98d1054400d92364a2d7129f7446320b",
-  "note": "Engine 0.3.7 (E1 skew added; corpus re-vendored from compiler 8ba2d48 via the reviewer relay, ruling 9b8ced6; was 0.3.5). Compiler fixture regenerated against engine 0.3.3 / schema v0.8, schema-first (stamp 0.8). Every fixture line whose compiler verdict differs from the loader's, by reason (on schema-invalid lines only `supported` is compared, ruling 1641bdf ask 1 (b)). Written by the engine side; the fixture itself is never edited.",
+  "note": "Engine 0.3.8 (E1 + E2 skew added; corpus re-vendored from compiler 8ba2d48 via the reviewer relay, ruling 9b8ced6; was 0.3.5). Compiler fixture regenerated against engine 0.3.3 / schema v0.8, schema-first (stamp 0.8). Every fixture line whose compiler verdict differs from the loader's, by reason (on schema-invalid lines only `supported` is compared, ruling 1641bdf ask 1 (b)). Written by the engine side; the fixture itself is never edited.",
   "schemaInvalid": {
     "reason": "Schema-invalid lines whose `supported` differs from the loader's. None: the contract for schema-invalid input is 'rejected' and the cause is unspecified (ruling 1641bdf ask 1 (b)), so cause-only differences are not differences.",
     "n": []
   },
   "manifestSkew": {
-    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew: the corpus (compiler 8ba2d48, ruling 9b8ced6) was computed against an engine manifest older than 0.3.6. 35 lines: 9 `equipNeedsEquipmentSubtype` (T1, ruling edb1cc6; n=35,103,301,394,939,1285,1378,1626,1667), 17 `spellBodyNotOnArtifact` (the 0.3.5 AE fix; compiler says Unimplemented/supported, engine Constraint), 9 `activatedTargets.attach` shape (the reference-oracle slot fix, ruling 669541a; the compiler's port read the slot by field name: n=379,745,990,1219,1275,1338,1496,1645,1730). Each is a Constraint in the engine; the manifest oracle agrees with the loader on every one. Engine 0.3.7 (E1, ruling 4ff86d6) adds 4: n=931 (a dies trigger with a watcher source {of: permanent} now loads), n=1019 (the same for leavesBattlefield; now rejected first as multi-type), n=1060 and n=1258 (relation is now legal at triggerSource, so the first failure is a constraint, not Position).",
+    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew: the corpus (compiler 8ba2d48, ruling 9b8ced6) was computed against an engine manifest older than 0.3.6. 35 lines: 9 `equipNeedsEquipmentSubtype` (T1, ruling edb1cc6; n=35,103,301,394,939,1285,1378,1626,1667), 17 `spellBodyNotOnArtifact` (the 0.3.5 AE fix; compiler says Unimplemented/supported, engine Constraint), 9 `activatedTargets.attach` shape (the reference-oracle slot fix, ruling 669541a; the compiler's port read the slot by field name: n=379,745,990,1219,1275,1338,1496,1645,1730). Each is a Constraint in the engine; the manifest oracle agrees with the loader on every one. Engine 0.3.7 (E1, ruling 4ff86d6) adds 4: n=931 (a dies trigger with a watcher source {of: permanent} now loads), n=1019 (the same for leavesBattlefield; now rejected first as multi-type), n=1060 and n=1258 (relation is now legal at triggerSource, so the first failure is a constraint, not Position). Engine 0.3.8 (E2, ruling b40c0c9) retires selfScopedTriggerNeedsSelfSource and adds 2: n=961 (a dealsDamage trigger with source {self:false} is now rejected first by its target selector) and n=1050 (an attacks trigger with a watcher source {of: permanent} now loads).",
     "n": [
       35,
       103,
@@ -25,8 +25,10 @@
       917,
       931,
       939,
+      961,
       990,
       1019,
+      1050,
       1060,
       1065,
       1217,

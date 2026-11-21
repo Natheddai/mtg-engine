@@ -336,7 +336,7 @@ public sealed partial class GameEngine
         else if (staged is DrawResume dr && main is CardDrawnEvent dw)
             DetectDrawTriggers(dr.DrawPlayer, dw.Seq);
         else if (staged is DamageResume dgr && main is DamageDealtEvent dev && dev.Amount > 0)
-            QueueDealsDamageTriggers(dgr.SourceId, dgr.SourceController, dev.Seq);
+            QueueDealsDamageTriggers(dev);
         if (outcome.Emission != null)
         {
             // Instead-production: emit the substituted events first (each fully
@@ -598,6 +598,7 @@ public sealed partial class GameEngine
                 return;
             }
         }
+        CloseDamageGroup();
         RunTail(dsr.Tail, null);
     }
 
@@ -625,7 +626,7 @@ public sealed partial class GameEngine
         int gained = lifelink ? amount : 0;
         return CommitThenTail(new DamageDealtEvent(0, sourceId, sourceController, amount,
             recipPlayer, recipObj, true, gained, deathtouch, null), tail,
-            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, d.Seq); });
+            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 
     /// <summary>One-shot effect damage (pausable). Tail runs on success and on
@@ -640,7 +641,7 @@ public sealed partial class GameEngine
         int gained = ll ? amount : 0;
         return CommitThenTail(new DamageDealtEvent(0, sourceId, sourceController, amount,
             recipPlayer, recipObj, false, gained, dt, causeStack), tail,
-            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(sourceId, sourceController, d.Seq); });
+            dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 
     /// <summary>Life loss (pausable). Returns false on pause.</summary>
@@ -1610,6 +1611,7 @@ public sealed partial class GameEngine
                     tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
             }
         }
+        DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
         AutoAdvance();
         return SubmitResult.Success();
     }
@@ -1753,18 +1755,9 @@ public sealed partial class GameEngine
     }
 
     /// <summary>603.2: damage dealt by a source queues its deals-damage triggers (combat or otherwise).</summary>
-    private void QueueDealsDamageTriggers(int sourceId, int sourceController, int devSeq)
-    {
-        if (!State.Objects.TryGetValue(sourceId, out var so)) return;
-        if (!Cards.TryGet(so.DefinitionId, out var def) || def == null) return;
-        foreach (var tr in EffectHooks.EffectiveTriggers(so, State, Cards))
-        {
-            if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
-            if (tr.Event != TriggerEvent.DealsDamage) continue;
-            QueueTrigger(sourceController, def.Id, sourceId, $"{def.Name} deals damage",
-                tr.Effect, tr.EffectValue, devSeq, EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
-        }
-    }
+    /// <summary>E2: a committed damage event with amount > 0 (120.8). Self and watcher damage triggers are detected per event
+    /// group (EngineWatchers.WatchDamage, INT-4/INT-5).</summary>
+    private void QueueDealsDamageTriggers(DamageDealtEvent d) => WatchDamage(d);
 
     /// <summary>Fixed player sets for one-shot effects ("you"/"eachOpponent"/"eachPlayer"). Loader-guaranteed.</summary>
     private List<int> PlayerSet(string? selector, int caster)
@@ -1801,8 +1794,10 @@ public sealed partial class GameEngine
         var c = State.Combat;
         if (c == null) return;
         var attackerIds = c.Attackers.Select(a => a.AttackerId).ToImmutableArray();
+        OpenCombatGroup(); // E2 (INT-4, 510.2): this combat damage step is one event
         if (!EmitCombatAttackers(firstStrikeStep, attackerIds, 0, 0, 0, false)) return; // paused; remainder staged
         EmitCombatBlockersFrom(firstStrikeStep, attackerIds, 0);
+        if (!Paused()) CloseCombatGroup(firstStrikeStep);
     }
 
     private void StageCombat(bool fss, ImmutableArray<int> attackerIds, int ai, int bi, int remaining, bool inBack, int backIdx)
@@ -1820,6 +1815,7 @@ public sealed partial class GameEngine
         }
         else EmitCombatBlockersFrom(cr.FirstStrikeStep, cr.AttackerIds, cr.BlockerBackIdx);
         if (Paused()) return;
+        CloseCombatGroup(cr.FirstStrikeStep);
         _damageDealtFor = (State.TurnNumber, State.Step);
     }
 
@@ -2705,6 +2701,7 @@ public sealed partial class GameEngine
             {
                 var players = PlayerSet(top.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
                 var dtail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDamage);
+                OpenDamageGroup(); // E2 (INT-5): one "deals N damage to each ..." instruction is one event
                 for (int i = 0; i < players.Length; i++)
                 {
                     if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, top.EffectValue, players[i], null, top.StackId))
@@ -2715,6 +2712,7 @@ public sealed partial class GameEngine
                         return;
                     }
                 }
+                CloseDamageGroup();
                 if (!RunTail(dtail, null)) return;
             }
             else if (top.Effect == CardEffect.LoseLife)
@@ -2826,6 +2824,7 @@ public sealed partial class GameEngine
                         var dplayers = PlayerSet(def.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
                         var dftail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
                             top.StackId, SpellOutcome.Damage, null, null);
+                        OpenDamageGroup(); // E2 (INT-5)
                         for (int i = 0; i < dplayers.Length; i++)
                         {
                             if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, dplayers[i], null, top.StackId))
@@ -2836,6 +2835,7 @@ public sealed partial class GameEngine
                                 return;
                             }
                         }
+                        CloseDamageGroup();
                         if (!RunTail(dftail, null)) return;
                     }
                     break;

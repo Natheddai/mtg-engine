@@ -21,8 +21,9 @@ for f in contract/*; do
       for g in contract/oracle/*; do case "$(basename "$g")" in ManifestOracle.cs.txt|verdicts-random-2000.jsonl) ;; *) echo "DRIFT: $g is neither checked nor allowlisted"; fail=1 ;; esac; done ;;
     cards.json) same "$f" src/cards.json ;;
     card-dsl*) [ -f "src/schema/$b" ] && same "$f" "src/schema/$b" || { echo "DRIFT: no src/schema/$b for $f"; fail=1; } ;;
-    schema-diff-v??-v??.json)
-      o=$(echo "$b" | sed -E 's/^schema-diff-v(.)(.)-v(.)(.)\.json$/\1.\2/'); n=$(echo "$b" | sed -E 's/^schema-diff-v(.)(.)-v(.)(.)\.json$/\3.\4/')
+    schema-diff-v*-v*.json)
+      # 0.3.8: a two-digit minor (v010): the name is v<major><minor>, major one digit.
+      o=$(echo "$b" | sed -E 's/^schema-diff-v([0-9])([0-9]+)-v([0-9])([0-9]+)\.json$/\1.\2/'); n=$(echo "$b" | sed -E 's/^schema-diff-v([0-9])([0-9]+)-v([0-9])([0-9]+)\.json$/\3.\4/')
       $ENG schema-diff "src/schema/card-dsl.v$o.json" "src/schema/card-dsl.v$n.json" > "$tmp/$b" 2>/dev/null
       case "$b" in
         # Frozen before 0.3.3 (CONTRIBUTING 6). The R3 fix lets the tool see added properties and combinator

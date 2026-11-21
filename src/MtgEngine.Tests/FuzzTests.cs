@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -64,6 +64,7 @@ public static class FuzzTests
         foreach (var d in BCards.Load()) merged[d.Id] = d; // 0.3.1: slice B1 test-side cards (contract/examples stays frozen)
         foreach (var d in AeEquipmentTests.Load()) merged[d.Id] = d; // 0.3.5: slice AE test-side artifacts and Equipment
         foreach (var d in PerchanceTriggerTests.FuzzLoad()) merged[d.Id] = d; // 0.3.7: slice E1 watcher cards (generic costs)
+        foreach (var d in PerchanceTriggerTests.E2FuzzLoad()) merged[d.Id] = d; // 0.3.8: slice E2 attack/combat-damage watchers
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -581,6 +582,10 @@ public static class FuzzTests
                 string land = lands[rng.Next(lands.Length)];
                 for (int i = 0; i < 24; i++) d.Add(rng.NextDouble() < 0.8 ? land : lands[rng.Next(lands.Length)]);
                 for (int i = 0; i < 16; i++) d.Add(spells[rng.Next(spells.Length)]);
+                // 0.3.8 (slice E2): two attack/combat-damage watchers per deck from their own stream, so the main draw sequence (and the
+                // rare paths it reaches, e.g. activationPaused) is unchanged by the addition.
+                var e2rng = new Random(unchecked((int)(seed * 31 + (ulong)p)));
+                for (int i = 0; i < 2; i++) d.Add(PerchanceTriggerTests.E2FuzzIds[e2rng.Next(PerchanceTriggerTests.E2FuzzIds.Length)]);
                 decks.Add(d);
             }
             var eng = TestHelpers.NewGame(decks, seed, cardDb);
@@ -793,7 +798,9 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "sba 704.5n")) reach.Sba704_5n++;
                 if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("(watcher"))) reach.Watcher++;          // 0.3.7 E1
-                if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("one or more)"))) reach.OneOrMore++;     // 0.3.7 E1  // printed; no floor (needs a type-removing static)
+                if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("one or more)"))) reach.OneOrMore++;     // 0.3.7 E1
+                if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("attacks (watcher"))) reach.AttackWatcher++;        // 0.3.8 E2
+                if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("deals combat damage (watcher"))) reach.DamageWatcher++; // 0.3.8 E2  // printed; no floor (needs a type-removing static)
             }
     }
 
@@ -834,6 +841,8 @@ public static class FuzzTests
         if (reach.Attached == 0) zero.Add("attached");
         if (reach.Watcher == 0) zero.Add("watcher");
         if (reach.OneOrMore == 0) zero.Add("oneOrMore");
+        if (reach.AttackWatcher == 0) zero.Add("attackWatcher");
+        if (reach.DamageWatcher == 0) zero.Add("damageWatcher");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }

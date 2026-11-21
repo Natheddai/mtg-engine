@@ -11,7 +11,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Engine **0.3.4**, DSL **0.8**: D1 copy commit (707.2, walkthrough approved in ruling d6bfe2f); D1 walkthrough `0d02ded` (INT-1 SBA
   loop, layer 2/4 re-check) awaits go-ahead, no code yet. Corpus re-vendored; Perchance trigger scenarios encoded (all 40 subjects
   rejected by the loader: non-self enters/dies triggers, Artifact/Enchantment types, auras, batching). Then AE -> Auras/Enchantment -> C -> E -> attachment follow-ups -> multi-type cards (ruling f6ebf39; re-ranked after each slice).
-- Engine **0.3.7**, DSL **0.9**: slice **E1** (watcher triggers for dies/enters/leaves, trigger groups, INT-4, I22, LKI
+- Engine **0.3.8**, DSL **0.10**: slice **E2** (attack and combat-damage watchers, equipped-creature triggers, INT-4 ext.,
+  INT-5 self damage counting, derived controllers for self leave/damage triggers and attack/block legality), ruling b40c0c9.
+  Awaiting review. Next per ruling f6ebf39 order: C (enters-tapped + replacement scope) -> attachment follow-ups -> multi-type
+  cards; Auras resume after E.
+- Engine 0.3.7, DSL 0.9: slice **E1** (watcher triggers for dies/enters/leaves, trigger groups, INT-4, I22, LKI
   characteristics + attachments, `GameObject.IsToken`), ruling 4ff86d6; approved in ruling a079afb, with T1 fixes (watcher
   derived controller; `ResolveAll` settles). E2 addendum `docs/walkthroughs/2026-11-21-e2-attacks-combat-damage.md` awaits
   go-ahead, no code (needs schema v0.10). 14 of the 40 Perchance scenarios are games now.
@@ -46,7 +50,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).
 - Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).
-- Not routed through `Selectors` yet: fixed player sets (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement `scope`/`instead` matching (slice C), trigger sources for attacks/dealsDamage (slice E2; dies/enters/leaves done in E1).
+- Not routed through `Selectors` yet: fixed player sets (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement `scope`/`instead` matching (slice C), (trigger sources: all five object events done in E1/E2).
 
 - F1 fixed in D1 Part A (0.3.4): a fixed-point SBA pass ends the game as a draw (INT-1, 104.4b). The fuzz pool still has no
   skip-dies card (no new fuzz vocabulary in D1).
