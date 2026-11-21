@@ -30,7 +30,7 @@ public sealed partial class GameEngine
     private TriggerGroup? _group;
 
     /// <summary>TEST-ONLY ablation seams for E1/I22 (each shown failing in WatcherTests). None in production.</summary>
-    [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4 }
+    [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4, StoredMoverController = 8 }
     internal WatcherAblation TestWatcherAblation { get; set; }
 
     /// <summary>Opens the group of a multi-member event. Groups don't nest (an SBA batch or a destroyAll never starts inside
@@ -106,7 +106,11 @@ public sealed partial class GameEngine
                         if (tr.Event == TriggerEvent.Dies && m.NewObject.Zone != Zone.Graveyard) continue; // 700.4 (T11: exiled instead)
                         var l = m.LastKnown;
                         bool basic = Cards.TryGet(l.DefinitionId, out var ld) && ld != null && ld.IsBasicLand;
-                        var cand = new Candidate(CandidateKind.Permanent, m.OldObjectId, new CharView(l.ControllerIndex,
+                        // Ruling a079afb finding 1 (603.10a, 603.3a, INT-2): the mover's controller as S0's layers derive it (a
+                        // gainControl effect is a layer-2 entry), not its stored controller. The LKI's types come from the same view.
+                        int ctl = (TestWatcherAblation & WatcherAblation.StoredMoverController) == 0 && view.Objects.TryGetValue(m.OldObjectId, out var mo)
+                            ? EffectHooks.DerivedController(mo, view, Cards) : l.ControllerIndex;
+                        var cand = new Candidate(CandidateKind.Permanent, m.OldObjectId, new CharView(ctl,
                             (IReadOnlyList<string>?)l.Types ?? Array.Empty<string>(), (IReadOnlyList<string>?)l.Subtypes ?? Array.Empty<string>(),
                             Supers(l.IsLegendary, basic), l.IsToken));
                         int? host = l.Attachments is { } at && at.Any(a => a.Id == wid) ? m.OldObjectId : null; // never HostOf on a departed host

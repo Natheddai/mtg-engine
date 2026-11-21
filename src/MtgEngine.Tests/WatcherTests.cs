@@ -164,4 +164,48 @@ public static partial class PerchanceTriggerTests
             Assert.True(V06Checker.Check(card, ab, minor: 9).Supported, $"ablation: {cid} deleted -> {rowId} accepted by the tables");
         }
     }
+
+    // ------------------------------------------------------------------ ruling a079afb finding 1: the mover's derived controller
+    private static CardDatabase? _stealDb;
+    private static CardDatabase StealDb()
+    {
+        if (_stealDb != null) return _stealDb;
+        var merged = ScenarioDb().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in BCards.Load()) merged[d.Id] = d;
+        return _stealDb = new CardDatabase(merged.Values);
+    }
+
+    private static (int Thief, int Owner) StolenDies(GameEngine.WatcherAblation ab, out GameEngine eng)
+    {
+        eng = Game(9620, Deck((Mourner, 4), ("zorvax_tyrant", 6)), Deck((Mourner, 4), (Piglet, 6), (Strike, 6)), StealDb());
+        Play(eng, 0, Mourner);
+        Play(eng, 1, Mourner);
+        int pig = Play(eng, 1, Piglet);
+        int ty = Play(eng, 0, "zorvax_tyrant");
+        NextMain(eng, 0);
+        Mana(eng, 0);
+        Must(Act(eng, 0, ty, target: pig), "Alice: tyrant gains control of Bob's Piglet (layer 2, indefinite)");
+        Settle(eng);
+        Assert.Equal(0, EffectHooks.DerivedController(eng.State.Objects[pig], eng.State, eng.Cards), "Alice controls the Piglet (derived)");
+        Assert.Equal(1, eng.State.Objects[pig].ControllerIndex, "its stored controller is still Bob: the two differ in ordinary play");
+        eng.TestWatcherAblation = ab;
+        int mark = eng.Log.Count;
+        Play(eng, 1, Strike, pig);
+        Assert.False(eng.State.Battlefield.Contains(pig), "the stolen Piglet died");
+        var q = eng.Log.Skip(mark).OfType<TriggerQueuedEvent>().Where(e => e.Trigger.DefinitionId == Mourner).ToList();
+        return (q.Count(e => e.Trigger.Controller == 0), q.Count(e => e.Trigger.Controller == 1));
+    }
+
+    [MtgTest]
+    public static void Test_E1_T1_StolenCreatureDies_ThiefsWatcherTriggers()
+    {
+        var (thief, owner) = StolenDies(GameEngine.WatcherAblation.None, out var eng);
+        Assert.Equal(1, thief, "603.10a/603.3a: the thief's 'another creature you control dies' triggers");
+        Assert.Equal(0, owner, "the owner's watcher does not: just before the event the Piglet was the thief's");
+        Check(eng);
+        var (t2, o2) = StolenDies(GameEngine.WatcherAblation.StoredMoverController, out var e2);
+        Console.WriteLine($"  E1 ablation StoredMoverController: thief {t2}, owner {o2} (live 1, 0)");
+        Assert.True(t2 == 0 && o2 == 1, $"ablation (stored controller): the owner's watcher triggers instead, got thief {t2} owner {o2}");
+        Check(e2);
+    }
 }
