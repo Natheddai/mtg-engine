@@ -55,11 +55,11 @@ public static partial class PerchanceTriggerTests
         return "{" + mv + "}";
     }
 
-    private static GameEngine Game(ulong seed, List<string> alice, List<string> bob)
+    private static GameEngine Game(ulong seed, List<string> alice, List<string> bob, CardDatabase? db = null)
     {
         var eng = GameEngine.NewGame(new NewGameOptions
         {
-            PlayerCount = 2, Seed = seed, Cards = ScenarioDb(),
+            PlayerCount = 2, Seed = seed, Cards = db ?? ScenarioDb(),
             Decklists = new List<List<string>> { alice, bob },
         });
         TestHelpers.KeepAllMulligans(eng);

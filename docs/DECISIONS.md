@@ -279,7 +279,8 @@ supersede with a new dated entry.
   can't be read through `HostOf` once it has left (I20). (b) `GameObject.isToken` (written when true), set on the object of
   every `TokenCreatedEvent` (plain and copy tokens) and kept across zone moves; on the object, not the definition, because a
   token copy of a nontoken card is a token (707.2). Pre-E1 logs read both as absent (null/false).
-  **Declared approximations.** (1) A watcher's "controller you/opponent" compares the mover's LKI controller, which is its
-  *stored* controller (same approximation as layers 5-7 above). (2) Declaring attackers as one event for "whenever one or more
+  **Declared approximations.** (1) *Removed in 0.3.7 T1 (ruling a079afb finding 1):* a watcher's "controller you/opponent"
+  now reads the mover's controller as S0's layers derive it (leaves) or the after-state's (enters), not its stored one;
+  pinned by `Test_E1_T1_StolenCreatureDies_ThiefsWatcherTriggers` with a stored-controller ablation. (2) Declaring attackers as one event for "whenever one or more
   creatures attack" is the reviewer's reading of 508.1 (ruling 4ff86d6 ask 5), not INT-4; it is revisited in E2. (3) Watcher
   intervening-if clauses are checked against live state at trigger time, as every other trigger's are (603.4).
