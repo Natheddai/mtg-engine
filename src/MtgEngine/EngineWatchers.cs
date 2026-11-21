@@ -30,7 +30,7 @@ public sealed partial class GameEngine
     private TriggerGroup? _group;
 
     /// <summary>TEST-ONLY ablation seams for E1/I22 (each shown failing in WatcherTests). None in production.</summary>
-    [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4, StoredMoverController = 8 }
+    [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4, StoredMoverController = 8, StoredSelfLeaveController = 16 }
     internal WatcherAblation TestWatcherAblation { get; set; }
 
     /// <summary>Opens the group of a multi-member event. Groups don't nest (an SBA batch or a destroyAll never starts inside
