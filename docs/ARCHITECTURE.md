@@ -96,6 +96,12 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   and `AttachedEvent` (`Objects.cs`/`Events.cs`); `EffectHooks.HostOf` (the only reader, I20) and `EffectiveTimestamp`
   (613.7e) in `Effects.cs`; selector `relation:"host"` in `Selectors` via `SelectorContext.HostId`. Equip is the v0.6 keyword
   expansion, reduced by `V06Checker.Reduce` to an activated `attach` (`CardEffect.Attach`, resolved in `EngineActivated.cs`).
+- Watcher triggers (0.3.7, slice E1: 603.2c, 603.6a, 603.10a, INT-4, I22): `EngineWatchers.cs` (`TriggerGroup`,
+  `OpenGroup`/`CloseGroup`, `WatchMove`/`WatchCreated`, `DetectLeaveWatchers`/`DetectEnterWatchers`, `QueueWatcher`). Groups
+  open in the destroyAll arm, around `CreateTokens` and with the SBA batch; `FinishMoveZone` and token creation report members;
+  `CommitLogged` (the one log-append path) keeps the pre-move state for single moves. Loader: `TriggerDef.Source`/`OneOrMore`
+  from a reduced card's `scope: "watcher"` (`V06Checker.Reduce`); tables `V06Tables.WatcherEvents`/`WatcherSourceFields`
+  (manifest `v06.watcherSource`). State: `GameObject.IsToken`; `LastKnownInfo.Types`/`Subtypes`/`IsToken`/`Attachments`.
 - Resolution-created continuous effects (611.2c, 613.7b): `ContinuousEffectEntry` with
   `Origin = "resolution"` (locked `AffectedIds`, `ControllerPlayer`, `CreatedTurn`); read in
   `EffectHooks.EntryAppliesTo` and the layer pass, created in `EngineActivated.cs`.

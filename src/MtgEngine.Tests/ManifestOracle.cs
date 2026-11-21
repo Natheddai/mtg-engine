@@ -246,8 +246,12 @@ public sealed class ManifestOracle
                 {
                     string pos = Str(spec, "position")!;
                     var w = Selector(v, pos, out bool ok);
-                    if (ok && w == null && pos is "target" or "staticAffected" or "triggerSource" or "attachment") Bad("Unimplemented");
-                    if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`) // T1: by position, not field name (attach names its chosen target `to`) // T1: by position, not field name (attach names its chosen target `to`)
+                    // E1: v06.watcherSource: at triggerSource, a selector with of "permanent" and only the listed fields needs no word.
+                    bool watcher = pos == "triggerSource" && Prop(v, "of", out var wof) && wof.ValueKind == JsonValueKind.String
+                        && wof.GetString() == V.GetProperty("watcherSource").GetProperty("of").GetString()
+                        && v.EnumerateObject().All(x => Has(V.GetProperty("watcherSource").GetProperty("fields"), x.Name));
+                    if (ok && w == null && !watcher && pos is "target" or "staticAffected" or "triggerSource" or "attachment") Bad("Unimplemented");
+                    if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`)
                     break;
                 }
             case "amount": Amount(v, spec, min); break;
@@ -271,7 +275,7 @@ public sealed class ManifestOracle
         var fields = V.GetProperty("selector").GetProperty("fields");
         foreach (var p in s.EnumerateObject())
         {
-            if (!fields.TryGetProperty(p.Name, out var f)) { Bad("Vocabulary"); continue; }
+            if (!fields.TryGetProperty(p.Name, out var f) || !InVersion(f)) { Bad("Vocabulary"); continue; } // E1: a field with since
             if (!Has(f.GetProperty("positions"), position)) { Bad("Position"); continue; }
             var val = p.Value; string t = Str(f, "type")!;
             string[]? set = Str(f, "valuesFrom") == "subtypes" ? Subtypes.EnumerateArray().Select(x => x.GetString()!).ToArray()

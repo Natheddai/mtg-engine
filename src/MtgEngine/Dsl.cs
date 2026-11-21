@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.6"; // 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.7"; // 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 8; // 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 9; // 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -600,7 +600,7 @@ public static partial class DslLoader
                         }
                     case "triggered":
                         trigs ??= new List<TriggerDef>();
-                        var td = TryTrigger(a, out string? twhy);
+                        var td = TryTrigger(a, out string? twhy, v06Words);
                         if (td == null) bad = twhy;
                         else trigs.Add(td);
                         break;
@@ -942,7 +942,7 @@ public static partial class DslLoader
         return true;
     }
 
-    private static TriggerDef? TryTrigger(JsonElement a, out string? why)
+    private static TriggerDef? TryTrigger(JsonElement a, out string? why, bool v06Words = false)
     {
         why = null;
         if (!a.TryGetProperty("trigger", out var tr) || tr.ValueKind != JsonValueKind.Object)
@@ -952,6 +952,16 @@ public static partial class DslLoader
         { why = $"trigger event '{on}' not implemented in Phase 2"; return null; }
         string scope = tr.TryGetProperty("scope", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "self";
         bool selfOnly = DslVocabulary.SelfScopedTriggerEventSet.Contains(on);
+        // E1: a reduced v0.6+ card's watcher source (V06Tables.WatcherSource); never reachable from a pre-0.6 file.
+        Selector? watch = null;
+        bool oneOrMore = tr.TryGetProperty("oneOrMore", out var omEl) && omEl.ValueKind == JsonValueKind.True;
+        if (scope == "watcher")
+        {
+            if (!v06Words || !V06Tables.WatcherEvents.Contains(on, StringComparer.Ordinal) || !tr.TryGetProperty("watcherSource", out var wsEl))
+            { why = $"trigger scope 'watcher' not implemented for '{on}'"; return null; }
+            watch = Selectors.Parse(wsEl);
+            scope = "self"; // passes the legacy event/scope gate below; Source decides the runtime path
+        }
         if (selfOnly && scope != "self") { why = $"trigger scope '{scope}' not implemented for '{on}' in Phase 2"; return null; }
         if (!selfOnly && !DslVocabulary.TriggerScopeSet.Contains(scope))
         { why = $"trigger scope '{scope}' unknown (scopes: {string.Join(", ", DslVocabulary.TriggerScopes)})"; return null; }
@@ -1005,10 +1015,10 @@ public static partial class DslLoader
         }
         int val = e.TryGetProperty("count", out var coEl) && coEl.TryGetInt32(out int cn) ? cn
             : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
-        if (node == "draw" && val >= 1) return new TriggerDef(ev, CardEffect.DrawCards, val, ifControls, delayed, RequiresCommander: requiresCommander);
-        if (node == "gainLife" && val >= 1) return new TriggerDef(ev, CardEffect.GainLife, val, ifControls, delayed, RequiresCommander: requiresCommander);
-        if (node == "damage" && val >= 1) return new TriggerDef(ev, CardEffect.DamageAny, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander);
-        if (node == "loseLife" && val >= 1) return new TriggerDef(ev, CardEffect.LoseLife, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander);
+        if (node == "draw" && val >= 1) return new TriggerDef(ev, CardEffect.DrawCards, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore);
+        if (node == "gainLife" && val >= 1) return new TriggerDef(ev, CardEffect.GainLife, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore);
+        if (node == "damage" && val >= 1) return new TriggerDef(ev, CardEffect.DamageAny, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore);
+        if (node == "loseLife" && val >= 1) return new TriggerDef(ev, CardEffect.LoseLife, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore);
         why = $"trigger effect '{node}' needs count/amount >= 1";
         return null;
     }

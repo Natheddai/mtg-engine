@@ -82,7 +82,9 @@ public sealed partial class GameEngine
     private LastKnownInfo LkiOf(GameObject old)
         => _sbaBatch != null && (TestSbaAblation & SbaAblation.NoTriggerLookBack) == 0 && _sbaBatch.Members.Contains(old.Id)
            && _sbaBatch.S0.Objects.TryGetValue(old.Id, out var o0)
-            ? EffectHooks.LastKnownOf(o0, _sbaBatch.S0, Cards) : EffectHooks.LastKnownOf(old, State, Cards);
+            ? EffectHooks.LastKnownOf(o0, _sbaBatch.S0, Cards)
+            : GroupLookBack(old.Id) is { } g0 ? EffectHooks.LastKnownOf(g0.Objects[old.Id], g0, Cards) // E1: a destroyAll member (INT-4)
+            : EffectHooks.LastKnownOf(old, State, Cards);
     private int NextReq() => _nextRequestId++;
 
     private GameEngine(CardDatabase cards) { Cards = cards; }
@@ -144,12 +146,21 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Commit an event: propose through the pre-event hook, assign Seq, fold, log. Returns the logged event.</summary>
+    /// <summary>The one place an event enters the log and state. E1: remembers the state immediately before the latest move, the
+    /// S0 of a single-move trigger group (603.10a look-back), so a resume's commit needs no staged snapshot (I18).</summary>
+    private void CommitLogged(GameEvent e)
+    {
+        if (e is ObjectMovedZoneEvent) _preMove = (e.Seq, State);
+        _log.Add(e);
+        State = EventApplier.Apply(State, e);
+    }
+    private (int Seq, GameState S0) _preMove;
+
     private GameEvent Append(GameEvent ev)
     {
         var proposed = EffectHooks.Propose(ev, State);
         var withSeq = proposed with { Seq = _seq++ };
-        _log.Add(withSeq);
-        State = EventApplier.Apply(State, withSeq);
+        CommitLogged(withSeq);
         if (withSeq is TurnStartedEvent ts) Append(new PlayerTurnBeganEvent(0, ts.ActivePlayer, ts.TurnNumber)); // 0.3.1: 302.6 marks
         return withSeq;
     }
@@ -179,21 +190,18 @@ public sealed partial class GameEngine
             var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, State, Cards, excluded, depth, lookBack);
             if (outcome.Event != null)
             {
-                _log.Add(outcome.Event);
-                State = EventApplier.Apply(State, outcome.Event);
+                CommitLogged(outcome.Event);
             }
             foreach (var a in outcome.Applied)
             {
                 var aev = new ReplacementAppliedEvent(0, a.Id, seq, a.Kind, a.NewRemaining, a.Note);
                 var withSeq = aev with { Seq = _seq++ };
-                _log.Add(withSeq);
-                State = EventApplier.Apply(State, withSeq);
+                CommitLogged(withSeq);
                 if (a.Exhausted)
                 {
                     var rev = new ReplacementRetiredEvent(0, a.Id, "shield exhausted");
                     var rseq = rev with { Seq = _seq++ };
-                    _log.Add(rseq);
-                    State = EventApplier.Apply(State, rseq);
+                    CommitLogged(rseq);
                 }
             }
             var emission = outcome.Emission ?? TestEmitHook?.Invoke(proposed0);
@@ -278,7 +286,7 @@ public sealed partial class GameEngine
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
                 new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
-                    old.PlusOneCounters, State.TurnNumber),
+                    old.PlusOneCounters, State.TurnNumber) { IsToken = old.IsToken }, // E1: a token stays a token (111.1)
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
@@ -308,22 +316,19 @@ public sealed partial class GameEngine
         GameEvent? main = null;
         if (outcome.Event != null)
         {
-            _log.Add(outcome.Event);
-            State = EventApplier.Apply(State, outcome.Event);
+            CommitLogged(outcome.Event);
             main = outcome.Event;
         }
         foreach (var a in outcome.Applied)
         {
             var aev = new ReplacementAppliedEvent(0, a.Id, seq, a.Kind, a.NewRemaining, a.Note);
             var withSeq = aev with { Seq = _seq++ };
-            _log.Add(withSeq);
-            State = EventApplier.Apply(State, withSeq);
+            CommitLogged(withSeq);
             if (a.Exhausted)
             {
                 var rev = new ReplacementRetiredEvent(0, a.Id, "shield exhausted");
                 var rseq = rev with { Seq = _seq++ };
-                _log.Add(rseq);
-                State = EventApplier.Apply(State, rseq);
+                CommitLogged(rseq);
             }
         }
         if (staged is MoveResume mr && main is ObjectMovedZoneEvent mv)
@@ -504,6 +509,7 @@ public sealed partial class GameEngine
             DetectStaticEntry(ev.NewObject, ev.Seq);
             DetectReplacementEntry(ev.NewObject, ev.Seq);
         }
+        WatchMove(ev); // E1: watchers (member of the open group, or a group of one)
     }
 
     /// <summary>Draw loop body: each draw is its own pausable event; the caller
@@ -575,6 +581,7 @@ public sealed partial class GameEngine
     /// <summary>Wrath tail: own spell to graveyard (or cease) + MassDestroy marker. Returns false on pause.</summary>
     private bool FinishMassDestroyTail(int stackId, int spellObjectId)
     {
+        CloseGroup("destroyAll");
         var tail = new ResolveSpellTail(null, null, "", stackId, SpellOutcome.MassDestroy, null, null);
         MoveSpellToGraveyardOrCeasePausable(spellObjectId, stackId, "spell resolved", tail);
         return !Paused();
@@ -727,7 +734,7 @@ public sealed partial class GameEngine
         if (!State.Players[playerIndex].IsAlive) return;
         _cast = null;
         _pendingReplacement = null; // 616.1 staging never survives a player leaving (like other Pending)
-        _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; // nor do the SBA mark and batch that ride it (D1)
+        _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; // nor do the SBA mark and batch that ride it (D1)
         _pendingCopyChoice = null; // staged copy-target choice is discarded the same way
         _activation = null; // an activation's choices are discarded the same way (nothing was logged)
         _manaChoice = null; // a pending mana color choice of the leaver's ability is dropped with it
@@ -829,7 +836,7 @@ public sealed partial class GameEngine
         var lki = LkiOf(old);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
-            toZone, tapped, 0, old.PlusOneCounters, State.TurnNumber);
+            toZone, tapped, 0, old.PlusOneCounters, State.TurnNumber) { IsToken = old.IsToken }; // E1: a token stays a token (111.1)
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
@@ -1000,12 +1007,15 @@ public sealed partial class GameEngine
             && mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield
             && _sbaBatch.S0.Objects.TryGetValue(mv.OldObjectId, out var o0))
         { selfProbe = o0; view = _sbaBatch.S0; }
+        else if (mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield && GroupLookBack(mv.OldObjectId) is { } g0)
+        { selfProbe = g0.Objects[mv.OldObjectId]; view = g0; } // E1 (INT-4): one destroyAll is one event, so its members look back to S0 too
         if (mv.NewObject.Zone == Zone.Battlefield
             && State.Objects.TryGetValue(mv.NewObject.Id, out var entered)
             && EffectHooks.TryEffectiveDef(entered, State, Cards, out var edef) && edef != null)
         { selfProbe = entered; selfDef = edef; }
         foreach (var tr in EffectHooks.EffectiveTriggers(selfProbe, view, Cards))
         {
+            if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
             bool fire = tr.Event switch
             {
                 TriggerEvent.EntersBattlefield => mv.NewObject.Zone == Zone.Battlefield,
@@ -1033,6 +1043,7 @@ public sealed partial class GameEngine
         if (!EffectHooks.TryEffectiveDef(entered, State, Cards, out var edef) || edef == null) return;
         foreach (var tr in EffectHooks.EffectiveTriggers(entered, State, Cards))
         {
+            if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
             if (tr.Event != TriggerEvent.EntersBattlefield) continue;
             QueueTrigger(entered.ControllerIndex, edef.Id, entered.Id, $"{edef.Name} ETB",
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
@@ -1049,6 +1060,7 @@ public sealed partial class GameEngine
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
             foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
             {
+                if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (tr.Event != TriggerEvent.Draw) continue;
                 QueueTrigger(player, def.Id, id, $"{def.Name} draw",
                     tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
@@ -1579,6 +1591,7 @@ public sealed partial class GameEngine
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
             foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
             {
+                if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (tr.Event != TriggerEvent.Attacks) continue;
                 QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
                     tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
@@ -1733,6 +1746,7 @@ public sealed partial class GameEngine
         if (!Cards.TryGet(so.DefinitionId, out var def) || def == null) return;
         foreach (var tr in EffectHooks.EffectiveTriggers(so, State, Cards))
         {
+            if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
             if (tr.Event != TriggerEvent.DealsDamage) continue;
             QueueTrigger(sourceController, def.Id, sourceId, $"{def.Name} deals damage",
                 tr.Effect, tr.EffectValue, devSeq, EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
@@ -1753,15 +1767,20 @@ public sealed partial class GameEngine
     private void CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason)
     {
         if (!Cards.TryGet(tokenDefId, out var td) || td == null || !td.IsCreature) return; // loader-guaranteed
+        bool own = _group == null; // E1: one CreateTokens call is one event (603.6a, INT-4); inside another group it joins it
+        if (own) OpenGroup("tokens", State);
         for (int i = 0; i < count; i++)
         {
             int nid = State.NextObjectId;
             var nobj = new GameObject(nid, tokenDefId, controller, controller, Zone.Battlefield,
-                false, 0, 0, State.TurnNumber);
+                false, 0, 0, State.TurnNumber) { IsToken = true }; // E1: 111.1
+            var s0 = State;
             var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, reason, causeStack));
             DetectStaticEntry(nobj, tev.Seq);
             DetectReplacementEntry(nobj, tev.Seq);
+            WatchCreated(tev, s0);
         }
+        if (own) CloseGroup("tokens");
     }
 
     private void DealCombatDamage(bool firstStrikeStep)
@@ -2098,6 +2117,8 @@ public sealed partial class GameEngine
     /// without AutoAdvance.</summary>
     private void CheckSbaMark()
     {
+        if (_group != null && Pending is not ReplacementOrderRequest)
+            throw new InvalidOperationException($"E1: trigger group '{_group.Kind}' outlived its event (pending {Pending?.GetType().Name ?? "none"}).");
         if (_sbaMark == null && _sbaBatch == null) return;
         if (_sbaMark != null && Pending is ReplacementOrderRequest r && r.RequestId == _sbaMarkRequest) return;
         throw new InvalidOperationException(_sbaMark == null
@@ -2110,7 +2131,7 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; return; }
             if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest) return; // unwound from a pause; resume continues
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
@@ -2292,6 +2313,7 @@ public sealed partial class GameEngine
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
             foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
             {
+                if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (tr.Event != want) continue;
                 QueueTrigger(o.ControllerIndex, def.Id, id, $"{def.Name} {want}",
                     tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
@@ -2435,6 +2457,7 @@ public sealed partial class GameEngine
             .Concat(losers.Select(l => new SbaAction(Rule(l.Reason), null, l.PlayerIndex))).ToImmutableArray();
         Append(new StateBasedActionsEvent(0, actions));
         _sbaBatch = new SbaBatch { S0 = s0, Members = moveRule.Keys.ToImmutableHashSet() };
+        OpenGroup("sba", s0); // E1 (INT-4): the batch is one event for watchers; members' LKI already reads S0 (INT-3)
         // 704.3: the unattaches are performed first. They are unreplaceable and never pause, and nothing later in the batch reads
         // them (moves, LKI and triggers look back at S0, INT-3), so the pause/resume staging (SbaBatchRemainder) is unchanged.
         foreach (var id in unattach) UnattachObject(State.Objects[id], "sba 704.5n");
@@ -2470,6 +2493,7 @@ public sealed partial class GameEngine
     {
         var b = _sbaBatch ?? throw new InvalidOperationException("D1: SBA batch end without a batch.");
         _sbaBatch = null;
+        CloseGroup("sba");
         foreach (var (id, reason) in b.Departed)
         {
             RetireSourceEffects(id, $"source left the battlefield ({reason})");
@@ -2841,6 +2865,10 @@ public sealed partial class GameEngine
                     // so a Rest-style source still covers the whole batch (its
                     // entry retires with its own move, last).
                     var victims = State.Battlefield.ToArray();
+                    // E1 (INT-4, 603.10a): one destroyAll resolution is one event. Its members' LKI and leaves-abilities look back
+                    // to the state it began from; watchers are checked once at its end (FinishMassDestroyTail).
+                    OpenGroup("destroyAll", State, victims.Where(id => State.Objects.TryGetValue(id, out var v0) && IsCreature(v0)
+                        && !HasKeyword(v0, Keywords.Indestructible)).ToImmutableHashSet());
                     var isSource = new HashSet<int>(State.ReplacementEffects.Select(e => e.SourceObjectId));
                     var ordered = victims.OrderBy(id => isSource.Contains(id) ? 1 : 0).ToArray();
                     foreach (int id in ordered)
@@ -2950,13 +2978,15 @@ public sealed partial class GameEngine
                     var snap = EffectHooks.CopySnapshot(to, State, def.CopyExceptKeywords, def.CopyExceptTypes);
                     int nid = State.NextObjectId;
                     var nobj = new GameObject(nid, snap.CopiedDefId, top.ControllerIndex, top.ControllerIndex,
-                        Zone.Battlefield, Cards.Get(snap.CopiedDefId).EntersTapped, 0, 0, State.TurnNumber); // 614.12: the copy's definition, not the spell's
+                        Zone.Battlefield, Cards.Get(snap.CopiedDefId).EntersTapped, 0, 0, State.TurnNumber) { IsToken = true }; // E1: a token copy is a token (707.2, 111.1); 614.12: the copy's definition, not the spell's
                     int cid = State.NextCopyId;
+                    var ts0 = State;
                     var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, $"{def.Name} creates a token copy", top.StackId));
                     Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords.ToImmutableOrNull(), snap.ExceptTypes.ToImmutableOrNull(), tev.Seq)));
                     DetectStaticEntry(nobj, tev.Seq);
                     DetectReplacementEntry(nobj, tev.Seq);
                     DetectTokenEntryTriggers(nobj, tev.Seq);
+                    WatchCreated(tev, ts0); // E1: after the CopiedEvent, so watchers see the copy (603.6a, 707.2)
                     var ttail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.CopyToken, null, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", ttail);
                     if (Paused()) return;

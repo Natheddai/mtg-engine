@@ -647,7 +647,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.9", "9.9" })
+        foreach (var v in new[] { "1.0", "0.10", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }
@@ -1215,6 +1215,35 @@ public static class InvariantTests
         // The real caller side still derives: EntryAppliesTo's layered overload is where Derived* is called, not Selectors.
         Assert.True(I21Violation(new MethodBase[] { typeof(EffectHooks).GetMethod("EntryAppliesTo", new[] { typeof(ContinuousEffectEntry), typeof(GameObject), typeof(GameState), typeof(CardDatabase) })! }) != null,
             "control: the layered EntryAppliesTo overload derives the view (the scan is not blind)");
+    }
+
+    /// <summary>I22 (E1): the leaves arm of watcher detection reads only the group's S0 (its `view` parameter) and the movers' logged
+    /// LKI: its body references neither the engine's live State nor EffectHooks.HostOf (603.10a; second opinion #10). The enters arm
+    /// (look-forward) does read live state, which shows the scan is not blind. Behaviour half: the three ablations in WatcherTests.</summary>
+    [MtgTest]
+    public static void Test_Inv22_LeaveWatchersReadOnlyS0AndLki()
+    {
+        const BindingFlags f = BindingFlags.NonPublic | BindingFlags.Instance;
+        var leave = typeof(GameEngine).GetMethod("DetectLeaveWatchers", f)!;
+        var enter = typeof(GameEngine).GetMethod("DetectEnterWatchers", f)!;
+        Assert.True(leave != null && enter != null, "both arms exist");
+        Assert.True(leave.GetParameters().Any(p => p.ParameterType == typeof(GameState)), "the leaves arm takes its view (S0) as a parameter");
+        byte[]? probe;
+        try { probe = leave.GetMethodBody()?.GetILAsByteArray(); }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException) { probe = null; }
+        if (probe == null || probe.Length == 0) throw new SkipException("I22 IL half not run: this runtime cannot read method IL");
+        string? Bad(MethodBase m) => IlReferences(m).Select(r =>
+            r.DeclaringType == typeof(GameEngine) && r.Name == "get_State" ? "GameEngine.State"
+            : r.DeclaringType == typeof(EffectHooks) && r.Name == "HostOf" ? "EffectHooks.HostOf" : null).FirstOrDefault(x => x != null);
+        string? v = Bad(leave);
+        Assert.True(v == null, "I22: the leaves arm reads " + v);
+        Assert.True(Bad(enter) != null, "control: the enters arm reads live state (the scan is not blind)");
+        Assert.True(Bad(typeof(I22Decoy).GetMethod("Leaves", BindingFlags.Public | BindingFlags.Static)!) != null, "decoy: a leaves arm calling HostOf is caught");
+    }
+
+    private static class I22Decoy
+    {
+        public static bool Leaves(GameObject w, GameState s) => EffectHooks.HostOf(w, s) != null;
     }
 
     /// <summary>I21 ablation decoy: a "selector" that derives types itself, one call removed.</summary>

@@ -285,6 +285,27 @@ public static class Describe
         _ => kw + ".",
     };
 
+    /// <summary>E1: "Whenever another nontoken Goblin creature you control dies".</summary>
+    private static string WatcherWhen(TriggerDef t)
+    {
+        var s = t.Source!;
+        var words = new List<string>();
+        if (s.Other) words.Add("another");
+        if (s.Token == false) words.Add("nontoken");
+        words.AddRange(s.Supertypes.Select(x => x.ToLowerInvariant()));
+        words.AddRange(s.Subtypes);
+        words.AddRange(s.Types.Select(x => x.ToLowerInvariant()));
+        if (s.Types.IsEmpty && s.Subtypes.IsEmpty) words.Add("permanent");
+        if (s.Token == true) words.Add("token");
+        string noun = string.Join(" ", words);
+        if (s.Relation == "host") noun = "the permanent this is attached to";
+        string ctl = s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" };
+        string verb = t.Event switch { TriggerEvent.Dies => "dies", TriggerEvent.LeavesBattlefield => "leaves the battlefield", _ => "enters" };
+        if (t.OneOrMore) return $"Whenever one or more {noun}{ctl} {(verb == "dies" ? "die" : verb == "enters" ? "enter" : "leave the battlefield")} at once";
+        string art = s.Other || noun.StartsWith("the ") ? "" : (noun.Length > 0 && "aeiou".Contains(noun[0]) ? "an " : "a ");
+        return $"Whenever {art}{noun}{ctl} {verb}";
+    }
+
     private static string TriggerSentence(CardDefinition def, TriggerDef t)
     {
         string when = t.Event switch
@@ -299,6 +320,7 @@ public static class Describe
             TriggerEvent.Draw => "Whenever you draw a card",
             _ => $"When {def.Name} triggers",
         };
+        if (t.Source != null) when = WatcherWhen(t); // E1
         if (t.IfControls != null) when += $", if you control {Article(t.IfControls)} {t.IfControls}";
         if (t.RequiresCommander) when += ", if you control your commander";
         string what = t.Effect switch

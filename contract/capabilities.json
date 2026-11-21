@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.6",
-  "dsl": "0.8",
+  "engine": "0.3.7",
+  "dsl": "0.9",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -9,7 +9,8 @@
     "0.5",
     "0.6",
     "0.7",
-    "0.8"
+    "0.8",
+    "0.9"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -1197,7 +1198,8 @@
           "valuesFrom": null,
           "positions": [
             "staticAffected",
-            "target"
+            "target",
+            "triggerSource"
           ],
           "sub": null
         },
@@ -1292,6 +1294,16 @@
             "conditionObject"
           ],
           "sub": null
+        },
+        "token": {
+          "type": "bool",
+          "values": null,
+          "valuesFrom": null,
+          "positions": [
+            "triggerSource"
+          ],
+          "sub": null,
+          "since": "0.9"
         },
         "types": {
           "type": "enumlist",
@@ -1830,6 +1842,12 @@
                 "required": true,
                 "position": "triggerSource",
                 "nonEmpty": false
+              },
+              "oneOrMore": {
+                "type": "bool",
+                "required": false,
+                "nonEmpty": false,
+                "since": "0.9"
               }
             }
           }
@@ -3004,10 +3022,7 @@
             "op": "in",
             "value": [
               "attacks",
-              "dealsDamage",
-              "dies",
-              "entersBattlefield",
-              "leavesBattlefield"
+              "dealsDamage"
             ]
           }
         ],
@@ -3016,6 +3031,74 @@
             "path": "trigger.source.self",
             "op": "eq",
             "value": true
+          }
+        ]
+      },
+      {
+        "id": "watcherEventSourceIsPermanent",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "trigger.on",
+            "op": "in",
+            "value": [
+              "dies",
+              "entersBattlefield",
+              "leavesBattlefield"
+            ]
+          },
+          {
+            "path": "trigger.source.of",
+            "op": "in",
+            "value": [
+              "any",
+              "card",
+              "player",
+              "spell"
+            ]
+          }
+        ],
+        "then": []
+      },
+      {
+        "id": "watcherSourceNeedsWatcherEvent",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "trigger.source.of",
+            "op": "eq",
+            "value": "permanent"
+          },
+          {
+            "path": "trigger.on",
+            "op": "in",
+            "value": [
+              "draw",
+              "endStep",
+              "upkeep"
+            ]
+          }
+        ],
+        "then": []
+      },
+      {
+        "id": "oneOrMoreNeedsWatcherSource",
+        "scope": "ability",
+        "kind": "implies",
+        "if": [
+          {
+            "path": "trigger.oneOrMore",
+            "op": "eq",
+            "value": true
+          }
+        ],
+        "then": [
+          {
+            "path": "trigger.source.of",
+            "op": "eq",
+            "value": "permanent"
           }
         ]
       },
@@ -3284,6 +3367,22 @@
         "then": []
       },
       {
+        "id": "selfExcludes_token",
+        "scope": "selector",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "self",
+            "op": "present"
+          },
+          {
+            "path": "token",
+            "op": "present"
+          }
+        ],
+        "then": []
+      },
+      {
         "id": "selfExcludes_types",
         "scope": "selector",
         "kind": "forbids",
@@ -3324,6 +3423,26 @@
       "Role",
       "Room",
       "Saga"
-    ]
+    ],
+    "watcherSource": {
+      "events": [
+        "dies",
+        "entersBattlefield",
+        "leavesBattlefield"
+      ],
+      "of": "permanent",
+      "fields": [
+        "controller",
+        "notSubtypes",
+        "notTypes",
+        "of",
+        "other",
+        "relation",
+        "subtypes",
+        "supertypes",
+        "token",
+        "types"
+      ]
+    }
   }
 }

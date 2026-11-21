@@ -128,7 +128,9 @@ public sealed record TriggerDef(
     string? IfControls = null, // intervening-if: controller must control a permanent with this definition id (checked at trigger + place + resolve)
     TurnStep? DelayedUntilStep = null, // if set, resolving queues a delayed trigger for this step (603.7)
     string? TargetPlayer = null, // fixed player selector for one-shot trigger effects ("you"/"eachOpponent"/"eachPlayer")
-    bool RequiresCommander = false // intervening-if controlsCommander (checked at trigger + place + resolve)
+    bool RequiresCommander = false, // intervening-if controlsCommander (checked at trigger + place + resolve)
+    Selector? Source = null, // E1: a watcher source (603.6a/603.6c); null = the ability's own source (the self path)
+    bool OneOrMore = false   // E1: 603.2c, once per event when at least one member matches (INT-4)
 );
 
 /// <summary>One structured static ability (CR 604/611; layers slice wires all

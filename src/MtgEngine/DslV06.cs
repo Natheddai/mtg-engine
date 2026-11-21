@@ -240,7 +240,10 @@ public sealed class V06Checker
             case "selector":
                 {
                     string? word = Selector(v, spec.Position!, out bool ok);
-                    if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment")
+                    // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
+                    // pair it with the watcher events.
+                    if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v)) { }
+                    else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
                     // AE: an effect's chosen-target slot is the one at position "target" (attach names it `to`).
                     if (ok && word != null && spec.Position == "target" && ctx.Kind != null) _lastTarget = word;
@@ -270,7 +273,7 @@ public sealed class V06Checker
         int before = F.Count;
         foreach (var p in s.EnumerateObject())
         {
-            if (!T.SelectorFields.TryGetValue(p.Name, out var f)) { Fail(RejectionCauses.Vocabulary, $"selector field '{p.Name}' unknown"); continue; }
+            if (!T.SelectorFields.TryGetValue(p.Name, out var f) || !InVersion(f.Since)) { Fail(RejectionCauses.Vocabulary, $"selector field '{p.Name}' unknown"); continue; }
             if (!f.Positions.Contains(position)) { Fail(RejectionCauses.Position, $"selector field '{p.Name}' not legal at position {position}"); continue; }
             var v = p.Value;
             switch (f.Type)
@@ -536,7 +539,13 @@ public sealed class V06Checker
                 {
                     case "triggered":
                         if (a["trigger"] is JsonObject tr && tr["source"] is JsonNode src)
-                        { tr["scope"] = chk.Word("triggerSource", src); tr.Remove("source"); }
+                        {
+                            // E1: a watcher source has no word; the reduced card carries it whole (scope "watcher").
+                            using var sd = JsonDocument.Parse(src.ToJsonString());
+                            if (chk.TryWord("triggerSource", sd.RootElement) is string sw) tr["scope"] = sw;
+                            else { tr["scope"] = "watcher"; tr["watcherSource"] = src.DeepClone(); }
+                            tr.Remove("source");
+                        }
                         if (a["interveningIf"] is JsonObject ii) a["interveningIf"] = ReduceCondition(ii);
                         chk.ReduceEffects(a);
                         break;
@@ -566,6 +575,9 @@ public sealed class V06Checker
         if (o["spell"] is JsonObject sp) chk.ReduceEffects(sp);
         return o;
     }
+
+    private string? TryWord(string position, JsonElement sel)
+        => _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(sel), out var w) ? w : null;
 
     private string Word(string position, JsonNode sel)
     {

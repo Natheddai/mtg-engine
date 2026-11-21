@@ -67,3 +67,27 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   `Test_D1Batch_Ablation_NoLookBack_LaterMemberDies` (no look-back: the later member dies). Also exercised by
   `Test_D1Batch_TwoOrderRequestsInOneBatch_ReexecuteAndTrap` (the second member's candidates include the first member's
   effect). Code: `ReplacementEngine.EvalState`, `GameEngine.LookBackFor`.
+
+## INT-4 — What is one event for "one or more" and for look-back?
+
+- **Question.** "Whenever one or more creatures die" triggers once per event, "whenever a creature dies" once per creature, and
+  leaves-the-battlefield abilities look back to immediately before the event. Which engine operations are one event?
+- **Ruling.** 603.2c: an ability triggers once each time its trigger event occurs, and repeatedly if one event contains
+  multiple occurrences; "one or more" triggers once per event. One event is: **one destroy-all resolution** (603.10a's own
+  example: a spell destroying all artifacts, creatures and enchantments makes an artifact's "whenever a creature dies" trigger
+  once per creature, although the artifact dies at the same time); **one combat damage step** (510.2: all combat damage in a
+  step is dealt simultaneously; a first-strike step and the regular step are two events, 510.4); **one `CreateTokens` call**
+  (603.6a: "each time an event puts one or more permanents onto the battlefield"); **one SBA batch** (704.3, INT-3).
+  Declaring attackers as one event is *not* part of INT-4 (a declared approximation in DECISIONS, revisited in E2).
+- **Sources.**
+  - Level 1: CR 603.2c, 603.6a, 603.10a (and its example), 510.2, 510.4, 704.3 (`docs/cr/MagicCompRules_20261106.txt`).
+  - Level 2 (secondary, quoted to the reviewer, not checked on Gatherer itself): the Blood Artist ruling, that it triggers for
+    each creature that dies at the same time as it.
+  - Level 4: Magic Judges Rules Tips blog, https://blogs.magicjudges.org/rulestips/?p=3974 (the two combat damage steps).
+- **Date.** Ruling 4ff86d6, 2026-11-20 (`rulings/2026-11-20-4ff86d6-e1-go.md`, ask 5).
+- **Level.** 1.
+- **Tests.** `PerchanceTriggerTests.Test_Perchance_T29_One_or_more_dies_once_for_simultaneous` (once per destroy-all),
+  `Test_Perchance_T30_A_creature_dies_once_per_creature` and `Test_Perchance_T09_*` (per creature, dying watcher included),
+  `Test_Perchance_T07_Token_pair_triggers_twice` (one `CreateTokens` call), `Test_Perchance_T23_*` (SBA batch after combat
+  damage); ablations `WatcherTests.Test_E1_I22_Ablation_*`. Code: `GameEngine.OpenGroup`/`DetectWatchers` (`EngineWatchers.cs`).
+  The combat-damage-step grouping has no reader yet (E2: "deals combat damage to a player").
