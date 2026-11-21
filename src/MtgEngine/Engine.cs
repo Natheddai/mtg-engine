@@ -1031,8 +1031,13 @@ public sealed partial class GameEngine
             var named = isEnter ? selfDef : def;
             string what = tr.Event == TriggerEvent.EntersBattlefield ? "ETB"
                 : tr.Event == TriggerEvent.Dies ? "dies" : "leaves";
-            QueueTrigger(controller, named.Id, mv.OldObjectId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, mv.LastKnown, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+            // An enters trigger's source is the permanent that entered (the new object, 400.7), not the object it was before the
+            // move: "it deals 1 damage" is dealt by the permanent, so its damage triggers and keywords apply (0.3.8 fix). Leaves
+            // triggers keep the departed object and its LKI (113.7a).
+            int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
+            var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
+            QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
         }
     }
 

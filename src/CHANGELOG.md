@@ -12,6 +12,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - Fixes: a departing object's own dies/leaves trigger and damage triggers use the derived controller (603.3a); attack/block
   legality reads the derived controller (own B2 bug).
 - Tests: E2Tests (10, 6 ablations, both orders in a combat step), fuzz reach `attackWatcher`/`damageWatcher`.
+- Fix (pre-existing): an enters trigger's source is the permanent that entered, not its spell object (damage it deals counts).
 
 ## 0.3.7: slice E1, watcher triggers (ruling 4ff86d6)
 - Triggers whose source is a selector over permanents ("whenever another creature you control dies") for dies, enters and
