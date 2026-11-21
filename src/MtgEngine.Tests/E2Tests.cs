@@ -30,7 +30,7 @@ public static partial class PerchanceTriggerTests
            + "\"abilities\":[{\"kind\":\"replacement\",\"replaces\":{\"event\":\"damage\",\"scope\":\"you\"},\"instead\":{\"node\":\"" + node + "\"" + extra + "},\"duration\":\"indefinite\"}]}";
 
     private const string Rallier = "e2_rallier", Warcry = "e2_warcry", Banner = "e2_banner", Sword = "e2_sword", Raidmark = "e2_raidmark",
-        Trampler = "e2_trampler", Pinger = "e2_pinger", FirstStriker = "e2_first_striker", DmgDraw = "e2_dmg_draw", DmgGain = "e2_dmg_gain";
+        Trampler = "e2_trampler", Pinger = "e2_pinger", EtbPinger = "e2_etb_pinger", FirstStriker = "e2_first_striker", DmgDraw = "e2_dmg_draw", DmgGain = "e2_dmg_gain";
 
     internal static readonly string[] E2CardJson =
     {
@@ -47,6 +47,9 @@ public static partial class PerchanceTriggerTests
             + Trig("{\"on\":\"dealsDamage\",\"source\":{\"self\":true},\"recipient\":{\"controller\":\"opponent\",\"of\":\"player\"}}", Draw1) + ","
             + Trig("{\"on\":\"dealsDamage\",\"source\":{\"self\":true},\"combat\":true}", Gain(5))),
         E2Creature(FirstStriker, 2, 2, "", "\"first_strike\""),
+        E2Creature(EtbPinger, 1, 3, Trig("{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}}",
+                "{\"node\":\"damage\",\"amount\":1,\"target\":{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"}}") + ","
+            + Trig("{\"on\":\"dealsDamage\",\"source\":{\"self\":true}}", Gain(1))),
         E2Repl(DmgDraw, "draw", ",\"amount\":2"),
         E2Repl(DmgGain, "gainLife", ",\"amount\":3"),
     };
@@ -334,5 +337,20 @@ public static partial class PerchanceTriggerTests
             var ab = V06Tables.Default with { Constraints = V06Tables.Default.Constraints.Where(c => c.Id != cid).ToArray() };
             Assert.True(V06Checker.Check(card, ab, minor: 10).Supported, $"ablation: {cid} deleted -> {rowId} accepted by the tables");
         }
+    }
+
+    // ------------------------------------------------------------------ pre-existing bug: an ETB trigger's source is the permanent
+    [MtgTest]
+    public static void Test_E2_EtbTriggerSourceIsThePermanent()
+    {
+        var eng = E2Game(9708, Big((EtbPinger, 6)), Big((Ox, 2)));
+        int mark = eng.Log.Count, life = Life(eng, 0);
+        int p = Play(eng, 0, EtbPinger);
+        var dmg = eng.Log.Skip(mark).OfType<DamageDealtEvent>().Where(d => d.RecipientPlayerIndex == 1).ToList();
+        Assert.Equal(1, dmg.Count, "the ETB trigger deals 1 damage to the opponent");
+        Assert.Equal(p, dmg[0].SourceObjectId, "603.6a/113.7a: the source of 'it deals 1 damage' is the permanent, not the spell object it was");
+        Assert.Equal(1, Q(eng, mark, EtbPinger) - 1, "so its own 'whenever ~ deals damage' triggers (ETB + deals-damage = 2 queued)");
+        Assert.Equal(life + 1, Life(eng, 0), "Alice gains 1");
+        Check(eng);
     }
 }
