@@ -86,18 +86,8 @@ public static partial class PerchanceTriggerTests
         return eng.State.Battlefield.FirstOrDefault(id => !before.Contains(id) && eng.State.Objects[id].DefinitionId == defId, -1);
     }
 
-    /// <summary>Resolve the stack, including triggers queued by the last resolution (placed when a player would next receive priority).</summary>
-    private static void Settle(GameEngine eng)
-    {
-        for (int i = 0; i < 20; i++)
-        {
-            TestHelpers.ResolveAll(eng);
-            TestHelpers.AutoHandleNonPriority(eng);
-            if (eng.State.Stack.IsEmpty && eng.State.QueuedTriggers.IsEmpty) return;
-            if (eng.State.Stack.IsEmpty)
-                throw new Exception($"{eng.State.QueuedTriggers.Length} queued trigger(s) with an empty stack and {eng.Pending?.GetType().Name} pending");
-        }
-    }
+    /// <summary>Resolve the stack and the trigger queue (TestHelpers.ResolveAll settles since ruling a079afb finding 2).</summary>
+    private static void Settle(GameEngine eng) => TestHelpers.ResolveAll(eng);
 
     /// <summary>Watcher triggers queued since the log mark, by watcher definition.</summary>
     private static int Watched(GameEngine eng, int mark, string watcherDef)

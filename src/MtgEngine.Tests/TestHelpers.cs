@@ -347,13 +347,18 @@ public static class TestHelpers
     }
 
     /// <summary>Resolve the stack fully (all players pass until empty), handling triggers/discards.</summary>
+    /// Ruling a079afb finding 2: it settles. When the last resolution queues two or more triggers for one player, the stack is
+    /// empty while a TriggerOrderRequest is pending; the loop keeps going until both the stack and the trigger queue are empty.
     public static void ResolveAll(GameEngine eng, int maxSteps = 500)
     {
         int n = 0;
-        while (!eng.State.Stack.IsEmpty && n++ < maxSteps)
+        while ((!eng.State.Stack.IsEmpty || !eng.State.QueuedTriggers.IsEmpty) && n++ < maxSteps)
         {
             if (eng.State.IsGameOver) return;
             AutoHandleNonPriority(eng);
+            if (eng.State.Stack.IsEmpty && eng.State.QueuedTriggers.IsEmpty) break;
+            if (eng.State.Stack.IsEmpty && eng.Pending is PriorityActionRequest)
+                throw new Exception($"ResolveAll: {eng.State.QueuedTriggers.Length} trigger(s) queued with an empty stack and priority pending");
             if (eng.Pending is PriorityActionRequest pr)
             {
                 var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
@@ -362,7 +367,8 @@ public static class TestHelpers
             else if (eng.Pending is null) return;
             else throw new Exception($"ResolveAll stuck on {eng.Pending.GetType().Name}");
         }
-        if (!eng.State.Stack.IsEmpty) throw new Exception("ResolveAll: stack not empty after max steps.");
+        if (!eng.State.Stack.IsEmpty || (!eng.State.IsGameOver && !eng.State.QueuedTriggers.IsEmpty))
+            throw new Exception("ResolveAll: stack or trigger queue not empty after max steps.");
     }
 
     /// <summary>Cast a creature from hand and resolve it; returns its battlefield id.
