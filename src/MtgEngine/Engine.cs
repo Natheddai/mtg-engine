@@ -956,6 +956,7 @@ public sealed partial class GameEngine
 
     private bool HasKeyword(GameObject o, string kw) => EffectHooks.HasKeyword(o, kw, State, Cards);
     private bool IsCreature(GameObject o) => EffectHooks.IsCreatureDerived(o, State, Cards);
+    private int Ctl(GameObject o) => EffectHooks.DerivedController(o, State, Cards); // layer 2 (613.1b): who controls it now
     private List<TriggerDef> TriggersOf(GameObject o) => EffectHooks.EffectiveTriggers(o, State, Cards);
     private ManaColor? ProducesOf(GameObject o) => EffectHooks.EffectiveProduces(o, State, Cards);
     private ManaCost? WardOf(GameObject o) => EffectHooks.EffectiveWard(o, State, Cards);
@@ -1453,7 +1454,7 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (o.ControllerIndex != player || o.Zone != Zone.Battlefield) continue;
+            if (Ctl(o) != player || o.Zone != Zone.Battlefield) continue; // 508.1a: the creatures the player controls (layer 2)
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (o.Tapped) continue; // 508.1a
             if (HasKeyword(o, Keywords.Defender) || HasKeyword(o, Keywords.CantAttack)) continue;
@@ -1467,7 +1468,7 @@ public sealed partial class GameEngine
     {
         if (!State.Objects.TryGetValue(creatureId, out var o) || o.Zone != Zone.Battlefield)
             return $"Attacker {creatureId} is not on the battlefield.";
-        if (o.ControllerIndex != player) return $"You do not control attacker {creatureId}.";
+        if (Ctl(o) != player) return $"You do not control attacker {creatureId}.";
         if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o))
             return $"Permanent {creatureId} is not a creature.";
         if (o.Tapped) return $"{def.Name} #{creatureId} is tapped and cannot attack (508.1a).";
@@ -1504,7 +1505,7 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (o.ControllerIndex != defender || o.Zone != Zone.Battlefield) continue;
+            if (Ctl(o) != defender || o.Zone != Zone.Battlefield) continue; // 509.1a (layer 2)
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (o.Tapped) continue; // 509.1a
             if (HasKeyword(o, Keywords.CantBlock)) continue;
@@ -1528,7 +1529,7 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (o.ControllerIndex != defender || o.Zone != Zone.Battlefield) continue;
+            if (Ctl(o) != defender || o.Zone != Zone.Battlefield) continue;
             if (o.Tapped || assignedNow.Contains(id)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (HasKeyword(o, Keywords.CantBlock)) continue;
@@ -1542,7 +1543,7 @@ public sealed partial class GameEngine
     private string? ValidateBlock(int defender, int blockerId, int attackerId)    {
         if (!State.Objects.TryGetValue(blockerId, out var o) || o.Zone != Zone.Battlefield)
             return $"Blocker {blockerId} is not on the battlefield.";
-        if (o.ControllerIndex != defender) return $"You do not control blocker {blockerId}.";
+        if (Ctl(o) != defender) return $"You do not control blocker {blockerId}.";
         if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o))
             return $"Permanent {blockerId} is not a creature.";
         if (o.Tapped) return $"{def.Name} #{blockerId} is tapped and cannot block (509.1a).";
