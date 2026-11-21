@@ -80,7 +80,8 @@ public sealed record V06Tables(
     string[] UnimplementedSubtypes)                              // 0.3.6 T1: Enchantment subtypes rejected by name (walkthrough §2.3)
 {
     public static readonly string[] AllPositions =
-        { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject" };
+        { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject",
+          "damageRecipient" }; // E2 (v0.10): trigger.recipient
 
     public static V06Tables Default { get; } = Build();
 
@@ -198,6 +199,13 @@ public sealed record V06Tables(
                 ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 ["otherCreaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"other\":true,\"types\":[\"Creature\"]}",
             },
+            // E2 (v0.10): "deals combat damage to a player / an opponent / you". A permanent recipient is rejected by name.
+            ["damageRecipient"] = new()
+            {
+                ["player"] = "{\"of\":\"player\"}",
+                ["opponent"] = "{\"controller\":\"opponent\",\"of\":\"player\"}",
+                ["you"] = "{\"controller\":\"you\",\"of\":\"player\"}",
+            },
             ["triggerSource"] = new()
             {
                 ["each"] = "{\"of\":\"any\"}",
@@ -311,6 +319,8 @@ public sealed record V06Tables(
                         ["on"] = Enum(DslVocabulary.TriggerEventsByName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), true),
                         ["source"] = Sel("triggerSource", true),
                         ["oneOrMore"] = new("bool", Since: "0.9"), // E1: 603.2c, once per event (INT-4)
+                        ["combat"] = new("bool", Since: "0.10"),   // E2: combat damage only (510)
+                        ["recipient"] = new("selector", Position: "damageRecipient", Since: "0.10"), // E2: "...to a player" (INT-5: once per matching recipient)
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes, 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0),
@@ -405,13 +415,16 @@ public sealed record V06Tables(
             // a silent no-op. (`keyword` with value "equip" exists only on keyword abilities: no static keyword is named equip.)
             new("equipNeedsEquipmentSubtype", "card", "implies", new[] { M("abilities[*].keyword", "eq", "\"equip\"") }, new[] { M("subtypes[*]", "eq", "\"Equipment\"") }),
             // ability scope
-            // E1 (ruling 4ff86d6): narrowed to the events E2 covers; dies/enters/leaves take a watcher source (WatcherSource).
-            new("selfScopedTriggerNeedsSelfSource", "ability", "implies",
-                new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\"]") },
-                new[] { M("trigger.source.self", "eq", "true") }),
+            // E2 (ruling b40c0c9): selfScopedTriggerNeedsSelfSource is retired: every object event takes a watcher source.
+            // A damage watcher exists only for combat damage (one combat damage step is one event, INT-4).
+            new("damageWatcherNeedsCombat", "ability", "implies",
+                new[] { M("trigger.on", "eq", "\"dealsDamage\""), M("trigger.source.of", "eq", "\"permanent\"") },
+                new[] { M("trigger.combat", "eq", "true") }),
+            new("combatNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.combat", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
+            new("recipientNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.recipient", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
             // E1: a dies/enters/leaves trigger is self-sourced or watches permanents (603.6a, 603.6c).
             new("watcherEventSourceIsPermanent", "ability", "forbids",
-                new[] { M("trigger.on", "in", "[\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
+                new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
                 Array.Empty<Match>()),
             // E1: a permanent-watching source exists only for the object events above.
             new("watcherSourceNeedsWatcherEvent", "ability", "forbids",
@@ -481,7 +494,7 @@ public sealed record V06Tables(
     /// <summary>E1 (walkthrough 2026-11-20-e §3.4): trigger events whose source may be a selector over permanents other than the
     /// ability's own source (manifest `watcherSource.events`). At position triggerSource a selector with `of: "permanent"` and only
     /// these fields is implemented even though it reduces to no shorthand word (manifest `watcherSource.fields`).</summary>
-    public static readonly string[] WatcherEvents = { "dies", "entersBattlefield", "leavesBattlefield" };
+    public static readonly string[] WatcherEvents = { "attacks", "dealsDamage", "dies", "entersBattlefield", "leavesBattlefield" }; // E2: + attacks, dealsDamage
     public static readonly string[] WatcherSourceFields =
         { "controller", "notSubtypes", "notTypes", "of", "other", "relation", "subtypes", "supertypes", "token", "types" };
     public static bool IsWatcherShape(System.Text.Json.JsonElement s)
@@ -498,7 +511,8 @@ public sealed record V06Tables(
     /// <summary>AE (walkthrough §2.4): shorthand rows that exist only for v0.6+ input. `DslLowering.Sel` skips them, so a
     /// v0.1-v0.5 file using one of these words stays rejected both ways (the lowering cross-check stays equal).</summary>
     public static readonly (string Position, string Word)[] V06OnlyShorthands =
-        { ("attachment", "self"), ("staticAffected", "equippedCreature"), ("target", "targetCreatureYouControl") };
+        { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
+          ("staticAffected", "equippedCreature"), ("target", "targetCreatureYouControl") };
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
 

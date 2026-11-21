@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.7",
-  "dsl": "0.9",
+  "engine": "0.3.8",
+  "dsl": "0.10",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -10,7 +10,8 @@
     "0.6",
     "0.7",
     "0.8",
-    "0.9"
+    "0.9",
+    "0.10"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -399,7 +400,8 @@
       "triggerSource",
       "costObject",
       "attachment",
-      "conditionObject"
+      "conditionObject",
+      "damageRecipient"
     ],
     "cardFields": [
       "abilities",
@@ -1052,7 +1054,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1093,7 +1096,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1117,7 +1121,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1140,7 +1145,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1157,7 +1163,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1232,7 +1239,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1271,7 +1279,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1291,7 +1300,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1325,7 +1335,8 @@
             "triggerSource",
             "costObject",
             "attachment",
-            "conditionObject"
+            "conditionObject",
+            "damageRecipient"
           ],
           "sub": null
         },
@@ -1372,6 +1383,11 @@
           "creaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "otherCreaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022other\u0022:true,\u0022types\u0022:[\u0022Creature\u0022]}"
         },
+        "damageRecipient": {
+          "player": "{\u0022of\u0022:\u0022player\u0022}",
+          "opponent": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022of\u0022:\u0022player\u0022}",
+          "you": "{\u0022controller\u0022:\u0022you\u0022,\u0022of\u0022:\u0022player\u0022}"
+        },
         "triggerSource": {
           "each": "{\u0022of\u0022:\u0022any\u0022}",
           "self": "{\u0022self\u0022:true}",
@@ -1381,6 +1397,11 @@
       "v06OnlyShorthands": {
         "attachment": [
           "self"
+        ],
+        "damageRecipient": [
+          "opponent",
+          "player",
+          "you"
         ],
         "staticAffected": [
           "equippedCreature"
@@ -1848,6 +1869,19 @@
                 "required": false,
                 "nonEmpty": false,
                 "since": "0.9"
+              },
+              "combat": {
+                "type": "bool",
+                "required": false,
+                "nonEmpty": false,
+                "since": "0.10"
+              },
+              "recipient": {
+                "type": "selector",
+                "required": false,
+                "position": "damageRecipient",
+                "nonEmpty": false,
+                "since": "0.10"
               }
             }
           }
@@ -3013,26 +3047,62 @@
         ]
       },
       {
-        "id": "selfScopedTriggerNeedsSelfSource",
+        "id": "damageWatcherNeedsCombat",
         "scope": "ability",
         "kind": "implies",
         "if": [
           {
             "path": "trigger.on",
-            "op": "in",
-            "value": [
-              "attacks",
-              "dealsDamage"
-            ]
+            "op": "eq",
+            "value": "dealsDamage"
+          },
+          {
+            "path": "trigger.source.of",
+            "op": "eq",
+            "value": "permanent"
           }
         ],
         "then": [
           {
-            "path": "trigger.source.self",
+            "path": "trigger.combat",
             "op": "eq",
             "value": true
           }
         ]
+      },
+      {
+        "id": "combatNeedsDealsDamage",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "trigger.combat",
+            "op": "present"
+          },
+          {
+            "path": "trigger.on",
+            "op": "ne",
+            "value": "dealsDamage"
+          }
+        ],
+        "then": []
+      },
+      {
+        "id": "recipientNeedsDealsDamage",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "trigger.recipient",
+            "op": "present"
+          },
+          {
+            "path": "trigger.on",
+            "op": "ne",
+            "value": "dealsDamage"
+          }
+        ],
+        "then": []
       },
       {
         "id": "watcherEventSourceIsPermanent",
@@ -3043,6 +3113,8 @@
             "path": "trigger.on",
             "op": "in",
             "value": [
+              "attacks",
+              "dealsDamage",
               "dies",
               "entersBattlefield",
               "leavesBattlefield"
@@ -3426,6 +3498,8 @@
     ],
     "watcherSource": {
       "events": [
+        "attacks",
+        "dealsDamage",
         "dies",
         "entersBattlefield",
         "leavesBattlefield"

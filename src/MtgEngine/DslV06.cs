@@ -243,7 +243,9 @@ public sealed class V06Checker
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
                     // pair it with the watcher events.
                     if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v)) { }
-                    else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment")
+                    else if (ok && word == null && spec.Position == "damageRecipient" && v.TryGetProperty("of", out var rof) && rof.ValueKind == JsonValueKind.String && rof.GetString() == "permanent")
+                        Fail(RejectionCauses.Unimplemented, "damage recipient 'permanent' not implemented"); // E2 (ruling b40c0c9 ask 4)
+                    else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
                     // AE: an effect's chosen-target slot is the one at position "target" (attach names it `to`).
                     if (ok && word != null && spec.Position == "target" && ctx.Kind != null) _lastTarget = word;

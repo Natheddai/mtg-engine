@@ -281,6 +281,19 @@ supersede with a new dated entry.
   token copy of a nontoken card is a token (707.2). Pre-E1 logs read both as absent (null/false).
   **Declared approximations.** (1) *Removed in 0.3.7 T1 (ruling a079afb finding 1):* a watcher's "controller you/opponent"
   now reads the mover's controller as S0's layers derive it (leaves) or the after-state's (enters), not its stored one;
-  pinned by `Test_E1_T1_StolenCreatureDies_ThiefsWatcherTriggers` with a stored-controller ablation. (2) Declaring attackers as one event for "whenever one or more
-  creatures attack" is the reviewer's reading of 508.1 (ruling 4ff86d6 ask 5), not INT-4; it is revisited in E2. (3) Watcher
+  pinned by `Test_E1_T1_StolenCreatureDies_ThiefsWatcherTriggers` with a stored-controller ablation. (2) *Removed in 0.3.8 (ruling b40c0c9 ask 1):* declaring attackers is one event, now
+  part of INT-4 (508.1m, 508.3d). (3) Watcher
   intervening-if clauses are checked against live state at trigger time, as every other trigger's are (603.4).
+- 2026-11-21 (0.3.8, slice E2, ruling b40c0c9) — **Attack and combat-damage triggers through the same groups; damage
+  triggers are detected per event (INT-5).** Attack watchers run once per `AttackersDeclaredEvent` (INT-4) against live state
+  (603.10: not look-back). Two new group kinds: `combat` (one combat damage step, 510.2; first strike and regular are two,
+  510.4), open across the step's own 616.1 pauses (`CombatRemainder`), and `damage` (one "deals N damage to each ..." loop and its
+  `DamageSetRemainder`). Every committed `DamageDealtEvent` with amount > 0 (120.8) is a member of the open one or an event of
+  its own; `DetectDamage` handles both the self path and watchers: unqualified once per (source, event), recipient-qualified
+  once per (source, matching player). **Behaviour change:** a self "whenever ~ deals damage" no longer triggers once per damage
+  event (a trampler that damages a blocker and the player triggers once). Damage triggers are now controlled by the source's
+  *derived* controller (603.3a); before, combat damage passed the stored controller. An Equipment's attack/damage trigger is the
+  Equipment controller's (301.5d). Schema v0.10 (`trigger.combat`, `trigger.recipient` at position `damageRecipient`;
+  `recipient: {of: permanent}` rejected by name); `selfScopedTriggerNeedsSelfSource` retired, `damageWatcherNeedsCombat`,
+  `combatNeedsDealsDamage`, `recipientNeedsDealsDamage` added. Not changed: lifelink still credits the damage event's
+  `SourceController` (stored for combat damage) — a finding, not part of E2.

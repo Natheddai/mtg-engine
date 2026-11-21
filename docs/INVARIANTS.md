@@ -139,7 +139,8 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
 - I22. Watcher triggers (a `trigger.source` over other permanents) are detected
   once per trigger group, after its last member commits (one group = one event,
   INT-4: an SBA batch, a destroyAll resolution, a `CreateTokens` call, a single
-  move). Leaves/dies watchers read only the group's S0 and the movers' logged
+  move; 0.3.8: a declaration of attackers, a combat damage step, a damage
+  instruction). Leaves/dies watchers read only the group's S0 and the movers' logged
   `LastKnownInfo` (603.10a), never live state or `HostOf`; enters watchers read
   the state after the group (603.6a). Declared 0.3.7 (slice E1), pinned by
   `Test_Inv22_LeaveWatchersReadOnlyS0AndLki` (IL scan of the leaves arm, with a
