@@ -337,7 +337,7 @@ public static class CheckCard
                 && e.Pending is PriorityActionRequest, 1200);
             TestHelpers.ResolveAll(eng);
         }
-        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Dies or TriggerEvent.LeavesBattlefield))
+        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.Event is TriggerEvent.Dies or TriggerEvent.LeavesBattlefield))
         {
             TestHelpers.DrawUntilHas(eng, 1, "murder", 1);
             TestHelpers.GoToMainFor(eng, 1);
@@ -351,6 +351,7 @@ public static class CheckCard
         // Every non-conditional trigger (or satisfied condition) must have been placed by now.
         foreach (var t in def.Triggers ?? Enumerable.Empty<TriggerDef>())
         {
+            if (t.Source != null) continue; // E1: watcher triggers are driven by SmokeWatchers below
             if (t.DelayedUntilStep.HasValue)
             {
                 if (!eng.Log.OfType<DelayedTriggerCreatedEvent>().Any(e => e.Delayed.DefinitionId == def.Id))
@@ -362,7 +363,59 @@ public static class CheckCard
         string staticNote = (def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) : "";
         string replNote = (def.Replacements != null && def.Replacements.Count > 0) ? ValidateReplacements(db, eng, def, me) : "";
         Validate(eng);
-        return "smoke scenario completed; state valid" + staticNote + replNote + EvaluateTriggerExpect(eng, def, expectRaw);
+        string watchNote = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source != null) ? SmokeWatchers(db, def) : "";
+        return "smoke scenario completed; state valid" + staticNote + replNote + watchNote + EvaluateTriggerExpect(eng, def, expectRaw);
+    }
+
+    /// <summary>E1 watcher driver (data-driven): a probe creature from the database whose printed characteristics match every
+    /// watcher source (ignoring controller/other) enters under each player in turn; for dies/leaves watchers each probe is then
+    /// destroyed with Murder by the other player. Every watcher trigger must have been placed, except one whose source no probe
+    /// can match (relation host, token-only) — the note says so.</summary>
+    private static string SmokeWatchers(CardDatabase db, CardDefinition def)
+    {
+        var watchers = def.Triggers!.Where(t => t.Source != null).ToList();
+        bool Fits(CardDefinition c, Selector s)
+        {
+            var subs = (c.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList();
+            var view = new CharView(0, c.Types ?? new List<string>(), subs,
+                c.IsLegendary ? new[] { "Legendary" } : Array.Empty<string>(), false);
+            var probe = s with { Controller = null, Other = false, Relation = null };
+            return Selectors.Matches(probe, new Candidate(CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0));
+        }
+        var drivable = watchers.Where(t => t.Source!.Relation == null && t.Source.Token != true).ToList();
+        var probeDef = db.All.Where(c => c.Supported && c.IsCreature && !c.IsLegendary && c.Triggers == null && c.Statics == null
+                && c.Replacements == null && c.Activated == null && c.Cost != null && c.Cost.Total <= 4 && c.Toughness >= 2
+                && drivable.All(t => Fits(c, t.Source!)))
+            .OrderBy(c => c.Id == "grizzly" ? 0 : 1).ThenBy(c => c.Cost!.Total).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault();
+        if (probeDef == null) return "; watcher trigger(s) not driven (no probe creature matches their source)";
+        string land = LandFor(def.Cost), pland = LandFor(probeDef.Cost);
+        var mine = TestHelpers.Deck((land, 12), (pland, 6), ("swamp", 6), (def.Id, 3), (probeDef.Id, 6), ("murder", 4));
+        var opp = TestHelpers.Deck((pland, 8), ("swamp", 12), (probeDef.Id, 6), ("murder", 4));
+        var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Decklists = new List<List<string>> { mine, opp }, Seed = 2003, Cards = db });
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.AdvanceRamping(eng, 7);
+        int me = TestHelpers.SetupCreature(eng, 0, def.Id);
+        var probes = new List<(int Player, int Id)>();
+        foreach (int p in new[] { 0, 1 }) probes.Add((p, TestHelpers.SetupCreature(eng, p, probeDef.Id)));
+        if (watchers.Any(t => t.Event is TriggerEvent.Dies or TriggerEvent.LeavesBattlefield))
+            foreach (var (p, id) in probes)
+            {
+                int q = 1 - p;
+                TestHelpers.DrawUntilHas(eng, q, "murder", 1);
+                TestHelpers.GoToMainFor(eng, q);
+                EnsureMana(eng, q, new ManaCost(0, 0, 2, 0, 0, 0, 1));
+                int m = TestHelpers.HandCardOf(eng, q, "murder");
+                if (m < 0) throw new Exception("watcher driver: never drew Murder");
+                if (!eng.State.Battlefield.Contains(id)) continue;
+                TestHelpers.Cast(eng, q, m, id);
+                TestHelpers.ResolveAll(eng);
+            }
+        foreach (var t in drivable)
+            if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id && eng.Log.OfType<TriggerQueuedEvent>()
+                    .Any(q => q.Trigger.TriggerId == e.TriggerId && q.Trigger.TriggerName.Contains("(watcher"))))
+                throw new Exception($"watcher trigger ({t.Event}) never placed on the stack (probe {probeDef.Id})");
+        Validate(eng);
+        return $"; watcher trigger(s) driven with probe {probeDef.Id}" + (drivable.Count < watchers.Count ? " (some not drivable: relation host or token-only)" : "");
     }
 
     /// <summary>Replacement driver (hook slice): every replacement on the card

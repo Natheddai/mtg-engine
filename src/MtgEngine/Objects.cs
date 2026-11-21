@@ -34,7 +34,10 @@ public sealed record GameObject(
     // EffectHooks.HostOf: "attached" means HostOf != null (701.3d: a host that left leaves this stale, no event).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Target? AttachedTo = null,
     // 613.7e: Seq of the AttachedEvent that last attached it (an Equipment gets a new timestamp each time it becomes attached).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AttachTimestamp = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AttachTimestamp = 0,
+    // E1 (ruling 4ff86d6 ask 6): a token (111.1), set by TokenCreatedEvent's object and kept across zone moves. On the object,
+    // not the definition: a token copy of a nontoken card is a token (707.2). Serialized only when true.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsToken = false
 );
 
 public sealed record Target(TargetType Type, int Id);
@@ -77,8 +80,18 @@ public sealed record LastKnownInfo(
     int Power,        // effective power (base + counters + static pumps)
     int Toughness,    // effective toughness (base + counters + static pumps)
     int PlusOneCounters,
-    bool IsLegendary
+    bool IsLegendary,
+    // E1 (ruling 4ff86d6 ask 3): the characteristics trigger detection reads for a departed object (603.10a): layer-4 types and
+    // subtypes, the token flag, and the attachments that had it as host (AE ask 5: "whenever equipped creature dies"). Built
+    // from the same view as the rest of the LKI (S0 inside a group). Null on logs written before E1.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Types = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Subtypes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsToken = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AttachmentInfo>? Attachments = null
 );
+
+/// <summary>E1: one object attached to a departed host, as it was immediately before the event (603.10a).</summary>
+public sealed record AttachmentInfo(int Id, string DefinitionId);
 
 /// <summary>
 /// A triggered ability waiting to be put on the stack (CR 603.3). Lives in

@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text.Json;
+using MtgEngine;
+using static MtgEngine.Tests.ActivatedAbilityTests;
+
+namespace MtgEngine.Tests;
+
+/// <summary>Slice E1 (ruling 4ff86d6): I22 ablations, the 616.1 both-orders test, and the loader rows for watcher sources, v0.9 and
+/// the narrowed constraints. Scenario helpers come from the Perchance harness (generic costs, forests).</summary>
+public static partial class PerchanceTriggerTests
+{
+    // ------------------------------------------------------------------ I22 ablations (each breaks the scenario that pins it)
+    private static int DestroyAllWatched(ulong seed, string watcher, string other, int others, GameEngine.WatcherAblation ab, out GameEngine eng)
+    {
+        eng = Game(seed, Deck((watcher, 4), (other, 8)), Deck((Clearing, 8)));
+        Play(eng, 0, watcher);
+        for (int i = 0; i < others; i++) Play(eng, 0, other);
+        eng.TestWatcherAblation = ab;
+        int mark = eng.Log.Count;
+        Play(eng, 1, Clearing);
+        return Watched(eng, mark, watcher);
+    }
+
+    [MtgTest]
+    public static void Test_E1_I22_Ablation_PerMemberDetection_BreaksT09()
+    {
+        Assert.Equal(2, DestroyAllWatched(9601, Mourner, Ox, 2, GameEngine.WatcherAblation.None, out _), "live: T09 sees both Oxen");
+        int n = DestroyAllWatched(9601, Mourner, Ox, 2, GameEngine.WatcherAblation.PerMemberDetection, out var e);
+        Console.WriteLine($"  E1 ablation PerMemberDetection: T09 watcher triggers {n} (live 2)");
+        Assert.True(n != 2, $"ablation (detect per move, not per event): T09 must break, got {n}");
+        Check(e);
+    }
+
+    [MtgTest]
+    public static void Test_E1_I22_Ablation_LiveLookBack_BreaksT30()
+    {
+        Assert.Equal(3, DestroyAllWatched(9602, Listener, Piglet, 2, GameEngine.WatcherAblation.None, out _), "live: T30 three triggers");
+        int n = DestroyAllWatched(9602, Listener, Piglet, 2, GameEngine.WatcherAblation.LiveLookBack, out var e);
+        Console.WriteLine($"  E1 ablation LiveLookBack: T30 watcher triggers {n} (live 3)");
+        Assert.True(n != 3, $"ablation (leaves watchers read live state, not S0): T30 must break, got {n}");
+        Check(e);
+    }
+
+    [MtgTest]
+    public static void Test_E1_I22_Ablation_PerMemberOneOrMore_BreaksT29()
+    {
+        Assert.Equal(1, DestroyAllWatched(9603, Swarm, Piglet, 2, GameEngine.WatcherAblation.None, out _), "live: T29 once");
+        int n = DestroyAllWatched(9603, Swarm, Piglet, 2, GameEngine.WatcherAblation.PerMemberOneOrMore, out var e);
+        Console.WriteLine($"  E1 ablation PerMemberOneOrMore: T29 watcher triggers {n} (live 1)");
+        Assert.True(n > 1, $"ablation (oneOrMore queued per member): T29 must trigger more than once, got {n}");
+        Check(e);
+    }
+
+    // ------------------------------------------------------------------ 616.1 both orders, a pause inside a destroyAll group
+    private const string ExileMine = "e1_exile_mine", HandMine = "e1_hand_mine", LeaveWatch = "e1_leave_watch";
+    private static CardDatabase? _e1db;
+    private static CardDatabase E1Db()
+    {
+        if (_e1db != null) return _e1db;
+        string Repl(string id, string dest) => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{2}\",\"types\":[\"Enchantment\"],"
+            + "\"abilities\":[{\"kind\":\"replacement\",\"replaces\":{\"event\":\"dies\",\"scope\":\"you\"},\"instead\":{\"node\":\"moveZone\",\"destination\":\"" + dest + "\"},\"duration\":\"indefinite\"}]}";
+        string watch = "{\"id\":\"" + LeaveWatch + "\",\"oracleId\":\"" + LeaveWatch + "\",\"name\":\"Leave Watcher\",\"manaCost\":\"{2}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":3,"
+            + "\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"leavesBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"opponent\"}},"
+            + "\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}";
+        var merged = ScenarioDb().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.9\",\"cards\":[" + Repl(ExileMine, "exile") + "," + Repl(HandMine, "hand") + "," + watch + "]}").All)
+        { Assert.True(d.Supported, "setup: " + d.Id + " loads (" + d.UnsupportedReason + ")"); merged[d.Id] = d; }
+        return _e1db = new CardDatabase(merged.Values);
+    }
+
+    [MtgTest]
+    public static void Test_E1_BothOrders_ReplacementPauseInsideDestroyAll()
+    {
+        foreach (bool exileFirst in new[] { true, false })
+        {
+            var eng = GameEngine.NewGame(new NewGameOptions
+            {
+                PlayerCount = 2, Seed = 9610, Cards = E1Db(),
+                Decklists = new List<List<string>> { Deck((Listener, 4), (LeaveWatch, 4), (Clearing, 6)), Deck((Ox, 5), (ExileMine, 4), (HandMine, 4)) },
+            });
+            TestHelpers.KeepAllMulligans(eng);
+            TestHelpers.AdvanceRamping(eng, 13);
+            Play(eng, 0, Listener); Play(eng, 0, LeaveWatch);
+            int ox = Play(eng, 1, Ox); Play(eng, 1, ExileMine); Play(eng, 1, HandMine);
+            TestHelpers.DrawUntilHas(eng, 0, Clearing, 1);
+            TestHelpers.GoToMainFor(eng, 0);
+            int mark = eng.Log.Count, life = Life(eng, 0);
+            TestHelpers.PlayLandThenTapAll(eng, 0);
+            TestHelpers.AutoAnswerReplacementOrder = false;
+            try
+            {
+                TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, Clearing));
+                ReplacementOrderRequest? ror = null;
+                for (int i = 0; i < 100 && ror == null; i++)
+                {
+                    TestHelpers.AutoHandleNonPriority(eng);
+                    if (eng.Pending is ReplacementOrderRequest r0) { ror = r0; break; }
+                    if (eng.Pending is not PriorityActionRequest pr) throw new Exception($"stuck on {eng.Pending?.GetType().Name}");
+                    Assert.True(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)).Ok, "pass");
+                }
+                Assert.True(ror != null, "616.1: Bob chooses the order for his Ox");
+                Assert.Equal(1, ror!.PlayerIndex, "the affected object's controller chooses (616.1)");
+                var ids = ror.CandidateReplacementIds;
+                int exileId = eng.State.ReplacementEffects.Single(e => e.SourceDefId == ExileMine).Id;
+                var order = exileFirst ? ids.OrderBy(x => x == exileId ? 0 : 1).ToImmutableArray() : ids.OrderBy(x => x == exileId ? 1 : 0).ToImmutableArray();
+                Assert.True(eng.SubmitDecision(new ReplacementOrderResponse(ror.RequestId, 1, order)).Ok, "order accepted");
+                Settle(eng);
+            }
+            finally { TestHelpers.AutoAnswerReplacementOrder = true; }
+            var mv = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Single(e => e.OldObjectId == ox);
+            Assert.Equal(exileFirst ? Zone.Exile : Zone.Hand, mv.NewObject.Zone, "the first chosen replacement decides (616.1)");
+            Assert.Equal(2, Watched(eng, mark, Listener), "dies: the Listener itself and the Leave Watcher; the Ox did not die, in both orders");
+            Assert.Equal(1, Watched(eng, mark, LeaveWatch), "leaves: Bob's Ox left the battlefield, in both orders (looked back from a destroyed watcher)");
+            Assert.Equal(life + 3, Life(eng, 0), "Alice gains 3 in both orders");
+            Check(eng);
+        }
+    }
+
+    // ------------------------------------------------------------------ loader rows
+    private static string TrigCard(string id, string trigger, string ver = "0.9")
+        => "{\"schemaVersion\":\"" + ver + "\",\"cards\":[{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{2}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,"
+           + "\"abilities\":[{\"kind\":\"triggered\",\"trigger\":" + trigger + ",\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}]}";
+
+    [MtgTest]
+    public static void Test_E1_Loader_WatcherShapesVersionsAndConstraints()
+    {
+        var oracle = new ManifestOracle(DslCapabilities.ToJson());
+        var rows = new (string Id, string Trigger, string Ver, bool Ok, string? Cause, string? Why)[]
+        {
+            ("w_ok", "{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"subtypes\":[\"Goblin\"],\"controller\":\"you\",\"other\":true,\"token\":false}}", "0.9", true, null, null),
+            ("w_host", "{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"relation\":\"host\"}}", "0.9", true, null, null),
+            ("w_oom", "{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]},\"oneOrMore\":true}", "0.9", true, null, null),
+            ("w_v8ok", "{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]}}", "0.8", true, null, null),
+            ("w_tok8", "{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"token\":false}}", "0.8", false, RejectionCauses.Vocabulary, "selector field 'token' unknown"),
+            ("w_oom8", "{\"on\":\"dies\",\"source\":{\"of\":\"permanent\"},\"oneOrMore\":true}", "0.8", false, RejectionCauses.Structure, "unknown field 'oneOrMore'"),
+            ("w_any", "{\"on\":\"dies\",\"source\":{\"of\":\"any\"}}", "0.9", false, RejectionCauses.Constraint, "watcherEventSourceIsPermanent"),
+            ("w_upk", "{\"on\":\"upkeep\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]}}", "0.9", false, RejectionCauses.Constraint, "watcherSourceNeedsWatcherEvent"),
+            ("w_att", "{\"on\":\"attacks\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]}}", "0.9", false, RejectionCauses.Constraint, "selfScopedTriggerNeedsSelfSource"),
+            ("w_selfoom", "{\"on\":\"dies\",\"source\":{\"self\":true},\"oneOrMore\":true}", "0.9", false, RejectionCauses.Constraint, "oneOrMoreNeedsWatcherSource"),
+            ("w_state", "{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"state\":[\"tapped\"]}}", "0.9", false, RejectionCauses.Unimplemented, "has no engine shape yet"),
+        };
+        foreach (var r in rows)
+        {
+            string doc = TrigCard(r.Id, r.Trigger, r.Ver);
+            var d = DslLoader.LoadFromJson(doc).All.First();
+            Assert.True(d.Supported == r.Ok && (r.Ok || (d.UnsupportedCause == r.Cause && (d.UnsupportedReason ?? "").Contains(r.Why!))),
+                $"{r.Id}: loader {d.Supported}/{d.UnsupportedCause}/{d.UnsupportedReason}, want {r.Ok}/{r.Cause}/{r.Why}");
+            using var jd = JsonDocument.Parse(doc);
+            var o = oracle.Check(jd.RootElement.GetProperty("cards")[0].GetRawText(), r.Ver);
+            Assert.True(o.Supported == d.Supported && (d.Supported || o.Cause == d.UnsupportedCause), $"{r.Id}: oracle {o.Supported}/{o.Cause} vs loader");
+            if (r.Ok) Assert.True(d.Triggers!.Single().Source != null, $"{r.Id}: the watcher source reaches the runtime");
+        }
+        // Constraint ablations: each deleted constraint lets the tables accept a card the runtime can't honour.
+        foreach (var (cid, rowId) in new[] { ("watcherEventSourceIsPermanent", "w_any"), ("watcherSourceNeedsWatcherEvent", "w_upk"), ("oneOrMoreNeedsWatcherSource", "w_selfoom") })
+        {
+            var row = rows.Single(x => x.Id == rowId);
+            using var jd = JsonDocument.Parse(TrigCard(row.Id, row.Trigger));
+            var card = jd.RootElement.GetProperty("cards")[0];
+            Assert.False(V06Checker.Check(card, minor: 9).Supported, $"{cid}: live rejects {rowId}");
+            var ab = V06Tables.Default with { Constraints = V06Tables.Default.Constraints.Where(c => c.Id != cid).ToArray() };
+            Assert.True(V06Checker.Check(card, ab, minor: 9).Supported, $"ablation: {cid} deleted -> {rowId} accepted by the tables");
+        }
+    }
+}

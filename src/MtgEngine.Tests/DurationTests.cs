@@ -382,7 +382,7 @@ public static class DurationTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.8", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.9", root.GetProperty("dsl").GetString());
         var durs = root.GetProperty("durations").EnumerateArray().Select(e => e.GetString()).ToList();
         foreach (var d in new[] { "indefinite", "untilEndOfTurn", "whileSourceRemains", "asLongAs" })
             Assert.True(durs.Contains(d), "manifest must list duration " + d);

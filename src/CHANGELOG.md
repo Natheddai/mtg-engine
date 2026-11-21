@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.6: plain Enchantment (ruling 669541a)
+## [Unreleased] — 0.3.7: slice E1, watcher triggers (ruling 4ff86d6)
+- Triggers whose source is a selector over permanents ("whenever another creature you control dies") for dies, enters and
+  leaves; detected once per event group (INT-4), look-back from S0 + logged LKI (603.10a), look-forward for enters (603.6a). I22.
+- Schema **v0.9**: `selector.token`, `trigger.oneOrMore` (603.2c). Manifest `v06.watcherSource`; `relation` legal at
+  `triggerSource`; constraints `watcherEventSourceIsPermanent`, `watcherSourceNeedsWatcherEvent`, `oneOrMoreNeedsWatcherSource`;
+  `selfScopedTriggerNeedsSelfSource` narrowed to attacks/dealsDamage.
+- Log bytes: `LastKnownInfo` + types/subtypes/isToken/attachments; `GameObject.isToken` (DECISIONS).
+- Tests: 14 Perchance scenarios as games, I22 + 3 ablations, both-orders (616.1 pause inside destroyAll), loader rows + 3
+  constraint ablations, fuzz reach `watcher`/`oneOrMore`. Own fix first: oracle reads `v06.unimplementedSubtypes`.
+
+## 0.3.6: plain Enchantment (ruling 669541a)
 - `Enchantment` card type (single-type, non-Aura): `CardKind.Enchantment`, the permanent-spell arm (303.2, 608.3). Its static,
   triggered and activated abilities need nothing new. No schema change (DSL 0.8).
 - Subtype gate: an Enchantment with Aura, Saga, Class, Room, Case, Role or Background is Unimplemented by name

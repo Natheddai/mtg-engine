@@ -262,3 +262,24 @@ supersede with a new dated entry.
   **CR reading (ruling f6ebf39 ask 2):** a host static applies to the attached permanent whatever its types (301.5a, 611.3a),
   including a host that has stopped being a creature until 704.5n unattaches it; that window closes before any player gets
   priority. If a card ever makes it observable, it becomes an INT entry.
+- 2026-11-20 (0.3.7, slice E1, ruling 4ff86d6) — **One event is one trigger group; leaves watchers look back to its S0 and the
+  logged LKI.** A triggered ability whose `trigger.source` is a selector over permanents (a *watcher*) is detected once per
+  group (`EngineWatchers.cs`): an SBA batch, one destroyAll resolution, one `CreateTokens` call, or a single move (INT-4).
+  Leaves/dies watchers are the permanents on the group's S0 battlefield (members included, 603.10a) and match each mover by its
+  logged `LastKnownInfo`; enters watchers read the state after the group (603.6a). Self-sourced triggers keep the per-move
+  path (`TriggerDef.Source == null`), so no trigger is queued twice. Groups are engine memory like `SbaBatch` (trapped by
+  `CheckSbaMark`); S0 is fixed history, so I18 holds. **Deviation from the walkthrough:** a destroyAll group's S0 is taken when
+  the resolution starts, not at its first member's commit; nothing between the two changes an object (a 616.1 pause logs only
+  the decision), and it matches D1's gather state for the SBA batch. A destroyAll member's LKI and self leaves-abilities now
+  look back to that S0 too (603.10a), as SBA batch members already did.
+  **Golden-log byte changes (ruling 4ff86d6 asks 3, 6).** (a) `LastKnownInfo` gains `types` and `subtypes` (always written for
+  E1-era logs: every zone-move event, `TriggerQueuedEvent.LastKnown`, a stack item's `SourceLki`), `isToken` (written when true)
+  and `attachments` (`[{id, definitionId}]`, written when non-empty). Detection reads LKI rather than an in-memory S0 because a
+  departed object's characteristics must be on the log for replay and review (second opinion #10), and a host's attachments
+  can't be read through `HostOf` once it has left (I20). (b) `GameObject.isToken` (written when true), set on the object of
+  every `TokenCreatedEvent` (plain and copy tokens) and kept across zone moves; on the object, not the definition, because a
+  token copy of a nontoken card is a token (707.2). Pre-E1 logs read both as absent (null/false).
+  **Declared approximations.** (1) A watcher's "controller you/opponent" compares the mover's LKI controller, which is its
+  *stored* controller (same approximation as layers 5-7 above). (2) Declaring attackers as one event for "whenever one or more
+  creatures attack" is the reviewer's reading of 508.1 (ruling 4ff86d6 ask 5), not INT-4; it is revisited in E2. (3) Watcher
+  intervening-if clauses are checked against live state at trigger time, as every other trigger's are (603.4).

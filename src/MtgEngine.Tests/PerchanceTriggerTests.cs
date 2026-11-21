@@ -18,30 +18,30 @@ namespace MtgEngine.Tests;
 /// reachable yet and none disagrees. Each test then plays the subject card's rejected cast in a game (I9: casting an unsupported card
 /// returns a rejection and logs nothing) and calls ValidateState + replay-from-log equality (Check). When a subject starts to load, its
 /// test fails on the pinned verdict: encode that scenario's actions then.</summary>
-public static class PerchanceTriggerTests
+public static partial class PerchanceTriggerTests
 {
     public const string ScenarioPath = "tests/scenarios/perchance/triggered-abilities-01.txt";
     public const string PoolPath = "tests/scenarios/perchance/triggered-abilities-01.cards.jsonl";
 
-    /// <summary>Loader verdict per card name in engine 0.3.6 (supported, cause, reason). Changing a verdict is a reviewed change
-    /// (0.3.5 AE changed four: Bonepit Altar, Copper Token, Copperpin Assembler, Shatterglass Spray; 0.3.6 T1 changed three: Goblinmask Charm, Quietgravemist, Mindloop Circlet).</summary>
+    /// <summary>Loader verdict per card name in engine 0.3.7 (supported, cause, reason). Changing a verdict is a reviewed change
+    /// (0.3.5 AE changed four: Bonepit Altar, Copper Token, Copperpin Assembler, Shatterglass Spray; 0.3.6 T1 changed three: Goblinmask Charm, Quietgravemist, Mindloop Circlet; 0.3.7 E1 changed twelve: eight watchers load, four have a new first blocker).</summary>
     private static readonly Dictionary<string, (bool Supported, string? Cause, string? Reason)> Pinned = new()
     {
         ["Bonepit Altar"] = (false, RejectionCauses.Constraint, "cost 'sacrifice' selector must be {self:true} (objectScope)"), // 0.3.5 AE: was type 'Artifact' unknown
-        ["Brasswhisker Watcher"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Broodcaller Warden"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Broodcount Spider"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
+        ["Brasswhisker Watcher"] = (true, null, null), // 0.3.7 E1: a watcher source loads
+        ["Broodcaller Warden"] = (false, RejectionCauses.Unimplemented, "effect node 'createToken' not implemented in a triggered"), // 0.3.7 E1: next blocker (v0.9 re-encode)
+        ["Broodcount Spider"] = (false, RejectionCauses.Unimplemented, "effect node 'createToken' not implemented in a triggered"), // 0.3.7 E1: next blocker (v0.9 re-encode)
         ["Copper Token"] = (true, null, null), // 0.3.5 AE: a vanilla single-type artifact loads (was type 'Artifact' unknown)
-        ["Copperpin Assembler"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"), // 0.3.5 AE: was type 'Artifact' unknown
+        ["Copperpin Assembler"] = (false, RejectionCauses.Unimplemented, "multi-type cards not implemented"), // 0.3.7 E1: next blocker (was selfScopedTriggerNeedsSelfSource; 0.3.5: type 'Artifact' unknown)
         ["Copperpin Chronicler"] = (false, RejectionCauses.Vocabulary, "effect node 'discard' unknown"),
         ["Culling Rebirth"] = (false, RejectionCauses.Constraint, "spell takes at most 1 effects"),
         ["Duskfield Ox"] = (true, null, null),
         ["Dustwind Clearing"] = (true, null, null),
         ["Flickerwisp Toss"] = (true, null, null),
-        ["Gloomcap Mourner"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Gloomcap Sipper"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
+        ["Gloomcap Mourner"] = (true, null, null), // 0.3.7 E1: a watcher source loads
+        ["Gloomcap Sipper"] = (true, null, null), // 0.3.7 E1: a watcher source loads
         ["Goblinmask Charm"] = (true, null, null), // 0.3.6 T1: a plain Enchantment loads (was Vocabulary: type 'Enchantment' unknown)
-        ["Gravebell Listener"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
+        ["Gravebell Listener"] = (true, null, null), // 0.3.7 E1: a watcher source loads
         ["Gravebloom Return"] = (false, RejectionCauses.Constraint, "constraint targetModeNotOnCard"),
         ["Mindloop Circlet"] = (false, RejectionCauses.Unimplemented, "enchantment subtype 'Aura' not implemented"), // 0.3.6 T1: Aura is rejected by name (parked)
         ["Mirrorbelly Mimic"] = (true, null, null),
@@ -49,19 +49,19 @@ public static class PerchanceTriggerTests
         ["Pebbleback Goblin"] = (true, null, null),
         ["Quietgravemist"] = (true, null, null), // 0.3.6 T1: a plain Enchantment loads
         ["Quillbelly Piglet"] = (true, null, null),
-        ["Quillwick Warden"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Rotjaw Swarm"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
+        ["Quillwick Warden"] = (true, null, null), // 0.3.7 E1: a watcher source loads
+        ["Rotjaw Swarm"] = (true, null, null), // 0.3.7 E1: a watcher source loads
         ["Shatterglass Spray"] = (false, RejectionCauses.Unimplemented, "selector 'target' has no engine shape yet"), // 0.3.5 AE: was selector 'types' value 'Artifact' unknown
         ["Shriveling Mist"] = (false, RejectionCauses.Slot, "effect node 'pump' not legal in a spell"),
-        ["Snarlfang Drummer"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
-        ["Sparkspine Archer"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
+        ["Snarlfang Drummer"] = (true, null, null), // 0.3.7 E1: a watcher source loads
+        ["Sparkspine Archer"] = (false, RejectionCauses.Unimplemented, "selector 'target' has no engine shape yet"), // 0.3.7 E1: next blocker (603.3d)
         ["Starveling Sprite"] = (true, null, null),
         ["Stonefall Strike"] = (true, null, null),
         ["Stoneshape Druid"] = (false, RejectionCauses.Vocabulary, "effect node 'becomeCreature' unknown"),
         ["Sweetberry Forager"] = (false, RejectionCauses.Structure, "unknown field 'optional'"),
         ["Thistledown Burst"] = (true, null, null),
         ["Twinbolt Shaman"] = (false, RejectionCauses.Unimplemented, "selector 'target' has no engine shape yet"),
-        ["Vexhollow Mourner"] = (false, RejectionCauses.Constraint, "constraint selfScopedTriggerNeedsSelfSource"),
+        ["Vexhollow Mourner"] = (true, null, null), // 0.3.7 E1: a watcher source loads
         ["Warhorn Bard"] = (false, RejectionCauses.Slot, "effect node 'pump' not legal in a triggered"),
         ["Widefield Rebirth"] = (false, RejectionCauses.Constraint, "constraint targetModeNotOnCard"),
         ["Widefield Resurgence"] = (false, RejectionCauses.Constraint, "constraint targetModeNotOnCard"),
@@ -137,11 +137,13 @@ public static class PerchanceTriggerTests
             Assert.True(live.Supported == pin.Supported && live.Cause == pin.Cause && (pin.Supported || live.Reason == pin.Reason),
                 $"{id}: {c.Name} loader verdict {live.Supported}/{live.Cause}/{live.Reason}, pinned {pin.Supported}/{pin.Cause}/{pin.Reason}");
         }
-        var sv = Pinned[subject];
-        Assert.False(sv.Supported, $"{id}: {subject} loads now; encode the scenario's actions and expected result (d6bfe2f §3)");
+        // E1: the scenario stays blocked while any of its cards is unsupported; the subject first, then the others in order.
+        string? blocker = new[] { subject }.Concat(s.Cards.Select(c => c.Name)).FirstOrDefault(n => !Pinned[n].Supported);
+        Assert.True(blocker != null, $"{id}: every card loads now; encode the scenario's actions and expected result (d6bfe2f §3)");
+        var sv = Pinned[blocker!];
 
-        // I9/I15: the subject's cast is rejected with the loader's reason and logs nothing. ValidateState + replay on the game.
-        var pc = pool[subject];
+        // I9/I15: the blocker's cast is rejected with the loader's reason and logs nothing. ValidateState + replay on the game.
+        var pc = pool[blocker!];
         var eng = GameEngine.NewGame(new NewGameOptions
         {
             PlayerCount = 2, Seed = 9400UL + ulong.Parse(id[1..]), Cards = Db(),
@@ -154,8 +156,8 @@ public static class PerchanceTriggerTests
         var pr = Prio(eng, 0);
         int hand = TestHelpers.HandCardOf(eng, 0, pc.Id), at = eng.Log.Count;
         var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, hand));
-        Assert.False(r.Ok, $"{id}: casting {subject} is rejected");
-        Assert.Equal($"{subject} is not supported by engine {EngineVersion.Current}: {sv.Reason}.", r.Rejection?.Reason, $"{id}: the rejection names the construct (I9)");
+        Assert.False(r.Ok, $"{id}: casting {blocker} is rejected");
+        Assert.Equal($"{blocker} is not supported by engine {EngineVersion.Current}: {sv.Reason}.", r.Rejection?.Reason, $"{id}: the rejection names the construct (I9)");
         Assert.Equal(at, eng.Log.Count, $"{id}: a rejected cast logs nothing (I15)");
         Assert.True(eng.State.Players[0].Hand.Contains(hand), $"{id}: the card stays in hand");
         Check(eng);
@@ -179,24 +181,15 @@ public static class PerchanceTriggerTests
             .Where(m => m.GetCustomAttribute<MtgTestAttribute>() != null).Select(m => m.Name).ToList();
         foreach (var x in sc) Assert.Equal(1, tests.Count(n => n.StartsWith($"Test_Perchance_{x.Id}_")), $"one test for {x.Id}");
         int loads = Pinned.Values.Count(v => v.Supported);
-        Console.WriteLine($"  perchance triggers: 40 scenarios, {Pool().Count} cards ({loads} load, {Pool().Count - loads} rejected); every subject rejected: "
+        Console.WriteLine($"  perchance triggers: 40 scenarios, {Pool().Count} cards ({loads} load, {Pool().Count - loads} rejected); scenarios blocked by: "
             + string.Join(", ", Pinned.Where(p => !p.Value.Supported).GroupBy(p => p.Value.Cause).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
     }
 
-    [MtgTest] public static void Test_Perchance_T01_Self_does_not_trigger_another() => Probe("T01", "Brasswhisker Watcher");
-    [MtgTest] public static void Test_Perchance_T02_Opponent_watcher_only_counts_opponents() => Probe("T02", "Gloomcap Sipper");
-    [MtgTest] public static void Test_Perchance_T03_Nontoken_excludes_tokens() => Probe("T03", "Quillwick Warden");
-    [MtgTest] public static void Test_Perchance_T04_Goblin_check_uses_battlefield_with_continuous_effect() => Probe("T04", "Snarlfang Drummer");
     [MtgTest] public static void Test_Perchance_T05_Two_entering_Watchers_see_each_other() => Probe("T05", "Brasswhisker Watcher");
     [MtgTest] public static void Test_Perchance_T06_Stationary_watcher_sees_two_simultaneous_entrants() => Probe("T06", "Brasswhisker Watcher");
-    [MtgTest] public static void Test_Perchance_T07_Token_pair_triggers_twice() => Probe("T07", "Brasswhisker Watcher");
     [MtgTest] public static void Test_Perchance_T08_Two_Goblins_entering_together_trigger_twice() => Probe("T08", "Snarlfang Drummer");
-    [MtgTest] public static void Test_Perchance_T09_Dying_source_still_sees_others_dying_with_it() => Probe("T09", "Vexhollow Mourner");
-    [MtgTest] public static void Test_Perchance_T10_Look_back_checks_who_controlled_just_before() => Probe("T10", "Vexhollow Mourner");
-    [MtgTest] public static void Test_Perchance_T11_Exiled_instead_never_dies() => Probe("T11", "Vexhollow Mourner");
     [MtgTest] public static void Test_Perchance_T12_Animated_land_dying_counts_as_creature_dying() => Probe("T12", "Vexhollow Mourner");
     [MtgTest] public static void Test_Perchance_T13_Steal_after_trigger_does_not_steal_ability() => Probe("T13", "Brasswhisker Watcher");
-    [MtgTest] public static void Test_Perchance_T14_Source_removed_before_resolution_still_resolves() => Probe("T14", "Brasswhisker Watcher");
     [MtgTest] public static void Test_Perchance_T15_Steal_before_event_gives_trigger_to_new_controller() => Probe("T15", "Brasswhisker Watcher");
     [MtgTest] public static void Test_Perchance_T16_Stolen_death_watcher_triggers_for_thief() => Probe("T16", "Gloomcap Mourner");
     [MtgTest] public static void Test_Perchance_T17_Two_of_your_triggers_you_order() => Probe("T17", "Brasswhisker Watcher");
@@ -205,14 +198,11 @@ public static class PerchanceTriggerTests
     [MtgTest] public static void Test_Perchance_T20_Order_changes_whether_token_gets_buff() => Probe("T20", "Broodcaller Warden");
     [MtgTest] public static void Test_Perchance_T21_Triggers_wait_for_spell_to_finish() => Probe("T21", "Brasswhisker Watcher");
     [MtgTest] public static void Test_Perchance_T22_Deaths_to_state_actions_trigger_after_check() => Probe("T22", "Vexhollow Mourner");
-    [MtgTest] public static void Test_Perchance_T23_Combat_deaths_wait_for_state_actions() => Probe("T23", "Vexhollow Mourner");
     [MtgTest] public static void Test_Perchance_T24_Spell_causing_death_and_entry_waits_together() => Probe("T24", "Vexhollow Mourner");
     [MtgTest] public static void Test_Perchance_T25_Intervening_if_false_at_event_never_triggers() => Probe("T25", "Copperpin Assembler");
     [MtgTest] public static void Test_Perchance_T26_True_at_trigger_false_on_resolution_does_nothing() => Probe("T26", "Copperpin Assembler");
     [MtgTest] public static void Test_Perchance_T27_True_both_times_resolves() => Probe("T27", "Copperpin Assembler");
     [MtgTest] public static void Test_Perchance_T28_Separate_events_checked_separately() => Probe("T28", "Copperpin Assembler");
-    [MtgTest] public static void Test_Perchance_T29_One_or_more_dies_once_for_simultaneous() => Probe("T29", "Rotjaw Swarm");
-    [MtgTest] public static void Test_Perchance_T30_A_creature_dies_once_per_creature() => Probe("T30", "Gravebell Listener");
     [MtgTest] public static void Test_Perchance_T31_Counting_how_many_entered() => Probe("T31", "Broodcount Spider");
     [MtgTest] public static void Test_Perchance_T32_Same_one_or_more_in_separate_events_triggers_twice() => Probe("T32", "Rotjaw Swarm");
     [MtgTest] public static void Test_Perchance_T33_No_legal_target_removed_without_resolving() => Probe("T33", "Sparkspine Archer");
@@ -221,6 +211,4 @@ public static class PerchanceTriggerTests
     [MtgTest] public static void Test_Perchance_T36_Single_illegal_target_fizzles() => Probe("T36", "Sparkspine Archer");
     [MtgTest] public static void Test_Perchance_T37_Entering_source_still_sees_simultaneous_others() => Probe("T37", "Brasswhisker Watcher");
     [MtgTest] public static void Test_Perchance_T38_Face_down_Goblin_has_no_subtype() => Probe("T38", "Snarlfang Drummer");
-    [MtgTest] public static void Test_Perchance_T39_Enter_then_leave_still_resolves() => Probe("T39", "Brasswhisker Watcher");
-    [MtgTest] public static void Test_Perchance_T40_Copy_enters_as_what_it_copies() => Probe("T40", "Snarlfang Drummer");
 }

@@ -13,8 +13,11 @@ namespace MtgEngine;
 
 public enum CandidateKind { Permanent, Player, Spell }
 
-/// <summary>The characteristics a selector may read (I21). For a player candidate, Controller is the player's own index.</summary>
-public readonly record struct CharView(int Controller, IReadOnlyList<string> Types);
+/// <summary>The characteristics a selector may read (I21). For a player candidate, Controller is the player's own index.
+/// E1: Subtypes (layer 4 output, or LKI), Supertypes (printed: Basic, Legendary) and IsToken (111.1) for watcher sources; the
+/// callers that predate E1 leave them empty (their positions never carry those fields: the loader has no word for them).</summary>
+public readonly record struct CharView(int Controller, IReadOnlyList<string> Types,
+    IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false);
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -26,13 +29,14 @@ public sealed record Selector(
     string? Of, string? Mode, bool Self, string? Relation, string? Controller, bool Other,
     ImmutableArray<string> Types, ImmutableArray<string> NotTypes,
     ImmutableArray<string> Subtypes, ImmutableArray<string> NotSubtypes, ImmutableArray<string> Supertypes,
-    ImmutableArray<string> Unhandled);
+    ImmutableArray<string> Unhandled,
+    bool? Token = null); // E1 (v0.9): true = tokens only, false = nontoken only (111.1)
 
 public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -48,7 +52,8 @@ public static class Selectors
         ImmutableArray<string> Sub(string k) => List(k).Select(SubtypeTable.Normalize).ToImmutableArray();
         var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n)).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();
         return new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
-            List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled);
+            List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
+            e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null);
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -73,8 +78,8 @@ public static class Selectors
     {
         if (!s.Unhandled.IsEmpty)
             throw new InvalidOperationException($"selector field(s) {string.Join(", ", s.Unhandled)} have no behaviour in engine 0.3.0 (loader should have rejected the card)");
-        if ((s.Relation != null && s.Relation != "host") || !s.Subtypes.IsEmpty || !s.NotSubtypes.IsEmpty || !s.Supertypes.IsEmpty)
-            throw new InvalidOperationException("selector relation (other than host)/subtypes/supertypes have no behaviour (loader should have rejected the card)");
+        if (s.Relation != null && s.Relation != "host")
+            throw new InvalidOperationException("selector relation (other than host) has no behaviour (loader should have rejected the card)");
         // AE: relation "host" = the permanent the source is attached to (301.5a "equipped creature"), whatever its types (611.3a,
         // DECISIONS 0.3.5 AE: the window before 704.5n unattaches is not observable).
         if (s.Relation == "host" && (c.Kind != CandidateKind.Permanent || ctx.HostId != c.Id)) return false;
@@ -95,6 +100,13 @@ public static class Selectors
         if (s.Other && c.Kind != CandidateKind.Player && c.Id == ctx.SourceObjectId) return false;
         if (!s.Types.IsEmpty && (c.Kind == CandidateKind.Player || !s.Types.All(t => c.View.Types.Contains(t)))) return false;
         if (!s.NotTypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotTypes.Any(t => c.View.Types.Contains(t))) return false;
+        // E1: subtypes/supertypes/token read the caller's view (I21). A player has none of them.
+        var subs = c.View.Subtypes ?? Array.Empty<string>();
+        if (!s.Subtypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Subtypes.All(t => subs.Contains(t)))) return false;
+        if (!s.NotSubtypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotSubtypes.Any(t => subs.Contains(t))) return false;
+        var sups = c.View.Supertypes ?? Array.Empty<string>();
+        if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
+        if (s.Token is bool tok && (c.Kind != CandidateKind.Permanent || c.View.IsToken != tok)) return false;
         switch (s.Controller)
         {
             case null or "any": break;

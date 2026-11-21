@@ -43,7 +43,7 @@ public sealed record FieldSpec(
     [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false,
     string? Since = null);          // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
 
-public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null);
+public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null); // Since: E1 (0.9)
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
 public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
 public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported);
@@ -145,7 +145,7 @@ public sealed record V06Tables(
         {
             ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, allPos),
             ["self"] = new("bool", null, new[] { "attachment", "costObject", "target", "triggerSource" }),
-            ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target" }),
+            ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target", "triggerSource" }), // E1: "whenever equipped creature dies"
             ["types"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), allPos),
             ["notTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), allPos),
             ["subtypes"] = new("enumlist", SubtypeTable.All, allPos),
@@ -153,6 +153,8 @@ public sealed record V06Tables(
             ["supertypes"] = new("enumlist", DslVocabulary.Supertypes, allPos),
             ["controller"] = new("enum", new[] { "any", "opponent", "you" }, allPos),
             ["other"] = new("bool", null, allPos),
+            // E1 (ruling 4ff86d6, schema v0.9): token = true matches tokens, false nontoken (111.1). Watcher sources only.
+            ["token"] = new("bool", null, new[] { "triggerSource" }, Since: "0.9"),
             // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
             ["stats"] = new("stats", null, new[] { "conditionObject", "effectCount", "target" },
                 new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } }),
@@ -308,6 +310,7 @@ public sealed record V06Tables(
                     {
                         ["on"] = Enum(DslVocabulary.TriggerEventsByName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), true),
                         ["source"] = Sel("triggerSource", true),
+                        ["oneOrMore"] = new("bool", Since: "0.9"), // E1: 603.2c, once per event (INT-4)
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes, 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0),
@@ -402,9 +405,21 @@ public sealed record V06Tables(
             // a silent no-op. (`keyword` with value "equip" exists only on keyword abilities: no static keyword is named equip.)
             new("equipNeedsEquipmentSubtype", "card", "implies", new[] { M("abilities[*].keyword", "eq", "\"equip\"") }, new[] { M("subtypes[*]", "eq", "\"Equipment\"") }),
             // ability scope
+            // E1 (ruling 4ff86d6): narrowed to the events E2 covers; dies/enters/leaves take a watcher source (WatcherSource).
             new("selfScopedTriggerNeedsSelfSource", "ability", "implies",
-                new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]") },
+                new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\"]") },
                 new[] { M("trigger.source.self", "eq", "true") }),
+            // E1: a dies/enters/leaves trigger is self-sourced or watches permanents (603.6a, 603.6c).
+            new("watcherEventSourceIsPermanent", "ability", "forbids",
+                new[] { M("trigger.on", "in", "[\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
+                Array.Empty<Match>()),
+            // E1: a permanent-watching source exists only for the object events above.
+            new("watcherSourceNeedsWatcherEvent", "ability", "forbids",
+                new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"draw\",\"endStep\",\"upkeep\"]") },
+                Array.Empty<Match>()),
+            // E1: "one or more" counts matching objects of one event; a self source is one object.
+            new("oneOrMoreNeedsWatcherSource", "ability", "implies",
+                new[] { M("trigger.oneOrMore", "eq", "true") }, new[] { M("trigger.source.of", "eq", "\"permanent\"") }),
             new("asLongAsNeedsWhile", "ability", "implies", new[] { M("duration", "eq", "\"asLongAs\"") }, new[] { M("while", "present") }),
             new("whileNeedsAsLongAs", "ability", "implies", new[] { M("duration", "ne", "\"asLongAs\"") }, new[] { M("while", "absent") }),
             new("sorceryTimingNotFromHand", "ability", "forbids", new[] { M("timing", "eq", "\"sorcery\""), M("zone", "eq", "\"hand\"") }, Array.Empty<Match>()),
@@ -442,7 +457,8 @@ public sealed record V06Tables(
                 ["type"] = k.Value.Type, ["values"] = k.Value.Type is "enum" or "enumlist" && k.Key is not ("subtypes" or "notSubtypes") ? k.Value.Values : null,
                 ["valuesFrom"] = k.Key is "subtypes" or "notSubtypes" ? "subtypes" : null,
                 ["positions"] = k.Value.Positions, ["sub"] = k.Value.Sub,
-            }),
+            }.Concat(k.Value.Since != null ? new[] { new KeyValuePair<string, object?>("since", k.Value.Since) } : Array.Empty<KeyValuePair<string, object?>>())
+             .ToDictionary(x => x.Key, x => x.Value)),
             ["shorthands"] = Shorthands,
             // AE: shorthand rows a v0.1-v0.5 file can't use (lowering skips them); position -> words.
             ["v06OnlyShorthands"] = V06OnlyShorthands.GroupBy(x => x.Position).OrderBy(g => g.Key, StringComparer.Ordinal)
@@ -459,7 +475,19 @@ public sealed record V06Tables(
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
+        ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields },
     };
+
+    /// <summary>E1 (walkthrough 2026-11-20-e §3.4): trigger events whose source may be a selector over permanents other than the
+    /// ability's own source (manifest `watcherSource.events`). At position triggerSource a selector with `of: "permanent"` and only
+    /// these fields is implemented even though it reduces to no shorthand word (manifest `watcherSource.fields`).</summary>
+    public static readonly string[] WatcherEvents = { "dies", "entersBattlefield", "leavesBattlefield" };
+    public static readonly string[] WatcherSourceFields =
+        { "controller", "notSubtypes", "notTypes", "of", "other", "relation", "subtypes", "supertypes", "token", "types" };
+    public static bool IsWatcherShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
+           && s.EnumerateObject().All(p => WatcherSourceFields.Contains(p.Name, StringComparer.Ordinal));
 
     /// <summary>T1 (ruling 669541a, walkthrough §2.3): Enchantment subtypes that carry rules of their own (Aura: 303.4; Saga 714;
     /// Class 716; Room 709; Case 719; Role 303.7; Background 702.124) would otherwise load as plain enchantments and silently lack

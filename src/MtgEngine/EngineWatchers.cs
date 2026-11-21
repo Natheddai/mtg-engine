@@ -1,0 +1,162 @@
+// Slice E1 (engine 0.3.7, ruling 4ff86d6; walkthrough docs/walkthroughs/2026-11-20-e-trigger-scope.md §3-§5): triggered abilities
+// whose source is a selector over permanents ("whenever another creature you control dies"). One game event is one trigger
+// group (INT-4): an SBA batch (704.3), one destroyAll resolution, one CreateTokens call (603.6a), or a single move. Watchers are
+// checked once per group, after its last member commits (I22):
+//   - leaves/dies look back (603.10a): watchers and their abilities are those on the group's S0 battlefield (members included),
+//     each mover is read from its logged LKI (types, subtypes, token flag, attachments);
+//   - enters look forward (603.6a): watchers are on the battlefield after the group, newcomers included.
+// The controller is the watcher's controller at that time (603.3a). Detection never runs in replay: TriggerQueuedEvent is the
+// logged fact (I7). Self-sourced abilities stay on the existing per-move path (TriggerDef.Source == null).
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+
+namespace MtgEngine;
+
+public sealed partial class GameEngine
+{
+    /// <summary>E1: one game event for trigger purposes (INT-4). Engine memory only across its own 616.1 pauses, like SbaBatch:
+    /// CheckSbaMark traps any other survival, so a rebuilt state never needs it. S0 is fixed history (the state the event began
+    /// from), so reading it at a resume is consistent with I18.</summary>
+    private sealed class TriggerGroup
+    {
+        public required string Kind { get; init; }           // sba | destroyAll | tokens | move
+        public required GameState S0 { get; init; }
+        public ImmutableHashSet<int> LookBack { get; init; } = ImmutableHashSet<int>.Empty; // members whose LKI is read at S0
+        public List<ObjectMovedZoneEvent> Moves { get; } = new();
+        public List<TokenCreatedEvent> Created { get; } = new();
+    }
+    private TriggerGroup? _group;
+
+    /// <summary>TEST-ONLY ablation seams for E1/I22 (each shown failing in WatcherTests). None in production.</summary>
+    [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4 }
+    internal WatcherAblation TestWatcherAblation { get; set; }
+
+    /// <summary>Opens the group of a multi-member event. Groups don't nest (an SBA batch or a destroyAll never starts inside
+    /// another one); a nested open is a bug.</summary>
+    private void OpenGroup(string kind, GameState s0, ImmutableHashSet<int>? lookBack = null)
+    {
+        if (_group != null) throw new InvalidOperationException($"E1: trigger group '{kind}' opened inside group '{_group.Kind}'.");
+        _group = new TriggerGroup { Kind = kind, S0 = s0, LookBack = lookBack ?? ImmutableHashSet<int>.Empty };
+    }
+
+    private void CloseGroup(string kind)
+    {
+        var g = _group ?? throw new InvalidOperationException($"E1: trigger group '{kind}' closed without being open.");
+        if (g.Kind != kind) throw new InvalidOperationException($"E1: closing trigger group '{kind}' but '{g.Kind}' is open.");
+        _group = null;
+        DetectWatchers(g);
+    }
+
+    /// <summary>A committed move: a member of the open group, or a group of one. S0 of a single move is the state immediately
+    /// before its commit (CommitLogged).</summary>
+    private void WatchMove(ObjectMovedZoneEvent ev)
+    {
+        if (ev.FromZone != Zone.Battlefield && ev.NewObject.Zone != Zone.Battlefield) return;
+        if (_preMove.Seq != ev.Seq) throw new InvalidOperationException($"E1: no pre-move state for move #{ev.Seq}.");
+        if (_group != null && (TestWatcherAblation & WatcherAblation.PerMemberDetection) == 0) { _group.Moves.Add(ev); return; }
+        var g = new TriggerGroup { Kind = "move", S0 = _preMove.S0 };
+        g.Moves.Add(ev);
+        DetectWatchers(g);
+    }
+
+    /// <summary>A created token: a member of the open group (CreateTokens opens one), or a group of one.</summary>
+    private void WatchCreated(TokenCreatedEvent ev, GameState s0)
+    {
+        if (_group != null && (TestWatcherAblation & WatcherAblation.PerMemberDetection) == 0) { _group.Created.Add(ev); return; }
+        var g = new TriggerGroup { Kind = "tokens", S0 = s0 };
+        g.Created.Add(ev);
+        DetectWatchers(g);
+    }
+
+    /// <summary>INT-3/INT-4 look-back state for a member of the open destroyAll group (the SBA batch has its own, _sbaBatch.S0).</summary>
+    private GameState? GroupLookBack(int oldId)
+        => _group != null && _group.LookBack.Contains(oldId) && (TestWatcherAblation & WatcherAblation.LiveLookBack) == 0
+           && _group.S0.Objects.ContainsKey(oldId) ? _group.S0 : null;
+
+    private static IReadOnlyList<string> Supers(bool legendary, bool basic)
+        => legendary && basic ? new[] { "Basic", "Legendary" } : legendary ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
+
+    private void DetectWatchers(TriggerGroup g)
+    {
+        var left = g.Moves.Where(m => m.FromZone == Zone.Battlefield).ToList();
+        if (left.Count > 0) DetectLeaveWatchers(left, (TestWatcherAblation & WatcherAblation.LiveLookBack) != 0 ? State : g.S0);
+        var entered = g.Moves.Where(m => m.NewObject.Zone == Zone.Battlefield).Select(m => (m.NewObject.Id, m.Seq))
+            .Concat(g.Created.Select(t => (t.Token.Id, t.Seq))).ToList();
+        if (entered.Count > 0) DetectEnterWatchers(entered);
+    }
+
+    /// <summary>Leaves/dies watchers, looking back (603.10a). I22: reads only `view` (the group's S0) and the movers' logged LKI;
+    /// never the live state and never HostOf (pinned by IL scan in Test_Inv22_*).</summary>
+    private void DetectLeaveWatchers(List<ObjectMovedZoneEvent> left, GameState view)
+    {
+        {
+            foreach (var wid in view.Battlefield)
+            {
+                if (!view.Objects.TryGetValue(wid, out var w)) continue;
+                if (!EffectHooks.TryEffectiveDef(w, view, Cards, out var wdef) || wdef == null) continue;
+                int wctl = EffectHooks.DerivedController(w, view, Cards);
+                foreach (var tr in EffectHooks.EffectiveTriggers(w, view, Cards))
+                {
+                    if (tr.Source == null || tr.Event is not (TriggerEvent.Dies or TriggerEvent.LeavesBattlefield)) continue;
+                    var hits = new List<int>();
+                    foreach (var m in left)
+                    {
+                        if (tr.Event == TriggerEvent.Dies && m.NewObject.Zone != Zone.Graveyard) continue; // 700.4 (T11: exiled instead)
+                        var l = m.LastKnown;
+                        bool basic = Cards.TryGet(l.DefinitionId, out var ld) && ld != null && ld.IsBasicLand;
+                        var cand = new Candidate(CandidateKind.Permanent, m.OldObjectId, new CharView(l.ControllerIndex,
+                            (IReadOnlyList<string>?)l.Types ?? Array.Empty<string>(), (IReadOnlyList<string>?)l.Subtypes ?? Array.Empty<string>(),
+                            Supers(l.IsLegendary, basic), l.IsToken));
+                        int? host = l.Attachments is { } at && at.Any(a => a.Id == wid) ? m.OldObjectId : null; // never HostOf on a departed host
+                        if (Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host))) hits.Add(m.Seq);
+                    }
+                    QueueWatcher(tr, wdef, wid, wctl, hits, EffectHooks.LastKnownOf(w, view, Cards),
+                        tr.Event == TriggerEvent.Dies ? "dies" : "leaves");
+                }
+            }
+        }
+
+    }
+
+    /// <summary>Enters watchers, looking forward (603.6a): the state after the whole event, newcomers included.</summary>
+    private void DetectEnterWatchers(List<(int Id, int Seq)> entered)
+    {
+        foreach (var wid in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(wid, out var w)) continue;
+            if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
+            int wctl = EffectHooks.DerivedController(w, State, Cards);
+            int? host = EffectHooks.HostOf(w, State)?.Id;
+            foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
+            {
+                if (tr.Source == null || tr.Event != TriggerEvent.EntersBattlefield) continue;
+                var hits = new List<int>();
+                foreach (var (id, seq) in entered)
+                {
+                    if (!State.Objects.TryGetValue(id, out var o) || o.Zone != Zone.Battlefield) continue;
+                    var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
+                    bool leg = false, basic = false;
+                    if (EffectHooks.TryEffectiveDef(o, State, Cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
+                    var cand = new Candidate(CandidateKind.Permanent, id, new CharView(EffectHooks.DerivedController(o, State, Cards),
+                        types, subs.Select(SubtypeTable.Normalize).ToList(), Supers(leg, basic), o.IsToken));
+                    if (Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host))) hits.Add(seq);
+                }
+                QueueWatcher(tr, wdef, wid, wctl, hits, EffectHooks.LastKnownOf(w, State, Cards), "ETB");
+            }
+        }
+    }
+
+    /// <summary>603.2c / INT-4: one trigger per matching member, or one per event for "one or more". The triggered ability's
+    /// source is the watcher (113.7a: it resolves without it), its controller the watcher's (603.3a).</summary>
+    private void QueueWatcher(TriggerDef tr, CardDefinition wdef, int wid, int wctl, List<int> hits, LastKnownInfo wlki, string what)
+    {
+        if (hits.Count == 0) return;
+        bool once = tr.OneOrMore && (TestWatcherAblation & WatcherAblation.PerMemberOneOrMore) == 0;
+        foreach (var seq in once ? hits.Take(1) : hits)
+            QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
+                tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+    }
+}

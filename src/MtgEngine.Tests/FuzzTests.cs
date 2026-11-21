@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -63,6 +63,7 @@ public static class FuzzTests
         foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
         foreach (var d in BCards.Load()) merged[d.Id] = d; // 0.3.1: slice B1 test-side cards (contract/examples stays frozen)
         foreach (var d in AeEquipmentTests.Load()) merged[d.Id] = d; // 0.3.5: slice AE test-side artifacts and Equipment
+        foreach (var d in PerchanceTriggerTests.FuzzLoad()) merged[d.Id] = d; // 0.3.7: slice E1 watcher cards (generic costs)
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -570,6 +571,7 @@ public static class FuzzTests
             if (pool != null) spells = spells.Concat(pool.Value.exampleIds).ToArray();
             spells = spells.Concat(BCards.Ids).ToArray(); // 0.3.1 (slice B1): test-side activated-ability cards (in the pool db)
             spells = spells.Concat(AeEquipmentTests.Ids).ToArray(); // 0.3.5 (slice AE): artifacts and Equipment (in the pool db)
+            spells = spells.Concat(PerchanceTriggerTests.FuzzIds).ToArray(); // 0.3.7 (slice E1): watchers, tokens, a destroyAll
             var exampleSet = pool == null ? new HashSet<string>() : pool.Value.exampleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
             bool sawPause = false, sawResume = false, castExample = false, sawActPause = false;
             var decks = new List<List<string>>();
@@ -789,7 +791,9 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is ManaAbilityActivatedEvent)) reach.ManaAbilityGeneric++;
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
-                if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "sba 704.5n")) reach.Sba704_5n++;  // printed; no floor (needs a type-removing static)
+                if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "sba 704.5n")) reach.Sba704_5n++;
+                if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("(watcher"))) reach.Watcher++;          // 0.3.7 E1
+                if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("one or more)"))) reach.OneOrMore++;     // 0.3.7 E1  // printed; no floor (needs a type-removing static)
             }
     }
 
@@ -828,6 +832,8 @@ public static class FuzzTests
         if (reach.ManaAbilityGeneric == 0) zero.Add("manaAbilityGeneric");
         if (reach.LockedEffect == 0) zero.Add("lockedEffect");
         if (reach.Attached == 0) zero.Add("attached");
+        if (reach.Watcher == 0) zero.Add("watcher");
+        if (reach.OneOrMore == 0) zero.Add("oneOrMore");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }

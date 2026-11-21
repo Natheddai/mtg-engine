@@ -594,9 +594,18 @@ public static class EffectHooks
     {
         bool leg = false;
         if (TryEffectiveDef(obj, state, cards, out var def) && def != null) leg = def.IsLegendary;
+        var (types, subtypes) = DerivedTypes(obj, state, cards);
+        ImmutableArray<AttachmentInfo>? att = null;
+        if (obj.Zone == Zone.Battlefield)
+        {
+            var list = state.Battlefield.Where(id => id != obj.Id && state.Objects.TryGetValue(id, out var a) && HostOf(a, state)?.Id == obj.Id)
+                .Select(id => new AttachmentInfo(id, state.Objects[id].DefinitionId)).ToImmutableArray();
+            if (!list.IsEmpty) att = list;
+        }
         return new LastKnownInfo(obj.DefinitionId, obj.OwnerIndex, obj.ControllerIndex,
             obj.Tapped, obj.Damage, FullPower(obj, state, cards), FullToughness(obj, state, cards),
-            obj.PlusOneCounters, leg);
+            obj.PlusOneCounters, leg,
+            types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att);
     }
 
     /// <summary>asLongAs while clause for replacement entries (same shapes as
