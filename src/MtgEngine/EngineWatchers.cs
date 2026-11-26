@@ -111,8 +111,9 @@ public sealed partial class GameEngine
                         bool basic = Cards.TryGet(l.DefinitionId, out var ld) && ld != null && ld.IsBasicLand;
                         // Ruling a079afb finding 1 (603.10a, 603.3a, INT-2): the mover's controller as S0's layers derive it (a
                         // gainControl effect is a layer-2 entry), not its stored controller. The LKI's types come from the same view.
-                        int ctl = (TestWatcherAblation & WatcherAblation.StoredMoverController) == 0 && view.Objects.TryGetValue(m.OldObjectId, out var mo)
-                            ? EffectHooks.DerivedController(mo, view, Cards) : l.ControllerIndex;
+                        int ctl = view.Objects.TryGetValue(m.OldObjectId, out var mo)
+                            ? ((TestWatcherAblation & WatcherAblation.StoredMoverController) != 0 ? EffectHooks.StoredForAblation(mo) : EffectHooks.DerivedController(mo, view, Cards))
+                            : l.ControllerIndex; // LKI: derived at construction (I23)
                         var cand = new Candidate(CandidateKind.Permanent, m.OldObjectId, new CharView(ctl,
                             (IReadOnlyList<string>?)l.Types ?? Array.Empty<string>(), (IReadOnlyList<string>?)l.Subtypes ?? Array.Empty<string>(),
                             Supers(l.IsLegendary, basic), l.IsToken));

@@ -30,6 +30,9 @@ public interface IReplacementEffect
 }
 
 /// <summary>Static registry consulted by the engine. Empty in Phase 2 (except query defaults).</summary>
+/// <summary>I23 site groups (ablation seams).</summary>
+[Flags] internal enum StoredCtl { None = 0, Triggers = 1, Combat = 2, Protection = 4, Actions = 8, Conditions = 16, Replacement = 32, Layers = 64, Lki = 128 }
+
 public static class EffectHooks
 {
     private static readonly List<IContinuousEffect> _continuous = new();
@@ -158,11 +161,13 @@ public static class EffectHooks
     /// <summary>Static-entry match (0.3.0, slice A2): the entry's pre-0.6 word stands for its `staticAffected` selector
     /// (v06 shorthand table), evaluated by `Selectors` over the caller's characteristics view (I21). The entry keeps the word,
     /// so the log shape is unchanged; an unknown word matches nothing.</summary>
-    private static bool TeamMatches(string target, GameObject obj, int controller, List<string> types, GameObject src, GameState state)
+    private static bool TeamMatches(string target, GameObject obj, int controller, List<string> types, GameObject src, GameState state, CardDatabase cards)
     {
         var sel = Selectors.Shorthand("staticAffected", target);
+        // I23: a static's "you" is its source's derived controller (a stolen anthem pumps the thief's team); retires the
+        // D1 approximation "layers 5-7 read the stored controller".
         return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
-            new SelectorContext(src.Id, src.ControllerIndex, HostOf(src, state)?.Id));
+            new SelectorContext(src.Id, Ctl(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
     }
 
     /// <summary>AE (I20, 701.3d, v06 §12.10): the permanent this object is attached to, or null. The only reader of
@@ -191,8 +196,8 @@ public static class EffectHooks
         if (obj.Zone != Zone.Battlefield) return false;
         if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set; no source, no team match
         if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
-        if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state)) return false;
-        return TeamMatches(e.Target, obj, controller, types, src, state);
+        if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state, o => Ctl(o, state, cards, StoredCtl.Conditions))) return false;
+        return TeamMatches(e.Target, obj, controller, types, src, state, cards);
     }
 
     /// <summary>Layer-appropriate applicability, read as one call. Layers 2 and 4 (D1 Part B): membership in the entries the
@@ -264,7 +269,8 @@ public static class EffectHooks
         if (obj.Zone != Zone.Battlefield) return false;
         if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set
         if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
-        if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state)) return false;
+        // Inside the layer-2/4 derivation: the running pass, not DerivedController (that is what is being computed). I23 allowlist.
+        if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state, o => o.ControllerIndex)) return false;
         var sel = Selectors.Shorthand("staticAffected", e.Target);
         return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
             new SelectorContext(src.Id, sourceController ?? src.ControllerIndex, HostOf(src, state)?.Id));
@@ -437,6 +443,17 @@ public static class EffectHooks
     /// source's running controller, "opponent" the next alive player after it (INT-2).</summary>
     public static int DerivedController(GameObject obj, GameState state, CardDatabase cards) => Derive24(obj, state, cards).controller;
 
+    /// <summary>I23 (0.3.9, ruling 7a205ad): the one way rules code reads who controls a permanent: its derived controller
+    /// (layer 2, 613.1b). The site group names the ablation that reverts that group of reads to the stored controller.</summary>
+    internal static int Ctl(GameObject o, GameState state, CardDatabase cards, StoredCtl group)
+        => (TestStoredController & group) != 0 ? StoredForAblation(o) : DerivedController(o, state, cards);
+
+    /// <summary>I23 allowlist: the stored controller, read only by the ablation seams (Ctl, the E1/E2/D1 ablations).</summary>
+    internal static int StoredForAblation(GameObject o) => o.ControllerIndex;
+
+    /// <summary>TEST-ONLY: site groups read the stored controller (each I23 ablation). None in production.</summary>
+    internal static StoredCtl TestStoredController;
+
     /// <summary>Derived types/subtypes after layer 4 (613.1d), from the same pass.</summary>
     public static (List<string> types, List<string> subtypes) DerivedTypes(GameObject obj, GameState state, CardDatabase cards)
     {
@@ -578,8 +595,8 @@ public static class EffectHooks
 
     /// <summary>asLongAs while clause (same shapes as intervening-if): controls
     /// a named permanent, or controls the designated commander.</summary>
-    public static bool WhileHolds(ContinuousEffectEntry e, int controller, GameState state)
-        => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state);
+    public static bool WhileHolds(ContinuousEffectEntry e, int controller, GameState state, Func<GameObject, int> ctlOf)
+        => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, ctlOf);
 
     /// <summary>Full effective power including continuous effects (engine-side; needs state).</summary>
     public static int FullPower(GameObject obj, GameState state, CardDatabase cards)
@@ -602,7 +619,7 @@ public static class EffectHooks
                 .Select(id => new AttachmentInfo(id, state.Objects[id].DefinitionId)).ToImmutableArray();
             if (!list.IsEmpty) att = list;
         }
-        return new LastKnownInfo(obj.DefinitionId, obj.OwnerIndex, obj.ControllerIndex,
+        return new LastKnownInfo(obj.DefinitionId, obj.OwnerIndex, Ctl(obj, state, cards, StoredCtl.Lki), // I23: who controlled it (603.10a)
             obj.Tapped, obj.Damage, FullPower(obj, state, cards), FullToughness(obj, state, cards),
             obj.PlusOneCounters, leg,
             types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att);
@@ -610,10 +627,10 @@ public static class EffectHooks
 
     /// <summary>asLongAs while clause for replacement entries (same shapes as
     /// statics: controls a named permanent, or controls the commander).</summary>
-    public static bool ReplacementHolds(ReplacementEntry e, int controller, GameState state)
-        => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state);
+    public static bool ReplacementHolds(ReplacementEntry e, int controller, GameState state, CardDatabase cards)
+        => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, o => Ctl(o, state, cards, StoredCtl.Conditions));
 
-    private static bool WhileHolds(string? controlsDef, bool requiresCommander, int controller, GameState state)
+    private static bool WhileHolds(string? controlsDef, bool requiresCommander, int controller, GameState state, Func<GameObject, int> ctlOf)
     {
         if (requiresCommander)
         {
@@ -622,7 +639,7 @@ public static class EffectHooks
             foreach (var id in state.Battlefield)
             {
                 if (!state.Objects.TryGetValue(id, out var o)) continue;
-                if (o.ControllerIndex != controller) continue;
+                if (ctlOf(o) != controller) continue;
                 if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
@@ -632,7 +649,7 @@ public static class EffectHooks
             foreach (var id in state.Battlefield)
             {
                 if (!state.Objects.TryGetValue(id, out var o)) continue;
-                if (o.ControllerIndex != controller) continue;
+                if (ctlOf(o) != controller) continue;
                 if (o.DefinitionId.Equals(controlsDef, StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
@@ -688,8 +705,8 @@ public static class ReplacementEngine
             if (cur == null) break; // a skip/instead already dropped the event
             if (excluded?.Contains(e.Id) == true) continue; // 614.5 chain exclusion
             var es = EvalState(e, state, lookBack);
-            if (!GateHolds(e, es)) continue;
-            if (!ControllerOf(e, es, out int controller)) continue;
+            if (!GateHolds(e, es, cards)) continue;
+            if (!ControllerOf(e, es, cards, out int controller)) continue;
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
         return new ReplacementOutcome(cur, applied, emission);
@@ -709,8 +726,8 @@ public static class ReplacementEngine
         {
             if (excluded?.Contains(e.Id) == true) continue; // 614.5: no second opportunity down-chain
             var es = EvalState(e, state, lookBack); // INT-3 (only a 704.3 batch member's move passes lookBack)
-            if (!GateHolds(e, es)) continue;
-            if (!ControllerOf(e, es, out int controller)) continue;
+            if (!GateHolds(e, es, cards)) continue;
+            if (!ControllerOf(e, es, cards, out int controller)) continue;
             switch (proposed)
             {
                 case ObjectMovedZoneEvent mv when MatchesZone(e, mv, controller, es, cards)
@@ -728,7 +745,7 @@ public static class ReplacementEngine
                     break;
                 case DamageDealtEvent dd when e.ReplacesEvent == "damage"
                     && MatchesDamageTarget(e, dd, controller, es, cards)
-                    && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, es)
+                    && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, es, cards)
                     && dd.Amount > 0
                     && (e.InsteadNode == "preventDamage" ? e.ShieldRemaining > 0
                         : e.InsteadNode == "draw" ? e.InsteadAmount >= 1
@@ -764,8 +781,8 @@ public static class ReplacementEngine
             if (excluded?.Contains(id) == true) continue; // defensive: validated pre-pass; exclusion wins
             if (!byId.TryGetValue(id, out var e)) continue; // stale id: validated earlier; defensive skip
             var es = EvalState(e, state, lookBack);
-            if (!GateHolds(e, es)) continue;
-            if (!ControllerOf(e, es, out int controller)) continue;
+            if (!GateHolds(e, es, cards)) continue;
+            if (!ControllerOf(e, es, cards, out int controller)) continue;
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
         return new ReplacementOutcome(cur, applied, emission);
@@ -826,7 +843,7 @@ public static class ReplacementEngine
                     break;
                 case DamageDealtEvent dd when e.ReplacesEvent == "damage"
                     && MatchesDamageTarget(e, dd, controller, state, cards)
-                    && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, state):
+                    && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, state, cards):
                 {
                     // Emitting edges (0.2.16) read the ALREADY-REDUCED amount in
                     // cur at their turn in the pass (CR 616.1f sequential
@@ -935,7 +952,7 @@ public static class ReplacementEngine
     /// scope, ScopePlayer, MatchesDamageTarget/ScopeDamage, MatchesLife
     /// scope, GateHolds/WhileHolds) already takes its controller from — the
     /// snapshot feeds all of them uniformly by construction.</summary>
-    private static bool ControllerOf(ReplacementEntry e, GameState state, out int controller)
+    private static bool ControllerOf(ReplacementEntry e, GameState state, CardDatabase cards, out int controller)
     {
         controller = -1;
         if (e.ControllerIndex >= 0)
@@ -946,16 +963,16 @@ public static class ReplacementEngine
         }
         if (!state.Objects.TryGetValue(e.SourceObjectId, out var src)) return false;
         if (src.Zone != Zone.Battlefield) return false; // 614 analog of 611.2a: source must be on the battlefield
-        controller = src.ControllerIndex;
+        controller = EffectHooks.Ctl(src, state, cards, StoredCtl.Replacement); // I23: a stolen source's replacement is the thief's (614)
         return true;
     }
 
-    private static bool GateHolds(ReplacementEntry e, GameState state)
+    private static bool GateHolds(ReplacementEntry e, GameState state, CardDatabase cards)
     {
         if (e.Duration == "asLongAs")
         {
-            if (!ControllerOf(e, state, out int controller)) return false;
-            return EffectHooks.ReplacementHolds(e, controller, state);
+            if (!ControllerOf(e, state, cards, out int controller)) return false;
+            return EffectHooks.ReplacementHolds(e, controller, state, cards);
         }
         return true; // indefinite | whileSourceRemains | untilEndOfTurn read true until retired/expired
     }
@@ -977,13 +994,13 @@ public static class ReplacementEngine
         return e.Scope switch
         {
             "each" => true,
-            "you" => obj.ControllerIndex == controller,
+            "you" => EffectHooks.Ctl(obj, state, cards, StoredCtl.Replacement) == controller, // I23
             "self" => mv.OldObjectId == e.SourceObjectId,
             _ => false,
         };
     }
 
-    private static bool ScopeDamage(string scope, string damageScope, int sourceObjectId, DamageDealtEvent dd, int controller, GameState state)
+    private static bool ScopeDamage(string scope, string damageScope, int sourceObjectId, DamageDealtEvent dd, int controller, GameState state, CardDatabase cards)
     {
         // Combat-only qualifier (0.2.15, Tangle shape): a combat-scoped
         // shield never covers non-combat damage. "all" (and legacy field-less
@@ -996,7 +1013,7 @@ public static class ReplacementEngine
             "each" => true,
             // you = damage to the controller (as a player) or to their creatures.
             "you" => (dd.RecipientPlayerIndex == controller)
-                || (dd.RecipientObjectId.HasValue && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o) && o.ControllerIndex == controller),
+                || (dd.RecipientObjectId.HasValue && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o) && EffectHooks.Ctl(o, state, cards, StoredCtl.Replacement) == controller), // I23
             // self = damage to the source object itself (Fog Bank shape).
             "self" => dd.RecipientObjectId == sourceObjectId,
             _ => false,
@@ -1016,7 +1033,7 @@ public static class ReplacementEngine
             "eachCreature" => !playerHit && state.Objects.TryGetValue(recipObj, out var o)
                 && EffectHooks.IsCreatureDerived(o, state, cards),
             "eachOpponent" => (playerHit && IsOpponent(recipPlayer, controller, state))
-                || (!playerHit && state.Objects.TryGetValue(recipObj, out var oo) && IsOpponent(oo.ControllerIndex, controller, state)),
+                || (!playerHit && state.Objects.TryGetValue(recipObj, out var oo) && IsOpponent(EffectHooks.Ctl(oo, state, cards, StoredCtl.Replacement), controller, state)), // I23
             "eachPlayer" => playerHit,
             _ => false,
         };

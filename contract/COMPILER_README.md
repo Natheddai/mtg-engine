@@ -105,6 +105,9 @@ Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords
   the static nodes marked `staticNodes.<node>.hostAffected: true` (`grantKeyword`, `modifyPT`); on any other static node it
   is Unimplemented. New manifest keys: `staticNodes.<node>.hostAffected` (written only when true) and
   `selector.v06OnlyShorthands` (position -> words), both generated from the tables.
+- **Engine 0.3.9 (ruling 7a205ad): stored-controller sweep.** No vocabulary or schema change (manifest differs only in
+  `engine`). Rules reads of "you"/controller now use the derived (layer-2) controller everywhere, so a stolen permanent's
+  triggers, lifelink, protection, scope `you` and layers 5–7 follow its current controller.
 - **Engine 0.3.8 (ruling b40c0c9): attacks and combat damage, schema v0.10.** `attacks` and `dealsDamage` take watcher
   sources too (`v06.watcherSource.events`); `selfScopedTriggerNeedsSelfSource` is retired. New in **v0.10**
   (`card-dsl.v0.10.json`, `schema-diff-v09-v010.json`): `trigger.combat` (bool) and `trigger.recipient` (selector at the new

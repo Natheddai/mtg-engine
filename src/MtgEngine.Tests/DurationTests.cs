@@ -307,7 +307,7 @@ public static class DurationTests
             TestHelpers.Deck(("forest", 24)), 706);
         TestHelpers.SetupCreature(eng0, 0, "t_cmd");
         Assert.Equal(0, eng0.Log.OfType<ContinuousCreatedEvent>()
-            .Count(e => EffectHooks.WhileHolds(e.Effect, 0, eng0.State)),
+            .Count(e => EffectHooks.WhileHolds(e.Effect, 0, eng0.State, o => EffectHooks.DerivedController(o, eng0.State, db))),
             "no holding asLongAs-commander entry without the commander");
         // With the commander designated (itself) and controlled, the gate holds.
         var eng1 = Fresh2P(db, TestHelpers.Deck(("plains", 9), ("forest", 9), ("t_cmd", 4), ("grizzly", 2)),
@@ -315,7 +315,7 @@ public static class DurationTests
         TestHelpers.SetupCreature(eng1, 0, "t_cmd");
         int buddy = TestHelpers.SetupCreature(eng1, 0, "grizzly");
         Assert.True(eng1.Log.OfType<ContinuousCreatedEvent>()
-            .Any(e => EffectHooks.WhileHolds(e.Effect, 0, eng1.State)));
+            .Any(e => EffectHooks.WhileHolds(e.Effect, 0, eng1.State, o => EffectHooks.DerivedController(o, eng1.State, db))));
         Assert.Equal(3, EffectHooks.FullPower(eng1.State.Objects[buddy], eng1.State, db));
         AssertReplayEqual(eng1);
         FuzzTests.ValidateState(eng1);
