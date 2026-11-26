@@ -3,23 +3,16 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.9, Card DSL schema v0.10.
-- **Current ruling:** `5a5c02b` — approves the session-start overhaul
-  (`917e36c`) with Start fixes (§0, done in this slice's docs commit); go for
-  C0 + C1 code (§1–§5, Builder: Opus). §1 requires the gates to run locally
-  and the † CR rules to be re-read from the primary CR text before any code.
-- **This slice touches:** §0 — `CLAUDE.md` (checklist renamed
-  "Connect-and-verify", steps 2/4/6 replaced, gate wording fixed, INVARIANTS
-  on demand), `HANDOFF.md` (no self-referential commit hash any more),
-  `tools/docs-lint.py` (reverse check). C0/C1 (when unblocked): `MoveZone` /
-  `RebuildProposed` counters (F1), step-trigger scope (F3),
-  `ReplacementEngine` entry candidates, schema v0.11, INT-6; invariants
-  I6, I16, I18, I19 (unchanged: tokens stay a sink), I23.
-- **Next slice:** C0/C1 code per ruling 5a5c02b (not started: §1's CR
-  re-read and the INT-6 source fetch come first). Then, per the
-  standing order (ruling f6ebf39, revised 669541a): attachment follow-ups ->
-  multi-type cards -> Auras resume (O-10 below; parked since 669541a, due
-  after slice E — E1 and E2 are both done).
+- **Version:** engine 0.3.10, Card DSL schema v0.11.
+- **Current ruling:** `5a5c02b` — approved the session-start overhaul with Start fixes (§0, done); C0 + C1 code (§1–§5),
+  done in this slice. The reviewer does a full read (T2) before the compiler re-pins from this release.
+- **This slice touches:** C0 — `MoveZone`/`RebuildProposed` counters (122.2), step/draw trigger scope (F3).
+  C1 — `ReplacementEngine` (synthesised self entries, `unless`, entry arm, 616.1f post-pass), `AppendReplaced` and the
+  616.1 resume (`EntryContext`, chooser), the `ReplacementApplied` applier (negative ids), loader (`entersBattlefield`,
+  schema v0.11), manifest `entryReplacements`, INT-6, DECISIONS D41/D42. Invariants I6, I16, I18, I23 exercised;
+  I19 unchanged (tokens stay a sink).
+- **Next slice:** none queued; the next ruling decides (reviewer T2 read first). Standing order (ruling f6ebf39, revised
+  669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
@@ -40,10 +33,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-4** — Not routed through `Selectors` yet: fixed player sets
   (`you`/`eachOpponent`/`eachPlayer`), `destroyAll`, replacement
   `scope`/`instead` matching. (Trigger sources: all five object events are
-  done, E1/E2.) In scope for slice C.
+  done, E1/E2.) Walkthrough C §4.7; deferred by ruling 4c2faf9 §1 together with
+  other-scope entries (O-15).
 - **O-5** — Positions `resolutionAffected` and `staticCount` have no hosting
-  slot yet; `replacement` bodies pass through until slice C (accepted, pinned
-  by tests).
+  slot yet; `replacement` bodies still pass through the v0.6 checker (validated by
+  the pre-0.6 loader, entry shapes included) until other-scope entries (O-15).
 - **O-6** — F1 (the fixed-point SBA draw, INT-1/104.4b) has been fixed since
   D1 Part A (DECISIONS index D34); the fuzz pool still has no skip-dies card
   (no new fuzz vocabulary was added in D1).
@@ -70,6 +64,18 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-14** — Any edge that emits damage: the end-to-end `DamageResume`
   both-orders test exists since 0.2.18, but a damage-emitting edge still
   needs its own walkthrough and an exclusion-set case.
+- **O-15** — Rest of walkthrough C (deferred by ruling 4c2faf9 §1): other-scope
+  entry replacements (`replaces.affected`, "creatures your opponents control enter
+  tapped", their own schema version), C2 `optionalCost` ("as this enters, you may
+  pay/reveal", a decision type), C3 counter-amount modifiers (Hardened Scales shape).
+- **O-16** — DECISIONS D41: tokens (token copies included) ignore entry
+  replacements; lifts only with token routing (I19 re-proof first).
+- **O-17** — DECISIONS D42: no order choice among self entries made applicable by
+  a redirect; 614.12 does not see a battlefield "lose all abilities" effect.
+- **O-18** — Clone `copyPermanent` with `plusCounters` still puts its counters on
+  after entry (a `CounterChangedEvent`), not on the move event (122.6). Walkthrough
+  C §4.4 proposed folding it into the move; not in ruling 4c2faf9's narrowed C1
+  (log bytes would change for those cards).
 
 ## Roles
 - Engine builder (this repo). Compiler builder (own repo; reads only

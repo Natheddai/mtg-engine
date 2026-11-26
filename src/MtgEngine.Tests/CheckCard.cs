@@ -434,7 +434,40 @@ public static class CheckCard
     /// this engine's semantics fail loudly with guidance.</summary>
     private static string ValidateReplacements(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId)
     {
-        var reps = def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList();
+        var all = def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList();
+        // C1: entersBattlefield self entries never become stored entries (they act as the object enters, 614.12); their smoke
+        // is the source's own entering move. The rest of this driver covers the stored kinds.
+        string entryNote = ValidateEntryReplacements(eng, def, sourceId, all.Where(r => r.ReplacesEvent == DslVocabulary.EntryEvent).ToList());
+        var reps = all.Where(r => r.ReplacesEvent != DslVocabulary.EntryEvent).ToList();
+        if (reps.Count == 0) { AssertReplayEqual(eng); return entryNote; }
+        return entryNote + ValidateStoredReplacements(db, eng, def, sourceId, reps);
+    }
+
+    /// <summary>C1 smoke: the source's entering move carries each unconditional entry modification (an enterTapped/enterUntapped
+    /// pair is order-dependent, 616.1, and an `unless` depends on the board: those are reported, not asserted), and each applied
+    /// modification is logged with the source's synthesised self-entry id.</summary>
+    private static string ValidateEntryReplacements(GameEngine eng, CardDefinition def, int sourceId, List<ReplacementDef> entries)
+    {
+        if (entries.Count == 0) return "";
+        var enter = eng.Log.OfType<ObjectMovedZoneEvent>().FirstOrDefault(m => m.NewObject.Id == sourceId && m.NewObject.Zone == Zone.Battlefield);
+        if (enter == null) return $"; {entries.Count} entry replacement(s): entering move not observed";
+        var applied = eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.TargetEventSeq == enter.Seq
+            && ReplacementEngine.DecodeSelfEntryId(a.ReplacementId)?.OldObjectId == enter.OldObjectId).ToList();
+        bool both = entries.Any(r => r.InsteadNode == "enterTapped") && entries.Any(r => r.InsteadNode == "enterUntapped");
+        foreach (var r in entries.Where(r => r.Unless == null))
+        {
+            if (r.InsteadNode == "enterTapped" && !both && !enter.NewObject.Tapped) throw new Exception("enterTapped: the source entered untapped");
+            if (r.InsteadNode == "enterUntapped" && !both && enter.NewObject.Tapped && !def.EntersTapped) throw new Exception("enterUntapped: the source entered tapped");
+            if (r.InsteadNode == "enterWithCounters" && enter.NewObject.PlusOneCounters < r.InsteadAmount)
+                throw new Exception($"enterWithCounters {r.InsteadAmount}: the source entered with {enter.NewObject.PlusOneCounters}");
+            if (!applied.Any(a => a.Kind == r.InsteadNode)) throw new Exception($"entry replacement {r.InsteadNode} never logged as applied");
+        }
+        int conditional = entries.Count(r => r.Unless != null);
+        return $"; entry replacements ok ({applied.Count} applied on entry{(conditional > 0 ? $", {conditional} with unless judged on the board" : "")})";
+    }
+
+    private static string ValidateStoredReplacements(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId, List<ReplacementDef> reps)
+    {
         // Satisfy asLongAs-controls clauses first (data-driven, like intervening-if).
         foreach (var r in reps)
         {

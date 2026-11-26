@@ -183,11 +183,15 @@ public sealed partial class GameEngine
         tail ??= NoTail.Instance;
         tailConsumed = false;
         var lookBack = LookBackFor(proposed0);
-        var cands = ReplacementEngine.CandidatesFor(proposed0, State, Cards, excluded, lookBack);
+        // C1: the entering object as it would exist on the battlefield (614.12): the copied definition when a copy applies as it
+        // enters, and the player it enters under (110.2a; read here, an I23 construction site).
+        EntryContext? entry = proposed0 is ObjectMovedZoneEvent pmv
+            ? new EntryContext(copy?.CopiedDefId ?? pmv.NewObject.DefinitionId, pmv.NewObject.ControllerIndex, EntryAblationBits()) : null;
+        var cands = ReplacementEngine.CandidatesFor(proposed0, State, Cards, excluded, lookBack, entry);
         if (cands.Count < 2)
         {
             int seq = _seq++;
-            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, State, Cards, excluded, depth, lookBack);
+            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, State, Cards, excluded, depth, lookBack, entry);
             if (outcome.Event != null)
             {
                 CommitLogged(outcome.Event);
@@ -214,7 +218,10 @@ public sealed partial class GameEngine
             if (outcome.Event == null) return null;
             return outcome.Event;
         }
-        int affected = ReplacementOrderSupport.AffectedPlayerOf(proposed0, State, Cards);
+        // 616.1: the affected object's controller orders. For an object entering the battlefield with its own entry modifications
+        // among the candidates, that is the player it enters under (110.2a), not its controller before the move.
+        int affected = entry != null && cands.Any(c => c.ReplacesEvent == DslVocabulary.EntryEvent)
+            ? entry.EntersUnder : ReplacementOrderSupport.AffectedPlayerOf(proposed0, State, Cards);
         string desc = $"Choose the order {State.Players[affected].Name} applies {cands.Count} replacements to {ReplacementOrderSupport.DescribeProposed(proposed0, State, Cards)} (616.1).";
         int reqId = NextReq();
         var ids = cands.Select(e => e.Id).ToImmutableArray();
@@ -280,8 +287,13 @@ public sealed partial class GameEngine
     /// <summary>Rebuild the base event fresh from live intent (no Seq, no
     /// outcome carried over). Null only on the defensive draw-into-empty path
     /// (unreachable while pending: state is frozen between propose and resume).</summary>
-    private GameEvent? RebuildProposed(ReplacementResume staged)
-        => staged switch
+    private GameEvent? RebuildProposed(ReplacementResume staged) => RebuildProposed(staged, out _);
+
+    /// <param name="entry">C1: the rebuilt move's entry context (definition as it would enter, the player it enters under),
+    /// computed here, fresh at resume (I18); null for a non-move.</param>
+    private GameEvent? RebuildProposed(ReplacementResume staged, out EntryContext? entry)
+    {
+        GameEvent? ev = staged switch
         {
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
                 new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
@@ -295,6 +307,10 @@ public sealed partial class GameEngine
             LifeResume l => new LifeChangedEvent(0, l.LifePlayer, l.LifeNewLife),
             _ => null,
         };
+        entry = ev is ObjectMovedZoneEvent emv && staged is MoveResume mr
+            ? new EntryContext(mr.Copy?.CopiedDefId ?? emv.NewObject.DefinitionId, emv.NewObject.ControllerIndex, EntryAblationBits()) : null;
+        return ev;
+    }
 
     /// <summary>616.1 resume: reserve the main Seq FRESH (propose consumed
     /// none), run the single pass in the chosen order against live state,
@@ -302,7 +318,7 @@ public sealed partial class GameEngine
     /// follow-up off the committed event + live post-commit state.</summary>
     private void CommitReplacementResume(ReplacementResume staged, IList<int> order)
     {
-        GameEvent? main0 = RebuildProposed(staged);
+        GameEvent? main0 = RebuildProposed(staged, out var entry);
         if (main0 == null)
         {
             var dr = (DrawResume)staged; // defensive fallback only
@@ -312,7 +328,7 @@ public sealed partial class GameEngine
         }
         int seq = _seq++;
         var outcome = ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, State, Cards,
-            staged.ExcludedIds, staged.Depth, LookBackFor(main0));
+            staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry);
         GameEvent? main = null;
         if (outcome.Event != null)
         {
@@ -820,8 +836,13 @@ public sealed partial class GameEngine
 
     /// <summary>TEST-ONLY ablation seams for slice C0/C1 (each shown failing in its test file). Never set by engine code
     /// (pinned by I1's IL scan). None in production.</summary>
-    [Flags] internal enum CAblation { None = 0, KeepCountersAcrossMove = 1, DropStepScope = 2 }
+    [Flags] internal enum CAblation { None = 0, KeepCountersAcrossMove = 1, DropStepScope = 2, NoSelfEntries = 4, UnlessIgnored = 8, ResumeDefaultOrder = 16 }
     internal CAblation TestCAblation { get; set; }
+
+    private int EntryAblationBits()
+        => ((TestCAblation & CAblation.NoSelfEntries) != 0 ? EntryContext.AblateNoSelfEntries : 0)
+         | ((TestCAblation & CAblation.UnlessIgnored) != 0 ? EntryContext.AblateUnlessIgnored : 0)
+         | ((TestCAblation & CAblation.ResumeDefaultOrder) != 0 ? EntryContext.AblateResumeDefaultOrder : 0);
 
     /// <summary>First-class zone move, routed through the replacement hook.
     /// Returns null when a skip replacement dropped the move OR when a 616.1
@@ -838,12 +859,9 @@ public sealed partial class GameEngine
         if (!State.Objects.TryGetValue(oldId, out var old))
             throw new InvalidOperationException($"MoveZone: object {oldId} missing ({reason}).");
         tail ??= NoTail.Instance;
-        // CR 614.12: "enters tapped" is read from the permanent as it would exist on the battlefield.
-        // A copy effect applies first (616.1c), so the copied definition decides; otherwise the
-        // object's own definition. The caller's explicit flag only ever adds (land play, spell resolution).
-        if (toZone == Zone.Battlefield)
-            tapped = tapped || (copy != null ? Cards.Get(copy.Value.CopiedDefId).EntersTapped
-                                             : Cards.Get(old.DefinitionId).EntersTapped);
+        // CR 614.12: "enters tapped" is read from the permanent as it would exist on the battlefield. C1: that is now one path,
+        // the replacement hook's self entries (the card-level flag lowered to an enterTapped entry; a copy's definition when a
+        // copy applies, 616.1c). The caller's flag is part of the instruction ("put onto the battlefield tapped"), not a replacement.
         var lki = LkiOf(old);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
@@ -887,6 +905,7 @@ public sealed partial class GameEngine
         if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Replacements == null) return;
         foreach (var r in def.Replacements)
         {
+            if (r.ReplacesEvent == DslVocabulary.EntryEvent) continue; // C1: a self entry acts only as its object enters (614.12), synthesised then
             int id = State.NextReplacementId;
             Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
                 id, entered.Id, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
@@ -1219,7 +1238,7 @@ public sealed partial class GameEngine
         // battlefield likewise plays nothing (no LandPlayedEvent either way).
         // The tail (maybe-LandPlayed + priority reset) runs inside MoveZone on
         // the fast path and at resume on pause.
-        MoveZone(cardObjectId, Zone.Battlefield, null, "land play", req.PlayerIndex, def.EntersTapped,
+        MoveZone(cardObjectId, Zone.Battlefield, null, "land play", req.PlayerIndex, false, // C1: enters tapped = a self entry
             tail: new PlayLandTail(req.PlayerIndex));
         if (Paused()) return SubmitResult.Success(); // resume completes the tail
         Pending = null;
@@ -2772,7 +2791,7 @@ public sealed partial class GameEngine
             case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact || def.IsEnchantment: // 608.3 / 303.2: a permanent spell enters
                 {
                     MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
-                        "spell resolved", top.ControllerIndex, def.EntersTapped,
+                        "spell resolved", top.ControllerIndex, false, // C1: enters tapped = a self entry
                         tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null));
                     if (Paused()) return; // tail ran inside on success (or staged on pause)
                     break;

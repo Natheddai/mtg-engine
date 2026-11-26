@@ -661,6 +661,16 @@ public static class EffectHooks
 /// <summary>One application of a replacement entry to a proposed event.</summary>
 public sealed record ReplacementApplication(int Id, string Kind, int? NewRemaining, bool Exhausted, string Note);
 
+/// <summary>C1 (ruling 5a5c02b): what the hook needs to know about the object a proposed zone move would put onto the
+/// battlefield. DefinitionId: the definition it would have there (CR 614.12: "check the permanent's characteristics as it would
+/// exist on the battlefield"; the copied definition when a copy effect applies as it enters, 616.1c/707.9). EntersUnder: the
+/// player it would enter under (110.2, 110.2a), who is "you" for its own entry replacements and who orders them (616.1).
+/// Computed by the engine's allowlisted construction sites (I23); TestAblation: C1 ablation bits (tests only).</summary>
+public sealed record EntryContext(string DefinitionId, int EntersUnder, int TestAblation = 0)
+{
+    public const int AblateNoSelfEntries = 1, AblateUnlessIgnored = 2, AblateResumeDefaultOrder = 4;
+}
+
 /// <summary>Instead production (CR 614): the original event is skipped and
 /// these substituted events are emitted post-pass through the normal pausable
 /// paths. ExcludedIds = entries already applied up-chain (614.5: one
@@ -695,7 +705,7 @@ public static class ReplacementEngine
     /// active replacements. Returns the event to commit (possibly rewritten),
     /// or null when skip dropped it.</summary>
     public static ReplacementOutcome Apply(GameEvent ev, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null)
+        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null, EntryContext? entry = null)
     {
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
@@ -709,7 +719,92 @@ public static class ReplacementEngine
             if (!ControllerOf(e, es, cards, out int controller)) continue;
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
+        ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission);
         return new ReplacementOutcome(cur, applied, emission);
+    }
+
+    // ------------------------------------------------------------------ C1: entersBattlefield self entries
+
+    /// <summary>C1 (walkthrough C §4.1b, ruling 5a5c02b): the synthesised self entries of the object a move would put onto the
+    /// battlefield: its definition's `entersBattlefield` replacement abilities (self scope), plus the card-level `entersTapped`
+    /// flag lowered to an `enterTapped` entry (ability index 63), so there is one path. They are not in state: the object is not
+    /// on the battlefield yet (614.12), so no ReplacementCreatedEvent exists for them. Ids are deterministic and negative,
+    /// -(OldObjectId*64 + abilityIndex + 1), never stored, and cannot collide with the positive ids creation facts allocate.
+    /// An entry whose `unless` holds on `state` (the state before the move, INT-6) is not returned. Presentation order: ability
+    /// index (the lowered flag last).</summary>
+    public static List<ReplacementEntry> SelfEntries(ObjectMovedZoneEvent mv, EntryContext? entry, GameState state, CardDatabase cards)
+    {
+        var list = new List<ReplacementEntry>();
+        if (entry == null || (entry.TestAblation & EntryContext.AblateNoSelfEntries) != 0) return list;
+        if (!cards.TryGet(entry.DefinitionId, out var def) || def == null) return list;
+        if (def.Replacements != null)
+            for (int i = 0; i < def.Replacements.Count && i < LoweredFlagIndex; i++)
+            {
+                var r = def.Replacements[i];
+                if (r.ReplacesEvent != DslVocabulary.EntryEvent || r.Scope != "self") continue;
+                if (r.Unless != null && (entry.TestAblation & EntryContext.AblateUnlessIgnored) == 0
+                    && UnlessHolds(r.Unless, mv.OldObjectId, entry.EntersUnder, state, cards)) continue;
+                list.Add(Synth(mv.OldObjectId, i, def.Id, r.InsteadNode, r.InsteadAmount, entry.EntersUnder));
+            }
+        if (def.EntersTapped) list.Add(Synth(mv.OldObjectId, LoweredFlagIndex, def.Id, "enterTapped", 0, entry.EntersUnder));
+        return list;
+    }
+
+    /// <summary>The ability index reserved for the lowered card-level `entersTapped` flag in a self entry's id.</summary>
+    public const int LoweredFlagIndex = 63;
+
+    /// <summary>The (old object id, ability index) a synthesised self entry's negative id encodes; null for a stored entry.</summary>
+    public static (int OldObjectId, int AbilityIndex)? DecodeSelfEntryId(int id)
+        => id >= 0 ? null : ((-id - 1) / 64, (-id - 1) % 64);
+
+    private static ReplacementEntry Synth(int oldObjectId, int index, string defId, string node, int amount, int entersUnder)
+        => new(-(oldObjectId * 64 + index + 1), oldObjectId, defId, DslVocabulary.EntryEvent, "self", null, null,
+            node, amount, false, null, null, "indefinite", null, false, int.MaxValue, 0, entersUnder);
+
+    /// <summary>INT-6 (`docs/cr/INTERPRETATIONS.md`, level 2: Wizards card rulings 2015-08-25 on the battle lands; CR 205.4c for
+    /// "basic"): an entry's `unless` is evaluated on the state BEFORE the move, so the entering object never counts itself and
+    /// objects entering at the same time are not counted. "You" is the player it enters under. The moving object's old id is
+    /// excluded (a battlefield-to-battlefield move is a new object entering, 400.7).</summary>
+    public static bool UnlessHolds(EntryCondition c, int movingOldId, int you, GameState state, CardDatabase cards)
+    {
+        switch (c.Kind)
+        {
+            case "any": return c.Of!.Any(x => UnlessHolds(x, movingOldId, you, state, cards));
+            case "not": return !UnlessHolds(c.Of![0], movingOldId, you, state, cards);
+            case "controls":
+            {
+                int n = 0;
+                foreach (var id in state.Battlefield)
+                {
+                    if (id == movingOldId || !state.Objects.TryGetValue(id, out var o)) continue;
+                    int ctl = EffectHooks.Ctl(o, state, cards, StoredCtl.Conditions); // I23: "you control" is the derived controller
+                    if (ctl != you) continue;
+                    var (types, subs) = EffectHooks.DerivedTypes(o, state, cards);
+                    bool leg = false, basic = false;
+                    if (EffectHooks.TryEffectiveDef(o, state, cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
+                    var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
+                    var cand = new Candidate(CandidateKind.Permanent, o.Id, new CharView(ctl, types, subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken));
+                    if (Selectors.Matches(c.Selector!, cand, new SelectorContext(movingOldId, you))) n++;
+                }
+                return n >= c.AtLeast;
+            }
+            default: throw new InvalidOperationException($"unless condition '{c.Kind}' has no behaviour (loader should have rejected the card)");
+        }
+    }
+
+    /// <summary>616.1f: after the pass (or the player's ordered pass), the self entries that apply now and have not applied yet
+    /// are applied, in presentation order. This is how an entry becomes newly applicable after an earlier effect in the chain
+    /// redirected the object onto the battlefield (DECISIONS D42: their relative order is not offered as a choice).</summary>
+    private static void ApplyRemainingSelfEntries(GameEvent ev, EntryContext? entry, ref GameEvent? cur, GameState state, CardDatabase cards,
+        List<ReplacementApplication> applied, ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission)
+    {
+        if (cur is not ObjectMovedZoneEvent || ev is not ObjectMovedZoneEvent mv0 || entry == null) return;
+        foreach (var e in SelfEntries(mv0, entry, state, cards))
+        {
+            if (cur == null) break;
+            if (excluded?.Contains(e.Id) == true || applied.Any(a => a.Id == e.Id)) continue;
+            TryApplyOne(e, entry.EntersUnder, ref cur, state, cards, applied, excluded, depth, ref emission);
+        }
     }
 
     /// <summary>616.1 candidates: the entries that would be CONSIDERED for the
@@ -719,7 +814,7 @@ public static class ReplacementEngine
     /// emits a ReplacementOrderRequest when this yields ≥2 (0/1 keep the
     /// synchronous fast path through Apply).</summary>
     public static List<ReplacementEntry> CandidatesFor(GameEvent proposed, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, GameState? lookBack = null)
+        ImmutableArray<int>? excluded = null, GameState? lookBack = null, EntryContext? entry = null)
     {
         var list = new List<ReplacementEntry>();
         foreach (var e in Active(state))
@@ -761,6 +856,12 @@ public static class ReplacementEngine
                     break;
             }
         }
+        // C1: the entering object's own entry modifications are candidates alongside the stored entries (616.1e: none is a
+        // self-replacement effect, 614.15). Only when the move goes to the battlefield as proposed; one that becomes applicable
+        // after a redirect is applied by the post-pass (616.1f).
+        if (proposed is ObjectMovedZoneEvent pm && pm.NewObject.Zone == Zone.Battlefield)
+            foreach (var e in SelfEntries(pm, entry, state, cards))
+                if (excluded?.Contains(e.Id) != true) list.Add(e);
         return list;
     }
 
@@ -768,10 +869,14 @@ public static class ReplacementEngine
     /// player's chosen order. Runs at resume time against live state; the
     /// skip/moveZone/preventDamage arms are byte-identical (TryApplyOne).</summary>
     public static ReplacementOutcome ApplyOrdered(GameEvent ev, IList<int> order, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null)
+        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null, EntryContext? entry = null)
     {
         var byId = new Dictionary<int, ReplacementEntry>();
         foreach (var e in Active(state)) byId[e.Id] = e;
+        // C1: self entries are recomputed here, at resume, from the rebuilt event and live state (I18), never from the propose.
+        bool defaultOrder = entry != null && (entry.TestAblation & EntryContext.AblateResumeDefaultOrder) != 0;
+        if (ev is ObjectMovedZoneEvent emv && !defaultOrder)
+            foreach (var e in SelfEntries(emv, entry, state, cards)) byId[e.Id] = e;
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
         GameEvent? cur = ev;
@@ -785,6 +890,7 @@ public static class ReplacementEngine
             if (!ControllerOf(e, es, cards, out int controller)) continue;
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
+        ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission);
         return new ReplacementOutcome(cur, applied, emission);
     }
 
@@ -795,6 +901,20 @@ public static class ReplacementEngine
     {
         switch (cur)
         {
+            case ObjectMovedZoneEvent emv when e.ReplacesEvent == DslVocabulary.EntryEvent:
+                // C1: a modification of how the object enters, never an emission (I19 untouched). CR 614.1c/614.1d; 122.6: an
+                // object that enters with counters has them as it enters (on the move event itself, not put on afterwards).
+                if (emv.NewObject.Zone != Zone.Battlefield || e.SourceObjectId != emv.OldObjectId) break;
+                if (e.InsteadNode == "enterTapped")
+                    cur = emv with { NewObject = emv.NewObject with { Tapped = true } };
+                else if (e.InsteadNode == "enterUntapped")
+                    cur = emv with { NewObject = emv.NewObject with { Tapped = false } };
+                else if (e.InsteadNode == "enterWithCounters" && e.InsteadAmount >= 1)
+                    cur = emv with { NewObject = emv.NewObject with { PlusOneCounters = emv.NewObject.PlusOneCounters + e.InsteadAmount } };
+                else break;
+                applied.Add(new ReplacementApplication(e.Id, e.InsteadNode, null, false,
+                    $"replacement #{e.Id} ({e.SourceDefId}) {e.InsteadNode}{(e.InsteadNode == "enterWithCounters" ? $" {e.InsteadAmount}" : "")}"));
+                break;
             case ObjectMovedZoneEvent mv when MatchesZone(e, mv, controller, state, cards):
                     if (e.InsteadNode == "skip")
                     {
@@ -805,9 +925,9 @@ public static class ReplacementEngine
                     else if (e.InsteadNode == "moveZone" && e.InsteadDestination != null
                         && ZoneForMove(e.InsteadDestination, out Zone dest, out bool toTop))
                     {
-                        // 614.12: a permanent redirected onto the battlefield enters tapped if its definition says so.
-                        var nn = mv.NewObject with { Zone = dest,
-                            Tapped = mv.NewObject.Tapped || (dest == Zone.Battlefield && cards.Get(mv.NewObject.DefinitionId).EntersTapped) };
+                        // 614.12: a permanent redirected onto the battlefield enters as its definition says (enters tapped,
+                        // with counters): C1's self entries become applicable here and run in the post-pass (616.1f).
+                        var nn = mv.NewObject with { Zone = dest };
                         cur = mv with { NewObject = nn, InsertLibraryTop = dest == Zone.Library && toTop };
                         applied.Add(new ReplacementApplication(e.Id, "moveZone", null, false,
                             $"replacement #{e.Id} ({e.SourceDefId}) moved to {e.InsteadDestination} instead"));

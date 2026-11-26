@@ -645,7 +645,7 @@ public static partial class DslLoader
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
         var reduced = V06Checker.Reduce(c);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
-        var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true);
+        var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor);
         // The checker accepted it but the pre-0.6 loader did not: the tables over-promise. Surfaced loudly as a cause the
         // grid catches (oracle says supported, loader says Unimplemented).
         return def.Supported ? def : def with { UnsupportedCause = RejectionCauses.Unimplemented };
@@ -667,7 +667,7 @@ public static partial class DslLoader
     /// <summary>v0.1-v0.5 entry (0.3.0, slice A2): lower to v0.6, then check, reduce and parse. Supported-ness and the definition
     /// come from that path. A card that ends unsupported keeps the pre-0.6 parser's reason text (v0.1-v0.5 files load as before)
     /// and gains a cause.</summary>
-    private static CardDefinition ParseCardLowered(JsonElement c, HashSet<string> seen, List<CardDefinition> extra)
+    private static CardDefinition ParseCardLowered(JsonElement c, HashSet<string> seen, List<CardDefinition> extra, int minor = -1)
     {
         if (c.ValueKind != JsonValueKind.Object) return ParseCard(c, seen, extra); // structural error text as before
         int extraBefore = extra.Count;

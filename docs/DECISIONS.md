@@ -49,6 +49,8 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D38 | 0.3.7, slice E1 | One event is one trigger group |
 | D39 | 0.3.8, slice E2 | Attack and combat-damage triggers through the same groups |
 | D40 | 0.3.9 | Stored-controller sweep; I23 |
+| D41 | 0.3.10, slice C1 | Entry replacements are synthesised self entries; tokens ignore them |
+| D42 | 0.3.10, slice C1 | Self entries after a redirect, and 614.12's view: two approximations |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -355,3 +357,25 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   stored *base* the layer system starts from (613.1b needs it); the derivation reads it by definition. StackItem,
   ReplacementEffect and QueuedTrigger controllers are a different concept (the controller of an ability or spell, 113.8,
   616.1) and are out of I23's scope.
+- 2026-11-26 (0.3.10, slice C1, ruling 5a5c02b) — An `entersBattlefield` self replacement (enterTapped / enterUntapped /
+  enterWithCounters, optional `unless`) is never a stored entry: it acts only as its object enters (614.12), so the hook
+  synthesises it from the definition the object would have on the battlefield (the copied one when a copy applies, 616.1c)
+  every time a move is proposed, and again at a 616.1 resume (I18). Ids are deterministic and negative,
+  -(oldObjectId*64 + abilityIndex + 1), index 63 for the card-level `entersTapped` flag (lowered to an enterTapped entry: one
+  path; land play and spell resolution no longer pass the flag). Applications are modifications of the move event (counters on
+  the event itself, 122.6), logged as `ReplacementAppliedEvent` with the negative id (the applier tolerates it and nothing
+  else). The chooser is the player the object enters under (110.2a, 616.1). **Declared approximation (R-4/A2):** token creation
+  stays a sink (I19 unchanged), so a token, including a token copy, never applies these entries (CR 614.12's Voice of All
+  example shows the rules do). Deviation from ruling 5a5c02b §2's wording, kept on purpose: a token copy of a card whose
+  card-level `entersTapped` is set still enters tapped, as before this slice (pinned by
+  `EntersTappedTests.Test_EntersTapped_CopyTokenOfEntersTappedCreature`); only replacement-ability entries are ignored. The
+  manifest states it as `entryReplacements.tokens: "ignored"`; it cannot name the gap per card. Pinned by
+  `C1Tests.Test_C1_TokenCopy_IgnoresEntryReplacements_DeclaredApproximation`.
+- 2026-11-26 (0.3.10, slice C1, ruling 5a5c02b) — Two declared approximations in the entry path. (1) 616.1f: a self entry that
+  becomes applicable after an earlier effect redirected the object onto the battlefield ("if it would die, return it to the
+  battlefield instead") is applied after the pass in presentation order; if two such entries conflict (enterTapped and
+  enterUntapped on one card), their order is not offered as a choice (no vendored corpus card uses entry replacements yet: schema 0.11 is new). Pinned by
+  `C1Tests.Test_C1_RedirectToBattlefield_AppliesSelfEntries`. (2) 614.12 reads the definition the object would have
+  (copy included), not continuous effects that would remove its abilities once on the battlefield (a battlefield
+  "lose all abilities" static does not switch off its "enters tapped"). Both lift when entry replacements route through the
+  layer view (with `affected`, deferred).

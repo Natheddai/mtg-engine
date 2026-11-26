@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.9: stored-controller sweep + I23 (ruling 7a205ad)
+## [Unreleased] — 0.3.10: slice C0 + C1, entry replacements (ruling 5a5c02b)
+- C0: counters do not survive a zone change (122.2; MoveZone + 616.1 resume). Step/draw trigger `scope` honoured (F3): "your
+  upkeep/end step" only in yours, "whenever a player draws" on any draw (controller = the ability's).
+- C1, schema **v0.11**: `entersBattlefield` replacements, self scope: `enterTapped`, `enterUntapped`, `enterWithCounters`
+  (p1p1, fixed; on the move event, 122.6), `unless` (controls/any/not; INT-6: state before the move, basic = supertype).
+  Card-level `entersTapped` lowered to the same path. Synthesised, never stored (D41); chooser = player it enters under.
+- Tokens ignore entry replacements (D41, declared); redirect order + 614.12 view approximations (D42). Manifest
+  `entryReplacements`; `insteadPairings`/`replacesEvents` gain the new rows. Fuzz reach `enterMod`, `enterModPaused`.
+
+## 0.3.9: stored-controller sweep + I23 (ruling 7a205ad)
 - Every rules read of a permanent's controller goes through the derived (layer-2) controller: step/draw/enters triggers,
   combat damage source (lifelink), hexproof/ward, activation and mana permission, conditions, replacement scope + 616.1
   chooser, layers 5–7 "you" (approximation retired), LKI (`controllerIndex` now derived: log bytes differ when stolen).

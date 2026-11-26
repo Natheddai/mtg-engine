@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.9",
-  "dsl": "0.10",
+  "engine": "0.3.10",
+  "dsl": "0.11",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -11,7 +11,8 @@
     "0.7",
     "0.8",
     "0.9",
-    "0.10"
+    "0.10",
+    "0.11"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -109,7 +110,10 @@
     "preventDamage",
     "draw",
     "gainLife",
-    "createToken"
+    "createToken",
+    "enterTapped",
+    "enterUntapped",
+    "enterWithCounters"
   ],
   "insteadNodesDefinedNotImplemented": [],
   "replacesEvents": [
@@ -118,7 +122,8 @@
     "dies",
     "zoneChange",
     "lifeGain",
-    "lifeLoss"
+    "lifeLoss",
+    "entersBattlefield"
   ],
   "damageScopes": [
     "all",
@@ -153,6 +158,15 @@
     "createToken": {
       "draw": [],
       "damage": []
+    },
+    "enterTapped": {
+      "entersBattlefield": []
+    },
+    "enterUntapped": {
+      "entersBattlefield": []
+    },
+    "enterWithCounters": {
+      "entersBattlefield": []
     }
   },
   "insteadTargets": [
@@ -167,6 +181,48 @@
     "choose"
   ],
   "replacementOrdering": "interactive-616.1",
+  "entryReplacements": {
+    "since": "0.11",
+    "event": "entersBattlefield",
+    "scopes": [
+      "self"
+    ],
+    "nodes": [
+      "enterTapped",
+      "enterUntapped",
+      "enterWithCounters"
+    ],
+    "durations": [
+      "indefinite"
+    ],
+    "counterKinds": [
+      "p1p1"
+    ],
+    "amountKinds": [
+      "fixed"
+    ],
+    "unless": {
+      "conditions": [
+        "controls",
+        "any",
+        "not"
+      ],
+      "selectorOf": [
+        "permanent"
+      ],
+      "selectorFields": [
+        "of",
+        "types",
+        "notTypes",
+        "subtypes",
+        "notSubtypes",
+        "supertypes",
+        "other"
+      ],
+      "evaluatedOn": "stateBeforeTheMove"
+    },
+    "tokens": "ignored"
+  },
   "triggerScopes": [
     "each",
     "self",

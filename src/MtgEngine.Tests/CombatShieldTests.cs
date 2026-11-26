@@ -522,12 +522,12 @@ public static class CombatShieldTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.9", root.GetProperty("engine").GetString());
-        Assert.Equal("0.10", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.10", root.GetProperty("engine").GetString());
+        Assert.Equal("0.11", root.GetProperty("dsl").GetString());
         var scopes = root.GetProperty("damageScopes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(scopes.SetEquals(new[] { "all", "combat" }), "damage scopes must be exactly all/combat");
         var events = root.GetProperty("replacesEvents").EnumerateArray().Select(e => e.GetString()).ToHashSet();
-        Assert.True(events.SetEquals(new[] { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss" }), "all six replaces events still route");
+        Assert.True(events.SetEquals(new[] { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss", "entersBattlefield" }), "the six replaces events + C1's entersBattlefield still route");
     }
 
     [MtgTest]

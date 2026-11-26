@@ -113,3 +113,29 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Tests.** `PerchanceTriggerTests.Test_E2_INT5_TrampleOver_UnqualifiedOncePerEvent` (ablation `PerEventSelfDamage`: twice),
   `Test_E2_INT5_EachOpponent_QualifiedOncePerRecipient` (ablation `PerSourceQualified`: once). Code: `GameEngine.DetectDamage`
   (`EngineWatchers.cs`), damage groups `OpenDamageGroup`/`OpenCombatGroup`.
+
+## INT-6 — What does "this enters tapped unless you control two or more basic lands" read?
+
+- **Question.** For "this enters tapped unless you control two or more basic lands" (the battle lands, e.g. Cinder Glade): what
+  state is the `unless` judged on, do permanents entering at the same time count, and what is "basic"?
+- **Ruling.** Judged on the state **before** the move (the entering land never counts itself); objects entering at the same
+  time are **not** counted. "Basic" is the **supertype** (CR 205.4c), not a basic land type: lands with basic land types but
+  without the supertype (the battle lands themselves) do not count. "You" is the player the land enters under (110.2a).
+- **Sources.**
+  - Level 2: Wizards card rulings for Cinder Glade, 2015-08-25, https://scryfall.com/card/who/485 (fetched 2026-11-26 through
+    the session's web tool, which returns paraphrase plus short quotes, so the rulings are given here in close paraphrase; the
+    page has the exact wording):
+    1. The lands aren't basic lands because "basic" doesn't appear on their type line, so controlling two or more of them
+       doesn't let other lands enter untapped.
+    2. If this land enters with basic lands, those other lands don't count toward whether this land enters tapped or untapped.
+  - Level 1: CR 205.4c ("Any land with the supertype “basic” is a basic land. Any land that doesn't have this supertype is a
+    nonbasic land, even if it has a basic land type."), effective 2026-11-06 (`docs/cr/MagicCompRules_20261106.txt`).
+- **Same-time entries.** No current effect puts two lands onto the battlefield in one event: every battlefield entry is its
+  own `ObjectMovedZoneEvent`, and tokens are a sink (I19) that never run entry replacements (DECISIONS D41). The
+  "entering at the same time" half is therefore implemented (the state read is the pre-move state, which holds no other
+  entering object) but has no test, per ruling 5a5c02b §3.
+- **Date.** Ruling 4c2faf9 §1 A3 and ruling 5a5c02b §3, 2026-11-26 (`rulings/2026-11-26-5a5c02b-c0-c1-go.md`).
+- **Level.** 2 (the basic-supertype half also 1).
+- **Tests.** `C1Tests.Test_C1_INT6_CinderGlade_TwoBasicsInPlay_EntersUntapped`, `..._OneBasic_EntersTapped`,
+  `..._TwoBattleLandsAreNotBasic_EntersTapped`; ablation `Test_C1_INT6_Ablation_UnlessIgnored_TwoBasicsFails`. Code:
+  `ReplacementEngine.UnlessHolds` and `SelfEntries` (`Effects.cs`).

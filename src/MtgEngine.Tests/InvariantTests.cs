@@ -314,7 +314,8 @@ public static class InvariantTests
         Assert.NotNull(typeof(EffectHooks).GetMethod("Propose"), "the single pre-event hook must exist");
         foreach (var m in new[] { "CandidatesFor", "Apply", "ApplyOrdered" })
             Assert.NotNull(typeof(ReplacementEngine).GetMethod(m), "hook entry " + m + " must exist");
-        Assert.Equal("damage,dies,draw,lifeGain,lifeLoss,zoneChange",
+        // C1 (0.3.10): entersBattlefield is a zone move's entry modification, routed by the same hook (AppendReplaced).
+        Assert.Equal("damage,dies,draw,entersBattlefield,lifeGain,lifeLoss,zoneChange",
             string.Join(",", DslVocabulary.ReplacesEvents.OrderBy(s => s, StringComparer.Ordinal)));
         // Live proof, draw→skip: one Hush + Divination => both draws vanish with
         // one applied fact each, committed through the hook.
@@ -650,7 +651,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.11", "9.9" })
+        foreach (var v in new[] { "1.0", "0.12", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }
