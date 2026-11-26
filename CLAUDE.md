@@ -6,24 +6,29 @@ version, a head commit, or a ruling — those live in `HANDOFF.md` (State),
 checked fresh every session by the checklist below. (Enforced: `docs-lint`,
 see "Hard rules" below.)
 
-## Access checklist (run at session start, and again after any resume)
+## Connect-and-verify checklist (run at session start, and again after any resume)
 1. **Attach and fetch.** `add_repo` `Natheddai/mtg-engine` (push) and
    `Natheddai/mtg-reviewer` (read); `git fetch` both. Refused → tell the user
    which repo, and to check the Claude GitHub App row in claude.ai's GitHub
    settings. Never work around it.
-2. **State freshness.** `HANDOFF.md` names the last code commit it describes
-   (it can't name its own head). Check that commit is in `origin/main`'s
-   history and that `git log <state-commit>..origin/main` lists only docs
-   commits — every file in `git diff --name-only <state-commit>..origin/main`
-   is a `*.md` file or under `reports/` or `rulings/`. Anything else → say
-   State is stale.
+2. **State freshness:** run `git fetch --depth=50 origin main` first. The
+   anchor is the last commit that touched `HANDOFF.md`:
+   `git log -1 --format=%H origin/main -- HANDOFF.md`. Every commit after it
+   must be docs-only (every file in `git diff --name-only <anchor>..origin/main`
+   is a `*.md` file or under `reports/` or `rulings/`). If the anchor has no
+   parent in the clone (`git rev-parse <anchor>^` fails), fetch deeper before
+   you judge: in a shallow clone the boundary commit looks like it touched
+   every file. Anything else → say State is stale.
 3. **Push check.** A dry-run push to the branch you'll actually push to:
    `git push --dry-run origin HEAD:main`.
-4. **CI.** Check-runs on the full hash of the latest commit that touched code
-   (docs-only heads are skipped by CI). The `test` workflow (`ci.yml`)
-   completed with success, and no run on that commit failed (the `docs-lint`
-   run alone never counts). Valid results: success, "skipped (docs only)" for
-   a docs-only head, "not run yet", or the failure. Never a bare "ok".
+4. **CI.** Check-runs on the full hash of the latest commit that touched code.
+   Check-runs exist only on a push's **last** commit, so earlier commits in a
+   batched push show none (normal: judge them by the last one, after checking
+   that its code tree matches). `ci.yml` skips only `reports/**` and
+   `rulings/**`; any other change, a `CLAUDE.md` edit included, runs the full
+   `test` job. Valid results: success, "skipped (reports/rulings only)", "not
+   run yet", or the failure. A green `lint` run is not CI evidence on its own;
+   a red one is a failure to report. Never a bare "ok".
 5. **Fallback, only if 1 or 3 fail.** The GitHub plugin tools. Plugin present
    but erroring = "failed"; absent = "unavailable". Writing through the
    plugin is a declared fallback only, with `push_files` as one commit for
@@ -31,9 +36,9 @@ see "Hard rules" below.)
    remote head equals the commit the plugin returned, and
    `git diff <local commit> origin/main` is empty.
 6. **First line of the first reply: the evidence, not "ok".** E.g.
-   `access: State commit <sha> is an ancestor of head <sha> (N docs commits
-   since), push dry-run ok to main, CI success on <sha> (M runs), plugin not
-   needed`.
+   `access: anchor <sha> (last HANDOFF.md commit), N docs-only commits since,
+   head <sha>, push dry-run ok to main, CI success on <sha> (M runs), plugin
+   not needed`.
 
 ## Hard rules (exact `docs/INVARIANTS.md` headings — full text and tests are there)
 - I1 — No network, filesystem-at-runtime, clock, or LLM dependencies
@@ -70,9 +75,12 @@ a test, and cite the ID in code. Never decide one from memory. If no source
 settles it, record a declared approximation in DECISIONS.
 
 ## Read at session start
-- Always: this file, `docs/INVARIANTS.md` (one entry per invariant, each
-  pinned by `Test_InvNN_*`), `HANDOFF.md` (State: head, current ruling, open
-  items, next slices).
+- Always: this file and `HANDOFF.md` (State: current ruling, open items,
+  next slices).
+- `docs/INVARIANTS.md` on demand (the Hard rules above list every heading;
+  each entry is pinned by `Test_InvNN_*`): read the full entry for each
+  invariant the slice touches; for any commit-path slice (the
+  written-walkthrough list below), read the whole file.
 - `docs/ARCHITECTURE.md` only if the slice touches structure. `docs/DECISIONS.md`:
   only the entries the slice names (use its ID index), or the last 3.
 - `CONTRIBUTING.md` holds the gate details; read it when a gate or ritual is
@@ -99,9 +107,8 @@ No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attri
 ## How work is done here
 - **One slice per change set, then stop for external review.** The reviewer is a separate chat and reads GitHub: commits, CI check-runs, `reports/`.
 - **Written walkthrough before code** for anything touching `AppendReplaced`, `ReplacementEngine`/`ReplacementOrder`, pause/resume staging, layers (`LayerOf`/`DependencyOrder`), copy effects, instead emissions, or decision types. Write it, stop, and wait for go-ahead.
-- Rulings live in `Natheddai/mtg-reviewer` under `rulings/engine/` (read-only for builders). When the user says "new ruling `<file>`", attach that repo read-only, fetch the file from `main`, and commit it verbatim to `rulings/` as the slice's first commit, as before. Never write to mtg-reviewer.
-- Start of slice: commit the ruling file verbatim to `rulings/` (first commit); the report starts with `git log -3 --oneline` + `git status --short`.
-- Each slice ends with: full suite + 1000 fuzz green in **both** build shapes, `capabilities` diff stated, `CHANGELOG.md` entry, `DECISIONS.md` entry if architectural (give it the next ID in the index), `ARCHITECTURE.md` if structure changed, and the contract pack refreshed where it changed (see below). CHANGELOG entries ≤10 lines; DECISIONS only for architecture. Report: `reports/<date>-<short-head>.md` in the template the latest ruling gives. Keep narration ≤2 KB; **evidence lines are never cut** (per-commit ablation, gates line, deviations, findings). Don't spend commits trimming a report.
+- Rulings live in `Natheddai/mtg-reviewer` under `rulings/engine/` (read-only for builders; never write to it). When the user says "new ruling `<file>`", attach that repo read-only, fetch the file from `main`, and commit it verbatim to `rulings/` as the slice's first commit. The report starts with `git log -3 --oneline` + `git status --short`.
+- Each slice ends with: gate 1 (suite + 1000 fuzz) green and gate 2 builds, `capabilities` diff stated, `CHANGELOG.md` entry, `DECISIONS.md` entry if architectural (give it the next ID in the index), `ARCHITECTURE.md` if structure changed, and the contract pack refreshed where it changed (see below). CHANGELOG entries ≤10 lines; DECISIONS only for architecture. Report: `reports/<date>-<short-head>.md` in the template the latest ruling gives. Keep narration ≤2 KB; **evidence lines are never cut** (per-commit ablation, gates line, deviations, findings). Don't spend commits trimming a report.
 - Every new scenario test calls `FuzzTests.ValidateState` and asserts replay-from-log equality. Any 616.1-relevant change gets a both-orders test.
 - If a CR question is uncertain, say so and cite the rule number. Do not guess.
 - Report bugs found in your own work during verification. Don't silently fold them in.

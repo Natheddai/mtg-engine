@@ -9,7 +9,8 @@ Two rules, both on CLAUDE.md ("Start"):
    `<!-- lint-ok -->` marker.
 2. Every one-liner in CLAUDE.md's "## Hard rules" section is the *exact*
    heading of a `docs/INVARIANTS.md` entry (`### I<n> — <text>`), and that
-   heading is not marked Superseded/Retired.
+   heading is not marked Superseded/Retired; and, in reverse, every
+   non-retired heading has its one-liner in Start.
 
 This is the whole lint, on purpose (proposal "Cheap enforcement"): no one has
 to remember either rule, and it runs on every push, including docs-only ones.
@@ -101,6 +102,14 @@ def main() -> int:
         violations.append(
             "CLAUDE.md: no '## Hard rules' one-liners found (section missing or empty)"
         )
+    # Reverse check (ruling 5a5c02b §0.6): every non-retired heading has its
+    # Start one-liner, so adding an invariant without one fails.
+    for heading, retired in headings.items():
+        if not retired and heading not in rules:
+            violations.append(
+                f"docs/INVARIANTS.md heading {heading!r} has no exact one-liner "
+                f"in CLAUDE.md's Hard rules"
+            )
     for rule in rules:
         if rule not in headings:
             violations.append(
