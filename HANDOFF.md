@@ -4,24 +4,19 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 ## State
 - **Version:** engine 0.3.9, Card DSL schema v0.10.
-- **Last code commit this file describes:** `067d585` — 0.3.9, stored-controller
-  sweep + I23 (ruling 7a205ad; full detail in `src/CHANGELOG.md`
-  `[Unreleased] — 0.3.9`).
-- **Current ruling:** `4c2faf9` — reviews `067d585` (verdict: Sweep approved,
-  CI green); approves the C walkthrough, narrowed (§1); starts this
-  session-start-overhaul slice (§2, docs only — Builder: Sonnet).
-- **This slice touches:** `CLAUDE.md` (Start), `HANDOFF.md` (this file,
-  State), `docs/DECISIONS.md` (adds an ID index only — no entry's text
-  changed), `docs/INVARIANTS.md` (adds one `### I<n> — ...` heading per item
-  for the new exact-match lint — no invariant's meaning, number or test
-  changed), and a new `.github/workflows/docs-lint.yml`. No code and no
-  Reference *content* (INVARIANTS/INTERPRETATIONS semantics) changed.
-- **Next slice:** C0/C1 code, per ruling 4c2faf9 §1 (Builder: Opus) — self-entry
-  replacements (`enterTapped`, `enterUntapped`, `enterWithCounters`, `unless`,
-  synthesised self entries, card-level `entersTapped` lowered), INT-6 `unless`
-  (evaluate on pre-move state; same-time entries uncounted), both-orders tests
-  (`enterTapped` vs `enterUntapped`, two `enterWithCounters` on one object),
-  and the F3 fix (a step-trigger's scope was being discarded). Then, per the
+- **Current ruling:** `5a5c02b` — approves the session-start overhaul
+  (`917e36c`) with Start fixes (§0, done in this slice's docs commit); go for
+  C0 + C1 code (§1–§5, Builder: Opus). §1 requires the gates to run locally
+  and the † CR rules to be re-read from the primary CR text before any code.
+- **This slice touches:** §0 — `CLAUDE.md` (checklist renamed
+  "Connect-and-verify", steps 2/4/6 replaced, gate wording fixed, INVARIANTS
+  on demand), `HANDOFF.md` (no self-referential commit hash any more),
+  `tools/docs-lint.py` (reverse check). C0/C1 (when unblocked): `MoveZone` /
+  `RebuildProposed` counters (F1), step-trigger scope (F3),
+  `ReplacementEngine` entry candidates, schema v0.11, INT-6; invariants
+  I6, I16, I18, I19 (unchanged: tokens stay a sink), I23.
+- **Next slice:** C0/C1 code per ruling 5a5c02b (not started: §1's CR
+  re-read and the INT-6 source fetch come first). Then, per the
   standing order (ruling f6ebf39, revised 669541a): attachment follow-ups ->
   multi-type cards -> Auras resume (O-10 below; parked since 669541a, due
   after slice E — E1 and E2 are both done).
