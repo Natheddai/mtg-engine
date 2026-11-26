@@ -105,8 +105,7 @@ public static class CheckCard
             {
                 case CardKind.Land:
                     if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
-                    SmokeLand(db, def);
-                    detail = "smoke scenario completed; state valid";
+                    detail = "smoke scenario completed; state valid" + SmokeLand(db, def);
                     break;
                 case CardKind.Creature: detail = SmokeCreature(db, def, expectRaw); break;
                 case CardKind.Instant:
@@ -187,7 +186,7 @@ public static class CheckCard
 
     // --- scenarios ---
 
-    private static void SmokeLand(CardDatabase db, CardDefinition def)
+    private static string SmokeLand(CardDatabase db, CardDefinition def)
     {
         var eng = NewGame(db, TestHelpers.Deck((def.Id, 24)), 1001);
         TestHelpers.KeepAllMulligans(eng);
@@ -195,9 +194,22 @@ public static class CheckCard
         int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
         if (hid < 0) throw new Exception("land never drawn");
         TestHelpers.PlayLand(eng, 0, hid);
-        if (!eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId == def.Id))
-            throw new Exception("land did not enter the battlefield");
+        int me = eng.State.Battlefield.FirstOrDefault(id => eng.State.Objects[id].DefinitionId == def.Id, -1);
+        if (me < 0) throw new Exception("land did not enter the battlefield");
         Validate(eng);
+        return EntryCheck(eng, def, me);
+    }
+
+    /// <summary>TEST-ONLY ablation (ruling 19f32e5 D0.1): skip the entry check on non-creature permanents (the pre-D0 gap).</summary>
+    internal static bool TestSkipEntryCheckOnNonCreatures { get; set; }
+
+    /// <summary>D0 (ruling 19f32e5): the entry check for any permanent that is not a creature (lands, artifacts, enchantments);
+    /// creatures get it through ValidateReplacements. Empty when the card has no entry replacements.</summary>
+    private static string EntryCheck(GameEngine eng, CardDefinition def, int sourceId)
+    {
+        if (TestSkipEntryCheckOnNonCreatures) return "";
+        var entries = (def.Replacements ?? new List<ReplacementDef>()).Where(r => r.ReplacesEvent == DslVocabulary.EntryEvent).ToList();
+        return ValidateEntryReplacements(eng, def, sourceId, entries);
     }
 
     /// <summary>AE (0.3.5) artifact driver: cast it; an Equipment equips a grizzly (an AttachedEvent "equip" must follow);
@@ -210,8 +222,9 @@ public static class CheckCard
         int me = TestHelpers.SetupCreature(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
+        string entry = EntryCheck(eng, def, me); // D0: the same entry check as creatures
         var acts = def.Activated ?? new List<ActivatedDef>();
-        if (acts.Count == 0) return "smoke scenario completed (cast); state valid";
+        if (acts.Count == 0) return "smoke scenario completed (cast); state valid" + entry;
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
         int bear = equip ? TestHelpers.SetupCreature(eng, 0, "grizzly") : -1;
         ActivatedAbilityTests.NextMain(eng, 0);
@@ -222,7 +235,7 @@ public static class CheckCard
         if (equip && !eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == me && a.NewHost?.Id == bear))
             throw new Exception("equip resolved without attaching");
         Validate(eng);
-        return equip ? "smoke scenario completed (cast, equip); state valid" : "smoke scenario completed (cast, activate); state valid";
+        return (equip ? "smoke scenario completed (cast, equip); state valid" : "smoke scenario completed (cast, activate); state valid") + entry;
     }
 
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)

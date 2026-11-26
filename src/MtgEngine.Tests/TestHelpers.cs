@@ -12,9 +12,15 @@ public static class TestHelpers
 {
     private static CardDatabase? _cards;
 
+    /// <summary>D0 (ruling 19f32e5): the published `check-card` reads no file but its argument (I1 for the distributed
+    /// checker), so it takes the stage cards from the embedded copy of `src/cards.json` (pinned equal by
+    /// DTests.Test_D0_EmbeddedCardsEqualCardsJson). Set by Program for check-card.</summary>
+    internal static bool EmbeddedOnly { get; set; }
+
     public static CardDatabase Cards()
     {
         if (_cards != null) return _cards;
+        if (EmbeddedOnly) { _cards = CardDatabase.FromJson(EmbeddedCards.Json); return _cards; }
         string[] candidates =
         {
             "cards.json",
