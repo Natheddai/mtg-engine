@@ -244,4 +244,130 @@ public static class DTests
         Assert.Equal("0.12", node.GetProperty("since").GetString());
         Assert.True(m.RootElement.GetProperty("v06").GetProperty("activatedTargets").GetProperty("addManaIdentity").EnumerateArray().Select(e => e.GetString()).SequenceEqual(new[] { "you" }), "target you");
     }
+
+    // ================================================================== D2: the predefined Treasure token (CR 111.10a), createToken colors (R-2)
+    // "Create a Treasure token." ({G} sorcery) and a {R} sorcery the forests can't pay for, so the Treasure's mana is needed.
+    internal static readonly string Hoard = "{\"id\":\"d_hoard\",\"oracleId\":\"d_hoard\",\"name\":\"Hoard Test\",\"manaCost\":\"{G}\",\"types\":[\"Sorcery\"],"
+        + "\"text\":\"Create a Treasure token.\",\"abilities\":[],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":" + You + ",\"predefined\":\"Treasure\"}]}}";
+    private static readonly string Spark = "{\"id\":\"d_spark\",\"oracleId\":\"d_spark\",\"name\":\"Spark Test\",\"manaCost\":\"{R}\",\"types\":[\"Sorcery\"],"
+        + "\"text\":\"You gain 1 life.\",\"abilities\":[],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"gainLife\",\"target\":" + You + ",\"amount\":1}]}}";
+    private static string Soldiers(string extra) => "{\"id\":\"d_soldiers\",\"oracleId\":\"d_soldiers\",\"name\":\"Muster Test\",\"manaCost\":\"{W}\",\"types\":[\"Sorcery\"],"
+        + "\"abilities\":[],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":" + You + ",\"name\":\"Soldier\",\"power\":1,\"toughness\":1,"
+        + "\"types\":[\"Creature\"],\"subtypes\":[\"Soldier\"]" + extra + "}]}}";
+
+    private static CardDatabase D2Db()
+    {
+        var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
+        foreach (var d in DslLoader.LoadFromJson(Doc("0.12", Hoard, Spark)).All) { Assert.True(d.Supported, $"{d.Id}: {d.UnsupportedReason}"); merged[d.Id] = d; }
+        return new CardDatabase(merged.Values);
+    }
+
+    /// <summary>Player 0 casts Hoard Test (a Treasure enters), then, holding Spark Test, activates the Treasure for {R}. Returns the
+    /// engine after the color choice, the Treasure's id and the log index before the activation.</summary>
+    private static (GameEngine Eng, int Treasure, int LogAt, int StackBefore) TreasureForRed(CardDatabase db, ulong seed)
+    {
+        var eng = GameEngine.NewGame(new NewGameOptions
+        {
+            PlayerCount = 2, Seed = seed, Cards = db,
+            Decklists = new List<List<string>> { TestHelpers.Deck(("forest", 20), ("d_hoard", 10), ("d_spark", 10)), TestHelpers.Deck(("forest", 40)) },
+        });
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.GoToMainFor(eng, 0);
+        TestHelpers.DrawUntilHas(eng, 0, "d_hoard");
+        TestHelpers.DrawUntilHas(eng, 0, "d_spark");
+        TestHelpers.GoToMainFor(eng, 0);
+        TestHelpers.PlayLandThenTapAll(eng, 0);
+        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "d_hoard"));
+        TestHelpers.ResolveAll(eng);
+        int treasure = eng.State.Battlefield.Single(id => eng.Cards.Get(eng.State.Objects[id].DefinitionId).Subtypes?.Contains("Treasure") == true);
+        var p = (PriorityActionRequest)eng.Pending!;
+        Assert.True(p.PlayerIndex == 0 && p.Available.Any(a => a.Type == PriorityActionType.ActivateAbility && a.CardObjectId == treasure), "the Treasure's ability is offered");
+        int at = eng.Log.Count, stack = eng.State.Stack.Length;
+        var r = eng.SubmitDecision(new PriorityActionResponse(p.RequestId, 0, PriorityActionType.ActivateAbility, treasure, 0));
+        Assert.True(r.Ok, "activate the Treasure: " + r.Rejection?.Reason);
+        var req = eng.Pending as ManaChoiceRequest ?? throw new Exception("one mana of any color: a color choice");
+        Assert.Equal("White,Blue,Black,Red,Green", string.Join(",", req.Options), "any color (111.10a)");
+        Assert.True(eng.SubmitDecision(new ManaChoiceResponse(req.RequestId, 0, 3)).Ok, "choose red");
+        return (eng, treasure, at, stack);
+    }
+
+    [MtgTest]
+    public static void Test_D2_Treasure_ManaForASpell_GoneAfterwards_NoStack()
+    {
+        var (eng, treasure, at, stack) = TreasureForRed(D2Db(), 7201);
+        var tail = eng.Log.Skip(at).ToList();
+        Assert.False(tail.Any(e => e is AbilityActivatedEvent), "605.3b: a mana ability never uses the stack");
+        Assert.True(tail.Any(e => e is ManaAbilityActivatedEvent m && m.SourceObjectId == treasure), "logged as a mana ability activation");
+        Assert.Equal(stack, eng.State.Stack.Length, "nothing went on the stack");
+        Assert.False(eng.State.Battlefield.Contains(treasure), "the Treasure was sacrificed as a cost (701.21a)");
+        int iSac = tail.FindIndex(e => e is ObjectMovedZoneEvent mv && mv.OldObjectId == treasure && mv.NewObject.Zone == Zone.Graveyard);
+        int iAdd = tail.FindIndex(e => e is ManaAddedEvent a && a.Color == ManaColor.Red);
+        Assert.True(iSac >= 0 && iAdd > iSac, "costs first ({T}, sacrifice), then one {R}");
+        Assert.Equal(1, eng.State.Players[0].Mana.Red, "{R} in the pool");
+        Finish(eng);
+        // Spend it: the pool-first payment (DECISIONS D29) pays the {R} spell with the Treasure's mana.
+        int life = eng.State.Players[0].Life;
+        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "d_spark"));
+        Assert.Equal(0, eng.State.Players[0].Mana.Red, "the Treasure's {R} paid for Spark Test");
+        TestHelpers.ResolveAll(eng);
+        Assert.Equal(life + 1, eng.State.Players[0].Life, "Spark Test resolved");
+        Assert.False(eng.State.Battlefield.Any(id => eng.Cards.Get(eng.State.Objects[id].DefinitionId).Subtypes?.Contains("Treasure") == true),
+            "no Treasure on the battlefield (finding O-19: a token in the graveyard is not removed, 704.5d is not implemented)");
+        Finish(eng);
+    }
+
+    [MtgTest]
+    public static void Test_D2_Ablation_TreasureNoSacrifice_Fails()
+    {
+        DslLoader.TestDLoaderAblation = DslLoader.DLoaderAblation.TreasureNoSacrifice;
+        CardDatabase db;
+        try { db = D2Db(); } finally { DslLoader.TestDLoaderAblation = DslLoader.DLoaderAblation.None; }
+        var (eng, treasure, _, _) = TreasureForRed(db, 7201);
+        Assert.True(eng.State.Battlefield.Contains(treasure), "ablated: the Treasure stays (the gone-afterwards test then fails)");
+    }
+
+    [MtgTest]
+    public static void Test_D2_Load_PredefinedTreasure_111_10a_AndGates()
+    {
+        var db = DslLoader.LoadFromJson(Doc("0.12", Hoard));
+        var hoard = db.Get("d_hoard");
+        Assert.True(hoard.Supported && hoard.Effect == CardEffect.CreateToken && hoard.TokenId != null, "createToken predefined loads");
+        var t = db.Get(hoard.TokenId!);
+        Assert.Equal("Treasure|Artifact|Treasure|0", $"{t.Name}|{string.Join(",", t.Types!)}|{string.Join(",", t.Subtypes!)}|{t.Colors!.Count}", "a colorless Treasure artifact (111.10a)");
+        var ab = t.Activated!.Single();
+        Assert.True(ab.IsManaAbility && ab.Costs.Tap && ab.Costs.SacrificeSelf && ab.Costs.Mana == null, "{T}, Sacrifice this token: a mana ability");
+        Assert.Equal("White,Blue,Black,Red,Green", string.Join(",", ab.Effects.Single().Choice!.Value), "add one mana of any color");
+        // I13: not in 0.11. 111.10 modifications are not implemented in 0.12 (named rejection).
+        var old = DslLoader.LoadFromJson(Doc("0.11", Hoard)).Get("d_hoard");
+        Assert.False(old.Supported, "predefined is not in 0.11");
+        Assert.Contains(old.UnsupportedReason ?? "", "predefined");
+        var mod = DslLoader.LoadFromJson(Doc("0.12", Hoard.Replace("\"predefined\":\"Treasure\"", "\"predefined\":\"Treasure\",\"name\":\"Gold\""))).Get("d_hoard");
+        Assert.False(mod.Supported, "a modified predefined token is rejected by name");
+        Assert.Equal(DslLoader.PredefinedModifiedReason, mod.UnsupportedReason ?? "");
+        // Without predefined, name/power/toughness/types stay required.
+        var bare = DslLoader.LoadFromJson(Doc("0.12", Hoard.Replace(",\"predefined\":\"Treasure\"", ""))).Get("d_hoard");
+        Assert.False(bare.Supported, "createToken with neither predefined nor name is rejected");
+        Assert.Contains(bare.UnsupportedReason ?? "", "missing 'name'");
+        string r = ReasonOf(CheckCard.RunJson(Doc("0.12", Hoard)), "d_hoard");
+        Assert.True(r.StartsWith("pass|", StringComparison.Ordinal), "check-card: " + r);
+    }
+
+    [MtgTest]
+    public static void Test_D2_CreateToken_Colors_R2()
+    {
+        var white = DslLoader.LoadFromJson(Doc("0.12", Soldiers(",\"colors\":[\"W\"]")));
+        Assert.Equal("W", string.Join(",", white.Get(white.Get("d_soldiers").TokenId!).Colors!), "a 1/1 white Soldier token");
+        var none = DslLoader.LoadFromJson(Doc("0.12", Soldiers(",\"colors\":[]")));
+        Assert.Equal(0, none.Get(none.Get("d_soldiers").TokenId!).Colors!.Count, "[] = colorless");
+        var old = DslLoader.LoadFromJson(Doc("0.11", Soldiers(",\"colors\":[\"W\"]"))).Get("d_soldiers");
+        Assert.False(old.Supported, "colors is not in 0.11 (I13)");
+        DslLoader.TestDLoaderAblation = DslLoader.DLoaderAblation.IgnoreTokenColors;
+        try
+        {
+            var abl = DslLoader.LoadFromJson(Doc("0.12", Soldiers(",\"colors\":[\"W\"]")));
+            Assert.Equal(0, abl.Get(abl.Get("d_soldiers").TokenId!).Colors!.Count, "ablated: the colors slot is ignored (the white-Soldier assertion then fails)");
+        }
+        finally { DslLoader.TestDLoaderAblation = DslLoader.DLoaderAblation.None; }
+    }
 }

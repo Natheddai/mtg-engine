@@ -173,6 +173,17 @@ Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords
   identity or no commander → no mana (not {C}); two commanders → their combined identity. The identity is the commander
   card's `colorIdentity` field (903.4a), so emit `colorIdentity` on every card that can be a commander.
 
+## Engine 0.3.11 slice D2: Treasure and token colors (ruling 19f32e5, schema v0.12)
+
+- **Emit only in files stamped `0.12`.** "Create a Treasure token." = `{"node":"createToken","target":{"controller":"you",
+  "of":"player"},"predefined":"Treasure"}` (optional `count`). With `predefined`, give no `name`, `power`, `toughness`,
+  `types`, `subtypes`, `keywords` or `colors` (rejected by name: modified predefined tokens are not in 0.12). The manifest marks
+  the excused fields `"requiredUnless": "predefined"` (v06.effects.createToken.slots).
+- `colors` (any createToken): the token's colors, e.g. `["W"]` for "a 1/1 white Soldier creature token"; `[]` or absent =
+  colorless. Not in the `instead createToken` token object.
+- Not in 0.12: other predefined tokens (Food, Clue, Blood, ...), and paying a spell with a Treasure mid-payment (mana is
+  pool-first: activate it before casting, DECISIONS D29).
+
 ## Known limitations
 
 - 0.3.10 (DECISIONS D41): a **token** never applies `entersBattlefield` replacements, a token copy included (a token copy of a

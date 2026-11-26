@@ -52,6 +52,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D41 | 0.3.10, slice C1 | Entry replacements are synthesised self entries; tokens ignore them |
 | D42 | 0.3.10, slice C1 | Self entries after a redirect, and 614.12's view: two approximations |
 | D43 | 0.3.11, slice D1 | Commander identity from definition data; a second commander rides GameCreatedEvent |
+| D44 | 0.3.11, slice D2 | Predefined tokens are loader-parsed DSL data; `requiredUnless`; artifact tokens |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -389,3 +390,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   null) and `PlayerState.PartnerDefId`; `EventSchema.Version` stays 2 because every older log replays unchanged.
   `controlsCommander` (activateIf, while, intervening-if) now also holds for the second commander. Deck legality against the
   identity (903.4's purpose) is not checked: decks are supplied as lists.
+- 2026-11-26 (0.3.11, slice D2, ruling 19f32e5) — A predefined token (CR 111.10) is a DSL card held as data in the loader
+  (`DslLoader.PredefinedTokens`; Treasure per 111.10a: colorless Artifact — Treasure, "{T}, Sacrifice this token: Add one mana
+  of any color", i.e. costs tap + sacrifice self and `addMana` W or U/B/R/G) and parsed by the same v0.6 path as any card
+  (I9: no per-card code). `createToken` gains `predefined` and `colors` (R-2); with `predefined`, the table's new field flag
+  `requiredUnless` excuses `name`/`power`/`toughness`/`types` (the manifest exports it; the reference oracle reads it), and
+  any characteristic field is rejected by name (111.10 modifications are not in 0.12). The `instead createToken` token object
+  takes neither field. Token creation stays the I19 sink; `CreateTokens` now accepts artifact token definitions as well as
+  creatures. The Treasure's ability is a B2 mana ability: costs and effect run in `CommitActivation` with no stack item, and a
+  616.1 pause on the sacrifice uses B2's existing remainder (no walkthrough-list code changed). Mana stays pool-first (D29):
+  the Treasure is activated before the spell's `ManaPaymentRequest`, not inside it.

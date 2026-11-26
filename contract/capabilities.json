@@ -2530,6 +2530,19 @@
       },
       "createToken": {
         "slots": {
+          "colors": {
+            "type": "strlist",
+            "required": false,
+            "values": [
+              "B",
+              "G",
+              "R",
+              "U",
+              "W"
+            ],
+            "nonEmpty": false,
+            "since": "0.12"
+          },
           "count": {
             "type": "amount",
             "required": false,
@@ -2564,12 +2577,23 @@
           "name": {
             "type": "string",
             "required": true,
-            "nonEmpty": false
+            "nonEmpty": false,
+            "requiredUnless": "predefined"
           },
           "power": {
             "type": "int",
             "required": true,
-            "nonEmpty": false
+            "nonEmpty": false,
+            "requiredUnless": "predefined"
+          },
+          "predefined": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "Treasure"
+            ],
+            "nonEmpty": false,
+            "since": "0.12"
           },
           "subtypes": {
             "type": "strlist",
@@ -2586,7 +2610,8 @@
           "toughness": {
             "type": "int",
             "required": true,
-            "nonEmpty": false
+            "nonEmpty": false,
+            "requiredUnless": "predefined"
           },
           "types": {
             "type": "strlist",
@@ -2603,7 +2628,8 @@
               "Creature"
             ],
             "nonEmpty": true,
-            "implLen": 1
+            "implLen": 1,
+            "requiredUnless": "predefined"
           }
         }
       },

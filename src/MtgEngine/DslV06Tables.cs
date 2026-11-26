@@ -41,7 +41,8 @@ public sealed record FieldSpec(
     // Free text before 0.6: the value set is enforced only in files declaring 0.6 (lowered v0.1-v0.5 cards keep loading as
     // before, ruling 7cf8241 F2). Not exported: the compiler writes 0.6 files only.
     [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false,
-    string? Since = null);          // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
+    string? Since = null,           // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
+    string? RequiredUnless = null); // D2 (0.12): Required, unless this sibling field is present (createToken predefined)
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null); // Since: E1 (0.9)
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
@@ -272,14 +273,16 @@ public sealed record V06Tables(
             ["counter"] = new(new() { ["target"] = tgt }),
             ["createToken"] = new(new()
             {
+                ["colors"] = new("strlist", Values: new[] { "B", "G", "R", "U", "W" }, Since: "0.12"),  // D2 (R-2): [] = colorless
                 ["count"] = Amt("effect", false),
                 ["keywords"] = new("strlist", Values: DslVocabulary.Keywords),
-                ["name"] = Str(true),
-                ["power"] = Int(true),
+                ["name"] = Str(true) with { RequiredUnless = "predefined" },
+                ["power"] = Int(true) with { RequiredUnless = "predefined" },
+                ["predefined"] = Enum(new[] { "Treasure" }) with { Since = "0.12" },                           // D2: CR 111.10a
                 ["subtypes"] = new("strlist", ValuesFrom: "subtypes"),
                 ["target"] = tgt,
-                ["toughness"] = Int(true),
-                ["types"] = new("strlist", true, DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1),
+                ["toughness"] = Int(true) with { RequiredUnless = "predefined" },
+                ["types"] = new("strlist", true, DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1, RequiredUnless: "predefined"),
             }),
             ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["destroy"] = new(new() { ["target"] = tgt }),

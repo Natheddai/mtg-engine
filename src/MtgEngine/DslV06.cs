@@ -188,7 +188,12 @@ public sealed class V06Checker
         foreach (var (name, spec) in specs.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
             if (!InVersion(spec.Since)) continue;
-            if (!obj.TryGetProperty(name, out var v)) { if (spec.Required) Fail(RejectionCauses.Structure, $"missing '{name}'"); continue; }
+            if (!obj.TryGetProperty(name, out var v))
+            {
+                bool excused = spec.RequiredUnless is string u && obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since);
+                if (spec.Required && !excused) Fail(RejectionCauses.Structure, $"missing '{name}'");
+                continue;
+            }
             Value(name, spec, v, ctx with { Owner = obj });
         }
     }

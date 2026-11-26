@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.11"; // 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.11"; // 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 12; // 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 12; // 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -1227,6 +1227,7 @@ public static partial class DslLoader
         List<CardDefinition> extra, out string? tokenId, out string? why)
     {
         tokenId = null; why = null;
+        if (e.TryGetProperty("predefined", out var pdEl)) return TryPredefinedToken(e, pdEl, cardId, oracleId, extra, out tokenId, out why);
         string name = e.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String
             ? nEl.GetString()!.Trim() : "";
         if (name.Length == 0) { why = "createToken needs a 'name'"; return false; }
@@ -1268,7 +1269,54 @@ public static partial class DslLoader
             $"Token — {name} {power}/{toughness}.", false, null, false,
             CardEffect.None, 0, 0, "", false, null, null, keywords, null,
             oracleId + "::token::" + tokN, true, null, null, null, null, null, false, null,
-            new List<string>(types), new List<string>(subtypes), new List<string>());
+            new List<string>(types), new List<string>(subtypes), TokenColors(e));
+        extra.Add(def);
+        tokenId = tid;
+        return true;
+    }
+
+    /// <summary>D2 (0.12): createToken `colors` (R-2), the token's colors (layer 5 reads them); absent or [] = colorless.</summary>
+    private static List<string> TokenColors(JsonElement e)
+    {
+        var l = new List<string>();
+        if ((TestDLoaderAblation & DLoaderAblation.IgnoreTokenColors) != 0) return l;
+        if (e.TryGetProperty("colors", out var cEl) && cEl.ValueKind == JsonValueKind.Array)
+            foreach (var x in cEl.EnumerateArray()) if (x.ValueKind == JsonValueKind.String && !l.Contains(x.GetString()!)) l.Add(x.GetString()!);
+        return l;
+    }
+
+    /// <summary>D2: predefined token definitions (CR 111.10), as DSL card data parsed by this loader like any card (I9: no
+    /// per-card code). Treasure, 111.10a: a colorless Treasure artifact token with "{T}, Sacrifice this token: Add one mana of
+    /// any color." Its ability is a mana ability (605.1a: no target, adds mana, no library move), so it never uses the stack.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> PredefinedTokens = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Treasure"] = "{\"name\":\"Treasure\",\"types\":[\"Artifact\"],\"subtypes\":[\"Treasure\"],\"colorIdentity\":[],"
+            + "\"text\":\"{T}, Sacrifice this token: Add one mana of any color.\",\"abilities\":[{\"kind\":\"activated\","
+            + "\"costs\":[{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],"
+            + "\"effects\":[{\"node\":\"addMana\",\"color\":\"W\",\"orColors\":[\"U\",\"B\",\"R\",\"G\"],\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}",
+    };
+    /// <summary>Slice D test-only loader ablations (default off; only tests may set it, pinned by I1's IL scan).</summary>
+    [Flags] internal enum DLoaderAblation { None = 0, TreasureNoSacrifice = 1, IgnoreTokenColors = 2 }
+    internal static DLoaderAblation TestDLoaderAblation { get; set; }
+    internal const string PredefinedModifiedReason = "createToken predefined with modified or added characteristics not implemented (111.10)";
+
+    private static bool TryPredefinedToken(JsonElement e, JsonElement pdEl, string cardId, string oracleId,
+        List<CardDefinition> extra, out string? tokenId, out string? why)
+    {
+        tokenId = null; why = null;
+        string kind = pdEl.ValueKind == JsonValueKind.String ? pdEl.GetString()! : "";
+        if (!PredefinedTokens.TryGetValue(kind, out var data)) { why = $"createToken predefined '{kind}' unknown"; return false; }
+        // 111.10: the creating effect may modify or add to the predefined characteristics. Not in 0.12: named rejection.
+        foreach (var f in new[] { "name", "power", "toughness", "types", "subtypes", "keywords", "colors", "supertypes" })
+            if (e.TryGetProperty(f, out _)) { why = PredefinedModifiedReason; return false; }
+        int tokN = extra.Count(d => d.Id.StartsWith(cardId + "::token::", StringComparison.Ordinal));
+        string tid = $"{cardId}::token::{tokN}";
+        var node = System.Text.Json.Nodes.JsonNode.Parse(data)!.AsObject();
+        node["id"] = tid; node["oracleId"] = oracleId + "::token::" + tokN;
+        if ((TestDLoaderAblation & DLoaderAblation.TreasureNoSacrifice) != 0) node["abilities"]![0]!["costs"]!.AsArray().RemoveAt(1);
+        using var doc = JsonDocument.Parse(node.ToJsonString());
+        var def = ParseCardV06(doc.RootElement.Clone(), new HashSet<string>(StringComparer.OrdinalIgnoreCase), extra, DslVersion.SupportedMinor);
+        if (!def.Supported) throw new InvalidOperationException($"predefined token '{kind}' data does not load: {def.UnsupportedReason}");
         extra.Add(def);
         tokenId = tid;
         return true;
@@ -1595,6 +1643,8 @@ public static partial class DslLoader
         if (node == "createToken")
         {
             var tokEl = iEl.GetProperty("token");
+            if (tokEl.TryGetProperty("predefined", out _) || tokEl.TryGetProperty("colors", out _)) // D2: one-shot createToken only (0.12)
+            { why = $"Card '{cardId}': instead 'createToken' token 'predefined' / 'colors' not implemented (one-shot createToken only)"; return false; }
             if (!TryTokenDef(tokEl, cardId, oracleId, extra, out string? tid, out string? terr))
             { why = $"Card '{cardId}': instead 'createToken' token invalid ({terr})"; return false; }
             tokenId = tid;

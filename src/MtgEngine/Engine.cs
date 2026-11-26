@@ -1824,7 +1824,7 @@ public sealed partial class GameEngine
     /// <summary>One-shot token creation: tokens enter untapped with summoning sickness (302.6).</summary>
     private void CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason)
     {
-        if (!Cards.TryGet(tokenDefId, out var td) || td == null || !td.IsCreature) return; // loader-guaranteed
+        if (!Cards.TryGet(tokenDefId, out var td) || td == null || !(td.IsCreature || td.IsArtifact)) return; // loader-guaranteed (D2: predefined Treasure is an artifact, 111.10a)
         bool own = _group == null; // E1: one CreateTokens call is one event (603.6a, INT-4); inside another group it joins it
         if (own) OpenGroup("tokens", State);
         for (int i = 0; i < count; i++)

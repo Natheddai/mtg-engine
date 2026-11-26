@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://perchance.org/mtg-engine/schema/card-dsl.v0.12.json",
   "title": "MTG Engine Card DSL v0.12",
-  "description": "Closed-vocabulary data contract for Magic: The Gathering cards consumed by the MTG engine (minor revision of v0.11: only additions). New in v0.12 (engine 0.3.11, slice D, ruling 19f32e5): effect node `addManaIdentity` (activated abilities; target you): add one mana of any color in your commander's color identity (CR 903.4, 903.4f; INT-7: a colorless identity or no commander adds no mana, two commanders use their combined identity). Everything valid in v0.11 is valid in v0.12; v0.11 stays published unchanged (I13).",
+  "description": "Closed-vocabulary data contract for Magic: The Gathering cards consumed by the MTG engine (minor revision of v0.11: only additions). New in v0.12 (engine 0.3.11, slice D, ruling 19f32e5): effect node `addManaIdentity` (activated abilities; target you): add one mana of any color in your commander's color identity (CR 903.4, 903.4f; INT-7: a colorless identity or no commander adds no mana, two commanders use their combined identity); createToken `predefined` (`Treasure`, CR 111.10a; with it, name, power, toughness and types are not required and no other characteristic field may be given) and createToken `colors` (the token's colors; [] or absent = colorless). Everything valid in v0.11 is valid in v0.12; v0.11 stays published unchanged (I13).",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -1597,6 +1597,25 @@
           "items": {
             "type": "string"
           }
+        },
+        "predefined": {
+          "enum": [
+            "Treasure"
+          ],
+          "description": "v0.12, createToken only: a predefined token (CR 111.10). Treasure: a colorless Treasure artifact token with \"{T}, Sacrifice this token: Add one mana of any color.\" (111.10a)."
+        },
+        "colors": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "W",
+              "U",
+              "B",
+              "R",
+              "G"
+            ]
+          },
+          "description": "v0.12, createToken only: the token's colors; [] = colorless."
         }
       }
     },
