@@ -1,0 +1,17 @@
+name: docs-lint
+# Own workflow, deliberately not paths-ignored (session-start overhaul v2.3):
+# a docs-only push is exactly what this checks, so it must run on every push.
+on:
+  push:
+  pull_request:
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: CLAUDE.md has no version/hash, and its Hard rules match docs/INVARIANTS.md headings
+        run: python3 tools/docs-lint.py

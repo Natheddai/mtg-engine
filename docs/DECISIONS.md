@@ -3,6 +3,53 @@
 Record every architectural choice with its reason. Never rewrite entries —
 supersede with a new dated entry.
 
+## ID index (added 2026-11-26, session-start overhaul v2.3)
+Index only — an entry's own text below is unchanged; cite decisions by ID
+(e.g. "DECISIONS D34") going forward. Order matches the file (oldest first).
+
+| ID | Tag | Decision |
+|---|---|---|
+| D1 | 0.2.0 | Engine first, card DSL after Phase 2 |
+| D2 | 0.2.1 | Capabilities generated from dispatch tables |
+| D3 | 0.2.4–0.2.5 | End-step-only delayed triggers in Phase 2 |
+| D4 | 0.2.6–0.2.8 | One zone-change shape; quiescent-compat retirement |
+| D5 | 0.2.9 | pump→modifyPT rename-with-compat |
+| D6 | 0.2.10 | 616.1 interactive ordering as propose/commit |
+| D7 | 0.2.10 | Menace M1 simplification |
+| D8 | 0.2.12 | Spell-position shields are controller-anchored |
+| D9 | 0.2.14 | The 0.2→0.3 schema split rather than silent absorption |
+| D10 | guardrails 3a | No-behavior guardrails before further slices |
+| D11 | 0.2.15 | Combat-only damage scope as an enum-valued field |
+| D12 | 0.2.16 | Cross-kind instead as a fixed pairing table |
+| D13 | 0.2.16, build shapes | Both build shapes are required gates |
+| D14 | 0.2.17 | I19 pinned structurally as well as behaviourally |
+| D15 | 0.2.17 guardrails | The zip-era browser Roslyn harness is retired as a gate |
+| D16 | 0.2.17 guardrails | The fuzz gate runs seeds 0–999 |
+| D17 | 0.2.18 | DSL version acceptance is a table, not a range |
+| D18 | 0.2.18 docs + I1 | Browser-harness retirement confirmed; files deleted |
+| D19 | 0.2.18, I9 | Enum-valued fields are type-checked once, up front |
+| D20 | 0.2.18, I14 | I14 reworded: format data is data, not per-card code |
+| D21 | 0.2.18, gates | Gate 2 (single-assembly) is build-only |
+| D22 | 0.2.19, manifest limits | Every capabilities key is now a table |
+| D23 | CR pin | RulesVersion moved from 2025-11-07 to 2026-06-19 |
+| D24 | v0.6 design, approximation | Aura host choice before 616.1 ordering |
+| D25 | SBA approximation | RunOneSBA performs one action per pass |
+| D26 | 0.3.0 slice A1 | v0.6 acceptance is table-driven |
+| D27 | 0.3.0 slice A2 | Selectors is the only place selector semantics live |
+| D28 | CR pin 2026-11-06 | RulesVersion moved to 2026-11-06 |
+| D29 | 0.3.1 slice B1 | Activation makes every choice first, then commits in one run |
+| D30 | citations | The 13 wrong citations are fixed |
+| D31 | 0.3.2 slice B2 | Schema v0.7 cut; effect lists, resolution-created entries, derived mana abilities |
+| D32 | ruling 9be8fc7 §2, INT-1 | 616.1 order choice inside an SBA loop is not optional |
+| D33 | 0.3.3 | Contract fixes |
+| D34 | 0.3.4, D1 Part A | SBA loop: fixed point by state equality |
+| D35 | 0.3.4, D1 Part B | Layers 2 and 4: one battlefield-wide pass |
+| D36 | 0.3.4, D1 Part C | 704.3: one check is one event |
+| D37 | 0.3.5, slice AE | Attachment is state on the attachment |
+| D38 | 0.3.7, slice E1 | One event is one trigger group |
+| D39 | 0.3.8, slice E2 | Attack and combat-damage triggers through the same groups |
+| D40 | 0.3.9 | Stored-controller sweep; I23 |
+
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
   card-DSL text existed, so the DSL maps onto proven semantics rather than

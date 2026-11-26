@@ -1,4 +1,4 @@
-# Engine invariants (19)
+# Engine invariants (23)
 
 Read this first, with `docs/ARCHITECTURE.md` and `CONTRIBUTING.md`.
 Every item is pinned by an executable test in `src/MtgEngine.Tests/InvariantTests.cs`
@@ -8,6 +8,15 @@ points at the rule broken. Process halves (changelog review) are enforced by
 adjustment is recorded here, never made silently. No contradictions found at
 adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
 
+Each item carries a `### I<n> — ...` heading (added 2026-11-26, session-start
+overhaul v2.3). `CLAUDE.md`'s Hard rules section quotes these headings
+verbatim — the docs lint (`.github/workflows/docs-lint.yml`) fails if Start
+drifts from them. To retire or supersede an item: keep its heading, add one
+line under it (`Superseded by I23 (2026-12-01)` or `Retired: <reason>
+(date)`), and drop its one-liner from Start. Reference never contradicts
+itself silently.
+
+### I1 — No network, filesystem-at-runtime, clock, or LLM dependencies
 - I1. No network, filesystem-at-runtime, clock, or LLM dependencies. The engine
   library takes in-memory strings/lists and returns values; all randomness comes
   from the seeded `RngState` in `GameState` (SplitMix64, consumed only by
@@ -21,24 +30,34 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   forbids any engine-library method from setting the test-only seams `TestEmitHook`,
   `DslLoader.LegacyCrossCheck`, `DslLowering.TestPostLower` or (0.3.1)
   `GameEngine.TestCostStepRewrite` (all `internal`).
+
+### I2 — State is immutable
 - I2. State is immutable. Every change is an event appended to the log
   (`GameState`/`PlayerState`/`GameObject` are records; the applier folds with
   `with`, never mutates). Since 0.3.4 (D1) `Test_Inv02_StateTypesHoldNoMutableCollection` walks every type reachable from
   `GameState` (generic arguments, nullables, engine subtypes) and fails on any `List`, `Dictionary`, `HashSet` or array
   member; no allowlist. The ten members it found (`ContinuousEffectEntry` colors/types/subtypes/`AffectedIds`, `CopyEntry`
   exceptions, `StackItem.Effects`, `AbilityEffect.Choice`) are `ImmutableArray<T>?` (same JSON; golden logs unchanged).
+
+### I3 — Events are facts, never commands
 - I3. Events are facts, never commands. Each carries a sequence number (`Seq`),
   a cause (`CauseStackId`/reason), and explicit object IDs. IDs are never
   generated inside event appliers — every applier validates stated IDs against
   watermarks (`NextObjectId`/`NextStackId`/`NextTriggerId`/`NextReplacementId`/
   `NextCopyId`) and throws on mismatch; tampered IDs fail loudly.
+
+### I4 — Applying an event is a pure mechanical update
 - I4. Applying an event is a pure mechanical update and consults no rules logic.
   The log alone rebuilds the state: `RebuildFromLog` takes only the event list
   (no card database) and reproduces the live state bit-for-bit.
+
+### I5 — Every zone change is one event shape
 - I5. Every zone change is one event shape: `ObjectMovedZoneEvent` (old ID, new
   ID, source zone, destination zone, cause, reason, last-known information).
   Creations (`TokenCreatedEvent`, `SpellCopiedEvent`, `CopiedEvent`) are facts
   about new objects, not moves; nothing else relocates objects between zones.
+
+### I6 — Every draw, damage, life, and zone change passes through the single pre-event hook
 - I6. Every draw, damage, life change, and zone change passes through the single
   pre-event hook: plain commits via `EffectHooks.Propose`, the four routed kinds
   via `ReplacementEngine.CandidatesFor`/`Apply`/`ApplyOrdered` inside
@@ -46,20 +65,30 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   0.2.18 `Test_Inv06` also pins it from IL: every engine method that constructs
   a draw/damage/life/zone-move event calls `AppendReplaced`; allowlisted:
   `TestSetLife` and `RebuildProposed` (its commit goes through `ApplyOrdered`).
+
+### I7 — Pending triggers live in state, and trigger creation is logged
 - I7. Pending triggers live in state (`QueuedTriggers`, `DelayedTriggers`), and
   trigger creation is logged (`TriggerQueuedEvent` cites the triggering `Seq`;
   every `TriggerPlacedEvent` pairs with a queued fact).
+
+### I8 — Every decision and every shuffle result is logged
 - I8. Every decision (request and answer) and every shuffle result is logged:
   answers as `DecisionLoggedEvent`, shuffles as `LibraryShuffledEvent` (full
   resulting order + resulting RNG state).
+
+### I9 — No per-card code
 - I9. No per-card code. Cards are DSL data only. Unknown or unimplemented
   constructs load with `Supported=false` plus a reason naming the construct —
   never a crash, never a silent no-op — and casting one returns a `Rejection`.
+
+### I10 — Derived characteristics are computed, never cached inside objects
 - I10. Derived characteristics are computed, never cached inside objects.
   `GameObject` stores only identity/location/counters/markers; power/toughness,
   keywords, types, and colors are derived live (`LayeredPT`, layer-6/4/5 views). Since 0.3.4 (D1 Part B) the layer-2/4
   pass is memoised per `GameState` outside objects and state (`EffectHooks.LayerPass`, a `ConditionalWeakTable`); the memo
   only affects speed (`Test_D1Layer_MemoBypassed_SameResults`).
+
+### I11 — Layer, replacement, and SBA logic each live in one designated module
 - I11. Rule logic for layers, replacement effects, and state-based actions lives
   only in its designated module: layers in `EffectHooks` (`LayerOf`,
   `LayerPass` (613.8a-c for layers 2 and 4, battlefield-wide; D1 Part B), `LayeredPT`), replacement in `ReplacementEngine` +
@@ -67,41 +96,57 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `LayerOf` definition exists in the assembly. Behaviour is pinned too: `Test_Inv11_LayerPassIsTheOnlyLayer24Ordering` (IL:
   the 613.8 ordering is reached only through `LayerPass`; `LayerEntriesFor` refuses layers 2/4; applied lists do not depend on
   the state's list order) and `Test_Inv11_SbaFixedPointLivesNextToRunSbaOnce` (IL: `SbaStep` is the only caller of `RunSbaOnce`).
+
+### I12 — The capabilities manifest is generated from the dispatch tables
 - I12. The capabilities manifest is generated from the interpreter's dispatch
   tables (`DslCapabilities` serializes `DslVocabulary`, the tables the loader
   consults — never a hand copy). Since 0.2.19 this covers every manifest key:
   the loader reads the table (card types, supertypes, spell triples, effects per
   ability, activated shapes, ward, unsupported card keys), and `effectTargets`
   is derived from the triples.
+
+### I13 — Schema changes follow semantic versioning
 - I13. Schema changes follow semantic versioning, with a changelog entry. A
   schema version is bumped whenever the machine schema-diff tool would report
   `versionOk: false` against the prior version — a new field is never silently
   absorbed into an existing version name (precedent: the 0.2→0.3 split, when the
   `mode` addition failed the 0.2 gate).
+
+### I14 — Format data is data, not per-card code
 - I14. Format data (ban lists, legality, bracket and game-changer lists) is
   *data, not per-card code*: it never appears on `CardDefinition` or in card
   logic. Source of truth: `src/data/formats.json`. `Formats.EmbeddedJson` is the
   engine's copy of that file (I1 forbids reading it at runtime); the loader is
   `Formats`, and `Test_Inv14_*` fails if the file is missing or the two differ.
+
+### I15 — Illegal actions return a rejection, never an exception
 - I15. Illegal actions return a human-readable rejection, never an exception.
   `SubmitDecision` returns `SubmitResult.Fail(reason)` for illegal play
   (wrong player/stale request/illegal targets/unpayable/unsupported);
   exceptions are reserved for programmer misuse (bad construction) and internal
   engine bugs (fail-hard, e.g. the 614.5 depth cap).
+
+### I16 — A committed event's log position always matches its Seq order
 - I16. A committed event's physical log position always matches its `Seq` order:
   the full log's `Seq` values are strictly ascending by position — on every
   commit path, including replacement-routed and paused ones (checked in
   `ValidateState` on every game, plus dedicated replacement/pause scenarios).
+
+### I17 — A copy ceases to exist rather than moving to a zone
 - I17. A copy of a spell or ability ceases to exist rather than moving to any
   zone when it leaves the stack (CR 707.10a) — never routed through an ordinary
   zone-change path. The copy's stack object is flagged `IsCopy`; every off-stack
   path skips the zone move and the pop deletes the still-present object.
+
+### I18 — A paused decision's outcome is computed fresh at resume
 - I18. A paused decision's committed outcome, and every downstream follow-up
   that reads it, are computed fresh at resume time from the player's actual
   answer — never from a value captured before the choice was known. Proposals
   are unsequenced (`TargetEventSeq == 0`, nothing logged); the main `Seq` is
   reserved fresh at resume, the main event commits first, and `DecisionLogged`
   lands after the applied facts (audit position).
+
+### I19 — Token creation is a replacement sink
 - I19. Token creation is a replacement sink. `TokenCreatedEvent` never routes
   through `AppendReplaced` / `ReplacementEngine.CandidatesFor` (or `Apply`,
   `ApplyOrdered`, `TryApplyOne`): every construction site commits through plain
@@ -114,6 +159,8 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   for a token event are empty) and structurally from the engine's IL, because
   with zero candidates `AppendReplaced` commits exactly like `Append`, so a
   routing change alone is invisible behaviourally. Added 0.2.17.
+
+### I20 — Attachment state has one writer and one reader
 - I20. Attachment state has one writer and one reader. `AttachedEvent` is
   appended only by `GameEngine.AttachObject` / `UnattachObject` (a direct
   `Append`, never routed: no replacement can match "would attach", so I19 and
@@ -125,6 +172,8 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   resolution and the 704.5n gather. Pinned by `Test_Inv20_AttachmentStateHasOneWriterAndOneReader`
   (IL scan over the engine; a decoy that appends the event directly is reported).
   Added 0.3.5 (slice AE, ruling f6ebf39).
+
+### I21 — Selector evaluation reads only the characteristics view
 - I21. Selector evaluation is a pure function of an explicit **characteristics
   view** (controller, types, P/T) computed up to what the calling layer entry
   needs. It never calls `EffectHooks.Derived*` or `LayeredPT`: from a layer-N
@@ -136,6 +185,8 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   (transitively, through calls and lambdas) calls `Derived*`, `LayeredPT` or
   `LayerEntriesFor`; a decoy shows the scan catches an indirect call. (I20 is
   reserved for D1.)
+
+### I22 — Watcher triggers fire once per trigger group
 - I22. Watcher triggers (a `trigger.source` over other permanents) are detected
   once per trigger group, after its last member commits (one group = one event,
   INT-4: an SBA batch, a destroyAll resolution, a `CreateTokens` call, a single
@@ -146,6 +197,8 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `Test_Inv22_LeaveWatchersReadOnlyS0AndLki` (IL scan of the leaves arm, with a
   control and a decoy) and three ablations in `WatcherTests` (per-move detection
   breaks T09, live look-back breaks T30, per-member "one or more" breaks T29).
+
+### I23 — Who controls a permanent is its derived controller
 - I23. Who controls a permanent is its derived controller (layer 2, 613.1b),
   read through `EffectHooks.DerivedController` (or its site-group wrapper
   `EffectHooks.Ctl`). No engine method reads the stored
