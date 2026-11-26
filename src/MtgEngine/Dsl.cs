@@ -1018,10 +1018,10 @@ public static partial class DslLoader
         }
         int val = e.TryGetProperty("count", out var coEl) && coEl.TryGetInt32(out int cn) ? cn
             : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
-        if (node == "draw" && val >= 1) return new TriggerDef(ev, CardEffect.DrawCards, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient);
-        if (node == "gainLife" && val >= 1) return new TriggerDef(ev, CardEffect.GainLife, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient);
-        if (node == "damage" && val >= 1) return new TriggerDef(ev, CardEffect.DamageAny, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient);
-        if (node == "loseLife" && val >= 1) return new TriggerDef(ev, CardEffect.LoseLife, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient);
+        if (node == "draw" && val >= 1) return new TriggerDef(ev, CardEffect.DrawCards, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
+        if (node == "gainLife" && val >= 1) return new TriggerDef(ev, CardEffect.GainLife, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
+        if (node == "damage" && val >= 1) return new TriggerDef(ev, CardEffect.DamageAny, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
+        if (node == "loseLife" && val >= 1) return new TriggerDef(ev, CardEffect.LoseLife, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         why = $"trigger effect '{node}' needs count/amount >= 1";
         return null;
     }

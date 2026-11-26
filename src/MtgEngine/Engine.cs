@@ -286,7 +286,7 @@ public sealed partial class GameEngine
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
                 new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
-                    old.PlusOneCounters, State.TurnNumber) { IsToken = old.IsToken }, // E1: a token stays a token (111.1)
+                    CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken }, // E1: a token stays a token (111.1); C0: 122.2
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
@@ -813,6 +813,16 @@ public sealed partial class GameEngine
         Append(new LibraryShuffledEvent(0, p, sh, nr.S));
     }
 
+    /// <summary>C0 (walkthrough F1, CR 122.2 as of the 2026-11-06 CR): counters on an object are not retained when it moves
+    /// from one zone to another; the new object (400.7) starts with none. Both builders of a moved object (MoveZone and the
+    /// 616.1 resume's RebuildProposed) read this one helper, so the ablation seam covers both paths.</summary>
+    private int CountersAcrossMove(GameObject old) => (TestCAblation & CAblation.KeepCountersAcrossMove) != 0 ? old.PlusOneCounters : 0;
+
+    /// <summary>TEST-ONLY ablation seams for slice C0/C1 (each shown failing in its test file). Never set by engine code
+    /// (pinned by I1's IL scan). None in production.</summary>
+    [Flags] internal enum CAblation { None = 0, KeepCountersAcrossMove = 1, DropStepScope = 2 }
+    internal CAblation TestCAblation { get; set; }
+
     /// <summary>First-class zone move, routed through the replacement hook.
     /// Returns null when a skip replacement dropped the move OR when a 616.1
     /// choice staged (Paused() — the resume runs FinishMoveZone + tail).
@@ -837,7 +847,7 @@ public sealed partial class GameEngine
         var lki = LkiOf(old);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
-            toZone, tapped, 0, old.PlusOneCounters, State.TurnNumber) { IsToken = old.IsToken }; // E1: a token stays a token (111.1)
+            toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken }; // E1: a token stays a token (111.1); C0: 122.2
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
@@ -1076,13 +1086,16 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield.ToArray())
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (Ctl(o, StoredCtl.Triggers) != player) continue; // I23: "whenever you draw" on a permanent you control
+            int ctl = Ctl(o, StoredCtl.Triggers); // I23: the ability's controller (603.3a)
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
             foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
             {
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (tr.Event != TriggerEvent.Draw) continue;
-                QueueTrigger(player, def.Id, id, $"{def.Name} draw",
+                // C0 F3: "whenever you draw" (self/you) vs "whenever a player draws" (each). Pre-fix, each was read as you.
+                bool hit = (TestCAblation & CAblation.DropStepScope) != 0 ? ctl == player : tr.Scope == "each" || ctl == player;
+                if (!hit) continue;
+                QueueTrigger(ctl, def.Id, id, $"{def.Name} draw",
                     tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
             }
         }
@@ -2317,6 +2330,11 @@ public sealed partial class GameEngine
         }
     }
 
+    /// <summary>C0 F3 (walkthrough C §7): a step trigger's scope. self ≡ you = only the ability controller's own step ("at the
+    /// beginning of your upkeep"); each = every player's step. Pre-fix the scope was parsed and dropped (every step fired).</summary>
+    private bool StepScopeMatches(string scope, int controller, int activePlayer)
+        => (TestCAblation & CAblation.DropStepScope) != 0 || scope == "each" || controller == activePlayer;
+
     private void FireStepTriggers(int stepSeq, TurnStep step)
     {
         TriggerEvent want = step == TurnStep.Upkeep ? TriggerEvent.Upkeep
@@ -2330,7 +2348,9 @@ public sealed partial class GameEngine
             {
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (tr.Event != want) continue;
-                QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {want}", // I23 (603.3a)
+                int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
+                if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
+                QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
                     tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
             }
         }
