@@ -59,7 +59,7 @@ public static class Program
             Console.WriteLine(DslCapabilities.ToJson());
             return 0;
         }
-        if (args[0] == "check-card" && args.Length >= 2) return CheckCard.RunFile(args[1]);
+        if (args[0] == "check-card" && args.Length >= 2) { TestHelpers.EmbeddedOnly = true; return CheckCard.RunFile(args[1]); } // D0: reads only its argument
         if (args[0] == "describe" && args.Length >= 2) return Describe.RunFile(args[1]);
         if (args[0] == "schema-diff" && args.Length >= 3) return SchemaDiff.RunFiles(args[1], args[2]);
         if (args[0] == "verdicts-random") return RandomOracleCrossCheck.RunVerdicts();
