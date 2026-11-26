@@ -8,9 +8,10 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   permanent, published checker), D1 (commander-identity mana, INT-7), D2 (predefined Treasure, createToken colors).
 - **This slice touches:** D0 — `CheckCard` (entry check on lands/artifacts), `dist/engine-checkcard-<version>/`. D1 — loader +
   tables (`addManaIdentity`, schema v0.12), the `AddMana` resolution arm (`FromCommanderIdentity`), `EffectHooks.CommanderIdentity`,
-  `GameCreatedEvent.Partners` / `PlayerState.PartnerDefId` (additive), INT-7, DECISIONS D43. No walkthrough-list code:
-  `ManaChoiceRequest` is reused, mana abilities keep B2's commit path.
-- **Next slice:** D2 (this ruling), then none queued; the next ruling decides. Standing order (ruling f6ebf39, revised
+  `GameCreatedEvent.Partners` / `PlayerState.PartnerDefId` (additive), INT-7, DECISIONS D43. D2 — createToken `predefined` /
+  `colors`, `DslLoader.PredefinedTokens`, `FieldSpec.RequiredUnless` (checker + oracle), `CreateTokens` (artifact tokens),
+  DECISIONS D44. No walkthrough-list code: `ManaChoiceRequest` is reused, mana abilities keep B2's commit path, I19 unchanged.
+- **Next slice:** none queued; the next ruling decides. Standing order (ruling f6ebf39, revised
   669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
 
 ## Open items
@@ -75,6 +76,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   after entry (a `CounterChangedEvent`), not on the move event (122.6). Walkthrough
   C §4.4 proposed folding it into the move; not in ruling 4c2faf9's narrowed C1
   (log bytes would change for those cards).
+
+- **O-19** — CR 704.5d is not implemented: a token that leaves the battlefield (a sacrificed Treasure, a dead creature
+  token) stays as an object in its new zone instead of ceasing to exist. Found in D2; pre-existing (not fixed in slice D).
 
 ## Roles
 - Engine builder (this repo). Compiler builder (own repo; reads only

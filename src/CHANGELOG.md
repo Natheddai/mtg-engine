@@ -9,6 +9,8 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - D1, schema **v0.12**: effect `addManaIdentity` ("one mana of any color in your commander's color identity"), a mana
   ability through the existing `ManaChoiceRequest`. INT-7: colorless identity or no commander → no mana; two commanders
   (`PartnerDefIds`, additive `GameCreatedEvent.Partners`) → combined. Command Tower and Arcane Signet load (D43).
+- D2: createToken `predefined: "Treasure"` (111.10a, DSL data parsed by the loader, D44) and `colors` (R-2); artifact
+  tokens enter through the same sink (I19). Treasure is a mana ability: {T}, sacrifice, one mana of any color, no stack.
 
 ## 0.3.10: slice C0 + C1, entry replacements (ruling 5a5c02b)
 - C0: counters do not survive a zone change (122.2; MoveZone + 616.1 resume). Step/draw trigger `scope` honoured (F3): "your
