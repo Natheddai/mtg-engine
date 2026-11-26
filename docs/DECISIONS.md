@@ -297,3 +297,14 @@ supersede with a new dated entry.
   `recipient: {of: permanent}` rejected by name); `selfScopedTriggerNeedsSelfSource` retired, `damageWatcherNeedsCombat`,
   `combatNeedsDealsDamage`, `recipientNeedsDealsDamage` added. Not changed: lifelink still credits the damage event's
   `SourceController` (stored for combat damage) — a finding, not part of E2.
+- 2026-11-21 (0.3.9, ruling 7a205ad) — **Stored-controller sweep; I23.** Every rules read of who controls a permanent goes
+  through the derived (layer-2) controller: triggers (upkeep/draw/end step, enters, token ETB), combat damage's
+  `SourceController` (lifelink, 702.15b), hexproof/ward targeting and ward on ability costs (702.11, 702.21a), activation and
+  mana-ability permission and cost re-validation (602.2, 605), intervening-if and `controls` conditions, replacement `scope:
+  you`/damage scope and the 616.1 chooser (616.1), layers 5–7 "you" (retires the D1 approximation, DECISIONS 2026-11 D1 Part B),
+  and LKI (603.10). Sites are grouped (`StoredCtl`); `EffectHooks.Ctl` reverts one group to the stored controller for its
+  ablation. **Log byte change:** `LastKnownInfo.controllerIndex` now records the derived controller, so it differs from older
+  logs only when the object was under another player's control. Allowlist rationale: appliers and construction carry the
+  stored *base* the layer system starts from (613.1b needs it); the derivation reads it by definition. StackItem,
+  ReplacementEffect and QueuedTrigger controllers are a different concept (the controller of an ability or spell, 113.8,
+  616.1) and are out of I23's scope.

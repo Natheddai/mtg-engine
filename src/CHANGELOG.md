@@ -3,7 +3,14 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.8: slice E2, attacks + combat damage (ruling b40c0c9)
+## [Unreleased] — 0.3.9: stored-controller sweep + I23 (ruling 7a205ad)
+- Every rules read of a permanent's controller goes through the derived (layer-2) controller: step/draw/enters triggers,
+  combat damage source (lifelink), hexproof/ward, activation and mana permission, conditions, replacement scope + 616.1
+  chooser, layers 5–7 "you" (approximation retired), LKI (`controllerIndex` now derived: log bytes differ when stolen).
+- I23: IL scan with an allowlist (appliers, layer-2 derivation, construction, ablation seam), control and two decoys.
+- 13 stolen-permanent site tests, nine group ablations. Fuzz reach `stolen` (floor > 0; zorvax_tyrant already pooled).
+
+## 0.3.8: slice E2, attacks + combat damage (ruling b40c0c9)
 - Attack watchers (one declaration = one event, INT-4 ext.); "whenever equipped creature attacks / deals combat damage to a
   player" (`relation: host`; Equipment controller, 301.5d). Combat damage step and damage instructions are groups.
 - INT-5: unqualified "deals damage" once per event; "...to a player/opponent" once per matching recipient (self path changed).

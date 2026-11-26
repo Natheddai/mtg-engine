@@ -1241,6 +1241,56 @@ public static class InvariantTests
         Assert.True(Bad(typeof(I22Decoy).GetMethod("Leaves", BindingFlags.Public | BindingFlags.Static)!) != null, "decoy: a leaves arm calling HostOf is caught");
     }
 
+    /// <summary>I23 (ruling 7a205ad): outside the allowlist no engine method reads the
+    /// stored GameObject.ControllerIndex; everything else goes through
+    /// EffectHooks.DerivedController (CR 613.1b, layer 2). Allowlist: GameObject's own
+    /// members, the event appliers, the layer-2 derivation, the ablation seam, and the
+    /// construction sites that carry the stored base into a new object.</summary>
+    [MtgTest]
+    public static void Test_Inv23_NoStoredControllerReadsOutsideAllowlist()
+    {
+        var getter = typeof(GameObject).GetProperty(nameof(GameObject.ControllerIndex))!.GetGetMethod()!;
+        byte[]? probe;
+        try { probe = getter.GetMethodBody()?.GetILAsByteArray(); }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException) { probe = null; }
+        if (probe == null) throw new SkipException("I23 not run: this runtime cannot read method IL");
+        bool Reads(MethodBase m) => IlReferences(m).Any(r => r is MethodInfo mi && mi == getter);
+        var violations = AllMethods(typeof(GameEngine).Assembly)
+            .Where(m => !I23Allowed(m) && Reads(m))
+            .Select(m => Outer(m.DeclaringType!).Name + "." + m.Name).Distinct().OrderBy(x => x).ToList();
+        Assert.True(violations.Count == 0, "I23: stored-controller reads outside the allowlist: " + string.Join(", ", violations));
+        Assert.True(Reads(typeof(EffectHooks).GetMethod("StoredForAblation", BindingFlags.NonPublic | BindingFlags.Static)!),
+            "control: the allowlisted seam does read the stored controller (the scan is not blind)");
+        var decoy = typeof(I23Decoy).GetMethod("WhoControls", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.True(Reads(decoy) && !I23Allowed(decoy), "decoy: a direct ControllerIndex read is caught");
+        var lambda = typeof(I23Decoy).GetNestedTypes(BindingFlags.NonPublic).SelectMany(t => t.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)).FirstOrDefault(Reads);
+        Assert.True(lambda != null && !I23Allowed(lambda), "decoy: a read inside a compiler-generated lambda is caught");
+    }
+
+    private static Type Outer(Type t) { while (t.DeclaringType != null) t = t.DeclaringType; return t; }
+
+    private static readonly Dictionary<Type, string[]> I23Allow = new()
+    {
+        [typeof(EffectHooks)] = new[] { "StoredForAblation", "AppliesInPass", "GivesController", "ComputeLayerPass", "Derive24" },
+        [typeof(GameEngine)] = new[] { "AppendReplaced", "RebuildProposed", "MoveZone" },
+    };
+
+    private static bool I23Allowed(MethodBase m)
+    {
+        var outer = Outer(m.DeclaringType!);
+        if (outer == typeof(GameObject) || outer == typeof(EventApplier)) return true;
+        if (!I23Allow.TryGetValue(outer, out var names)) return false;
+        // m itself, or a lambda / local function compiled from it ("<Name>b__", "<Name>g__").
+        string n = m.Name;
+        return names.Any(a => n == a || n.StartsWith("<" + a + ">"));
+    }
+
+    private static class I23Decoy
+    {
+        public static int WhoControls(GameObject o) => o.ControllerIndex;
+        public static IEnumerable<int> All(IEnumerable<GameObject> os) => os.Select(o => o.ControllerIndex);
+    }
+
     private static class I22Decoy
     {
         public static bool Leaves(GameObject w, GameState s) => EffectHooks.HostOf(w, s) != null;

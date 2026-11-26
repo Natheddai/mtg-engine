@@ -159,21 +159,21 @@ internal static class ReplacementOrderSupport
     /// <summary>Affected player per event kind (616.1: the affected player or controller chooses): the player who
     /// orders. Damage to a permanent -> its controller; moves -> moved
     /// object's controller; draws/life -> the player.</summary>
-    public static int AffectedPlayerOf(GameEvent proposed, GameState state)
+    public static int AffectedPlayerOf(GameEvent proposed, GameState state, CardDatabase cards)
         => proposed switch
         {
             CardDrawnEvent dw => dw.PlayerIndex,
             LifeChangedEvent lf => lf.PlayerIndex,
             DamageDealtEvent dd => dd.RecipientPlayerIndex
                 ?? (dd.RecipientObjectId.HasValue && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o)
-                    ? o.ControllerIndex : dd.SourceController),
+                    ? EffectHooks.Ctl(o, state, cards, StoredCtl.Replacement) : dd.SourceController), // I23 (616.1)
             ObjectMovedZoneEvent mv => state.Objects.TryGetValue(mv.OldObjectId, out var o)
-                ? o.ControllerIndex : mv.LastKnown.ControllerIndex,
+                ? EffectHooks.Ctl(o, state, cards, StoredCtl.Replacement) : mv.LastKnown.ControllerIndex, // I23 (616.1)
             _ => 0,
         };
 
     /// <summary>Short deterministic summary for the request description.</summary>
-    public static string DescribeProposed(GameEvent proposed, GameState state)
+    public static string DescribeProposed(GameEvent proposed, GameState state, CardDatabase cards)
         => proposed switch
         {
             CardDrawnEvent dw => $"a draw for {state.Players[dw.PlayerIndex].Name}",
@@ -182,7 +182,7 @@ internal static class ReplacementOrderSupport
                 => $"{dd.Amount} damage to {state.Players[dd.RecipientPlayerIndex.Value].Name}",
             DamageDealtEvent dd when dd.RecipientObjectId.HasValue
                 && state.Objects.TryGetValue(dd.RecipientObjectId.Value, out var o)
-                => $"{dd.Amount} damage to a permanent controlled by {state.Players[o.ControllerIndex].Name}",
+                => $"{dd.Amount} damage to a permanent controlled by {state.Players[EffectHooks.Ctl(o, state, cards, StoredCtl.Replacement)].Name}",
             DamageDealtEvent => "damage",
             ObjectMovedZoneEvent mv when mv.FromZone == Zone.Battlefield && mv.NewObject.Zone == Zone.Graveyard
                 => "a death",

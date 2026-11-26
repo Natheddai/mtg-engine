@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -574,7 +574,7 @@ public static class FuzzTests
             spells = spells.Concat(AeEquipmentTests.Ids).ToArray(); // 0.3.5 (slice AE): artifacts and Equipment (in the pool db)
             spells = spells.Concat(PerchanceTriggerTests.FuzzIds).ToArray(); // 0.3.7 (slice E1): watchers, tokens, a destroyAll
             var exampleSet = pool == null ? new HashSet<string>() : pool.Value.exampleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool sawPause = false, sawResume = false, castExample = false, sawActPause = false;
+            bool sawPause = false, sawResume = false, castExample = false, sawActPause = false, sawStolen = false;
             var decks = new List<List<string>>();
             for (int p = 0; p < nPlayers; p++)
             {
@@ -594,6 +594,11 @@ public static class FuzzTests
             // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
             while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000 && eng.Log.Count < LogCap)
             {
+                // 0.3.9 (ruling 7a205ad): `stolen` = some permanent's derived (layer-2) controller differs from its stored one.
+                // Gated on a live setController entry so the per-step derivation is only paid when control can have moved.
+                if (!sawStolen && eng.State.ContinuousEffects.Any(c => c.Node == "setController"))
+                    sawStolen = eng.State.Battlefield.Any(id => eng.State.Objects.TryGetValue(id, out var so)
+                        && EffectHooks.DerivedController(so, eng.State, eng.Cards) != so.ControllerIndex);
                 var pend = eng.Pending;
                 if (pend == null) break;
                 switch (pend)
@@ -793,6 +798,7 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome != SpellOutcome.Fizzle)) reach.AbilityResolved++;
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome == SpellOutcome.Fizzle)) reach.AbilityFizzled++;
                 if (sawActPause) reach.ActivationPaused++;
+                if (sawStolen) reach.Stolen++;                                                                    // 0.3.9 sweep
                 if (eng.Log.Any(e => e is ManaAbilityActivatedEvent)) reach.ManaAbilityGeneric++;
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
@@ -843,6 +849,7 @@ public static class FuzzTests
         if (reach.OneOrMore == 0) zero.Add("oneOrMore");
         if (reach.AttackWatcher == 0) zero.Add("attackWatcher");
         if (reach.DamageWatcher == 0) zero.Add("damageWatcher");
+        if (reach.Stolen == 0) zero.Add("stolen");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }

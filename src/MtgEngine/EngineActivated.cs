@@ -134,7 +134,7 @@ public sealed partial class GameEngine
         if (ab.Zone == "battlefield")
         {
             if (o.Zone != Zone.Battlefield) return $"{name} is not on the battlefield.";
-            if (EffectHooks.DerivedController(o, State, Cards) != player) return $"You do not control {name} (602.2).";
+            if (EffectHooks.Ctl(o, State, Cards, StoredCtl.Actions) != player) return $"You do not control {name} (602.2)."; // I23
         }
         else if (o.Zone != Zone.Hand || !State.Players[player].Hand.Contains(objId)) return $"{name} is not in your hand.";
         if (ab.Timing == "sorcery" && !CanPlaySorcerySpeed(player))
@@ -170,7 +170,7 @@ public sealed partial class GameEngine
         var cost = ab.Costs.Mana ?? ManaCost.Zero;
         foreach (var t in targets)
         {
-            if (t.Type != TargetType.Permanent || !State.Objects.TryGetValue(t.Id, out var o) || o.ControllerIndex == player) continue;
+            if (t.Type != TargetType.Permanent || !State.Objects.TryGetValue(t.Id, out var o) || EffectHooks.Ctl(o, State, Cards, StoredCtl.Protection) == player) continue; // I23 (702.21a)
             if (EffectHooks.EffectiveWard(o, State, Cards) is ManaCost w) cost = AddCosts(cost, w); // engine ward model (702.21, see report)
         }
         return cost;
@@ -369,7 +369,7 @@ public sealed partial class GameEngine
                 PayLifeStep pl => State.Players[pl.Player].Life >= pl.Amount ? null : $"life {State.Players[pl.Player].Life} < {pl.Amount}",
                 CostMoveStep mv => State.Objects.TryGetValue(mv.ObjectId, out var mo) && mo.Zone == mv.From
                     && (mv.From == Zone.Hand ? mo.OwnerIndex == mv.Player && State.Players[mv.Player].Hand.Contains(mv.ObjectId)
-                                             : mo.ControllerIndex == mv.Player)
+                                             : EffectHooks.Ctl(mo, State, Cards, StoredCtl.Actions) == mv.Player) // I23 (602.2b, sacrifice: a permanent you control)
                     ? null : $"object {mv.ObjectId} is no longer in {mv.From} under player {mv.Player}",
                 _ => "unknown cost step",
             };

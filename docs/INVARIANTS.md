@@ -146,3 +146,17 @@ adoption (2026-11-12, engine 0.2.14): the list below matches the code as built.
   `Test_Inv22_LeaveWatchersReadOnlyS0AndLki` (IL scan of the leaves arm, with a
   control and a decoy) and three ablations in `WatcherTests` (per-move detection
   breaks T09, live look-back breaks T30, per-member "one or more" breaks T29).
+- I23. Who controls a permanent is its derived controller (layer 2, 613.1b),
+  read through `EffectHooks.DerivedController` (or its site-group wrapper
+  `EffectHooks.Ctl`). No engine method reads the stored
+  `GameObject.ControllerIndex` except the allowlist: `GameObject`'s own members,
+  `EventApplier` (appliers write and carry it), the layer-2 derivation
+  (`EffectHooks.Derive24`, `AppliesInPass`, `GivesController`, `ComputeLayerPass`,
+  and lambdas compiled from them), the ablation seam
+  (`EffectHooks.StoredForAblation`), and the construction sites that carry the
+  stored base into a new object (`GameEngine.AppendReplaced`, `RebuildProposed`,
+  `MoveZone`). LKI records the derived controller (603.10, 0.3.9). Declared 0.3.9
+  (ruling 7a205ad), pinned by `Test_Inv23_NoStoredControllerReadsOutsideAllowlist`
+  (IL scan of every method in the engine assembly, with a control and two decoys:
+  a direct read and a read inside a lambda) and nine site-group ablations in
+  `ControllerSweepTests` (`EffectHooks.TestStoredController`).

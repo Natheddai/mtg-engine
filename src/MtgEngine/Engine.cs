@@ -214,8 +214,8 @@ public sealed partial class GameEngine
             if (outcome.Event == null) return null;
             return outcome.Event;
         }
-        int affected = ReplacementOrderSupport.AffectedPlayerOf(proposed0, State);
-        string desc = $"Choose the order {State.Players[affected].Name} applies {cands.Count} replacements to {ReplacementOrderSupport.DescribeProposed(proposed0, State)} (616.1).";
+        int affected = ReplacementOrderSupport.AffectedPlayerOf(proposed0, State, Cards);
+        string desc = $"Choose the order {State.Players[affected].Name} applies {cands.Count} replacements to {ReplacementOrderSupport.DescribeProposed(proposed0, State, Cards)} (616.1).";
         int reqId = NextReq();
         var ids = cands.Select(e => e.Id).ToImmutableArray();
         ReplacementResume resume = proposed0 switch
@@ -949,7 +949,7 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (o.ControllerIndex != player) continue;
+            if (Ctl(o, StoredCtl.Conditions) != player) continue; // I23
             if (o.DefinitionId.Equals(defId, StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
@@ -958,6 +958,7 @@ public sealed partial class GameEngine
     private bool HasKeyword(GameObject o, string kw) => EffectHooks.HasKeyword(o, kw, State, Cards);
     private bool IsCreature(GameObject o) => EffectHooks.IsCreatureDerived(o, State, Cards);
     private int Ctl(GameObject o) => EffectHooks.DerivedController(o, State, Cards); // layer 2 (613.1b): who controls it now
+    private int Ctl(GameObject o, StoredCtl group) => EffectHooks.Ctl(o, State, Cards, group); // I23 (with its ablation group)
     private List<TriggerDef> TriggersOf(GameObject o) => EffectHooks.EffectiveTriggers(o, State, Cards);
     private ManaColor? ProducesOf(GameObject o) => EffectHooks.EffectiveProduces(o, State, Cards);
     private ManaCost? WardOf(GameObject o) => EffectHooks.EffectiveWard(o, State, Cards);
@@ -972,7 +973,7 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (o.ControllerIndex != player) continue;
+            if (Ctl(o, StoredCtl.Conditions) != player) continue; // I23
             if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
@@ -1027,7 +1028,7 @@ public sealed partial class GameEngine
             };
             if (!fire) continue;
             bool isEnter = tr.Event == TriggerEvent.EntersBattlefield;
-            int controller = isEnter ? mv.NewObject.ControllerIndex : LeaverController(mv);
+            int controller = isEnter ? (State.Objects.TryGetValue(mv.NewObject.Id, out var nob) ? Ctl(nob, StoredCtl.Triggers) : mv.LastKnown.ControllerIndex) : LeaverController(mv); // I23
             var named = isEnter ? selfDef : def;
             string what = tr.Event == TriggerEvent.EntersBattlefield ? "ETB"
                 : tr.Event == TriggerEvent.Dies ? "dies" : "leaves";
@@ -1046,11 +1047,11 @@ public sealed partial class GameEngine
     /// controller. Read from the look-back state: S0 of its SBA batch or destroyAll group, else the state just before its move.</summary>
     private int LeaverController(ObjectMovedZoneEvent mv)
     {
-        if ((TestWatcherAblation & WatcherAblation.StoredSelfLeaveController) != 0) return mv.LastKnown.ControllerIndex;
         GameState? s0 = _sbaBatch != null && _sbaBatch.Members.Contains(mv.OldObjectId) ? _sbaBatch.S0
             : GroupLookBack(mv.OldObjectId) ?? (_preMove.Seq == mv.Seq ? _preMove.S0 : null);
-        return s0 != null && s0.Objects.TryGetValue(mv.OldObjectId, out var o0)
-            ? EffectHooks.DerivedController(o0, s0, Cards) : mv.LastKnown.ControllerIndex;
+        if (s0 != null && s0.Objects.TryGetValue(mv.OldObjectId, out var o0))
+            return (TestWatcherAblation & WatcherAblation.StoredSelfLeaveController) != 0 ? EffectHooks.StoredForAblation(o0) : EffectHooks.DerivedController(o0, s0, Cards);
+        return mv.LastKnown.ControllerIndex; // LKI: derived at construction (I23)
     }
 
     /// <summary>Token ETB detection (copy-tokens carry a copied box that may
@@ -1064,7 +1065,7 @@ public sealed partial class GameEngine
         {
             if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
             if (tr.Event != TriggerEvent.EntersBattlefield) continue;
-            QueueTrigger(entered.ControllerIndex, edef.Id, entered.Id, $"{edef.Name} ETB",
+            QueueTrigger(Ctl(entered, StoredCtl.Triggers), edef.Id, entered.Id, $"{edef.Name} ETB", // I23
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
                 tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
         }
@@ -1075,7 +1076,7 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield.ToArray())
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (o.ControllerIndex != player) continue;
+            if (Ctl(o, StoredCtl.Triggers) != player) continue; // I23: "whenever you draw" on a permanent you control
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
             foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
             {
@@ -1218,7 +1219,7 @@ public sealed partial class GameEngine
         if (!State.Objects.TryGetValue(cardObjectId, out var o))
             return SubmitResult.Fail($"Permanent {cardObjectId} does not exist.");
         if (o.Zone != Zone.Battlefield) return SubmitResult.Fail($"Card {cardObjectId} is not on the battlefield.");
-        if (o.ControllerIndex != req.PlayerIndex) return SubmitResult.Fail($"You do not control permanent {cardObjectId}.");
+        if (Ctl(o, StoredCtl.Actions) != req.PlayerIndex) return SubmitResult.Fail($"You do not control permanent {cardObjectId}."); // I23 (605.3a)
         if (o.Tapped) return SubmitResult.Fail($"Permanent {cardObjectId} is already tapped.");
         var def = Cards.Get(o.DefinitionId);
         var produces = ProducesOf(o);
@@ -1332,7 +1333,7 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(t.Id, out var o)) continue;
             var ward = EffectHooks.EffectiveWard(o, State, Cards);
             if (ward == null) continue;
-            if (o.ControllerIndex == caster) continue; // ward only vs opponents' spells/abilities
+            if (Ctl(o, StoredCtl.Protection) == caster) continue; // I23; ward only vs opponents' spells/abilities
             cost = AddCosts(cost, ward);
         }
         return cost;
@@ -1862,7 +1863,7 @@ public sealed partial class GameEngine
             {
                 if (!resumeHere || bi0 == 0)
                 {
-                    if (!EmitDamagePausable(atkId, ao.ControllerIndex, power, atk.DefenderPlayerIndex, null, dt, lifelink))
+                    if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), power, atk.DefenderPlayerIndex, null, dt, lifelink))
                     { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
                 }
                 continue;
@@ -1871,7 +1872,7 @@ public sealed partial class GameEngine
             {
                 if (trample && (!resumeHere || bi0 == 0))
                 {
-                    if (!EmitDamagePausable(atkId, ao.ControllerIndex, power, atk.DefenderPlayerIndex, null, dt, lifelink))
+                    if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), power, atk.DefenderPlayerIndex, null, dt, lifelink))
                     { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
                 }
                 continue;
@@ -1886,14 +1887,14 @@ public sealed partial class GameEngine
                 if (i == order.Count - 1 && !trample) assign = remaining;
                 if (assign > 0)
                 {
-                    if (!EmitDamagePausable(atkId, ao.ControllerIndex, assign, null, order[i], dt, lifelink))
+                    if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), assign, null, order[i], dt, lifelink))
                     { StageCombat(fss, attackerIds, ai, i + 1, remaining - assign, false, 0); return false; }
                 }
                 remaining -= assign;
             }
             if (remaining > 0 && trample)
             {
-                if (!EmitDamagePausable(atkId, ao.ControllerIndex, remaining, atk.DefenderPlayerIndex, null, dt, lifelink))
+                if (!EmitDamagePausable(atkId, Ctl(ao, StoredCtl.Combat), remaining, atk.DefenderPlayerIndex, null, dt, lifelink))
                 { StageCombat(fss, attackerIds, ai + 1, 0, 0, false, 0); return false; }
             }
         }
@@ -1918,7 +1919,7 @@ public sealed partial class GameEngine
             if (!DealsThisStep(bo, fss)) continue;
             int power = Pow(bo);
             if (power <= 0) continue;
-            if (!EmitDamagePausable(blk.BlockerId, bo.ControllerIndex, power, null, blk.AttackerId,
+            if (!EmitDamagePausable(blk.BlockerId, Ctl(bo, StoredCtl.Combat), power, null, blk.AttackerId,
                 HasKeyword(bo, Keywords.Deathtouch), HasKeyword(bo, Keywords.Lifelink)))
             { StageCombat(fss, attackerIds, attackerIds.Length, 0, 0, true, j + 1); return; }
         }
@@ -2031,8 +2032,8 @@ public sealed partial class GameEngine
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { continue; }
                 // Hexproof (702.11): cannot be targeted by opponents.
-                if (o.ControllerIndex != caster && HasKeyword(o, Keywords.Hexproof)) continue;
-                ManaCost? ward = (o.ControllerIndex != caster) ? WardOf(o) : null;
+                if (Ctl(o, StoredCtl.Protection) != caster && HasKeyword(o, Keywords.Hexproof)) continue; // I23 (702.11b)
+                ManaCost? ward = (Ctl(o, StoredCtl.Protection) != caster) ? WardOf(o) : null; // I23 (702.21a)
                 b.Add(new TargetOption(TargetType.Permanent, id, $"{od.Name} #{id}", ward));
             }
             if ((def.Effect == CardEffect.DamageAny && def.TargetType is "any" or "player" or "opponent")
@@ -2077,7 +2078,7 @@ public sealed partial class GameEngine
                 try { od = Cards.Get(o.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
                 if (!TargetMatches(sel, PermanentCandidate(o), caster))
                     return $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
-                if (o.ControllerIndex != caster && HasKeyword(o, Keywords.Hexproof))
+                if (Ctl(o, StoredCtl.Protection) != caster && HasKeyword(o, Keywords.Hexproof)) // I23
                     return $"Target {od.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
                 return null;
             case CardEffect.DamageAny when def.TargetType is "any":
@@ -2090,7 +2091,7 @@ public sealed partial class GameEngine
                 CardDefinition od2;
                 try { od2 = Cards.Get(o2.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
                 if (!TargetMatches(sel, PermanentCandidate(o2), caster)) return $"Target {t.Id} ({od2.Name}) is not a creature.";
-                if (o2.ControllerIndex != caster && HasKeyword(o2, Keywords.Hexproof))
+                if (Ctl(o2, StoredCtl.Protection) != caster && HasKeyword(o2, Keywords.Hexproof)) // I23
                     return $"Target {od2.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
                 return null;
             case CardEffect.DamageAny:
@@ -2329,7 +2330,7 @@ public sealed partial class GameEngine
             {
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (tr.Event != want) continue;
-                QueueTrigger(o.ControllerIndex, def.Id, id, $"{def.Name} {want}",
+                QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {want}", // I23 (603.3a)
                     tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
             }
         }
@@ -2440,7 +2441,7 @@ public sealed partial class GameEngine
                 if (!s0.Objects.TryGetValue(id, out var o)) continue;
                 // 704.5j: "a player controls two or more legendary permanents": the controller after layer 2 (DerivedController;
                 // a control-changing static brings legends together). TestSbaAblation.StoredControllerLegend is the ablation.
-                int ctl = (TestSbaAblation & SbaAblation.StoredControllerLegend) != 0 ? o.ControllerIndex : EffectHooks.DerivedController(o, s0, Cards);
+                int ctl = (TestSbaAblation & SbaAblation.StoredControllerLegend) != 0 ? EffectHooks.StoredForAblation(o) : EffectHooks.DerivedController(o, s0, Cards);
                 if (ctl != pl.Index) continue;
                 // Copies share their model's name (707.2), so group by effective
                 // name: a Clone of a legend collides with the legend itself.
@@ -2577,7 +2578,7 @@ public sealed partial class GameEngine
         foreach (var bid in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(bid, out var bo)) continue;
-            if (bo.ControllerIndex != pi || bo.Tapped) continue;
+            if (Ctl(bo, StoredCtl.Actions) != pi || bo.Tapped) continue; // I23 (602.2)
             CardDefinition def;
             try { def = Cards.Get(bo.DefinitionId); } catch { continue; }
             if (ProducesOf(bo) != null) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id));

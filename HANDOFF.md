@@ -11,9 +11,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - Engine **0.3.4**, DSL **0.8**: D1 copy commit (707.2, walkthrough approved in ruling d6bfe2f); D1 walkthrough `0d02ded` (INT-1 SBA
   loop, layer 2/4 re-check) awaits go-ahead, no code yet. Corpus re-vendored; Perchance trigger scenarios encoded (all 40 subjects
   rejected by the loader: non-self enters/dies triggers, Artifact/Enchantment types, auras, batching). Then AE -> Auras/Enchantment -> C -> E -> attachment follow-ups -> multi-type cards (ruling f6ebf39; re-ranked after each slice).
-- Engine **0.3.8**, DSL **0.10**: slice **E2** (attack and combat-damage watchers, equipped-creature triggers, INT-4 ext.,
+- Engine **0.3.9**, DSL **0.10**: stored-controller sweep + I23 (ruling 7a205ad). C walkthrough
+  `docs/walkthroughs/2026-11-21-c-enters-tapped-replacement-scope.md` awaits go-ahead, no code.
+- Engine 0.3.8, DSL 0.10: slice **E2** (attack and combat-damage watchers, equipped-creature triggers, INT-4 ext.,
   INT-5 self damage counting, derived controllers for self leave/damage triggers and attack/block legality), ruling b40c0c9.
-  Awaiting review. Next per ruling f6ebf39 order: C (enters-tapped + replacement scope) -> attachment follow-ups -> multi-type
+  Approved (ruling 7a205ad). Next per ruling f6ebf39 order: C (enters-tapped + replacement scope) -> attachment follow-ups -> multi-type
   cards; Auras resume after E.
 - Engine 0.3.7, DSL 0.9: slice **E1** (watcher triggers for dies/enters/leaves, trigger groups, INT-4, I22, LKI
   characteristics + attachments, `GameObject.IsToken`), ruling 4ff86d6; approved in ruling a079afb, with T1 fixes (watcher
@@ -46,7 +48,6 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - AE (Artifacts + Equipment): walkthrough `docs/walkthroughs/2026-11-20-ae-artifacts-equipment.md` approved (ruling f6ebf39);
   implemented (engine 0.3.5). Awaiting review. Order after AE (revised in ruling 669541a: Auras parked after E): plain Enchantment (done) -> E walkthrough -> C (enters-tapped + replacement scope) -> E (trigger scope, incl.
   "whenever equipped creature attacks/dies") -> attachment follow-ups -> multi-type cards (Ancient Den stays rejected).
-- Approximation left: layers 5-7 read a static's "you" as its source's stored controller (Part B made layers 2/4 running).
 
 - Subtype table: regenerated from CR 205.3 (2026-11-06) in 0.3.1 (ruling 50fa442).
 - Positions `resolutionAffected` and `staticCount` have no hosting slot yet; `replacement` bodies pass through until slice C (accepted, pinned by tests).
