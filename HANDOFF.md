@@ -3,15 +3,14 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.10, Card DSL schema v0.11.
-- **Current ruling:** `5a5c02b` — approved the session-start overhaul with Start fixes (§0, done); C0 + C1 code (§1–§5),
-  done in this slice. The reviewer does a full read (T2) before the compiler re-pins from this release.
-- **This slice touches:** C0 — `MoveZone`/`RebuildProposed` counters (122.2), step/draw trigger scope (F3).
-  C1 — `ReplacementEngine` (synthesised self entries, `unless`, entry arm, 616.1f post-pass), `AppendReplaced` and the
-  616.1 resume (`EntryContext`, chooser), the `ReplacementApplied` applier (negative ids), loader (`entersBattlefield`,
-  schema v0.11), manifest `entryReplacements`, INT-6, DECISIONS D41/D42. Invariants I6, I16, I18, I23 exercised;
-  I19 unchanged (tokens stay a sink).
-- **Next slice:** none queued; the next ruling decides (reviewer T2 read first). Standing order (ruling f6ebf39, revised
+- **Version:** engine 0.3.11, Card DSL schema v0.12.
+- **Current ruling:** `19f32e5` — approved C0 + C1 (deviations 1–6 accepted); slice D: D0 (check-card entry check on every
+  permanent, published checker), D1 (commander-identity mana, INT-7), D2 (predefined Treasure, createToken colors).
+- **This slice touches:** D0 — `CheckCard` (entry check on lands/artifacts), `dist/engine-checkcard-<version>/`. D1 — loader +
+  tables (`addManaIdentity`, schema v0.12), the `AddMana` resolution arm (`FromCommanderIdentity`), `EffectHooks.CommanderIdentity`,
+  `GameCreatedEvent.Partners` / `PlayerState.PartnerDefId` (additive), INT-7, DECISIONS D43. No walkthrough-list code:
+  `ManaChoiceRequest` is reused, mana abilities keep B2's commit path.
+- **Next slice:** D2 (this ruling), then none queued; the next ruling decides. Standing order (ruling f6ebf39, revised
   669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
 
 ## Open items

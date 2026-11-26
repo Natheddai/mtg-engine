@@ -75,7 +75,8 @@ public static class EventSchema
 public abstract record GameEvent(int Seq);
 
 // --- setup (v2: Version carried; shuffle states its resulting order) ---
-public sealed record GameCreatedEvent(int Seq, int Version, ulong Seed, int PlayerCount, List<List<string>> Decklists, List<string> PlayerNames, List<string>? Commanders = null) : GameEvent(Seq);
+public sealed record GameCreatedEvent(int Seq, int Version, ulong Seed, int PlayerCount, List<List<string>> Decklists, List<string> PlayerNames, List<string>? Commanders = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] List<string?>? Partners = null) : GameEvent(Seq); // D1: additive (old logs replay unchanged)
 public sealed record LibraryShuffledEvent(int Seq, int PlayerIndex, ImmutableArray<int> ResultingOrder, ulong NewRngS) : GameEvent(Seq);
 public sealed record MulliganTakenEvent(int Seq, int PlayerIndex) : GameEvent(Seq); // counter only; moves/shuffle/draws are separate facts
 public sealed record MulliganKeptEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
@@ -307,8 +308,9 @@ public static class EventApplier
             }
             string name = p < e.PlayerNames.Count ? e.PlayerNames[p] : $"P{p}";
             string? cmdr = e.Commanders != null && p < e.Commanders.Count ? e.Commanders[p] : null;
+            string? partner = e.Partners != null && p < e.Partners.Count ? e.Partners[p] : null;
             players.Add(new PlayerState(p, name, 20, lib.ToImmutable(), ImmutableArray<int>.Empty,
-                ImmutableArray<int>.Empty, ManaPool.Empty, 0, false, false, false, 0, false, 0, cmdr));
+                ImmutableArray<int>.Empty, ManaPool.Empty, 0, false, false, false, 0, false, 0, cmdr, partner));
         }
         var order = Enumerable.Range(0, e.PlayerCount).ToImmutableArray();
         return s with

@@ -51,6 +51,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D40 | 0.3.9 | Stored-controller sweep; I23 |
 | D41 | 0.3.10, slice C1 | Entry replacements are synthesised self entries; tokens ignore them |
 | D42 | 0.3.10, slice C1 | Self entries after a redirect, and 614.12's view: two approximations |
+| D43 | 0.3.11, slice D1 | Commander identity from definition data; a second commander rides GameCreatedEvent |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -379,3 +380,12 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (copy included), not continuous effects that would remove its abilities once on the battlefield (a battlefield
   "lose all abilities" static does not switch off its "enters tapped"). Both lift when entry replacements route through the
   layer view (with `affected`, deferred).
+- 2026-11-26 (0.3.11, slice D1, ruling 19f32e5) — "Add one mana of any color in your commander's color identity" is its own
+  effect node, `addManaIdentity` (not an `addMana` slot: `addMana.color` is required in every version, and making it optional
+  would change old files' verdicts). It reuses `ManaChoiceRequest` (no new decision type). The identity is read from the
+  commanders' card definitions (`colorIdentity` data, 903.4a) at resolution, never from live characteristics; INT-7 settles
+  colorless (no mana), no commander (no mana, 903.4f) and two commanders (combined). A second commander is
+  `NewGameOptions.PartnerDefIds`, carried by an **additive** optional field `Partners` on `GameCreatedEvent` (omitted when
+  null) and `PlayerState.PartnerDefId`; `EventSchema.Version` stays 2 because every older log replays unchanged.
+  `controlsCommander` (activateIf, while, intervening-if) now also holds for the second commander. Deck legality against the
+  identity (903.4's purpose) is not checked: decks are supplied as lists.

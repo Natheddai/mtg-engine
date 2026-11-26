@@ -3,7 +3,14 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.10: slice C0 + C1, entry replacements (ruling 5a5c02b)
+## [Unreleased] — 0.3.11: slice D (ruling 19f32e5)
+- D0 (committed as 0.3.10): `check-card` runs the entry-replacement check on every permanent (lands too); the checker is
+  published framework-dependent under `dist/engine-checkcard-<version>/` with `SHA256SUMS` (reads only its argument, I1).
+- D1, schema **v0.12**: effect `addManaIdentity` ("one mana of any color in your commander's color identity"), a mana
+  ability through the existing `ManaChoiceRequest`. INT-7: colorless identity or no commander → no mana; two commanders
+  (`PartnerDefIds`, additive `GameCreatedEvent.Partners`) → combined. Command Tower and Arcane Signet load (D43).
+
+## 0.3.10: slice C0 + C1, entry replacements (ruling 5a5c02b)
 - C0: counters do not survive a zone change (122.2; MoveZone + 616.1 resume). Step/draw trigger `scope` honoured (F3): "your
   upkeep/end step" only in yours, "whenever a player draws" on any draw (controller = the ability's).
 - C1, schema **v0.11**: `entersBattlefield` replacements, self scope: `enterTapped`, `enterUntapped`, `enterWithCounters`

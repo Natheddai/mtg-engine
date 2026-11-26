@@ -627,6 +627,23 @@ public static class EffectHooks
 
     /// <summary>asLongAs while clause for replacement entries (same shapes as
     /// statics: controls a named permanent, or controls the commander).</summary>
+    /// <summary>D1 (INT-7, CR 903.4, 903.4a, 903.4f): the colors in a player's commander color identity, WUBRG order. Read from
+    /// the commanders' card definitions (`colorIdentity` data), i.e. the identity established before the game (903.4a), never
+    /// the live characteristics. Null = the player has no commander (903.4f: undefined, the ability does nothing); empty =
+    /// colorless identity (INT-7: no mana, not {C}). Two commanders: the union of both identities (INT-7).</summary>
+    public static ImmutableArray<ManaColor>? CommanderIdentity(int player, GameState state, CardDatabase cards)
+    {
+        var pl = state.Players[player];
+        if (string.IsNullOrEmpty(pl.CommanderDefId)) return null;
+        var letters = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in new[] { pl.CommanderDefId, pl.PartnerDefId })
+            if (!string.IsNullOrEmpty(id)) foreach (var c in cards.Get(id).Colors ?? new List<string>()) letters.Add(c);
+        var b = ImmutableArray.CreateBuilder<ManaColor>();
+        foreach (var (l, c) in new[] { ("W", ManaColor.White), ("U", ManaColor.Blue), ("B", ManaColor.Black), ("R", ManaColor.Red), ("G", ManaColor.Green) })
+            if (letters.Contains(l)) b.Add(c);
+        return b.ToImmutable();
+    }
+
     public static bool ReplacementHolds(ReplacementEntry e, int controller, GameState state, CardDatabase cards)
         => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, o => Ctl(o, state, cards, StoredCtl.Conditions));
 
@@ -634,13 +651,14 @@ public static class EffectHooks
     {
         if (requiresCommander)
         {
-            string? cmd = state.Players[controller].CommanderDefId;
+            string? cmd = state.Players[controller].CommanderDefId, partner = state.Players[controller].PartnerDefId; // D1: either commander
             if (string.IsNullOrEmpty(cmd)) return false;
             foreach (var id in state.Battlefield)
             {
                 if (!state.Objects.TryGetValue(id, out var o)) continue;
                 if (ctlOf(o) != controller) continue;
                 if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
+                if (!string.IsNullOrEmpty(partner) && o.DefinitionId.Equals(partner, StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
         }

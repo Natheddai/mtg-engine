@@ -260,6 +260,7 @@ public sealed record V06Tables(
                 ["amount"] = Int(false, 1) with { Since = "0.7" },                                                       // {R}{R}: color R, amount 2
                 ["orColors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }, NonEmpty: true, Since: "0.7"), // a choice among color + these
             }),
+            ["addManaIdentity"] = new(new() { ["target"] = tgt }, "0.12"), // D1: "Add one mana of any color in your commander's color identity" (INT-7)
             ["attach"] = new(new() { ["attachment"] = Sel("attachment", true), ["to"] = Sel("target", true) }),
             ["copyPermanent"] = new(new()
             {
@@ -300,7 +301,7 @@ public sealed record V06Tables(
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone", "unattach" };
         string[] trigDefined = { "addCounters", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "unattach" };
-        string[] actDefined = { "addCounters", "addMana", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "unattach" };
+        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "unattach" };
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {

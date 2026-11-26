@@ -20,6 +20,8 @@ public sealed class NewGameOptions
     /// <summary>Designated commander definition id per player (null = none).
     /// Evaluated by the controlsCommander intervening-if predicate.</summary>
     public List<string>? CommanderDefIds { get; set; }
+    /// <summary>D1: a second commander per player (two commanders, 702.124; null = none). Its color identity joins the first's.</summary>
+    public List<string?>? PartnerDefIds { get; set; }
     public required CardDatabase Cards { get; set; }
 }
 
@@ -109,6 +111,13 @@ public sealed partial class GameEngine
             foreach (var cid in opts.CommanderDefIds)
                 if (cid != null) opts.Cards.Get(cid);
         }
+        if (opts.PartnerDefIds != null)
+        {
+            if (opts.CommanderDefIds == null || opts.PartnerDefIds.Count != opts.PlayerCount)
+                throw new ArgumentException("PartnerDefIds needs CommanderDefIds and one entry per player.");
+            foreach (var pid in opts.PartnerDefIds)
+                if (pid != null) opts.Cards.Get(pid);
+        }
 
         var eng = new GameEngine(opts.Cards);
         var names = opts.PlayerNames ?? Enumerable.Range(0, opts.PlayerCount).Select(i => $"P{i}").ToList();
@@ -121,7 +130,7 @@ public sealed partial class GameEngine
             ImmutableArray<ReplacementEntry>.Empty, 1, ImmutableArray<CopyEntry>.Empty, 1, null,
             GameStatus.PreGameMulligan, null, null);
         eng.State = empty;
-        eng.Append(new GameCreatedEvent(0, EventSchema.Version, opts.Seed, opts.PlayerCount, opts.Decklists, names, opts.CommanderDefIds));
+        eng.Append(new GameCreatedEvent(0, EventSchema.Version, opts.Seed, opts.PlayerCount, opts.Decklists, names, opts.CommanderDefIds, opts.PartnerDefIds));
         for (int p = 0; p < opts.PlayerCount; p++) eng.ShufflePlayer(p);
         for (int p = 0; p < opts.PlayerCount; p++) eng.DrawN(p, 7);
         eng.AutoAdvance();
@@ -838,6 +847,9 @@ public sealed partial class GameEngine
     /// (pinned by I1's IL scan). None in production.</summary>
     [Flags] internal enum CAblation { None = 0, KeepCountersAcrossMove = 1, DropStepScope = 2, NoSelfEntries = 4, UnlessIgnored = 8, ResumeDefaultOrder = 16 }
     internal CAblation TestCAblation { get; set; }
+    /// <summary>Slice D test-only ablations (one per load-bearing rule; default off).</summary>
+    [Flags] internal enum DAblation { None = 0, IdentityColorlessGivesC = 1, IgnorePartner = 2, NoCommanderGivesAnyColor = 4 }
+    internal DAblation TestDAblation { get; set; }
 
     private int EntryAblationBits()
         => ((TestCAblation & CAblation.NoSelfEntries) != 0 ? EntryContext.AblateNoSelfEntries : 0)
@@ -997,13 +1009,15 @@ public sealed partial class GameEngine
     /// <summary>controlsCommander predicate: controller controls their designated commander.</summary>
     private bool ControlsCommander(int player)
     {
-        string? cmd = State.Players[player].CommanderDefId;
+        var pl = State.Players[player];
+        string? cmd = pl.CommanderDefId, partner = pl.PartnerDefId; // D1: either of two commanders
         if (string.IsNullOrEmpty(cmd)) return false;
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
             if (Ctl(o, StoredCtl.Conditions) != player) continue; // I23
             if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.IsNullOrEmpty(partner) && o.DefinitionId.Equals(partner, StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
     }

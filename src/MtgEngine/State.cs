@@ -59,7 +59,8 @@ public sealed record PlayerState(
     int MulligansTaken,
     bool HasKeptMulligan,
     int PoisonCounters = 0,         // stubbed in Phase 2 (model only, no producers)
-    string? CommanderDefId = null // designated commander definition (controlsCommander predicate)
+    string? CommanderDefId = null, // designated commander definition (controlsCommander predicate)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PartnerDefId = null // serialized only when set (older logs keep their hash); D1: a second commander (702.124); its color identity joins the first's (INT-7)
 )
 {
     public bool IsAlive => !HasLost && !HasLeft;

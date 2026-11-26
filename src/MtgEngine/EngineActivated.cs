@@ -475,6 +475,27 @@ public sealed partial class GameEngine
                     return RunTail(next, null);
                 }
             case CardEffect.AddMana:
+                if (e.FromCommanderIdentity)
+                {
+                    // D1 (INT-7; CR 903.4f): the options are the colors in the activator's commander color identity, read now (the
+                    // ability resolves immediately, 605.3b). No commander, or a colorless identity: no mana (not {C}). One color: no
+                    // choice to make. Two or more: the same ManaChoiceRequest as orColors.
+                    var ident = EffectHooks.CommanderIdentity(ctl, State, Cards);
+                    if ((TestDAblation & DAblation.IgnorePartner) != 0 && State.Players[ctl].PartnerDefId != null)
+                        ident = EffectHooks.CommanderIdentity(ctl, State with { Players = State.Players.SetItem(ctl, State.Players[ctl] with { PartnerDefId = null }) }, Cards);
+                    if ((TestDAblation & DAblation.IdentityColorlessGivesC) != 0 && ident is { IsEmpty: true }) ident = ImmutableArray.Create(ManaColor.Colorless);
+                    if ((TestDAblation & DAblation.NoCommanderGivesAnyColor) != 0 && ident == null)
+                        ident = ImmutableArray.Create(ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green);
+                    if (ident is not { IsEmpty: false } opts) return RunTail(next, null);
+                    if (opts.Length > 1)
+                    {
+                        _manaChoice = new PendingManaChoice(run, e, next);
+                        Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, opts);
+                        return false;
+                    }
+                    Append(new ManaAddedEvent(0, ctl, opts[0], e.Value));
+                    return RunTail(next, null);
+                }
                 if (e.Choice is { Length: > 1 } choice)
                 {
                     // 605.3b / 106.1: the color is chosen as the ability resolves (after its costs). All options listed (§3a).
