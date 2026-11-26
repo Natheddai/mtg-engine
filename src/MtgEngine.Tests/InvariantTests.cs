@@ -148,7 +148,7 @@ public static class InvariantTests
             }
         Assert.True(offClock.Count == 0, "engine library reads ambient time/entropy (I1): " + string.Join("; ", offClock.Distinct()));
         // Test-only seams are never set from the engine library (0.2.19 ruling; 0.3.0 F5 adds the lowering seams): only tests may.
-        var seamNames = new[] { "set_TestEmitHook", "set_LegacyCrossCheck", "set_TestPostLower", "set_TestCostStepRewrite", "set_TestLoadHook" };
+        var seamNames = new[] { "set_TestEmitHook", "set_LegacyCrossCheck", "set_TestPostLower", "set_TestCostStepRewrite", "set_TestLoadHook", "set_TestCAblation" };
         var seamSetters = new List<string>();
         foreach (var m in AllMethods(asm).Where(m => m.DeclaringType?.Namespace == "MtgEngine"))
             foreach (var r in IlReferences(m))
@@ -402,7 +402,10 @@ public static class InvariantTests
             + "\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}"));
         var eng = Fresh2P(db, Mine(("forest", 20), ("t_up", 4)), new List<string>(OppBase), 808);
         TestHelpers.SetupCreature(eng, 0, "t_up");
-        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > 9 && e.State.Step == TurnStep.Main1
+        // C0 F3: "your upkeep" fires only in its controller's upkeep, so play past one more of player 0's turns (before F3 the
+        // opponent's upkeep on the next turn queued it too; this test's old window relied on that).
+        int t0 = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t0 + 2 && e.State.Step == TurnStep.Main1
             && e.Pending is PriorityActionRequest, 1200);
         Assert.True(eng.Log.OfType<TriggerQueuedEvent>().Any(), "upkeeps must queue triggers");
         Assert.True(eng.Log.OfType<TriggerPlacedEvent>().Any(), "queued triggers must be placed");
