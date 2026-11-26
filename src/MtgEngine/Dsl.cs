@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.9"; // 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.10"; // 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 10; // 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 11; // 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -211,10 +211,26 @@ public static class DslVocabulary
     // draw→token, damage→draw, damage→gainLife (flat), damage→token).
     // preventDamage/skip stay "not implemented" in one-shot spell and trigger
     // positions (they are instead-only nodes, never cast effects).
-    public static readonly string[] InsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken" };
-    public static readonly string[] DefinedInsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken" };
-    // replaces.events the hook routes (all six schema events).
-    public static readonly string[] ReplacesEvents = { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss" };
+    // C1 (schema 0.11): the three entry modifications (enterTapped / enterUntapped / enterWithCounters) on entersBattlefield.
+    public static readonly string[] InsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters" };
+    public static readonly string[] DefinedInsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters" };
+    // replaces.events the hook routes (the six schema events, plus C1's entersBattlefield in 0.11).
+    public static readonly string[] ReplacesEvents = { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss", "entersBattlefield" };
+
+    /// <summary>C1 (ruling 5a5c02b, schema 0.11): entersBattlefield replacements, self scope only (614.1c/614.1d, 614.12). The
+    /// loader reads these tables and nothing else; manifest key `entryReplacements` is them serialized (I12). Everything here is
+    /// new in Since: a file declaring an earlier schema that uses any of it is rejected by name (I13).</summary>
+    public const string EntryReplacementSince = "0.11";
+    public const string EntryEvent = "entersBattlefield";
+    public static readonly string[] EntryNodes = { "enterTapped", "enterUntapped", "enterWithCounters" };
+    public static readonly string[] EntryScopes = { "self" };                    // affected/other scopes: a later version (ruling 5a5c02b §2)
+    public static readonly string[] EntryDurations = { "indefinite" };           // a self entry exists only as its object enters
+    public static readonly string[] EntryCounterKinds = { "p1p1" };              // enterWithCounters.kind
+    public static readonly string[] EntryAmountKinds = { "fixed" };              // enterWithCounters.amount: an integer >= 1 only
+    public static readonly string[] EntryUnlessConditions = { "controls", "any", "not" }; // `unless` (INT-6); all/opponents/... not yet
+    public static readonly string[] EntryUnlessSelectorOf = { "permanent" };
+    public static readonly string[] EntryUnlessSelectorFields = { "of", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "other" };
+    internal static readonly HashSet<string> EntryNodeSet = new(EntryNodes, StringComparer.Ordinal);
     // Damage kind qualifier (0.2.15, schema 0.4): which damage a damage
     // replacement covers. "all" (absent in files) keeps the old behavior;
     // "combat" is the Tangle / Moment's-Peace shape. Loader-rejected on
@@ -241,6 +257,8 @@ public static class DslVocabulary
         new("draw", "draw", NoModes), new("draw", "damage", NoModes),
         new("gainLife", "lifeGain", new[] { "double" }), new("gainLife", "damage", NoModes),
         new("createToken", "draw", NoModes), new("createToken", "damage", NoModes),
+        new("enterTapped", "entersBattlefield", NoModes), new("enterUntapped", "entersBattlefield", NoModes),
+        new("enterWithCounters", "entersBattlefield", NoModes),
     };
     internal static bool Pairs(string node, string ev)
         => InsteadPairings.Any(p => p.Node == node && p.Event == ev);
@@ -373,6 +391,25 @@ public static class DslCapabilities
                 .ToDictionary(e => e, e => DslVocabulary.ModesFor(n, e)));
     public static readonly string[] InsteadTargets = DslVocabulary.InsteadTargets;
     public static readonly string[] CopyNewTargets = DslVocabulary.CopyNewTargets;
+    /// <summary>C1: the entersBattlefield replacement tables (schema 0.11+ only; see DslVocabulary.EntryReplacementSince).</summary>
+    public static readonly Dictionary<string, object> EntryReplacements = new()
+    {
+        ["since"] = DslVocabulary.EntryReplacementSince,
+        ["event"] = DslVocabulary.EntryEvent,
+        ["scopes"] = DslVocabulary.EntryScopes,
+        ["nodes"] = DslVocabulary.EntryNodes,
+        ["durations"] = DslVocabulary.EntryDurations,
+        ["counterKinds"] = DslVocabulary.EntryCounterKinds,
+        ["amountKinds"] = DslVocabulary.EntryAmountKinds,
+        ["unless"] = new Dictionary<string, object>
+        {
+            ["conditions"] = DslVocabulary.EntryUnlessConditions,
+            ["selectorOf"] = DslVocabulary.EntryUnlessSelectorOf,
+            ["selectorFields"] = DslVocabulary.EntryUnlessSelectorFields,
+            ["evaluatedOn"] = "stateBeforeTheMove", // INT-6
+        },
+        ["tokens"] = "ignored", // DECISIONS D41: a token (incl. a token copy) never applies these; card-level entersTapped on a copied card still does
+    };
     public static readonly string[] Layouts = DslVocabulary.Layouts;
     public static readonly string[] LayoutsDefinedNotImplemented = DslVocabulary.DefinedLayouts
         .Where(s => !DslVocabulary.LayoutSet.Contains(s))
@@ -407,6 +444,7 @@ public static class DslCapabilities
             ["insteadTargets"] = InsteadTargets,
             ["copyNewTargets"] = CopyNewTargets,
             ["replacementOrdering"] = "interactive-616.1", // 616.1: affected player orders simultaneous replacements
+            ["entryReplacements"] = EntryReplacements,
             ["triggerScopes"] = TriggerScopes,
             ["effectTargets"] = EffectTargets,
             ["spellTargets"] = SpellTargets,
@@ -494,7 +532,7 @@ public static partial class DslLoader
         var extra = new List<CardDefinition>();
         bool v06 = IsV06(version);
         int minor = V06Minor(version);
-        foreach (var c in cards) defs.Add(v06 ? ParseCardV06(c, seen, extra, minor) : ParseCardLowered(c, seen, extra)); // 0.3.0: pre-0.6 cards are lowered
+        foreach (var c in cards) defs.Add(v06 ? ParseCardV06(c, seen, extra, minor) : ParseCardLowered(c, seen, extra, minor)); // 0.3.0: pre-0.6 cards are lowered
         TestLoadHook?.Invoke(version, cards.Select(c => c.GetRawText()).ToList(), defs);
         defs.AddRange(extra);
         return new CardDatabase(defs);
@@ -510,8 +548,10 @@ public static partial class DslLoader
 
     /// <param name="v06Words">AE: the card is a reduced v0.6+ card, so the v0.6-only words (V06Tables.V06OnlyShorthands) and the
     /// attach node are accepted. False for the pre-0.6 parse (the lowering cross-check), which keeps rejecting them.</param>
+    /// <param name="dslMinor">C1: the file's schema MINOR (gates vocabulary marked Since a later minor in the passthrough
+    /// replacement body, I13). -1 = unknown: everything newer than 0.10 is rejected.</param>
     private static CardDefinition ParseCard(JsonElement c, HashSet<string> seen, List<CardDefinition> extra,
-        string? forcedBad = null, string? forcedCause = null, bool v06Words = false)
+        string? forcedBad = null, string? forcedCause = null, bool v06Words = false, int dslMinor = -1)
     {
         string id = Req(c, "id", "?");
         if (!seen.Add(id)) throw new InvalidDataException($"Duplicate card id '{id}'.");
@@ -614,7 +654,7 @@ public static partial class DslLoader
                         else { ward = wc; wardCount++; }
                         break;
                     case "replacement":
-                        if (!TryReplacement(a, id, oracleId, kind is CardKind.Instant or CardKind.Sorcery, extra, out ReplacementDef? rd, out string rwhy)) bad = rwhy;
+                        if (!TryReplacement(a, id, oracleId, kind is CardKind.Instant or CardKind.Sorcery, extra, out ReplacementDef? rd, out string rwhy, dslMinor)) bad = rwhy;
                         else { rdefs ??= new List<ReplacementDef>(); rdefs.Add(rd); }
                         break;
                     default: bad = $"ability kind '{ak}' not implemented in Phase 2"; break;
@@ -1371,7 +1411,7 @@ public static partial class DslLoader
 
     private static bool NonEmpty(List<string>? l) => l != null && l.Count > 0;
 
-    private static bool TryReplacement(JsonElement a, string cardId, string oracleId, bool isSpellPosition, List<CardDefinition> extra, [NotNullWhen(true)] out ReplacementDef? rdef, out string why)
+    private static bool TryReplacement(JsonElement a, string cardId, string oracleId, bool isSpellPosition, List<CardDefinition> extra, [NotNullWhen(true)] out ReplacementDef? rdef, out string why, int dslMinor = -1)
     {
         rdef = null; why = "";
         if (!a.TryGetProperty("replaces", out var rEl) || rEl.ValueKind != JsonValueKind.Object)
@@ -1379,6 +1419,17 @@ public static partial class DslLoader
         string rev = rEl.TryGetProperty("event", out var reEl) && reEl.ValueKind == JsonValueKind.String ? reEl.GetString()! : "";
         if (!DslVocabulary.ReplacesEventSet.Contains(rev))
         { why = $"Card '{cardId}': replaces event '{rev}' unknown (events: {string.Join(", ", DslVocabulary.ReplacesEvents)})"; return false; }
+        // C1 (schema 0.11): entersBattlefield and its three nodes and `unless` are their own shape (614.1c/614.1d), self only.
+        string node0 = a.TryGetProperty("instead", out var i0) && i0.ValueKind == JsonValueKind.Object && i0.TryGetProperty("node", out var n0)
+            && n0.ValueKind == JsonValueKind.String ? n0.GetString()! : "";
+        bool entryShape = rev == DslVocabulary.EntryEvent || DslVocabulary.EntryNodeSet.Contains(node0) || a.TryGetProperty("unless", out _);
+        if (entryShape)
+        {
+            int since = int.Parse(DslVocabulary.EntryReplacementSince.Split('.')[1]);
+            if (dslMinor < since)
+            { why = $"Card '{cardId}': replaces '{DslVocabulary.EntryEvent}' / instead '{node0}' / unless need schemaVersion {DslVocabulary.EntryReplacementSince} or later"; return false; }
+            return TryEntryReplacement(a, rEl, rev, node0, cardId, isSpellPosition, out rdef, out why);
+        }
         string scope = rEl.TryGetProperty("scope", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "";
         if (!DslVocabulary.TriggerScopeSet.Contains(scope))
         { why = $"Card '{cardId}': replacement scope '{scope}' unknown (scopes: {string.Join(", ", DslVocabulary.TriggerScopes)})"; return false; }
@@ -1548,6 +1599,117 @@ public static partial class DslLoader
             node == "preventDamage" ? target : null, node == "moveZone" ? dest : null,
             dur, whileControls, whileCommander, damageScope, tokenId);
         return true;
+    }
+
+    /// <summary>C1 (ruling 5a5c02b §2): an entersBattlefield replacement, self scope only. CR 614.1c ("[this permanent] enters
+    /// with ..."), 614.1d ("[this permanent] enters ..."), CR effective 2026-11-06. Every shape the tables do not list is a named
+    /// rejection (I9). The modification never emits an event (I19 untouched: tokens stay a sink).</summary>
+    private static bool TryEntryReplacement(JsonElement a, JsonElement rEl, string rev, string node, string cardId, bool isSpellPosition,
+        [NotNullWhen(true)] out ReplacementDef? rdef, out string why)
+    {
+        rdef = null; why = "";
+        if (rev != DslVocabulary.EntryEvent)
+        { why = $"Card '{cardId}': instead '{node}' pairs with replaces {DslVocabulary.EntryEvent} only (not '{rev}')"; return false; }
+        if (isSpellPosition)
+        { why = $"Card '{cardId}': replaces {DslVocabulary.EntryEvent} needs a permanent (a spell never enters the battlefield)"; return false; }
+        string scope = rEl.TryGetProperty("scope", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "";
+        if (!DslVocabulary.EntryScopes.Contains(scope, StringComparer.Ordinal))
+        { why = $"Card '{cardId}': replaces {DslVocabulary.EntryEvent} scope '{scope}' not implemented (self only; other scopes arrive with their own schema version)"; return false; }
+        foreach (var p in rEl.EnumerateObject())
+            if (p.Name is not ("event" or "scope"))
+            { why = $"Card '{cardId}': replaces {DslVocabulary.EntryEvent} takes no '{p.Name}'"; return false; }
+        if (!a.TryGetProperty("instead", out var iEl) || iEl.ValueKind != JsonValueKind.Object)
+        { why = $"Card '{cardId}': replacement ability missing 'instead'"; return false; }
+        if (!DslVocabulary.EntryNodeSet.Contains(node))
+        { why = $"Card '{cardId}': instead '{node}' does not pair with replaces {DslVocabulary.EntryEvent} (nodes: {string.Join(", ", DslVocabulary.EntryNodes)})"; return false; }
+        int amount = 0;
+        foreach (var p in iEl.EnumerateObject())
+        {
+            bool ok = p.Name == "node" || (node == "enterWithCounters" && p.Name is "kind" or "amount");
+            if (!ok) { why = $"Card '{cardId}': instead '{node}' takes no '{p.Name}'"; return false; }
+        }
+        if (node == "enterWithCounters")
+        {
+            string kind = iEl.TryGetProperty("kind", out var kEl) && kEl.ValueKind == JsonValueKind.String ? kEl.GetString()! : "";
+            if (!DslVocabulary.EntryCounterKinds.Contains(kind, StringComparer.Ordinal))
+            { why = $"Card '{cardId}': instead 'enterWithCounters' kind '{kind}' not implemented (kinds: {string.Join(", ", DslVocabulary.EntryCounterKinds)})"; return false; }
+            if (!iEl.TryGetProperty("amount", out var amEl) || amEl.ValueKind != JsonValueKind.Number || !amEl.TryGetInt32(out amount) || amount < 1)
+            { why = $"Card '{cardId}': instead 'enterWithCounters' needs integer 'amount' >= 1 (a fixed amount; other amount kinds not implemented)"; return false; }
+        }
+        string dur = a.TryGetProperty("duration", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString()! : "";
+        if (!DslVocabulary.EntryDurations.Contains(dur, StringComparer.Ordinal))
+        { why = $"Card '{cardId}': replaces {DslVocabulary.EntryEvent} duration '{dur}' not implemented (indefinite only)"; return false; }
+        if (a.TryGetProperty("while", out _))
+        { why = $"Card '{cardId}': replaces {DslVocabulary.EntryEvent} takes no 'while' (use 'unless')"; return false; }
+        EntryCondition? unless = null;
+        if (a.TryGetProperty("unless", out var uEl))
+        {
+            unless = TryEntryCondition(uEl, cardId, out why);
+            if (unless == null) return false;
+        }
+        rdef = new ReplacementDef(rev, scope, null, null, node, amount, false, null, null, dur, Unless: unless);
+        return true;
+    }
+
+    /// <summary>C1: parse an `unless` condition (DslVocabulary.EntryUnlessConditions; selector fields EntryUnlessSelectorFields).</summary>
+    private static EntryCondition? TryEntryCondition(JsonElement c, string cardId, out string why)
+    {
+        why = "";
+        if (c.ValueKind != JsonValueKind.Object || !c.TryGetProperty("condition", out var kEl) || kEl.ValueKind != JsonValueKind.String)
+        { why = $"Card '{cardId}': 'unless' must be a condition object with a string 'condition'"; return null; }
+        string kind = kEl.GetString()!;
+        if (!DslVocabulary.EntryUnlessConditions.Contains(kind, StringComparer.Ordinal))
+        { why = $"Card '{cardId}': unless condition '{kind}' not implemented (conditions: {string.Join(", ", DslVocabulary.EntryUnlessConditions)})"; return null; }
+        string[] allowed = kind == "controls" ? new[] { "condition", "selector", "atLeast" } : new[] { "condition", "of" };
+        foreach (var p in c.EnumerateObject())
+            if (!allowed.Contains(p.Name, StringComparer.Ordinal)) { why = $"Card '{cardId}': unless condition '{kind}' takes no '{p.Name}'"; return null; }
+        switch (kind)
+        {
+            case "controls":
+            {
+                int atLeast = 1;
+                if (c.TryGetProperty("atLeast", out var al) && (al.ValueKind != JsonValueKind.Number || !al.TryGetInt32(out atLeast) || atLeast < 1))
+                { why = $"Card '{cardId}': unless controls 'atLeast' must be an integer >= 1"; return null; }
+                if (!c.TryGetProperty("selector", out var sel) || sel.ValueKind != JsonValueKind.Object)
+                { why = $"Card '{cardId}': unless controls needs a 'selector' object"; return null; }
+                foreach (var p in sel.EnumerateObject())
+                    if (!DslVocabulary.EntryUnlessSelectorFields.Contains(p.Name, StringComparer.Ordinal))
+                    { why = $"Card '{cardId}': unless controls selector field '{p.Name}' not implemented (fields: {string.Join(", ", DslVocabulary.EntryUnlessSelectorFields)})"; return null; }
+                string of = sel.TryGetProperty("of", out var ofEl) && ofEl.ValueKind == JsonValueKind.String ? ofEl.GetString()! : "";
+                if (!DslVocabulary.EntryUnlessSelectorOf.Contains(of, StringComparer.Ordinal))
+                { why = $"Card '{cardId}': unless controls selector needs of 'permanent' (not '{of}')"; return null; }
+                foreach (var (f, values) in new[] { ("types", DslVocabulary.CardTypeKinds.Keys.ToArray()), ("notTypes", DslVocabulary.CardTypeKinds.Keys.ToArray()),
+                    ("subtypes", SubtypeTable.All), ("notSubtypes", SubtypeTable.All), ("supertypes", DslVocabulary.Supertypes) })
+                {
+                    if (!sel.TryGetProperty(f, out var lEl)) continue;
+                    if (lEl.ValueKind != JsonValueKind.Array || lEl.GetArrayLength() == 0 || lEl.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String))
+                    { why = $"Card '{cardId}': unless controls selector '{f}' must be a non-empty array of strings"; return null; }
+                    foreach (var x in lEl.EnumerateArray())
+                    {
+                        string v = f.Contains("ubtypes") ? SubtypeTable.Normalize(x.GetString()!) : x.GetString()!;
+                        if (!values.Contains(v, StringComparer.Ordinal)) { why = $"Card '{cardId}': unless controls selector {f} '{x.GetString()}' unknown"; return null; }
+                    }
+                }
+                if (sel.TryGetProperty("other", out var oEl) && oEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                { why = $"Card '{cardId}': unless controls selector 'other' must be a boolean"; return null; }
+                return new EntryCondition("controls", Selectors.Parse(sel), atLeast);
+            }
+            case "any":
+            {
+                if (!c.TryGetProperty("of", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() < 2)
+                { why = $"Card '{cardId}': unless any needs 'of': an array of at least two conditions"; return null; }
+                var list = new List<EntryCondition>();
+                foreach (var x in arr.EnumerateArray()) { var sub = TryEntryCondition(x, cardId, out why); if (sub == null) return null; list.Add(sub); }
+                return new EntryCondition("any", Of: list);
+            }
+            default: // not
+            {
+                if (!c.TryGetProperty("of", out var x) || x.ValueKind != JsonValueKind.Object)
+                { why = $"Card '{cardId}': unless not needs 'of': one condition object"; return null; }
+                var sub = TryEntryCondition(x, cardId, out why);
+                return sub == null ? null : new EntryCondition("not", Of: new List<EntryCondition> { sub });
+            }
+        }
     }
 
     private static bool ValidZoneName(string z)

@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -65,6 +65,7 @@ public static class FuzzTests
         foreach (var d in AeEquipmentTests.Load()) merged[d.Id] = d; // 0.3.5: slice AE test-side artifacts and Equipment
         foreach (var d in PerchanceTriggerTests.FuzzLoad()) merged[d.Id] = d; // 0.3.7: slice E1 watcher cards (generic costs)
         foreach (var d in PerchanceTriggerTests.E2FuzzLoad()) merged[d.Id] = d; // 0.3.8: slice E2 attack/combat-damage watchers
+        foreach (var d in C1Tests.FuzzLoad()) merged[d.Id] = d; // 0.3.10: slice C1 entry replacements
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -304,8 +305,19 @@ public static class FuzzTests
             if (staged.Value.CandidateIds.Distinct().Count() != staged.Value.CandidateIds.Length)
                 throw new Exception("Staged candidates contain duplicates.");
             foreach (var id in staged.Value.CandidateIds)
+            {
+                // C1: a negative id is the moving object's synthesised self entry (never stored): it must decode to one live
+                // object, the same for every self entry in the request.
+                if (ReplacementEngine.DecodeSelfEntryId(id) is { } se)
+                {
+                    if (!s.Objects.ContainsKey(se.OldObjectId)) throw new Exception($"Staged self entry {id} names missing object {se.OldObjectId}.");
+                    if (staged.Value.CandidateIds.Select(ReplacementEngine.DecodeSelfEntryId).Where(x => x != null).Select(x => x!.Value.OldObjectId).Distinct().Count() != 1)
+                        throw new Exception("Staged self entries name more than one moving object.");
+                    continue;
+                }
                 if (!s.ReplacementEffects.Any(e => e.Id == id))
                     throw new Exception($"Staged candidate {id} is not an active replacement.");
+            }
         }
         // 0.3.1 activation staging sanity: an Ability* request pending <=> an activation's choices are staged (same source, ability,
         // player); a staged ActivationRemainder pays for an item that is on the stack.
@@ -586,6 +598,14 @@ public static class FuzzTests
                 // rare paths it reaches, e.g. activationPaused) is unchanged by the addition.
                 var e2rng = new Random(unchecked((int)(seed * 31 + (ulong)p)));
                 for (int i = 0; i < 2; i++) d.Add(PerchanceTriggerTests.E2FuzzIds[e2rng.Next(PerchanceTriggerTests.E2FuzzIds.Length)]);
+                // 0.3.10 (slice C1): two entry-replacement cards per deck, from their own stream, in half the seeds
+                // (seed % 4 in {1, 2}). Adding cards reshuffles a game, and activationPaused is reached by two seeds only
+                // (387 and 788 before C1); the other half keeps its pre-C1 games, both of those seeds included.
+                if (seed % 4 is 1 or 2)
+                {
+                    var c1rng = new Random(unchecked((int)(seed * 37 + (ulong)p)));
+                    for (int i = 0; i < 2; i++) d.Add(C1Tests.FuzzIds[c1rng.Next(C1Tests.FuzzIds.Length)]);
+                }
                 decks.Add(d);
             }
             var eng = TestHelpers.NewGame(decks, seed, cardDb);
@@ -799,6 +819,8 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome == SpellOutcome.Fizzle)) reach.AbilityFizzled++;
                 if (sawActPause) reach.ActivationPaused++;
                 if (sawStolen) reach.Stolen++;                                                                    // 0.3.9 sweep
+                if (eng.Log.Any(e => e is ReplacementAppliedEvent ra && ra.ReplacementId < 0)) reach.EnterMod++;   // 0.3.10 C1: a self entry applied
+                if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Request is ReplacementOrderRequest rr && rr.CandidateReplacementIds.Any(x => x < 0))) reach.EnterModPaused++;
                 if (eng.Log.Any(e => e is ManaAbilityActivatedEvent)) reach.ManaAbilityGeneric++;
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
@@ -850,6 +872,8 @@ public static class FuzzTests
         if (reach.AttackWatcher == 0) zero.Add("attackWatcher");
         if (reach.DamageWatcher == 0) zero.Add("damageWatcher");
         if (reach.Stolen == 0) zero.Add("stolen");
+        if (reach.EnterMod == 0) zero.Add("enterMod");
+        if (reach.EnterModPaused == 0) zero.Add("enterModPaused");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }

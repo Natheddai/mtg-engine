@@ -201,8 +201,15 @@ public sealed record ReplacementDef(
     string? WhileControlsDef = null, // asLongAs: controller must control this definition id
     bool WhileRequiresCommander = false, // asLongAs: controlsCommander (read-time gate)
     string DamageScope = "all", // 0.2.15: all | combat (damage only; absent in old files folds to all)
-    string? InsteadTokenId = null // 0.2.16: createToken token definition (loader-registered extra def; null otherwise)
+    string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise)
+    EntryCondition? Unless = null // C1 (schema 0.11): entersBattlefield only; the modification applies unless this holds (INT-6)
 );
+
+/// <summary>C1 (schema 0.11): the `unless` of an entersBattlefield self replacement ("this enters tapped unless you control
+/// two or more basic lands"), parsed from a v0.6 condition object. Kind: controls (Selector + AtLeast: at least AtLeast
+/// permanents you control match) | any (Of: at least one holds) | not (Of[0] does not hold). Evaluated by
+/// ReplacementEngine.UnlessHolds on the state before the move (INT-6).</summary>
+public sealed record EntryCondition(string Kind, Selector? Selector = null, int AtLeast = 1, IReadOnlyList<EntryCondition>? Of = null);
 
 public sealed record CardDefinition(
     string Id,

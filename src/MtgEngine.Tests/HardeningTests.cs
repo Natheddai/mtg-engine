@@ -128,7 +128,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -136,15 +136,15 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.11", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.10 (need MAJOR 0, MINOR <= 10).", VersionError(v));
+        foreach (var v in new[] { "0.12", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.11 (need MAJOR 0, MINOR <= 11).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.10 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.11 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11).", VersionError(v));
     }
 
     [MtgTest]
@@ -209,9 +209,10 @@ public static class HardeningTests
         string Flat(JsonElement e) => string.Join(";", e.EnumerateObject().Select(n => n.Name + ":" + string.Join(",",
             n.Value.EnumerateObject().Select(ev => ev.Name + "=[" + string.Join("|", ev.Value.EnumerateArray().Select(m => m.GetString())) + "]"))));
         Assert.Equal("skip:draw=[],damage=[],dies=[],zoneChange=[],lifeGain=[],lifeLoss=[];moveZone:dies=[],zoneChange=[];"
-            + "preventDamage:damage=[];draw:draw=[],damage=[];gainLife:damage=[],lifeGain=[double];createToken:draw=[],damage=[]",
+            + "preventDamage:damage=[];draw:draw=[],damage=[];gainLife:damage=[],lifeGain=[double];createToken:draw=[],damage=[];"
+            + "enterTapped:entersBattlefield=[];enterUntapped:entersBattlefield=[];enterWithCounters:entersBattlefield=[]", // C1 (0.3.10)
             Flat(root.GetProperty("insteadPairings")));
-        Assert.Equal(15, DslVocabulary.InsteadPairings.Length);
+        Assert.Equal(18, DslVocabulary.InsteadPairings.Length);
         Assert.Equal(string.Join(",", DslVocabulary.InsteadTargets), string.Join(",", root.GetProperty("insteadTargets").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal("same,choose", string.Join(",", root.GetProperty("copyNewTargets").EnumerateArray().Select(e => e.GetString())));
         // Table sanity: nodes/events come from their own tables; every node pairs somewhere; no duplicate rows.
@@ -222,10 +223,13 @@ public static class HardeningTests
         }
         foreach (var n in DslVocabulary.InsteadNodes)
             Assert.True(DslVocabulary.InsteadPairings.Any(p => p.Node == n), "implemented node with no pairing: " + n);
-        Assert.Equal(15, DslVocabulary.InsteadPairings.Select(p => p.Node + ">" + p.Event).Distinct().Count());
+        // C1 (0.3.10): the entersBattlefield rows load only from 0.11 files and have their own shape; this triangle (0.5 files)
+        // covers the legacy table, and C1Tests.Test_C1_Loader_* covers the entry rows.
+        var legacyPairs = DslVocabulary.InsteadPairings.Where(p => p.Event != DslVocabulary.EntryEvent).ToArray();
+        Assert.Equal(15, legacyPairs.Select(p => p.Node + ">" + p.Event).Distinct().Count());
 
         // Triangle 1: every listed pairing loads Supported flat, and with each listed mode.
-        foreach (var p in DslVocabulary.InsteadPairings)
+        foreach (var p in legacyPairs)
         {
             string id = "ip_" + p.Node + "_" + p.Event;
             Assert.Equal("", ReplReason(id, p.Event, p.Node, FlatParams(p.Node)));
@@ -245,8 +249,8 @@ public static class HardeningTests
             _ => throw new Exception("node " + node + " has an unpaired event; add its rejection text"),
         };
         int complement = 0;
-        foreach (var n in DslVocabulary.InsteadNodes)
-            foreach (var ev in DslVocabulary.ReplacesEvents.Where(e => !DslVocabulary.Pairs(n, e)))
+        foreach (var n in DslVocabulary.InsteadNodes.Where(n => !DslVocabulary.EntryNodeSet.Contains(n)))
+            foreach (var ev in DslVocabulary.ReplacesEvents.Where(e => e != DslVocabulary.EntryEvent && !DslVocabulary.Pairs(n, e)))
             {
                 string id = "ix_" + n + "_" + ev;
                 Assert.Equal(PairText(id, n, ev), ReplReason(id, ev, n, FlatParams(n)));
@@ -267,7 +271,7 @@ public static class HardeningTests
             "draw" => $"Card '{id}': instead 'draw' takes no 'mode' (doubling draws is deferred)",
             _ => throw new Exception($"no expected text for {node}/{ev}/{mode}"),
         };
-        foreach (var p in DslVocabulary.InsteadPairings)
+        foreach (var p in legacyPairs)
             foreach (var m in new[] { "double", "triple" }.Where(m => !p.Modes.Contains(m)))
             {
                 string id = "im_" + p.Node + "_" + p.Event + "_" + m;

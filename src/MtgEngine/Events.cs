@@ -759,6 +759,13 @@ public static class EventApplier
 
     private static GameState ApplyReplacementApplied(GameState s, ReplacementAppliedEvent e)
     {
+        // C1: a negative id is a synthesised self entry (ReplacementEngine.SelfEntries): an entry modification of an object as
+        // it entered, never stored, so there is no entry to update. It carries no shield amount; anything else is tampering.
+        if (e.ReplacementId < 0)
+        {
+            if (e.NewRemaining.HasValue) throw new InvalidOperationException($"ReplacementApplied: self entry {e.ReplacementId} carries a shield amount.");
+            return s;
+        }
         int i = -1;
         for (int k = 0; k < s.ReplacementEffects.Length; k++)
             if (s.ReplacementEffects[k].Id == e.ReplacementId) { i = k; break; }

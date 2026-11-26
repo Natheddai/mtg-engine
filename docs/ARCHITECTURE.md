@@ -85,7 +85,10 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   after each application (613.8c); `DerivedController`/`DerivedTypes`/`AppliedLayerEntries` read it. Layers 5-7 use
   `LayerEntriesFor` in timestamp order. Which objects a static entry affects comes from `Selectors`.
 - Replacement (614-616): `Effects.cs` (`ReplacementEngine`) + 616.1 staging in
-  `ReplacementOrder.cs` + `Engine.cs` commit/resume paths.
+  `ReplacementOrder.cs` + `Engine.cs` commit/resume paths. Entry replacements (0.3.10, C1): the hook synthesises the entering
+  object's own `entersBattlefield` self entries (and the lowered card-level `entersTapped`) from an `EntryContext` (definition
+  as it would enter, the player it enters under) that `AppendReplaced` and `RebuildProposed` build; they are candidates beside
+  the stored entries and are never stored (DECISIONS D41).
 - Copies (707): snapshot/overlay in `Effects.cs`, stack arms + cease in
   `Engine.cs`, records in `Events.cs`/`Objects.cs`.
 - Activated abilities (602), mana abilities (605), costs (118), summoning sickness (302.6):

@@ -150,6 +150,17 @@ public static class Describe
     /// "If {trigger}, instead {instead}{duration tail}."</summary>
     private static string ReplacementSentence(CardDefinition def, ReplacementDef r, CardDatabase? db = null)
     {
+        if (r.ReplacesEvent == DslVocabulary.EntryEvent) // C1: "This enters tapped unless you control two or more basic lands."
+        {
+            string how = r.InsteadNode switch
+            {
+                "enterTapped" => "tapped",
+                "enterUntapped" => "untapped",
+                "enterWithCounters" => $"with {(r.InsteadAmount == 1 ? "a" : NumberWord(r.InsteadAmount))} +1/+1 counter{(r.InsteadAmount == 1 ? "" : "s")} on it",
+                _ => "modified",
+            };
+            return $"{def.Name} enters {how}{(r.Unless != null ? " unless " + UnlessPhrase(r.Unless) : "")}.";
+        }
         string trigger = r.ReplacesEvent switch
         {
             "draw" => (r.Scope == "each" ? "a player" : "you") + " would draw a card",
@@ -184,6 +195,28 @@ public static class Describe
             _ => "",
         };
         return $"If {trigger}, {instead}{tail}.";
+    }
+
+    private static string UnlessPhrase(EntryCondition c) => c.Kind switch
+    {
+        "any" => string.Join(" or ", c.Of!.Select(UnlessPhrase)),
+        "not" => "it is not the case that " + UnlessPhrase(c.Of![0]),
+        _ => "you control " + (c.AtLeast == 1 ? "a" : NumberWord(c.AtLeast) + " or more") + " " + SelectorNoun(c.Selector!, c.AtLeast > 1),
+    };
+
+    private static string SelectorNoun(Selector s, bool plural)
+    {
+        var words = new List<string>();
+        if (s.Other) words.Add("other");
+        words.AddRange(s.Supertypes.Select(x => x.ToLowerInvariant()));
+        words.AddRange(s.Subtypes);
+        words.AddRange(s.Types.Select(x => x.ToLowerInvariant()));
+        if (s.Types.IsEmpty && s.Subtypes.IsEmpty) words.Add("permanent");
+        string noun = string.Join(" ", words);
+        if (plural) noun += "s";
+        if (!s.NotTypes.IsEmpty) noun += " that aren't " + string.Join(" or ", s.NotTypes.Select(x => x.ToLowerInvariant()));
+        if (!s.NotSubtypes.IsEmpty) noun += " that aren't " + string.Join(" or ", s.NotSubtypes);
+        return noun;
     }
 
     private static string CreateTokenInsteadPhrase(CardDefinition def, ReplacementDef r, CardDatabase? db)

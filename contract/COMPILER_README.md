@@ -1,4 +1,4 @@
-# Card-compiler contract — MTG engine 0.3.4 / Card DSL 0.8
+# Card-compiler contract — MTG engine 0.3.10 / Card DSL 0.11
 
 This folder is the whole interface between the engine and the card compiler.
 The compiler vendors a copy, pinned by engine version, and never edits it. The
@@ -143,9 +143,31 @@ Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords
 - Constraint `spellBodyNotOnArtifact` (0.3.5 fix): an Artifact card has no `spell` body (use triggered/activated abilities).
 - `sacrifice` with `selector:{"self":true}` on an artifact works as on any permanent (implemented since B1).
 
+## Engine 0.3.10 slice C1: entry replacements (ruling 5a5c02b, schema v0.11)
+
+- **Emit these only in files stamped `0.11`.** A 0.10-or-earlier file that uses `entersBattlefield`, the three nodes or `unless`
+  loads unsupported, the reason naming 0.11 (I13). Manifest key `entryReplacements` is the whole table (since, event, scopes,
+  nodes, durations, counterKinds, amountKinds, unless conditions/selector fields); `insteadPairings` gains the three nodes
+  under `entersBattlefield`, `replacesEvents` gains `entersBattlefield`.
+- Shape: `{"kind":"replacement","replaces":{"event":"entersBattlefield","scope":"self"},"instead":{"node":"enterTapped"},
+  "duration":"indefinite","unless":{...}}`. Nodes: `enterTapped`, `enterUntapped`, `enterWithCounters` (`"kind":"p1p1"`,
+  `"amount"`: an integer >= 1). `replaces` takes only `event` + `scope`; scope `self` only; duration `indefinite` only; no `while`.
+- `unless` (optional): `{"condition":"controls","selector":{"of":"permanent", ...},"atLeast":N}` ("you control N or more
+  ..."; selector fields `types`, `notTypes`, `subtypes`, `notSubtypes`, `supertypes`, `other`), `{"condition":"any","of":[c1,c2,...]}`
+  (checklands), `{"condition":"not","of":c}` (fastlands: `not` controls 3+ other lands). Judged on the state before the move
+  (INT-6); "basic" is the supertype `Basic`. Cinder Glade: `selector {"of":"permanent","types":["Land"],"supertypes":["Basic"]}`,
+  `atLeast: 2`.
+- Card-level `entersTapped: true` keeps working in every version (the engine lowers it to the same path). Prefer it for an
+  unconditional "enters tapped"; use the replacement for counters, `unless` or "enters untapped".
+- Not in 0.11 (later versions): other-scope entries ("creatures your opponents control enter tapped", `replaces.affected`),
+  "as this enters, you may pay/reveal", counter modifiers (Hardened Scales shape).
+
 ## Known limitations
 
-None at 0.3.4. (0.3.4 fixed the one listed before: a permanent that becomes a copy now has the copied object's activated abilities, CR 707.2.)
+- 0.3.10 (DECISIONS D41): a **token** never applies `entersBattlefield` replacements, a token copy included (a token copy of a
+  card with card-level `entersTapped` still enters tapped). D42: a self entry that becomes applicable after a redirect onto the
+  battlefield applies without a new order choice; a battlefield "lose all abilities" effect does not switch an entry off.
+- (0.3.4 fixed the one listed before: a permanent that becomes a copy now has the copied object's activated abilities, CR 707.2.)
 
 ## Rules the compiler must obey
 

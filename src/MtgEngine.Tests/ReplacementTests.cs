@@ -672,12 +672,12 @@ public static class ReplacementTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.9", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.10", root.GetProperty("engine").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
-        Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken" }), "instead nodes must be exactly the hook six");
+        Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters" }), "instead nodes must be exactly the hook six + C1's three entry modifications");
         Assert.Equal(0, root.GetProperty("insteadNodesDefinedNotImplemented").GetArrayLength());
         var events = root.GetProperty("replacesEvents").EnumerateArray().Select(e => e.GetString()).ToHashSet();
-        Assert.True(events.SetEquals(new[] { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss" }), "all six replaces events route");
+        Assert.True(events.SetEquals(new[] { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss", "entersBattlefield" }), "the six replaces events + C1's entersBattlefield route");
         // One-shot positions still report the instead-only nodes as not implemented (manifest hygiene).
         var oneShot = root.GetProperty("effectNodesDefinedNotImplemented").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(oneShot.SetEquals(new[] { "preventDamage", "skip" }), "one-shot set drops the copy nodes in 0.2.8");
