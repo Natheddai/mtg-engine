@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.10"; // 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.11"; // 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 11; // 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 12; // 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -81,13 +81,14 @@ public static class DslVocabulary
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone" };
     public static readonly string[] TriggerEffectNodes = { "damage", "draw", "gainLife", "loseLife" };
-    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
+    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
     // 0.3.2: target words for the non-triple nodes (addMana: the activator; layer effects: the affected set).
     private static readonly Dictionary<string, string[]> ActivatedExtraTargets = new()
     {
         ["addMana"] = new[] { "you" },
+        ["addManaIdentity"] = new[] { "you" }, // D1 (0.12): one mana of any color in your commander's color identity (INT-7)
         ["attach"] = new[] { "targetCreatureYouControl" }, // AE: equip (702.6a), v0.6+ only
         ["gainControl"] = new[] { "targetCreature" },
         ["grantKeyword"] = new[] { "creaturesYouControl", "self", "targetCreature" },
@@ -852,6 +853,9 @@ public static partial class DslLoader
                     if (amount < 1) { why = "addMana amount must be >= 1"; return null; }
                     return new AbilityEffect(CardEffect.AddMana, amount, 0, "", "you", null, word, Color: choice == null ? col : null, Choice: choice.ToImmutableOrNull());
                 }
+            case "addManaIdentity":
+                // D1 (INT-7; CR 903.4, 903.4f): the colors are read at resolution from the activator's commander(s).
+                return new AbilityEffect(CardEffect.AddMana, 1, 0, "", "you", null, word, FromCommanderIdentity: true);
             case "pump":
                 return new AbilityEffect(CardEffect.Pump, 0, targeted ? 1 : 0, ttype, null, null, word,
                     Power: Int("power", 0), Toughness: Int("toughness", 0), Duration: Str("duration") ?? "untilEndOfTurn");

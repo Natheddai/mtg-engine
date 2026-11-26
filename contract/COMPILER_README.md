@@ -1,4 +1,4 @@
-# Card-compiler contract — MTG engine 0.3.10 / Card DSL 0.11
+# Card-compiler contract — MTG engine 0.3.11 / Card DSL 0.12
 
 This folder is the whole interface between the engine and the card compiler.
 The compiler vendors a copy, pinned by engine version, and never edits it. The
@@ -18,11 +18,11 @@ tables, `DslVocabulary`; never hand-edited — invariant I12).
   unsupported. Since 0.2.18 the manifest also carries the loader's version,
   layout, instead-pairing, instead-target and copy-target tables (see
   "Manifest keys added in 0.2.18"): read them instead of hard-coding.
-- `card-dsl.v0.1.json` … `card-dsl.v0.8.json` — every schema version. Older
+- `card-dsl.v0.1.json` … `card-dsl.v0.12.json` — every schema version. Older
   files keep loading (see rule 1).
-- `schema-diff-v01-v02.json`, `-v02-v03`, `-v03-v04`, `-v04-v05`, `-v05-v06`, `-v06-v07`, `-v07-v08` — the engine's
+- `schema-diff-v01-v02.json`, `-v02-v03`, `-v03-v04`, `-v04-v05`, `-v05-v06`, `-v06-v07`, `-v07-v08`, `-v08-v09`, `-v09-v010`, `-v010-v011`, `-v011-v012` — the engine's
   machine `schema-diff` output for each step (all `versionOk: true`, all MINOR,
-  0 breaking). v05-v06 was added in 0.3.0, v06-v07 in 0.3.2, v07-v08 in 0.3.3.
+  0 breaking). v05-v06 was added in 0.3.0, v06-v07 in 0.3.2, v07-v08 in 0.3.3, v011-v012 in 0.3.11.
 - `card-dsl-v0.1-spec.md` — versioning + loader contract (schema wins on shape,
   spec wins on process). `card-dsl-v0.2-diff.md` — the v0.1→v0.2 design note.
 - `cards.json` — the engine's 40-card test set (DSL 0.1, all Supported). Copy
@@ -161,6 +161,17 @@ Nothing else is dropped or changed: ids, names, costs, types, subtypes, keywords
   unconditional "enters tapped"; use the replacement for counters, `unless` or "enters untapped".
 - Not in 0.11 (later versions): other-scope entries ("creatures your opponents control enter tapped", `replaces.affected`),
   "as this enters, you may pay/reveal", counter modifiers (Hardened Scales shape).
+
+## Engine 0.3.11 slice D1: commander-identity mana (ruling 19f32e5, schema v0.12)
+
+- **Emit only in files stamped `0.12`.** New effect node `addManaIdentity` (activated abilities only; slot `target`, the word
+  `you`): "Add one mana of any color in your commander's color identity." Command Tower: `{"kind":"activated","costs":
+  [{"cost":"tap"}],"effects":[{"node":"addManaIdentity","target":{"controller":"you","of":"player"}}]}`; Arcane Signet is the
+  same ability on a `{2}` Artifact. It is a mana ability (605.1a). Manifest: `v06.effects.addManaIdentity` (since 0.12),
+  `v06.activatedTargets.addManaIdentity`.
+- At resolution (INT-7): two or more colors in the identity → the player chooses one; one color → that color; a colorless
+  identity or no commander → no mana (not {C}); two commanders → their combined identity. The identity is the commander
+  card's `colorIdentity` field (903.4a), so emit `colorIdentity` on every card that can be a commander.
 
 ## Known limitations
 

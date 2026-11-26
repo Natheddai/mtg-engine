@@ -128,7 +128,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -136,15 +136,15 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.12", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.11 (need MAJOR 0, MINOR <= 11).", VersionError(v));
+        foreach (var v in new[] { "0.13", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.12 (need MAJOR 0, MINOR <= 12).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.11 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.12 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12).", VersionError(v));
     }
 
     [MtgTest]

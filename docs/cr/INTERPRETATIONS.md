@@ -139,3 +139,34 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Tests.** `C1Tests.Test_C1_INT6_CinderGlade_TwoBasicsInPlay_EntersUntapped`, `..._OneBasic_EntersTapped`,
   `..._TwoBattleLandsAreNotBasic_EntersTapped`; ablation `Test_C1_INT6_Ablation_UnlessIgnored_TwoBasicsFails`. Code:
   `ReplacementEngine.UnlessHolds` and `SelfEntries` (`Effects.cs`).
+
+## INT-7 — What does "Add one mana of any color in your commander's color identity" add?
+
+- **Question.** For Command Tower and Arcane Signet ("{T}: Add one mana of any color in your commander's color identity."):
+  what is added when the commander's color identity is colorless, when the player has no commander, and when the player has
+  two commanders?
+- **Ruling.** One mana of a color the player chooses among the colors in their commander's color identity. A colorless
+  identity adds **no mana** (not {C}). No commander adds **no mana**. Two commanders: their **combined** color identity.
+  One color: that color, with nothing to choose.
+- **Sources.**
+  - Level 2: Wizards card rulings for Command Tower, 2020-11-10, https://scryfall.com/card/cc1/8 (fetched 2026-11-26 through
+    the session's web tool; close paraphrase, the page has the exact wording):
+    1. With two commanders, the ability adds one mana of any color in their combined color identities.
+    2. If the commander has no colors in its color identity, the ability produces no mana; it doesn't produce {C}.
+    3. Without a commander, the ability produces no mana.
+  - Level 1: CR 903.4 (color identity = the colors of the mana symbols in the cost and rules text, plus color indicator and
+    characteristic-defining abilities), 903.4a (established before the game begins; an effect that refers to it uses the
+    identity established for that card as the game began), 903.4f ("If an ability refers to the colors or number of colors
+    in a commander's color identity, that quality is undefined if that player doesn't have a commander. That part of the
+    ability won't do anything."), effective 2026-11-06 (`docs/cr/MagicCompRules_20261106.txt`). 903.4f settles the
+    no-commander bullet at level 1; the colorless and two-commander bullets rest on level 2.
+- **Engine reading.** The identity is read from the commanders' card definitions (the card's `colorIdentity` data, the
+  identity established before the game, 903.4a), never from live characteristics. Two commanders are
+  `NewGameOptions.PartnerDefIds` (one per player, beside `CommanderDefIds`).
+- **Date.** Ruling 19f32e5 D1, 2026-11-26 (`rulings/2026-11-26-19f32e5-slice-d-go.md`).
+- **Level.** 2 (the no-commander bullet also 1).
+- **Tests.** `DTests.Test_D1_INT7_TwoColorCommander_ChooseEitherColor`, `..._MonoColorCommander_OfferedExactlyOneColor`,
+  `..._ColorlessCommander_NoMana_NotC`, `..._NoCommander_NoMana`, `..._TwoCommanders_CombinedIdentity`; ablations
+  `Test_D1_Ablation_ColorlessGivesC_Fails`, `..._NoCommanderGivesAnyColor_Fails`, `..._IgnorePartner_Fails`. Code:
+  `EffectHooks.CommanderIdentity` (`Effects.cs`) and the `FromCommanderIdentity` arm of `CardEffect.AddMana`
+  (`EngineActivated.cs`).

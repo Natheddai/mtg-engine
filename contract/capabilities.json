@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.10",
-  "dsl": "0.11",
+  "engine": "0.3.11",
+  "dsl": "0.12",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -12,12 +12,14 @@
     "0.8",
     "0.9",
     "0.10",
-    "0.11"
+    "0.11",
+    "0.12"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
     "addCounters",
     "addMana",
+    "addManaIdentity",
     "attach",
     "copyPermanent",
     "copySpell",
@@ -2025,6 +2027,7 @@
         "effects": [
           "addCounters",
           "addMana",
+          "addManaIdentity",
           "attach",
           "damage",
           "draw",
@@ -2038,6 +2041,7 @@
         "effectsImplemented": [
           "addCounters",
           "addMana",
+          "addManaIdentity",
           "attach",
           "damage",
           "draw",
@@ -2392,6 +2396,17 @@
             "since": "0.7"
           }
         }
+      },
+      "addManaIdentity": {
+        "slots": {
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          }
+        },
+        "since": "0.12"
       },
       "attach": {
         "slots": {
@@ -2961,6 +2976,9 @@
         "targetCreature"
       ],
       "addMana": [
+        "you"
+      ],
+      "addManaIdentity": [
         "you"
       ],
       "attach": [
