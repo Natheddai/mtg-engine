@@ -3,15 +3,16 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.14, Card DSL schema v0.14.
-- **Current ruling:** `eb03fc5` — slice G: G0 (a paused counterspell's own move takes the fresh destination decision,
-  716.3d / I18), G1 (spell `grantKeyword` with `keywords`, selector `anyTypes`, spell damage to each creature your opponents
-  control, `firstMainPhase` trigger + triggered `addMana`; Bofur and Glóin load and play), G2 (check-card's Equipment smoke
-  is color-independent), G3 (walkthrough only: `docs/walkthroughs/2026-11-27-intrinsic-land-mana.md`, Q1–Q4 open). D48.
-- **This slice touches (walkthrough list):** the countered-spell paused remainder (`CounterTargetSpell` →
-  `ResolveSpellTail`, G0); pause/resume staging for an object damage set (`DamageSetRemainder.RemainingObjects`, G1).
-  Also the loader/checker/oracle (`valuesSince`, two new ability-scope constraints), describe, `GTests`.
-- **Next slice:** G3 code (intrinsic mana from basic land types, CR 305.6/305.7), once the walkthrough is approved.
+- **Version:** engine 0.3.15, Card DSL schema v0.14.
+- **Current ruling:** `2b38e8b` — slice H: H1 (intrinsic mana from basic land types, CR 305.6/305.7: one ability per basic
+  land type in the derived subtypes, spelled-out copies fold on load, layer 6 removes them; mana actions carry `AbilityIndex`;
+  `changeTypes` removing a basic land type is a named rejection; manifest `v06.intrinsicLandMana`, no schema version; checker
+  activates each mana ability, republished as `dist/engine-checkcard-0.3.15/`; Plateau in the fuzz pool, seed % 4 == 3),
+  H2 (walkthrough only: `docs/walkthroughs/2026-11-27-library-search.md`, Q1–Q5 open). D49, INT-9.
+- **This slice touches (walkthrough list):** the characteristics view (`EffectHooks.EffectiveManaAbilities` reads layer-4
+  output and the layer-6 wipe) and the `ActivateManaAbility` decision (`AbilityIndex`). No change to `AppendReplaced`,
+  replacement ordering, pause/resume, `LayerOf`/`DependencyOrder`, copy effects or instead emissions.
+- **Next slice:** library search code (H2 walkthrough), once approved and the seven cards' text is pasted.
   Standing order after that (ruling f6ebf39, revised 669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
 
 ## Open items
@@ -46,6 +47,10 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   after it, but its own applicability is not re-checked. Observable with 3+
   players since B2 (gain control vs. an "other creatures you control" control
   static). Walkthrough first.
+- **O-20** — No card data reaches a land with a layer-4 type change or a layer-6 `removeAllAbilities` (static targets are
+  creature teams; a v0.6 `affected` selector has no engine shape), so H1's 305.7 and 613.1f tests drive the characteristics
+  view with resolution-origin entries. A land-wide static (or "becomes a [basic land type]", 305.7's set form) needs its own
+  vocabulary slice; then those tests should run through cards.
 - **O-8** — Compiler fixture `tests/fixtures/oracle_v06_random.jsonl`, stamp
   0.8: 2,000/2,000 agree, cause compared on schema-valid lines only; a
   schema-invalid line's cause is unspecified (ruling 1641bdf).
