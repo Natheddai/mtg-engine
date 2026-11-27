@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.12",
-  "dsl": "0.12",
+  "engine": "0.3.13",
+  "dsl": "0.13",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -13,7 +13,8 @@
     "0.9",
     "0.10",
     "0.11",
-    "0.12"
+    "0.12",
+    "0.13"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -413,10 +414,10 @@
     "Legendary"
   ],
   "layouts": [
-    "normal"
+    "normal",
+    "adventure"
   ],
   "layoutsDefinedNotImplemented": [
-    "adventure",
     "dfc",
     "mdfc",
     "split"
@@ -480,8 +481,38 @@
       "supertypes",
       "text",
       "toughness",
-      "types"
+      "types",
+      "adventure"
     ],
+    "cardFieldsSince": {
+      "adventure": "0.13"
+    },
+    "adventure": {
+      "since": "0.13",
+      "layout": "adventure",
+      "fields": [
+        "manaCost",
+        "name",
+        "spell",
+        "subtypes",
+        "text",
+        "types"
+      ],
+      "required": [
+        "manaCost",
+        "name",
+        "spell",
+        "subtypes",
+        "types"
+      ],
+      "types": [
+        "Instant",
+        "Sorcery"
+      ],
+      "subtypes": [
+        "Adventure"
+      ]
+    },
     "causes": [
       "Structure",
       "Vocabulary",

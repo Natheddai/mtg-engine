@@ -54,8 +54,17 @@ public static class CheckCard
             var db = new CardDatabase(merged.Values);
             foreach (var def in overlay.All)
             {
+                if (def.AdventureOf != null) continue; // F (716.2c): an Adventure is part of its card, reported with it
                 expects.TryGetValue(def.Id, out var expectRaw);
-                results.Add(Smoke(db, def, expectRaw));
+                var res = Smoke(db, def, expectRaw);
+                if (res.Outcome == "pass" && def.AdventureId is string aid && db.TryGet(aid, out var adv) && adv != null)
+                {
+                    // F: the Adventure's spell gets its own smoke run (as a spell), and the card passes only if both do.
+                    var ar = Smoke(db, adv, null);
+                    res = ar.Outcome == "pass" ? res with { Reason = res.Reason + "; adventure: " + ar.Reason }
+                        : new CheckResult(def.Id, ar.Outcome, "adventure: " + ar.Reason, ar.Cause);
+                }
+                results.Add(res);
             }
         }
         catch (Exception ex)

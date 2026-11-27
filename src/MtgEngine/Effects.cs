@@ -116,10 +116,18 @@ public static class EffectHooks
     /// 707.2 exceptions when the object entered as a copy, else the object's
     /// own printed definition. Null state skips the copy lookup (hand/stack
     /// contexts where copies never exist); unknown ids stay unknown.</summary>
+    /// <summary>Slice F test-only ablations (default off; only tests may set it, pinned by I1's IL scan).</summary>
+    [Flags] internal enum FAblation { None = 0, IgnoreAsAdventure = 1, NoAdventureExile = 2, NoPermission = 4 }
+    internal static FAblation TestFAblation { get; set; }
+
     public static bool TryEffectiveDef(GameObject obj, GameState state, CardDatabase cards, out CardDefinition? def)
     {
         def = null;
         if (!cards.TryGet(obj.DefinitionId, out var printed) || printed == null) return false;
+        // F (CR 716.3b, 716.4): on the stack as an Adventure, only the alternative characteristics; everywhere else the normal ones.
+        if (obj.AsAdventure && obj.Zone == Zone.Stack && printed.AdventureId is string aid && (TestFAblation & FAblation.IgnoreAsAdventure) == 0
+            && cards.TryGet(aid, out var adv) && adv != null)
+        { def = adv; return true; }
         var e = CopyEntryFor(obj, state);
         if (e == null) { def = printed; return true; }
         if (!cards.TryGet(e.CopiedDefId, out var copied) || copied == null) return false;

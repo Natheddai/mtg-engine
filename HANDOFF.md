@@ -3,16 +3,16 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.12, Card DSL schema v0.12.
-- **Current ruling:** `f5a33fc` — approved slice D (deviations accepted); slice E: E1 (tokens cease to exist, 704.5d; 111.8
-  approximation; mana-pool pin), E2 (Adventure walkthrough, no code), E3 (COMPILER_README: which tables judge which files).
-- **This slice touches:** E1 — the SBA module (`RunSbaOnce`: 704.5d gather + `TokenCeasedEvent`), the applier
-  (`ApplyTokenCeased`), DECISIONS D45, `ETests`; `CopyTests.Test_Copy_TokenRetiresOnDeath` reads the dead token's stated
-  object now that it ceases. No walkthrough-list code. E2 — `docs/walkthroughs/2026-11-27-adventure.md`. E3 —
-  `contract/COMPILER_README.md`.
-- **Next slice:** the Adventure slice, once the walkthrough is approved (it names decision-type, `AppendReplaced`-caller,
-  tail and layer-entry touches, and asks Q1–Q4). Standing order after that (ruling f6ebf39, revised 669541a): attachment
-  follow-ups -> multi-type cards -> Auras resume (O-10).
+- **Version:** engine 0.3.13, Card DSL schema v0.13.
+- **Current ruling:** `8fc04fd` — approved slice E; slice F: adventurer cards (CR 716) per the approved walkthrough
+  (`docs/walkthroughs/2026-11-27-adventure.md`, Q1–Q4 answered), INT-8, declared approximation D47.
+- **This slice touches (walkthrough list, as approved):** decision types (`PriorityActionType.CastAdventure`); the spell's
+  stack-leaving routine and a new resolution tail (`MoveSpellToGraveyardOrCeasePausable` → exile, `AdventureExileTail`);
+  the characteristics view (`TryEffectiveDef`, 716.3b); spell copies (`AsAdventure`). Also the loader/checker/oracle
+  (`adventure`, schema v0.13), `PlayPermissions` + `PlayPermissionGrantedEvent`, `FTests`, test hook `TestMoveObject`.
+- **Next slice:** G — the three vocabulary items Bofur and Glóin still need (spell `grantKeyword` with two keywords, damage
+  to each creature your opponents control, a first-main-phase trigger adding mana). Standing order after that (ruling f6ebf39,
+  revised 669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the

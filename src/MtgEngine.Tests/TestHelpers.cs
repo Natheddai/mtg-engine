@@ -302,12 +302,12 @@ public static class TestHelpers
     }
 
     /// <summary>Cast a spell from hand, auto-picking first legal target + auto-paying generic.</summary>
-    public static void Cast(GameEngine eng, int player, int handCardId, int? fixedTarget = null)
+    public static void Cast(GameEngine eng, int player, int handCardId, int? fixedTarget = null, PriorityActionType action = PriorityActionType.CastSpell)
     {
         AutoHandleNonPriority(eng);
         if (eng.Pending is not PriorityActionRequest pr || pr.PlayerIndex != player)
             throw new Exception($"Cast: expected priority for {player}, got {eng.Pending?.GetType().Name}.");
-        var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, player, PriorityActionType.CastSpell, handCardId));
+        var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, player, action, handCardId)); // F: or CastAdventure
         if (!r.Ok) throw new Exception("Cast announce failed: " + r.Rejection?.Reason);
         // Targets?
         AutoHandleNonPriority(eng);

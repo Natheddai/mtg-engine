@@ -476,7 +476,7 @@ public sealed partial class GameEngine
                 Append(new PriorityResetEvent(0, pl.PlayerIndex));
                 return true;
             case CastTail ct:
-                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets));
+                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure));
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue:
@@ -486,6 +486,11 @@ public sealed partial class GameEngine
             case ResolveSpellTail rs:
                 Append(new SpellResolvedEvent(0, rs.StackId, rs.Outcome, rs.TargetObjectId, rs.TargetStackId));
                 return true;
+            case AdventureExileTail ax:
+                if (main is ObjectMovedZoneEvent amv && amv.OldObjectId == ax.SpellObjectId && amv.NewObject.Zone == Zone.Exile
+                    && (EffectHooks.TestFAblation & EffectHooks.FAblation.NoPermission) == 0)
+                    Append(new PlayPermissionGrantedEvent(0, amv.NewObject.Id, ax.Controller, "716.3d"));
+                return RunTail(ax.Inner, main);
             case ResolveTriggerTail rt:
                 Append(new SpellResolvedEvent(0, rt.StackId, rt.Outcome, null, null));
                 return true;
@@ -705,11 +710,25 @@ public sealed partial class GameEngine
     }
 
     /// <summary>707.10a-aware spell move (pausable): copies cease instead of moving.</summary>
+    /// <summary>The move reason every resolution path passes (the 716.3d exile applies only to it).</summary>
+    private const string SpellResolvedReason = "spell resolved";
+
     private void MoveSpellToGraveyardOrCeasePausable(int sourceObjectId, int causeStack, string reason, ReplacementTail? tail = null)
     {
         if (State.Objects.TryGetValue(sourceObjectId, out var o) && o.IsCopy && o.Zone == Zone.Stack)
         {
+            // 707.10a / I17; for a copy of an Adventure spell too (DECISIONS D47: the copy ceases without the 716.3d exile step).
             if (!RunTail(tail ?? NoTail.Instance, null)) return; // cease: no move, tail still runs
+            return;
+        }
+        // F (CR 716.3d): an Adventure spell that resolves goes to exile instead of its owner's graveyard, and its controller gets
+        // the play permission (AdventureExileTail, after the committed move). Countered or fizzled: the graveyard as usual. Read
+        // here, when the move is proposed, so a resumed resolution reads it fresh (I18).
+        if (o != null && o.AsAdventure && o.Zone == Zone.Stack && reason == SpellResolvedReason
+            && (EffectHooks.TestFAblation & EffectHooks.FAblation.NoAdventureExile) == 0)
+        {
+            int controller = State.Stack.FirstOrDefault(it => it.Kind == StackItemKind.Spell && it.SourceObjectId == sourceObjectId)?.ControllerIndex ?? o.OwnerIndex;
+            MoveZone(sourceObjectId, Zone.Exile, causeStack, "716.3d: adventure resolved", tail: new AdventureExileTail(controller, sourceObjectId, tail ?? NoTail.Instance));
             return;
         }
         MoveZone(sourceObjectId, Zone.Graveyard, causeStack, reason, tail: tail);
@@ -816,6 +835,16 @@ public sealed partial class GameEngine
     {
         if (State.IsGameOver) return;
         Append(new DamageMarkedEvent(0, objectId, damage));
+        Pending = null;
+        AutoAdvance();
+    }
+
+    /// <summary>Test hook (slice F): move an object as "another effect" would (no shipped effect moves a card out of exile).</summary>
+    public void TestMoveObject(int objectId, Zone to)
+    {
+        if (State.IsGameOver) return;
+        MoveZone(objectId, to, null, "test hook");
+        if (Paused()) return;
         Pending = null;
         AutoAdvance();
     }
@@ -1235,6 +1264,8 @@ public sealed partial class GameEngine
                 return ActivateMana(req, resp.CardObjectId);
             case PriorityActionType.CastSpell:
                 return BeginCast(req, resp.CardObjectId);
+            case PriorityActionType.CastAdventure:
+                return BeginCast(req, resp.CardObjectId, asAdventure: true);
             case PriorityActionType.ActivateAbility:
                 return BeginActivation(req, resp.CardObjectId, resp.AbilityIndex);
             default:
@@ -1278,15 +1309,25 @@ public sealed partial class GameEngine
         return SubmitResult.Success();
     }
 
-    private SubmitResult BeginCast(PriorityActionRequest req, int handCardId)
+    private SubmitResult BeginCast(PriorityActionRequest req, int handCardId, bool asAdventure = false)
     {
         if (!State.Objects.TryGetValue(handCardId, out var ho))
             return SubmitResult.Fail($"Card {handCardId} does not exist.");
         var pl = State.Players[req.PlayerIndex];
-        if (!pl.Hand.Contains(handCardId)) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
+        // F (716.3d): from exile only with this player's permission, and never as an Adventure.
+        bool fromExile = !asAdventure && State.Exile.Contains(handCardId)
+            && (State.PlayPermissions?.Any(p => p.ObjectId == handCardId && p.Player == req.PlayerIndex) ?? false);
+        if (!pl.Hand.Contains(handCardId) && !fromExile) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
         CardDefinition def;
         try { def = Cards.Get(ho.DefinitionId); }
         catch { return SubmitResult.Fail($"Unknown card {ho.DefinitionId}."); }
+        if (asAdventure)
+        {
+            // 716.3a: only the alternative characteristics are evaluated (cost, timing, targets).
+            if (def.AdventureId is not string advId || !Cards.TryGet(advId, out var adv) || adv == null)
+                return SubmitResult.Fail($"{def.Name} has no Adventure (716.3).");
+            def = adv;
+        }
         if (!def.Supported)
             return SubmitResult.Fail($"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.");
         if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (116.2a).");
@@ -1357,7 +1398,7 @@ public sealed partial class GameEngine
         // 707.10a: the copy is flagged so every off-stack path ceases it
         // instead of moving it to a zone (same flag as same-targets copies).
         var copyObj = new GameObject(nid, tst.DefinitionId, owner, req.PlayerIndex,
-            Zone.Stack, false, 0, 0, State.TurnNumber, false, true);
+            Zone.Stack, false, 0, 0, State.TurnNumber, false, true) { AsAdventure = State.Objects.TryGetValue(tst.SourceObjectId, out var cso) && cso.AsAdventure }; // F: 716.3c
         Append(new SpellCopiedEvent(0, copyObj, sid, req.PlayerIndex, resp.Targets, st.CopiedStackId));
         MoveSpellToGraveyardOrCeasePausable(st.TwincastSourceObjectId, st.TwincastStackId, "spell resolved", st.Tail);
         if (Pending is ReplacementOrderRequest) return SubmitResult.Success(); // nested 616.1 staged; resume continues
@@ -1421,7 +1462,7 @@ public sealed partial class GameEngine
         int predictedStackObj = State.NextObjectId;
         int stackId = State.NextStackId;
         var mv = MoveZone(req.HandCardId, Zone.Stack, null, $"cast {def.Name}",
-            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets));
+            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null));
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume announces the cast
         if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
         if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");
@@ -2024,6 +2065,9 @@ public sealed partial class GameEngine
         => TurnStructure.IsMainPhase(State.Step) && State.Stack.IsEmpty && player == State.ActivePlayer;
 
     /// <summary>Sorcery-speed check with flash (702.8): flash cards cast any time an instant could.</summary>
+    private bool CastableNow(int player, CardDefinition def)
+        => CanCastNow(player, def) && !(def.NeedsTargets && LegalTargetOptions(def, player).IsEmpty);
+
     private bool CanCastNow(int player, CardDefinition def)
     {
         if (def.Kind == CardKind.Instant) return true;
@@ -2633,9 +2677,17 @@ public sealed partial class GameEngine
             CardDefinition def;
             try { def = Cards.Get(ho.DefinitionId); } catch { continue; }
             if (def.IsLand) continue;
-            if (!CanCastNow(pi, def)) continue;
-            if (def.NeedsTargets && LegalTargetOptions(def, pi).IsEmpty) continue;
+            if (def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv))
+                avail.Add(new AvailableAction(PriorityActionType.CastAdventure, hid, adv.Id)); // F: 716.3, 716.3a (the Adventure's own timing/targets)
+            if (!CastableNow(pi, def)) continue;
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, hid, def.Id));
+        }
+        // F (CR 716.3d): an exiled card this player may play: cast with its normal characteristics, never as an Adventure.
+        foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
+        {
+            if (perm.Player != pi || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
+            if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef)) continue;
+            avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id));
         }
         foreach (var bid in State.Battlefield)
         {
@@ -3122,7 +3174,7 @@ public sealed partial class GameEngine
                     // it to a zone. Permanent Clones are unaffected (real
                     // objects via the CopyEntry path, never flagged).
                     var copyObj = new GameObject(nid, tst.DefinitionId, owner, top.ControllerIndex,
-                        Zone.Stack, false, 0, 0, State.TurnNumber, false, true);
+                        Zone.Stack, false, 0, 0, State.TurnNumber, false, true) { AsAdventure = State.Objects.TryGetValue(tst.SourceObjectId, out var cso) && cso.AsAdventure }; // F: 716.3c
                     Append(new SpellCopiedEvent(0, copyObj, sid, top.ControllerIndex, tst.Targets, tst.StackId));
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", cstail);
                     if (Paused()) return;

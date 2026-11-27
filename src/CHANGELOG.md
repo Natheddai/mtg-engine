@@ -3,7 +3,14 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.12: slice E1, tokens cease to exist (ruling f5a33fc)
+## [Unreleased] — 0.3.13: slice F, adventurer cards (ruling 8fc04fd)
+- Schema **v0.13**: card field `adventure` + layout `adventure` (CR 716). The Adventure is a second definition (`<id>::adventure`).
+- `PriorityActionType.CastAdventure`; on the stack as an Adventure only the alternative characteristics (716.3b). A
+  resolving Adventure goes to exile and its controller may cast the card from there (`PlayPermissionGrantedEvent`,
+  `GameState.PlayPermissions`), never as an Adventure again (716.3d); countered/fizzled → graveyard. D46, D47, INT-8.
+- Checker republished: `dist/engine-checkcard-0.3.13/`. Test hook `TestMoveObject`.
+
+## 0.3.12: slice E1, tokens cease to exist (ruling f5a33fc)
 - CR 111.7 / 704.5d: a token in any zone but the battlefield ceases to exist as a state-based action, logged as a 704.5d
   action plus `TokenCeasedEvent` (additive; EventSchema 2). Its zone-change triggers trigger first. 111.8 is a declared
   approximation, pinned (D45). Fixes O-19 (a sacrificed Treasure no longer stays in the graveyard).

@@ -90,13 +90,15 @@ public sealed class V06Checker
             // case-insensitive reading.
             var cmp = _strictVocabulary ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
             if (lay.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, "layout must be a string");
-            else if (!DslVocabulary.Layouts.Contains(lay.GetString()!, cmp))
+            else if (!DslVocabulary.Layouts.Contains(lay.GetString()!, cmp)
+                || (cmp.Equals(lay.GetString(), DslVocabulary.AdventureLayout) && _minor < DslVocabulary.AdventureMinor)) // F: adventure since 0.13
                 Fail(DslVocabulary.DefinedLayouts.Contains(lay.GetString()!, cmp) ? RejectionCauses.Unimplemented : RejectionCauses.Vocabulary,
                     $"layout '{lay.GetString()}' not implemented");
         }
         if (_strictVocabulary) // 0.3.3: an unknown card key in a v0.6+ file is Structure (the schema has additionalProperties:false)
             foreach (var p in c.EnumerateObject())
-                if (!V06Tables.CardFields.Contains(p.Name, StringComparer.Ordinal)) Fail(RejectionCauses.Structure, $"unknown card field '{p.Name}'");
+                if (!V06Tables.CardFields.Contains(p.Name, StringComparer.Ordinal)
+                    || (V06Tables.CardFieldsSince.TryGetValue(p.Name, out var fs) && !InVersion(fs))) Fail(RejectionCauses.Structure, $"unknown card field '{p.Name}'");
         foreach (var key in DslVocabulary.UnsupportedCardKeys)
             if (c.TryGetProperty(key, out _)) Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented");
         Constraints("card", c);
@@ -117,6 +119,39 @@ public sealed class V06Checker
             if (sp.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "spell must be an object");
             else AbilityBody(sp, "spell", sp);
         }
+        Adventure(c, typeNames);
+    }
+
+    /// <summary>F (0.3.13, CR 716): `adventure` (since 0.13) needs layout `adventure` and the reverse; the card itself is a
+    /// nonland permanent card (716: an Adventure's normal characteristics; lands not implemented); the object holds the Adventure's
+    /// alternative characteristics (716.2): an Instant or Sorcery with exactly the subtype Adventure, and a spell judged as any
+    /// card's spell.</summary>
+    private void Adventure(JsonElement c, List<string> typeNames)
+    {
+        bool layoutAdv = c.TryGetProperty("layout", out var lay) && lay.ValueKind == JsonValueKind.String && lay.GetString() == DslVocabulary.AdventureLayout;
+        if (!c.TryGetProperty("adventure", out var a))
+        {
+            if (layoutAdv && _minor >= DslVocabulary.AdventureMinor) Fail(RejectionCauses.Structure, "layout 'adventure' needs an 'adventure' object");
+            return;
+        }
+        if (_minor < DslVocabulary.AdventureMinor) return; // unknown card field (checked with the card's keys)
+        if (!layoutAdv) Fail(RejectionCauses.Structure, "'adventure' needs layout 'adventure'");
+        if (typeNames.Any(t => t is "Instant" or "Sorcery")) Fail(RejectionCauses.Structure, "an adventurer card is a permanent card (716): its own types can't be Instant or Sorcery");
+        else if (typeNames.Contains("Land")) Fail(RejectionCauses.Unimplemented, "adventurer land not implemented");
+        if (a.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "adventure must be an object"); return; }
+        foreach (var p in a.EnumerateObject())
+            if (!DslVocabulary.AdventureFields.Contains(p.Name, StringComparer.Ordinal)) Fail(RejectionCauses.Structure, $"unknown adventure field '{p.Name}'");
+        foreach (var f in new[] { "name", "manaCost" })
+            if (!a.TryGetProperty(f, out var v)) Fail(RejectionCauses.Structure, $"adventure: missing '{f}'");
+            else if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"adventure: '{f}' must be a string");
+        if (a.TryGetProperty("text", out var tx) && tx.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, "adventure: 'text' must be a string");
+        var at = StrArray(a, "types", required: true, out bool tok);
+        if (tok && !(at.Count == 1 && at[0] is "Instant" or "Sorcery")) Fail(RejectionCauses.Structure, "adventure: types must be exactly [\"Instant\"] or [\"Sorcery\"]");
+        var ast = StrArray(a, "subtypes", required: true, out bool sok);
+        if (sok && !(ast.Count == 1 && ast[0] == "Adventure")) Fail(RejectionCauses.Structure, "adventure: subtypes must be exactly [\"Adventure\"]");
+        if (!a.TryGetProperty("spell", out var sp)) Fail(RejectionCauses.Structure, "adventure: missing 'spell'");
+        else if (sp.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "adventure: spell must be an object");
+        else AbilityBody(sp, "spell", sp);
     }
 
     private List<string> StrArray(JsonElement o, string name, bool required, out bool ok)
@@ -580,6 +615,7 @@ public sealed class V06Checker
                 }
             }
         if (o["spell"] is JsonObject sp) chk.ReduceEffects(sp);
+        if (o["adventure"] is JsonObject adv && adv["spell"] is JsonObject asp) chk.ReduceEffects(asp); // F
         return o;
     }
 
