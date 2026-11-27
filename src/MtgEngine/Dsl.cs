@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.12"; // 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.13"; // 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 12; // 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 13; // 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -276,7 +276,11 @@ public static class DslVocabulary
     /// <summary>Card layouts the loader runs (`layout`; absent = normal), and every
     /// layout the schema defines (card-dsl v0.5 `layout` enum). Multi-face layouts
     /// and any `faces` load unsupported. Matched case-insensitively.</summary>
-    public static readonly string[] Layouts = { "normal" };
+    public static readonly string[] Layouts = { "normal", "adventure" }; // F: adventure implemented from schema 0.13 (AdventureMinor)
+    /// <summary>F (0.3.13, CR 716): the adventurer layout and card field, and the schema MINOR that has them.</summary>
+    public const string AdventureLayout = "adventure";
+    public const int AdventureMinor = 13;
+    public static readonly string[] AdventureFields = { "manaCost", "name", "spell", "subtypes", "text", "types" };
 
     /// <summary>Fields whose value, when present, must be a JSON string (null =
     /// absent). Every enum-valued field of the card-dsl v0.5 schema, plus the
@@ -690,7 +694,8 @@ public static partial class DslLoader
             }
         }
 
-        if (c.TryGetProperty("layout", out var layEl) && layEl.ValueKind == JsonValueKind.String && !DslVocabulary.LayoutSet.Contains(layEl.GetString()!))
+        if (c.TryGetProperty("layout", out var layEl) && layEl.ValueKind == JsonValueKind.String
+            && (!DslVocabulary.LayoutSet.Contains(layEl.GetString()!) || (layEl.GetString() == DslVocabulary.AdventureLayout && dslMinor < DslVocabulary.AdventureMinor)))
             bad ??= $"layout '{layEl.GetString()}' (multi-face) not implemented in Phase 2";
         foreach (var key in DslVocabulary.UnsupportedCardKeys)
             if (c.TryGetProperty(key, out _))
@@ -704,12 +709,24 @@ public static partial class DslLoader
         bool entersTapped = c.TryGetProperty("entersTapped", out var etEl)
             && etEl.ValueKind == JsonValueKind.True;
 
+        // F (0.3.13, CR 716.2): the Adventure is a second definition, parsed by this same path as any instant or sorcery (I9).
+        string? adventureId = null;
+        if (bad == null && dslMinor >= DslVocabulary.AdventureMinor && c.TryGetProperty("adventure", out var advEl) && advEl.ValueKind == JsonValueKind.Object)
+        {
+            var an = System.Text.Json.Nodes.JsonNode.Parse(advEl.GetRawText())!.AsObject();
+            an["id"] = id + "::adventure"; an["oracleId"] = oracleId + "::adventure";
+            using var ad = JsonDocument.Parse(an.ToJsonString());
+            var advDef = ParseCard(ad.RootElement.Clone(), new HashSet<string>(StringComparer.OrdinalIgnoreCase), extra, v06Words: v06Words, dslMinor: dslMinor);
+            if (!advDef.Supported) bad = $"adventure: {advDef.UnsupportedReason}";
+            else { extra.Add(advDef with { AdventureOf = id }); adventureId = advDef.Id; }
+        }
+
         return new CardDefinition(id, name, kind, typeLine, cost, power, toughness, text,
             basic, produces, entersTapped, effect, effectValue, targetsRequired, targetType,
             legendary, trigs, statics, keywords, ward, oracleId,
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
             new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
-            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts);
+            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId);
     }
 
     /// <summary>Clone shape: a creature carrying a spell body is only legal

@@ -79,14 +79,16 @@ public static class HardeningTests
         Assert.Equal(string.Join(",", DslVocabulary.Layouts), string.Join(",", listed));
         Assert.Equal(string.Join(",", DslVocabulary.DefinedLayouts.Where(l => !DslVocabulary.Layouts.Contains(l)).OrderBy(l => l, StringComparer.Ordinal)),
             string.Join(",", dni));
-        Assert.Equal("normal", string.Join(",", listed));
-        Assert.Equal("adventure,dfc,mdfc,split", string.Join(",", dni));
+        Assert.Equal("normal,adventure", string.Join(",", listed)); // 0.3.13: adventure implemented from schema 0.13 (slice F)
+        Assert.Equal("dfc,mdfc,split", string.Join(",", dni));
         foreach (var l in DslVocabulary.Layouts)
             Assert.True(DslVocabulary.DefinedLayouts.Contains(l), "implemented layout must be schema-defined: " + l);
 
         // Triangle 1: every implemented layout loads Supported (explicit, and
         // case-insensitively as before), and an absent layout means normal.
-        foreach (var l in listed.Concat(listed.Select(x => x.ToUpperInvariant())))
+        // (adventure is gated to 0.13 files with an `adventure` object: FTests; in this older file it keeps the old rejection)
+        var plain = listed.Where(l => l != DslVocabulary.AdventureLayout).ToArray();
+        foreach (var l in plain.Concat(plain.Select(x => x.ToUpperInvariant())))
         {
             string id = "lay_ok_" + l;
             var db = DslLoader.LoadFromJson(Doc(Mini(id, "\"Creature\"", ",\"power\":1,\"toughness\":1,\"layout\":\"" + l + "\"")));
@@ -96,7 +98,7 @@ public static class HardeningTests
 
         // Triangle 2: every defined-not-implemented layout loads unsupported with
         // the unchanged pre-0.2.18 reason text, exactly.
-        foreach (var l in dni)
+        foreach (var l in dni.Append(DslVocabulary.AdventureLayout))
         {
             string id = "lay_no_" + l;
             var db = DslLoader.LoadFromJson(Doc(Mini(id, "\"Creature\"", ",\"power\":1,\"toughness\":1,\"layout\":\"" + l + "\"")));
@@ -128,7 +130,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -136,15 +138,15 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.13", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.12 (need MAJOR 0, MINOR <= 12).", VersionError(v));
+        foreach (var v in new[] { "0.14", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.13 (need MAJOR 0, MINOR <= 13).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.12 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.13 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13).", VersionError(v));
     }
 
     [MtgTest]

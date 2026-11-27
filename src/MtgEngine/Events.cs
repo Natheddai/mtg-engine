@@ -68,6 +68,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
+[JsonDerivedType(typeof(PlayPermissionGrantedEvent), "playPermissionGranted")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
@@ -122,7 +123,12 @@ public sealed record LandPlayedEvent(int Seq, int PlayerIndex, int NewLandsPlaye
 
 // --- stack (v2: moves are ObjectMovedZoneEvents; resolution markers only pop) ---
 /// <summary>Spell announcement. The hand-to-stack object move is a separate prior event; StackObjectId must exist in Zone.Stack.</summary>
-public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets) : GameEvent(Seq);
+public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets,
+    // F (0.3.13, CR 716.3): cast as an Adventure; DefinitionId is then the Adventure's definition. Serialized only when true.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false) : GameEvent(Seq);
+/// <summary>F (0.3.13, CR 716.3d): as an Adventure spell resolved, its controller exiled it; Player may play the exiled card
+/// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
+public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule) : GameEvent(Seq);
 /// <summary>A trigger was created (603.2). Appends to state QueuedTriggers. Never re-detected on replay.</summary>
 public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEvent(Seq);
 /// <summary>A queued trigger goes on the stack (603.3). Consumes the queue entry.</summary>
@@ -282,6 +288,7 @@ public static class EventApplier
             DecisionLoggedEvent e => s,
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
             TokenCeasedEvent e => ApplyTokenCeased(s, e),
+            PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
             ManaAbilityActivatedEvent e => e.OncePerTurn
@@ -481,6 +488,22 @@ public static class EventApplier
     }
 
     /// <summary>E1 (704.5d): remove a ceased token. Pure list maintenance; the engine only states tokens outside the battlefield.</summary>
+    /// <summary>F (716.3d): record the permission; the exiled object must exist in exile.</summary>
+    private static GameState ApplyPermissionGranted(GameState s, PlayPermissionGrantedEvent e)
+    {
+        if (!s.Objects.TryGetValue(e.ObjectId, out var o) || o.Zone != Zone.Exile)
+            throw new InvalidOperationException($"PlayPermissionGranted: object {e.ObjectId} is not in exile.");
+        return s with { PlayPermissions = (s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Add(new PlayPermission(e.ObjectId, e.Player, e.Rule)) };
+    }
+
+    /// <summary>F: an object that leaves its zone (or ceases) takes no permission with it (400.7); null when none remain.</summary>
+    internal static ImmutableList<PlayPermission>? DropPermissions(ImmutableList<PlayPermission>? l, int objectId)
+    {
+        if (l == null || !l.Any(p => p.ObjectId == objectId)) return l;
+        var r = l.RemoveAll(p => p.ObjectId == objectId);
+        return r.IsEmpty ? null : r;
+    }
+
     private static GameState ApplyTokenCeased(GameState s, TokenCeasedEvent e)
     {
         if (!s.Objects.TryGetValue(e.ObjectId, out var o))
@@ -499,7 +522,7 @@ public static class EventApplier
             case Zone.Command: cmd = RemoveFromList(cmd, e.ObjectId); break;
             case Zone.Stack: break; // no zone list
         }
-        return s with { Objects = s.Objects.Remove(e.ObjectId), Players = players, Exile = ex, Command = cmd };
+        return s with { Objects = s.Objects.Remove(e.ObjectId), Players = players, Exile = ex, Command = cmd, PlayPermissions = DropPermissions(s.PlayPermissions, e.ObjectId) };
     }
 
     /// <summary>THE zone-change fold. All IDs stated; zero computation beyond list maintenance.</summary>
@@ -588,6 +611,7 @@ public static class EventApplier
             Command = cmd,
             Players = players,
             Stack = stack,
+            PlayPermissions = DropPermissions(s.PlayPermissions, e.OldObjectId), // F: 716.3d "for as long as that card remains exiled"
         };
     }
 
@@ -643,6 +667,7 @@ public static class EventApplier
             NextStackId = s.NextStackId + 1,
             Stack = s.Stack.Add(item),
             Players = s.Players.SetItem(e.Controller, p),
+            Objects = e.AsAdventure ? s.Objects.SetItem(so.Id, so with { AsAdventure = true }) : s.Objects, // F: 716.3b
         };
     }
 

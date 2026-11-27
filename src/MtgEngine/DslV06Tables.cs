@@ -456,12 +456,23 @@ public sealed record V06Tables(
     /// <summary>0.3.3 (ruling 9be8fc7, fixture finding): the card-level keys of a v0.6+ card (the schema's card properties).
     /// Any other key is Structure in a v0.6+ file; lowered pre-0.6 cards are not checked for it (they load as before).</summary>
     public static readonly string[] CardFields = { "abilities", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
-        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types" };
+        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure" };
+    /// <summary>F (0.3.13): card fields that a file must declare a later schema MINOR for (else they are unknown, Structure).</summary>
+    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["adventure"] = "0.13" };
 
     public object ToManifest() => new Dictionary<string, object>
     {
         ["positions"] = Positions,
         ["cardFields"] = CardFields,
+        ["cardFieldsSince"] = CardFieldsSince,
+        // F (CR 716): the adventure object (card field `adventure`, with layout `adventure`, since 0.13): these fields only; types
+        // exactly one of `types`; subtypes exactly `subtypes`; `spell` judged as a card's spell; the card itself a nonland permanent.
+        ["adventure"] = new Dictionary<string, object>
+        {
+            ["since"] = "0.13", ["layout"] = DslVocabulary.AdventureLayout, ["fields"] = DslVocabulary.AdventureFields,
+            ["required"] = new[] { "manaCost", "name", "spell", "subtypes", "types" },
+            ["types"] = new[] { "Instant", "Sorcery" }, ["subtypes"] = new[] { "Adventure" },
+        },
         ["causes"] = RejectionCauses.All,
         ["subtypes"] = SubtypeTable.All,
         ["subtypeProvenance"] = SubtypeTable.Provenance,

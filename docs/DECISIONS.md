@@ -54,6 +54,8 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D43 | 0.3.11, slice D1 | Commander identity from definition data; a second commander rides GameCreatedEvent |
 | D44 | 0.3.11, slice D2 | Predefined tokens are loader-parsed DSL data; `requiredUnless`; artifact tokens |
 | D45 | 0.3.12, slice E1 | Tokens cease by a logged SBA (704.5d); 111.8 a declared approximation |
+| D46 | 0.3.13, slice F | Adventurer cards: second definition, stack flag, exile tail, play permissions |
+| D47 | 0.3.13, slice F | A copy of an Adventure spell ceases without being exiled (I17 shortcut) |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -412,3 +414,24 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (spells have one effect; triggered and activated effects have no move node; `instead moveZone` replaces the move; delayed
   triggers resolve after an SBA check). `Test_SliceE_111_8_Approximation_NoShippedDoubleMove` pins those facts and names the
   gap; adding a move node to a trigger or an activated ability, or a second spell effect, breaks it and reopens this entry.
+- 2026-11-27 (0.3.13, slice F, ruling 8fc04fd) — **Adventurer cards (CR 716).** Data: card field `adventure` (schema 0.13,
+  with layout `adventure`, on a nonland permanent card) holds the alternative characteristics; the loader parses it by the
+  same path as any instant or sorcery into a second definition, `<id>::adventure` (`CardDefinition.AdventureId` /
+  `AdventureOf`; 716.2c: one card). Casting: a new `PriorityActionType.CastAdventure` (appended; offered beside `CastSpell`
+  when the Adventure's own timing and targets allow, 716.3a) runs the normal cast with the Adventure's definition, so the
+  stack item is the Adventure; `SpellCastEvent.AsAdventure` (additive) sets `GameObject.AsAdventure` on the stack object,
+  and the characteristics view (`EffectHooks.TryEffectiveDef`) returns the Adventure for it (716.3b; everywhere else the
+  normal characteristics, 716.4). Resolution: `MoveSpellToGraveyardOrCeasePausable` sends a resolving (`"spell resolved"`)
+  Adventure spell to exile instead of the graveyard (716.3d), read when the move is proposed, so a resolution resumed after
+  a 616.1 pause reads it fresh (I18); the move goes through `AppendReplaced` like any other. `AdventureExileTail` wraps the
+  resolution tail and, only if the committed move put that card into exile, logs `PlayPermissionGrantedEvent` (the
+  controller, 716.3d) before the inner tail. Countered or fizzled spells keep the graveyard. Permissions live in
+  `GameState.PlayPermissions` (null when empty, so older logs keep their hash); the move and cease appliers drop an entry when
+  its object leaves exile (400.7). The exiled card is offered as `CastSpell` with its normal characteristics and timing,
+  never `CastAdventure`. Copies: a spell copy keeps `AsAdventure` and has the Adventure's definition (716.3c).
+  `EventSchema` stays 2 (additive fields and event type, as D43).
+- 2026-11-27 (0.3.13, slice F, ruling 8fc04fd Q3) — **Declared approximation:** a copy of an Adventure spell ceases at
+  resolution through the existing I17 path (707.10a) instead of being exiled first and ceasing as a state-based action
+  (INT-8 point 2). The gap: no "put into exile" move is logged for the copy. Nothing observable depends on it: no shipped
+  trigger or replacement watches cards being exiled, and the copy could never be cast (it isn't a card). Pinned by
+  `Test_F_Copy_IsAnAdventure_CeasesWithoutExile_D47`; an exile-watching trigger or replacement reopens this entry.

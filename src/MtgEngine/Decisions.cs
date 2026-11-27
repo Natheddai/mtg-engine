@@ -34,7 +34,7 @@ public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableAr
 public sealed record BottomCardsRequest(int RequestId, int PlayerIndex, int CountToBottom, ImmutableArray<int> HandCardIds)
     : DecisionRequest(RequestId, PlayerIndex, "BottomCards");
 
-public enum PriorityActionType { Pass, PlayLand, CastSpell, ActivateManaAbility, ActivateAbility }
+public enum PriorityActionType { Pass, PlayLand, CastSpell, ActivateManaAbility, ActivateAbility, CastAdventure } // F: CastAdventure (CR 716.3), appended
 
 /// <summary>One legal priority action. AbilityIndex (0.3.1) names which of the object's activated abilities
 /// (CardDefinition.Activated) an ActivateAbility entry is; serialized only when nonzero, so older logs read unchanged.</summary>

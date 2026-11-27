@@ -37,8 +37,16 @@ public sealed record GameObject(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AttachTimestamp = 0,
     // E1 (ruling 4ff86d6 ask 6): a token (111.1), set by TokenCreatedEvent's object and kept across zone moves. On the object,
     // not the definition: a token copy of a nontoken card is a token (707.2). Serialized only when true.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsToken = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsToken = false,
+    // F (0.3.13, CR 716.3b/716.3c): a spell on the stack cast as an Adventure (or a copy of one): it has only its alternative
+    // characteristics. Set by SpellCastEvent / SpellCopiedEvent; every zone change builds a fresh object, so it never survives
+    // leaving the stack (716.4). Serialized only when true.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false
 );
+
+/// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has
+/// no entry: the applier drops the entry when the object leaves exile.</summary>
+public sealed record PlayPermission(int ObjectId, int Player, string Rule);
 
 public sealed record Target(TargetType Type, int Id);
 

@@ -33,7 +33,7 @@ internal sealed record NoTail : ReplacementTail
 internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail;
 /// <summary>Mana-payment tail: the cast announcement (hand->stack move was the
 /// paused event) + caster priority.</summary>
-internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets) : ReplacementTail
+internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets, bool AsAdventure = false) : ReplacementTail
 {
     public override bool RunOnSkip => false; // replaced cast never reaches the stack: no announcement
     public override bool AppliesTo(GameEvent? main)
@@ -44,6 +44,13 @@ internal sealed record CastTail(int StackId, int Controller, string DefinitionId
 /// paused event already was that move (Counter's second move, tail-of-tail).</summary>
 internal sealed record ResolveSpellTail(int? SpellObjectIdToMove, int? MoveCauseStack, string MoveReason,
     int StackId, SpellOutcome Outcome, int? TargetObjectId, int? TargetStackId) : ReplacementTail;
+/// <summary>F (CR 716.3d): wraps the resolution tail of an Adventure spell's stack-to-exile move. When the committed move put
+/// that spell's card into exile, grant its controller the play permission for the new exile object, then run Inner. A
+/// replacement that sent it elsewhere (or skipped the move) grants nothing. Read at commit, fresh at resume (I18).</summary>
+internal sealed record AdventureExileTail(int Controller, int SpellObjectId, ReplacementTail Inner) : ReplacementTail
+{
+    public override bool RunOnSkip => Inner.RunOnSkip;
+}
 /// <summary>Triggered-ability tail: just the resolution marker (no spell move).</summary>
 internal sealed record ResolveTriggerTail(int StackId, SpellOutcome Outcome) : ReplacementTail;
 /// <summary>Draw-step tail: the drawer holds priority after their draw.</summary>

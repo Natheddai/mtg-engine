@@ -251,7 +251,9 @@ public sealed record CardDefinition(
     int CopyPlusCounters = 0, // copyPermanent: +1/+1 counters the copy enters with (layer 7d)
     string? CopyNewTargets = null, // copySpell: "same" (keep targets) or "choose" (707.10b resolution choice); null otherwise
     string? UnsupportedCause = null, // 0.3.0: RejectionCauses code when Supported is false and the card came through the v0.6 checker; null for pre-0.6 files
-    List<ActivatedDef>? Activated = null // 0.3.1 (slice B1): non-mana activated abilities, by ability index
+    List<ActivatedDef>? Activated = null, // 0.3.1 (slice B1): non-mana activated abilities, by ability index
+    string? AdventureId = null, // F (0.3.13, CR 716): the loader-registered definition of this card's Adventure (its alternative characteristics, 716.2)
+    string? AdventureOf = null  // F: on an Adventure definition, the adventurer card it belongs to (716.2c: one card)
 )
 {
     public bool IsLand => Kind == CardKind.Land;

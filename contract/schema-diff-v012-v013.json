@@ -1,0 +1,25 @@
+{
+  "oldVersion": "0.12",
+  "newVersion": "0.13",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/card/properties/adventure/properties/types/items/enum: \u002BInstant",
+    "enum #/$defs/card/properties/adventure/properties/types/items/enum: \u002BSorcery",
+    "required(new) #/$defs/card/properties/adventure: \u002BmanaCost",
+    "required(new) #/$defs/card/properties/adventure: \u002Bname",
+    "required(new) #/$defs/card/properties/adventure: \u002Bspell",
+    "required(new) #/$defs/card/properties/adventure: \u002Bsubtypes",
+    "required(new) #/$defs/card/properties/adventure: \u002Btypes",
+    "property #/$defs/card: \u002Badventure",
+    "property #/$defs/card/properties/adventure: \u002BmanaCost",
+    "property #/$defs/card/properties/adventure: \u002Bname",
+    "property #/$defs/card/properties/adventure: \u002Bspell",
+    "property #/$defs/card/properties/adventure: \u002Bsubtypes",
+    "property #/$defs/card/properties/adventure: \u002Btext",
+    "property #/$defs/card/properties/adventure: \u002Btypes"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}

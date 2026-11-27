@@ -112,7 +112,10 @@ public sealed record GameState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     ImmutableList<ActivationUse>? ActivationsThisTurn = null, // 602.5b once-each-turn uses, keyed by object id (400.7); cleared at turn start
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ImmutableList<TurnMark>? TurnMarks = null // latest turn start per player (302.6/602.5a); folded from PlayerTurnBeganEvent only
+    ImmutableList<TurnMark>? TurnMarks = null, // latest turn start per player (302.6/602.5a); folded from PlayerTurnBeganEvent only
+    // F (0.3.13, CR 716.3d): play-from-exile permissions; null when none, so older logs keep their hash.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableList<PlayPermission>? PlayPermissions = null
 )
 {
     public IEnumerable<int> AliveIndices =>

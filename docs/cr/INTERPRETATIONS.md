@@ -170,3 +170,31 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   `Test_D1_Ablation_ColorlessGivesC_Fails`, `..._NoCommanderGivesAnyColor_Fails`, `..._IgnorePartner_Fails`. Code:
   `EffectHooks.CommanderIdentity` (`Effects.cs`) and the `FromCommanderIdentity` arm of `CardEffect.AddMana`
   (`EngineActivated.cs`).
+
+## INT-8 — Adventurer cards (CR 716): what the CR leaves to the rulings
+
+- **Question.** For adventurer cards (Bofur, Reliable Guardian // Concerted Care; Glóin the Mighty // Easy Pickings), what
+  happens when the card is exiled some other way, when an Adventure spell is copied, whether casting as an Adventure is an
+  alternative cost, what a copy of an object with an Adventure has, and where a countered or fizzled Adventure spell goes.
+- **Ruling.**
+  1. An adventurer card exiled for any reason other than exiling itself as it resolves gives no permission to cast it.
+  2. A copy of an Adventure spell is exiled as it resolves, then ceases to exist as a state-based action; it can't be cast as
+     a permanent. (The engine's copy ceases without the exile step: DECISIONS D47, declared approximation.)
+  3. Casting a card as an Adventure isn't casting it for an alternative cost.
+  4. A copy of an object that has an Adventure also has an Adventure (CR 716.2b, level 1).
+  5. Countered or fizzled: the owner's graveyard, no permission. CR 716.3d (level 1): the exile happens only "as it resolves".
+  6. Who may cast it from exile: the spell's controller. CR 716.3d (level 1): "its controller exiles it. For as long as that
+     card remains exiled, that player may play it."
+- **Sources.** Level 2: Wizards' release-notes rulings dated 2026-06-29, printed on Bofur, Reliable Guardian (The Hobbit),
+  read through a page that reproduces them: https://mtg.wtf/card/hob/215a/Bofur-Reliable-Guardian (fetched 2026-11-27; 12
+  rulings, all 2026-06-29; close paraphrase, the page has the exact wording) and, per the reviewer,
+  https://www.cardtrader.com/en/cards/401209. Scryfall and Gatherer were not reached from this session (the web search did
+  not return them). Level 1: CR 716.2b, 716.3c, 716.3d (2026-11-06, `docs/cr/MagicCompRules_20261106.txt`).
+- **Date.** Ruling 8fc04fd (slice F), 2026-11-27 (`rulings/2026-11-27-8fc04fd-slice-f-go.md`).
+- **Level.** 2 (points 1-3), 1 (points 4-6).
+- **Tests.** `FTests.Test_F_PermissionEnds_WhenCardLeavesExile` (1: a permission only ever comes from the resolution move),
+  `Test_F_Copy_IsAnAdventure_CeasesWithoutExile_D47` (2, 716.3c), `Test_F_Countered_GoesToGraveyard_NoPermission`,
+  `Test_F_Fizzled_GoesToGraveyard_NoPermission` (5), `Test_F_Resolve_ExiledWithPermission_ThenCastCreatureFromExile` (6).
+  Point 3: casting as an Adventure uses the Adventure's own cost through the normal cast path; nothing alternative-cost
+  exists in the engine. Point 4: a copy effect copies the definition, so `AdventureId` comes with it (no test: no shipped
+  effect lets a copy of a permanent be cast as an Adventure).
