@@ -67,6 +67,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
+[JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
@@ -210,10 +211,14 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
 /// <summary>D1 Part C (704.3, ruling 368d9d7 Q4): the start of one simultaneous state-based-action event. Lists every action the
-/// check gathered from the state before it, in the order performed (704.5n unattaches, then moves, in battlefield order, then
+/// check gathered from the state before it, in the order performed (704.5n unattaches, then 704.5d token ceases in id order, then moves, in battlefield order, then
 /// losses in seat order); the
 /// member events follow. Audit only: the applier changes nothing.</summary>
 public sealed record StateBasedActionsEvent(int Seq, ImmutableArray<SbaAction> Actions) : GameEvent(Seq);
+/// <summary>E1 (0.3.12; CR 111.7, 704.5d): a token in a zone other than the battlefield ceased to exist, as a state-based action.
+/// Not a zone change (I5): the object leaves the game state, so nothing triggers on it (its zone-change triggers already
+/// triggered on the move that put it there, 111.7's note). The applier removes the object and its id from `Zone`'s list.</summary>
+public sealed record TokenCeasedEvent(int Seq, int ObjectId, Zone Zone) : GameEvent(Seq);
 public sealed record GameEndedEvent(int Seq, int? Winner) : GameEvent(Seq);
 
 /// <summary>Pure fold: Apply(state, event) = new state. No Cards database, no RNG calls, no ID generation.</summary>
@@ -276,6 +281,7 @@ public static class EventApplier
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
+            TokenCeasedEvent e => ApplyTokenCeased(s, e),
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
             ManaAbilityActivatedEvent e => e.OncePerTurn
@@ -472,6 +478,28 @@ public static class EventApplier
             Objects = s.Objects.Add(e.Token.Id, e.Token),
             Battlefield = s.Battlefield.Add(e.Token.Id),
         };
+    }
+
+    /// <summary>E1 (704.5d): remove a ceased token. Pure list maintenance; the engine only states tokens outside the battlefield.</summary>
+    private static GameState ApplyTokenCeased(GameState s, TokenCeasedEvent e)
+    {
+        if (!s.Objects.TryGetValue(e.ObjectId, out var o))
+            throw new InvalidOperationException($"TokenCeased: object {e.ObjectId} missing.");
+        if (!o.IsToken || o.Zone != e.Zone || e.Zone == Zone.Battlefield)
+            throw new InvalidOperationException($"TokenCeased: object {e.ObjectId} is not a token outside the battlefield in {e.Zone}.");
+        var players = s.Players;
+        ImmutableArray<int> ex = s.Exile, cmd = s.Command;
+        var pl = players[o.OwnerIndex];
+        switch (e.Zone)
+        {
+            case Zone.Library: players = players.SetItem(o.OwnerIndex, pl with { Library = RemoveFromList(pl.Library, e.ObjectId) }); break;
+            case Zone.Hand: players = players.SetItem(o.OwnerIndex, pl with { Hand = RemoveFromList(pl.Hand, e.ObjectId) }); break;
+            case Zone.Graveyard: players = players.SetItem(o.OwnerIndex, pl with { Graveyard = RemoveFromList(pl.Graveyard, e.ObjectId) }); break;
+            case Zone.Exile: ex = RemoveFromList(ex, e.ObjectId); break;
+            case Zone.Command: cmd = RemoveFromList(cmd, e.ObjectId); break;
+            case Zone.Stack: break; // no zone list
+        }
+        return s with { Objects = s.Objects.Remove(e.ObjectId), Players = players, Exile = ex, Command = cmd };
     }
 
     /// <summary>THE zone-change fold. All IDs stated; zero computation beyond list maintenance.</summary>

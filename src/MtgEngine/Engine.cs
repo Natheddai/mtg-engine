@@ -71,7 +71,7 @@ public sealed partial class GameEngine
     public IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
 
     /// <summary>TEST-ONLY ablation seams for D1 Part C (each shown failing in D1SbaBatchTests). None in production.</summary>
-    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16 }
+    [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32 }
     internal SbaAblation TestSbaAblation { get; set; }
 
     /// <summary>INT-3: the look-back state for a proposed event, S0 when it is the move of a member of the batch in progress.</summary>
@@ -2518,9 +2518,15 @@ public sealed partial class GameEngine
         // 704.5n (AE): Equipment attached to a permanent it can't equip becomes unattached. An object that also leaves in this
         // batch (a 704.5j member) isn't unattached first: it leaves as a new object anyway (400.7).
         var unattach = IllegalAttachments().Where(id => !moveRule.ContainsKey(id)).ToList();
-        if (losers.Count == 0 && moveRule.Count == 0 && unattach.Count == 0) return false;
+        // 704.5d / 111.7 (E1): a token in a zone other than the battlefield ceases to exist. Gathered from S0 in id order; a token
+        // that dies in this batch reaches the graveyard now and ceases in the repeated check (704.3), after its dies/leaves
+        // triggers triggered on the move (111.7's note).
+        var ceased = (TestSbaAblation & SbaAblation.NoTokenCease) != 0 ? new List<GameObject>()
+            : s0.Objects.Values.Where(o => o.IsToken && o.Zone != Zone.Battlefield).OrderBy(o => o.Id).ToList();
+        if (losers.Count == 0 && moveRule.Count == 0 && unattach.Count == 0 && ceased.Count == 0) return false;
         var moves = s0.Battlefield.Where(moveRule.ContainsKey).Select(id => (id, moveRule[id])).ToImmutableArray();
         var actions = unattach.Select(id => new SbaAction("704.5n", id, null))
+            .Concat(ceased.Select(o => new SbaAction("704.5d", o.Id, null)))
             .Concat(moves.Select(m => new SbaAction(Rule(m.Item2), m.id, null)))
             .Concat(losers.Select(l => new SbaAction(Rule(l.Reason), null, l.PlayerIndex))).ToImmutableArray();
         Append(new StateBasedActionsEvent(0, actions));
@@ -2529,6 +2535,9 @@ public sealed partial class GameEngine
         // 704.3: the unattaches are performed first. They are unreplaceable and never pause, and nothing later in the batch reads
         // them (moves, LKI and triggers look back at S0, INT-3), so the pause/resume staging (SbaBatchRemainder) is unchanged.
         foreach (var id in unattach) UnattachObject(State.Objects[id], "sba 704.5n");
+        // 704.5d: ceasing is not a zone change (no 616.1 event, never pauses) and nothing later in the batch reads it, so like
+        // the unattaches it is performed before the moves and the pause/resume staging (SbaBatchRemainder) is unchanged.
+        foreach (var o in ceased) Append(new TokenCeasedEvent(0, o.Id, o.Zone));
         ContinueSbaBatch(moves, losers.ToImmutableArray());
         return true;
 

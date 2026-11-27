@@ -3,7 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.11: slice D (ruling 19f32e5)
+## [Unreleased] — 0.3.12: slice E1, tokens cease to exist (ruling f5a33fc)
+- CR 111.7 / 704.5d: a token in any zone but the battlefield ceases to exist as a state-based action, logged as a 704.5d
+  action plus `TokenCeasedEvent` (additive; EventSchema 2). Its zone-change triggers trigger first. 111.8 is a declared
+  approximation, pinned (D45). Fixes O-19 (a sacrificed Treasure no longer stays in the graveyard).
+- Mana-pool pin (106.4): mana survives priority passes and a resolving spell within a step.
+- E2: Adventure walkthrough (`docs/walkthroughs/2026-11-27-adventure.md`), no code. E3: COMPILER_README says which
+  manifest tables judge which files.
+
+## 0.3.11: slice D (ruling 19f32e5)
 - D0 (committed as 0.3.10): `check-card` runs the entry-replacement check on every permanent (lands too); the checker is
   published framework-dependent under `dist/engine-checkcard-<version>/` with `SHA256SUMS` (reads only its argument, I1).
 - D1, schema **v0.12**: effect `addManaIdentity` ("one mana of any color in your commander's color identity"), a mana

@@ -53,6 +53,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D42 | 0.3.10, slice C1 | Self entries after a redirect, and 614.12's view: two approximations |
 | D43 | 0.3.11, slice D1 | Commander identity from definition data; a second commander rides GameCreatedEvent |
 | D44 | 0.3.11, slice D2 | Predefined tokens are loader-parsed DSL data; `requiredUnless`; artifact tokens |
+| D45 | 0.3.12, slice E1 | Tokens cease by a logged SBA (704.5d); 111.8 a declared approximation |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -400,3 +401,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   creatures. The Treasure's ability is a B2 mana ability: costs and effect run in `CommitActivation` with no stack item, and a
   616.1 pause on the sacrifice uses B2's existing remainder (no walkthrough-list code changed). Mana stays pool-first (D29):
   the Treasure is activated before the spell's `ManaPaymentRequest`, not inside it.
+- 2026-11-27 (0.3.12, slice E1, ruling f5a33fc) — A token in a zone other than the battlefield ceases to exist as a
+  state-based action (CR 111.7, 704.5d), in the SBA module (I11): `RunSbaOnce` gathers every such token from S0 (id order),
+  lists each as a `704.5d` action in the `StateBasedActionsEvent`, and logs one `TokenCeasedEvent` per token right after the
+  704.5n unattaches and before the moves. Ceasing is not a zone change (I5, no 616.1 event, never pauses), so the
+  pause/resume staging is unchanged. The new event type is additive (`EventSchema` stays 2, as D43). A dying token reaches
+  the graveyard in one check and ceases in the repeated check (704.3), so its dies and leaves triggers have already
+  triggered (111.7's note). **111.8 is a declared approximation:** the move path has no guard for "a token that has left the
+  battlefield can't move again"; no shipped effect can move one object twice before state-based actions are checked
+  (spells have one effect; triggered and activated effects have no move node; `instead moveZone` replaces the move; delayed
+  triggers resolve after an SBA check). `Test_SliceE_111_8_Approximation_NoShippedDoubleMove` pins those facts and names the
+  gap; adding a move node to a trigger or an activated ability, or a second spell effect, breaks it and reopens this entry.

@@ -3,16 +3,16 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.11, Card DSL schema v0.12.
-- **Current ruling:** `19f32e5` — approved C0 + C1 (deviations 1–6 accepted); slice D: D0 (check-card entry check on every
-  permanent, published checker), D1 (commander-identity mana, INT-7), D2 (predefined Treasure, createToken colors).
-- **This slice touches:** D0 — `CheckCard` (entry check on lands/artifacts), `dist/engine-checkcard-<version>/`. D1 — loader +
-  tables (`addManaIdentity`, schema v0.12), the `AddMana` resolution arm (`FromCommanderIdentity`), `EffectHooks.CommanderIdentity`,
-  `GameCreatedEvent.Partners` / `PlayerState.PartnerDefId` (additive), INT-7, DECISIONS D43. D2 — createToken `predefined` /
-  `colors`, `DslLoader.PredefinedTokens`, `FieldSpec.RequiredUnless` (checker + oracle), `CreateTokens` (artifact tokens),
-  DECISIONS D44. No walkthrough-list code: `ManaChoiceRequest` is reused, mana abilities keep B2's commit path, I19 unchanged.
-- **Next slice:** none queued; the next ruling decides. Standing order (ruling f6ebf39, revised
-  669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
+- **Version:** engine 0.3.12, Card DSL schema v0.12.
+- **Current ruling:** `f5a33fc` — approved slice D (deviations accepted); slice E: E1 (tokens cease to exist, 704.5d; 111.8
+  approximation; mana-pool pin), E2 (Adventure walkthrough, no code), E3 (COMPILER_README: which tables judge which files).
+- **This slice touches:** E1 — the SBA module (`RunSbaOnce`: 704.5d gather + `TokenCeasedEvent`), the applier
+  (`ApplyTokenCeased`), DECISIONS D45, `ETests`; `CopyTests.Test_Copy_TokenRetiresOnDeath` reads the dead token's stated
+  object now that it ceases. No walkthrough-list code. E2 — `docs/walkthroughs/2026-11-27-adventure.md`. E3 —
+  `contract/COMPILER_README.md`.
+- **Next slice:** the Adventure slice, once the walkthrough is approved (it names decision-type, `AppendReplaced`-caller,
+  tail and layer-entry touches, and asks Q1–Q4). Standing order after that (ruling f6ebf39, revised 669541a): attachment
+  follow-ups -> multi-type cards -> Auras resume (O-10).
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
@@ -77,8 +77,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   C §4.4 proposed folding it into the move; not in ruling 4c2faf9's narrowed C1
   (log bytes would change for those cards).
 
-- **O-19** — CR 704.5d is not implemented: a token that leaves the battlefield (a sacrificed Treasure, a dead creature
-  token) stays as an object in its new zone instead of ceasing to exist. Found in D2; pre-existing (not fixed in slice D).
+- **O-19** — closed in 0.3.12 (slice E1): tokens outside the battlefield cease to exist (704.5d, D45).
 
 ## Roles
 - Engine builder (this repo). Compiler builder (own repo; reads only
