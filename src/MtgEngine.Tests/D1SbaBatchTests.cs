@@ -305,8 +305,11 @@ public static class D1SbaBatchTests
         TestHelpers.ResolveAll(eng);
         var tok = eng.Log.OfType<TokenCreatedEvent>().Single().Token.Id;
         var ms = Markers(eng);
-        Assert.Equal(1, ms.Count, "one check");
+        // Slice E1 (704.5d): the repeated check (704.3) then ceases the token in the graveyard, a second marker.
+        int grave = eng.Log.OfType<ObjectMovedZoneEvent>().Single(m => m.OldObjectId == tok).NewObject.Id;
+        Assert.Equal(2, ms.Count, "the legend-rule check, then the 704.5d check");
         Assert.Equal($"704.5j:{tok}", Acts(ms[0]), "704.5j: every duplicate but the kept one (lowest id) is in the batch");
+        Assert.Equal($"704.5d:{grave}", Acts(ms[1]), "704.5d: the copy token in the graveyard ceases to exist");
         Assert.True(eng.State.Battlefield.Contains(leg) && !eng.State.Battlefield.Contains(tok), "the legend is kept, the copy token is put into the graveyard");
         Check(eng);
     }

@@ -924,8 +924,11 @@ public static class CopyTests
         Assert.True(eng.Log.OfType<CopyRetiredEvent>().Any(e => e.EffectId == entry.Id), "token copy must retire with its object");
         Assert.False(eng.State.CopyEffects.Any(e => e.Id == entry.Id), "retired entry leaves state");
         var death = eng.Log.OfType<ObjectMovedZoneEvent>().First(mv => mv.OldObjectId == tev.Token.Id && mv.FromZone == Zone.Battlefield);
-        var grave = eng.State.Objects[death.NewObject.Id];
-        Assert.True(EffectHooks.HasKeyword(grave, Keywords.Flying, eng.State, db), "post-death lookup sees printed flying: the overlay is gone");
+        // Slice E1 (704.5d): the token then ceased to exist, so the lookup reads the object as it entered the graveyard (the move's
+        // stated new object) against the current state: printed flying, because the overlay is gone.
+        Assert.True(eng.Log.OfType<TokenCeasedEvent>().Any(c => c.ObjectId == death.NewObject.Id), "704.5d: the dead token ceased to exist");
+        Assert.False(eng.State.Objects.ContainsKey(death.NewObject.Id), "no token left in the graveyard");
+        Assert.True(EffectHooks.HasKeyword(death.NewObject, Keywords.Flying, eng.State, db), "post-death lookup sees printed flying: the overlay is gone");
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
@@ -1022,7 +1025,7 @@ public static class CopyTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.11", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.12", root.GetProperty("engine").GetString());
         var nodes = root.GetProperty("effectNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.Contains("copyPermanent") && nodes.Contains("copySpell"), "copy nodes implemented");
         var notImpl = root.GetProperty("effectNodesDefinedNotImplemented").EnumerateArray().Select(e => e.GetString()).ToHashSet();

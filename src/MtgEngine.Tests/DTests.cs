@@ -255,7 +255,7 @@ public static class DTests
         + "\"abilities\":[],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"createToken\",\"target\":" + You + ",\"name\":\"Soldier\",\"power\":1,\"toughness\":1,"
         + "\"types\":[\"Creature\"],\"subtypes\":[\"Soldier\"]" + extra + "}]}}";
 
-    private static CardDatabase D2Db()
+    internal static CardDatabase D2Db()
     {
         var merged = new Dictionary<string, CardDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in TestHelpers.Cards().All) merged[d.Id] = d;
@@ -265,13 +265,14 @@ public static class DTests
 
     /// <summary>Player 0 casts Hoard Test (a Treasure enters), then, holding Spark Test, activates the Treasure for {R}. Returns the
     /// engine after the color choice, the Treasure's id and the log index before the activation.</summary>
-    private static (GameEngine Eng, int Treasure, int LogAt, int StackBefore) TreasureForRed(CardDatabase db, ulong seed)
+    internal static (GameEngine Eng, int Treasure, int LogAt, int StackBefore) TreasureForRed(CardDatabase db, ulong seed, GameEngine.SbaAblation sba = GameEngine.SbaAblation.None)
     {
         var eng = GameEngine.NewGame(new NewGameOptions
         {
             PlayerCount = 2, Seed = seed, Cards = db,
             Decklists = new List<List<string>> { TestHelpers.Deck(("forest", 20), ("d_hoard", 10), ("d_spark", 10)), TestHelpers.Deck(("forest", 40)) },
         });
+        eng.TestSbaAblation = sba;
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.GoToMainFor(eng, 0);
         TestHelpers.DrawUntilHas(eng, 0, "d_hoard");
@@ -312,8 +313,8 @@ public static class DTests
         Assert.Equal(0, eng.State.Players[0].Mana.Red, "the Treasure's {R} paid for Spark Test");
         TestHelpers.ResolveAll(eng);
         Assert.Equal(life + 1, eng.State.Players[0].Life, "Spark Test resolved");
-        Assert.False(eng.State.Battlefield.Any(id => eng.Cards.Get(eng.State.Objects[id].DefinitionId).Subtypes?.Contains("Treasure") == true),
-            "no Treasure on the battlefield (finding O-19: a token in the graveyard is not removed, 704.5d is not implemented)");
+        Assert.False(eng.State.Objects.Values.Any(o => eng.Cards.Get(o.DefinitionId).Subtypes?.Contains("Treasure") == true),
+            "the sacrificed Treasure ceased to exist (704.5d, slice E1): no Treasure object anywhere");
         Finish(eng);
     }
 
