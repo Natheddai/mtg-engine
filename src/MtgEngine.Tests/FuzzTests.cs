@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -66,6 +66,7 @@ public static class FuzzTests
         foreach (var d in PerchanceTriggerTests.FuzzLoad()) merged[d.Id] = d; // 0.3.7: slice E1 watcher cards (generic costs)
         foreach (var d in PerchanceTriggerTests.E2FuzzLoad()) merged[d.Id] = d; // 0.3.8: slice E2 attack/combat-damage watchers
         foreach (var d in C1Tests.FuzzLoad()) merged[d.Id] = d; // 0.3.10: slice C1 entry replacements
+        foreach (var d in HTests.FuzzLoad()) merged[d.Id] = d; // 0.3.15: slice H1 two-type land (Plateau)
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -606,6 +607,9 @@ public static class FuzzTests
                     var c1rng = new Random(unchecked((int)(seed * 37 + (ulong)p)));
                     for (int i = 0; i < 2; i++) d.Add(C1Tests.FuzzIds[c1rng.Next(C1Tests.FuzzIds.Length)]);
                 }
+                // 0.3.15 (slice H1, ruling 2b38e8b): two Plateaus (two intrinsic mana abilities, 305.6) per deck in a quarter of the seeds
+                // (seed % 4 == 3, disjoint from C1's), added without drawing from any random stream, so the other seeds keep their games.
+                if (seed % 4 == 3) { d.Add(HTests.PlateauId); d.Add(HTests.PlateauId); }
                 decks.Add(d);
             }
             var eng = TestHelpers.NewGame(decks, seed, cardDb);
@@ -822,6 +826,8 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is ReplacementAppliedEvent ra && ra.ReplacementId < 0)) reach.EnterMod++;   // 0.3.10 C1: a self entry applied
                 if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Request is ReplacementOrderRequest rr && rr.CandidateReplacementIds.Any(x => x < 0))) reach.EnterModPaused++;
                 if (eng.Log.Any(e => e is ManaAbilityActivatedEvent)) reach.ManaAbilityGeneric++;
+                if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Response is PriorityActionResponse { Action: PriorityActionType.ActivateManaAbility, AbilityIndex: 1 } mr
+                    && dl.Request is PriorityActionRequest mq && mq.Available.Any(a => a.CardObjectId == mr.CardObjectId && a.DefinitionId == HTests.PlateauId))) reach.TwoTypeLandMana++; // 0.3.15 H1
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "sba 704.5n")) reach.Sba704_5n++;
@@ -874,6 +880,7 @@ public static class FuzzTests
         if (reach.Stolen == 0) zero.Add("stolen");
         if (reach.EnterMod == 0) zero.Add("enterMod");
         if (reach.EnterModPaused == 0) zero.Add("enterModPaused");
+        if (reach.TwoTypeLandMana == 0) zero.Add("twoTypeLandMana");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
