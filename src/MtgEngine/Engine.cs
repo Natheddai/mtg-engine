@@ -879,6 +879,9 @@ public sealed partial class GameEngine
     /// <summary>Slice D test-only ablations (one per load-bearing rule; default off).</summary>
     [Flags] internal enum DAblation { None = 0, IdentityColorlessGivesC = 1, IgnorePartner = 2, NoCommanderGivesAnyColor = 4 }
     internal DAblation TestDAblation { get; set; }
+    /// <summary>Slice G test-only ablations (default off).</summary>
+    [Flags] internal enum GAblation { None = 0, CounterResumeToGraveyard = 1, NotOnlyFirstMain = 2 }
+    internal GAblation TestGAblation { get; set; }
 
     private int EntryAblationBits()
         => ((TestCAblation & CAblation.NoSelfEntries) != 0 ? EntryContext.AblateNoSelfEntries : 0)
@@ -2904,9 +2907,15 @@ public sealed partial class GameEngine
                     MoveSpellToGraveyardOrCeasePausable(tst.SourceObjectId, top.StackId, "countered");
                     if (Paused())
                     {
-                        _pendingReplacement!.SetRemainder(new MoveListRemainder(
-                            ImmutableArray.Create(new MoveIntent(top.SourceObjectId, Zone.Graveyard, top.StackId, "spell resolved", null, false, false, null)),
-                            new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counter, null, targetStack)));
+                        // G0 (ruling eb03fc5): the counterspell's own move resumes through the same destination decision as the
+                        // unpaused path (MoveSpellToGraveyardOrCeasePausable via ResolveSpellTail.SpellObjectIdToMove), so a
+                        // resumed Adventure counterspell reads AsAdventure fresh and goes to exile with its permission (716.3d, I18).
+                        _pendingReplacement!.SetRemainder((TestGAblation & GAblation.CounterResumeToGraveyard) != 0
+                            ? new MoveListRemainder(
+                                ImmutableArray.Create(new MoveIntent(top.SourceObjectId, Zone.Graveyard, top.StackId, "spell resolved", null, false, false, null)),
+                                new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counter, null, targetStack))
+                            : new MoveListRemainder(ImmutableArray<MoveIntent>.Empty,
+                                new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.Counter, null, targetStack)));
                         return;
                     }
                     var ctail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counter, null, targetStack);
