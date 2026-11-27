@@ -3,7 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.14: slice G (ruling eb03fc5)
+## [Unreleased] — 0.3.15: slice H (ruling 2b38e8b)
+- H1: lands get one intrinsic mana ability per basic land type in their derived subtypes (CR 305.6, 305.7; INT-9), so Plateau,
+  Radiant Summit, Cinder Glade and a real-data Mountain tap for mana; layer 6 removes them (613.1f). Spelled-out copies fold on
+  load (an engine Plains has one ability). Mana actions carry `AbilityIndex` (index 0 serializes as before). D49.
+- `changeTypes` removing a basic land type is a named rejection (305.7's set form). Manifest `v06.intrinsicLandMana`; no
+  schema version (`schema-diff` shows nothing). check-card activates each mana ability ("mana: {W}, {R}"); a land with a
+  basic land type and no mana action fails. Plateau joins the fuzz pool. H2: walkthrough only (library search).
+
+## 0.3.14: slice G (ruling eb03fc5)
 - G0: a counterspell whose countered target's move paused (616.1) resumes its own move through the same destination
   decision, so a resumed Adventure counterspell is exiled with its permission (716.3d, I18).
 - Schema **v0.14** (G1): selector `anyTypes`; spell `grantKeyword` with `keywords` on `targetArtifactOrCreatureYouControl`

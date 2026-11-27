@@ -57,6 +57,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D46 | 0.3.13, slice F | Adventurer cards: second definition, stack flag, exile tail, play permissions |
 | D47 | 0.3.13, slice F | A copy of an Adventure spell ceases without being exiled (I17 shortcut) |
 | D48 | 0.3.14, slice G | Per-value schema gates (`valuesSince`); object damage sets stage their remaining objects; trigger mana color rides the trigger |
+| D49 | 0.3.15, slice H1 | Intrinsic land mana is derived from layer-4 output; spelled-out copies fold on load; mana actions carry an ability index |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -452,3 +453,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (3) *Triggered `addMana`.* The color rides the trigger (`TriggerDef`, `QueuedTrigger`, `StackItem`, and an additive
   `TriggerPlacedEvent.ManaColor`, null when absent so older logs keep their hash). `EventSchema` stays 2 (additive, as
   D43). Glóin's trigger is not a mana ability (605.1b): it is put on the stack and resolves to a `ManaAddedEvent`.
+- 2026-11-27 (0.3.15, slice H1, ruling 2b38e8b; walkthrough `docs/walkthroughs/2026-11-27-intrinsic-land-mana.md`) —
+  **Intrinsic land mana (CR 305.6/305.7).** (1) *Derived, never stored (I10).* `EffectHooks.EffectiveManaAbilities` lists a
+  permanent's mana abilities by index: one per basic land type in its derived subtypes when its derived types include Land
+  (305.6's order W, U, B, R, G; `EffectHooks.BasicLandMana` is also the manifest's `v06.intrinsicLandMana`, I12), then its
+  printed `Produces`; empty under a layer-6 `removeAllAbilities` (613.1f). `EffectiveProduces` is now the list's first entry.
+  (2) *Fold on load (Q2).* A legacy-shape `{T}: Add [C]` whose color is a printed basic land type's symbol sets
+  `CardDefinition.ProducesIsIntrinsic`; the read skips it, so an engine Plains has one ability that follows its derived type.
+  (3) *Two abilities, not a color choice (Q1).* Each is its own `AvailableAction` with `AbilityIndex`; index 0 isn't
+  serialized, so single-ability lands keep their log bytes. (4) *Gate (Q3).* `changeTypes` removing a basic land type is a
+  named rejection until a set-subtype node ships (305.7's set form). No schema version (Q4): a rule of the game, every stamp.
+

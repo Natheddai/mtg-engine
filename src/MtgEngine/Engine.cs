@@ -1044,7 +1044,7 @@ public sealed partial class GameEngine
     private int Ctl(GameObject o) => EffectHooks.DerivedController(o, State, Cards); // layer 2 (613.1b): who controls it now
     private int Ctl(GameObject o, StoredCtl group) => EffectHooks.Ctl(o, State, Cards, group); // I23 (with its ablation group)
     private List<TriggerDef> TriggersOf(GameObject o) => EffectHooks.EffectiveTriggers(o, State, Cards);
-    private ManaColor? ProducesOf(GameObject o) => EffectHooks.EffectiveProduces(o, State, Cards);
+    private List<EffectHooks.ManaAbility> ManaAbilitiesOf(GameObject o) => EffectHooks.EffectiveManaAbilities(o, State, Cards); // H1
     private ManaCost? WardOf(GameObject o) => EffectHooks.EffectiveWard(o, State, Cards);
     private int Pow(GameObject o) => EffectHooks.FullPower(o, State, Cards);
     private int Tou(GameObject o) => EffectHooks.FullToughness(o, State, Cards);
@@ -1275,7 +1275,7 @@ public sealed partial class GameEngine
             case PriorityActionType.PlayLand:
                 return PlayLand(req, resp.CardObjectId);
             case PriorityActionType.ActivateManaAbility:
-                return ActivateMana(req, resp.CardObjectId);
+                return ActivateMana(req, resp.CardObjectId, resp.AbilityIndex);
             case PriorityActionType.CastSpell:
                 return BeginCast(req, resp.CardObjectId);
             case PriorityActionType.CastAdventure:
@@ -1305,7 +1305,9 @@ public sealed partial class GameEngine
         return SubmitResult.Success();
     }
 
-    private SubmitResult ActivateMana(PriorityActionRequest req, int cardObjectId)
+    /// <summary>H1 (0.3.15): `abilityIndex` names one of `EffectiveManaAbilities`, read fresh at submission (I18); out of
+    /// range is a rejection (I15). A two-type land (Plateau) has two abilities (305.6): the player activates one.</summary>
+    private SubmitResult ActivateMana(PriorityActionRequest req, int cardObjectId, int abilityIndex)
     {
         if (!State.Objects.TryGetValue(cardObjectId, out var o))
             return SubmitResult.Fail($"Permanent {cardObjectId} does not exist.");
@@ -1313,10 +1315,12 @@ public sealed partial class GameEngine
         if (Ctl(o, StoredCtl.Actions) != req.PlayerIndex) return SubmitResult.Fail($"You do not control permanent {cardObjectId}."); // I23 (605.3a)
         if (o.Tapped) return SubmitResult.Fail($"Permanent {cardObjectId} is already tapped.");
         var def = Cards.Get(o.DefinitionId);
-        var produces = ProducesOf(o);
-        if (produces == null) return SubmitResult.Fail($"{def.Name} has no mana ability.");
+        var abilities = ManaAbilitiesOf(o);
+        if (abilities.Count == 0) return SubmitResult.Fail($"{def.Name} has no mana ability.");
+        if (abilityIndex < 0 || abilityIndex >= abilities.Count)
+            return SubmitResult.Fail($"{def.Name} has no mana ability #{abilityIndex} (it has {abilities.Count}).");
         Append(new ObjectTappedEvent(0, cardObjectId, true));
-        Append(new ManaAddedEvent(0, req.PlayerIndex, produces.Value, 1));
+        Append(new ManaAddedEvent(0, req.PlayerIndex, abilities[abilityIndex].Color, 1));
         Append(new PriorityResetEvent(0, req.PlayerIndex));
         Pending = null;
         AutoAdvance();
@@ -2717,7 +2721,8 @@ public sealed partial class GameEngine
             if (Ctl(bo, StoredCtl.Actions) != pi || bo.Tapped) continue; // I23 (602.2)
             CardDefinition def;
             try { def = Cards.Get(bo.DefinitionId); } catch { continue; }
-            if (ProducesOf(bo) != null) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id));
+            var mana = ManaAbilitiesOf(bo); // H1: one action per mana ability (305.6); index 0 serializes as before
+            for (int mi = 0; mi < mana.Count; mi++) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id, mi));
         }
         avail.AddRange(AvailableAbilities(pi)); // 0.3.1 (slice B1)
         bool canSorcery = CanPlaySorcerySpeed(pi);

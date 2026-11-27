@@ -206,7 +206,41 @@ public static class CheckCard
         int me = eng.State.Battlefield.FirstOrDefault(id => eng.State.Objects[id].DefinitionId == def.Id, -1);
         if (me < 0) throw new Exception("land did not enter the battlefield");
         Validate(eng);
-        return EntryCheck(eng, def, me);
+        string entry = EntryCheck(eng, def, me);
+        return entry + ManaCheck(eng, def, me);
+    }
+
+    /// <summary>H1 (0.3.15, walkthrough 2026-11-27 §5): activate each of the land's mana abilities by `AbilityIndex` (untapping by
+    /// passing to the next turn) and require one mana of that color. A land whose derived types include a basic land type but
+    /// which offers no mana action fails: that is the pre-H bug's signature.</summary>
+    private static string ManaCheck(GameEngine eng, CardDefinition def, int me)
+    {
+        var abilities = EffectHooks.EffectiveManaAbilities(eng.State.Objects[me], eng.State, eng.Cards);
+        var (_, subs) = EffectHooks.DerivedTypes(eng.State.Objects[me], eng.State, eng.Cards);
+        if (abilities.Count == 0)
+        {
+            if (subs.Any(EffectHooks.IsBasicLandType))
+                throw new Exception($"no mana action: {def.Name} has basic land type(s) {string.Join(" ", subs.Where(EffectHooks.IsBasicLandType))} (305.6)");
+            return "";
+        }
+        var letters = new List<string>();
+        for (int i = 0; i < abilities.Count; i++)
+        {
+            if (eng.State.Objects[me].Tapped || !(eng.Pending is PriorityActionRequest p0 && p0.PlayerIndex == 0 && p0.Step is TurnStep.Main1 or TurnStep.Main2))
+                ActivatedAbilityTests.NextMain(eng, 0);
+            if (eng.Pending is not PriorityActionRequest pr || pr.PlayerIndex != 0) throw new Exception("mana: no priority for the land's controller");
+            if (!pr.Available.Any(a => a.Type == PriorityActionType.ActivateManaAbility && a.CardObjectId == me && a.AbilityIndex == i))
+                throw new Exception($"no mana action #{i} offered for {def.Name}");
+            int before = eng.Log.OfType<ManaAddedEvent>().Count();
+            var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.ActivateManaAbility, me, i));
+            if (!r.Ok) throw new Exception($"mana ability #{i}: " + r.Rejection?.Reason);
+            var added = eng.Log.OfType<ManaAddedEvent>().Skip(before).ToList();
+            if (added.Count != 1 || added[0].Color != abilities[i].Color || added[0].Amount != 1)
+                throw new Exception($"mana ability #{i} did not add exactly one {abilities[i].Color}");
+            Validate(eng);
+            letters.Add("{" + abilities[i].Color switch { ManaColor.White => "W", ManaColor.Blue => "U", ManaColor.Black => "B", ManaColor.Red => "R", ManaColor.Green => "G", _ => "C" } + "}");
+        }
+        return "; mana: " + string.Join(", ", letters);
     }
 
     /// <summary>TEST-ONLY ablation (ruling 19f32e5 D0.1): skip the entry check on non-creature permanents (the pre-D0 gap).</summary>

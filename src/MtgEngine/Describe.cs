@@ -95,7 +95,16 @@ public static class Describe
         if (def.Statics != null)
             foreach (var s in def.Statics)
                 out_.Add(StaticSentence(def, s));
-        if (def.Produces.HasValue)
+        // H1 (0.3.15, walkthrough 2026-11-27 §5): basic land types print their intrinsic mana as Oracle reminder text, in printed
+        // order ("({T}: Add {R} or {W}.)"); a folded spelled-out copy is not printed twice; any other printed mana ability is.
+        var basicColors = (def.Types ?? new List<string>()).Contains("Land", StringComparer.OrdinalIgnoreCase)
+            ? (def.Subtypes ?? new List<string>()).Select(EffectHooks.BasicLandTypeColor).Where(c => c != null).Select(c => ManaLetter(c!.Value)).Distinct().ToList()
+            : new List<string>();
+        if (basicColors.Count > 0)
+            out_.Add("({T}: Add " + (basicColors.Count == 1 ? basicColors[0]
+                : basicColors.Count == 2 ? basicColors[0] + " or " + basicColors[1]
+                : string.Join(", ", basicColors.Take(basicColors.Count - 1)) + ", or " + basicColors[^1]) + ".)");
+        if (def.Produces.HasValue && !def.ProducesIsIntrinsic)
             out_.Add("{T}: Add " + ManaLetter(def.Produces.Value) + ".");
         if (def.Replacements != null)
             foreach (var r in def.Replacements)
