@@ -7,7 +7,7 @@
     "n": []
   },
   "manifestSkew": {
-    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew: the corpus (compiler 8ba2d48, ruling 9b8ced6) was computed against an engine manifest older than 0.3.6. 35 lines: 9 `equipNeedsEquipmentSubtype` (T1, ruling edb1cc6; n=35,103,301,394,939,1285,1378,1626,1667), 17 `spellBodyNotOnArtifact` (the 0.3.5 AE fix; compiler says Unimplemented/supported, engine Constraint), 9 `activatedTargets.attach` shape (the reference-oracle slot fix, ruling 669541a; the compiler's port read the slot by field name: n=379,745,990,1219,1275,1338,1496,1645,1730). Each is a Constraint in the engine; the manifest oracle agrees with the loader on every one. Engine 0.3.7 (E1, ruling 4ff86d6) adds 4: n=931 (a dies trigger with a watcher source {of: permanent} now loads), n=1019 (the same for leavesBattlefield; now rejected first as multi-type), n=1060 and n=1258 (relation is now legal at triggerSource, so the first failure is a constraint, not Position). Engine 0.3.8 (E2, ruling b40c0c9) retires selfScopedTriggerNeedsSelfSource and adds 2: n=961 (a dealsDamage trigger with source {self:false} is now rejected first by its target selector) and n=1050 (an attacks trigger with a watcher source {of: permanent} now loads).",
+    "reason": "Schema-valid lines whose verdict differs because of a manifest version skew: the corpus (compiler 8ba2d48, ruling 9b8ced6) was computed against an engine manifest older than 0.3.6. 35 lines: 9 `equipNeedsEquipmentSubtype` (T1, ruling edb1cc6; n=35,103,301,394,939,1285,1378,1626,1667), 17 `spellBodyNotOnArtifact` (the 0.3.5 AE fix; compiler says Unimplemented/supported, engine Constraint), 9 `activatedTargets.attach` shape (the reference-oracle slot fix, ruling 669541a; the compiler's port read the slot by field name: n=379,745,990,1219,1275,1338,1496,1645,1730). Each is a Constraint in the engine; the manifest oracle agrees with the loader on every one. Engine 0.3.7 (E1, ruling 4ff86d6) adds 4: n=931 (a dies trigger with a watcher source {of: permanent} now loads), n=1019 (the same for leavesBattlefield; now rejected first as multi-type), n=1060 and n=1258 (relation is now legal at triggerSource, so the first failure is a constraint, not Position). Engine 0.3.8 (E2, ruling b40c0c9) retires selfScopedTriggerNeedsSelfSource and adds 2: n=961 (a dealsDamage trigger with source {self:false} is now rejected first by its target selector) and n=1050 (an attacks trigger with a watcher source {of: permanent} now loads). Engine 0.3.14 (G1, ruling eb03fc5) makes grantKeyword legal in spell position and adds 2, both still unsupported: n=560 (a spell grantKeyword on creaturesYouControl, now rejected first as a Sorcery Land, Constraint) and n=831 (a spell grantKeyword on a stack target, now Unimplemented: no spell triple).",
     "n": [
       35,
       103,
@@ -18,10 +18,12 @@
       477,
       503,
       536,
+      560,
       574,
       691,
       745,
       816,
+      831,
       917,
       931,
       939,

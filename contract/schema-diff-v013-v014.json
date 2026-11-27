@@ -1,0 +1,13 @@
+{
+  "oldVersion": "0.13",
+  "newVersion": "0.14",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/spellTarget/enum: \u002BtargetArtifactOrCreatureYouControl",
+    "property #/$defs/selector: \u002BanyTypes"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}

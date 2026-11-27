@@ -66,7 +66,7 @@ internal sealed record DrawListRemainder(int DrawPlayer, int DrawsLeft, Replacem
 internal sealed record MassDestroyRemainder(int StackId, int SpellObjectId) : ReplacementRemainder;
 /// <summary>Fixed player-set damage: damage each remaining player, then Tail.</summary>
 internal sealed record DamageSetRemainder(int SourceId, int SourceController, int Amount, int? CauseStack,
-    ImmutableArray<int> RemainingPlayers, ReplacementTail Tail) : ReplacementRemainder;
+    ImmutableArray<int> RemainingPlayers, ReplacementTail Tail, ImmutableArray<int>? RemainingObjects = null) : ReplacementRemainder; // G1: then these permanents
 /// <summary>Fixed player-set life loss: each remaining player loses Amount, then Tail.</summary>
 internal sealed record LifeSetRemainder(int Amount, ImmutableArray<int> RemainingPlayers, ReplacementTail Tail) : ReplacementRemainder;
 /// <summary>Combat damage: continue the emission loops from these coordinates

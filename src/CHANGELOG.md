@@ -6,6 +6,12 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 ## [Unreleased] — 0.3.14: slice G (ruling eb03fc5)
 - G0: a counterspell whose countered target's move paused (616.1) resumes its own move through the same destination
   decision, so a resumed Adventure counterspell is exiled with its permission (716.3d, I18).
+- Schema **v0.14** (G1): selector `anyTypes`; spell `grantKeyword` with `keywords` on `targetArtifactOrCreatureYouControl`
+  (until end of turn); spell damage to each creature your opponents control (one damage event, INT-5; a pause stages the
+  remaining objects); trigger `firstMainPhase` (505.1a, your turn) and triggered `addMana` (not a mana ability, 605.1b).
+  Manifest `valuesSince` gates enum values by schema MINOR. Bofur and Glóin load and play (GTests). D48.
+- G2: check-card's Equipment smoke uses a colorless creature, so an Equipment of any color passes (Kor Halberd {W}).
+- Checker republished: `dist/engine-checkcard-0.3.14/`. G3: walkthrough only (intrinsic land mana, 305.6/305.7).
 
 ## 0.3.13: slice F, adventurer cards (ruling 8fc04fd)
 - Schema **v0.13**: card field `adventure` + layout `adventure` (CR 716). The Adventure is a second definition (`<id>::adventure`).

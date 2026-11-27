@@ -1,6 +1,6 @@
 {
   "engine": "0.3.14",
-  "dsl": "0.13",
+  "dsl": "0.14",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -14,7 +14,8 @@
     "0.10",
     "0.11",
     "0.12",
-    "0.13"
+    "0.13",
+    "0.14"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -48,6 +49,7 @@
     "draw",
     "endStep",
     "entersBattlefield",
+    "firstMainPhase",
     "leavesBattlefield",
     "upkeep"
   ],
@@ -233,9 +235,11 @@
   ],
   "effectTargets": [
     "eachCreature",
+    "eachCreatureOpponentsControl",
     "eachOpponent",
     "eachPlayer",
     "targetAny",
+    "targetArtifactOrCreatureYouControl",
     "targetCreature",
     "targetOpponent",
     "targetPlayer",
@@ -248,7 +252,8 @@
     "targetSpell",
     "targetAny",
     "targetPlayer",
-    "targetOpponent"
+    "targetOpponent",
+    "targetArtifactOrCreatureYouControl"
   ],
   "spellTriples": [
     {
@@ -284,6 +289,11 @@
     {
       "node": "createToken",
       "target": "you",
+      "targets": "none"
+    },
+    {
+      "node": "damage",
+      "target": "eachCreatureOpponentsControl",
       "targets": "none"
     },
     {
@@ -340,6 +350,11 @@
       "node": "gainLife",
       "target": "you",
       "targets": "none"
+    },
+    {
+      "node": "grantKeyword",
+      "target": "targetArtifactOrCreatureYouControl",
+      "targets": "targetArtifactOrCreatureYouControl"
     },
     {
       "node": "loseLife",
@@ -432,6 +447,9 @@
     "Unimplemented"
   ],
   "triggerShapes": {
+    "addMana": [
+      "you"
+    ],
     "damage": [
       "eachOpponent",
       "eachPlayer",
@@ -1126,6 +1144,23 @@
     "manaPattern": "^(\\{([0-9]\u002B|[WUBRGC])\\})\u002B$",
     "selector": {
       "fields": {
+        "anyTypes": {
+          "type": "enumlist",
+          "values": [
+            "Artifact",
+            "Creature",
+            "Enchantment",
+            "Instant",
+            "Land",
+            "Sorcery"
+          ],
+          "valuesFrom": null,
+          "positions": [
+            "target"
+          ],
+          "sub": null,
+          "since": "0.14"
+        },
         "controller": {
           "type": "enum",
           "values": [
@@ -1461,7 +1496,9 @@
           "eachCreature": "{\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "self": "{\u0022self\u0022:true}",
           "creaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
-          "targetCreatureYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
+          "targetCreatureYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
+          "targetArtifactOrCreatureYouControl": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
+          "eachCreatureOpponentsControl": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
         },
         "attachment": {
           "self": "{\u0022self\u0022:true}"
@@ -1496,6 +1533,8 @@
           "equippedCreature"
         ],
         "target": [
+          "eachCreatureOpponentsControl",
+          "targetArtifactOrCreatureYouControl",
           "targetCreatureYouControl"
         ]
       }
@@ -1846,12 +1885,16 @@
             "values": [
               "none",
               "targetAny",
+              "targetArtifactOrCreatureYouControl",
               "targetCreature",
               "targetOpponent",
               "targetPlayer",
               "targetSpell"
             ],
-            "nonEmpty": false
+            "nonEmpty": false,
+            "valuesSince": {
+              "targetArtifactOrCreatureYouControl": "0.14"
+            }
           }
         },
         "effects": [
@@ -1866,6 +1909,7 @@
           "destroyAll",
           "draw",
           "gainLife",
+          "grantKeyword",
           "loseLife",
           "moveZone",
           "unattach"
@@ -1881,6 +1925,7 @@
           "destroyAll",
           "draw",
           "gainLife",
+          "grantKeyword",
           "loseLife",
           "moveZone"
         ],
@@ -1942,10 +1987,14 @@
                   "draw",
                   "endStep",
                   "entersBattlefield",
+                  "firstMainPhase",
                   "leavesBattlefield",
                   "upkeep"
                 ],
-                "nonEmpty": false
+                "nonEmpty": false,
+                "valuesSince": {
+                  "firstMainPhase": "0.14"
+                }
               },
               "source": {
                 "type": "selector",
@@ -1977,6 +2026,7 @@
         },
         "effects": [
           "addCounters",
+          "addMana",
           "attach",
           "createToken",
           "damage",
@@ -1986,6 +2036,7 @@
           "unattach"
         ],
         "effectsImplemented": [
+          "addMana",
           "damage",
           "draw",
           "gainLife",
@@ -2870,7 +2921,33 @@
               "vigilance",
               "ward"
             ],
-            "nonEmpty": false
+            "nonEmpty": false,
+            "requiredUnless": "keywords"
+          },
+          "keywords": {
+            "type": "strlist",
+            "required": false,
+            "values": [
+              "cant_attack",
+              "cant_block",
+              "deathtouch",
+              "defender",
+              "double_strike",
+              "first_strike",
+              "flash",
+              "flying",
+              "haste",
+              "hexproof",
+              "indestructible",
+              "lifelink",
+              "menace",
+              "reach",
+              "trample",
+              "vigilance",
+              "ward"
+            ],
+            "nonEmpty": true,
+            "since": "0.14"
           },
           "target": {
             "type": "selector",
@@ -3025,6 +3102,9 @@
       "loseLife": [
         "eachOpponent",
         "eachPlayer",
+        "you"
+      ],
+      "addMana": [
         "you"
       ]
     },
@@ -3360,6 +3440,50 @@
         "then": []
       },
       {
+        "id": "grantKeywordsNotActivated",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "kind",
+            "op": "eq",
+            "value": "activated"
+          },
+          {
+            "path": "effects[*].node",
+            "op": "eq",
+            "value": "grantKeyword"
+          },
+          {
+            "path": "effects[*].keywords",
+            "op": "present"
+          }
+        ],
+        "then": []
+      },
+      {
+        "id": "triggeredAddManaOneColor",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "kind",
+            "op": "eq",
+            "value": "triggered"
+          },
+          {
+            "path": "effects[*].node",
+            "op": "eq",
+            "value": "addMana"
+          },
+          {
+            "path": "effects[*].orColors",
+            "op": "present"
+          }
+        ],
+        "then": []
+      },
+      {
         "id": "targetModeNotOnCard",
         "scope": "selector",
         "kind": "forbids",
@@ -3373,6 +3497,22 @@
             "path": "of",
             "op": "eq",
             "value": "card"
+          }
+        ],
+        "then": []
+      },
+      {
+        "id": "selfExcludes_anyTypes",
+        "scope": "selector",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "self",
+            "op": "present"
+          },
+          {
+            "path": "anyTypes",
+            "op": "present"
           }
         ],
         "then": []

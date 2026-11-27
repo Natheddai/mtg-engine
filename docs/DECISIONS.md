@@ -56,6 +56,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D45 | 0.3.12, slice E1 | Tokens cease by a logged SBA (704.5d); 111.8 a declared approximation |
 | D46 | 0.3.13, slice F | Adventurer cards: second definition, stack flag, exile tail, play permissions |
 | D47 | 0.3.13, slice F | A copy of an Adventure spell ceases without being exiled (I17 shortcut) |
+| D48 | 0.3.14, slice G | Per-value schema gates (`valuesSince`); object damage sets stage their remaining objects; trigger mana color rides the trigger |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -435,3 +436,19 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (INT-8 point 2). The gap: no "put into exile" move is logged for the copy. Nothing observable depends on it: no shipped
   trigger or replacement watches cards being exiled, and the copy could never be cast (it isn't a card). Pinned by
   `Test_F_Copy_IsAnAdventure_CeasesWithoutExile_D47`; an exile-watching trigger or replacement reopens this entry.
+- 2026-11-27 (0.3.14, slice G, ruling eb03fc5) — **Three small structural choices for Bofur and Glóin.**
+  (1) *Per-value version gates.* A new enum value inside an existing field (`targets: targetArtifactOrCreatureYouControl`,
+  trigger `on: firstMainPhase`) is gated by `FieldSpec.ValuesSince` (manifest `valuesSince`: value → first schema MINOR).
+  A file stamped below it fails as Vocabulary, in the loader's v0.6 checker and in the reference oracle alike; fields keep
+  `Since`. Alternative rejected: a new field per value (the schema would grow shapes the compiler never needs). The two
+  new shorthand words and `firstMainPhase` are v0.6-only (`V06OnlyShorthands`, as AE's equip target): a pre-0.6 file is
+  rejected by name both ways, so the lowering cross-check stays equal. Two ability-scope constraints keep the shared node
+  slots honest: `grantKeywordsNotActivated` (`keywords` is the spell shape) and `triggeredAddManaOneColor` (no `orColors`).
+  (2) *Damage to a set of objects.* "Each creature your opponents control" is chosen when the spell resolves (no
+  targets), read through the characteristics view (`Selectors`, I21) and dealt inside one damage group (one event,
+  INT-5). If one hit pauses (616.1), `DamageSetRemainder` carries the remaining object ids (new trailing field
+  `RemainingObjects`, default null, so older remainders are unchanged); at resume each remaining object is re-checked on
+  the battlefield (I18). Spell-only: the activated table excludes the word (the activated path reads player sets only).
+  (3) *Triggered `addMana`.* The color rides the trigger (`TriggerDef`, `QueuedTrigger`, `StackItem`, and an additive
+  `TriggerPlacedEvent.ManaColor`, null when absent so older logs keep their hash). `EventSchema` stays 2 (additive, as
+  D43). Glóin's trigger is not a mana ability (605.1b): it is put on the stack and resolves to a `ManaAddedEvent`.

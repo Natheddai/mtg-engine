@@ -42,7 +42,8 @@ public sealed record FieldSpec(
     // before, ruling 7cf8241 F2). Not exported: the compiler writes 0.6 files only.
     [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false,
     string? Since = null,           // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
-    string? RequiredUnless = null); // D2 (0.12): Required, unless this sibling field is present (createToken predefined)
+    string? RequiredUnless = null,  // D2 (0.12): Required, unless this sibling field is present (createToken predefined)
+    Dictionary<string, string>? ValuesSince = null); // G1 (0.14): enum values that a file must declare a later schema MINOR for
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null); // Since: E1 (0.9)
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
@@ -157,6 +158,8 @@ public sealed record V06Tables(
             ["other"] = new("bool", null, allPos),
             // E1 (ruling 4ff86d6, schema v0.9): token = true matches tokens, false nontoken (111.1). Watcher sources only.
             ["token"] = new("bool", null, new[] { "triggerSource" }, Since: "0.9"),
+            // G1 (schema v0.14): "artifact or creature": at least one of these types (types = all of them). Chosen targets only.
+            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target" }, Since: "0.14"),
             // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
             ["stats"] = new("stats", null, new[] { "conditionObject", "effectCount", "target" },
                 new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } }),
@@ -188,6 +191,9 @@ public sealed record V06Tables(
                 ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 // AE (v0.6-only): equip's target (702.6a).
                 ["targetCreatureYouControl"] = "{\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                // G1 (v0.14): Concerted Care's target; Easy Pickings' set.
+                ["targetArtifactOrCreatureYouControl"] = "{\"anyTypes\":[\"Artifact\",\"Creature\"],\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\"}",
+                ["eachCreatureOpponentsControl"] = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
             },
             ["attachment"] = new()
             {
@@ -297,19 +303,23 @@ public sealed record V06Tables(
             ["skip"] = new(new()),
             // 0.3.2 (schema v0.7): resolution-created continuous effects of activated abilities (611.2c locked set, 613.7b).
             ["gainControl"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["target"] = tgt }, "0.7"),
-            ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["keyword"] = Enum(DslVocabulary.Keywords, true), ["target"] = tgt }, "0.7"),
+            ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }),
+                ["keyword"] = Enum(DslVocabulary.Keywords, true) with { RequiredUnless = "keywords" },
+                ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, NonEmpty: true, Since: "0.14"), // G1: "gains hexproof and indestructible"
+                ["target"] = tgt }, "0.7"),
             ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = Int(true), ["target"] = tgt, ["toughness"] = Int(true) }, "0.7"),
             ["unattach"] = new(new() { ["attachment"] = Sel("attachment", true) }),
         };
 
-        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone", "unattach" };
-        string[] trigDefined = { "addCounters", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "unattach" };
+        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "unattach" };
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "unattach" }; // G1: addMana
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "unattach" };
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
             ["spell"] = new(true, false,
-                new() { ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray()) },
+                new() { ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
+                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14" } } },
                 spellDefined, DslVocabulary.SpellEffectNodes, 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0),
             ["triggered"] = new(true, false,
                 new()
@@ -320,7 +330,8 @@ public sealed record V06Tables(
                     ["limit"] = Enum(new[] { "oncePerTurn" }, false, Array.Empty<string>()),
                     ["trigger"] = new("object", true, Fields: new()
                     {
-                        ["on"] = Enum(DslVocabulary.TriggerEventsByName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), true),
+                        ["on"] = Enum(DslVocabulary.TriggerEventsByName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), true)
+                            with { ValuesSince = new() { ["firstMainPhase"] = "0.14" } }, // G1: 505.1a
                         ["source"] = Sel("triggerSource", true),
                         ["oneOrMore"] = new("bool", Since: "0.9"), // E1: 603.2c, once per event (INT-4)
                         ["combat"] = new("bool", Since: "0.10"),   // E2: combat damage only (510)
@@ -440,6 +451,13 @@ public sealed record V06Tables(
             new("asLongAsNeedsWhile", "ability", "implies", new[] { M("duration", "eq", "\"asLongAs\"") }, new[] { M("while", "present") }),
             new("whileNeedsAsLongAs", "ability", "implies", new[] { M("duration", "ne", "\"asLongAs\"") }, new[] { M("while", "absent") }),
             new("sorceryTimingNotFromHand", "ability", "forbids", new[] { M("timing", "eq", "\"sorcery\""), M("zone", "eq", "\"hand\"") }, Array.Empty<Match>()),
+            // G1 (0.3.14): `keywords` (several) is Concerted Care's spell shape; activated grantKeyword keeps one `keyword`. Found in
+            // verification: without this the tables over-promised it (the loader rejects it).
+            new("grantKeywordsNotActivated", "ability", "forbids",
+                new[] { M("kind", "eq", "\"activated\""), M("effects[*].node", "eq", "\"grantKeyword\""), M("effects[*].keywords", "present") }, Array.Empty<Match>()),
+            // G1: Glóin's triggered addMana is one color; a choice of color stays activated-only (the trigger has no decision).
+            new("triggeredAddManaOneColor", "ability", "forbids",
+                new[] { M("kind", "eq", "\"triggered\""), M("effects[*].node", "eq", "\"addMana\""), M("effects[*].orColors", "present") }, Array.Empty<Match>()),
             // selector scope
             new("targetModeNotOnCard", "selector", "forbids", new[] { M("mode", "eq", "\"target\""), M("of", "eq", "\"card\"") }, Array.Empty<Match>()),
         };
@@ -527,7 +545,8 @@ public sealed record V06Tables(
     /// v0.1-v0.5 file using one of these words stays rejected both ways (the lowering cross-check stays equal).</summary>
     public static readonly (string Position, string Word)[] V06OnlyShorthands =
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
-          ("staticAffected", "equippedCreature"), ("target", "targetCreatureYouControl") };
+          ("staticAffected", "equippedCreature"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
+          ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl") };   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
 

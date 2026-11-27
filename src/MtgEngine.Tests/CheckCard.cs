@@ -223,9 +223,14 @@ public static class CheckCard
 
     /// <summary>AE (0.3.5) artifact driver: cast it; an Equipment equips a grizzly (an AttachedEvent "equip" must follow);
     /// any other first activated ability is activated once and resolved. ValidateState throughout.</summary>
+    /// <summary>G2: a colorless creature from the stage set ({2}), payable from any basic.</summary>
+    internal const string EquipHelper = "fleeing_scout";
+
     private static string SmokeArtifact(CardDatabase db, CardDefinition def)
     {
-        var eng = NewGame(db, TestHelpers.Deck((LandFor(def.Cost), 16), (def.Id, 4), ("grizzly", 4)), 2101, CommandersFor(def));
+        // G2 (compiler finding O-9): the equip target is a colorless helper (Fleeing Scout, {2}), so the stocked lands (chosen by the
+        // card's own colors) always pay for it; the verdict no longer depends on the card's colors.
+        var eng = NewGame(db, TestHelpers.Deck((LandFor(def.Cost), 16), (def.Id, 4), (EquipHelper, 4)), 2101, CommandersFor(def));
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         int me = TestHelpers.SetupCreature(eng, 0, def.Id);
@@ -235,7 +240,7 @@ public static class CheckCard
         var acts = def.Activated ?? new List<ActivatedDef>();
         if (acts.Count == 0) return "smoke scenario completed (cast); state valid" + entry;
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
-        int bear = equip ? TestHelpers.SetupCreature(eng, 0, "grizzly") : -1;
+        int bear = equip ? TestHelpers.SetupCreature(eng, 0, EquipHelper) : -1;
         ActivatedAbilityTests.NextMain(eng, 0);
         ActivatedAbilityTests.Mana(eng, 0);
         var r = ActivatedAbilityTests.Act(eng, 0, me, 0, target: equip ? bear : null);
@@ -352,7 +357,7 @@ public static class CheckCard
                 TestHelpers.ResolveAll(eng);
             }
         }
-        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw))
+        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase)) // G1: FirstMainPhase
         {
             int t0 = eng.State.TurnNumber;
             TestHelpers.PassUntil(eng, e => e.State.TurnNumber >= t0 + 2 && e.State.Step == TurnStep.Main1
@@ -1153,6 +1158,22 @@ public static class CheckCard
             if (!eng.Log.OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == victim && m.CauseStackId != null
                 && m.FromZone == Zone.Battlefield && m.NewObject.Zone == Zone.Graveyard))
                 throw new Exception("no caused destroy move for the victim");
+        }
+        else if (def.Effect == CardEffect.GrantKeyword)
+        {
+            // G1 (Concerted Care's shape): the target is a creature you control (the colorless helper, G2); it must gain every keyword.
+            var eng2 = NewGame(db, TestHelpers.Deck((LandFor(def.Cost), 16), (def.Id, 4), (EquipHelper, 4)), 3002, CommandersFor(def));
+            TestHelpers.KeepAllMulligans(eng2);
+            TestHelpers.AdvanceRamping(eng2, 7);
+            int mine = TestHelpers.SetupCreature(eng2, 0, EquipHelper);
+            TestHelpers.DrawUntilHas(eng2, 0, def.Id, 1);
+            EnsureMana(eng2, 0, def.Cost ?? ManaCost.Zero);
+            TestHelpers.Cast(eng2, 0, TestHelpers.HandCardOf(eng2, 0, def.Id), mine);
+            TestHelpers.ResolveAll(eng2);
+            foreach (var kw in def.GrantedKeywords ?? new List<string>())
+                if (!EffectHooks.HasKeyword(eng2.State.Objects[mine], kw, eng2.State, db)) throw new Exception($"the target did not gain {kw}");
+            Validate(eng2);
+            eng = eng2;
         }
         else if (def.Effect == CardEffect.DestroyTargetCreature)
         {

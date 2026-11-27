@@ -628,6 +628,17 @@ public sealed partial class GameEngine
                 return;
             }
         }
+        // G1: then the remaining objects of a creature set (Easy Pickings), each still on the battlefield.
+        var objs = dsr.RemainingObjects ?? ImmutableArray<int>.Empty;
+        for (int i = 0; i < objs.Length; i++)
+        {
+            if (!State.Objects.TryGetValue(objs[i], out var o) || o.Zone != Zone.Battlefield) continue;
+            if (!DealEffectDamagePausable(dsr.SourceId, dsr.SourceController, dsr.Amount, null, objs[i], dsr.CauseStack))
+            {
+                _pendingReplacement!.SetRemainder(dsr with { RemainingPlayers = ImmutableArray<int>.Empty, RemainingObjects = objs.Skip(i + 1).ToImmutableArray() });
+                return;
+            }
+        }
         CloseDamageGroup();
         RunTail(dsr.Tail, null);
     }
@@ -1056,13 +1067,13 @@ public sealed partial class GameEngine
 
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
-        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false)
+        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
         int tid = State.NextTriggerId;
         Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander)));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor)));
     }
 
     /// <summary>Zone-change trigger detection, read from the LOGGED move event (replay never runs this).
@@ -1511,7 +1522,7 @@ public sealed partial class GameEngine
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, ImmutableArray<Target>.Empty, q.ConditionControlsDef, q.FromDelayed,
-            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander));
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor));
     }
 
     private SubmitResult SubmitDiscard(DiscardRequest req, DiscardResponse resp)
@@ -2089,6 +2100,7 @@ public sealed partial class GameEngine
         CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.AddCounters or CardEffect.MoveZoneTo => "targetCreature",
         CardEffect.CounterTargetSpell or CardEffect.CopySpell => "targetSpell",
         CardEffect.Attach => "targetCreatureYouControl", // AE: equip (702.6a), the controller read through the derived view (301.5b)
+        CardEffect.GrantKeyword => DslVocabulary.TargetArtifactOrCreatureYouControl, // G1: Concerted Care
         _ => null,
     });
 
@@ -2110,6 +2122,7 @@ public sealed partial class GameEngine
         // 0.3.1 fix: LoseLife with a chosen player was missing here, so a targeted loseLife spell had no options (never castable).
         if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo
                 or CardEffect.Attach // AE: equip targets a creature you control (the selector carries "you control")
+                or CardEffect.GrantKeyword // G1: an artifact or creature you control (the selector decides)
             || (def.Effect == CardEffect.LoseLife && def.TargetsRequired > 0))
         {
             // One-shot targeted effects (destroy, damage, counters, zone change) all
@@ -2117,6 +2130,7 @@ public sealed partial class GameEngine
             // DamageAny with targetType any/player/opponent additionally (or exclusively)
             // offers players; planeswalkers have no engine kind yet, so "any" = creatures + players.
             bool wantCreatures = def.TargetType is "creature" or "any"
+                || def.Effect == CardEffect.GrantKeyword // G1: permanents, the selector (artifact or creature you control) decides
                 || (def.Effect != CardEffect.DamageAny && def.TargetType is "" or null);
             if (wantCreatures) foreach (var id in State.Battlefield)
             {
@@ -2164,13 +2178,15 @@ public sealed partial class GameEngine
             case CardEffect.AddCounters:
             case CardEffect.MoveZoneTo:
             case CardEffect.Attach: // AE: equip, a creature you control (702.6a)
+            case CardEffect.GrantKeyword: // G1: an artifact or creature you control
                 if (t.Type != TargetType.Permanent) return $"{def.Name} targets permanents (got {t.Type}).";
                 if (!State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield)
                     return $"Target permanent {t.Id} is no longer on the battlefield.";
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
                 if (!TargetMatches(sel, PermanentCandidate(o), caster))
-                    return $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
+                    return def.Effect == CardEffect.GrantKeyword ? $"Target {t.Id} ({od.Name}) is not an artifact or creature you control."
+                        : $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
                 if (Ctl(o, StoredCtl.Protection) != caster && HasKeyword(o, Keywords.Hexproof)) // I23
                     return $"Target {od.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
                 return null;
@@ -2417,8 +2433,11 @@ public sealed partial class GameEngine
 
     private void FireStepTriggers(int stepSeq, TurnStep step)
     {
+        // G1 (505.1a, 505.1b): "your first main phase" is Main1, the turn's only precombat main phase; Main2 is never it.
         TriggerEvent want = step == TurnStep.Upkeep ? TriggerEvent.Upkeep
-            : step == TurnStep.End ? TriggerEvent.EndStep : TriggerEvent.None;
+            : step == TurnStep.End ? TriggerEvent.EndStep
+            : step == TurnStep.Main1 || (step == TurnStep.Main2 && (TestGAblation & GAblation.NotOnlyFirstMain) != 0) ? TriggerEvent.FirstMainPhase
+            : TriggerEvent.None;
         if (want == TriggerEvent.None) return;
         foreach (var id in State.Battlefield.ToArray())
         {
@@ -2431,7 +2450,7 @@ public sealed partial class GameEngine
                 int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
                 if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
-                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor);
             }
         }
     }
@@ -2820,6 +2839,12 @@ public sealed partial class GameEngine
                 if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + top.EffectValue,
                     new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLife))) return;
             }
+            else if (top.Effect == CardEffect.AddMana && top.ManaColor is ManaColor tmc)
+            {
+                // G1 (Glóin): a triggered ability that adds mana resolves from the stack (605.1b); the mana stays until the phase ends (106.4).
+                Append(new ManaAddedEvent(0, top.ControllerIndex, tmc, top.EffectValue));
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.None), null)) return;
+            }
             else if (top.Effect == CardEffect.DamageAny)
             {
                 var players = PlayerSet(top.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
@@ -2947,6 +2972,28 @@ public sealed partial class GameEngine
                             if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, null, tgt.Id, top.StackId, dttail)) return;
                         }
                     }
+                    else if (def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl)
+                    {
+                        // G1 (Easy Pickings): each creature your opponents control, a set fixed as it resolves (not a target), dealt
+                        // as one simultaneous damage event (INT-5's group; 120.3, SBAs afterwards). Your own creatures are untouched.
+                        var sel = Selectors.Shorthand("target", DslVocabulary.EachCreatureOpponentsControl)!;
+                        var victims = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var vo)
+                            && Selectors.Matches(sel, PermanentCandidate(vo), CasterContext(top.ControllerIndex))).ToImmutableArray();
+                        var dctail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.Damage, null, null);
+                        OpenDamageGroup();
+                        for (int i = 0; i < victims.Length; i++)
+                        {
+                            if (!State.Objects.TryGetValue(victims[i], out var vo2) || vo2.Zone != Zone.Battlefield) continue;
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, null, victims[i], top.StackId))
+                            {
+                                _pendingReplacement!.SetRemainder(new DamageSetRemainder(top.SourceObjectId, top.ControllerIndex, def.EffectValue, top.StackId,
+                                    ImmutableArray<int>.Empty, dctail, victims.Skip(i + 1).ToImmutableArray()));
+                                return;
+                            }
+                        }
+                        CloseDamageGroup();
+                        if (!RunTail(dctail, null)) return;
+                    }
                     else
                     {
                         // Fixed player set (e.g. "deals 2 damage to each opponent").
@@ -3040,6 +3087,26 @@ public sealed partial class GameEngine
                         CreateTokens(def.TokenId, p, def.EffectValue, top.StackId, $"{def.Name} creates tokens");
                     var totail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Token, null, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", totail);
+                    if (Paused()) return;
+                    break;
+                }
+            case CardEffect.GrantKeyword:
+                {
+                    // G1 (Concerted Care; 611.2c, 613.1f): the target gains each keyword until end of turn, one resolution-created
+                    // layer-6 effect per keyword; the affected set (the target) is locked now.
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    foreach (var kw in def.GrantedKeywords ?? new List<string>())
+                    {
+                        int seq = _seq; // 613.7b: the creating event's own Seq
+                        Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, top.SourceObjectId, def.Id, "grantKeyword",
+                            0, 0, DslVocabulary.TargetArtifactOrCreatureYouControl, "untilEndOfTurn", null, false, seq, Keyword: kw,
+                            Origin: "resolution", AffectedIds: ImmutableArray.Create(tgt.Id), CreatedTurn: State.TurnNumber)));
+                    }
+                    var gktail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.None, tgt.Id, null);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", gktail);
                     if (Paused()) return;
                     break;
                 }
