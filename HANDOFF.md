@@ -3,16 +3,16 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.13, Card DSL schema v0.13.
-- **Current ruling:** `8fc04fd` — approved slice E; slice F: adventurer cards (CR 716) per the approved walkthrough
-  (`docs/walkthroughs/2026-11-27-adventure.md`, Q1–Q4 answered), INT-8, declared approximation D47.
-- **This slice touches (walkthrough list, as approved):** decision types (`PriorityActionType.CastAdventure`); the spell's
-  stack-leaving routine and a new resolution tail (`MoveSpellToGraveyardOrCeasePausable` → exile, `AdventureExileTail`);
-  the characteristics view (`TryEffectiveDef`, 716.3b); spell copies (`AsAdventure`). Also the loader/checker/oracle
-  (`adventure`, schema v0.13), `PlayPermissions` + `PlayPermissionGrantedEvent`, `FTests`, test hook `TestMoveObject`.
-- **Next slice:** G — the three vocabulary items Bofur and Glóin still need (spell `grantKeyword` with two keywords, damage
-  to each creature your opponents control, a first-main-phase trigger adding mana). Standing order after that (ruling f6ebf39,
-  revised 669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
+- **Version:** engine 0.3.14, Card DSL schema v0.14.
+- **Current ruling:** `eb03fc5` — slice G: G0 (a paused counterspell's own move takes the fresh destination decision,
+  716.3d / I18), G1 (spell `grantKeyword` with `keywords`, selector `anyTypes`, spell damage to each creature your opponents
+  control, `firstMainPhase` trigger + triggered `addMana`; Bofur and Glóin load and play), G2 (check-card's Equipment smoke
+  is color-independent), G3 (walkthrough only: `docs/walkthroughs/2026-11-27-intrinsic-land-mana.md`, Q1–Q4 open). D48.
+- **This slice touches (walkthrough list):** the countered-spell paused remainder (`CounterTargetSpell` →
+  `ResolveSpellTail`, G0); pause/resume staging for an object damage set (`DamageSetRemainder.RemainingObjects`, G1).
+  Also the loader/checker/oracle (`valuesSince`, two new ability-scope constraints), describe, `GTests`.
+- **Next slice:** G3 code (intrinsic mana from basic land types, CR 305.6/305.7), once the walkthrough is approved.
+  Standing order after that (ruling f6ebf39, revised 669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
