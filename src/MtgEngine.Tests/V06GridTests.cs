@@ -79,7 +79,7 @@ public static class V06GridTests
         var targets = m.GetProperty("spellTargets").EnumerateArray().Select(x => x.GetString()!).ToList();
         var spell = V06Grid.Fillers.First(f => f.Name == "spell");
         var nodes = m.GetProperty("v06").GetProperty("effects").EnumerateObject().Select(x => x.Name).ToList();
-        int checkedValid = 0;
+        int checkedValid = 0, laterListed = 0;
         foreach (var node in nodes)
             foreach (var w in words)
                 foreach (var tg in targets)
@@ -89,12 +89,30 @@ public static class V06GridTests
                     string card = V06Grid.Apply(spell.Json, ("spell.effects[0]", eff.ToJsonString()), ("spell.targets", $"\"{tg}\""));
                     Compare(Oracle, $"triple {node}/{w.Name}/{tg}", card, t);
                     bool sup = V06Grid.Loader(card).Item1;
-                    Assert.Equal(triples.Contains((node, w.Name, tg)), sup, $"supported <=> spellTriples for ({node},{w.Name},{tg})");
+                    // G1 (0.3.14): this grid's files are stamped 0.6, so a cell needing a later MINOR (a `valuesSince` value, a selector
+                    // field with `since`) is rejected; those triples load at their own version (GTests).
+                    bool later = LaterThan06(m, tg, w.Value.GetString()!);
+                    Assert.Equal(triples.Contains((node, w.Name, tg)) && !later, sup, $"supported <=> spellTriples for ({node},{w.Name},{tg})");
                     if (sup) checkedValid++;
+                    if (later && triples.Contains((node, w.Name, tg))) laterListed++;
                 }
-        Assert.Equal(triples.Count, checkedValid, "every manifest triple loads supported through v0.6");
+        Assert.Equal(triples.Count, checkedValid + laterListed, "every manifest triple loads supported through v0.6 (at its own version)");
+        Assert.Equal(1, laterListed, "only Concerted Care's triple needs 0.14 (Easy Pickings' set is v0.6 selector vocabulary)");
         Console.WriteLine($"  v06 triple grid: {t.Cells} cells, {checkedValid} supported");
         Expect(t, "spell triple grid");
+    }
+
+    /// <summary>G1: whether a spell `targets` value or a target selector needs a schema MINOR above 0.6 (manifest `valuesSince` /
+    /// selector field `since`).</summary>
+    private static bool LaterThan06(JsonElement m, string targets, string selectorJson)
+    {
+        static bool After06(string v) => int.Parse(v.Split('.')[1]) > 6;
+        var tf = m.GetProperty("v06").GetProperty("abilityKinds").GetProperty("spell").GetProperty("fields").GetProperty("targets");
+        if (tf.TryGetProperty("valuesSince", out var vs) && vs.TryGetProperty(targets, out var v) && After06(v.GetString()!)) return true;
+        var fields = m.GetProperty("v06").GetProperty("selector").GetProperty("fields");
+        foreach (var p in JsonDocument.Parse(selectorJson).RootElement.EnumerateObject())
+            if (fields.TryGetProperty(p.Name, out var f) && f.TryGetProperty("since", out var s) && s.ValueKind == JsonValueKind.String && After06(s.GetString()!)) return true;
+        return false;
     }
 
     // ------------------------------------------------------------------ 3. the closed subtype table, every entry
@@ -366,7 +384,7 @@ public static class V06GridTests
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
         Assert.Equal("0.3.14", m.GetProperty("engine").GetString());
-        Assert.Equal("0.13", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.14", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");

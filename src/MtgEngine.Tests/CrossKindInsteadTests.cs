@@ -476,7 +476,7 @@ public static class CrossKindInsteadTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
         Assert.Equal("0.3.14", root.GetProperty("engine").GetString());
-        Assert.Equal("0.13", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.14", root.GetProperty("dsl").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters" }),
             "instead nodes must be exactly the hook six + C1's three entry modifications");

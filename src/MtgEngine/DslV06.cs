@@ -240,7 +240,9 @@ public sealed class V06Checker
         {
             case "enum":
                 if (v.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be a string"); break; }
-                if (!spec.Values!.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{v.GetString()}' unknown");
+                if (!spec.Values!.Contains(v.GetString()!, StringComparer.Ordinal)
+                    || (spec.ValuesSince != null && spec.ValuesSince.TryGetValue(v.GetString()!, out var vs) && !InVersion(vs))) // G1: a value from a later MINOR
+                    Fail(RejectionCauses.Vocabulary, $"'{name}' value '{v.GetString()}' unknown");
                 else if (spec.Implemented != null && !spec.Implemented.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{v.GetString()}' not implemented");
                 break;
             case "int":

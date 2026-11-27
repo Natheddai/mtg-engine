@@ -339,6 +339,14 @@ public static class Describe
         return $"Whenever {art}{noun}{ctl} {verb}";
     }
 
+    /// <summary>G1: one mana symbol per color (105.1).</summary>
+    private static string ManaSymbol(ManaColor c) => c switch
+    { ManaColor.White => "W", ManaColor.Blue => "U", ManaColor.Black => "B", ManaColor.Red => "R", ManaColor.Green => "G", _ => "C" };
+
+    /// <summary>G1: "a", "a and b", "a, b, and c".</summary>
+    private static string AndList(List<string> xs) => xs.Count switch
+    { 1 => xs[0], 2 => xs[0] + " and " + xs[1], _ => string.Join(", ", xs.Take(xs.Count - 1)) + ", and " + xs[^1] };
+
     private static string TriggerSentence(CardDefinition def, TriggerDef t)
     {
         string when = t.Event switch
@@ -351,9 +359,10 @@ public static class Describe
             TriggerEvent.Upkeep => "At the beginning of your upkeep",
             TriggerEvent.EndStep => "At the beginning of your end step",
             TriggerEvent.Draw => "Whenever you draw a card",
+            TriggerEvent.FirstMainPhase => "At the beginning of your first main phase", // G1: 505.1
             _ => $"When {def.Name} triggers",
         };
-        if (t.Source != null) when = WatcherWhen(t); // E1
+        if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(t); // E1 (G1: a step trigger's source is "you")
         if (t.IfControls != null) when += $", if you control {Article(t.IfControls)} {t.IfControls}";
         if (t.RequiresCommander) when += ", if you control your commander";
         string what = t.Effect switch
@@ -361,6 +370,7 @@ public static class Describe
             CardEffect.DrawCards => $"draw {(t.EffectValue == 1 ? "a card" : NumberWord(t.EffectValue) + " cards")}",
             CardEffect.GainLife => t.EffectValue == 1 ? "you gain 1 life" : $"you gain {NumberWord(t.EffectValue)} life",
             CardEffect.DamageAny => $"deal {NumberWord(t.EffectValue)} damage to {PlayerSetPhrase(t.TargetPlayer)}",
+            CardEffect.AddMana when t.ManaColor is { } mc => "add " + string.Concat(Enumerable.Repeat("{" + ManaSymbol(mc) + "}", Math.Max(1, t.EffectValue))), // G1
             CardEffect.LoseLife => t.TargetPlayer switch
             {
                 "eachOpponent" => t.EffectValue == 1 ? "each opponent loses 1 life" : $"each opponent loses {NumberWord(t.EffectValue)} life",
@@ -388,7 +398,11 @@ public static class Describe
             "opponent" => $"Deal {NumberWord(def.EffectValue)} damage to target opponent.",
             _ => $"Deal {NumberWord(def.EffectValue)} damage to target creature.",
         },
+        CardEffect.DamageAny when def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl // G1: Easy Pickings
+            => $"Deal {NumberWord(def.EffectValue)} damage to each creature your opponents control.",
         CardEffect.DamageAny => $"Deal {NumberWord(def.EffectValue)} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
+        CardEffect.GrantKeyword when def.GrantedKeywords is { Count: > 0 } gk // G1: Concerted Care
+            => $"Target artifact or creature you control gains {AndList(gk.Select(k => k.Replace('_', ' ')).ToList())} until end of turn.",
         CardEffect.LoseLife when def.TargetsRequired > 0 => def.TargetType switch
         {
             "player" => def.EffectValue == 1 ? "Target player loses 1 life." : $"Target player loses {NumberWord(def.EffectValue)} life.",

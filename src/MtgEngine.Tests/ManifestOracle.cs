@@ -244,7 +244,9 @@ public sealed class ManifestOracle
         {
             case "enum":
                 if (v.ValueKind != JsonValueKind.String) { Bad("Structure"); break; }
-                if (!ValueSet(spec)!.Contains(v.GetString()!)) Bad("Vocabulary");
+                if (!ValueSet(spec)!.Contains(v.GetString()!)
+                    || (Prop(spec, "valuesSince", out var vsn) && vsn.TryGetProperty(v.GetString()!, out var vsv) && int.Parse(vsv.GetString()!.Split('.')[1]) > minor))
+                    Bad("Vocabulary"); // 0.3.14: valuesSince gates a value to a later schema MINOR
                 else if (impl.ValueKind == JsonValueKind.Array && !Has(impl, v.GetString()!)) Bad("Unimplemented");
                 break;
             case "int":

@@ -24,7 +24,7 @@ public static class EngineVersion
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 13; // 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 14; // 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -79,8 +79,8 @@ public static class DslVersion
 public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
-    public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "loseLife", "moveZone" };
-    public static readonly string[] TriggerEffectNodes = { "damage", "draw", "gainLife", "loseLife" };
+    public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone" }; // G1: grantKeyword
+    public static readonly string[] TriggerEffectNodes = { "addMana", "damage", "draw", "gainLife", "loseLife" }; // G1: addMana (uses the stack, 605.1b)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
@@ -99,7 +99,10 @@ public static class DslVocabulary
     // addMana keeps the legacy shape table (ActivatedShapes); mana abilities are slice B2.
     public static Dictionary<string, string[]> ActivatedTargets => _activatedTargets ??= ActivatedEffectNodes
         .ToDictionary(n => n, n => ActivatedExtraTargets.TryGetValue(n, out var x) ? x
-            : SpellTriples.Where(t => t.Node == n).Select(t => t.Target).Distinct().OrderBy(y => y, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+            : SpellTriples.Where(t => t.Node == n && !SpellOnlyTargets.Contains(t.Target)).Select(t => t.Target).Distinct().OrderBy(y => y, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+    // G1 (0.3.14): spell-only words. Easy Pickings' set is resolved by the spell path only (Engine DamageAny); the activated
+    // path reads player sets, so an activated copy would resolve as a no-op. Kept out until an activated card needs it.
+    private static readonly HashSet<string> SpellOnlyTargets = new(StringComparer.Ordinal) { "eachCreatureOpponentsControl" };
     private static Dictionary<string, string[]>? _activatedTargets; // lazy: SpellTriples is initialised below this line
     /// <summary>The spell-triple "targets" operand for an activated (node, word): the triple is unique per pair.</summary>
     public static string ActivatedSpellTargets(string node, string word) => SpellTriples.Single(t => t.Node == node && t.Target == word).Targets;
@@ -110,6 +113,7 @@ public static class DslVocabulary
     {
         ["damage"] = new[] { "eachOpponent", "eachPlayer", "you" }, ["draw"] = new[] { "you" },
         ["gainLife"] = new[] { "you" }, ["loseLife"] = new[] { "eachOpponent", "eachPlayer", "you" },
+        ["addMana"] = new[] { "you" }, // G1
     };
     // Full closed effect vocabulary from the schema (spec §4). Nodes here but in
     // no implemented table load as Supported=false with a reason (never silent).
@@ -129,6 +133,7 @@ public static class DslVocabulary
         ["upkeep"] = TriggerEvent.Upkeep,
         ["endStep"] = TriggerEvent.EndStep,
         ["draw"] = TriggerEvent.Draw,
+        ["firstMainPhase"] = TriggerEvent.FirstMainPhase, // G1 (schema 0.14): "at the beginning of your first main phase"
     };
     // Object-scoped trigger events require scope "self" (CR 603); the rest allow self/you/each.
     public static readonly string[] SelfScopedTriggerEvents =
@@ -190,6 +195,9 @@ public static class DslVocabulary
             ("destroyAll", "eachCreature", "none"), ("addCounters", "targetCreature", "targetCreature"),
             ("moveZone", "targetCreature", "targetCreature"), ("copySpell", "targetSpell", "targetSpell"),
             ("copyPermanent", "targetCreature", "targetCreature"),
+            // G1 (0.3.14): Easy Pickings (a set, not a target) and Concerted Care.
+            ("damage", EachCreatureOpponentsControl, "none"),
+            ("grantKeyword", TargetArtifactOrCreatureYouControl, TargetArtifactOrCreatureYouControl),
         };
         foreach (var n in new[] { "damage", "loseLife" })
         {
@@ -206,7 +214,10 @@ public static class DslVocabulary
     // spellTriples is authoritative; "targetPermanent" is not a loader-accepted effect target and is gone.
     public static readonly string[] EffectTargets = SpellTriples.Select(t => t.Target)
         .Concat(ActivatedShapes.Select(a => a.Target)).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
-    public static readonly string[] SpellTargets = { "none", "targetCreature", "targetSpell", "targetAny", "targetPlayer", "targetOpponent" };
+    public static readonly string[] SpellTargets = { "none", "targetCreature", "targetSpell", "targetAny", "targetPlayer", "targetOpponent", "targetArtifactOrCreatureYouControl" };
+    /// <summary>G1 (0.3.14): the two new spell words (v06 shorthands; the selectors are in V06Tables).</summary>
+    public const string EachCreatureOpponentsControl = "eachCreatureOpponentsControl", TargetArtifactOrCreatureYouControl = "targetArtifactOrCreatureYouControl";
+    internal static readonly HashSet<string> G1SpellWords = new(StringComparer.Ordinal) { EachCreatureOpponentsControl, TargetArtifactOrCreatureYouControl };
     // Hook slice: instead-nodes implemented in replacement position (skip /
     // moveZone / preventDamage + draw / gainLife same-kind + cross-kind
     // draw→token, damage→draw, damage→gainLife (flat), damage→token).
@@ -676,6 +687,7 @@ public static partial class DslLoader
         string? copyNewTargets = null;
         List<string>? copyExceptKw = null, copyExceptTy = null;
         int copyPlus = 0;
+        List<string>? grantedKeywords = null;
         if (c.TryGetProperty("spell", out var spEl) && spEl.ValueKind == JsonValueKind.Object)
         {
             if (bad == null && kind != CardKind.Instant && kind != CardKind.Sorcery && !IsCloneShape(kind, spEl))
@@ -684,13 +696,19 @@ public static partial class DslLoader
             {
                 string tgt = spEl.TryGetProperty("targets", out var tEl) && tEl.ValueKind == JsonValueKind.String
                     ? tEl.GetString()! : "none";
+                string etgt0 = spEl.TryGetProperty("effects", out var e0s) && e0s.ValueKind == JsonValueKind.Array && e0s.GetArrayLength() > 0
+                    && e0s[0].ValueKind == JsonValueKind.Object && e0s[0].TryGetProperty("target", out var e0t) && e0t.ValueKind == JsonValueKind.String ? e0t.GetString()! : "";
                 if (!spEl.TryGetProperty("effects", out var eEl) || eEl.ValueKind != JsonValueKind.Array
                     || eEl.GetArrayLength() != DslVocabulary.EffectsFor("spell"))
                     bad = "spell needs exactly 1 effect in Phase 2";
+                // G1: the two new spell words exist only for v0.6+ input (V06OnlyShorthands), like AE's equip target.
+                else if (!v06Words && (DslVocabulary.G1SpellWords.Contains(tgt) || DslVocabulary.G1SpellWords.Contains(etgt0)))
+                    bad = $"spell word '{(DslVocabulary.G1SpellWords.Contains(tgt) ? tgt : etgt0)}' needs a v0.6+ file (schemaVersion 0.14 or later)";
                 else if (!TrySpellEffect(eEl[0], tgt, kind, id, oracleId, extra, out CardEffect ef, out int ev,
                     out int tr, out string tt, out string? tp, out string? tok, out string? ck,
                     out Zone? md, out bool mtt, out string? cnt, out List<string>? cek, out List<string>? cet, out int cpl, out string? ew)) bad = ew;
-                else { effect = ef; effectValue = ev; targetsRequired = tr; targetType = tt; effectTargetPlayer = tp; tokenId = tok; counterKind = ck; moveDestination = md; moveToLibraryTop = mtt; copyNewTargets = cnt; copyExceptKw = cek; copyExceptTy = cet; copyPlus = cpl; }
+                else { effect = ef; effectValue = ev; targetsRequired = tr; targetType = tt; effectTargetPlayer = tp; tokenId = tok; counterKind = ck; moveDestination = md; moveToLibraryTop = mtt; copyNewTargets = cnt; copyExceptKw = cek; copyExceptTy = cet; copyPlus = cpl;
+                    if (ef == CardEffect.GrantKeyword) grantedKeywords = GrantedKeywordsOf(eEl[0]); }
             }
         }
 
@@ -726,7 +744,7 @@ public static partial class DslLoader
             legendary, trigs, statics, keywords, ward, oracleId,
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
             new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
-            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId);
+            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords);
     }
 
     /// <summary>Clone shape: a creature carrying a spell body is only legal
@@ -878,6 +896,7 @@ public static partial class DslLoader
                     Power: Int("power", 0), Toughness: Int("toughness", 0), Duration: Str("duration") ?? "untilEndOfTurn");
             case "grantKeyword":
                 {
+                    if (e.TryGetProperty("keywords", out _)) { why = "activated grantKeyword 'keywords' not implemented (one keyword per effect)"; return null; }
                     string kw = (Str("keyword") ?? "").ToLowerInvariant();
                     if (!DslVocabulary.Keywords.Contains(kw)) { why = $"grantKeyword keyword '{kw}' unknown"; return null; }
                     return new AbilityEffect(CardEffect.GrantKeyword, 0, targeted ? 1 : 0, ttype, null, null, word, Keyword: kw, Duration: Str("duration") ?? "untilEndOfTurn");
@@ -1011,6 +1030,8 @@ public static partial class DslLoader
         string on = tr.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.String ? onEl.GetString()! : "";
         if (!DslVocabulary.TriggerEventsByName.TryGetValue(on, out var ev))
         { why = $"trigger event '{on}' not implemented in Phase 2"; return null; }
+        if (ev == TriggerEvent.FirstMainPhase && !v06Words) // G1: a v0.14 value (valuesSince); never a pre-0.6 word
+        { why = $"trigger event '{on}' needs a v0.6+ file (schemaVersion 0.14 or later)"; return null; }
         string scope = tr.TryGetProperty("scope", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "self";
         bool selfOnly = DslVocabulary.SelfScopedTriggerEventSet.Contains(on);
         // E1: a reduced v0.6+ card's watcher source (V06Tables.WatcherSource); never reachable from a pre-0.6 file.
@@ -1079,6 +1100,17 @@ public static partial class DslLoader
         }
         int val = e.TryGetProperty("count", out var coEl) && coEl.TryGetInt32(out int cn) ? cn
             : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
+        if (node == "addMana")
+        {
+            // G1 (605.1b): a triggered ability that adds mana isn't a mana ability unless it triggers from one; it uses the stack.
+            // One color, an amount (default 1); orColors (a choice) isn't implemented in a trigger.
+            if (e.TryGetProperty("orColors", out _)) { why = "trigger addMana orColors not implemented"; return null; }
+            string col = e.TryGetProperty("color", out var colEl) && colEl.ValueKind == JsonValueKind.String ? colEl.GetString()! : "";
+            if (ColorOf(col) is not ManaColor mc) { why = $"trigger addMana color '{col}' unknown"; return null; }
+            if (!e.TryGetProperty("amount", out _)) val = 1;
+            if (val < 1) { why = "trigger addMana needs amount >= 1"; return null; }
+            return new TriggerDef(ev, CardEffect.AddMana, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, ManaColor: mc);
+        }
         if (node == "draw" && val >= 1) return new TriggerDef(ev, CardEffect.DrawCards, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         if (node == "gainLife" && val >= 1) return new TriggerDef(ev, CardEffect.GainLife, val, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         if (node == "damage" && val >= 1) return new TriggerDef(ev, CardEffect.DamageAny, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
@@ -1098,7 +1130,7 @@ public static partial class DslLoader
         copyNewTargets = null; copyExceptKw = null; copyExceptTy = null; copyPlus = 0; why = null;
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
-        if (!DslVocabulary.DefinedEffectNodeSet.Contains(node))
+        if (!DslVocabulary.DefinedEffectNodeSet.Contains(node) && !DslVocabulary.SpellEffectNodeSet.Contains(node)) // G1: grantKeyword (a v0.6+ node)
         { why = $"spell effect node '{node}' unknown"; return false; }
         if (!DslVocabulary.SpellEffectNodeSet.Contains(node))
         { why = $"spell effect node '{node}' with target '{tgt}'/targets '{targets}' not implemented in Phase 2"; return false; }
@@ -1214,11 +1246,32 @@ public static partial class DslLoader
                     effect = CardEffect.CopyPermanent; targetsRequired = 1; targetType = "creature";
                     copyExceptKw = ekw; copyExceptTy = ety; copyPlus = plus; return true;
                 }
+            case "grantKeyword" when kind is CardKind.Instant or CardKind.Sorcery:
+                {
+                    // G1 (Concerted Care): one target, one or more keywords, until end of turn (611.2c; layer 6). Only keywords the
+                    // engine grants (the activated grantKeyword vocabulary).
+                    var kws = GrantedKeywordsOf(e);
+                    if (kws.Count == 0 || kws.Any(k => !DslVocabulary.Keywords.Contains(k)))
+                    { why = $"spell grantKeyword keywords '{string.Join(",", kws)}' unknown"; return false; }
+                    if (e.TryGetProperty("duration", out var du) && du.GetString() != "untilEndOfTurn")
+                    { why = "spell grantKeyword duration other than untilEndOfTurn not implemented"; return false; }
+                    effect = CardEffect.GrantKeyword; targetsRequired = 1; targetType = "artifactOrCreatureYouControl"; return true;
+                }
             default:
                 // Listed triple, but the node's parameters fail its guard (e.g. count/amount < 1).
                 why = $"spell effect node '{node}' (target '{tgt}'/targets '{targets}') has invalid parameters";
                 return false;
         }
+    }
+
+    /// <summary>G1: a grantKeyword's keywords (`keywords`, or the single `keyword`), lower-case, in order.</summary>
+    internal static List<string> GrantedKeywordsOf(JsonElement e)
+    {
+        var l = new List<string>();
+        if (e.TryGetProperty("keywords", out var ks) && ks.ValueKind == JsonValueKind.Array)
+            foreach (var k in ks.EnumerateArray()) { if (k.ValueKind == JsonValueKind.String && !l.Contains(k.GetString()!.ToLowerInvariant())) l.Add(k.GetString()!.ToLowerInvariant()); }
+        else if (e.TryGetProperty("keyword", out var k1) && k1.ValueKind == JsonValueKind.String) l.Add(k1.GetString()!.ToLowerInvariant());
+        return l;
     }
 
     /// <summary>Spell-effect target operand → loader params (damage/loseLife): a targeted shape needs one

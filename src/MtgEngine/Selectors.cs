@@ -30,13 +30,14 @@ public sealed record Selector(
     ImmutableArray<string> Types, ImmutableArray<string> NotTypes,
     ImmutableArray<string> Subtypes, ImmutableArray<string> NotSubtypes, ImmutableArray<string> Supertypes,
     ImmutableArray<string> Unhandled,
-    bool? Token = null); // E1 (v0.9): true = tokens only, false = nontoken only (111.1)
+    bool? Token = null, // E1 (v0.9): true = tokens only, false = nontoken only (111.1)
+    ImmutableArray<string> AnyTypes = default); // G1 (v0.14): has at least one of these card types ("artifact or creature")
 
 public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -53,7 +54,8 @@ public static class Selectors
         var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n)).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();
         return new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
             List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
-            e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null);
+            e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null,
+            List("anyTypes"));
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -100,6 +102,7 @@ public static class Selectors
         if (s.Other && c.Kind != CandidateKind.Player && c.Id == ctx.SourceObjectId) return false;
         if (!s.Types.IsEmpty && (c.Kind == CandidateKind.Player || !s.Types.All(t => c.View.Types.Contains(t)))) return false;
         if (!s.NotTypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotTypes.Any(t => c.View.Types.Contains(t))) return false;
+        if (!s.AnyTypes.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnyTypes.Any(t => c.View.Types.Contains(t)))) return false; // G1
         // E1: subtypes/supertypes/token read the caller's view (I21). A player has none of them.
         var subs = c.View.Subtypes ?? Array.Empty<string>();
         if (!s.Subtypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Subtypes.All(t => subs.Contains(t)))) return false;

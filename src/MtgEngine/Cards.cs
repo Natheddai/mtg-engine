@@ -69,6 +69,7 @@ public enum TriggerEvent
     Upkeep,            // beginning of each upkeep (Phase 2)
     EndStep,           // beginning of each end step (Phase 2)
     Draw,              // whenever you draw a card (Phase 2)
+    FirstMainPhase,    // G1 (0.3.14): beginning of the first main phase of the turn (505.1a, 505.1b)
 }
 
 /// <summary>An activated ability's cost list (CR 602.1a, 118), slice B1. Each kind appears at most once (loader-enforced).
@@ -134,7 +135,8 @@ public sealed record TriggerDef(
     bool OneOrMore = false,  // E1: 603.2c, once per event when at least one member matches (INT-4)
     bool Combat = false,     // E2: dealsDamage counts combat damage only (510)
     Selector? Recipient = null, // E2: dealsDamage "...to a player/opponent/you"; INT-5: once per matching recipient
-    string Scope = "self" // C0 (F3): trigger.scope. Player events (upkeep/endStep/draw): self ≡ you = the ability's controller's step/draw, each = every one
+    string Scope = "self", // C0 (F3): trigger.scope. Player events (upkeep/endStep/draw): self ≡ you = the ability's controller's step/draw, each = every one
+    ManaColor? ManaColor = null // G1: a triggered addMana's color (EffectValue = the amount); not a mana ability (605.1b)
 );
 
 /// <summary>One structured static ability (CR 604/611; layers slice wires all
@@ -253,7 +255,8 @@ public sealed record CardDefinition(
     string? UnsupportedCause = null, // 0.3.0: RejectionCauses code when Supported is false and the card came through the v0.6 checker; null for pre-0.6 files
     List<ActivatedDef>? Activated = null, // 0.3.1 (slice B1): non-mana activated abilities, by ability index
     string? AdventureId = null, // F (0.3.13, CR 716): the loader-registered definition of this card's Adventure (its alternative characteristics, 716.2)
-    string? AdventureOf = null  // F: on an Adventure definition, the adventurer card it belongs to (716.2c: one card)
+    string? AdventureOf = null, // F: on an Adventure definition, the adventurer card it belongs to (716.2c: one card)
+    List<string>? GrantedKeywords = null // G1 (0.3.14): a grantKeyword spell's keywords, until end of turn (layer 6, 611.2c)
 )
 {
     public bool IsLand => Kind == CardKind.Land;
