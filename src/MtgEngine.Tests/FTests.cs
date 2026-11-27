@@ -381,4 +381,58 @@ public static class FTests
 
     [MtgTest] public static void Test_F_616_1_StackToExile_HandFirst() => BothOrders(true);
     [MtgTest] public static void Test_F_616_1_StackToExile_LibraryFirst() => BothOrders(false);
+
+    // ================================================================== G0 (ruling eb03fc5): a paused counter, resumed
+    // An Adventure counterspell (the shape of Hypnotic Sprite // Mesmeric Glare) counters Test Bear. Two replacements apply to
+    // "a spell would be put into a graveyard from the stack" (hand / library bottom), so the countered spell's move pauses for
+    // the 616.1 choice. On resume, the counterspell itself must still go to exile with its permission (716.3d, I18).
+    internal const string Sprite = "g_sprite";
+    internal static readonly string SpriteCard = Adventurer(Sprite, "Test Sprite", "\"Creature\"", "\"subtypes\":[\"Faerie\"],\"power\":1,\"toughness\":1,",
+        Adv("Test Glare", "Instant", "{\"targets\":\"targetSpell\",\"effects\":[{\"node\":\"counter\",\"target\":{\"mode\":\"target\",\"of\":\"spell\"}}]}"));
+    private static string RedirectFromStackToGrave(string id, string name, string dest)
+        => Redirect(id, name, dest).Replace("\"toZone\":\"exile\"", "\"toZone\":\"graveyard\"");
+
+    private static void PausedCounter(bool handFirst, GameEngine.GAblation abl)
+    {
+        var db = Db(Doc("0.13", SpriteCard), Doc("0.2", RedirectFromStackToGrave("g_toHand", "Hand Redirect G", "hand"), RedirectFromStackToGrave("g_toLib", "Library Redirect G", "libraryBottom")));
+        var eng = Game(handFirst ? 8201UL : 8202UL, db, Sprite, Bear, "g_toHand", "g_toLib");
+        eng.TestGAblation = abl;
+        TestHelpers.Cast(eng, 0, InHand(eng, "g_toHand")); TestHelpers.ResolveAll(eng);
+        TestHelpers.Cast(eng, 0, InHand(eng, "g_toLib")); TestHelpers.ResolveAll(eng);
+        int bearHand = InHand(eng, Bear);
+        TestHelpers.Cast(eng, 0, bearHand);
+        int bearStack = StackObj(eng, bearHand);
+        int counter = CastAdventure(eng, Sprite, eng.State.Stack[^1].StackId);
+        int guard = 0;
+        while (eng.Pending is not ReplacementOrderRequest && guard++ < 20)
+        {
+            var p = Prio(eng);
+            Assert.True(eng.SubmitDecision(new PriorityActionResponse(p.RequestId, p.PlayerIndex, PriorityActionType.Pass)).Ok, "pass");
+        }
+        var req = eng.Pending as ReplacementOrderRequest ?? throw new Exception("616.1: the countered spell's move pauses");
+        Assert.Equal(2, req.CandidateReplacementIds.Length, "both replacements apply to the countered spell");
+        int handId = eng.State.ReplacementEffects.Single(r => req.CandidateReplacementIds.Contains(r.Id) && eng.State.Objects.TryGetValue(r.SourceObjectId, out var src) && src.DefinitionId == "g_toHand").Id;
+        var order = handFirst ? req.CandidateReplacementIds.OrderBy(i => i == handId ? 0 : 1) : req.CandidateReplacementIds.OrderBy(i => i == handId ? 1 : 0);
+        Assert.True(eng.SubmitDecision(new ReplacementOrderResponse(req.RequestId, 0, order.ToImmutableArray())).Ok, "order");
+        TestHelpers.AutoHandleNonPriority(eng);
+        var bearMv = LastMoveOf(eng, bearStack);
+        if (handFirst) Assert.True(bearMv.NewObject.Zone == Zone.Hand, "the countered Bear went where the chosen replacement sent it: hand");
+        else Assert.True(bearMv.NewObject.Zone == Zone.Library, "the countered Bear went where the chosen replacement sent it: library");
+        var cMv = LastMoveOf(eng, counter);
+        Assert.True(cMv.NewObject.Zone == Zone.Exile, "the resumed Adventure counterspell is exiled (716.3d)");
+        Assert.True(PermissionFor(eng, cMv.NewObject.Id, 0), "with its permission");
+        Assert.True(eng.Log.OfType<SpellResolvedEvent>().Any(r => r.Outcome == SpellOutcome.Counter), "resolved as a counter");
+        Finish(eng);
+    }
+
+    [MtgTest] public static void Test_G0_PausedCounter_AdventureExiled_HandFirst() => PausedCounter(true, GameEngine.GAblation.None);
+    [MtgTest] public static void Test_G0_PausedCounter_AdventureExiled_LibraryFirst() => PausedCounter(false, GameEngine.GAblation.None);
+
+    [MtgTest]
+    public static void Test_G0_Ablation_CounterResumeToGraveyard_Fails()
+    {
+        try { PausedCounter(true, GameEngine.GAblation.CounterResumeToGraveyard); }
+        catch (Exception e) { Console.WriteLine("  ablation CounterResumeToGraveyard: " + e.Message); return; }
+        throw new Exception("ablated: the paused-counter test should fail");
+    }
 }

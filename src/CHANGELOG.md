@@ -3,7 +3,11 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.13: slice F, adventurer cards (ruling 8fc04fd)
+## [Unreleased] — 0.3.14: slice G (ruling eb03fc5)
+- G0: a counterspell whose countered target's move paused (616.1) resumes its own move through the same destination
+  decision, so a resumed Adventure counterspell is exiled with its permission (716.3d, I18).
+
+## 0.3.13: slice F, adventurer cards (ruling 8fc04fd)
 - Schema **v0.13**: card field `adventure` + layout `adventure` (CR 716). The Adventure is a second definition (`<id>::adventure`).
 - `PriorityActionType.CastAdventure`; on the stack as an Adventure only the alternative characteristics (716.3b). A
   resolving Adventure goes to exile and its controller may cast the card from there (`PlayPermissionGrantedEvent`,

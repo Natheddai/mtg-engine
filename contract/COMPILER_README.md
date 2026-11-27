@@ -1,4 +1,4 @@
-# Card-compiler contract — MTG engine 0.3.13 / Card DSL 0.13
+# Card-compiler contract — MTG engine 0.3.14 / Card DSL 0.13
 
 This folder is the whole interface between the engine and the card compiler.
 The compiler vendors a copy, pinned by engine version, and never edits it. The
