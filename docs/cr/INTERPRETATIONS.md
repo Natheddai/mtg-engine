@@ -198,3 +198,15 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   Point 3: casting as an Adventure uses the Adventure's own cost through the normal cast path; nothing alternative-cost
   exists in the engine. Point 4: a copy effect copies the definition, so `AdventureId` comes with it (no test: no shipped
   effect lets a copy of a permanent be cast as an Adventure).
+
+## INT-9 — A land with two basic land types has two mana abilities (CR 305.6)
+- **Question.** Does a land with two basic land types (Plateau: Mountain Plains, reminder "({T}: Add {R} or {W}.)") have two
+  mana abilities or one ability with a color choice?
+- **Ruling.** Two abilities, one per basic land type. CR 305.6: an object with the land card type and a basic land type "has
+  the intrinsic ability '{T}: Add [mana symbol]'" for that type, and 305.7 gains "the appropriate mana ability for each new
+  basic land type". The reminder text "{R} or {W}" is shorthand for the two abilities.
+- **Sources.** Level 1: CR 305.6, 305.7 (2026-11-06, `docs/cr/MagicCompRules_20261106.txt`).
+- **Date.** Ruling 2b38e8b (slice H, G3 Q1), 2026-11-27 (`rulings/2026-11-27-2b38e8b-slice-h-go.md`).
+- **Level.** 1.
+- **Tests.** `HTests.Test_H1_Plateau_TwoAbilities_RThenW_OutOfRangeRejected`, `Test_H1_RadiantSummit_EntersTappedThenROrW`.
+

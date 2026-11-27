@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.14",
+  "engine": "0.3.15",
   "dsl": "0.14",
   "dslAccepted": [
     "0.1",
@@ -3788,6 +3788,18 @@
         "token",
         "types"
       ]
+    },
+    "intrinsicLandMana": {
+      "rule": "305.6",
+      "basicLandTypes": {
+        "Plains": "W",
+        "Island": "U",
+        "Swamp": "B",
+        "Mountain": "R",
+        "Forest": "G"
+      },
+      "abilitiesPerType": 1,
+      "foldsSpelledOut": true
     }
   }
 }

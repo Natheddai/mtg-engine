@@ -565,11 +565,54 @@ public static class EffectHooks
     /// (0.3.2; B1 read the printed list without this check).</summary>
     public static bool AbilitiesRemoved(GameObject obj, GameState state, CardDatabase cards) => AbilityWiped(obj, state, cards);
 
-    /// <summary>Effective mana ability after layer 6 (null when wiped).</summary>
+    /// <summary>H1 (0.3.15, CR 305.6): each basic land type's intrinsic mana ability, in 305.6's order (W, U, B, R, G). The
+    /// manifest key `v06.intrinsicLandMana` is this table (I12).</summary>
+    public static readonly (string Type, ManaColor Color)[] BasicLandMana =
+    {
+        ("Plains", ManaColor.White), ("Island", ManaColor.Blue), ("Swamp", ManaColor.Black), ("Mountain", ManaColor.Red), ("Forest", ManaColor.Green),
+    };
+    public static bool IsBasicLandType(string subtype) => BasicLandMana.Any(b => string.Equals(b.Type, subtype, StringComparison.OrdinalIgnoreCase));
+    public static ManaColor? BasicLandTypeColor(string subtype)
+    {
+        foreach (var b in BasicLandMana) if (string.Equals(b.Type, subtype, StringComparison.OrdinalIgnoreCase)) return b.Color;
+        return null;
+    }
+
+    /// <summary>TEST-ONLY ablations for slice H (ruling 2b38e8b): `NoFold` makes the loader keep a spelled-out intrinsic ability
+    /// as rules text (an engine Plains gets two {W} abilities); `IntrinsicOff` drops the 305.6 derivation (the pre-H bug).</summary>
+    [Flags] internal enum HAblation { None = 0, NoFold = 1, IntrinsicOff = 2 }
+    internal static HAblation TestHAblation { get; set; }
+
+    /// <summary>One mana ability an object has now (H1): its color, and whether it is a basic land type's intrinsic ability.</summary>
+    public sealed record ManaAbility(ManaColor Color, bool Intrinsic);
+
+    /// <summary>H1 (0.3.15, walkthrough 2026-11-27 §2, INT-9): the object's mana abilities, by `AbilityIndex`. One intrinsic ability per
+    /// basic land type in its *derived* subtypes when its derived types include Land (305.6; layers 1-4, so a copy or a layer-4
+    /// "in addition" type counts, 305.7), then its printed ability unless the loader folded it (§4). Empty when a layer-6
+    /// removeAllAbilities applies: layer 6 follows layer 4 whatever the timestamps (613.1f, 613.7). Computed, never cached (I10).</summary>
+    public static List<ManaAbility> EffectiveManaAbilities(GameObject obj, GameState state, CardDatabase cards)
+    {
+        var list = new List<ManaAbility>();
+        if (!TryEffectiveDef(obj, state, cards, out var def) || def == null) return list;
+        if (AbilityWiped(obj, state, cards)) return list;
+        bool intrinsicOn = (TestHAblation & HAblation.IntrinsicOff) == 0;
+        if (intrinsicOn)
+        {
+            var (types, subtypes) = DerivedTypes(obj, state, cards);
+            if (types.Contains("Land", StringComparer.OrdinalIgnoreCase))
+                foreach (var (t, c) in BasicLandMana)
+                    if (subtypes.Contains(t, StringComparer.OrdinalIgnoreCase)) list.Add(new ManaAbility(c, true));
+        }
+        if (def.Produces is ManaColor p && !(def.ProducesIsIntrinsic && intrinsicOn)) list.Add(new ManaAbility(p, false));
+        return list;
+    }
+
+    /// <summary>Effective mana ability after layer 6 (null when wiped): the first of `EffectiveManaAbilities`, for callers that
+    /// only ask whether the object has one.</summary>
     public static ManaColor? EffectiveProduces(GameObject obj, GameState state, CardDatabase cards)
     {
-        if (!TryEffectiveDef(obj, state, cards, out var def) || def?.Produces == null) return null;
-        return AbilityWiped(obj, state, cards) ? null : def.Produces;
+        var abs = EffectiveManaAbilities(obj, state, cards);
+        return abs.Count == 0 ? null : abs[0].Color;
     }
 
     /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>

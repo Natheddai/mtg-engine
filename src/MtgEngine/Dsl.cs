@@ -17,7 +17,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.14"; // 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.15"; // 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
@@ -739,12 +739,19 @@ public static partial class DslLoader
             else { extra.Add(advDef with { AdventureOf = id }); adventureId = advDef.Id; }
         }
 
+        // H1 (0.3.15, walkthrough 2026-11-27 §4, ruling 2b38e8b Q2): a spelled-out legacy land ability whose color is the symbol of a
+        // basic land type the card prints is that type's intrinsic ability written out (305.6): folded, so it is never doubled and
+        // it follows the derived type (305.7). Any other color or shape stays rules text.
+        bool producesIsIntrinsic = produces is ManaColor pc && types.Contains("Land")
+            && subtypes.Any(st => EffectHooks.BasicLandTypeColor(st) == pc)
+            && (EffectHooks.TestHAblation & EffectHooks.HAblation.NoFold) == 0;
         return new CardDefinition(id, name, kind, typeLine, cost, power, toughness, text,
             basic, produces, entersTapped, effect, effectValue, targetsRequired, targetType,
             legendary, trigs, statics, keywords, ward, oracleId,
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
             new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
-            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords);
+            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords,
+            ProducesIsIntrinsic: producesIsIntrinsic);
     }
 
     /// <summary>Clone shape: a creature carrying a spell body is only legal
@@ -1496,6 +1503,10 @@ public static partial class DslLoader
             case "changeTypes":
                 if (!NonEmpty(addT) && !NonEmpty(remT) && !NonEmpty(addS) && !NonEmpty(remS))
                 { why = "static effect 'changeTypes' needs at least one of addTypes/removeTypes/addSubtypes/removeSubtypes"; return false; }
+                // H1 (ruling 2b38e8b Q3): removing a basic land type is CR 305.7's "set" form (the land loses its old land types and its
+                // rules-text abilities, then gains the new types' mana abilities), which no node implements yet: a named rejection.
+                if (remS != null && remS.FirstOrDefault(EffectHooks.IsBasicLandType) is string blt)
+                { why = $"static effect 'changeTypes' removes basic land type '{blt}': CR 305.7's set form (a land loses its old land types and rules-text abilities) not implemented"; return false; }
                 if (Has("power") || Has("toughness") || Has("keyword") || Has("colors") || Has("player"))
                 { why = "static effect 'changeTypes' takes no power/toughness/keyword/colors/player params"; return false; }
                 power = 0; tough = 0;

@@ -296,7 +296,7 @@ public static class TestHelpers
             }
             var mana = pr.Available.FirstOrDefault(a => a.Type == PriorityActionType.ActivateManaAbility);
             if (mana == null) return;
-            var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, player, PriorityActionType.ActivateManaAbility, mana.CardObjectId));
+            var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, player, PriorityActionType.ActivateManaAbility, mana.CardObjectId, mana.AbilityIndex));
             if (!r.Ok) throw new Exception("TapAll failed: " + r.Rejection?.Reason);
         }
     }

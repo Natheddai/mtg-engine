@@ -529,7 +529,7 @@ public static class HardeningTests
         var db = TestHelpers.Cards();
         var cases = new Dictionary<string, string>
         {
-            ["plains"] = "Plains — Basic Land — Plains\n{T}: Add {W}.",
+            ["plains"] = "Plains — Basic Land — Plains\n({T}: Add {W}.)", // H1 (305.6): the intrinsic ability prints as Oracle reminder text, once
             ["grizzly"] = "Grizzly Bears {1}{G} — Creature — Bear",
             ["rune_mare"] = "Rune Mare {2}{W} — Creature — Horse\nWhen Rune Mare enters the battlefield, draw a card.",
             ["sage_owl"] = "Sage Owl {1}{U} — Creature — Bird\nFlying.\nWhen Sage Owl enters the battlefield, draw a card.",

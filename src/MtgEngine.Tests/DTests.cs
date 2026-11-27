@@ -29,7 +29,7 @@ public static class DTests
     public static void Test_D0_CheckCard_LandReportsItsEntryCheck()
     {
         string r = ReasonOf(CheckCard.RunJson(GladeDoc), "d_glade");
-        Assert.Equal("pass|smoke scenario completed; state valid; entry replacements ok (1 applied on entry, 1 with unless judged on the board)", r);
+        Assert.Equal("pass|smoke scenario completed; state valid; entry replacements ok (1 applied on entry, 1 with unless judged on the board); mana: {R}, {G}", r); // H1: Cinder Glade taps for mana (305.6)
     }
 
     [MtgTest]
@@ -39,7 +39,7 @@ public static class DTests
         try
         {
             string r = ReasonOf(CheckCard.RunJson(GladeDoc), "d_glade");
-            Assert.Equal("pass|smoke scenario completed; state valid", r); // the pre-D0 gap: the land's entry replacement goes unreported
+            Assert.Equal("pass|smoke scenario completed; state valid; mana: {R}, {G}", r); // the pre-D0 gap: the land's entry replacement goes unreported
         }
         finally { CheckCard.TestSkipEntryCheckOnNonCreatures = false; }
     }
