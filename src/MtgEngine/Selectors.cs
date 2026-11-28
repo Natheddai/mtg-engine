@@ -17,7 +17,8 @@ public enum CandidateKind { Permanent, Player, Spell, Card } // I: Card = a card
 /// E1: Subtypes (layer 4 output, or LKI), Supertypes (printed: Basic, Legendary) and IsToken (111.1) for watcher sources; the
 /// callers that predate E1 leave them empty (their positions never carry those fields: the loader has no word for them).</summary>
 public readonly record struct CharView(int Controller, IReadOnlyList<string> Types,
-    IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false, string? Name = null); // I: Name (search "name")
+    IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false, string? Name = null, // I: Name (search "name")
+    IReadOnlyList<string>? Colors = null); // 0.3.21: a spell's colours (costAffected only; Costs builds them from its mana cost, 202.2a)
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -33,13 +34,15 @@ public sealed record Selector(
     bool? Token = null, // E1 (v0.9): true = tokens only, false = nontoken only (111.1)
     ImmutableArray<string> AnyTypes = default, // G1 (v0.14): has at least one of these card types ("artifact or creature")
     ImmutableArray<string> AnySubtypes = default, // I (v0.15): has at least one of these subtypes ("Mountain or Plains card")
-    string? Name = null); // I (v0.15): the card's name (201.2)
+    string? Name = null, // I (v0.15): the card's name (201.2)
+    ImmutableArray<string> Colors = default, // 0.3.21 (v0.16): has every one of these colours (costAffected: "white spells")
+    ImmutableArray<string> AnyColors = default); // 0.3.21 (v0.16): has at least one of these colours ("red or green")
 
 public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -57,7 +60,7 @@ public static class Selectors
         return new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
             List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
             e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null,
-            List("anyTypes"), Sub("anySubtypes"), Str("name"));
+            List("anyTypes"), Sub("anySubtypes"), Str("name"), List("colors"), List("anyColors"));
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -112,6 +115,9 @@ public static class Selectors
         if (!s.NotSubtypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotSubtypes.Any(t => subs.Contains(t))) return false;
         if (!s.AnySubtypes.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnySubtypes.Any(t => subs.Contains(t)))) return false; // I
         if (s.Name != null && (c.Kind == CandidateKind.Player || !string.Equals(c.View.Name, s.Name, StringComparison.Ordinal))) return false; // I: 201.2
+        var cols = c.View.Colors ?? Array.Empty<string>(); // 0.3.21: a player and a permanent view carry none (costAffected only)
+        if (!s.Colors.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.Colors.All(x => cols.Contains(x)))) return false;
+        if (!s.AnyColors.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnyColors.Any(x => cols.Contains(x)))) return false;
         var sups = c.View.Supertypes ?? Array.Empty<string>();
         if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
         if (s.Token is bool tok && (c.Kind != CandidateKind.Permanent || c.View.IsToken != tok)) return false;

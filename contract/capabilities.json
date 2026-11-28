@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.20",
-  "dsl": "0.15",
+  "engine": "0.3.21",
+  "dsl": "0.16",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -16,7 +16,8 @@
     "0.12",
     "0.13",
     "0.14",
-    "0.15"
+    "0.15",
+    "0.16"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -413,6 +414,42 @@
     ],
     "maxPerCard": 1
   },
+  "costModifiers": {
+    "since": "0.16",
+    "positions": [
+      "self",
+      "static"
+    ],
+    "appliesTo": [
+      "spell"
+    ],
+    "directions": [
+      "increase",
+      "reduce"
+    ],
+    "amountKinds": [
+      "mana"
+    ],
+    "affected": [
+      "anyColors",
+      "anySubtypes",
+      "anyTypes",
+      "colors",
+      "controller",
+      "notSubtypes",
+      "notTypes",
+      "of",
+      "subtypes",
+      "types"
+    ],
+    "turn": [
+      "any",
+      "casterTurn",
+      "notCasterTurn"
+    ],
+    "reductionGenericOnly": true,
+    "order": "increasesThenReductions"
+  },
   "unsupportedCardKeys": [
     "faces",
     "modes"
@@ -480,7 +517,8 @@
       "attachment",
       "conditionObject",
       "damageRecipient",
-      "search"
+      "search",
+      "costAffected"
     ],
     "cardFields": [
       "abilities",
@@ -502,10 +540,12 @@
       "text",
       "toughness",
       "types",
-      "adventure"
+      "adventure",
+      "costModifier"
     ],
     "cardFieldsSince": {
-      "adventure": "0.13"
+      "adventure": "0.13",
+      "costModifier": "0.16"
     },
     "adventure": {
       "since": "0.13",
@@ -1144,8 +1184,81 @@
       "\u2019": "\u0027"
     },
     "manaPattern": "^(\\{([0-9]\u002B|[WUBRGC])\\})\u002B$",
+    "manaCostUnimplementedSymbols": [
+      "X"
+    ],
+    "selfCostModifier": {
+      "since": "0.16",
+      "fields": {
+        "amount": {
+          "type": "object",
+          "required": true,
+          "nonEmpty": false,
+          "fields": {
+            "mana": {
+              "type": "mana",
+              "required": true,
+              "nonEmpty": false,
+              "requiredUnless": "totalManaValue"
+            },
+            "per": {
+              "type": "selector",
+              "required": false,
+              "implemented": [],
+              "position": "effectCount",
+              "nonEmpty": false
+            },
+            "totalManaValue": {
+              "type": "selector",
+              "required": false,
+              "implemented": [],
+              "position": "effectCount",
+              "nonEmpty": false
+            }
+          }
+        },
+        "direction": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "increase",
+            "reduce"
+          ],
+          "nonEmpty": false
+        },
+        "turn": {
+          "type": "enum",
+          "required": false,
+          "values": [
+            "any",
+            "casterTurn",
+            "notCasterTurn"
+          ],
+          "nonEmpty": false
+        }
+      }
+    },
+    "costModifier": {
+      "reductionGenericOnly": true
+    },
     "selector": {
       "fields": {
+        "anyColors": {
+          "type": "enumlist",
+          "values": [
+            "B",
+            "G",
+            "R",
+            "U",
+            "W"
+          ],
+          "valuesFrom": null,
+          "positions": [
+            "costAffected"
+          ],
+          "sub": null,
+          "since": "0.16"
+        },
         "anySubtypes": {
           "type": "enumlist",
           "values": [
@@ -1747,7 +1860,8 @@
           ],
           "valuesFrom": null,
           "positions": [
-            "search"
+            "search",
+            "costAffected"
           ],
           "sub": null,
           "since": "0.15"
@@ -1765,10 +1879,27 @@
           "valuesFrom": null,
           "positions": [
             "target",
-            "search"
+            "search",
+            "costAffected"
           ],
           "sub": null,
           "since": "0.14"
+        },
+        "colors": {
+          "type": "enumlist",
+          "values": [
+            "B",
+            "G",
+            "R",
+            "U",
+            "W"
+          ],
+          "valuesFrom": null,
+          "positions": [
+            "costAffected"
+          ],
+          "sub": null,
+          "since": "0.16"
         },
         "controller": {
           "type": "enum",
@@ -1788,7 +1919,8 @@
             "costObject",
             "attachment",
             "conditionObject",
-            "damageRecipient"
+            "damageRecipient",
+            "costAffected"
           ],
           "sub": null
         },
@@ -1841,7 +1973,8 @@
             "attachment",
             "conditionObject",
             "damageRecipient",
-            "search"
+            "search",
+            "costAffected"
           ],
           "sub": null
         },
@@ -1867,7 +2000,8 @@
             "attachment",
             "conditionObject",
             "damageRecipient",
-            "search"
+            "search",
+            "costAffected"
           ],
           "sub": null
         },
@@ -1892,7 +2026,8 @@
             "attachment",
             "conditionObject",
             "damageRecipient",
-            "search"
+            "search",
+            "costAffected"
           ],
           "sub": null
         },
@@ -2027,7 +2162,8 @@
             "attachment",
             "conditionObject",
             "damageRecipient",
-            "search"
+            "search",
+            "costAffected"
           ],
           "sub": null
         },
@@ -2085,7 +2221,8 @@
             "attachment",
             "conditionObject",
             "damageRecipient",
-            "search"
+            "search",
+            "costAffected"
           ],
           "sub": null
         },
@@ -2951,6 +3088,84 @@
         "costs": [],
         "costsImplemented": [],
         "implementedCosts": 0
+      },
+      "costModifier": {
+        "supported": true,
+        "passthrough": false,
+        "fields": {
+          "amount": {
+            "type": "object",
+            "required": true,
+            "nonEmpty": false,
+            "fields": {
+              "mana": {
+                "type": "mana",
+                "required": true,
+                "nonEmpty": false,
+                "requiredUnless": "totalManaValue"
+              },
+              "per": {
+                "type": "selector",
+                "required": false,
+                "implemented": [],
+                "position": "effectCount",
+                "nonEmpty": false
+              },
+              "totalManaValue": {
+                "type": "selector",
+                "required": false,
+                "implemented": [],
+                "position": "effectCount",
+                "nonEmpty": false
+              }
+            }
+          },
+          "direction": {
+            "type": "enum",
+            "required": true,
+            "values": [
+              "increase",
+              "reduce"
+            ],
+            "nonEmpty": false
+          },
+          "turn": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "any",
+              "casterTurn",
+              "notCasterTurn"
+            ],
+            "nonEmpty": false
+          },
+          "affected": {
+            "type": "selector",
+            "required": true,
+            "position": "costAffected",
+            "nonEmpty": false
+          },
+          "appliesTo": {
+            "type": "enum",
+            "required": true,
+            "values": [
+              "activated",
+              "spell"
+            ],
+            "implemented": [
+              "spell"
+            ],
+            "nonEmpty": false
+          }
+        },
+        "effects": [],
+        "effectsImplemented": [],
+        "maxEffects": 0,
+        "implementedEffects": 0,
+        "costs": [],
+        "costsImplemented": [],
+        "implementedCosts": 0,
+        "since": "0.16"
       },
       "ward": {
         "supported": true,
@@ -4189,6 +4404,25 @@
           }
         ],
         "then": []
+      },
+      {
+        "id": "costModifierAffectsSpells",
+        "scope": "ability",
+        "kind": "implies",
+        "if": [
+          {
+            "path": "kind",
+            "op": "eq",
+            "value": "costModifier"
+          }
+        ],
+        "then": [
+          {
+            "path": "affected.of",
+            "op": "eq",
+            "value": "spell"
+          }
+        ]
       },
       {
         "id": "targetModeNotOnCard",

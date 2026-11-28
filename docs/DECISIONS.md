@@ -61,6 +61,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D50 | 0.3.16, slice I | Library search: resolution-time decisions staged in `PendingSearch`, moves as one group with a data tail, arrangement inside one shuffle event |
 | D52 | 0.3.19, slice J Part B | A player leaves at any waiting point: staged work continues per field (INT-11), kept requests re-raised, the turn continues (800.4j); declared approximations |
 | D51 | 0.3.18, slice J Part A | Simultaneous entry: a move list carries its batch of entrant ids; replacements are evaluated on a before-batch view; entrants' enters triggers queue after the list |
+| D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -500,3 +501,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   controller while the copy's targets are being chosen; (c) when a priority round is open, the leaver's pass doesn't count:
   the round restarts with the same holder (117.4; earlier passes are asked again). Pins: `PartBTests`, the leave test
   (`LeaveTests`, `LeaveForced`); ablations `ClearAllOnLeave`, `EarlyNextTurn`.
+- 2026-11-28 (0.3.21, cost modifiers part 1, ruling d4391ad; walkthrough `docs/walkthroughs/2026-11-28-cost-modifiers.md` §3,
+  §4, §6) — **One cost module.** (1) *I11 extension.* `Costs.cs` is the only place a total cost is worked out:
+  `SpellTotal` (casts: the definition being cast, the Adventure's for an Adventure) and `AbilityTotal` (activations: ward
+  only in part 1). `GameEngine.TotalCastCost` / `TotalAbilityCost` delegate to it; `WhyCannotActivate` reads it with no
+  targets. Only `Costs` and `EffectHooks.EffectiveCostModifiers` read a card's cost modifiers. Pinned by
+  `Test_Inv11_CostTotalsLiveInCosts` (IL scan with a control). (2) *Order* (INT-14): base + increases − reductions (generic
+  only in part 1), each component floored at {0}, then ward (D29), which no modifier changes. Ablations `ReductionsFirst`,
+  `NoFloor`. (3) *Lock-in* (601.2f): the total is computed when the payment request is raised and stored in the staging
+  (`PendingCast.LockedCost`, `PendingActivation.LockedCost`); the payment pays it. No new event: the request carries the cost
+  and is logged (I8). (4) *Reads:* a static modifier is evaluated against its source's derived controller (I23) and a
+  characteristics view of the spell built in `Costs` (I21): its types and subtypes, the caster, and its colours from its mana
+  cost (105.2, 202.2a), not `colorIdentity`. **Declared approximation:** the reduction order of 601.2f is not offered (the
+  same as D29's fixed cost order): with generic-only reductions after every increase it can't change the total.

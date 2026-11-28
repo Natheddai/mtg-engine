@@ -31,7 +31,7 @@ public sealed record SubmitResult(bool Ok, Rejection? Rejection = null)
     public static SubmitResult Fail(string reason) => new(false, new Rejection(reason));
 }
 
-internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets);
+internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets, ManaCost? LockedCost = null); // 0.3.21: LockedCost (601.2f)
 
 public sealed partial class GameEngine
 {
@@ -1677,30 +1677,15 @@ public sealed partial class GameEngine
         MoveSpellToGraveyardOrCeasePausable(st.TwincastSourceObjectId, st.TwincastStackId, "spell resolved", st.Tail);
     }
 
-    private static ManaCost AddCosts(ManaCost a, ManaCost b) => new(
-        a.White + b.White, a.Blue + b.Blue, a.Black + b.Black, a.Red + b.Red,
-        a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic);
-
-    /// <summary>Total cost to cast: printed cost + ward costs of permanents targeted (702.21).</summary>
+    /// <summary>Total cost to cast (601.2f): one function, `Costs.SpellTotal` (D53).</summary>
     private ManaCost TotalCastCost(CardDefinition def, ImmutableArray<Target> targets, int caster)
-    {
-        var cost = def.Cost ?? ManaCost.Zero;
-        foreach (var t in targets)
-        {
-            if (t.Type != TargetType.Permanent) continue;
-            if (!State.Objects.TryGetValue(t.Id, out var o)) continue;
-            var ward = EffectHooks.EffectiveWard(o, State, Cards);
-            if (ward == null) continue;
-            if (Ctl(o, StoredCtl.Protection) == caster) continue; // I23; ward only vs opponents' spells/abilities
-            cost = AddCosts(cost, ward);
-        }
-        return cost;
-    }
+        => Costs.SpellTotal(State, Cards, caster, def, targets);
 
     private SubmitResult RequestManaPayment(int playerIndex, int handCardId, CardDefinition def, ImmutableArray<Target> targets)
     {
         var cost = TotalCastCost(def, targets, playerIndex);
         var pool = State.Players[playerIndex].Mana;
+        if (_cast != null) _cast = _cast with { LockedCost = cost }; // 601.2f: the total is locked in here (walkthrough §4)
         Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, pool, handCardId, def.Id);
         return SubmitResult.Success();
     }
@@ -1710,7 +1695,7 @@ public sealed partial class GameEngine
         if (_cast == null || _cast.HandCardId != req.HandCardId)
             return SubmitResult.Fail("No matching cast in progress (stale mana request).");
         var def = Cards.Get(req.DefinitionId);
-        var cost = TotalCastCost(def, _cast.Targets, req.PlayerIndex);
+        var cost = _cast.LockedCost ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex); // 601.2f: pay the locked-in total
         var pool = State.Players[req.PlayerIndex].Mana;
         ManaPool? after;
         if (cost.IsZero) after = pool;

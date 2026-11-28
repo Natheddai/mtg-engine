@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.20: slice J part 4 (ruling 2d60a72)
+## [Unreleased] — 0.3.21: cost modifiers part 1 (ruling d4391ad)
+- Schema v0.16: ability kind `costModifier` (spells; increase/reduce a fixed mana amount; `affected` at new position
+  `costAffected`, with new `colors`/`anyColors`; `turn`), card field `costModifier` (self). `{X}` mana costs named-rejected (W5).
+- `Costs.cs` (D53, I11 extension): one total for casts and activations; increases before reductions, floor, then ward (INT-14,
+  level 2); totals locked into the staging at the payment request (601.2f).
+- Deck cards as v0.16 data: Pearl Medallion, Defense Grid, Dragonlord's Servant, Dragonspeaker Shaman, Goblin Anarchomancer.
+- Tests: `CostModifierTests` (14), two Knights (603.6a, INT-4) with ablation `NoNewcomerWatchers`; fuzz pool shapes, reach
+  `costReduced`/`costIncreased`. Checker 0.3.21 stocks the engine's total.
+
+## 0.3.20: slice J part 4 (ruling 2d60a72)
 - F1: a copy-target choice left with fewer live options than the copy needs after a leave isn't asked; the copy keeps the
   original targets and the tail runs once (INT-13).
 - F4: an empty `ChooseCopyTargetsResponse` keeps all the copied spell's targets, unvalidated (115.7d, 707.10c; INT-13).

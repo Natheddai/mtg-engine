@@ -135,6 +135,16 @@ public sealed record ActivatedDef(
 public sealed record SearchSpec(Selector Filter, int Min, int Max, bool Reveal, ImmutableArray<SearchSlot> Then, string Shuffle, string Library = "you");
 public sealed record SearchSlot(int Count, string To);
 
+/// <summary>0.3.21 (schema v0.16, walkthrough 2026-11-28-cost-modifiers §1/§6, ruling d4391ad): one cost modifier (601.2f, 118.7).
+/// Static position (`abilities[*]` kind costModifier, on a permanent): Affected is a general selector at position costAffected over
+/// the spell being paid for (W2). Self position (card field `costModifier`): Affected is null (the subject is the card itself, W4).
+/// Part 1: AppliesTo "spell"; Amount a fixed mana amount (a reduction is generic only); Turn any | casterTurn | notCasterTurn, read
+/// against the caster (the spell's controller).</summary>
+public sealed record CostModifierDef(string AppliesTo, string Direction, ManaCost Amount, Selector? Affected, string Turn = "any")
+{
+    [JsonIgnore] public bool Increases => Direction == "increase";
+}
+
 public sealed record TriggerDef(
     TriggerEvent Event,
     CardEffect Effect,
@@ -271,7 +281,9 @@ public sealed record CardDefinition(
     string? AdventureOf = null, // F: on an Adventure definition, the adventurer card it belongs to (716.2c: one card)
     List<string>? GrantedKeywords = null, // G1 (0.3.14): a grantKeyword spell's keywords, until end of turn (layer 6, 611.2c)
     SearchSpec? Search = null, // I (0.3.16): a search spell's instruction (Effect = Search)
-    bool ProducesIsIntrinsic = false // H1 (0.3.15): `Produces` is a printed basic land type's intrinsic ability written out (305.6), folded on load
+    bool ProducesIsIntrinsic = false, // H1 (0.3.15): `Produces` is a printed basic land type's intrinsic ability written out (305.6), folded on load
+    List<CostModifierDef>? CostModifiers = null, // 0.3.21 (v0.16): static cost modifiers this permanent has (read through EffectHooks.EffectiveCostModifiers)
+    CostModifierDef? SelfCostModifier = null // 0.3.21 (v0.16): "this spell costs ... less/more" (read by Costs while the card is being cast)
 )
 {
     public bool IsLand => Kind == CardKind.Land;

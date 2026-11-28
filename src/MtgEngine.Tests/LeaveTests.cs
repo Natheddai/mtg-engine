@@ -151,7 +151,7 @@ public static class LeaveTests
             {
                 if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
                 var def = eng.Cards.Get(ho.DefinitionId);
-                if (!mana.CanPay(def.Cost ?? ManaCost.Zero) || (def.NeedsTargets && wardOut)) continue;
+                if (!mana.CanPay(Costs.SpellTotal(eng.State, eng.Cards, pr.PlayerIndex, def, ImmutableArray<Target>.Empty)) || (def.NeedsTargets && wardOut)) continue;
             }
             ok.Add(a);
         }

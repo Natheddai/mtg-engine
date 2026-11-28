@@ -94,6 +94,11 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   controllers/types of every battlefield object, loops in timestamp order among their members (613.8b), re-evaluated
   after each application (613.8c); `DerivedController`/`DerivedTypes`/`AppliedLayerEntries` read it. Layers 5-7 use
   `LayerEntriesFor` in timestamp order. Which objects a static entry affects comes from `Selectors`.
+- Costs (601.2f, 602.2b, 118.7; 0.3.21, D53): `Costs.cs` is the one module that works out a total cost (`SpellTotal` for a
+  cast, `AbilityTotal` for an activation): base cost + increases − reductions (INT-14), floored per component, then ward.
+  Static modifiers come from `EffectHooks.EffectiveCostModifiers` (613.1f), the self one from the definition being cast;
+  `affected` is matched by `Selectors` against a view `Costs.SpellView` builds (I21). The total is locked into the cast or
+  activation staging when the payment request is raised (`LockedCost`).
 - Replacement (614-616): `Effects.cs` (`ReplacementEngine`) + 616.1 staging in
   `ReplacementOrder.cs` + `Engine.cs` commit/resume paths. Entry replacements (0.3.10, C1): the hook synthesises the entering
   object's own `entersBattlefield` self entries (and the lowered card-level `entersTapped`) from an `EntryContext` (definition
