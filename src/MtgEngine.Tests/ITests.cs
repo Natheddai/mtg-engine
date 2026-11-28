@@ -101,6 +101,25 @@ public static class ITests
     private static string Def(GameEngine eng, int id) => eng.State.Objects[id].DefinitionId;
     private static List<ObjectMovedZoneEvent> SearchMoves(GameEngine eng, int from) => eng.Log.Skip(from).OfType<ObjectMovedZoneEvent>().Where(m => m.Reason == "search").ToList();
 
+    // ------------------------------------------------------------------ J guard (ruling d311b70 Bug A)
+
+    [MtgTest]
+    public static void Test_J_Guard_SearchOfSeveralBattlefieldCards_IsANamedRejection()
+    {
+        string f = "\"filter\":{\"of\":\"card\",\"anySubtypes\":[\"Mountain\",\"Plains\"]},";
+        foreach (var (shape, what) in new[] {
+            (f + "\"count\":2,\"upTo\":true,\"destination\":\"battlefield\",\"shuffle\":\"after\"", "2 cards"),
+            (f + "\"anyNumber\":true,\"destination\":\"battlefieldTapped\",\"shuffle\":\"after\"", "any number of cards"),
+            (f + "\"count\":2,\"destinations\":[\"battlefield\",\"battlefieldTapped\"],\"shuffle\":\"after\"", "2 cards") })
+        {
+            var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.15\",\"cards\":[" + Spell("j_two", "Test Two", "{2}", "x", shape) + "]}").All.Single();
+            Assert.False(d.Supported, "guarded: " + shape);
+            Assert.True(d.UnsupportedReason!.Contains(what) && d.UnsupportedReason.Contains("simultaneous entry"), d.UnsupportedReason);
+        }
+        Assert.True(Db().Get("cultivate").Supported, "Cultivate (one battlefield card) still loads");
+        Assert.True(Db().Get("arid_mesa").Supported && Db().Get("rampant_growth").Supported, "one-card battlefield searches still load");
+    }
+
     // ------------------------------------------------------------------ Cultivate: the split (INT-10)
 
     private static void CultivateTwo(bool swap)

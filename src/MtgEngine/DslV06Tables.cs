@@ -540,6 +540,8 @@ public sealed record V06Tables(
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
         ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields },
+        // J (0.3.17, ruling d311b70): a search puts at most one card onto the battlefield until simultaneous entry is fixed.
+        ["searchLimits"] = new Dictionary<string, object> { ["maxBattlefieldCards"] = 1, ["reason"] = "simultaneous entry not implemented (Bug A)" },
         // H1 (0.3.15, ruling 2b38e8b Q4): every basic land type gives a land its intrinsic mana ability (305.6) at every stamp, so the
         // compiler emits no ability for it; a spelled-out copy in the legacy land shape is folded, never doubled. The engine's table (I12).
         ["intrinsicLandMana"] = new Dictionary<string, object>

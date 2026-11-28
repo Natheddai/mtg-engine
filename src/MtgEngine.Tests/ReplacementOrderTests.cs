@@ -263,7 +263,7 @@ public static class ReplacementOrderTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.16", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.17", root.GetProperty("engine").GetString());
         Assert.Equal("interactive-616.1", root.GetProperty("replacementOrdering").GetString());
     }
 
