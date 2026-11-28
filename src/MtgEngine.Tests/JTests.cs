@@ -126,6 +126,7 @@ public static class JTests
     }
 
     /// <summary>Pass to <paramref name="turn"/> Main1, playing only <paramref name="land"/> (never a library test card).</summary>
+    [ThreadStatic] private static bool _oppPlaysLands; // the 603.4 test's opponent plays its own lands; off elsewhere (decks unchanged)
     private static void RampOnly(GameEngine eng, string land, int turn)
     {
         for (int n = 0; n < 2000; n++)
@@ -134,7 +135,7 @@ public static class JTests
             TestHelpers.AutoHandleCombat(eng);
             if (eng.State.TurnNumber >= turn && eng.State.Step == TurnStep.Main1 && eng.State.ActivePlayer == 0 && eng.Pending is PriorityActionRequest p0 && p0.PlayerIndex == 0) return;
             if (eng.Pending is not PriorityActionRequest pr) throw new Exception($"RampOnly stuck on {eng.Pending?.GetType().Name}");
-            var play = pr.Available.FirstOrDefault(a => a.Type == PriorityActionType.PlayLand && a.DefinitionId == land);
+            var play = pr.Available.FirstOrDefault(a => a.Type == PriorityActionType.PlayLand && (a.DefinitionId == land || (_oppPlaysLands && pr.PlayerIndex != 0)));
             var r = eng.SubmitDecision(play != null ? new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.PlayLand, play.CardObjectId)
                 : new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
             Assert.True(r.Ok, "ramp: " + r.Rejection?.Reason);
@@ -146,11 +147,13 @@ public static class JTests
 
     /// <summary>Player 0 in a main phase holding priority, with <paramref name="hand"/> in hand and its lands tapped for mana.</summary>
     private static GameEngine Ready(string land, ulong seed, (string Id, int N)[] hand, params (string Id, int N)[] library)
+        => ReadyVs(TestHelpers.Deck(("forest", 40)), land, seed, hand, library);
+    private static GameEngine ReadyVs(List<string> opp, string land, ulong seed, (string Id, int N)[] hand, params (string Id, int N)[] library)
     {
         var deck = new List<(string, int)>(library) { (land, 16) };
         foreach (var h in hand) deck.Add((h.Id, h.N + 2));
         var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Seed = seed, Cards = Db(),
-            Decklists = new List<List<string>> { TestHelpers.Deck(deck.ToArray()), TestHelpers.Deck(("forest", 40)) } });
+            Decklists = new List<List<string>> { TestHelpers.Deck(deck.ToArray()), opp } });
         TestHelpers.KeepAllMulligans(eng);
         RampOnly(eng, land, 7);
         for (int t = 0; hand.Any(h => InHand(eng, h.Id) < h.N); t++)
@@ -276,7 +279,7 @@ public static class JTests
     }
     [MtgTest] public static void Test_JA_BatchStaticSource_NotSeenByOtherEntrant() { LordOrder(true, true); LordOrder(false, true); }
 
-    /// <summary>A1 (614.4): Cultivate puts Warden Forest onto the battlefield and a Forest into hand in one event; Warden's
+    /// <summary>A1 (614.4), INT-12: Cultivate puts Warden Forest onto the battlefield and a Forest into hand in one event; Warden's
     /// "library to hand: exile instead" didn't exist before the event, so the Forest reaches the hand.</summary>
     private static void WardenCase(bool expectHand)
     {
@@ -360,4 +363,36 @@ public static class JTests
     }
     [MtgTest] public static void Test_J5_I22_TwoCardSearch_OneGroup() => TwoCardWatchers(false);
     [MtgTest] public static void Test_J5_I22_Ablation_PerMemberDetection_Fails() => Fails(() => TwoCardWatchers(true), "PerMemberDetection");
+
+    // ================================================================== 603.4 second check (ruling 8e30398)
+
+    /// <summary>603.4: an intervening "if" is checked again as the ability resolves. A and B enter together, each "when this
+    /// enters, if you control the other, draw a card": both trigger (A2). The opponent kills B in response; A's ability then
+    /// draws nothing, B's still draws (A is still there).</summary>
+    [MtgTest]
+    public static void Test_J_603_4_InterveningIf_RecheckedOnResolution()
+    {
+        _oppPlaysLands = true;
+        try
+        {
+            var eng = ReadyVs(TestHelpers.Deck(("swamp", 20), ("murder", 20)), "plateau", 9107, new[] { ("j_two_creatures", 1) }, ("j_if_a", 4), ("j_if_b", 4));
+            var q = CastSearch(eng, "j_two_creatures");
+            int a = Eligible(eng, q, "j_if_a"), b = Eligible(eng, q, "j_if_b"), mark = eng.Log.Count;
+            Find(eng, q, a, b);
+            var moves = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Where(m => m.Reason == "search").ToList();
+            int bNew = moves.Single(m => m.OldObjectId == b).NewObject.Id;
+            Assert.Equal(2, eng.Log.Skip(mark).OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId is "j_if_a" or "j_if_b"));
+            // Both triggers onto the stack, then the opponent responds with Murder on B.
+            TestHelpers.AutoAnswerSearch = true;
+            LeaveForced.Until(eng, e => e.State.Stack.Count(it => it.DefinitionId is "j_if_a" or "j_if_b") == 2 && e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 1);
+            Assert.True(TestHelpers.HandCardOf(eng, 1, "murder") >= 0 && eng.State.Battlefield.Count(id => eng.State.Objects[id].ControllerIndex == 1) >= 3, "setup: the opponent can cast Murder");
+            LeaveForced.CastAt(eng, 1, "murder", bNew, TargetType.Permanent);
+            int drawMark = eng.Log.Count;
+            LeaveForced.Until(eng, e => !e.State.Stack.Any(it => it.DefinitionId is "j_if_a" or "j_if_b" or "murder"));
+            Assert.True(eng.Log.Skip(drawMark).OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == bNew && m.NewObject.Zone == Zone.Graveyard), "B died first");
+            Assert.Equal(1, eng.Log.Skip(drawMark).OfType<CardDrawnEvent>().Count(d => d.PlayerIndex == 0));
+            Finish(eng);
+        }
+        finally { _oppPlaysLands = false; TestHelpers.AutoAnswerSearch = true; }
+    }
 }
