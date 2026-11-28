@@ -1,6 +1,6 @@
 # Walkthrough — Simultaneous entry (Bug A) and a player leaving mid-resolution (Bug B)
 
-Ruling d311b70, slice J0; Part A approved with changes A1–A2 by ruling a47c668 (§A3a). Base: engine 0.3.17 (the J guard). Level-1
+Ruling d311b70, slice J0; Part A approved with changes A1–A2 by ruling a47c668 (§A3a); Part B revised per ruling a47c668 B1–B6 (§B1a–B7), stop for review. Base: engine 0.3.17 (the J guard). Level-1
 quotes come from `docs/cr/MagicCompRules_20261106.txt`. Questions for the reviewer are marked **Q**.
 
 ## Part A — permanents entering at the same time
@@ -103,34 +103,116 @@ resolve again with cards already placed.
   object's controller chooses. If an opponent of the controller was to choose, it's another opponent if possible.
 - **800.4h:** a choice only a *rule* requires passes to the next player in turn order.
 
-### B2. Each staged field
-| Field | Leaver is the one concerned | Leaver isn't concerned |
-|---|---|---|
-| `_search` | The searcher's spell or ability is a stack object they controlled. If it's a card, it's their owned object and leaves (800.4a). If it's an ability, it ceases to exist. Either way **drop the staging and the item**. | **Keep it.** The request stays pending for the searcher. If the leaver owned a found card, that card leaves the game: re-validate at submission (drop it from `Found`; a now-empty assignment fills slots in order, INT-10). |
-| `_pendingReplacement` (616.1 order, with its remainder) | The chooser is the affected object's controller (616.1). If they left, their objects left with them: the remainder skips their moves. If the event's other parts remain (another player's move in the same list), **800.4h**: the next player in turn order orders the rest. | **Keep it**, and drop any of the leaver's objects from the remainder. |
-| `_pendingCopyChoice` | The copy's controller left, so the copy ceases to exist (800.4a): drop it. | Keep it. Targets owned by the leaver become illegal at resolution as usual. |
-| `_activation` (choices before costs are paid) | Drop it: nothing is logged and the activation never began. | Keep it. |
-| `_manaChoice` | The ability's controller left: drop it. | Keep it. |
-| `_cast` (casting in progress) | Drop it (the spell never finished being cast). | Keep it. A target owned by the leaver is re-checked when the cast completes (601.2c). |
-| `_sbaMark` / `_sbaBatch` (a legend-rule or similar SBA choice) | SBA choices are rule choices: **800.4h**, the next player in turn order chooses for the leaver's batch. Their objects have left anyway, so usually the choice dissolves. | Keep it. Drop the leaver's objects from the batch. |
-| `_group` | Keep it open while any staged work that will close it survives. Close it only when that work is dropped. | Keep it. |
+### B1a. Ruling a47c668 on the first draft (not approved)
+B1–B6 below replace the first draft's §B2–B4 table and plan. **No Part B code until this revision is reviewed.**
+- **INT-11** (`docs/cr/INTERPRETATIONS.md`, level 1 by 608.2m + a level-4 source): an instant, sorcery or ability whose
+  controller leaves part-way through resolving **continues**. What would act on the leaver or their objects does nothing;
+  nothing enters, is created or is dealt damage under or to them (800.4a/b/d/e); other players' parts still happen. The
+  first draft's "drop the staging and the item" for resolving spells and abilities is withdrawn. A resolving **permanent**
+  spell is not covered by 608.2m, so dropping it (the card leaves the game, 800.4a) stays.
+- **800.4j/k:** the leaver's turn "continues to its completion without an active player" (§B3).
 
-- **800.4g in this vocabulary:** no object asks a *non-controller* to choose (no "target opponent chooses" node), so it
-  has no caller yet. The plan reserves the hook: a staged request whose `PlayerIndex` is the leaver and isn't the object's
-  controller goes to a player the controller picks.
-- **Q2:** confirm that "keep, re-validate at submission" is acceptable for a found card owned by the leaver. Only possible
-  when searching another player's library, which O-21 doesn't allow yet.
+### B2. Roles (B1): who can differ
+For each staged field: **C** = controller of the object whose work is staged (the resolving spell or ability, the spell
+being cast, the ability being activated); **A** = the player the pending request asks; **O** = owner (or controller) of the
+objects the staged work acts on. **L** = the leaver. Only combinations today's vocabulary can produce are listed; each
+"keep" re-raises the request (see B6 for its id).
 
-### B3. The fix (plan)
-`LeavePlayer` stops clearing unconditionally. For each field: if its owner or controller is the leaver, drop it and the
-dependent stack item (800.4a). Otherwise keep it, filter out the leaver's objects, and re-raise the same `Pending` request
-(same `RequestId`). `AutoAdvance` never re-runs a resolution while staging is held. `ValidateState` already checks that
-staging and pending match.
+| Field | Who is who today | L = C | L = A ≠ C | L = O only | L none of them |
+|---|---|---|---|---|---|
+| `_search` (search / arrange / assign) | C = A = O = searcher (library "you" only, O-21) | INT-11: L's library and found cards left the game, so the search does nothing: drop `_search`, run its `Tail` (the rest of the effect list, the resolution tail) | can't occur | can't occur (Q2) | keep |
+| `_pendingReplacement` (616.1 order + remainder) | A = affected player (move: the object's controller or `EntersUnder`; draw/life: that player; damage: the recipient or its controller). C = the cause's controller, may differ. O = owner of moved/damaged objects | INT-11: keep A's request if its candidates are unchanged; L's replacement sources left (their entries retire), so recompute: a changed set is a new request, fewer than 2 commits on the fast path. The remainder continues; L's parts do nothing (per kind, B4) | the event's object or player is L's: rebuild returns nothing for the staged event (B4); continue the remainder. If the object is another player's that L only controlled, 800.4a ends the control effect first and the owner is now its controller: recompute and ask the owner (616.1 is a rule's choice, 800.4h does not arise) | drop L's members from the remainder as it runs (missing objects skip; player sets skip L) | keep; recompute candidates the same way (L's sources may have been among them) |
+| `_pendingCopyChoice` (copy's new targets) | A = C = the copy spell's controller (Twincast); O = the copied spell's controller | the copy would be put onto the stack under L: 800.4b, it isn't; drop the choice, continue the copy spell's tail (its card left the game, so no move) | can't occur | L's spell was the one copied: it left the stack; the copy is still created from its last known information (707.10, 608.2h). Targets L owned are not offered | keep |
+| `_cast` (casting in progress) | A = C = caster | drop: the spell never became cast and its card left the game | can't occur | a chosen or offered target was L's: see B6 | keep |
+| `_activation` (choices before costs) | A = C = activator | drop (nothing logged; 800.4a) | can't occur | as `_cast` | keep |
+| `_manaChoice` | A = C = the mana ability's controller | drop (the mana would go to L; 800.4a) | can't occur | can't occur | keep |
+| `_sbaBatch` (704.3 batch across its own 616.1 pause) | A = the paused member's controller; members belong to several players | L's members left: skip them in `SbaBatchRemainder`; other players' members still move and the batch end runs (B5) | as `_pendingReplacement` | skip L's members; L in `Losers` is moot (already gone) | keep |
+| `_sbaMark` / `_sbaMarkRequest` | the INT-1 fixed-point mark of the paused SBA pass | — | — | — | drop always: leaving changes the state, so the next pass must not see a fixed point from before it (only costs one extra pass) |
+| `_group` | the trigger group the staged work will close | keep while any staged work that closes it survives; close it when that work is dropped (watchers controlled by L: 800.4d, never put on the stack; `ApplyPlayerGone` already filters L's queued triggers) | | | |
 
-### B4. Tests
-- Three players: player 0 Cultivate with `AssignFoundCards` pending, `LeavePlayer(2)`: same request, same found cards, no
-  new search.
+**800.4g (B2 "not settled").** Who makes a later choice the departed **controller** would have made is a declared
+approximation, not a rule: the next player in turn order who is still in the game (borrowing 800.4h), to be recorded in
+DECISIONS when Part B code lands. In today's vocabulary no choice reaches it: every resolution-time choice of C is about
+C's own library, found cards or mana (search, arrange, assign, mana colour, addManaIdentity), which leave with C and so need
+no choice; the copy's new targets are dropped with the copy (800.4b). 616.1 orders are a rule's choice for the affected
+player (A), not C's.
+
+**B5 corrections.** The first draft's legend-rule row and test are withdrawn: there is no legend-rule choice today (O-9,
+lowest id kept), and when O-9 lands, the leaver's legend choice disappears with their permanents (800.4a); nobody makes it
+for them. What must survive is the **other players'** part of the same state-based batch (`_sbaBatch` row).
+
+**Every mutable private field on `GameEngine`** (all partial files):
+- Rows above: `_search`, `_pendingReplacement`, `_pendingCopyChoice`, `_cast`, `_activation`, `_manaChoice`, `_sbaBatch`,
+  `_sbaMark`, `_sbaMarkRequest`, `_group`.
+- `_carriedDamage`: set only under the test ablation `OneGroupForBothSteps`; no row.
+- `_damageDealtFor`: "this turn's combat damage step already dealt damage". Keep: with B3 the turn no longer ends early, so
+  the marker stays right (it is keyed by turn and step, so it is harmless even if it went stale).
+- `_preMove`: the state just before the latest move (E1 look-back), overwritten by the next move and read only for it; no row.
+- `_log`, `_seq`, `_nextRequestId`: the log and two counters, never cleared; no row. `Pending` is re-raised per row.
+- `Test*` properties and `TestEmitHook`: test-only seams; no row.
+
+### B3. The turn doesn't end early (800.4j, 800.4k)
+**Reproduce first.** From the code: `LeavePlayer` appends `TurnStartedEvent(TurnNumber + 1, next)` as soon as the active
+player leaves, and `AutoAdvance` does the same whenever the active player is not alive. A scratch run (3 players, player 0
+leaves in their first main phase with an empty stack; not committed) shows the next logged events are `PlayerLeftEvent`,
+`TurnStartedEvent` (next turn, player 1) and `PlayerTurnBeganEvent`: the rest of player 0's turn is skipped.
+**Plan.** Leaving never starts a turn. `ActivePlayer` stays the leaver until the turn's cleanup ends ("without an active
+player"); every place the active player would act or receive priority uses the next player in turn order still in the game:
+- **Priority (800.4j, 117.3a/b):** "the active player receives priority" goes to that next player; all passes with an empty
+  stack end the step as usual; with objects on the stack the top resolves.
+- **Turn-based actions:** untap and draw are the active player's (502.3, 504.1): none. Declare attackers (508.1) has no one to
+  declare, so no creatures attack and the combat damage steps are skipped (508.8). An attack already declared by the
+  leaver: their creatures left the game (`ApplyPlayerGone` removes them from combat); other players' blockers stay
+  blocking nothing. Damage to the leaver is not assigned (800.4e). Cleanup (514.1) discards no one; 514.2 still ends
+  "until end of turn" effects. "At the beginning of your end step" triggers of the leaver don't trigger (800.4d).
+- **APNAP (101.4)** starts at the next player in turn order (`StepTriggers` already skips players not in the game; the
+  `PriorityResetEvent` it appends must go to that player, not to `ActivePlayer`).
+- **The next turn (800.4k):** `NextAliveAfter(leaver)`, at the normal turn boundary.
+- **No conflict with staged work:** since no turn starts mid-resolution, a kept request is still answered in the same step.
+
+### B4. Staging isn't only moves (800.4b, 800.4d, 800.4e)
+What each staged part does when it touches the leaver, at resume (rebuilt from live state, I18):
+- **Moves** (`MoveResume`, `MoveListRemainder`, `SbaBatchRemainder`, `MassDestroyRemainder`, `CounterSecondMoveRemainder`):
+  a moved object that left the game is gone, so the rebuild returns nothing and the list continues. A move onto the
+  battlefield under L (`ControllerOverride` = L) doesn't happen: the object stays in its zone (800.4b).
+- **Draws** (`DrawResume`, `DrawListRemainder`): a draw by L doesn't happen and logs nothing. Today the rebuild's defensive
+  fallback would log `DrawAttemptedEmptyEvent` for a departed player: that path must check `IsAlive` first.
+- **Damage** (`DamageResume`, `DamageSetRemainder` players and objects, `CombatRemainder`): damage to L or L's permanents
+  isn't dealt (they're gone; combat damage to a departed player is not assigned, 800.4e). Damage **from** a source L
+  controlled is still dealt if the source is still in the game (e.g. a resolving ability's LKI source): it is the event's
+  facts, not L's choice.
+- **Life** (`LifeResume`, `LifeSetRemainder`): L's life doesn't change.
+- **Token creation** (an instead emission's `createToken`, a resolving spell's tokens): none is created under L (800.4b);
+  for another player as usual.
+
+### B5. The fix (plan)
+`LeavePlayer`: append `PlayerLeftEvent` (800.4a facts, as today), then apply the rows in §B2: drop exactly the fields
+whose row says so (with their dependent stack item only where 800.4a removes it and INT-11 doesn't keep its resolution),
+keep the rest, and re-raise the kept request (B6). Never start a turn (§B3). `AutoAdvance` never re-runs a resolution while
+staging is held, and `ValidateState` keeps checking that staging and `Pending` match.
+
+### B6. Resume details
+- **Same `RequestId`?** Only if the re-raised request is identical (same options). If anything changed (a candidate left
+  with its source, a found card or target left the game), it is a **new** request with a new id. `DecisionLoggedEvent`
+  stores the request it answers, so the log always shows the request actually answered; replay rebuilds state from facts
+  and never reads requests (I4, I8), so replay-from-log still matches. A test pins both cases.
+- **A cast in progress whose target left:** the target request is recomputed. If a required target now has no legal
+  choice, the cast is reversed (734.1: the action can't be legally completed; 734.2: the player who had priority keeps it)
+  instead of leaving a request with no legal answer. Already-chosen targets that left stay chosen (601.2c); they're
+  illegal at resolution as usual (608.2b).
+- **A stack card L controls but doesn't own:** exiled by 800.4a's last step (as its own move, the card's owner unaffected).
+  Unreachable today (no effect lets a player control a spell they don't own); the rule is in the plan for when one exists.
+- **Q2:** accepted (found cards owned by the leaver need searching another player's library, O-21).
+
+### B7. Tests (when Part B code is approved)
+- The active player leaves in their main phase (3 players): no `TurnStartedEvent` until after that turn's cleanup;
+  priority goes to the next player; no attack is declared; "until end of turn" effects end in cleanup; the next turn is
+  the next player's.
+- Another player is ordering replacements (616.1, A ≠ C) while the caster concedes: same request when its candidates
+  are unchanged, a new id when the caster's replacement source was among them; the spell keeps resolving (INT-11).
+- Player 0's Cultivate with `AssignFoundCards` pending, player 2 leaves: same request, same found cards, no new search.
 - The same during a 616.1 pause after one move: no second resolution; the remainder resumes.
-- The leaver is the searcher: the spell leaves (800.4a), nothing staged.
-- A legend-rule batch for the leaver goes to the next player (800.4h).
+- The searcher leaves mid-search: the search does nothing, the rest of the resolution happens, nothing is staged.
+- A draw/damage/life/token remainder touching the leaver: their part does nothing, others' parts happen (B4).
+- An SBA batch paused for another player: the leaver's members are skipped, the others' moves and the batch end complete.
 - Ablation `ClearAllOnLeave` re-creates the reviewer's repro.
