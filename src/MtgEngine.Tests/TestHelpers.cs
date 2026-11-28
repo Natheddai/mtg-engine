@@ -126,6 +126,8 @@ public static class TestHelpers
     /// pending so a test can answer explicitly (default true: keep the copied
     /// spell's targets when legal, else the first legal options).</summary>
     public static bool AutoAnswerChooseCopyTargets = true;
+    /// <summary>I: answer SearchLibrary/ArrangeLibraryTop/AssignFoundCards deterministically (SearchBot, rng null).</summary>
+    public static bool AutoAnswerSearch = true;
 
     /// <summary>Auto-answer trigger-order (keep APNAP order), replacement-order
     /// (keep proposed timestamp-then-id order = pre-616.1 behavior), and discard (first N) until priority/mulligan/gameover.</summary>
@@ -149,6 +151,12 @@ public static class TestHelpers
                 if (rng != null) order = order.OrderBy(_ => rng.Next()).ToImmutableArray();
                 var r = eng.SubmitDecision(new ReplacementOrderResponse(ror.RequestId, ror.PlayerIndex, order));
                 if (!r.Ok) throw new Exception("ReplacementOrder failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerSearch && SearchBot.Respond(eng.Pending, null) is DecisionResponse sresp) // I: deterministic search answers
+            {
+                var r = eng.SubmitDecision(sresp);
+                if (!r.Ok) throw new Exception("search auto-answer failed: " + r.Rejection?.Reason);
                 continue;
             }
             if (AutoAnswerChooseCopyTargets && eng.Pending is ChooseCopyTargetsRequest ccr)
@@ -577,3 +585,19 @@ public static class TestHelpers
         throw new Exception($"DrawUntilHas({defId}): only {finalHave}/{count} after {maxTurns} turns");
     }
 }
+
+/// <summary>Slice I: answers for the three search decisions. rng null = deterministic (find the first Max eligible cards,
+/// keep their order, assign in slot order); else a seeded choice (a count in Min..Max, a random subset and order).</summary>
+public static class SearchBot
+{
+    public static DecisionResponse? Respond(DecisionRequest? req, Random? rng) => req switch
+    {
+        SearchLibraryRequest s => new SearchLibraryResponse(s.RequestId, s.PlayerIndex, rng == null
+            ? s.Eligible.Take(s.Max).ToImmutableArray()
+            : s.Eligible.OrderBy(_ => rng.Next()).Take(rng.Next(s.Min, s.Max + 1)).ToImmutableArray()),
+        ArrangeLibraryTopRequest a => new ArrangeLibraryTopResponse(a.RequestId, a.PlayerIndex, rng == null ? a.Cards : a.Cards.OrderBy(_ => rng.Next()).ToImmutableArray()),
+        AssignFoundCardsRequest f => new AssignFoundCardsResponse(f.RequestId, f.PlayerIndex, rng == null ? f.Cards : f.Cards.OrderBy(_ => rng.Next()).ToImmutableArray()),
+        _ => null,
+    };
+}
+

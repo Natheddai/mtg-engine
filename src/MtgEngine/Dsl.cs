@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.15"; // 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.16"; // 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 14; // 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 15; // 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -79,7 +79,7 @@ public static class DslVersion
 public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
-    public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone" }; // G1: grantKeyword
+    public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone" }; // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
     public static readonly string[] TriggerEffectNodes = { "addMana", "damage", "draw", "gainLife", "loseLife" }; // G1: addMana (uses the stack, 605.1b)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
@@ -688,6 +688,7 @@ public static partial class DslLoader
         List<string>? copyExceptKw = null, copyExceptTy = null;
         int copyPlus = 0;
         List<string>? grantedKeywords = null;
+        SearchSpec? search = null; // I: a search spell
         if (c.TryGetProperty("spell", out var spEl) && spEl.ValueKind == JsonValueKind.Object)
         {
             if (bad == null && kind != CardKind.Instant && kind != CardKind.Sorcery && !IsCloneShape(kind, spEl))
@@ -704,6 +705,12 @@ public static partial class DslLoader
                 // G1: the two new spell words exist only for v0.6+ input (V06OnlyShorthands), like AE's equip target.
                 else if (!v06Words && (DslVocabulary.G1SpellWords.Contains(tgt) || DslVocabulary.G1SpellWords.Contains(etgt0)))
                     bad = $"spell word '{(DslVocabulary.G1SpellWords.Contains(tgt) ? tgt : etgt0)}' needs a v0.6+ file (schemaVersion 0.14 or later)";
+                else if (eEl[0].ValueKind == JsonValueKind.Object && eEl[0].TryGetProperty("node", out var sn0) && sn0.ValueKind == JsonValueKind.String && sn0.GetString() == "search")
+                { // I (0.3.16, v0.15): a search spell (Cultivate, Rampant Growth, Sylvan Tutor, ...); the node exists only in v0.15+ files
+                    if (!v06Words || tgt != "none") bad = "spell effect node 'search' needs a v0.15 file and no spell targets";
+                    else if (!TrySearchSpec(eEl[0], out var ssp, out var sw)) bad = sw;
+                    else { effect = CardEffect.Search; search = ssp; }
+                }
                 else if (!TrySpellEffect(eEl[0], tgt, kind, id, oracleId, extra, out CardEffect ef, out int ev,
                     out int tr, out string tt, out string? tp, out string? tok, out string? ck,
                     out Zone? md, out bool mtt, out string? cnt, out List<string>? cek, out List<string>? cet, out int cpl, out string? ew)) bad = ew;
@@ -751,7 +758,7 @@ public static partial class DslLoader
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
             new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
             copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords,
-            ProducesIsIntrinsic: producesIsIntrinsic);
+            Search: search, ProducesIsIntrinsic: producesIsIntrinsic);
     }
 
     /// <summary>Clone shape: a creature carrying a spell body is only legal
@@ -860,6 +867,12 @@ public static partial class DslLoader
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         // AE: attach names its chosen target `to` (702.6a); its attachment is its own source ("self", the only reduced word).
         string word = e.TryGetProperty(node == "attach" ? "to" : "target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        if (node == "search") // I (v0.15): Arid Mesa; never a mana ability (605.1a)
+        {
+            if (!v06Words) { why = "activated effect 'search' needs a v0.15 file"; return null; }
+            if (!TrySearchSpec(e, out var asp, out var asw)) { why = asw; return null; }
+            return new AbilityEffect(CardEffect.Search, 0, 0, "", "you", null, "", Search: asp);
+        }
         if (!DslVocabulary.ActivatedTargets.TryGetValue(node, out var words) || !words.Contains(word)
             || (!v06Words && node == "attach"))
         { why = $"activated effect '{node}' with target '{word}' not implemented"; return null; }
@@ -1092,6 +1105,11 @@ public static partial class DslLoader
         var e = ef[0];
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        if (node == "search") // I (v0.15): Dwarven Recruiter's enters trigger
+        {
+            if (!TrySearchSpec(e, out var tsp, out var tsw)) { why = tsw; return null; }
+            return new TriggerDef(ev, CardEffect.Search, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Search: tsp);
+        }
         if (!DslVocabulary.DefinedEffectNodeSet.Contains(node))
         { why = $"trigger effect node '{node}' unknown"; return null; }
         if (!DslVocabulary.TriggerEffectNodeSet.Contains(node))
@@ -1124,6 +1142,46 @@ public static partial class DslLoader
         if (node == "loseLife" && val >= 1) return new TriggerDef(ev, CardEffect.LoseLife, val, ifControls, delayed, TargetPlayer: tgt, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         why = $"trigger effect '{node}' needs count/amount >= 1";
         return null;
+    }
+
+    /// <summary>I (0.3.16, schema v0.15, walkthrough 2026-11-27-library-search §3-§8): the `search` node. The filter is a general
+    /// selector over library cards; any field with no meaning in a library is a named rejection. A filter with a stated quality
+    /// lets the searcher find fewer (701.23b); one with none forces the count (701.23d).</summary>
+    internal static readonly string[] SearchFilterFields = { "anySubtypes", "anyTypes", "name", "notSubtypes", "notTypes", "of", "subtypes", "supertypes", "types" };
+    internal static readonly string[] SearchDestinations = { "battlefield", "battlefieldTapped", "exile", "graveyard", "hand", "libraryTop" };
+    internal static readonly string[] SearchShuffles = { "after", "beforePlacing", "none" };
+    private static bool TrySearchSpec(JsonElement e, out SearchSpec? spec, out string? why)
+    {
+        spec = null; why = null;
+        if (!e.TryGetProperty("filter", out var fEl) || fEl.ValueKind != JsonValueKind.Object) { why = "search needs a filter selector"; return false; }
+        foreach (var p in fEl.EnumerateObject())
+            if (!SearchFilterFields.Contains(p.Name)) { why = $"search filter field '{p.Name}' not implemented (a library card has no {p.Name})"; return false; }
+        var filter = Selectors.Parse(fEl);
+        if (filter.Of != "card") { why = "search filter needs of: card"; return false; }
+        bool quality = fEl.EnumerateObject().Any(p => p.Name != "of");
+        int count = e.TryGetProperty("count", out var cEl) && cEl.TryGetInt32(out int cn) ? cn : 1;
+        if (count < 1) { why = "search count must be at least 1"; return false; }
+        bool Flag(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.True;
+        bool upTo = Flag("upTo"), anyNumber = Flag("anyNumber"), reveal = Flag("reveal");
+        if (upTo && anyNumber) { why = "search: upTo and anyNumber are exclusive"; return false; }
+        string? Str(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        string library = Str("library") ?? "you";
+        if (library != "you") { why = $"search library '{library}' not implemented"; return false; }
+        string shuffle = Str("shuffle") ?? "";
+        if (!SearchShuffles.Contains(shuffle)) { why = $"search shuffle '{shuffle}' unknown"; return false; }
+        string? dest = Str("destination");
+        var dests = e.TryGetProperty("destinations", out var dEl) && dEl.ValueKind == JsonValueKind.Array
+            ? dEl.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString()! : "").ToList() : null;
+        if ((dest == null) == (dests == null)) { why = "search needs exactly one of destination / destinations"; return false; }
+        var all = dests ?? new List<string> { dest! };
+        foreach (var d in all) if (!SearchDestinations.Contains(d)) { why = $"search destination '{d}' unknown"; return false; }
+        if (dests != null && (anyNumber || dests.Count != count)) { why = "search destinations needs one entry per card (count), not anyNumber"; return false; }
+        bool top = all.Contains("libraryTop");
+        if (top != (shuffle == "beforePlacing") || (top && dests != null))
+        { why = "search: libraryTop goes with shuffle beforePlacing (701.24b), as the only destination"; return false; }
+        var then = dests != null ? System.Collections.Immutable.ImmutableArray.CreateRange(dests.Select(d => new SearchSlot(1, d))) : System.Collections.Immutable.ImmutableArray.Create(new SearchSlot(-1, dest!));
+        spec = new SearchSpec(filter, !quality && !upTo && !anyNumber ? count : 0, anyNumber ? -1 : count, reveal, then, shuffle, library);
+        return true;
     }
 
     private static bool TrySpellEffect(JsonElement e, string targets, CardKind kind, string cardId, string oracleId,

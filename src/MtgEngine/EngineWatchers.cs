@@ -165,7 +165,7 @@ public sealed partial class GameEngine
         foreach (var seq in once ? hits.Take(1) : hits)
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search);
     }
 
     // ================================================================== E2: attacks, damage (ruling b40c0c9; addendum 2026-11-21)
@@ -237,7 +237,7 @@ public sealed partial class GameEngine
                 foreach (var d in hits)
                     QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
                         EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search);
             }
         }
         // ---- watchers (combat damage only, damageWatcherNeedsCombat)

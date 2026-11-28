@@ -58,6 +58,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D47 | 0.3.13, slice F | A copy of an Adventure spell ceases without being exiled (I17 shortcut) |
 | D48 | 0.3.14, slice G | Per-value schema gates (`valuesSince`); object damage sets stage their remaining objects; trigger mana color rides the trigger |
 | D49 | 0.3.15, slice H1 | Intrinsic land mana is derived from layer-4 output; spelled-out copies fold on load; mana actions carry an ability index |
+| D50 | 0.3.16, slice I | Library search: resolution-time decisions staged in `PendingSearch`, moves as one group with a data tail, arrangement inside one shuffle event |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -463,4 +464,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (3) *Two abilities, not a color choice (Q1).* Each is its own `AvailableAction` with `AbilityIndex`; index 0 isn't
   serialized, so single-ability lands keep their log bytes. (4) *Gate (Q3).* `changeTypes` removing a basic land type is a
   named rejection until a set-subtype node ships (305.7's set form). No schema version (Q4): a rule of the game, every stamp.
+- 2026-11-28 (0.3.16, slice I, ruling 8217061; walkthrough `docs/walkthroughs/2026-11-27-library-search.md`) —
+  **Library search.** (1) *A resolution-time choice, like the mana-color and copy-target choices.* `StartSearch` sets
+  `Pending` and stages `PendingSearch` (inputs only: spec, searcher, cause, tail); each answer is validated against the live
+  library (I18) and AutoAdvance stops while one is pending. (2) *Moves.* Found cards move through `ContinueMoves` (I6), one
+  trigger group when there are several (I22), then `SearchFinishTail` (close the group, shuffle, run the resolution tail); a
+  616.1 pause stages a `MoveListRemainder` whose tail is that data tail. (3) *701.24b.* The found cards stay in the library;
+  one `LibraryShuffledEvent` states chosen order + the shuffled rest, and only the rest consumes RNG (Q2). (4) *Filter.*
+  `CandidateKind.Card` with a printed-characteristics view (no layer reaches a library), so I21 holds. (5) *Gaps named:*
+  another player's library (`library` accepts `you` only), Auras (unsupported cards can't be in a library, O-10), changeling.
 

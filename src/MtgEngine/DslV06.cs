@@ -639,7 +639,8 @@ public sealed class V06Checker
             foreach (var (slot, spec) in T.EffectNodes[(string)e["node"]!].Slots)
             {
                 if (e[slot] is not JsonNode v) continue;
-                if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
+                if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
+                else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount") e[slot] = v is JsonObject ao ? (int)ao["n"]! : v.DeepClone();
             }
         }

@@ -143,23 +143,27 @@ public sealed record V06Tables(
     {
         string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
         string[] allPos = AllPositions;
+        string[] WithSearch(string[] p) => p.Concat(new[] { "search" }).ToArray(); // I (v0.15): library-card fields only (DslLoader.SearchFilterFields)
         string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
         var sel = new Dictionary<string, SelField>(StringComparer.Ordinal)
         {
-            ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, allPos),
+            ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, WithSearch(allPos)),
             ["self"] = new("bool", null, new[] { "attachment", "costObject", "target", "triggerSource" }),
             ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target", "triggerSource" }), // E1: "whenever equipped creature dies"
-            ["types"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), allPos),
-            ["notTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), allPos),
-            ["subtypes"] = new("enumlist", SubtypeTable.All, allPos),
-            ["notSubtypes"] = new("enumlist", SubtypeTable.All, allPos),
-            ["supertypes"] = new("enumlist", DslVocabulary.Supertypes, allPos),
+            ["types"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithSearch(allPos)),
+            ["notTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithSearch(allPos)),
+            ["subtypes"] = new("enumlist", SubtypeTable.All, WithSearch(allPos)),
+            ["notSubtypes"] = new("enumlist", SubtypeTable.All, WithSearch(allPos)),
+            ["supertypes"] = new("enumlist", DslVocabulary.Supertypes, WithSearch(allPos)),
             ["controller"] = new("enum", new[] { "any", "opponent", "you" }, allPos),
             ["other"] = new("bool", null, allPos),
             // E1 (ruling 4ff86d6, schema v0.9): token = true matches tokens, false nontoken (111.1). Watcher sources only.
             ["token"] = new("bool", null, new[] { "triggerSource" }, Since: "0.9"),
             // G1 (schema v0.14): "artifact or creature": at least one of these types (types = all of them). Chosen targets only.
-            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target" }, Since: "0.14"),
+            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search" }, Since: "0.14"),
+            // I (schema v0.15): "Mountain or Plains card" (at least one of these subtypes) and a card's name (201.2). Search only.
+            ["anySubtypes"] = new("enumlist", SubtypeTable.All, new[] { "search" }, Since: "0.15"),
+            ["name"] = new("string", null, new[] { "search" }, Since: "0.15"),
             // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
             ["stats"] = new("stats", null, new[] { "conditionObject", "effectCount", "target" },
                 new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } }),
@@ -309,18 +313,32 @@ public sealed record V06Tables(
                 ["target"] = tgt }, "0.7"),
             ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = Int(true), ["target"] = tgt, ["toughness"] = Int(true) }, "0.7"),
             ["unattach"] = new(new() { ["attachment"] = Sel("attachment", true) }),
+            // I (schema v0.15, CR 701.23/701.24): search your library. Exactly one of destination (every found card) or
+            // destinations (one per card, in order: Cultivate). libraryTop goes with shuffle beforePlacing (701.24b).
+            ["search"] = new(new()
+            {
+                ["anyNumber"] = new("bool"),
+                ["count"] = Int(false, 1),
+                ["destination"] = Enum(DslLoader.SearchDestinations),
+                ["destinations"] = new("strlist", Values: DslLoader.SearchDestinations, NonEmpty: true),
+                ["filter"] = Sel("search", true),
+                ["library"] = Enum(new[] { "you" }),
+                ["reveal"] = new("bool"),
+                ["shuffle"] = Enum(DslLoader.SearchShuffles, true),
+                ["upTo"] = new("bool"),
+            }, "0.15"),
         };
 
-        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "unattach" };
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "unattach" }; // G1: addMana
-        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "unattach" };
+        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "search", "unattach" };
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "search", "unattach" }; // G1: addMana; I: search
+        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "search", "unattach" };
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
             ["spell"] = new(true, false,
                 new() { ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
                     with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14" } } },
-                spellDefined, DslVocabulary.SpellEffectNodes, 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0),
+                spellDefined, DslVocabulary.SpellEffectNodes.Append("search").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0),
             ["triggered"] = new(true, false,
                 new()
                 {
@@ -338,7 +356,7 @@ public sealed record V06Tables(
                         ["recipient"] = new("selector", Position: "damageRecipient", Since: "0.10"), // E2: "...to a player" (INT-5: once per matching recipient)
                     }),
                 },
-                trigDefined, DslVocabulary.TriggerEffectNodes, 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0),
+                trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0),
             ["activated"] = new(true, false,
                 new()
                 {
@@ -349,7 +367,7 @@ public sealed record V06Tables(
                     ["timing"] = Enum(new[] { "instant", "sorcery" }, false, new[] { "instant", "sorcery" }),
                     ["zone"] = Enum(new[] { "battlefield", "hand" }, false, new[] { "battlefield", "hand" }),
                 },
-                actDefined, DslVocabulary.ActivatedEffectNodes, 2, 1,
+                actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").ToArray(), 2, 1,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects),
             ["static"] = new(true, false,
@@ -408,7 +426,7 @@ public sealed record V06Tables(
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
 
-        return new V06Tables(allPos, sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
+        return new V06Tables(WithSearch(allPos), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
     }
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();

@@ -148,7 +148,7 @@ public static class InvariantTests
             }
         Assert.True(offClock.Count == 0, "engine library reads ambient time/entropy (I1): " + string.Join("; ", offClock.Distinct()));
         // Test-only seams are never set from the engine library (0.2.19 ruling; 0.3.0 F5 adds the lowering seams): only tests may.
-        var seamNames = new[] { "set_TestEmitHook", "set_LegacyCrossCheck", "set_TestPostLower", "set_TestCostStepRewrite", "set_TestLoadHook", "set_TestCAblation", "set_TestDAblation", "set_TestDLoaderAblation", "set_TestFAblation", "set_TestGAblation", "set_TestHAblation" };
+        var seamNames = new[] { "set_TestEmitHook", "set_LegacyCrossCheck", "set_TestPostLower", "set_TestCostStepRewrite", "set_TestLoadHook", "set_TestCAblation", "set_TestDAblation", "set_TestDLoaderAblation", "set_TestFAblation", "set_TestGAblation", "set_TestHAblation", "set_TestIAblation" };
         var seamSetters = new List<string>();
         foreach (var m in AllMethods(asm).Where(m => m.DeclaringType?.Namespace == "MtgEngine"))
             foreach (var r in IlReferences(m))
@@ -651,7 +651,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.15", "9.9" })
+        foreach (var v in new[] { "1.0", "0.16", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }

@@ -56,6 +56,8 @@ public enum CardEffect
     GainControl = 16,
     /// <summary>AE: equip (702.6a): attach the ability's source Equipment to the target creature you control (701.3).</summary>
     Attach = 17,
+    /// <summary>I (0.3.16): search a library (CR 701.23), carrying a SearchSpec.</summary>
+    Search,
 }
 
 public enum TriggerEvent
@@ -102,7 +104,8 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Toughness = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Keyword = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Duration = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FromCommanderIdentity = false); // D1: addManaIdentity (903.4f, INT-7)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FromCommanderIdentity = false, // D1: addManaIdentity (903.4f, INT-7)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null); // I: an activated search (Arid Mesa)
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -123,6 +126,15 @@ public sealed record ActivatedDef(
     [JsonIgnore] public int TargetsRequired => Primary.TargetsRequired;
 }
 
+/// <summary>Slice I (0.3.16, CR 701.23/701.24, walkthrough 2026-11-27-library-search): one "search [library] for [quantity]
+/// [filter] cards" instruction. Filter is a general selector over library cards (`of: card`; printed characteristics, I21).
+/// Max &lt; 0 = any number (107.1c). Min &gt; 0 only for 701.23d's forced find (no stated quality). Then: destination slots
+/// filled in order (hand, battlefield, battlefieldTapped, graveyard, exile, libraryTop); a slot's Count &lt; 0 takes every
+/// remaining found card. Shuffle: "after" (608.2c: after the moves), "beforePlacing" (701.24b: the found cards stay out of
+/// the shuffle, then go on top in the searcher's order), or "none". Library: "you" (the searcher's own).</summary>
+public sealed record SearchSpec(Selector Filter, int Min, int Max, bool Reveal, ImmutableArray<SearchSlot> Then, string Shuffle, string Library = "you");
+public sealed record SearchSlot(int Count, string To);
+
 public sealed record TriggerDef(
     TriggerEvent Event,
     CardEffect Effect,
@@ -136,7 +148,8 @@ public sealed record TriggerDef(
     bool Combat = false,     // E2: dealsDamage counts combat damage only (510)
     Selector? Recipient = null, // E2: dealsDamage "...to a player/opponent/you"; INT-5: once per matching recipient
     string Scope = "self", // C0 (F3): trigger.scope. Player events (upkeep/endStep/draw): self ≡ you = the ability's controller's step/draw, each = every one
-    ManaColor? ManaColor = null // G1: a triggered addMana's color (EffectValue = the amount); not a mana ability (605.1b)
+    ManaColor? ManaColor = null, // G1: a triggered addMana's color (EffectValue = the amount); not a mana ability (605.1b)
+    SearchSpec? Search = null // I: a triggered search (Effect = Search)
 );
 
 /// <summary>One structured static ability (CR 604/611; layers slice wires all
@@ -257,6 +270,7 @@ public sealed record CardDefinition(
     string? AdventureId = null, // F (0.3.13, CR 716): the loader-registered definition of this card's Adventure (its alternative characteristics, 716.2)
     string? AdventureOf = null, // F: on an Adventure definition, the adventurer card it belongs to (716.2c: one card)
     List<string>? GrantedKeywords = null, // G1 (0.3.14): a grantKeyword spell's keywords, until end of turn (layer 6, 611.2c)
+    SearchSpec? Search = null, // I (0.3.16): a search spell's instruction (Effect = Search)
     bool ProducesIsIntrinsic = false // H1 (0.3.15): `Produces` is a printed basic land type's intrinsic ability written out (305.6), folded on load
 )
 {
