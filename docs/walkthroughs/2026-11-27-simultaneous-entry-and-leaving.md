@@ -1,6 +1,6 @@
 # Walkthrough — Simultaneous entry (Bug A) and a player leaving mid-resolution (Bug B)
 
-Ruling d311b70, slice J0; Part A approved with changes A1–A2 by ruling a47c668 (§A3a); Part B revised per ruling a47c668 B1–B6 (§B1a–B7); approved with C1–C2 by ruling 8e30398 (§B4a–B4b). Base: engine 0.3.17 (the J guard). Level-1
+Ruling d311b70, slice J0; Part A approved with changes A1–A2 by ruling a47c668 (§A3a); Part B revised per ruling a47c668 B1–B6 (§B1a–B7); approved with C1–C2 by ruling 8e30398 (§B4a–B4b); built in 0.3.19 (D52). Base: engine 0.3.17 (the J guard). Level-1
 quotes come from `docs/cr/MagicCompRules_20261106.txt`. Questions for the reviewer are marked **Q**.
 
 ## Part A — permanents entering at the same time
@@ -122,7 +122,7 @@ objects the staged work acts on. **L** = the leaver. Only combinations today's v
 |---|---|---|---|---|---|
 | `_search` (search / arrange / assign) | C = A = O = searcher (library "you" only, O-21) | INT-11: L's library and found cards left the game, so the search does nothing: drop `_search`, run its `Tail` (the rest of the effect list, the resolution tail) | can't occur | can't occur (Q2) | keep |
 | `_pendingReplacement` (616.1 order + remainder) | A = affected player (move: the object's controller or `EntersUnder`; draw/life: that player; damage: the recipient or its controller). C = the cause's controller, may differ. O = owner of moved/damaged objects | INT-11: keep A's request if its candidates are unchanged; L's replacement sources left (their entries retire), so recompute: a changed set is a new request, fewer than 2 commits on the fast path. The remainder continues; L's parts do nothing (per kind, B4) | the event's object or player is L's: rebuild returns nothing for the staged event (B4); continue the remainder. If the object is another player's that L only controlled, 800.4a ends the control effect first and the owner is now its controller: recompute and ask the owner (616.1 is a rule's choice, 800.4h does not arise) | drop L's members from the remainder as it runs (missing objects skip; player sets skip L) | keep; recompute candidates the same way (L's sources may have been among them) |
-| `_pendingCopyChoice` (copy's new targets) | A = C = the copy spell's controller (Twincast); O = the copied spell's controller | the copy would be put onto the stack under L: 800.4b, it isn't; drop the choice, continue the copy spell's tail (its card left the game, so no move) | can't occur | L's spell was the one copied: it left the stack; the copy is still created from its last known information (707.10, 608.2h). Targets L owned are not offered | keep |
+| `_pendingCopyChoice` (copy's new targets) | A = C = the copy spell's controller (Twincast); O = the copied spell's controller | the copy would be put onto the stack under L: 800.4b, it isn't; drop the choice, continue the copy spell's tail (its card left the game, so no move) | can't occur | L's spell was the one copied: it left the stack; no copy is created (declared approximation, §B4a `CopySpell`). Targets L owned are not offered | keep |
 | `_cast` (casting in progress) | A = C = caster | drop: the spell never became cast and its card left the game | can't occur | a chosen or offered target was L's: see B6 | keep |
 | `_activation` (choices before costs) | A = C = activator | drop (nothing logged; 800.4a) | can't occur | as `_cast` | keep |
 | `_manaChoice` | A = C = the mana ability's controller | drop (the mana would go to L; 800.4a) | can't occur | can't occur | keep |
@@ -168,6 +168,8 @@ player"); every place the active player would act or receive priority uses the n
 - **APNAP (101.4)** starts at the next player in turn order (`StepTriggers` already skips players not in the game; the
   `PriorityResetEvent` it appends must go to that player, not to `ActivePlayer`).
 - **The next turn (800.4k):** `NextAliveAfter(leaver)`, at the normal turn boundary.
+- **An open priority round (117.4, as built):** a pass the leaver made doesn't count, so the round restarts with the same
+  holder (declared approximation, D52: earlier passes are asked again).
 - **No conflict with staged work:** since no turn starts mid-resolution, a kept request is still answered in the same step.
 
 ### B4. Staging isn't only moves (800.4b, 800.4d, 800.4e)

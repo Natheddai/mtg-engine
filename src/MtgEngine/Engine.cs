@@ -305,6 +305,11 @@ public sealed partial class GameEngine
     {
         GameEvent? ev = staged switch
         {
+            // §B4b (800.4a/b): a subject that left the game rebuilds as nothing (the staged event is skipped): a moved object
+            // gone, a move under a player who left, a drawing/life player who left, a damaged player or object gone.
+            MoveResume m when m.ControllerOverride is int co && !AliveCheck(co) => null,
+            DamageResume g when RecipientGone(g.RecipPlayer, g.RecipObj) => null,
+            LifeResume l when !AliveCheck(l.LifePlayer) => null,
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
                 new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
@@ -331,8 +336,8 @@ public sealed partial class GameEngine
         GameEvent? main0 = RebuildProposed(staged, out var entry);
         if (main0 == null)
         {
-            var dr = (DrawResume)staged; // defensive fallback only
-            Append(new DrawAttemptedEmptyEvent(0, dr.DrawPlayer));
+            // Defensive draw-into-empty fallback (a live drawer only); otherwise the subject left the game (§B4b): skipped.
+            if (staged is DrawResume dr && AliveCheck(dr.DrawPlayer)) Append(new DrawAttemptedEmptyEvent(0, dr.DrawPlayer));
             ContinueRemainder(staged, null);
             return;
         }
@@ -467,6 +472,9 @@ public sealed partial class GameEngine
 
     /// <summary>Run one staged tail. Returns false when the tail itself paused
     /// (nested staging in place); callers must unwind without further commits.</summary>
+    private bool StackHas(int stackId) => State.Stack.Any(it => it.StackId == stackId);
+    private bool RecipientGone(int? player, int? obj) => player is int p ? !AliveCheck(p) : obj is int o && !State.Objects.ContainsKey(o);
+
     private bool RunTail(ReplacementTail tail, GameEvent? main)
     {
         if (!tail.AppliesTo(main)) return true;
@@ -474,34 +482,38 @@ public sealed partial class GameEngine
         {
             case NoTail: return true;
             case PlayLandTail pl:
-                if (main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield)
+                if (main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield && AliveCheck(pl.PlayerIndex))
                     Append(new LandPlayedEvent(0, pl.PlayerIndex, State.Players[pl.PlayerIndex].LandsPlayedThisTurn + 1));
-                Append(new PriorityResetEvent(0, pl.PlayerIndex));
+                Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
             case CastTail ct:
                 Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure));
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
+            case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
+                return RunTail(rs with { SpellObjectIdToMove = null, MoveCauseStack = null }, main); // §B4b: the card left the game (800.4a)
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue:
                 MoveSpellToGraveyardOrCeasePausable(rs.SpellObjectIdToMove.Value,
                     rs.MoveCauseStack ?? 0, rs.MoveReason, rs with { SpellObjectIdToMove = null, MoveCauseStack = null });
                 return !Paused();
             case ResolveSpellTail rs:
+                if (!StackHas(rs.StackId)) { Append(new PriorityResetEvent(0, ActiveOrNext())); return true; } // §B4b, 117.3b
                 Append(new SpellResolvedEvent(0, rs.StackId, rs.Outcome, rs.TargetObjectId, rs.TargetStackId));
                 return true;
             case AdventureExileTail ax:
-                if (main is ObjectMovedZoneEvent amv && amv.OldObjectId == ax.SpellObjectId && amv.NewObject.Zone == Zone.Exile
+                if (main is ObjectMovedZoneEvent amv && amv.OldObjectId == ax.SpellObjectId && amv.NewObject.Zone == Zone.Exile && AliveCheck(ax.Controller)
                     && (EffectHooks.TestFAblation & EffectHooks.FAblation.NoPermission) == 0)
                     Append(new PlayPermissionGrantedEvent(0, amv.NewObject.Id, ax.Controller, "716.3d"));
                 return RunTail(ax.Inner, main);
             case ResolveTriggerTail rt:
+                if (!StackHas(rt.StackId)) { Append(new PriorityResetEvent(0, ActiveOrNext())); return true; } // §B4b: its item ceased (800.4a)
                 Append(new SpellResolvedEvent(0, rt.StackId, rt.Outcome, null, null));
                 return true;
             case DrawPhaseTail dp:
-                Append(new PriorityResetEvent(0, dp.Holder));
+                Append(new PriorityResetEvent(0, AliveOrNext(dp.Holder)));
                 return true;
             case ActivationTail at:
-                Append(new PriorityResetEvent(0, at.Controller)); // 117.3c: the activator receives priority afterward
+                Append(new PriorityResetEvent(0, AliveOrNext(at.Controller))); // 117.3c: the activator receives priority afterward
                 return true;
             case SearchFinishTail sft:
                 return RunSearchFinish(sft); // I
@@ -509,6 +521,7 @@ public sealed partial class GameEngine
                 return RunAbilityEffects(aet.Run, aet.Next, aet.Final); // 0.3.2: the next effect of an ability's list
             case DamagePlayersTail dpt:
                 if (dpt.Players.IsEmpty) return RunTail(dpt.Next, null);
+                if (!AliveCheck(dpt.Players[0])) return RunTail(dpt with { Players = dpt.Players.RemoveAt(0) }, null); // §B4a: not dealt to a player who left
                 return DealAbilityDamage(dpt.SourceId, dpt.Controller, dpt.Amount, dpt.Players[0], null, dpt.Cause, dpt.Lki,
                     dpt.Players.Length == 1 ? dpt.Next : dpt with { Players = dpt.Players.RemoveAt(0) });
             default: throw new InvalidOperationException($"bad tail {tail.GetType().Name}");
@@ -585,6 +598,7 @@ public sealed partial class GameEngine
         for (int i = 0; i < moves.Length; i++)
         {
             var m = moves[i];
+            if (!State.Objects.ContainsKey(m.OldObjectId) || (m.ControllerOverride is int mco && !AliveCheck(mco))) continue; // §B4a MoveZoneTo: gone, or under a player who left (800.4b)
             if (batch is { IsEmpty: false } && State.Objects.TryGetValue(m.OldObjectId, out var mo) && mo.Zone == Zone.Battlefield)
                 throw new InvalidOperationException("J A1: a simultaneous event that also removes a permanent needs a real before-state (ruling a47c668)");
             var ev = MoveZone(m.OldObjectId, m.ToZone, m.CauseStack, m.Reason, m.ControllerOverride, m.Tapped, m.ToTop,
@@ -606,6 +620,7 @@ public sealed partial class GameEngine
     {
         foreach (int id in entrants)
         {
+            if (!State.Objects.TryGetValue(id, out var eo) || eo.Zone != Zone.Battlefield) continue; // left the game with its owner
             ObjectMovedZoneEvent? mv = null;
             for (int k = _log.Count - 1; k >= 0 && mv == null; k--)
                 if (_log[k] is ObjectMovedZoneEvent e && e.NewObject.Id == id) mv = e;
@@ -725,6 +740,8 @@ public sealed partial class GameEngine
         int? recipPlayer, int? recipObj, int? causeStack, ReplacementTail? tail = null)
     {
         if (amount <= 0) return true;
+        if (recipPlayer is int rp ? !AliveCheck(rp) : recipObj is int ro && !State.Objects.ContainsKey(ro))
+            return tail == null || RunTail(tail, null); // §B4a / 800.4e: no damage to a player or object that left the game
         bool dt = false, ll = false;
         if (State.Objects.TryGetValue(sourceId, out var so) && Cards.TryGet(so.DefinitionId, out var sd) && sd != null && IsCreature(so))
         { dt = HasKeyword(so, Keywords.Deathtouch); ll = HasKeyword(so, Keywords.Lifelink); }
@@ -739,7 +756,7 @@ public sealed partial class GameEngine
     {
         if (amount <= 0) return true;
         var p = State.Players[playerIndex];
-        if (!p.IsAlive) return true;
+        if (!p.IsAlive) return tail == null || RunTail(tail, null); // §B4a: no life for a player who left; the caller's tail still runs
         return CommitThenTail(new LifeChangedEvent(0, playerIndex, p.Life - amount), tail);
     }
 
@@ -748,7 +765,7 @@ public sealed partial class GameEngine
         ImmutableArray<int>? excluded = null, int depth = 0)
     {
         var p = State.Players[playerIndex];
-        if (!p.IsAlive) return true;
+        if (!p.IsAlive) return tail == null || RunTail(tail, null); // §B4a (as LoseLifeNPausable)
         return CommitThenTail(new LifeChangedEvent(0, playerIndex, newLife), tail, null, excluded, depth);
     }
 
@@ -775,6 +792,7 @@ public sealed partial class GameEngine
 
     private void MoveSpellToGraveyardOrCeasePausable(int sourceObjectId, int causeStack, string reason, ReplacementTail? tail = null)
     {
+        if (!State.Objects.ContainsKey(sourceObjectId)) { RunTail(tail ?? NoTail.Instance, null); return; } // §B4b: left with its owner
         if (State.Objects.TryGetValue(sourceObjectId, out var o) && o.IsCopy && o.Zone == Zone.Stack)
         {
             // 707.10a / I17; for a copy of an Adventure spell too (DECISIONS D47: the copy ceases without the 716.3d exile step).
@@ -835,33 +853,182 @@ public sealed partial class GameEngine
         return r;
     }
 
-    /// <summary>Player leaves mid-turn (concession / disconnect). Objects leave (800.4).</summary>
+    /// <summary>TEST-ONLY ablations for slice J Part B (each shown failing in the leave test). Never set by engine code.</summary>
+    [Flags] internal enum BAblation { None = 0, ClearAllOnLeave = 1, EarlyNextTurn = 2 }
+    internal static BAblation TestBAblation { get; set; }
+    /// <summary>TEST-ONLY seam: called with the stack id each time ResolveTop starts resolving an item (the leave test's
+    /// "nothing resolves twice" check). Never set by engine code.</summary>
+    internal static Action<GameEngine, int>? TestOnResolveStart { get; set; }
+
+    /// <summary>800.4j: the active player, or, once they left, the next player in turn order still in the game.</summary>
+    private int ActiveOrNext()
+        => State.Players[State.ActivePlayer].IsAlive ? State.ActivePlayer : State.NextAliveAfter(State.ActivePlayer);
+    private int AliveOrNext(int p) => p >= 0 && p < State.Players.Length && State.Players[p].IsAlive ? p : ActiveOrNext();
+
+    /// <summary>Player leaves (concession / disconnect), at any moment the engine is waiting (800.4). Walkthrough
+    /// 2026-11-27 §B2–B6 (rulings a47c668, 8e30398): the leaver's objects leave (PlayerLeftEvent, 800.4a); staged work is
+    /// dropped only where its row says so and otherwise continues (INT-11, 608.2m); the kept request is re-raised (same id
+    /// only if identical, B6); the turn is never ended early (800.4j, 800.4k).</summary>
     public void LeavePlayer(int playerIndex)
     {
         if (playerIndex < 0 || playerIndex >= State.Players.Length) return;
         if (!State.Players[playerIndex].IsAlive) return;
-        _cast = null;
-        _pendingReplacement = null; // 616.1 staging never survives a player leaving (like other Pending)
-        _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; // nor do the SBA mark and batch that ride it (D1)
-        _pendingCopyChoice = null; // staged copy-target choice is discarded the same way
-        _activation = null; // an activation's choices are discarded the same way (nothing was logged)
-        _manaChoice = null; // a pending mana color choice of the leaver's ability is dropped with it
-        _search = null; // I: and a pending search, arrangement or assignment
+        if ((TestBAblation & BAblation.ClearAllOnLeave) != 0) { LeavePlayerClearAll(playerIndex); return; }
+        int L = playerIndex;
+        var asked = Pending;
+        // 800.4a / 506.4: control effects giving L control end, so permanents L controlled but didn't own return to their
+        // owners and leave combat (L's own permanents leave the game with PlayerLeftEvent's combat filter).
+        if (State.Combat != null)
+            foreach (var id in CombatantIds().ToArray())
+                if (State.Objects.TryGetValue(id, out var co) && co.OwnerIndex != L && EffectHooks.DerivedController(co, State, Cards) == L)
+                    Append(new RemovedFromCombatEvent(0, id, "800.4a: its controller left the game"));
+        Append(new PlayerLeftEvent(0, L));
+        Pending = null;
+        if (State.IsGameOver) { ClearStaging(); return; }
+        bool asksL = asked?.PlayerIndex == L;
+        bool ran = false; // a dropped staging ran its tail (it may have paused or asked again)
+        if (_cast != null)
+        {
+            if (asksL) _cast = null; // the spell never became cast; its card left the game
+            else Pending = RecheckTargets(asked!, () => _cast = null);
+        }
+        else if (_activation != null)
+        {
+            if (asksL) _activation = null; // nothing was logged (800.4a)
+            else Pending = RecheckTargets(asked!, () => _activation = null);
+        }
+        else if (_manaChoice != null)
+        {
+            var mc = _manaChoice;
+            if (asksL) { _manaChoice = null; ran = true; RunTail(mc.Next, null); } // INT-11: the rest of the ability resolves; no mana for L
+            else Pending = asked;
+        }
+        else if (_pendingCopyChoice != null)
+        {
+            var cc = _pendingCopyChoice;
+            bool copiedGone = !State.Stack.Any(it => it.StackId == cc.CopiedStackId);
+            if (asksL || copiedGone)
+            {
+                // 800.4b: no copy under L. Declared approximation (§B4a CopySpell): no copy of a spell that left with L.
+                _pendingCopyChoice = null; ran = true; RunTail(cc.Tail, null);
+            }
+            else Pending = RecheckTargets(asked!, null) is { } cq ? cq : asked;
+        }
+        else if (_search != null)
+        {
+            var st = _search;
+            if (st.Searcher == L) { _search = null; ran = true; RunTail(st.Tail, null); } // INT-11: the search does nothing, the rest runs
+            else Pending = asked; // C ≠ L: the searcher's own library and found cards are unchanged (O-21, Q2)
+        }
+        else if (_pendingReplacement != null)
+        {
+            ran = ResumeAfterLeave(asked as ReplacementOrderRequest);
+        }
+        // §B2 `_sbaMark`: no fixed point from before the leave. A surviving SBA batch keeps its pre-leave mark (it can never
+        // equal a state after PlayerLeftEvent, so it can't declare a false 104.4b draw) re-keyed to its current request.
+        if (_sbaBatch != null && Pending is ReplacementOrderRequest sr) _sbaMarkRequest = sr.RequestId;
+        else { _sbaMark = null; _sbaMarkRequest = null; }
+        // Other requests (priority, mulligan, discard, attack/block, trigger order, blocker order) are recomputed from state.
+        if (Pending != null || Paused()) { CheckSbaMark(); return; }
+        if ((TestBAblation & BAblation.EarlyNextTurn) != 0 && L == State.ActivePlayer && State.Status == GameStatus.InProgress)
+            Append(new TurnStartedEvent(0, State.TurnNumber + 1, State.NextAliveAfter(L)));
+        else if (!ran && (State.PriorityPlayer < 0 || !State.Players[State.PriorityPlayer].IsAlive))
+            Append(new PriorityResetEvent(0, ActiveOrNext()));
+        else if (!ran && asked is PriorityActionRequest)
+            // 117.4: the step ends only when all players still in the game pass in succession; a pass the leaver made doesn't
+            // count, so the round starts again with the same holder (conservative: earlier passes are asked again).
+            Append(new PriorityResetEvent(0, State.PriorityPlayer));
+        AutoAdvance();
+    }
+
+    private IEnumerable<int> CombatantIds()
+        => State.Combat == null ? Enumerable.Empty<int>()
+            : State.Combat.Attackers.Where(a => !a.RemovedFromCombat).Select(a => a.AttackerId).Concat(State.Combat.Blockers.Select(b => b.BlockerId)).Distinct();
+
+    private void ClearStaging()
+    {
+        _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; Pending = null;
+    }
+
+    /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
+    /// same request (same id), changed ones are a new request. No legal option left: the action is reversed (734.1), via
+    /// <paramref name="reverse"/> (null = keep as is).</summary>
+    private DecisionRequest? RecheckTargets(DecisionRequest req, Action? reverse)
+    {
+        bool Live(TargetOption o) => o.Type == TargetType.Player ? AliveCheck(o.Id)
+            : o.Type == TargetType.StackItem ? StackHas(o.Id) : State.Objects.ContainsKey(o.Id);
+        ImmutableArray<TargetOption> opts = req switch
+        {
+            TargetSelectionRequest t => t.Options, AbilityTargetsRequest a => a.Options, ChooseCopyTargetsRequest c => c.Options, _ => default,
+        };
+        if (opts.IsDefault) return req;
+        var keep = opts.Where(Live).ToImmutableArray();
+        if (keep.Length == opts.Length) return req;
+        if (keep.IsEmpty && reverse != null) { reverse(); return null; }
+        int rid = NextReq();
+        return req switch
+        {
+            TargetSelectionRequest t => t with { RequestId = rid, Options = keep },
+            AbilityTargetsRequest a => a with { RequestId = rid, Options = keep },
+            ChooseCopyTargetsRequest c => ReissueCopyChoice(c with { RequestId = rid, Options = keep }),
+            _ => req,
+        };
+    }
+
+    private DecisionRequest ReissueCopyChoice(ChooseCopyTargetsRequest c)
+    {
+        _pendingCopyChoice = _pendingCopyChoice! with { RequestId = c.RequestId };
+        return c;
+    }
+
+    /// <summary>§B2 `_pendingReplacement` row after a leave: the staged event is rebuilt from live state. Its subject gone
+    /// (§B4b): skipped, the tail/remainder runs. Otherwise its candidates and affected player are recomputed: identical, the
+    /// same request is re-raised; a different set of two or more, a new request; fewer, it commits now in that order.
+    /// Returns true when staged work ran.</summary>
+    private bool ResumeAfterLeave(ReplacementOrderRequest? asked)
+    {
+        var slot = _pendingReplacement!;
+        var staged = slot.Resume;
+        var main0 = RebuildProposed(staged, out var entry);
+        if (main0 == null)
+        {
+            _pendingReplacement = null;
+            ContinueRemainder(staged, null);
+            return true;
+        }
+        var view = BeforeBatch((staged as MoveResume)?.Batch);
+        var cands = ReplacementEngine.CandidatesFor(main0, view, Cards, staged.ExcludedIds, LookBackFor(main0), entry);
+        var ids = cands.Select(c => c.Id).ToImmutableArray();
+        int affected = entry != null && cands.Any(c => c.ReplacesEvent == DslVocabulary.EntryEvent)
+            ? entry.EntersUnder : ReplacementOrderSupport.AffectedPlayerOf(main0, State, Cards); // as AppendReplaced (110.2a)
+        if (ids.Length >= 2 && affected == staged.AffectedPlayer && ids.ToHashSet().SetEquals(staged.CandidateIds) && asked != null)
+        {
+            Pending = asked; // B6: identical request, same id
+            return false;
+        }
+        if (ids.Length >= 2)
+        {
+            int rid = NextReq();
+            slot.Resume = staged with { RequestId = rid, CandidateIds = ids, AffectedPlayer = affected };
+            Pending = new ReplacementOrderRequest(rid, affected, 0, ids, staged.Description);
+            return false;
+        }
+        _pendingReplacement = null;
+        CommitReplacementResume(staged, ids.ToList());
+        return true;
+    }
+
+    /// <summary>Ablation ClearAllOnLeave: the pre-Part-B staging behaviour (every staged field cleared). The turn half of the
+    /// old behaviour is the separate ablation EarlyNextTurn, so each half is shown failing on its own.</summary>
+    private void LeavePlayerClearAll(int playerIndex)
+    {
+        ClearStaging();
         bool wasActive = playerIndex == State.ActivePlayer;
         Append(new PlayerLeftEvent(0, playerIndex));
-        Pending = null;
         if (State.IsGameOver) return;
-        if (wasActive)
-        {
-            int next = State.NextAliveAfter(playerIndex);
-            Append(new TurnStartedEvent(0, State.TurnNumber + 1, next));
-        }
-        else if (State.PriorityPlayer < 0 || !State.Players[State.PriorityPlayer].IsAlive)
-        {
-            int np = State.ActivePlayer;
-            if (!State.Players[np].IsAlive) np = State.NextAliveAfter(playerIndex);
-            Append(new PriorityResetEvent(0, np));
-        }
+        if (wasActive && (TestBAblation & BAblation.EarlyNextTurn) != 0) Append(new TurnStartedEvent(0, State.TurnNumber + 1, State.NextAliveAfter(playerIndex)));
+        else if (State.PriorityPlayer < 0 || !State.Players[State.PriorityPlayer].IsAlive) Append(new PriorityResetEvent(0, ActiveOrNext()));
         AutoAdvance();
     }
 
@@ -1733,7 +1900,7 @@ public sealed partial class GameEngine
     private bool StepDeclareAttackers()
     {
         int active = State.ActivePlayer;
-        var opts = LegalAttackers(active);
+        var opts = State.Players[active].IsAlive ? LegalAttackers(active) : new List<AttackerOption>(); // 800.4j: no one declares (508.1)
         if (opts.Count == 0)
         {
             Append(new AttackersDeclaredEvent(0, active, ImmutableArray<AttackAssignment>.Empty));
@@ -1941,6 +2108,7 @@ public sealed partial class GameEngine
     private void CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason)
     {
         if (!Cards.TryGet(tokenDefId, out var td) || td == null || !(td.IsCreature || td.IsArtifact)) return; // loader-guaranteed (D2: predefined Treasure is an artifact, 111.10a)
+        if (!AliveCheck(controller)) return; // §B4a CreateToken, 800.4b: no token under a player who left
         bool own = _group == null; // E1: one CreateTokens call is one event (603.6a, INT-4); inside another group it joins it
         if (own) OpenGroup("tokens", State);
         for (int i = 0; i < count; i++)
@@ -2328,7 +2496,8 @@ public sealed partial class GameEngine
 
             if (SbaStep()) continue;
 
-            if (State.Status == GameStatus.InProgress && !State.Players[State.ActivePlayer].IsAlive)
+            // 800.4j (§B3): the turn continues without an active player. Pre-Part-B behaviour only under the ablation.
+            if ((TestBAblation & BAblation.EarlyNextTurn) != 0 && State.Status == GameStatus.InProgress && !State.Players[State.ActivePlayer].IsAlive)
             {
                 int next = State.NextAliveAfter(State.ActivePlayer);
                 Append(new TurnStartedEvent(0, State.TurnNumber + 1, next));
@@ -2734,7 +2903,7 @@ public sealed partial class GameEngine
             foreach (var q in mine) PlaceOneTrigger(q);
         }
         if (!State.Stack.IsEmpty)
-            Append(new PriorityResetEvent(0, State.ActivePlayer));
+            Append(new PriorityResetEvent(0, ActiveOrNext())); // 101.4 / 800.4j
         return true;
     }
 
@@ -2832,6 +3001,7 @@ public sealed partial class GameEngine
     {
         if (State.Stack.IsEmpty) return;
         var top = State.Stack[^1];
+        TestOnResolveStart?.Invoke(this, top.StackId);
         if (!Cards.TryGet(top.DefinitionId, out var def) || def == null)
         {
             if (top.Kind == StackItemKind.Spell && State.Objects.TryGetValue(top.SourceObjectId, out _))

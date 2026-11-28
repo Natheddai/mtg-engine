@@ -68,6 +68,10 @@ ids of the earlier moves that entered the battlefield, read from their committed
 batch as objects or as effect sources), and the entrants' own enters triggers are queued after the last move (603.6a).
 Unlike `_sbaBatch`, the batch is data in the staged remainder, so nothing about it is engine memory.
 
+A player leaving (D52, 0.3.19) may happen at any waiting point. `LeavePlayer` keeps staged work that doesn't belong to the
+leaver and re-raises its request; a 616.1 resume is rebuilt from live state (I18), so a subject that left rebuilds as
+nothing and is skipped. Tails tolerate a stack item that left with its controller. The turn is never ended early.
+
 ## The decision-request protocol
 
 The engine never blocks: `AutoAdvance` runs until `PendingRequest` (mulligan,

@@ -29,6 +29,9 @@ public sealed partial class GameEngine
 
     /// <summary>Test/ValidateState accessor: the staged search, if any.</summary>
     public (int RequestId, int Searcher, string Stage)? StagedSearch => _search == null ? null : (_search.RequestId, _search.Searcher, _search.Stage);
+    /// <summary>Test accessor (leave test): the staged search's resolving stack id, and the staged 616.1 resume's kind.</summary>
+    internal int? StagedSearchCause => _search?.CauseStack;
+    internal string? StagedResumeKind => _pendingReplacement?.Resume.GetType().Name;
 
     /// <summary>The library cards the filter matches, in library order. A library card's view is its printed characteristics:
     /// no layer applies outside the battlefield here (no vocabulary effect reaches a library), so I21 holds.</summary>
