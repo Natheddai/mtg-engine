@@ -101,23 +101,21 @@ public static class ITests
     private static string Def(GameEngine eng, int id) => eng.State.Objects[id].DefinitionId;
     private static List<ObjectMovedZoneEvent> SearchMoves(GameEngine eng, int from) => eng.Log.Skip(from).OfType<ObjectMovedZoneEvent>().Where(m => m.Reason == "search").ToList();
 
-    // ------------------------------------------------------------------ J guard (ruling d311b70 Bug A)
+    // ------------------------------------------------------------------ J guard (ruling d311b70 Bug A), lifted by ruling a47c668
 
     [MtgTest]
-    public static void Test_J_Guard_SearchOfSeveralBattlefieldCards_IsANamedRejection()
+    public static void Test_J_GuardLifted_SearchOfSeveralBattlefieldCards_Loads()
     {
         string f = "\"filter\":{\"of\":\"card\",\"anySubtypes\":[\"Mountain\",\"Plains\"]},";
-        foreach (var (shape, what) in new[] {
-            (f + "\"count\":2,\"upTo\":true,\"destination\":\"battlefield\",\"shuffle\":\"after\"", "2 cards"),
-            (f + "\"anyNumber\":true,\"destination\":\"battlefieldTapped\",\"shuffle\":\"after\"", "any number of cards"),
-            (f + "\"count\":2,\"destinations\":[\"battlefield\",\"battlefieldTapped\"],\"shuffle\":\"after\"", "2 cards") })
+        foreach (var shape in new[] {
+            f + "\"count\":2,\"upTo\":true,\"destination\":\"battlefield\",\"shuffle\":\"after\"",
+            f + "\"anyNumber\":true,\"destination\":\"battlefieldTapped\",\"shuffle\":\"after\"",
+            f + "\"count\":2,\"destinations\":[\"battlefield\",\"battlefieldTapped\"],\"shuffle\":\"after\"" })
         {
             var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.15\",\"cards\":[" + Spell("j_two", "Test Two", "{2}", "x", shape) + "]}").All.Single();
-            Assert.False(d.Supported, "guarded: " + shape);
-            Assert.True(d.UnsupportedReason!.Contains(what) && d.UnsupportedReason.Contains("simultaneous entry"), d.UnsupportedReason);
+            Assert.True(d.Supported, "simultaneous entry implemented (J Part A): " + shape + " " + d.UnsupportedReason);
         }
-        Assert.True(Db().Get("cultivate").Supported, "Cultivate (one battlefield card) still loads");
-        Assert.True(Db().Get("arid_mesa").Supported && Db().Get("rampant_growth").Supported, "one-card battlefield searches still load");
+        Assert.True(Db().Get("cultivate").Supported, "Cultivate still loads");
     }
 
     // ------------------------------------------------------------------ Cultivate: the split (INT-10)

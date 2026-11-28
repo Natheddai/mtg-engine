@@ -10,7 +10,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
   costs keep their old decks. Compiler f68f4f4's 297 "Cast mana failed" shapes (multicolour, `{C}`, 5+ mana) now cast.
 - Part A (simultaneous entry, D51): a search's found cards are one event. Each move's replacements see the state without
   the earlier entrants (not counted, not sources: 614.4, 614.12, INT-6); entrants' enters triggers queue after the last
-  move (603.6a). Engine 0.3.18, no schema change.
+  move (603.6a). J guard lifted; manifest `v06.searchLimits` removed. Engine 0.3.18, no schema change.
 
 ## 0.3.17: slice J part 1 (ruling d311b70)
 - Guard (Bug A): a `search` that can put more than one card onto the battlefield is a named rejection until simultaneous
