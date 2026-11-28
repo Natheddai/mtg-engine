@@ -173,11 +173,12 @@ Thalia `{of:spell, notTypes:[Creature]}` (increase {1}), Goblin Electromancer `{
 anyTypes:[Instant,Sorcery]}` (reduce {1}), Grand Arbiter Augustin IV `{of:spell, controller:opponent}` (increase {1}),
 Sphere of Resistance `{of:spell}` (increase {1}). `turn` stays a field of its own (Defense Grid).
 
-**W3 — increases before reductions (INT-14).** 601.2f's sentence is read as an order: the total is the mana cost "plus all
-additional costs and cost increases, and minus all cost reductions", floored at {0} per component (118.7a: a generic
-reduction touches only generic). Defense Grid and Pearl Medallion on a {W} spell cast in another player's turn:
-{W} + {3} = {3}{W}, then − {1} generic = **{2}{W}** (reductions first would give {3}{W}). Recorded as INT-14, level 1
-(a reading, no card ruling), pinned by that test. Ablations: reductions first; no floor.
+**W3 — increases before reductions (INT-14, level 2; ruling updated in reviewer commit 06f66b3).** The official Pearl
+Medallion rulings (2023-07-28) say to apply cost increases before cost reductions, and that the reduction touches only the
+generic component (601.2f, 118.7a); each component is floored at {0}. Defense Grid and Pearl Medallion on a {W} spell cast in
+another player's turn: {W} + {3} = {3}{W}, then − {1} generic = **{2}{W}** (reductions first would give {3}{W}). Tests: that
+case; two Medallions on a {1}{W} spell cost {W} (they stack and stop at zero generic); one Medallion on a {W} spell still
+costs {W}. Ablations: reductions first; no floor.
 
 **W4 — the self position sits on the object it changes.** For a spell: card field `costModifier` (`direction`, `amount`,
 optional `turn`; no `appliesTo` and no `affected`, since the subject is the card itself). For an activated ability (part 2):
@@ -186,16 +187,19 @@ not in the v0.16 schema (unknown, Structure) and arrives in v0.17 with the same 
 changes. A self modifier is read from the definition being cast, so an adventurer card's self modifier doesn't apply to its
 Adventure and the reverse (716.3b).
 
-**W5 — X.** 107.3a: "If a spell or activated ability has a mana cost, alternative cost, additional cost, and/or
-activation cost with an {X}, [-X], or X in it, and the value of X isn't defined by the text of that spell or ability, the
-controller of that spell or ability chooses and announces the value of X as part of casting the spell or activating the
-ability." Part 1 refuses such spells by name: `ManaCost` has no X, so a card whose `manaCost` holds `{X}` is
-`Unimplemented` ("X in a mana cost not implemented (107.3a)") in the checker, before any cost is worked out; a test pins it.
-A generic reduction applying after X is announced (601.2b then 601.2f) comes with the slice that implements X.
+**W5 — X.** 107.3a: the controller announces X as part of casting. The same Pearl Medallion rulings (level 2, recorded in
+INT-14) settle the order: X is chosen before the total cost is worked out, so a generic reduction applies after X and can
+lower the X part. **The engine has no {X} in mana costs:** `ManaCost` can't hold X and no DSL card can carry one (the copy
+note in `Dsl.cs`, Q4). Until now a card with `{X}` in its `manaCost` made the load throw; part 1 makes it a named
+`Unimplemented` rejection ("{X} in a mana cost not implemented (107.3a)") in the checker, pinned by a test. The reduction-after-X
+order comes with the slice that implements X.
 
 **W6 — "costs N" effects** (Trinisphere, 601.2f "effects that directly affect the total cost") are out of scope. Nothing in
 v0.16 can express one: `direction` is `increase | reduce` and an amount is added or subtracted. Any other `direction` is a
 `Vocabulary` rejection; a test pins `atLeast`.
+
+**Second Opinion test (ruling d4391ad, unrelated to costs):** two "another creature you control enters" watchers
+entering in one event each trigger for the other (603.6a, INT-4).
 
 **Part 1 as built** (unchanged from §1 except as above): `static` and `self` positions, `appliesTo: spell` only (`activated`
 is `Unimplemented`), amount `{"mana": …}` only (`per` and `totalManaValue` are `Unimplemented` by name), generic
