@@ -3,7 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.15: slice H (ruling 2b38e8b)
+## [Unreleased] — 0.3.16: slice I, library search (ruling 8217061; schema v0.15)
+- Effect node `search` (CR 701.23/701.24) for spells, triggers and activated abilities: a general `filter` selector over
+  library cards (`of: card`; types/subtypes/supertypes, new `anySubtypes` and `name`), `count`/`upTo`/`anyNumber` (701.23d
+  forced find when no quality), `reveal`, `destination` or per-card `destinations`, `shuffle` after/beforePlacing (701.24b).
+- Decisions `SearchLibrary`, `ArrangeLibraryTop`, `AssignFoundCards` (two found only, INT-10); fact `CardsRevealedEvent`;
+  moves as one trigger group, staged across 616.1 pauses; one `LibraryShuffledEvent` carries a top arrangement. D50.
+- The seven deck cards load as v0.15 data and pass the checker. Fuzz: three search cards in seed % 4 == 0.
+
+## 0.3.15: slice H (ruling 2b38e8b)
 - H1: lands get one intrinsic mana ability per basic land type in their derived subtypes (CR 305.6, 305.7; INT-9), so Plateau,
   Radiant Summit, Cinder Glade and a real-data Mountain tap for mana; layer 6 removes them (613.1f). Spelled-out copies fold on
   load (an engine Plains has one ability). Mana actions carry `AbilityIndex` (index 0 serializes as before). D49.

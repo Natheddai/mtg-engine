@@ -74,11 +74,15 @@ public static class EventSchema
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
 [JsonDerivedType(typeof(ManaAbilityActivatedEvent), "manaAbilityActivated")]
 [JsonDerivedType(typeof(AttachedEvent), "attached")]
+[JsonDerivedType(typeof(CardsRevealedEvent), "cardsRevealed")]
 public abstract record GameEvent(int Seq);
 
 // --- setup (v2: Version carried; shuffle states its resulting order) ---
 public sealed record GameCreatedEvent(int Seq, int Version, ulong Seed, int PlayerCount, List<List<string>> Decklists, List<string> PlayerNames, List<string>? Commanders = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] List<string?>? Partners = null) : GameEvent(Seq); // D1: additive (old logs replay unchanged)
+/// <summary>I (0.3.16, CR 701.20a/701.23e): cards were revealed by an instruction that says so. Not a zone change (701.20b);
+/// the applier records nothing (a logged fact; nothing in the vocabulary triggers on it).</summary>
+public sealed record CardsRevealedEvent(int Seq, int PlayerIndex, ImmutableArray<int> CardIds, int? CauseStackId) : GameEvent(Seq);
 public sealed record LibraryShuffledEvent(int Seq, int PlayerIndex, ImmutableArray<int> ResultingOrder, ulong NewRngS) : GameEvent(Seq);
 public sealed record MulliganTakenEvent(int Seq, int PlayerIndex) : GameEvent(Seq); // counter only; moves/shuffle/draws are separate facts
 public sealed record MulliganKeptEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
@@ -133,7 +137,8 @@ public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Playe
 public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEvent(Seq);
 /// <summary>A queued trigger goes on the stack (603.3). Consumes the queue entry.</summary>
 public sealed record TriggerPlacedEvent(int Seq, int TriggerId, int StackId, int Controller, string DefinitionId, int SourceObjectId, string TriggerName, ImmutableArray<Target> Targets, string? ConditionControlsDef = null, bool FromDelayed = false, CardEffect Effect = CardEffect.None, int EffectValue = 0, TurnStep? DelayedUntilStep = null, string? EffectTargetPlayer = null, bool RequiresCommander = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null) : GameEvent(Seq); // G1: a triggered addMana's color
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null) : GameEvent(Seq); // G1: a triggered addMana's color; I: a triggered search
 /// <summary>A queued trigger was dropped (intervening-if false at placement). Consumes the queue entry.</summary>
 public sealed record TriggerDroppedEvent(int Seq, int TriggerId, string Reason) : GameEvent(Seq);
 public enum SpellOutcome { EnterBattlefield, Draw, Destroy, Counter, Fizzle, AbilityDraw, AbilityLife, Delayed, None, Damage, LifeLoss, Token, Counters, ZoneChange, AbilityDamage, AbilityLifeLoss, MassDestroy, Copy, CopyToken, AbilityEffects }
@@ -287,6 +292,7 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            CardsRevealedEvent => s, // I: a logged fact only
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
             TokenCeasedEvent e => ApplyTokenCeased(s, e),
             PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
@@ -691,7 +697,7 @@ public static class EventApplier
         for (int i = 0; i < s.QueuedTriggers.Length; i++)
             if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
         if (qi < 0) throw new InvalidOperationException($"TriggerPlaced: queued trigger {e.TriggerId} missing.");
-        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor };
+        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search };
         return s with
         {
             NextStackId = s.NextStackId + 1,

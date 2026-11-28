@@ -72,7 +72,8 @@ public sealed record StackItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0, // index into CardDefinition.Activated
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastKnownInfo? SourceLki = null, // 113.7a/608.2h: refreshed when the source moves
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? Effects = null, // 0.3.2: the ability's effect list (finding 13)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null // G1: a triggered addMana's color, stated at placement
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null, // G1: a triggered addMana's color, stated at placement
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null // I: a triggered search, stated at placement
 );
 
 /// <summary>
@@ -122,7 +123,8 @@ public sealed record QueuedTrigger(
     bool FromDelayed = false, // fired from a delayed trigger: execute on resolution, never re-delay
     string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
     bool RequiresCommander = false, // intervening-if controlsCommander (checked at queue + place + resolve)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null // G1: a triggered addMana's color
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null, // G1: a triggered addMana's color
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null // I: a triggered search
 );
 
 /// <summary>A delayed triggered ability (CR 603.7) waiting for its step. Lives in state.</summary>

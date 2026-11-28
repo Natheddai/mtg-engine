@@ -11,13 +11,13 @@ using System.Text.Json;
 
 namespace MtgEngine;
 
-public enum CandidateKind { Permanent, Player, Spell }
+public enum CandidateKind { Permanent, Player, Spell, Card } // I: Card = a card in a library (searched, 701.23)
 
 /// <summary>The characteristics a selector may read (I21). For a player candidate, Controller is the player's own index.
 /// E1: Subtypes (layer 4 output, or LKI), Supertypes (printed: Basic, Legendary) and IsToken (111.1) for watcher sources; the
 /// callers that predate E1 leave them empty (their positions never carry those fields: the loader has no word for them).</summary>
 public readonly record struct CharView(int Controller, IReadOnlyList<string> Types,
-    IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false);
+    IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false, string? Name = null); // I: Name (search "name")
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -31,13 +31,15 @@ public sealed record Selector(
     ImmutableArray<string> Subtypes, ImmutableArray<string> NotSubtypes, ImmutableArray<string> Supertypes,
     ImmutableArray<string> Unhandled,
     bool? Token = null, // E1 (v0.9): true = tokens only, false = nontoken only (111.1)
-    ImmutableArray<string> AnyTypes = default); // G1 (v0.14): has at least one of these card types ("artifact or creature")
+    ImmutableArray<string> AnyTypes = default, // G1 (v0.14): has at least one of these card types ("artifact or creature")
+    ImmutableArray<string> AnySubtypes = default, // I (v0.15): has at least one of these subtypes ("Mountain or Plains card")
+    string? Name = null); // I (v0.15): the card's name (201.2)
 
 public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -55,7 +57,7 @@ public static class Selectors
         return new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
             List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
             e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null,
-            List("anyTypes"));
+            List("anyTypes"), Sub("anySubtypes"), Str("name"));
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -92,6 +94,7 @@ public static class Selectors
             case "permanent": if (c.Kind != CandidateKind.Permanent) return false; break;
             case "player": if (c.Kind != CandidateKind.Player) return false; break;
             case "spell": if (c.Kind != CandidateKind.Spell) return false; break;
+            case "card": if (c.Kind != CandidateKind.Card) return false; break; // I: a library card
             case "any":
                 if (s.Mode == "target" && c.Kind == CandidateKind.Permanent && !AnyTargetPermanentTypes.Any(t => c.View.Types.Contains(t))) return false;
                 if (s.Mode == "target" && c.Kind == CandidateKind.Spell) return false;
@@ -107,6 +110,8 @@ public static class Selectors
         var subs = c.View.Subtypes ?? Array.Empty<string>();
         if (!s.Subtypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Subtypes.All(t => subs.Contains(t)))) return false;
         if (!s.NotSubtypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotSubtypes.Any(t => subs.Contains(t))) return false;
+        if (!s.AnySubtypes.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnySubtypes.Any(t => subs.Contains(t)))) return false; // I
+        if (s.Name != null && (c.Kind == CandidateKind.Player || !string.Equals(c.View.Name, s.Name, StringComparison.Ordinal))) return false; // I: 201.2
         var sups = c.View.Supertypes ?? Array.Empty<string>();
         if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
         if (s.Token is bool tok && (c.Kind != CandidateKind.Permanent || c.View.IsToken != tok)) return false;

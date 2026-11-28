@@ -210,3 +210,13 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Level.** 1.
 - **Tests.** `HTests.Test_H1_Plateau_TwoAbilities_RThenW_OutOfRangeRejected`, `Test_H1_RadiantSummit_EntersTappedThenROrW`.
 
+## INT-10 — Cultivate finding only one basic land
+- **Question.** Cultivate finds one basic land card: where does it go?
+- **Ruling.** Onto the battlefield tapped; nothing goes to hand and there is no destination choice. Engine: with fewer cards
+  than destination slots, the slots fill in written order (`AssignFoundCards` is asked only when every slot gets a card).
+- **Sources.** Level 2: Wizards ruling 2010-08-15, "If you choose to find only one basic land card, you put it onto the
+  battlefield tapped." https://scryfall.com/card/who/230
+- **Date.** Ruling 8217061 (Q3), 2026-11-27.
+- **Level.** 2.
+- **Tests.** `ITests.Test_I_Cultivate_OneFound_EntersTapped_NothingToHand_INT10`.
+

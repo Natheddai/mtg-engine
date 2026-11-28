@@ -263,6 +263,7 @@ public static class V06Grid
 
     private static string TargetFor(string node, string kind, string pos)
     {
+        if (pos == "search") return "{\"of\":\"card\",\"types\":[\"Land\"]}"; // I: a full selector, no shorthand word
         string? word = null;
         if (kind == "spell") word = MJ.GetProperty("spellTriples").EnumerateArray().Where(t => t.GetProperty("node").GetString() == node).Select(t => t.GetProperty("target").GetString()).FirstOrDefault();
         else if (kind == "triggered" && V06.GetProperty("triggerShapes").TryGetProperty(node, out var ws)) word = ws[0].GetString();

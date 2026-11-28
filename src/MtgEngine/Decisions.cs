@@ -26,6 +26,9 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(AbilityCostChoiceRequest), "abilityCostChoice")]
 [JsonDerivedType(typeof(AbilityManaPaymentRequest), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceRequest), "manaChoice")]
+[JsonDerivedType(typeof(SearchLibraryRequest), "searchLibrary")]
+[JsonDerivedType(typeof(ArrangeLibraryTopRequest), "arrangeLibraryTop")]
+[JsonDerivedType(typeof(AssignFoundCardsRequest), "assignFoundCards")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind);
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
@@ -82,6 +85,19 @@ public sealed record AbilityManaPaymentRequest(int RequestId, int PlayerIndex, i
 public sealed record ManaChoiceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Amount, ImmutableArray<ManaColor> Options)
     : DecisionRequest(RequestId, PlayerIndex, "ManaChoice");
 
+/// <summary>I (0.3.16, CR 701.23a/b/d): the searcher looks at every card of the library (Cards, library order) and finds
+/// Min..Max of the Eligible ones (the filter's matches). Sent to the searcher only; the log holds the truth (I8).</summary>
+public sealed record SearchLibraryRequest(int RequestId, int PlayerIndex, int SourceStackId, int LibraryOwner,
+    ImmutableArray<int> Cards, ImmutableArray<int> Eligible, int Min, int Max, string Purpose)
+    : DecisionRequest(RequestId, PlayerIndex, "SearchLibrary");
+/// <summary>I (CR 401.4, 701.24b): the owner orders found cards that go on top together; Cards[0] of the answer ends on top.</summary>
+public sealed record ArrangeLibraryTopRequest(int RequestId, int PlayerIndex, int SourceStackId, ImmutableArray<int> Cards)
+    : DecisionRequest(RequestId, PlayerIndex, "ArrangeLibraryTop");
+/// <summary>I (Cultivate's split): which found card fills which destination slot. Asked only when every slot gets a card
+/// and the slots differ (INT-10: with fewer found, the slots fill in written order).</summary>
+public sealed record AssignFoundCardsRequest(int RequestId, int PlayerIndex, int SourceStackId, ImmutableArray<int> Cards, ImmutableArray<string> Slots)
+    : DecisionRequest(RequestId, PlayerIndex, "AssignFoundCards");
+
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>
 public sealed record ManaAllocation(int White, int Blue, int Black, int Red, int Green, int Colorless)
 {
@@ -137,6 +153,9 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AbilityCostChoiceResponse), "abilityCostChoice")]
 [JsonDerivedType(typeof(AbilityManaPaymentResponse), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceResponse), "manaChoice")]
+[JsonDerivedType(typeof(SearchLibraryResponse), "searchLibrary")]
+[JsonDerivedType(typeof(ArrangeLibraryTopResponse), "arrangeLibraryTop")]
+[JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -147,6 +166,11 @@ public sealed record AbilityTargetsResponse(int RequestId, int PlayerIndex, Immu
 public sealed record AbilityCostChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityManaPaymentResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
+public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Found) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>Order: the found cards, top first.</summary>
+public sealed record ArrangeLibraryTopResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Order) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>CardForSlot[i]: the found card that goes to Slots[i].</summary>
+public sealed record AssignFoundCardsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardForSlot) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record TargetSelectionResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ChooseCopyTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaPaymentResponse(int RequestId, int PlayerIndex, Dictionary<ManaColor, int>? GenericFrom) : DecisionResponse(RequestId, PlayerIndex);

@@ -1193,6 +1193,20 @@ public static class CheckCard
                 && m.FromZone == Zone.Battlefield && m.NewObject.Zone == Zone.Graveyard))
                 throw new Exception("no caused destroy move for the victim");
         }
+        else if (def.Effect == CardEffect.Search && def.Search is SearchSpec ss)
+        {
+            // I (0.3.16): cast, answer the search deterministically (the first eligible cards, TestHelpers.SearchBot), resolve.
+            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            int hid0 = TestHelpers.HandCardOf(eng, 0, def.Id);
+            TestHelpers.Cast(eng, 0, hid0);
+            var cast = eng.Log.OfType<SpellCastEvent>().LastOrDefault(e => e.DefinitionId == def.Id) ?? throw new Exception("no cast of the search spell");
+            int seq0 = eng.Log.Count;
+            TestHelpers.ResolveAll(eng);
+            if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.StackId == cast.StackId)) throw new Exception("no SpellResolvedEvent for the search spell");
+            var after = eng.Log.Skip(seq0).ToList();
+            if (ss.Shuffle != "none" && !after.OfType<LibraryShuffledEvent>().Any(e => e.PlayerIndex == 0)) throw new Exception("the search's shuffle was not logged");
+            if (after.OfType<ObjectMovedZoneEvent>().Any(m => m.Reason == "search" && m.FromZone != Zone.Library)) throw new Exception("a search moved a card from outside the library");
+        }
         else if (def.Effect == CardEffect.GrantKeyword)
         {
             // G1 (Concerted Care's shape): the target is a creature you control (the colorless helper, G2); it must gain every keyword.

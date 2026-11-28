@@ -434,6 +434,8 @@ public sealed partial class GameEngine
         {
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();
+            case CardEffect.Search when e.Search != null: // I: Arid Mesa (the search happens at resolution, 605.1a)
+                return StartSearch(ctl, e.Search, cause, next);
             case CardEffect.GainLife:
                 if (!State.Players[ctl].IsAlive) return RunTail(next, null); // the helper is a silent no-op for a gone player
                 return GainLifeNPausable(ctl, State.Players[ctl].Life + e.Value, next);
