@@ -3,14 +3,14 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.17, Card DSL schema v0.15 (`43bd30f` fixed the v0.15 `schemaVersion` pattern).
-- **Current ruling:** `d311b70` — slice J: J0 walkthrough for Bug A (simultaneous entrants count each other) and Bug B (a
-  leaving player discards others' staging), `docs/walkthroughs/2026-11-27-simultaneous-entry-and-leaving.md`, Q1–Q2 open;
-  the guard (a search can put at most one card onto the battlefield, manifest `v06.searchLimits`).
-- **Left from J (next session):** checker smoke mana (263 compiler cards), the I22 watcher pin for search, the seed 288
-  log-cap cause, the block map.
-- **This slice touches:** loader only (`TrySearchSpec`) plus the manifest. No commit-path code.
-- **Next slice:** the rest of J, then J0's fixes once approved.
+- **Version:** engine 0.3.18, Card DSL schema v0.15 (unchanged).
+- **Current ruling:** `a47c668` — slice J part 2: checker smoke mana, Part A (simultaneous entry, D51; J guard lifted),
+  checker republished (`dist/engine-checkcard-0.3.18/`), Part B walkthrough revised (INT-11), J items 5–7.
+- **Waiting on review:** Part B revision, `docs/walkthroughs/2026-11-27-simultaneous-entry-and-leaving.md` §B1a–B7 (no Part B
+  code yet: `LeavePlayer` still clears every staged field and still starts the next turn when the active player leaves).
+- **This slice touched:** commit path (`ContinueMoves`, `AppendReplaced`, the 616.1 resume, `FinishMoveZone`), the loader
+  guard, the manifest, the checker's smoke stage.
+- **Next slice:** Part B code once the revision is approved.
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
