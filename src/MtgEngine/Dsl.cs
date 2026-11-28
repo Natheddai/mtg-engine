@@ -1176,11 +1176,8 @@ public static partial class DslLoader
         var all = dests ?? new List<string> { dest! };
         foreach (var d in all) if (!SearchDestinations.Contains(d)) { why = $"search destination '{d}' unknown"; return false; }
         if (dests != null && (anyNumber || dests.Count != count)) { why = "search destinations needs one entry per card (count), not anyNumber"; return false; }
-        // J guard (0.3.17, ruling d311b70 Bug A): cards entering together count each other (INT-6 broken) until the J0 fix, so a
-        // search that can put more than one card onto the battlefield is a named rejection. Cultivate (one) still loads.
-        int bfSlots = dests != null ? dests.Count(d => d is "battlefield" or "battlefieldTapped")
-            : dest is "battlefield" or "battlefieldTapped" ? (anyNumber ? int.MaxValue : count) : 0;
-        if (bfSlots > 1) { why = $"search can put {(bfSlots == int.MaxValue ? "any number of" : bfSlots.ToString())} cards onto the battlefield: simultaneous entry not implemented (ruling d311b70 Bug A; one at most)"; return false; }
+        // J guard (0.3.17) lifted in 0.3.18 (ruling a47c668): a search's found cards enter as one simultaneous event
+        // (GameEngine.ContinueMoves batch, walkthrough 2026-11-27 §A3a), so any number may go onto the battlefield.
         bool top = all.Contains("libraryTop");
         if (top != (shuffle == "beforePlacing") || (top && dests != null))
         { why = "search: libraryTop goes with shuffle beforePlacing (701.24b), as the only destination"; return false; }

@@ -4496,10 +4496,6 @@
         "types"
       ]
     },
-    "searchLimits": {
-      "maxBattlefieldCards": 1,
-      "reason": "simultaneous entry not implemented (Bug A)"
-    },
     "intrinsicLandMana": {
       "rule": "305.6",
       "basicLandTypes": {

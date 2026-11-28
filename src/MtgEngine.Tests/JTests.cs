@@ -118,7 +118,7 @@ public static class JTests
     private static CardDatabase BuildDb()
     {
         var merged = TestHelpers.Cards().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        var docs = new[] { Summit, FlipForest, Lord, Shy, Human, Warden, IfCtl("j_if_a", "j_if_b"), IfCtl("j_if_b", "j_if_a"), ITests.Cultivate, Watcher("j_w_oom", true), Watcher("j_w_each", false) };
+        var docs = new[] { TwoLands, TwoCreatures, Summit, FlipForest, Lord, Shy, Human, Warden, IfCtl("j_if_a", "j_if_b"), IfCtl("j_if_b", "j_if_a"), ITests.Cultivate, Watcher("j_w_oom", true), Watcher("j_w_each", false) };
         foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.15\",\"cards\":[" + string.Join(",", docs) + "]}").All)
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; }
         foreach (var d in HTests.FuzzLoad()) merged[d.Id] = d; // Plateau: nonbasic mana, so the basic count starts at 0
@@ -234,6 +234,30 @@ public static class JTests
         Assert.False(MoveOf(eng, mark, mtn).NewObject.Tapped, "the Mountain enters untapped");
         Finish(eng);
     }
+    [MtgTest] public static void Test_JA_SummitWithMountain_TappedBothOrders() { SummitOrder(true, true); SummitOrder(false, true); }
+
+    /// <summary>Both orders of a 616.1 pause on an entrant: Flip Forest found first pauses; after the order is answered, the
+    /// Summit found second still excludes it (the batch rides the remainder, I18). Reversed found order: the pause is on the
+    /// second entrant, whose MoveResume carries the batch.</summary>
+    [MtgTest]
+    public static void Test_JA_PauseOnEntrant_BothOrders_ExclusionSurvivesResume()
+    {
+        var flipTapped = new List<bool>();
+        foreach (bool flipFirst in new[] { true, false })
+            foreach (bool reverse in new[] { false, true })
+            {
+                var eng = OneBasicThenSearch(9101, out var q);
+                int flip = Eligible(eng, q, "j_flip_forest"), sum = Eligible(eng, q, "radiant_summit"), mark = eng.Log.Count;
+                Find(eng, q, flipFirst ? new[] { flip, sum } : new[] { sum, flip });
+                var rq = eng.Pending as ReplacementOrderRequest ?? throw new Exception("expected a 616.1 order, got " + eng.Pending?.GetType().Name);
+                var order = reverse ? rq.CandidateReplacementIds.Reverse().ToImmutableArray() : rq.CandidateReplacementIds;
+                Assert.True(eng.SubmitDecision(new ReplacementOrderResponse(rq.RequestId, rq.PlayerIndex, order)).Ok, "order");
+                Assert.True(MoveOf(eng, mark, sum).NewObject.Tapped, $"Summit tapped (flipFirst={flipFirst}, reverse={reverse})");
+                if (flipFirst) flipTapped.Add(MoveOf(eng, mark, flip).NewObject.Tapped);
+                Finish(eng);
+            }
+        Assert.True(flipTapped.Distinct().Count() == 2, "the two 616.1 orders give the Flip Forest different results");
+    }
 
     /// <summary>A1 (614.12): a batch member's layer-4 static ("other creatures you control are Bears") does not exist before
     /// the event, so it does not make the bystander a Bear for the other entrant's "unless you control a Bear".</summary>
@@ -250,6 +274,7 @@ public static class JTests
         var human = eng.State.Battlefield.First(id => eng.State.Objects[id].DefinitionId == "j_human");
         Assert.True(EffectHooks.DerivedTypes(eng.State.Objects[human], eng.State, eng.Cards).subtypes.Contains("Bear"), "afterwards the static applies");
     }
+    [MtgTest] public static void Test_JA_BatchStaticSource_NotSeenByOtherEntrant() { LordOrder(true, true); LordOrder(false, true); }
 
     /// <summary>A1 (614.4): Cultivate puts Warden Forest onto the battlefield and a Forest into hand in one event; Warden's
     /// "library to hand: exile instead" didn't exist before the event, so the Forest reaches the hand.</summary>
@@ -286,12 +311,53 @@ public static class JTests
         }
         Finish(eng);
     }
+    [MtgTest] public static void Test_JA_InterveningIf_EachSatisfiedByTheOther_BothOrders() { IfPair(true, 2); IfPair(false, 2); }
 
-    /// <summary>Ablation NoBatchExclusion re-creates Bug A for the hand move (the guard still blocks two battlefield cards).</summary>
+    /// <summary>Ablations (one line each in the report): NoBatchExclusion re-creates Bug A in each A1 pin; PerMoveEntryTriggers
+    /// loses the first entrant's trigger (its "if" is checked before the second arrives).</summary>
     [MtgTest]
     public static void Test_JA_Ablations_Fail()
     {
-        WithJ(GameEngine.JAblation.NoBatchExclusion, () => { Fails(() => WardenCase(true), "NoBatchExclusion: Warden"); WardenCase(false); });
+        WithJ(GameEngine.JAblation.NoBatchExclusion, () =>
+        {
+            Fails(() => SummitOrder(true, true), "NoBatchExclusion: Summit");
+            SummitOrder(false, true); // Summit first: nothing to exclude yet
+            Fails(() => LordOrder(true, true), "NoBatchExclusion: Lord");
+            Fails(() => WardenCase(true), "NoBatchExclusion: Warden");
+            WardenCase(false); // the bug: the Forest is exiled
+        });
+        WithJ(GameEngine.JAblation.PerMoveEntryTriggers, () => { Fails(() => IfPair(true, 2), "PerMoveEntryTriggers: A first"); Fails(() => IfPair(false, 2), "PerMoveEntryTriggers: B first"); IfPair(true, 1); });
     }
 
+    // ================================================================== J item 5: I22 for a two-card search move
+
+    /// <summary>I22: a search that puts two creatures onto the battlefield is one trigger group. "Whenever one or more
+    /// creatures enter" triggers once; "whenever a creature enters" once per entrant; all are detected after the last move.
+    /// Ablation PerMemberDetection (detect per move) makes the one-or-more watcher trigger twice.</summary>
+    private static void TwoCardWatchers(bool perMember)
+    {
+        var eng = Ready("plateau", 9106, new[] { ("j_w_oom", 1), ("j_w_each", 1), ("j_two_creatures", 1) }, ("j_human", 6));
+        foreach (var w in new[] { "j_w_oom", "j_w_each" })
+        {
+            TestHelpers.Cast(eng, 0, eng.State.Players[0].Hand.First(id => eng.State.Objects[id].DefinitionId == w));
+            TestHelpers.ResolveAll(eng);
+        }
+        if (perMember) eng.TestWatcherAblation = GameEngine.WatcherAblation.PerMemberDetection;
+        try
+        {
+            var q = CastSearch(eng, "j_two_creatures");
+            int h1 = Eligible(eng, q, "j_human"), h2 = Eligible(eng, q, "j_human", 1), mark = eng.Log.Count;
+            Find(eng, q, h1, h2);
+            var moves = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Where(m => m.Reason == "search").ToList();
+            Assert.Equal(2, moves.Count);
+            var queued = eng.Log.Skip(mark).OfType<TriggerQueuedEvent>().ToList();
+            Assert.Equal(1, queued.Count(t => t.Trigger.DefinitionId == "j_w_oom"));
+            Assert.Equal(2, queued.Count(t => t.Trigger.DefinitionId == "j_w_each"));
+            Assert.True(queued.All(t => t.Seq > moves.Max(m => m.Seq)), "detected after the group's last member (I22)");
+        }
+        finally { eng.TestWatcherAblation = GameEngine.WatcherAblation.None; }
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_J5_I22_TwoCardSearch_OneGroup() => TwoCardWatchers(false);
+    [MtgTest] public static void Test_J5_I22_Ablation_PerMemberDetection_Fails() => Fails(() => TwoCardWatchers(true), "PerMemberDetection");
 }
