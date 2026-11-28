@@ -517,9 +517,7 @@ public static class FuzzTests
                         // Unreachable with the fixed fuzz decks (no copy cards),
                         // but answered randomly like every other choice so the
                         // driver stays total if that ever changes.
-                        var cdef = eng.Cards.Get(ccr.CopiedDefinitionId);
-                        var picks = ccr.Options.OrderBy(_ => rng.Next()).Take(cdef.TargetsRequired)
-                            .Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
+                        var picks = LeaveTests.CopyPicks(eng, ccr, rng); // empty = keep the old targets (ruling 2d60a72 F4)
                         var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr.RequestId, ccr.PlayerIndex, picks));
                         if (!r.Ok) throw new Exception($"seed {seed}: choose-copy rejected: {r.Rejection}");
                         break;
@@ -727,9 +725,7 @@ public static class FuzzTests
                         }
                     case ChooseCopyTargetsRequest ccr2:
                         {
-                            var cdef = eng.Cards.Get(ccr2.CopiedDefinitionId);
-                            var picks = ccr2.Options.OrderBy(_ => rng.Next()).Take(cdef.TargetsRequired)
-                                .Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
+                            var picks = LeaveTests.CopyPicks(eng, ccr2, rng); // empty = keep the old targets (ruling 2d60a72 F4)
                             var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr2.RequestId, ccr2.PlayerIndex, picks));
                             if (!r.Ok) throw new Exception($"seed {seed}: choose-copy: {r.Rejection}");
                             break;

@@ -21,6 +21,8 @@ public static class LeaveTests
     internal const int MaxSteps = 2500, MaxTurns = 40;
     /// <summary>Stated bound on games that stop at the step or turn cap instead of finishing (counted, reported).</summary>
     internal const double MaxCapShare = 0.5;
+    /// <summary>Ruling 2d60a72 F3: the leave test fails above this many seconds.</summary>
+    internal const double MaxSeconds = 180;
 
     internal sealed class Stats
     {
@@ -85,8 +87,7 @@ public static class LeaveTests
             ManaPaymentRequest mp => eng.SubmitDecision(new ManaPaymentResponse(mp.RequestId, mp.PlayerIndex, null)),
             TriggerOrderRequest to => eng.SubmitDecision(new TriggerOrderResponse(to.RequestId, to.PlayerIndex, to.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
             ReplacementOrderRequest ro => eng.SubmitDecision(new ReplacementOrderResponse(ro.RequestId, ro.PlayerIndex, ro.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
-            ChooseCopyTargetsRequest cc => eng.SubmitDecision(new ChooseCopyTargetsResponse(cc.RequestId, cc.PlayerIndex,
-                cc.Options.OrderBy(_ => rng.Next()).Take(eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired).Select(o => new Target(o.Type, o.Id)).ToImmutableArray())),
+            ChooseCopyTargetsRequest cc => eng.SubmitDecision(new ChooseCopyTargetsResponse(cc.RequestId, cc.PlayerIndex, CopyPicks(eng, cc, rng))),
             AbilityTargetsRequest at => eng.SubmitDecision(new AbilityTargetsResponse(at.RequestId, at.PlayerIndex, ImmutableArray.Create(Pick(at.Options, rng)))),
             AbilityCostChoiceRequest ac => eng.SubmitDecision(new AbilityCostChoiceResponse(ac.RequestId, ac.PlayerIndex, rng.Next(ac.Options.Length))),
             AbilityManaPaymentRequest am => eng.SubmitDecision(new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, rng.Next(am.Options.Length))),
@@ -102,6 +103,25 @@ public static class LeaveTests
         };
         if (!r.Ok) throw new Exception($"answer to {pend.GetType().Name} rejected: {r.Rejection?.Reason}");
         return true;
+    }
+
+    /// <summary>A random copy-target answer: empty ("keep the old targets", ruling 2d60a72 F4) a quarter of the time.</summary>
+    internal static ImmutableArray<Target> CopyPicks(GameEngine eng, ChooseCopyTargetsRequest cc, Random rng)
+        => rng.NextDouble() < 0.25 ? ImmutableArray<Target>.Empty
+            : cc.Options.OrderBy(_ => rng.Next()).Take(eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired).Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
+
+    /// <summary>Ruling 2d60a72 F2: a pending target, ability-target or copy-target request offers at least as many options as
+    /// it requires. Null if it does, else the failure text.</summary>
+    internal static string? TooFewOptions(GameEngine eng)
+    {
+        (int have, int need)? c = eng.Pending switch
+        {
+            TargetSelectionRequest t => (t.Options.Length, eng.Cards.Get(t.DefinitionId).TargetsRequired),
+            AbilityTargetsRequest a => (a.Options.Length, 1),
+            ChooseCopyTargetsRequest cc => (cc.Options.Length, eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired),
+            _ => null,
+        };
+        return c is { } x && x.have < x.need ? $"{eng.Pending!.GetType().Name} for p{eng.Pending.PlayerIndex} offers {x.have} option(s), needs {x.need}" : null;
     }
 
     private static Target Pick(ImmutableArray<TargetOption> opts, Random rng)
@@ -175,6 +195,7 @@ public static class LeaveTests
         if (eng.State.IsGameOver) return;
         var p = eng.Pending ?? throw new Exception($"{w.Where}: stall (game unfinished, nothing pending)");
         if (!eng.State.Players[p.PlayerIndex].IsAlive) throw new Exception($"{w.Where}: departed player {p.PlayerIndex} asked ({p.GetType().Name})");
+        if (TooFewOptions(eng) is { } few) throw new Exception($"{w.Where}: {few}");
         if (p is SearchLibraryRequest sq && sq.RequestId != w.LastSearchRequest)
         {
             w.LastSearchRequest = sq.RequestId;
@@ -280,6 +301,8 @@ public static class LeaveTests
         var kinds = AllKinds();
         Console.WriteLine($"  LEAVE-REACH games={st.Games} leaves={st.Leaves} capHits={st.CapHits} seconds={sw.Elapsed.TotalSeconds:F1} "
             + string.Join(" ", kinds.Select(k => $"{k}={st.Reached.GetValueOrDefault(k)}")));
+        // Ruling 2d60a72 F3: the stated 3-minute limit is enforced.
+        Assert.True(sw.Elapsed.TotalSeconds <= MaxSeconds, $"leave test took {sw.Elapsed.TotalSeconds:F1} s, over the {MaxSeconds} s limit");
         var missing = kinds.Where(k => st.Reached.GetValueOrDefault(k) == 0).ToList();
         Assert.True(missing.Count == 0, "kinds of waiting never reached at a leave: " + string.Join(", ", missing));
         Assert.True(st.CapHits <= MaxCapShare * st.Games, $"step/turn cap hits {st.CapHits} exceed the bound {MaxCapShare * st.Games}");
@@ -293,6 +316,19 @@ public static class LeaveTests
         catch (Exception ex) { return ex.Message.Split('\n')[0]; }
         finally { GameEngine.TestBAblation = GameEngine.BAblation.None; TestHelpers.AutoAnswerReplacementOrder = true; }
         throw new Exception($"the leave test passed with {a} (it isn't covering that bug)");
+    }
+    /// <summary>Ruling 2d60a72 F2: with the F1 fix undone (a copy-target choice re-raised with too few options), the leave
+    /// test fails (the scripted setups are enough to show it; one line in the report).</summary>
+    [MtgTest]
+    public static void Test_Leave_Ablation_CopyChoiceAskShort_Fails()
+    {
+        GameEngine.TestBAblation = GameEngine.BAblation.CopyChoiceAskShort;
+        string? line = null;
+        try { LeaveForced.RunAll(new Stats(), scriptsOnly: true); }
+        catch (Exception ex) { line = ex.Message.Split('\n')[0]; }
+        finally { GameEngine.TestBAblation = GameEngine.BAblation.None; TestHelpers.AutoAnswerReplacementOrder = true; }
+        Assert.NotNull(line, "the leave test passed with the F1 fix undone (it isn't covering that bug)");
+        Console.WriteLine("  ablation CopyChoiceAskShort: " + line);
     }
     [MtgTest] public static void Test_Leave_Ablation_ClearAllOnLeave_Fails() => Console.WriteLine("  ablation ClearAllOnLeave: " + FailsUnder(GameEngine.BAblation.ClearAllOnLeave));
     [MtgTest] public static void Test_Leave_Ablation_EarlyNextTurn_Fails() => Console.WriteLine("  ablation EarlyNextTurn: " + FailsUnder(GameEngine.BAblation.EarlyNextTurn));

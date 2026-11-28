@@ -747,7 +747,7 @@ public static class CopyTests
     [MtgTest]
     public static void Test_Copy_ChooseNewTargetsRejectsIllegal()
     {
-        // Short sets and illegal targets reject with nothing committed; the
+        // Wrong-count sets and illegal targets reject with nothing committed; the
         // same choice stays pending and a legal answer still completes.
         var db = Overlay(Twin("t_twinC", "Twincast Choose", "{1}{U}{U}", "choose"));
         var mine = TestHelpers.Deck(("island", 12), ("forest", 4), ("t_twinC", 4), ("grizzly", 2));
@@ -770,8 +770,10 @@ public static class CopyTests
             TestHelpers.PassUntil(eng, e => e.Pending is ChooseCopyTargetsRequest);
             var req = (ChooseCopyTargetsRequest)eng.Pending!;
             int logBefore = eng.Log.Count;
-            var short_ = eng.SubmitDecision(new ChooseCopyTargetsResponse(req.RequestId, 0, ImmutableArray<Target>.Empty));
-            Assert.False(short_.Ok, "short target set must reject");
+            // 0.3.20 (ruling 2d60a72 F4): an empty set now means "keep the old targets", so the wrong-count case is two.
+            var short_ = eng.SubmitDecision(new ChooseCopyTargetsResponse(req.RequestId, 0,
+                ImmutableArray.Create(new Target(TargetType.Permanent, bearB), new Target(TargetType.Permanent, bearB))));
+            Assert.False(short_.Ok, "wrong-count target set must reject");
             var badType = eng.SubmitDecision(new ChooseCopyTargetsResponse(req.RequestId, 0,
                 ImmutableArray.Create(new Target(TargetType.Player, 1))));
             Assert.False(badType.Ok, "illegal target must reject");
@@ -1025,7 +1027,7 @@ public static class CopyTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.19", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.20", root.GetProperty("engine").GetString());
         var nodes = root.GetProperty("effectNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.Contains("copyPermanent") && nodes.Contains("copySpell"), "copy nodes implemented");
         var notImpl = root.GetProperty("effectNodesDefinedNotImplemented").EnumerateArray().Select(e => e.GetString()).ToHashSet();
