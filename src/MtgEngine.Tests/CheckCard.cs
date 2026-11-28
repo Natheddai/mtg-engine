@@ -167,16 +167,99 @@ public static class CheckCard
             || (def.Replacements ?? Enumerable.Empty<ReplacementDef>()).Any(r => r.WhileRequiresCommander)
             ? new List<string> { def.Id, null } : null;
 
+    // --- J item 4 (ruling a47c668): smoke mana for the card's own cost ---
+    // The stage used to stock one basic (the cost's first colour) and cast after a fixed ramp, so a multicolour, {C} or
+    // 5+-mana card failed with "Cast mana failed" (compiler f68f4f4: 297 cards). Now the deck stocks a basic for every
+    // coloured pip (Wastes for {C}), each turn plays the land the cost still needs most, and every cast of the card waits
+    // until the exact cost is payable. A one-colour cost stocks exactly what it did before (same decks, same logs).
+
+    private static readonly (ManaColor Color, string Land)[] Basics =
+    {
+        (ManaColor.White, "plains"), (ManaColor.Blue, "island"), (ManaColor.Black, "swamp"),
+        (ManaColor.Red, "mountain"), (ManaColor.Green, "forest"), (ManaColor.Colorless, "wastes"),
+    };
+
+    /// <summary>The smoke deck's lands for <paramref name="cost"/>: <paramref name="n"/> lands, every pip colour stocked
+    /// (at least 3 each, the rest shared by pips, ties to the first colour); a one-colour or colourless cost keeps the old
+    /// single basic.</summary>
+    internal static (string, int)[] Lands(ManaCost? cost, int n)
+    {
+        var need = Basics.Where(b => cost != null && cost.ForColor(b.Color) > 0).ToList();
+        if (need.Count <= 1 && (need.Count == 0 || need[0].Color != ManaColor.Colorless)) return new[] { (LandFor(cost), n) };
+        int pips = need.Sum(b => cost!.ForColor(b.Color));
+        var counts = need.Select(b => Math.Max(3, n * cost!.ForColor(b.Color) / pips)).ToArray();
+        // Generic-only remainder (a {C}{C}{2} cost) gets a coloured filler so generic is never short.
+        int sum = counts.Sum();
+        if (sum < n) counts[0] += n - sum;
+        else for (int i = counts.Length - 1; sum > n && i >= 0; i--) { int cut = Math.Min(counts[i] - 3, sum - n); counts[i] -= cut; sum -= cut; }
+        return need.Select((b, i) => (b.Land, counts[i])).ToArray();
+    }
+
+    private static List<string> LandDeck(ManaCost? cost, int n)
+        => TestHelpers.Deck(Lands(cost, n));
+
+    private static ManaColor? ColorOfBasic(GameEngine eng, int id)
+    {
+        var def = eng.Cards.Get(eng.State.Objects[id].DefinitionId);
+        foreach (var b in Basics) if (string.Equals(def.Id, b.Land, StringComparison.OrdinalIgnoreCase)) return b.Color;
+        return null;
+    }
+
+    /// <summary>Play the land in hand whose colour <paramref name="cost"/> still lacks most (counting the player's lands on
+    /// the battlefield); else the first land, as before.</summary>
+    private static void PlayNeededLand(GameEngine eng, int player, ManaCost cost)
+    {
+        TestHelpers.AutoHandleNonPriority(eng);
+        if (eng.Pending is not PriorityActionRequest pr || pr.PlayerIndex != player) return;
+        var plays = pr.Available.Where(a => a.Type == PriorityActionType.PlayLand).ToList();
+        if (plays.Count == 0) return;
+        var have = eng.State.Battlefield.Where(id => eng.State.Objects[id].ControllerIndex == player)
+            .Select(id => ColorOfBasic(eng, id)).Where(c => c != null).GroupBy(c => c!.Value).ToDictionary(g => g.Key, g => g.Count());
+        int Lack(AvailableAction a)
+        {
+            var c = ColorOfBasic(eng, a.CardObjectId);
+            return c == null ? -1 : cost.ForColor(c.Value) - have.GetValueOrDefault(c.Value);
+        }
+        var pick = plays.OrderByDescending(Lack).First(); // OrderBy is stable: ties keep the engine's offer order
+        if (Lack(pick) <= 0) pick = plays[0];
+        var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, player, PriorityActionType.PlayLand, pick.CardObjectId));
+        if (!r.Ok) throw new Exception("smoke land play: " + r.Rejection?.Reason);
+    }
+
+    /// <summary>At the player's main phase, holding priority with <paramref name="cost"/> in the pool: ramp turn by turn
+    /// (playing the needed land) until the lands pay the exact cost, colours included.</summary>
     private static void EnsureMana(GameEngine eng, int player, ManaCost cost)
     {
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < 16; i++)
         {
             TestHelpers.GoToMainFor(eng, player);
+            PlayNeededLand(eng, player, cost);
             TestHelpers.PlayLandThenTapAll(eng, player);
             if (eng.State.Players[player].Mana.CanPay(cost)) return;
+            if (eng.State.IsGameOver) break;
             TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
         }
         throw new Exception($"could not assemble {cost} for player {player}");
+    }
+
+    /// <summary>Smoke-side SetupCreature for a permanent with a real cost: the same steps (next own turn, draw it), then
+    /// <see cref="EnsureMana"/> for its own cost before the cast.</summary>
+    private static int SetupPaid(GameEngine eng, int player, string defId)
+    {
+        int t0 = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t0 && e.State.Step == TurnStep.Main1
+            && e.State.ActivePlayer == player && e.Pending is PriorityActionRequest);
+        TestHelpers.GoToMainFor(eng, player);
+        TestHelpers.DrawUntilHas(eng, player, defId, 1);
+        EnsureMana(eng, player, eng.Cards.Get(defId).Cost ?? ManaCost.Zero);
+        var before = new HashSet<int>(eng.State.Battlefield);
+        int c = TestHelpers.HandCardOf(eng, player, defId);
+        if (c < 0) throw new Exception($"never drew {defId}");
+        TestHelpers.Cast(eng, player, c);
+        TestHelpers.ResolveAll(eng);
+        foreach (var id in eng.State.Battlefield)
+            if (!before.Contains(id) && eng.State.Objects[id].DefinitionId == defId && eng.State.Objects[id].ControllerIndex == player) return id;
+        throw new Exception($"{defId} did not enter.");
     }
 
     private static void Validate(GameEngine eng) => FuzzTests.ValidateState(eng);
@@ -264,10 +347,10 @@ public static class CheckCard
     {
         // G2 (compiler finding O-9): the equip target is a colorless helper (Fleeing Scout, {2}), so the stocked lands (chosen by the
         // card's own colors) always pay for it; the verdict no longer depends on the card's colors.
-        var eng = NewGame(db, TestHelpers.Deck((LandFor(def.Cost), 16), (def.Id, 4), (EquipHelper, 4)), 2101, CommandersFor(def));
+        var eng = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 2101, CommandersFor(def));
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
-        int me = TestHelpers.SetupCreature(eng, 0, def.Id);
+        int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
         string entry = EntryCheck(eng, def, me); // D0: the same entry check as creatures
@@ -306,11 +389,11 @@ public static class CheckCard
             string other = land == "forest" ? "plains" : "forest";
             int lands = 16 - 2 * need.Count;
             int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : 0;
-            deck.AddRange(TestHelpers.Deck((land, lands - bears), (other, 4), (def.Id, 4)));
+            deck.AddRange(LandDeck(def.Cost, lands - bears)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
         }
-        else deck.AddRange(TestHelpers.Deck((land, 20), (def.Id, 4)));
+        else { deck.AddRange(LandDeck(def.Cost, 20)); deck.AddRange(TestHelpers.Deck((def.Id, 4))); }
         var eng = NewGame(db, deck, seed, CommandersFor(def));
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
@@ -368,7 +451,7 @@ public static class CheckCard
                     && eng.State.Objects[id].ControllerIndex == 0))
                 TestHelpers.SetupCreature(eng, 0, t.IfControls);
         }
-        int me = TestHelpers.SetupCreature(eng, 0, def.Id);
+        int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("creature did not enter");
         bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event == TriggerEvent.Attacks);
         bool needsUnblockedDamage = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event == TriggerEvent.DealsDamage);
@@ -450,12 +533,12 @@ public static class CheckCard
             .OrderBy(c => c.Id == "grizzly" ? 0 : 1).ThenBy(c => c.Cost!.Total).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault();
         if (probeDef == null) return "; watcher trigger(s) not driven (no probe creature matches their source)";
         string land = LandFor(def.Cost), pland = LandFor(probeDef.Cost);
-        var mine = TestHelpers.Deck((land, 12), (pland, 6), ("swamp", 6), (def.Id, 3), (probeDef.Id, 6), ("murder", 4));
+        var mine = LandDeck(def.Cost, 12).Concat(TestHelpers.Deck((pland, 6), ("swamp", 6), (def.Id, 3), (probeDef.Id, 6), ("murder", 4))).ToList();
         var opp = TestHelpers.Deck((pland, 8), ("swamp", 12), (probeDef.Id, 6), ("murder", 4));
         var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Decklists = new List<List<string>> { mine, opp }, Seed = 2003, Cards = db });
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
-        int me = TestHelpers.SetupCreature(eng, 0, def.Id);
+        int me = SetupPaid(eng, 0, def.Id);
         var probes = new List<(int Player, int Id)>();
         foreach (int p in new[] { 0, 1 }) probes.Add((p, TestHelpers.SetupCreature(eng, p, probeDef.Id)));
         if (watchers.Any(t => t.Event is TriggerEvent.Dies or TriggerEvent.LeavesBattlefield))
@@ -542,7 +625,7 @@ public static class CheckCard
         if (reps.Any(r => r.WhileRequiresCommander)
             && !eng.State.Battlefield.Any(id => eng.State.Objects.TryGetValue(id, out var oo)
                 && oo.DefinitionId == def.Id && oo.ControllerIndex == 0 && id != sourceId))
-            TestHelpers.SetupCreature(eng, 0, def.Id);
+            SetupPaid(eng, 0, def.Id);
         bool sourceAlive = eng.State.Battlefield.Contains(sourceId);
         var created = eng.Log.OfType<ReplacementCreatedEvent>()
             .Where(e => e.Effect.SourceObjectId == sourceId).ToList();
@@ -997,7 +1080,7 @@ public static class CheckCard
             return note;
         }
         // Buddy = a second copy of the source (same controller).
-        int buddy = TestHelpers.SetupCreature(eng, 0, def.Id);
+        int buddy = SetupPaid(eng, 0, def.Id);
         AssertStaticsLive(db, eng, def, statics, buddy, "live");
         note += $"; live ok";
         if (statics.Any(s => s.Duration == "whileSourceRemains"))
@@ -1146,15 +1229,7 @@ public static class CheckCard
     {
         TestHelpers.DrawUntilHas(eng, player, defId, 1);
         var cost = db.Get(defId).Cost ?? ManaCost.Zero;
-        for (int i = 0; i < 12; i++)
-        {
-            TestHelpers.GoToMainFor(eng, player);
-            TestHelpers.PlayLandThenTapAll(eng, player);
-            if (eng.State.Players[player].Mana.CanPay(cost)) break;
-            TestHelpers.AdvanceRamping(eng, eng.State.TurnNumber + 2);
-        }
-        TestHelpers.GoToMainFor(eng, player);
-        TestHelpers.PlayLandThenTapAll(eng, player);
+        EnsureMana(eng, player, cost);
         int hid = TestHelpers.HandCardOf(eng, player, defId);
         if (hid < 0) throw new Exception($"never drew {defId}");
         var before = new HashSet<int>(eng.State.Battlefield);
@@ -1210,7 +1285,7 @@ public static class CheckCard
         else if (def.Effect == CardEffect.GrantKeyword)
         {
             // G1 (Concerted Care's shape): the target is a creature you control (the colorless helper, G2); it must gain every keyword.
-            var eng2 = NewGame(db, TestHelpers.Deck((LandFor(def.Cost), 16), (def.Id, 4), (EquipHelper, 4)), 3002, CommandersFor(def));
+            var eng2 = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 3002, CommandersFor(def));
             TestHelpers.KeepAllMulligans(eng2);
             TestHelpers.AdvanceRamping(eng2, 7);
             int mine = TestHelpers.SetupCreature(eng2, 0, EquipHelper);

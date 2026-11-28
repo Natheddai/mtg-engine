@@ -5,6 +5,9 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 
 ## [Unreleased] — 0.3.18: slice J part 2 (ruling a47c668)
 - `CLAUDE.md`: .NET SDK setup line under Commands (user request via ruling a47c668 §0).
+- Checker smoke mana (J item 4): the stage stocks a basic for every coloured pip of the card's cost (Wastes for `{C}`),
+  plays the land the cost still lacks, and ramps until the exact cost is payable before each cast of the card. One-colour
+  costs keep their old decks. Compiler f68f4f4's 297 "Cast mana failed" shapes (multicolour, `{C}`, 5+ mana) now cast.
 
 ## 0.3.17: slice J part 1 (ruling d311b70)
 - Guard (Bug A): a `search` that can put more than one card onto the battlefield is a named rejection until simultaneous
