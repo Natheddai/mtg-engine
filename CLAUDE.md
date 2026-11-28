@@ -92,6 +92,10 @@ These docs are the source of truth. This file only points at them and adds
 the Claude Code specifics.
 
 ## Commands
+**Setup, before the first `dotnet` call in a fresh container:**
+`apt-get update -qq && apt-get install -y -qq dotnet-sdk-8.0 >/dev/null`.
+If package restore is blocked, run `dotnet restore --source <empty dir>`.
+
 Run from the repo root. Gate 1 (the two-project suite + fuzz) must pass; gate 2 (single-assembly) must **build** (CONTRIBUTING step 2):
 ```bash
 dotnet run --project src/MtgEngine.Tests                    # gate 1, two-project shape: full suite + 1000-game fuzz
