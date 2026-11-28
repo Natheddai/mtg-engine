@@ -12,6 +12,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
   the earlier entrants (not counted, not sources: 614.4, 614.12, INT-6); entrants' enters triggers queue after the last
   move (603.6a). J guard lifted; manifest `v06.searchLimits` removed. Engine 0.3.18, no schema change.
 - Checker republished: `dist/engine-checkcard-0.3.18/` (with SHA256SUMS; a clean second publish was byte-identical).
+- Part B walkthrough revised (docs only, ruling a47c668 B1–B6; stop for review): INT-11 recorded (608.2m).
 
 ## 0.3.17: slice J part 1 (ruling d311b70)
 - Guard (Bug A): a `search` that can put more than one card onto the battlefield is a named rejection until simultaneous

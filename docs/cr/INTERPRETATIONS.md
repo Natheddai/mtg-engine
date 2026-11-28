@@ -220,3 +220,20 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Level.** 2.
 - **Tests.** `ITests.Test_I_Cultivate_OneFound_EntersTapped_NothingToHand_INT10`.
 
+
+## INT-11 — The controller of a resolving instant, sorcery or ability leaves the game part-way through
+- **Question.** An instant, sorcery or ability is part-way through resolving and its controller leaves. Does the rest happen?
+- **Ruling.** It continues. Whatever would act on the departed player or their objects does nothing, and nothing enters, is
+  created or is dealt damage under or to them (800.4a, 800.4b, 800.4d, 800.4e). Other players' parts still happen.
+  Resolving **permanent** spells are not covered by 608.2m.
+- **Sources.** Level 1: CR 608.2m, "If an instant spell, sorcery spell, or ability that can legally resolve leaves the stack
+  once it starts to resolve, it will continue to resolve fully." 800.4a takes the object off the stack; it doesn't say the
+  resolution stops (2026-11-06, `docs/cr/MagicCompRules_20261106.txt`). Level 4, same conclusion, no rules cited:
+  https://apps.magicjudges.org/forum/post/98583/ (Callum Milne, forum moderator, 2015-01-09); a user comment elsewhere
+  argues the opposite.
+- **Limits.** 800.4 doesn't address this case expressly; this applies the 608.2m text to it. Not settled: who makes a later
+  choice the departed controller would have made (800.4g has the controller pick, and the controller is gone): a declared
+  approximation (walkthrough 2026-11-27 §B2a), not a rule.
+- **Date.** Ruling a47c668 (B2), 2026-11-27 (`rulings/2026-11-27-a47c668-slice-j-part2.md`).
+- **Level.** 1 (with a level-4 source; the controller-choice gap is undecided).
+- **Tests.** None yet (Part B code awaits review of the revised walkthrough).
