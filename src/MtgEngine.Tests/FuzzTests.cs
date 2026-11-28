@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -68,6 +68,7 @@ public static class FuzzTests
         foreach (var d in C1Tests.FuzzLoad()) merged[d.Id] = d; // 0.3.10: slice C1 entry replacements
         foreach (var d in HTests.FuzzLoad()) merged[d.Id] = d; // 0.3.15: slice H1 two-type land (Plateau)
         foreach (var d in ITests.FuzzLoad()) merged[d.Id] = d; // 0.3.16: slice I search cards
+        foreach (var d in CostModifierTests.Db().All.Where(d => d.Id is "pearl_medallion" or "defense_grid" or "sphere_of_resistance")) merged[d.Id] = d; // 0.3.21: cost modifiers
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -627,6 +628,10 @@ public static class FuzzTests
                 // 0.3.16 (slice I, ruling 8217061): Cultivate, Rampant Growth, Dwarven Recruiter and two Dwarves in seed % 4 == 0 (the
                 // last quarter), added without drawing from any random stream.
                 if (seed % 4 == 0) d.AddRange(new[] { "cultivate", "rampant_growth", "dwarven_recruiter", "i_dwarf", "i_dwarf" });
+                // 0.3.21 (cost modifiers part 1, ruling d4391ad): two Pearl Medallions, a Defense Grid and a Sphere of Resistance in
+                // seed % 8 == 3 (half of the Plateau seeds, so white mana is there), added without drawing from any random stream. The
+                // Sphere is there for costIncreased: the bots rarely cast in another player's turn, so the Grid alone is never seen.
+                if (seed % 8 == 3) d.AddRange(new[] { "pearl_medallion", "pearl_medallion", "defense_grid", "sphere_of_resistance" });
                 decks.Add(d);
             }
             var eng = TestHelpers.NewGame(decks, seed, cardDb);
@@ -676,7 +681,7 @@ public static class FuzzTests
                                 {
                                     if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
                                     var def = eng.Cards.Get(ho.DefinitionId);
-                                    var cost = def.Cost ?? ManaCost.Zero;
+                                    var cost = Costs.SpellTotal(eng.State, eng.Cards, pr.PlayerIndex, def, ImmutableArray<Target>.Empty); // 0.3.21: the engine's total
                                     if (!mana.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
                                     if (def.NeedsTargets && wardOut) continue;
                                 }
@@ -850,6 +855,11 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Response is PriorityActionResponse { Action: PriorityActionType.ActivateManaAbility, AbilityIndex: 1 } mr
                     && dl.Request is PriorityActionRequest mq && mq.Available.Any(a => a.CardObjectId == mr.CardObjectId && a.DefinitionId == HTests.PlateauId))) reach.TwoTypeLandMana++; // 0.3.15 H1
                 if (eng.Log.Any(e => e is DecisionLoggedEvent { Request: SearchLibraryRequest })) reach.SearchAnswered++; // 0.3.16 I
+                // 0.3.21: a payment request whose total is below / above the printed cost (untargeted spells, so no ward in it).
+                var mprs = eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Request).OfType<ManaPaymentRequest>()
+                    .Select(q => (q.Cost, Def: cardDb.Get(q.DefinitionId))).Where(x => x.Def.TargetsRequired == 0).ToList();
+                if (mprs.Any(x => x.Cost.Total < (x.Def.Cost ?? ManaCost.Zero).Total)) reach.CostReduced++;
+                if (mprs.Any(x => x.Cost.Total > (x.Def.Cost ?? ManaCost.Zero).Total)) reach.CostIncreased++;
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "sba 704.5n")) reach.Sba704_5n++;
@@ -904,6 +914,8 @@ public static class FuzzTests
         if (reach.EnterModPaused == 0) zero.Add("enterModPaused");
         if (reach.TwoTypeLandMana == 0) zero.Add("twoTypeLandMana");
         if (reach.SearchAnswered == 0) zero.Add("searchAnswered");
+        if (reach.CostReduced == 0) zero.Add("costReduced");
+        if (reach.CostIncreased == 0) zero.Add("costIncreased");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
