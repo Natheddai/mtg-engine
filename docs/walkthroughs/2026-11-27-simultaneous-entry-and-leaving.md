@@ -1,6 +1,6 @@
 # Walkthrough — Simultaneous entry (Bug A) and a player leaving mid-resolution (Bug B)
 
-Ruling d311b70, slice J0. Docs only: **no commit-path code until this is approved**. Base: engine 0.3.17 (the J guard). Level-1
+Ruling d311b70, slice J0; Part A approved with changes A1–A2 by ruling a47c668 (§A3a). Base: engine 0.3.17 (the J guard). Level-1
 quotes come from `docs/cr/MagicCompRules_20261106.txt`. Questions for the reviewer are marked **Q**.
 
 ## Part A — permanents entering at the same time
@@ -48,6 +48,36 @@ with one basic already controlled, puts Summit in untapped.
    entrant 2's "whenever another … enters" sees entrant 1 (603.6a).
 5. **createToken N:** the same batch threading when the tokens are created in one instruction.
 6. **Lift the J guard** (`search` with more than one battlefield card), and drop its rejection from the manifest.
+
+### A3a. Ruling a47c668 changes (approved with A1–A2)
+**A1 — the whole event, not only entries.** A batch member is not, for *any* move in the same event (a non-battlefield one
+included, such as Cultivate's card going to hand), a source of a continuous effect (614.12: only effects that "already exist"
+count) or of a replacement effect (614.4: it must exist before the event). Plan, replacing A3.2–A3.3's two separate filters
+with one view:
+- `MoveIntent` lists thread `ImmutableArray<int> Batch` = the *new* ids of the earlier moves in the same list that entered the
+  battlefield, read from their committed `ObjectMovedZoneEvent`s. `MoveListRemainder` and `MoveResume` carry it across a 616.1
+  pause; at resume the paused move uses the staged batch and the rest continues with batch + its own new id (I18: ids are
+  facts, nothing about their effects is snapshotted).
+- `AppendReplaced` and `CommitReplacementResume` evaluate candidates and the pass (`CandidatesFor`, `Apply`, `ApplyOrdered`,
+  hence `SelfEntries`/`UnlessHolds`) on `BeforeBatch(State, batch)`: the live state with the batch members removed from
+  `Battlefield` and `Objects`, and every continuous, replacement and copy entry whose source is a batch member removed.
+  The outcome commits to the live state as before. Q1 confirmed: for an event that only adds objects (nothing leaves the
+  battlefield), that view is the state before the event for every battlefield-reading observer. The library cards already
+  moved are not put back; no entry condition reads a library. A mixed event (something also leaves the battlefield) does
+  not exist in the vocabulary and would need a real before-state; `ContinueMoves` asserts it never builds a batch for one.
+- Pins (test cards, the vocabulary has no searchable card with these statics): (a) Summit `unless` — both found orders;
+  (b) a batch member's layer-4 static ("other creatures you control are Bears") does not satisfy another entrant's "unless
+  you control a Bear"; (c) a batch member's `zoneChange` replacement (library→hand, exile instead) does not exile Cultivate's
+  hand card; (d) both orders of a 616.1 pause on an entrant, the exclusion intact after resume. Ablation `NoBatchExclusion`
+  (live state instead of the view) reproduces (a)–(c).
+
+**A2 — "enters" triggers with an "if".** `QueueTrigger` checks the intervening "if" when it queues (603.4), so a self ETB
+queued per move sees only earlier entrants. 603.6a: all entrants must be on the battlefield first. Plan: during a batch
+(a list of two or more moves), `FinishMoveZone` does not queue a battlefield entrant's self enters triggers; after the last
+move commits (and before the list's tail, so before the group closes and watchers run), `ContinueMoves` queues them for
+every entrant in move order, each citing its own move `Seq`. Leaves/dies triggers are unchanged. The same holds for
+`CreateTokens` with an amount above 1: every token is created, then each one's enters triggers are queued. Pins: A's "if"
+is satisfied only by B, and B's only by A, each in both found orders (four runs); ablation `PerMoveEntryTriggers`.
 
 ### A4. Tests
 - The reviewer's repro in both found orders: Summit enters tapped either way.
