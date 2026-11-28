@@ -62,6 +62,12 @@ one event: a `StateBasedActionsEvent` marker (no-op applier), the member moves i
 the members' LKI and their leaves/dies ability view read S0, and the members' source retirements wait for the batch end. The
 batch context (`_sbaBatch`) is engine memory that lives only across the batch's own 616.1 pauses, like the INT-1 mark.
 
+Simultaneous entry (D51, 0.3.18): a move list that is one event (today a search's found cards) threads its **batch** (the new
+ids of the earlier moves that entered the battlefield, read from their committed events) through `ContinueMoves`,
+`MoveListRemainder` and `MoveResume`. Each later move's replacements are evaluated on `BeforeBatch` (live state without the
+batch as objects or as effect sources), and the entrants' own enters triggers are queued after the last move (603.6a).
+Unlike `_sbaBatch`, the batch is data in the staged remainder, so nothing about it is engine memory.
+
 ## The decision-request protocol
 
 The engine never blocks: `AutoAdvance` runs until `PendingRequest` (mulligan,

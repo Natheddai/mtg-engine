@@ -7,7 +7,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - `CLAUDE.md`: .NET SDK setup line under Commands (user request via ruling a47c668 §0).
 - Checker smoke mana (J item 4): the stage stocks a basic for every coloured pip of the card's cost (Wastes for `{C}`),
   plays the land the cost still lacks, and ramps until the exact cost is payable before each cast of the card. One-colour
-  costs keep their old decks. Compiler f68f4f4's 297 "Cast mana failed" shapes (multicolour, `{C}`, 5+ mana) now cast.
+  costs keep their old decks. The shapes behind compiler f68f4f4's 297 failures (multicolour, `{C}`, 5+ mana) now cast.
 - Part A (simultaneous entry, D51): a search's found cards are one event. Each move's replacements see the state without
   the earlier entrants (not counted, not sources: 614.4, 614.12, INT-6); entrants' enters triggers queue after the last
   move (603.6a). J guard lifted; manifest `v06.searchLimits` removed. Engine 0.3.18, no schema change.
