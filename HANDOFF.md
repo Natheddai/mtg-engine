@@ -3,17 +3,15 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.15, Card DSL schema v0.14.
-- **Current ruling:** `2b38e8b` — slice H: H1 (intrinsic mana from basic land types, CR 305.6/305.7: one ability per basic
-  land type in the derived subtypes, spelled-out copies fold on load, layer 6 removes them; mana actions carry `AbilityIndex`;
-  `changeTypes` removing a basic land type is a named rejection; manifest `v06.intrinsicLandMana`, no schema version; checker
-  activates each mana ability, republished as `dist/engine-checkcard-0.3.15/`; Plateau in the fuzz pool, seed % 4 == 3),
-  H2 (walkthrough only: `docs/walkthroughs/2026-11-27-library-search.md`, Q1–Q5 open). D49, INT-9.
-- **This slice touches (walkthrough list):** the characteristics view (`EffectHooks.EffectiveManaAbilities` reads layer-4
-  output and the layer-6 wipe) and the `ActivateManaAbility` decision (`AbilityIndex`). No change to `AppendReplaced`,
-  replacement ordering, pause/resume, `LayerOf`/`DependencyOrder`, copy effects or instead emissions.
-- **Next slice:** library search code (H2 walkthrough), once approved and the seven cards' text is pasted.
-  Standing order after that (ruling f6ebf39, revised 669541a): attachment follow-ups -> multi-type cards -> Auras resume (O-10).
+- **Version:** engine 0.3.16, Card DSL schema v0.15.
+- **Current ruling:** `8217061` — slice I: library search (node `search`, decisions `SearchLibrary`/`ArrangeLibraryTop`/
+  `AssignFoundCards`, `CardsRevealedEvent`, selector `anySubtypes`/`name` at position `search`), the seven deck cards as v0.15
+  data, checker `dist/engine-checkcard-0.3.16/`. D50, INT-10.
+- **This slice touches (walkthrough list):** three new decision types; every found-card move goes through `MoveZone`
+  (`AppendReplaced`, I6); pause/resume: `MoveListRemainder` with the new `SearchFinishTail`. No change to replacement
+  ordering, layers, copy effects or instead emissions.
+- **Next slice:** per the next ruling. Standing order (ruling f6ebf39, revised 669541a): attachment follow-ups -> multi-type
+  cards -> Auras resume (O-10).
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
@@ -47,6 +45,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   after it, but its own applicability is not re-checked. Observable with 3+
   players since B2 (gain control vs. an "other creatures you control" control
   static). Walkthrough first.
+- **O-21** — Search gaps: another player's library (`library` accepts `you` only), Open the Armory's Aura half (no Aura card
+  can be in a library until O-10), changeling (not implemented, so a changeling card isn't a Dwarf card yet).
 - **O-20** — No card data reaches a land with a layer-4 type change or a layer-6 `removeAllAbilities` (static targets are
   creature teams; a v0.6 `affected` selector has no engine shape), so H1's 305.7 and 613.1f tests drive the characteristics
   view with resolution-origin entries. A land-wide static (or "becomes a [basic land type]", 305.7's set form) needs its own
