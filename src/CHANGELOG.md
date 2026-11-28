@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.18: slice J part 2 (ruling a47c668)
+## [Unreleased] — 0.3.19: slice J part 3 (ruling 8e30398)
+- Part B walkthrough changes C1–C2 (every effect kind after a leave; tails without the stack object).
+
+## 0.3.18: slice J part 2 (ruling a47c668)
 - `CLAUDE.md`: .NET SDK setup line under Commands (user request via ruling a47c668 §0).
 - Checker smoke mana (J item 4): the stage stocks a basic for every coloured pip of the card's cost (Wastes for `{C}`),
   plays the land the cost still lacks, and ramps until the exact cost is payable before each cast of the card. One-colour

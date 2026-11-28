@@ -1,6 +1,6 @@
 # Walkthrough — Simultaneous entry (Bug A) and a player leaving mid-resolution (Bug B)
 
-Ruling d311b70, slice J0; Part A approved with changes A1–A2 by ruling a47c668 (§A3a); Part B revised per ruling a47c668 B1–B6 (§B1a–B7), stop for review. Base: engine 0.3.17 (the J guard). Level-1
+Ruling d311b70, slice J0; Part A approved with changes A1–A2 by ruling a47c668 (§A3a); Part B revised per ruling a47c668 B1–B6 (§B1a–B7); approved with C1–C2 by ruling 8e30398 (§B4a–B4b). Base: engine 0.3.17 (the J guard). Level-1
 quotes come from `docs/cr/MagicCompRules_20261106.txt`. Questions for the reviewer are marked **Q**.
 
 ## Part A — permanents entering at the same time
@@ -184,6 +184,48 @@ What each staged part does when it touches the leaver, at resume (rebuilt from l
 - **Life** (`LifeResume`, `LifeSetRemainder`): L's life doesn't change.
 - **Token creation** (an instead emission's `createToken`, a resolving spell's tokens): none is created under L (800.4b);
   for another player as usual.
+
+### B4a. Ruling 8e30398 C1: every effect that can run after the leaver is gone
+Work runs after a leave only from a staged pause (616.1 order, search, copy choice, mana choice), so "the rest of the
+resolution" is a tail, a loop remainder, or the next effect of an ability's list (`AbilityEffectsTail`). Every
+`CardEffect` kind, as it runs then (L = the leaver; "gone" = left the game with L, 800.4a):
+
+| `CardEffect` | When it touches L | Rule |
+|---|---|---|
+| `None` (permanent spell enters) | L's card is gone and the spell isn't covered by 608.2m: its move is skipped, nothing enters | 800.4a, 608.2m |
+| `DrawCards` | L draws nothing and nothing is logged (not `DrawAttemptedEmpty`); other players' draws happen | 800.4a |
+| `DestroyTargetCreature` | the target is gone: the move is skipped, the spell still finishes (608.2b was already checked) | 800.4a |
+| `CounterTargetSpell` | L's countered spell left the stack with L; the counterspell's own move and marker still happen | 800.4a |
+| `GainLife`, `LoseLife` | L's life doesn't change (a player who left has no life total in the game) | 800.4a |
+| `DamageAny` | not dealt to L or L's permanents. Damage from a source L controlled is still dealt by its last known information | 800.4a, 800.4e, 608.2h |
+| `CreateToken` | none is created under L; tokens for other players are | 800.4b |
+| `AddCounters` | L's permanent is gone: nothing | 800.4a |
+| `MoveZoneTo` | L's object is gone: skipped. A move onto the battlefield under L doesn't happen; the object stays where it is | 800.4a, 800.4b |
+| `CopyPermanent` | Clone's own move under L is skipped (L's card). The copied permanent being L's doesn't matter: the copy's values were fixed before the pause | 800.4a, 707.2 |
+| `CopySpell` | a copy under L isn't created. **Declared approximation:** if the copied spell left the stack with L while the copy's targets are being chosen, no copy is created (no rule says whether a spell that's gone can still be copied) | 800.4b |
+| `DestroyAll` | victims are recomputed live, so L's creatures aren't among them | 800.4a |
+| `AddMana` | mana for L isn't added | 800.4a |
+| `Pump`, `GrantKeyword` | the affected set is locked; members that left are dropped. Created even when its controller is L (it outlives its source, 611.2c) | 611.2c |
+| `GainControl` | no object changes control to L: the effect isn't created | 800.4a, 800.4b |
+| `Attach` | L's Equipment or host is gone: nothing | 800.4a |
+| `Search` | L's library is gone: nothing (searcher L); shuffle is already guarded by `IsAlive` | 800.4a |
+
+### B4b. Ruling 8e30398 C2: finishing without the stack object
+When L controlled the resolving object, `PlayerLeftEvent` has already removed its stack item, and its card if L owned it.
+Every resolution tail, when it runs:
+- `ResolveSpellTail` with the spell's own move: the card is gone, so the move is skipped and the tail continues.
+- `ResolveSpellTail` / `ResolveTriggerTail` marker: the stack item is gone, so no `SpellResolvedEvent` (its applier
+  would fail). A `PriorityResetEvent` stands in for the marker's priority effect: the active player, or the next player
+  in turn order still in the game (117.3b, 800.4j). A counter marker whose countered item is gone already works.
+- `AdventureExileTail`: no play permission for a player who left. `CastTail`: runs only when the cast move landed.
+- `PlayLandTail`, `DrawPhaseTail`, `ActivationTail`: no `LandPlayedEvent` for L; their priority reset goes to L only
+  if L is still in the game, otherwise to the next player as above.
+- `SearchFinishTail`: closes the group, then the shuffle (guarded), then its inner tail as above.
+- `AbilityEffectsTail`: the next effect runs, with the B4a rows. `DamagePlayersTail`: skips players who left.
+- A staged 616.1 event whose subject is gone (moved object, drawing player, damaged player or object, life player, or a
+  move under L) is rebuilt as nothing: it is skipped, and its tail or remainder runs as for a skipped event.
+Pins: the searcher leaves (spell and activated-ability search), the caster leaves while another player orders a 616.1
+choice, the leave test's forced setups (each seat), and the leave test itself.
 
 ### B5. The fix (plan)
 `LeavePlayer`: append `PlayerLeftEvent` (800.4a facts, as today), then apply the rows in §B2: drop exactly the fields
