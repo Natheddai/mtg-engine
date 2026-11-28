@@ -126,12 +126,16 @@ public static class JTests
     private static string Watcher(string id, bool oneOrMore) => Crt(id, "Elf", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"]}"
         + (oneOrMore ? ",\"oneOrMore\":true" : "") + "},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}");
 
+    // Ruling d4391ad (Second Opinion): Corpse Knight's shape, "Whenever another creature you control enters, each opponent loses 1 life."
+    private static readonly string Knight = Crt("j_knight", "Knight", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\",\"other\":true}},"
+        + "\"effects\":[{\"node\":\"loseLife\",\"amount\":1,\"target\":{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"}}]}");
+
     private static CardDatabase? _db;
     private static CardDatabase Db() => _db ??= BuildDb();
     private static CardDatabase BuildDb()
     {
         var merged = TestHelpers.Cards().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        var docs = new[] { TwoLands, TwoCreatures, Summit, FlipForest, Lord, Shy, Human, Warden, IfCtl("j_if_a", "j_if_b"), IfCtl("j_if_b", "j_if_a"), ITests.Cultivate, Watcher("j_w_oom", true), Watcher("j_w_each", false) };
+        var docs = new[] { TwoLands, TwoCreatures, Summit, FlipForest, Lord, Shy, Human, Warden, IfCtl("j_if_a", "j_if_b"), IfCtl("j_if_b", "j_if_a"), ITests.Cultivate, Watcher("j_w_oom", true), Watcher("j_w_each", false), Knight };
         foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.15\",\"cards\":[" + string.Join(",", docs) + "]}").All)
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; }
         foreach (var d in HTests.FuzzLoad()) merged[d.Id] = d; // Plateau: nonbasic mana, so the basic count starts at 0
@@ -376,6 +380,32 @@ public static class JTests
     }
     [MtgTest] public static void Test_J5_I22_TwoCardSearch_OneGroup() => TwoCardWatchers(false);
     [MtgTest] public static void Test_J5_I22_Ablation_PerMemberDetection_Fails() => Fails(() => TwoCardWatchers(true), "PerMemberDetection");
+
+    // ================================================================== two Knights (ruling d4391ad, Second Opinion)
+
+    /// <summary>603.6a / INT-4: two "another creature you control enters" watchers found by one search enter in one event; each
+    /// looks forward from the state after it, so each triggers for the other and the opponent loses 2. Ablation
+    /// NoNewcomerWatchers (watchers that entered in the same event skipped) gives 0.</summary>
+    private static void TwoKnights(bool ablate)
+    {
+        var eng = Ready("plateau", 9111, new[] { ("j_two_creatures", 1) }, ("j_knight", 6));
+        if (ablate) eng.TestWatcherAblation = GameEngine.WatcherAblation.NoNewcomerWatchers;
+        try
+        {
+            int life0 = eng.State.Players[1].Life;
+            var q = CastSearch(eng, "j_two_creatures");
+            int k1 = Eligible(eng, q, "j_knight"), k2 = Eligible(eng, q, "j_knight", 1), mark = eng.Log.Count;
+            Find(eng, q, k1, k2);
+            Assert.Equal(2, eng.Log.Skip(mark).OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId == "j_knight"), "each Knight triggers for the other (603.6a)");
+            TestHelpers.AutoAnswerSearch = true;
+            TestHelpers.ResolveAll(eng);
+            Assert.Equal(life0 - 2, eng.State.Players[1].Life, "each opponent loses 2");
+        }
+        finally { eng.TestWatcherAblation = GameEngine.WatcherAblation.None; }
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_J_TwoKnights_EachTriggersForTheOther() => TwoKnights(false);
+    [MtgTest] public static void Test_J_TwoKnights_Ablation_NoNewcomerWatchers_Fails() => Fails(() => TwoKnights(true), "NoNewcomerWatchers");
 
     // ================================================================== 603.4 second check (ruling 8e30398)
 

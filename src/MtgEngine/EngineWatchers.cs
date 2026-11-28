@@ -32,7 +32,8 @@ public sealed partial class GameEngine
 
     /// <summary>TEST-ONLY ablation seams for E1/I22 (each shown failing in WatcherTests). None in production.</summary>
     [Flags] internal enum WatcherAblation { None = 0, PerMemberDetection = 1, LiveLookBack = 2, PerMemberOneOrMore = 4, StoredMoverController = 8, StoredSelfLeaveController = 16,
-        OneGroupForBothSteps = 32, HostController301_5d = 64, PerEventSelfDamage = 128, PerSourceQualified = 256 }
+        OneGroupForBothSteps = 32, HostController301_5d = 64, PerEventSelfDamage = 128, PerSourceQualified = 256,
+        NoNewcomerWatchers = 512 } // 0.3.21 (ruling d4391ad, two Knights): enters watchers that entered in the same event are skipped (the bug 603.6a rules out)
     internal WatcherAblation TestWatcherAblation { get; set; }
 
     /// <summary>Opens the group of a multi-member event. Groups don't nest (an SBA batch or a destroyAll never starts inside
@@ -134,6 +135,7 @@ public sealed partial class GameEngine
         foreach (var wid in State.Battlefield.ToArray())
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
+            if ((TestWatcherAblation & WatcherAblation.NoNewcomerWatchers) != 0 && entered.Any(e => e.Id == wid)) continue;
             if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
             int wctl = EffectHooks.DerivedController(w, State, Cards);
             int? host = EffectHooks.HostOf(w, State)?.Id;
