@@ -3,14 +3,13 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.18, Card DSL schema v0.15 (unchanged).
-- **Current ruling:** `a47c668` — slice J part 2: checker smoke mana, Part A (simultaneous entry, D51; J guard lifted),
-  checker republished (`dist/engine-checkcard-0.3.18/`), Part B walkthrough revised (INT-11), J items 5–7.
-- **Waiting on review:** Part B revision, `docs/walkthroughs/2026-11-27-simultaneous-entry-and-leaving.md` §B1a–B7 (no Part B
-  code yet: `LeavePlayer` still clears every staged field and still starts the next turn when the active player leaves).
-- **This slice touched:** commit path (`ContinueMoves`, `AppendReplaced`, the 616.1 resume, `FinishMoveZone`), the loader
-  guard, the manifest, the checker's smoke stage.
-- **Next slice:** Part B code once the revision is approved.
+- **Version:** engine 0.3.19, Card DSL schema v0.15 (unchanged).
+- **Current ruling:** `8e30398` — slice J part 3: Part B code (players leaving at any time, D52), the leave-at-any-time test,
+  INT-12, the 603.4 second-check test, checker ability-cost mana (`dist/engine-checkcard-0.3.19/`), O-22 recorded.
+- **Slice J:** complete (Part A 0.3.18, Part B 0.3.19); waiting on review.
+- **This slice touched:** commit path (`LeavePlayer`, 616.1 rebuild/resume after a leave, resolution tails, the turn loop's
+  active-player handling), the checker's smoke stage.
+- **Next slice:** as the reviewer rules.
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
@@ -46,6 +45,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   static). Walkthrough first.
 - **O-21** — Search gaps: another player's library (`library` accepts `you` only), Open the Armory's Aura half (no Aura card
   can be in a library until O-10), changeling (not implemented, so a changeling card isn't a Dwarf card yet).
+- **O-22** — `PlaceOneTrigger` rechecks an intervening "if" when the trigger is put on the stack; 603.4 describes checks
+  when it triggers and when it resolves only (ruling 8e30398, record only). Repro (scratch, JTests helpers): a search puts
+  a creature with "when this enters, if you control a Frail Mite, draw" and a Frail Mite (0 toughness) onto the
+  battlefield together; the trigger is queued, SBAs put the Mite into the graveyard, then `TriggerDroppedEvent
+  "intervening-if failed at placement"` instead of `TriggerPlacedEvent` (it should go on the stack and draw nothing).
 - **O-20** — No card data reaches a land with a layer-4 type change or a layer-6 `removeAllAbilities` (static targets are
   creature teams; a v0.6 `affected` selector has no engine shape), so H1's 305.7 and 613.1f tests drive the characteristics
   view with resolution-origin entries. A land-wide static (or "becomes a [basic land type]", 305.7's set form) needs its own

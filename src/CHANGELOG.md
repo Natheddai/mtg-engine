@@ -11,6 +11,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - INT-12 recorded (Cultivate's two cards are one event); 603.4 second-check test.
 - Checker: the smoke stage stocks and pays an activated ability's colours (Leonin Sun Standard's shape).
 - Checker republished: `dist/engine-checkcard-0.3.19/` (SHA256SUMS; a clean second publish was byte-identical).
+- O-22 recorded (`PlaceOneTrigger` rechecks the intervening "if" on placement; repro in HANDOFF).
 
 ## 0.3.18: slice J part 2 (ruling a47c668)
 - `CLAUDE.md`: .NET SDK setup line under Commands (user request via ruling a47c668 §0).
