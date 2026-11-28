@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.16",
+  "engine": "0.3.17",
   "dsl": "0.15",
   "dslAccepted": [
     "0.1",
@@ -4495,6 +4495,10 @@
         "token",
         "types"
       ]
+    },
+    "searchLimits": {
+      "maxBattlefieldCards": 1,
+      "reason": "simultaneous entry not implemented (Bug A)"
     },
     "intrinsicLandMana": {
       "rule": "305.6",

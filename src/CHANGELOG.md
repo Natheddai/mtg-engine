@@ -3,7 +3,12 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.16: slice I, library search (ruling 8217061; schema v0.15)
+## [Unreleased] — 0.3.17: slice J (ruling d311b70)
+- Guard (Bug A): a `search` that can put more than one card onto the battlefield is a named rejection until simultaneous
+  entry is fixed; manifest `v06.searchLimits`. Cultivate, Rampant Growth and Arid Mesa still load. No schema change.
+- J0 walkthrough (docs only): `docs/walkthroughs/2026-11-27-simultaneous-entry-and-leaving.md` (Bug A, Bug B).
+
+## 0.3.16: slice I, library search (ruling 8217061; schema v0.15)
 - Effect node `search` (CR 701.23/701.24) for spells, triggers and activated abilities: a general `filter` selector over
   library cards (`of: card`; types/subtypes/supertypes, new `anySubtypes` and `name`), `count`/`upTo`/`anyNumber` (701.23d
   forced find when no quality), `reveal`, `destination` or per-card `destinations`, `shuffle` after/beforePlacing (701.24b).
