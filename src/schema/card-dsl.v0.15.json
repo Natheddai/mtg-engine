@@ -12,7 +12,7 @@
   "properties": {
     "schemaVersion": {
       "type": "string",
-      "pattern": "^0\\.14(\\.\\d+)?$",
+      "pattern": "^0\\.15(\\.\\d+)?$",
       "description": "DSL version of this file. MAJOR.MINOR with optional PATCH (clarifications only; engines ignore PATCH). v0.6 accepts exactly 0.6.x; a 0.6 engine still loads 0.1.x-0.5.x files unchanged. In 0.3.0 (slice A1) a 0.6 file's cards are validated by the v0.6 checker against the capabilities manifest key `v06`; the manifest, not this file, says which shapes are implemented."
     },
     "cards": {
