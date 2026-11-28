@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -67,6 +67,7 @@ public static class FuzzTests
         foreach (var d in PerchanceTriggerTests.E2FuzzLoad()) merged[d.Id] = d; // 0.3.8: slice E2 attack/combat-damage watchers
         foreach (var d in C1Tests.FuzzLoad()) merged[d.Id] = d; // 0.3.10: slice C1 entry replacements
         foreach (var d in HTests.FuzzLoad()) merged[d.Id] = d; // 0.3.15: slice H1 two-type land (Plateau)
+        foreach (var d in ITests.FuzzLoad()) merged[d.Id] = d; // 0.3.16: slice I search cards
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -334,6 +335,15 @@ public static class FuzzTests
         if (eng.StagedActivationRemainderStackId is int ars && ars >= 0 && !s.Stack.Any(st => st.StackId == ars && st.Kind == StackItemKind.ActivatedAbility))
             throw new Exception($"Staged ActivationRemainder pays for stack #{ars}, which is not an activated ability on the stack.");
         // 0.3.2: a mana-color choice (mana ability or ability resolution) is pending iff its staging is held, for the same source/ability/player.
+        // I: a search decision is pending iff its staging is held, for the same request and searcher (stage named).
+        var srReq = eng.Pending switch
+        {
+            SearchLibraryRequest q => (q.RequestId, q.PlayerIndex, "search"),
+            ArrangeLibraryTopRequest q => (q.RequestId, q.PlayerIndex, "arrange"),
+            AssignFoundCardsRequest q => (q.RequestId, q.PlayerIndex, "assign"),
+            _ => ((int, int, string)?)null,
+        };
+        if (srReq != eng.StagedSearch) throw new Exception($"Staging/pending mismatch: search request {srReq} vs staged {eng.StagedSearch}.");
         var mcReq = eng.Pending is ManaChoiceRequest mcr ? (mcr.SourceObjectId, mcr.AbilityIndex, mcr.PlayerIndex) : ((int, int, int)?)null;
         if (mcReq != eng.StagedManaChoice)
             throw new Exception($"Staging/pending mismatch: mana choice request {mcReq} vs staged {eng.StagedManaChoice}.");
@@ -540,6 +550,12 @@ public static class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: mana choice rejected: {r.Rejection}");
                         break;
                     }
+                case SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest: // I: a seeded search answer
+                    {
+                        var r = eng.SubmitDecision(SearchBot.Respond(eng.Pending, rng)!);
+                        if (!r.Ok) throw new Exception($"seed {seed}: search answer rejected: {r.Rejection}");
+                        break;
+                    }
                 case DiscardRequest dr:
                     {
                         var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
@@ -610,6 +626,9 @@ public static class FuzzTests
                 // 0.3.15 (slice H1, ruling 2b38e8b): two Plateaus (two intrinsic mana abilities, 305.6) per deck in a quarter of the seeds
                 // (seed % 4 == 3, disjoint from C1's), added without drawing from any random stream, so the other seeds keep their games.
                 if (seed % 4 == 3) { d.Add(HTests.PlateauId); d.Add(HTests.PlateauId); }
+                // 0.3.16 (slice I, ruling 8217061): Cultivate, Rampant Growth, Dwarven Recruiter and two Dwarves in seed % 4 == 0 (the
+                // last quarter), added without drawing from any random stream.
+                if (seed % 4 == 0) d.AddRange(new[] { "cultivate", "rampant_growth", "dwarven_recruiter", "i_dwarf", "i_dwarf" });
                 decks.Add(d);
             }
             var eng = TestHelpers.NewGame(decks, seed, cardDb);
@@ -741,6 +760,12 @@ public static class FuzzTests
                             if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
                             break;
                         }
+                    case SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest: // I
+                        {
+                            var r = eng.SubmitDecision(SearchBot.Respond(eng.Pending, rng)!);
+                            if (!r.Ok) throw new Exception($"seed {seed}: search answer: {r.Rejection}");
+                            break;
+                        }
                     case DiscardRequest dr:
                         {
                             var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
@@ -828,6 +853,7 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is ManaAbilityActivatedEvent)) reach.ManaAbilityGeneric++;
                 if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Response is PriorityActionResponse { Action: PriorityActionType.ActivateManaAbility, AbilityIndex: 1 } mr
                     && dl.Request is PriorityActionRequest mq && mq.Available.Any(a => a.CardObjectId == mr.CardObjectId && a.DefinitionId == HTests.PlateauId))) reach.TwoTypeLandMana++; // 0.3.15 H1
+                if (eng.Log.Any(e => e is DecisionLoggedEvent { Request: SearchLibraryRequest })) reach.SearchAnswered++; // 0.3.16 I
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent cc && cc.Effect.Origin == "resolution")) reach.LockedEffect++;
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "equip")) reach.Attached++;          // 0.3.5 AE
                 if (eng.Log.Any(e => e is AttachedEvent a && a.Reason == "sba 704.5n")) reach.Sba704_5n++;
@@ -881,6 +907,7 @@ public static class FuzzTests
         if (reach.EnterMod == 0) zero.Add("enterMod");
         if (reach.EnterModPaused == 0) zero.Add("enterModPaused");
         if (reach.TwoTypeLandMana == 0) zero.Add("twoTypeLandMana");
+        if (reach.SearchAnswered == 0) zero.Add("searchAnswered");
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
