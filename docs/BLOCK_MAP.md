@@ -1,0 +1,74 @@
+# Block map: the reviewer's universal build order vs the engine's vocabulary
+
+J item 7 (rulings d311b70, a47c668). For each block name in the reviewer's `notes/universal-build-order.md` (mtg-reviewer),
+the engine's own vocabulary at engine 0.3.18 / Card DSL v0.15, read from `contract/capabilities.json` and the open items in
+`HANDOFF.md`. Built **from the block names only**, never from any Forge file. **supported** = the block's ordinary form loads
+and runs; **partial** = some forms; **missing** = no vocabulary yet. Like the note's counts, "supported" is an upper bound:
+amounts are fixed numbers throughout (amount kinds `x` and `count` are defined, not implemented), and selectors are the v0.6
+selector at the positions the manifest lists.
+
+| # | Block | Status | Engine vocabulary (or what's missing) |
+|---:|---|---|---|
+| 1 | `effect:Pump` | supported | effect `pump` (±N/±N, until end of turn or indefinite), `grantKeyword`; targeted |
+| 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams and the equipped creature. Missing: land-wide statics (O-20), the enchanted creature (O-10) |
+| 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set |
+| 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6) |
+| 5 | `effect:Destroy` | supported | effect `destroy` (target) |
+| 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords), predefined Treasure, living weapon's Germ. Missing: token supertypes such as legendary (O-3) |
+| 7 | `trigger:ChangesZone` | supported | `entersBattlefield`, `dies`, `leavesBattlefield`; self and watcher sources, "one or more" (I22) |
+| 8 | `effect:Draw` | supported | effect `draw` |
+| 9 | `keyword:Flying` | supported | keyword `flying` |
+| 10 | `effect:PutCounter` | partial | `addCounters` with `p1p1` (`poison` defined, not implemented) |
+| 11 | `effect:GainLife` | supported | effect `gainLife` |
+| 12 | `keyword:Enchant` | missing | Auras deferred (O-10; walkthrough reviewed); the `enchant` expansion is empty |
+| 13 | `trigger:Phase` | partial | `upkeep`, `endStep`, `firstMainPhase`, scopes each/self/you. Missing: other steps and phases |
+| 14 | `effect:Discard` | missing | discard exists as a cost only (and cleanup's rule discard) |
+| 15 | `trigger:SpellCast` | missing | no cast trigger event |
+| 16 | `effect:LoseLife` | supported | effect `loseLife` (target or fixed player set) |
+| 17 | `effect:PumpAll` | missing | a resolution-created effect over a non-targeted set has no hosting slot (`resolutionAffected`, O-5) |
+| 18 | `trigger:Attacks` | supported | `attacks` (self and watchers) |
+| 19 | `effect:Effect` | missing | no temporary rules effects or emblems |
+| 20 | `effect:Dig` | missing | `search` looks at the whole library; no "look at the top N" |
+| 21 | `effect:ChangeZone[Battlefield->Hand]` | supported | `moveZone` to `hand`, target permanent |
+| 22 | `effect:ChangeZone[Graveyard->Hand]` | missing | no graveyard card targets (`targetModeNotOnCard`) |
+| 23 | `effect:Animate` | partial | type and P/T changes exist as statics (`changeTypes`, `setPT`); "becomes a creature until end of turn" as a resolving effect is missing (O-5) |
+| 24 | `keyword:Trample` | supported | keyword `trample` |
+| 25 | `effect:Sacrifice` | missing | sacrifice exists as a cost only |
+| 26 | `effect:ChangeZone[Graveyard->Battlefield]` | missing | no graveyard card targets |
+| 27 | `effect:Tap` | missing | tapping exists as a cost only |
+| 28 | `replace:Moved` | partial | `zoneChange`/`dies` with `skip` or `moveZone`; self entry replacements (`enterTapped`, `enterUntapped`, `enterWithCounters`, `unless`). Missing: other-scope entry replacements (O-15) |
+| 29 | `effect:Charm` | missing | no modal spells |
+| 30 | `effect:Counter` | supported | effect `counter` (target spell) |
+| 31 | `effect:ChangeZone[Library->Battlefield]` | supported | `search` to `battlefield`/`battlefieldTapped`, any number of cards (0.3.18); own library only (O-21) |
+| 32 | `keyword:Equip` | supported | `equip` expansion, `attach`, 704.5n |
+| 33 | `trigger:DamageDone` | supported | `dealsDamage` (self; watchers on combat damage) |
+| 34 | `effect:Scry` | missing | — |
+| 35 | `keyword:Vigilance` | supported | keyword `vigilance` |
+| 36 | `static:ReduceCost` | missing | — |
+| 37 | `keyword:Flash` | supported | keyword `flash` |
+| 38 | `effect:Mill` | missing | — |
+| 39 | `effect:ChangeZone[Battlefield->Exile]` | supported | `moveZone` to `exile`, target permanent |
+| 40 | `keyword:Haste` | supported | keyword `haste` |
+| 41 | `effect:Untap` | missing | untapping exists as a cost only |
+| 42 | `effect:ChangeZone[Library->Hand]` | supported | `search` to `hand`; own library only (O-21) |
+| 43 | `keyword:Etbcounter` | supported | self entry `enterWithCounters` (p1p1) |
+| 44 | `static:CantBlockBy` | missing | keywords `cant_block`, `cant_attack`, `menace` exist; "can't be blocked by [selector]" doesn't |
+| 45 | `effect:DamageAll` | partial | `damage` to fixed sets (each player, each opponent, each creature, each creature opponents control); no general selector |
+| 46 | `keyword:Reach` | supported | keyword `reach` |
+| 47 | `effect:Regenerate` | missing | — |
+| 48 | `effect:DestroyAll` | partial | `destroyAll` (each creature); "destroy all [selector]" isn't routed through `Selectors` yet (O-4) |
+| 49 | `keyword:Cycling` | missing | — |
+| 50 | `keyword:Kicker` | missing | — |
+| 51 | `keyword:Defender` | supported | keyword `defender` |
+| 52 | `keyword:First` | supported | keywords `first_strike`, `double_strike` |
+| 53 | `keyword:Flashback` | missing | — |
+| 54 | `effect:GainControl` | supported | effect `gainControl` (target creature; until end of turn or indefinite), static `setController` |
+| 55 | `keyword:Lifelink` | supported | keyword `lifelink` |
+| 56 | `keyword:Deathtouch` | supported | keyword `deathtouch` |
+| 57 | `keyword:Menace` | supported | keyword `menace` |
+| 58 | `effect:ChangeZone[Graveyard->Exile]` | missing | no graveyard card targets |
+| 59 | `effect:CopyPermanent` | supported | `copyPermanent` (Clone, token copy; layer 1) |
+| 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure). Missing: Auras (O-10) |
+
+**Totals:** supported 30, partial 9, missing 21. The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
+reviewed), #14 Discard, #15 SpellCast, #17 PumpAll (O-5), #19 Effect, #20 Dig, #22 Graveyard→Hand.
