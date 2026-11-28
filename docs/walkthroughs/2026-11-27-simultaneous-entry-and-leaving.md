@@ -75,8 +75,9 @@ with one view:
 queued per move sees only earlier entrants. 603.6a: all entrants must be on the battlefield first. Plan: during a batch
 (a list of two or more moves), `FinishMoveZone` does not queue a battlefield entrant's self enters triggers; after the last
 move commits (and before the list's tail, so before the group closes and watchers run), `ContinueMoves` queues them for
-every entrant in move order, each citing its own move `Seq`. Leaves/dies triggers are unchanged. The same holds for
-`CreateTokens` with an amount above 1: every token is created, then each one's enters triggers are queued. Pins: A's "if"
+every entrant in move order, each citing its own move `Seq`. Leaves/dies triggers are unchanged. `CreateTokens` with an
+amount above 1 needs no change (A3.5 withdrawn): a token takes no entry replacement (D41), its creation is not routed (I19),
+and `CreateTokens` queues no self enters trigger (loader tokens have no abilities; a token copy is created one at a time). Pins: A's "if"
 is satisfied only by B, and B's only by A, each in both found orders (four runs); ablation `PerMoveEntryTriggers`.
 
 ### A4. Tests
