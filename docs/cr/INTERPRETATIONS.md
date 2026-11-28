@@ -250,3 +250,20 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling 8e30398, 2026-11-28 (`rulings/2026-11-28-8e30398-slice-j-part3.md`).
 - **Level.** 1 (a reading of 608.2f and 614.4; not settled text).
 - **Tests.** `JTests.Test_JA_BatchReplacementSource_NotAppliedToHandMove`.
+
+## INT-13 — "Choose new targets" for a copy: the old targets may stay, even if illegal; no choice when too few are left
+- **Question.** When a copy's controller may choose new targets (Twincast-style `newTargets: choose`), may they keep the
+  copied spell's targets once those are illegal? And what happens when fewer legal targets remain than the copy needs
+  (for example, after a player leaves)?
+- **Ruling.** They may keep them: an empty `ChooseCopyTargetsResponse` means "keep all the copied spell's targets", with
+  no validation; the copy then fails to resolve normally if they're illegal (608.2b). With fewer live options than the
+  copy needs, the choice isn't asked: the copy keeps the original targets, the same as zero options at resolution.
+- **Sources.** Level 1: CR 115.7d and 707.10c ("The player may leave any number of the targets unchanged, even if those
+  targets would be illegal"), 608.2b. 2026-11-06, `docs/cr/MagicCompRules_20261106.txt`.
+- **Limits.** "Any number" covers keeping some targets and changing others. Copied spells have one target today, so the
+  all-or-nothing keep is exact. A copy of a multi-target spell would need a per-target keep.
+- **Date.** Ruling 2d60a72, 2026-11-28 (`rulings/2026-11-28-2d60a72-slice-j-part4.md`, F1 and F4).
+- **Level.** 1.
+- **Tests.** `JPart4Tests.Test_F1_CopyChoice_NoLiveOptionAfterLeave_NotAsked_CopyKeepsTargets`,
+  `JPart4Tests.Test_F4_AfterLeave_Asked_Keep_BothDoNothing`, `JPart4Tests.Test_F4_NoLeave_OldTargetGone_Keep`,
+  `JPart4Tests.Test_F4_OldTargetLegal_Keep_CopyDestroysIt`.

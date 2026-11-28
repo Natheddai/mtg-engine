@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.19: slice J part 3 (ruling 8e30398)
+## [Unreleased] — 0.3.20: slice J part 4 (ruling 2d60a72)
+- F1: a copy-target choice left with fewer live options than the copy needs after a leave isn't asked; the copy keeps the
+  original targets and the tail runs once (INT-13).
+- F4: an empty `ChooseCopyTargetsResponse` keeps all the copied spell's targets, unvalidated (115.7d, 707.10c; INT-13).
+  Random players answer empty a quarter of the time. One existing test's "empty is rejected" case now uses two targets.
+- F2: leave-test setup with one target seat; check after every call that a target request offers ≥ the required options.
+- F3: the leave test fails above 180 s. Ablation tests for F1 (leave test) and F4 (hand test).
+- Cost-modifiers walkthrough (`docs/walkthroughs/2026-11-28-cost-modifiers.md`), docs only.
+
+## 0.3.19: slice J part 3 (ruling 8e30398)
 - Part B walkthrough changes C1–C2 (every effect kind after a leave; tails without the stack object).
 - Part B (D52): a player may leave at any waiting point. Staged work that isn't the leaver's continues and its request is
   re-raised (same id only if unchanged); the leaver's own resolution continues without them (INT-11); the turn carries on

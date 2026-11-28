@@ -53,7 +53,13 @@ public sealed record TargetSelectionRequest(int RequestId, int PlayerIndex, int 
 /// <summary>Choose new targets for a spell copy (CR 707.10b): issued at
 /// resolution by the copy effect, answered by the copy's controller.
 /// Unlike TargetSelectionRequest this carries no hand card, stages no
-/// PendingCast, and triggers no mana payment — the copy is never cast.</summary>
+/// PendingCast, and triggers no mana payment — the copy is never cast.
+/// Answer: exactly the copied spell's number of targets, each legal; or an
+/// EMPTY Targets, which means "keep all the copied spell's targets" (115.7d,
+/// 707.10c: they may stay even if now illegal; the copy then fails to resolve
+/// normally, 608.2b). The empty answer alone skips validation (ruling
+/// 2d60a72 F4). Not asked at all when fewer options are live than the copy
+/// needs: the copy keeps the original targets (F1).</summary>
 public sealed record ChooseCopyTargetsRequest(int RequestId, int PlayerIndex, int SourceStackId, string CopiedDefinitionId, ImmutableArray<TargetOption> Options)
     : DecisionRequest(RequestId, PlayerIndex, "ChooseCopyTargets");
 

@@ -447,6 +447,8 @@ only when the loader's behaviour does.
   ```json
   "copyNewTargets": ["same", "choose"]
   ```
+  With `choose` (engine 0.3.20) the copy's controller may also keep all the old targets, even illegal ones (115.7d,
+  707.10c): an empty `ChooseCopyTargetsResponse.Targets` means keep. No schema change.
 
 ## Manifest keys added in 0.2.19
 

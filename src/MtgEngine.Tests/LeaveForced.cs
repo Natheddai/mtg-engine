@@ -158,6 +158,20 @@ internal static class LeaveForced
             CastAt(eng, 0, "twincast_choose", murderStack, TargetType.StackItem);
             return Until(eng, e => e.Pending is ChooseCopyTargetsRequest);
         }),
+        // Ruling 2d60a72 F2: only one seat has a legal target, so that seat leaving empties the option list (F1).
+        ("ChooseCopyTargetsRequest (one target seat)", () =>
+        {
+            var eng = Game4(Mono("island", ("twincast_choose", 10)), Mono("swamp", ("murder", 10)), Filler, Filler);
+            TestHelpers.SetupCreature(eng, 2, "grizzly");
+            TestHelpers.DrawUntilHas(eng, 0, "twincast_choose");
+            TestHelpers.DrawUntilHas(eng, 1, "murder");
+            Until(eng, e => PriorityFor(e, 1, true) && e.State.TurnNumber > 12);
+            CastAt(eng, 1, "murder", On(eng, 2, "grizzly"), TargetType.Permanent);
+            Until(eng, e => PriorityFor(e, 0, false));
+            int murderStack = eng.State.Stack[^1].StackId;
+            CastAt(eng, 0, "twincast_choose", murderStack, TargetType.StackItem);
+            return Until(eng, e => e.Pending is ChooseCopyTargetsRequest);
+        }),
         ("TriggerOrderRequest", () =>
         {
             var eng = Game4(Mono("plains", ("dawn_priest", 12)), Filler, Filler, Filler);
@@ -236,9 +250,10 @@ internal static class LeaveForced
         }
     }
 
-    internal static void RunAll(LeaveTests.Stats st)
+    internal static void RunAll(LeaveTests.Stats st, bool scriptsOnly = false)
     {
         foreach (var (kind, build) in Scripts) LeaveEachSeat(kind, build, st);
+        if (scriptsOnly) return;
         foreach (var s in Setups)
         {
             (GameEngine eng, Random rng, int step)? found = null;

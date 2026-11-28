@@ -854,7 +854,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>TEST-ONLY ablations for slice J Part B (each shown failing in the leave test). Never set by engine code.</summary>
-    [Flags] internal enum BAblation { None = 0, ClearAllOnLeave = 1, EarlyNextTurn = 2 }
+    [Flags] internal enum BAblation { None = 0, ClearAllOnLeave = 1, EarlyNextTurn = 2, CopyChoiceAskShort = 4, CopyKeepRejected = 8 }
     internal static BAblation TestBAblation { get; set; }
     /// <summary>TEST-ONLY seam: called with the stack id each time ResolveTop starts resolving an item (the leave test's
     /// "nothing resolves twice" check). Never set by engine code.</summary>
@@ -911,6 +911,15 @@ public sealed partial class GameEngine
             {
                 // 800.4b: no copy under L. Declared approximation (§B4a CopySpell): no copy of a spell that left with L.
                 _pendingCopyChoice = null; ran = true; RunTail(cc.Tail, null);
+            }
+            else if (LiveCopyOptions(asked as ChooseCopyTargetsRequest) < CopyTargetsNeeded(cc)
+                     && (TestBAblation & BAblation.CopyChoiceAskShort) == 0
+                     && State.Stack.FirstOrDefault(it => it.StackId == cc.CopiedStackId && it.Kind == StackItemKind.Spell) is { } ctst)
+            {
+                // F1 (ruling 2d60a72, INT-13): fewer live options than the copy needs — a choice is impossible, so it isn't asked.
+                // As with zero options at resolution: the copy keeps the original targets (115.7d, 707.10c) and fails to
+                // resolve normally if they're illegal (608.2b). The tail runs exactly once.
+                ran = true; CommitStagedCopy(cc, ctst, ctst.Targets);
             }
             else Pending = RecheckTargets(asked!, null) is { } cq ? cq : asked;
         }
@@ -975,6 +984,12 @@ public sealed partial class GameEngine
             _ => req,
         };
     }
+
+    private int LiveCopyOptions(ChooseCopyTargetsRequest? req)
+        => req == null ? 0 : req.Options.Count(o => o.Type == TargetType.Player ? AliveCheck(o.Id)
+            : o.Type == TargetType.StackItem ? StackHas(o.Id) : State.Objects.ContainsKey(o.Id));
+    private int CopyTargetsNeeded(PendingCopyChoice cc)
+        => Cards.TryGet(cc.CopiedDefinitionId, out var d) && d != null ? d.TargetsRequired : 0;
 
     private DecisionRequest ReissueCopyChoice(ChooseCopyTargetsRequest c)
     {
@@ -1621,12 +1636,18 @@ public sealed partial class GameEngine
             return SubmitResult.Fail($"Copy-target choice cites spell #{req.SourceStackId}; staged choice is for #{st.CopiedStackId}.");
         if (!Cards.TryGet(st.CopiedDefinitionId, out var copiedDef) || copiedDef == null)
             return SubmitResult.Fail($"Unknown copied spell {st.CopiedDefinitionId}.");
-        if (resp.Targets.Length != copiedDef.TargetsRequired)
-            return SubmitResult.Fail($"The copy needs exactly {copiedDef.TargetsRequired} target(s).");
-        foreach (var t in resp.Targets)
+        // F4 (ruling 2d60a72, INT-13): an empty answer means "keep all the copied spell's targets" (115.7d, 707.10c: they may stay
+        // even if illegal; the copy then fails to resolve normally, 608.2b). Only that answer skips validation.
+        bool keep = resp.Targets.IsEmpty && (TestBAblation & BAblation.CopyKeepRejected) == 0;
+        if (!keep)
         {
-            string? terr = ValidateTarget(copiedDef, t, req.PlayerIndex);
-            if (terr != null) return SubmitResult.Fail(terr);
+            if (resp.Targets.Length != copiedDef.TargetsRequired)
+                return SubmitResult.Fail($"The copy needs exactly {copiedDef.TargetsRequired} target(s).");
+            foreach (var t in resp.Targets)
+            {
+                string? terr = ValidateTarget(copiedDef, t, req.PlayerIndex);
+                if (terr != null) return SubmitResult.Fail(terr);
+            }
         }
         StackItem? tst = null;
         foreach (var item in State.Stack)
@@ -1634,18 +1655,26 @@ public sealed partial class GameEngine
         if (tst == null)
             return SubmitResult.Fail($"Copied spell (stack #{st.CopiedStackId}) is no longer on the stack.");
         Pending = null;
-        _pendingCopyChoice = null;
-        int nid = State.NextObjectId, sid = State.NextStackId;
-        int owner = req.PlayerIndex; // 707.10: a copy of a spell is owned by the player who put it on the stack (0.3.1 fix)
-        // 707.10a: the copy is flagged so every off-stack path ceases it
-        // instead of moving it to a zone (same flag as same-targets copies).
-        var copyObj = new GameObject(nid, tst.DefinitionId, owner, req.PlayerIndex,
-            Zone.Stack, false, 0, 0, State.TurnNumber, false, true) { AsAdventure = State.Objects.TryGetValue(tst.SourceObjectId, out var cso) && cso.AsAdventure }; // F: 716.3c
-        Append(new SpellCopiedEvent(0, copyObj, sid, req.PlayerIndex, resp.Targets, st.CopiedStackId));
-        MoveSpellToGraveyardOrCeasePausable(st.TwincastSourceObjectId, st.TwincastStackId, "spell resolved", st.Tail);
+        CommitStagedCopy(st, tst, keep ? tst.Targets : resp.Targets);
         if (Pending is ReplacementOrderRequest) return SubmitResult.Success(); // nested 616.1 staged; resume continues
         AutoAdvance();
         return SubmitResult.Success();
+    }
+
+    /// <summary>Commit a staged copy choice (707.10b/c): the SpellCopiedEvent with <paramref name="targets"/>, then the
+    /// resolving copy spell's cease + tail exactly once. Shared by a chosen answer, the keep answer (F4) and a leave that
+    /// leaves fewer options than the copy needs (F1). The caller clears Pending.</summary>
+    private void CommitStagedCopy(PendingCopyChoice st, StackItem tst, ImmutableArray<Target> targets)
+    {
+        _pendingCopyChoice = null;
+        int nid = State.NextObjectId, sid = State.NextStackId;
+        int owner = st.PlayerIndex; // 707.10: a copy of a spell is owned by the player who put it on the stack (0.3.1 fix)
+        // 707.10a: the copy is flagged so every off-stack path ceases it
+        // instead of moving it to a zone (same flag as same-targets copies).
+        var copyObj = new GameObject(nid, tst.DefinitionId, owner, st.PlayerIndex,
+            Zone.Stack, false, 0, 0, State.TurnNumber, false, true) { AsAdventure = State.Objects.TryGetValue(tst.SourceObjectId, out var cso) && cso.AsAdventure }; // F: 716.3c
+        Append(new SpellCopiedEvent(0, copyObj, sid, st.PlayerIndex, targets, st.CopiedStackId));
+        MoveSpellToGraveyardOrCeasePausable(st.TwincastSourceObjectId, st.TwincastStackId, "spell resolved", st.Tail);
     }
 
     private static ManaCost AddCosts(ManaCost a, ManaCost b) => new(
