@@ -3,13 +3,18 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.19, Card DSL schema v0.15 (unchanged).
-- **Current ruling:** `8e30398` — slice J part 3: Part B code (players leaving at any time, D52), the leave-at-any-time test,
-  INT-12, the 603.4 second-check test, checker ability-cost mana (`dist/engine-checkcard-0.3.19/`), O-22 recorded.
-- **Slice J:** complete (Part A 0.3.18, Part B 0.3.19); waiting on review.
-- **This slice touched:** commit path (`LeavePlayer`, 616.1 rebuild/resume after a leave, resolution tails, the turn loop's
-  active-player handling), the checker's smoke stage.
-- **Next slice:** as the reviewer rules.
+- **Version:** engine 0.3.20, Card DSL schema v0.15 (unchanged).
+- **Current ruling:** `2d60a72` — slice J part 4: F1 (copy-target choice with too few live options after a leave isn't
+  asked), F2 (leave-test gap closed: one-target-seat setup, options ≥ required check), F3 (180 s limit), F4 (an empty copy-
+  target answer keeps the old targets), INT-13; then the cost-modifiers walkthrough (docs only).
+- **Slice J:** complete (Part A 0.3.18, Part B 0.3.19, fixes 0.3.20).
+- **Cost modifiers:** walkthrough `docs/walkthroughs/2026-11-28-cost-modifiers.md` written; **waiting on review before
+  any code.** Oracle text of Dwarven Mauler, The Lonely Mountain, Kíli and Buster Sword not confirmed (§0).
+- **This slice touched:** commit path (`LeavePlayer`'s copy-choice row, `SubmitChooseCopyTargets`, the shared
+  `CommitStagedCopy`), the leave test and the random bots.
+- **Next slice:** as the reviewer rules (cost modifiers part 1 if the walkthrough is approved).
+- **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
+  with the mass pumps (ruling 2d60a72).
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
