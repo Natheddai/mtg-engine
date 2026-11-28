@@ -1,6 +1,7 @@
 # Walkthrough — cost modifiers (spells and activated abilities)
 
-Ruling 2d60a72 ("Then: cost-modifiers walkthrough"). Docs only; **no code until go-ahead.** Engine 0.3.20 at time of writing.
+Ruling 2d60a72 ("Then: cost-modifiers walkthrough"). Engine 0.3.20 at time of writing. **Approved by ruling d4391ad with
+W1–W6; §6 records those changes and wins over §0–§5 where they differ.**
 
 ## 0. Cards in scope, and what I could not confirm
 
@@ -148,3 +149,56 @@ Adventure (716.3b), the card's otherwise. The caster is the spell's controller.
   in both orders (equal totals). Lock-in vs. a leave at the payment request (the total doesn't change). A gain-control
   change before lock-in. Ward added after the floor. The smoke checker on each deck card. Every scenario test runs
   `FuzzTests.ValidateState` and replay equality. Fuzz pool: add Pearl Medallion and Defense Grid shapes.
+
+## 6. Changes from review (ruling d4391ad, W1–W6)
+
+**W1 — the four cards, Oracle text from the compiler's `oracle-cards-20261127` (cited by the ruling):**
+
+| Card | Oracle text (short) | Placement |
+|---|---|---|
+| Dwarven Mauler | equip abilities you activate that target this creature cost {2} less | part 2: `appliesTo: activated`, ability kind equip, `targets: self` |
+| The Lonely Mountain | {4}{R}, {T}: create a 2/2 Dwarf; this ability costs {1} less for each Equipment you control | part 2: self position on the ability (W4), counted |
+| Kíli the Resourceful | may pay {0} rather than the equip cost of the first equip each turn | **out of scope**: an alternative cost (118.9), not a modifier |
+| Buster Sword | then you may cast a spell … without paying its mana cost | **out of scope**: casting without paying (118.9, from a trigger) |
+
+**W2 — `affected` is a general selector.** New selector position `costAffected` (the spell being paid for). Legal fields:
+`of`, `controller`, `types`, `notTypes`, `anyTypes`, `subtypes`, `notSubtypes`, `anySubtypes`, and two new ones, `colors`
+(all of) and `anyColors` (at least one of), both v0.16 and `costAffected` only. A constraint requires `of: spell`.
+`controller` is relative to the modifier's derived controller (I23): `you` = spells you cast, `opponent` = your opponents'.
+What is read (I21: a characteristics view built by `Costs.cs`, never a `Derived*` call from `Selectors`): the spell as it
+will be on the stack (§3): types and subtypes of the definition being cast (the Adventure's for an Adventure, 716.3b), its
+controller = the caster, and its **colours from its mana cost** (105.2, 202.2a), not `colorIdentity` (that is colour
+identity, 903.4; see the report's findings). The four shapes the ruling names are tests:
+Thalia `{of:spell, notTypes:[Creature]}` (increase {1}), Goblin Electromancer `{of:spell, controller:you,
+anyTypes:[Instant,Sorcery]}` (reduce {1}), Grand Arbiter Augustin IV `{of:spell, controller:opponent}` (increase {1}),
+Sphere of Resistance `{of:spell}` (increase {1}). `turn` stays a field of its own (Defense Grid).
+
+**W3 — increases before reductions (INT-14).** 601.2f's sentence is read as an order: the total is the mana cost "plus all
+additional costs and cost increases, and minus all cost reductions", floored at {0} per component (118.7a: a generic
+reduction touches only generic). Defense Grid and Pearl Medallion on a {W} spell cast in another player's turn:
+{W} + {3} = {3}{W}, then − {1} generic = **{2}{W}** (reductions first would give {3}{W}). Recorded as INT-14, level 1
+(a reading, no card ruling), pinned by that test. Ablations: reductions first; no floor.
+
+**W4 — the self position sits on the object it changes.** For a spell: card field `costModifier` (`direction`, `amount`,
+optional `turn`; no `appliesTo` and no `affected`, since the subject is the card itself). For an activated ability (part 2):
+the same object under that ability, `abilities[i].costModifier`. Part 1 codes only the card field; the ability field is
+not in the v0.16 schema (unknown, Structure) and arrives in v0.17 with the same object shape, so nothing already written
+changes. A self modifier is read from the definition being cast, so an adventurer card's self modifier doesn't apply to its
+Adventure and the reverse (716.3b).
+
+**W5 — X.** 107.3a: "If a spell or activated ability has a mana cost, alternative cost, additional cost, and/or
+activation cost with an {X}, [-X], or X in it, and the value of X isn't defined by the text of that spell or ability, the
+controller of that spell or ability chooses and announces the value of X as part of casting the spell or activating the
+ability." Part 1 refuses such spells by name: `ManaCost` has no X, so a card whose `manaCost` holds `{X}` is
+`Unimplemented` ("X in a mana cost not implemented (107.3a)") in the checker, before any cost is worked out; a test pins it.
+A generic reduction applying after X is announced (601.2b then 601.2f) comes with the slice that implements X.
+
+**W6 — "costs N" effects** (Trinisphere, 601.2f "effects that directly affect the total cost") are out of scope. Nothing in
+v0.16 can express one: `direction` is `increase | reduce` and an amount is added or subtracted. Any other `direction` is a
+`Vocabulary` rejection; a test pins `atLeast`.
+
+**Part 1 as built** (unchanged from §1 except as above): `static` and `self` positions, `appliesTo: spell` only (`activated`
+is `Unimplemented`), amount `{"mana": …}` only (`per` and `totalManaValue` are `Unimplemented` by name), generic
+reductions only (a coloured reduction is `Unimplemented` by name; increases may be coloured), `turn: any | casterTurn |
+notCasterTurn`. One module, `Costs.cs` (I11 extension, DECISIONS D53), also computes activation totals (ward only today), so
+every site in §3 reads one function; totals are locked into the staging (§4).
