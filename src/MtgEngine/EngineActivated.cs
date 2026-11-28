@@ -430,6 +430,10 @@ public sealed partial class GameEngine
         var tgt = e.TargetsRequired > 0 ? run.Target : null;
         // 608.2h: a source that left keeps its last-known information (used for damage keywords).
         var lki = State.Objects.TryGetValue(src, out var so) && so.Zone is Zone.Battlefield or Zone.Hand ? null : run.SourceLki;
+        // §B4a (ruling 8e30398 C1; INT-11): the rest of an ability's list can run after its controller left. Effects for that
+        // player do nothing: no mana, no search, no control change to them (800.4a, 800.4b); draws/life already no-op.
+        bool ctlGone = !State.Players[ctl].IsAlive;
+        if (ctlGone && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl) return RunTail(next, null);
         switch (e.Effect)
         {
             case CardEffect.DrawCards:
@@ -444,6 +448,7 @@ public sealed partial class GameEngine
                     Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));
                 return RunTail(next, null);
             case CardEffect.DamageAny when tgt != null:
+                if (tgt.Type == TargetType.Player ? !State.Players[tgt.Id].IsAlive : !State.Objects.ContainsKey(tgt.Id)) return RunTail(next, null); // §B4a: gone
                 return tgt.Type == TargetType.Player
                     ? DealAbilityDamage(src, ctl, e.Value, tgt.Id, null, cause, lki, next)
                     : DealAbilityDamage(src, ctl, e.Value, null, tgt.Id, cause, lki, next);
@@ -578,6 +583,7 @@ public sealed partial class GameEngine
     /// when it has left (608.2h; printed keywords only: a gone object's layer-granted keywords are not in LastKnownInfo).</summary>
     private bool DealAbilityDamage(int sourceId, int controller, int amount, int? recipPlayer, int? recipObj, int causeStack, LastKnownInfo? lki, ReplacementTail tail)
     {
+        if (recipPlayer is int rp0 ? !AliveCheck(rp0) : recipObj is int ro0 && !State.Objects.ContainsKey(ro0)) return RunTail(tail, null); // §B4a
         if (lki == null || amount <= 0) return DealEffectDamagePausable(sourceId, controller, amount, recipPlayer, recipObj, causeStack, tail);
         bool creature = false, dt = false, ll = false;
         if (Cards.TryGet(lki.DefinitionId, out var ld) && ld != null)

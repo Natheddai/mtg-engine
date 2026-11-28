@@ -59,6 +59,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D48 | 0.3.14, slice G | Per-value schema gates (`valuesSince`); object damage sets stage their remaining objects; trigger mana color rides the trigger |
 | D49 | 0.3.15, slice H1 | Intrinsic land mana is derived from layer-4 output; spelled-out copies fold on load; mana actions carry an ability index |
 | D50 | 0.3.16, slice I | Library search: resolution-time decisions staged in `PendingSearch`, moves as one group with a data tail, arrangement inside one shuffle event |
+| D52 | 0.3.19, slice J Part B | A player leaves at any waiting point: staged work continues per field (INT-11), kept requests re-raised, the turn continues (800.4j); declared approximations |
 | D51 | 0.3.18, slice J Part A | Simultaneous entry: a move list carries its batch of entrant ids; replacements are evaluated on a before-batch view; entrants' enters triggers queue after the list |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -485,3 +486,17 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (3) *603.6a.* A batch member's own enters triggers are queued after the last move, in move order, each citing its move;
   watchers already ran per group (I22). `CreateTokens` needs neither (no entry replacements on tokens, D41; no self ETB).
   Ablations `NoBatchExclusion`, `PerMoveEntryTriggers`.
+- 2026-11-28 (0.3.19, slice J Part B, rulings a47c668 and 8e30398; walkthrough §B1a–B7) — **Leaving at any time.**
+  (1) `LeavePlayer` appends `PlayerLeftEvent` (800.4a), then applies the §B2 rows: the leaver's own cast, activation, mana
+  choice, copy choice or search is dropped, and a dropped resolution runs its tail (INT-11, 608.2m); everything else is kept.
+  A kept request is re-raised: the same request when its options are unchanged, a new id when they changed, reversed when
+  a required target has no legal option left (734.1). A staged 616.1 event is rebuilt from live state: a subject that left
+  is skipped (its tail/remainder runs), otherwise the candidates and the affected player are recomputed. (2) Tails finish
+  without their stack item: no `SpellResolvedEvent` for a gone item; a `PriorityResetEvent` stands in (§B4b). (3) The turn
+  continues without its active player (800.4j): no early `TurnStartedEvent`; priority, attacks and APNAP start at the next
+  player in turn order. (4) Each effect kind's behaviour toward a departed player is the §B4a table. **Declared
+  approximations:** (a) a choice the departed controller would make later goes to the next player still in the game (800.4g
+  borrows 800.4h; no such choice is reachable today); (b) no copy is created of a spell that left the stack with its
+  controller while the copy's targets are being chosen; (c) when a priority round is open, the leaver's pass doesn't count:
+  the round restarts with the same holder (117.4; earlier passes are asked again). Pins: `PartBTests`, the leave test
+  (`LeaveTests`, `LeaveForced`); ablations `ClearAllOnLeave`, `EarlyNextTurn`.

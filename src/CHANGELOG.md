@@ -5,6 +5,9 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 
 ## [Unreleased] — 0.3.19: slice J part 3 (ruling 8e30398)
 - Part B walkthrough changes C1–C2 (every effect kind after a leave; tails without the stack object).
+- Part B (D52): a player may leave at any waiting point. Staged work that isn't the leaver's continues and its request is
+  re-raised (same id only if unchanged); the leaver's own resolution continues without them (INT-11); the turn carries on
+  without its active player (800.4j). Leave-at-any-time test (2–6 players, every kind of waiting covered by reflection).
 
 ## 0.3.18: slice J part 2 (ruling a47c668)
 - `CLAUDE.md`: .NET SDK setup line under Commands (user request via ruling a47c668 §0).
