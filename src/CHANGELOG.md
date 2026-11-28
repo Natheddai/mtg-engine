@@ -8,6 +8,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - Part B (D52): a player may leave at any waiting point. Staged work that isn't the leaver's continues and its request is
   re-raised (same id only if unchanged); the leaver's own resolution continues without them (INT-11); the turn carries on
   without its active player (800.4j). Leave-at-any-time test (2–6 players, every kind of waiting covered by reflection).
+- INT-12 recorded (Cultivate's two cards are one event); 603.4 second-check test.
 
 ## 0.3.18: slice J part 2 (ruling a47c668)
 - `CLAUDE.md`: .NET SDK setup line under Commands (user request via ruling a47c668 §0).

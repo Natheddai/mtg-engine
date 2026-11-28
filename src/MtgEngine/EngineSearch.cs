@@ -193,7 +193,8 @@ public sealed partial class GameEngine
         }, st.CauseStack < 0 ? null : st.CauseStack, "search", st.Searcher != st.Owner ? st.Searcher : null, p.To == "battlefieldTapped", false, null)).ToImmutableArray();
         bool group = moves.Length > 1 && _group == null;
         if (group) OpenGroup("search", State);
-        // J A1–A2 (ruling a47c668): two or more found cards move as one simultaneous event.
+        // J A1–A2 (ruling a47c668): two or more found cards move as one simultaneous event, also across two destinations
+        // (INT-12: Cultivate's battlefield and hand cards are one event, 608.2f, 614.4).
         ContinueMoves(moves, new SearchFinishTail(group, st.Spec.Shuffle == "after" ? st.Owner : -1, st.Tail),
             moves.Length > 1 ? ImmutableArray<int>.Empty : null);
         return Pending == null;

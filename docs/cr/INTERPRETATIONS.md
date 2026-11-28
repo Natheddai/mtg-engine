@@ -237,3 +237,16 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling a47c668 (B2), 2026-11-27 (`rulings/2026-11-27-a47c668-slice-j-part2.md`).
 - **Level.** 1 (with a level-4 source; the controller-choice gap is undecided).
 - **Tests.** None yet (Part B code awaits review of the revised walkthrough).
+
+## INT-12 — Cultivate's two cards (one to the battlefield tapped, one to hand) move as one event
+- **Question.** Do the two cards of a search with two destinations (Cultivate: one onto the battlefield tapped, the other into
+  your hand) move as one event, so the arriving land's replacement effect doesn't apply to the other card?
+- **Ruling.** Yes, one event; the land entering doesn't apply its replacement effect to the card going to hand (614.4).
+- **Sources.** Level 1: CR 608.2f ("In most cases, each such action is processed simultaneously", about an instruction that
+  acts on multiple objects) and 614.4 (a replacement effect must exist before the event). 2026-11-06,
+  `docs/cr/MagicCompRules_20261106.txt`.
+- **Limits.** Neither rule names an instruction with two destinations, and the reviewer found no official card ruling that
+  does. This is a reading, consistent with INT-4 and INT-6, not settled text. The Warden land in the pin is a test card.
+- **Date.** Ruling 8e30398, 2026-11-28 (`rulings/2026-11-28-8e30398-slice-j-part3.md`).
+- **Level.** 1 (a reading of 608.2f and 614.4; not settled text).
+- **Tests.** `JTests.Test_JA_BatchReplacementSource_NotAppliedToHandMove`.
