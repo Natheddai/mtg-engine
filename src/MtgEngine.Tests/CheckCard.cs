@@ -195,6 +195,19 @@ public static class CheckCard
         return need.Select((b, i) => (b.Land, counts[i])).ToArray();
     }
 
+    /// <summary>Ruling 8e30398 (checker): the lands to stock for a card whose activated ability costs a colour its own cost
+    /// lacks (Leonin Sun Standard, {2} with "{1}{W}: ..."): every colour either cost needs, at the larger count, and the larger
+    /// generic. Only the first ability is activated by the smoke stage.</summary>
+    internal static ManaCost? StockCost(CardDefinition def)
+    {
+        var a = def.Cost;
+        var b = def.Activated is { Count: > 0 } acts ? acts[0].Costs.Mana : null;
+        if (b == null) return a;
+        if (a == null) return b;
+        return new ManaCost(Math.Max(a.White, b.White), Math.Max(a.Blue, b.Blue), Math.Max(a.Black, b.Black), Math.Max(a.Red, b.Red),
+            Math.Max(a.Green, b.Green), Math.Max(a.Colorless, b.Colorless), Math.Max(a.Generic, b.Generic));
+    }
+
     private static List<string> LandDeck(ManaCost? cost, int n)
         => TestHelpers.Deck(Lands(cost, n));
 
@@ -347,7 +360,7 @@ public static class CheckCard
     {
         // G2 (compiler finding O-9): the equip target is a colorless helper (Fleeing Scout, {2}), so the stocked lands (chosen by the
         // card's own colors) always pay for it; the verdict no longer depends on the card's colors.
-        var eng = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 2101, CommandersFor(def));
+        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 2101, CommandersFor(def));
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         int me = SetupPaid(eng, 0, def.Id);
@@ -359,7 +372,8 @@ public static class CheckCard
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
         int bear = equip ? TestHelpers.SetupCreature(eng, 0, EquipHelper) : -1;
         ActivatedAbilityTests.NextMain(eng, 0);
-        ActivatedAbilityTests.Mana(eng, 0);
+        if (acts[0].Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am); // ruling 8e30398: ramp to the ability's own cost, colours included
+        else ActivatedAbilityTests.Mana(eng, 0);
         var r = ActivatedAbilityTests.Act(eng, 0, me, 0, target: equip ? bear : null);
         if (!r.Ok) throw new Exception("activation: " + r.Rejection?.Reason);
         TestHelpers.ResolveAll(eng);
