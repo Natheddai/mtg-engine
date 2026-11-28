@@ -3,15 +3,14 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.16, Card DSL schema v0.15.
-- **Current ruling:** `8217061` — slice I: library search (node `search`, decisions `SearchLibrary`/`ArrangeLibraryTop`/
-  `AssignFoundCards`, `CardsRevealedEvent`, selector `anySubtypes`/`name` at position `search`), the seven deck cards as v0.15
-  data, checker `dist/engine-checkcard-0.3.16/`. D50, INT-10.
-- **This slice touches (walkthrough list):** three new decision types; every found-card move goes through `MoveZone`
-  (`AppendReplaced`, I6); pause/resume: `MoveListRemainder` with the new `SearchFinishTail`. No change to replacement
-  ordering, layers, copy effects or instead emissions.
-- **Next slice:** per the next ruling. Standing order (ruling f6ebf39, revised 669541a): attachment follow-ups -> multi-type
-  cards -> Auras resume (O-10).
+- **Version:** engine 0.3.17, Card DSL schema v0.15 (`43bd30f` fixed the v0.15 `schemaVersion` pattern).
+- **Current ruling:** `d311b70` — slice J: J0 walkthrough for Bug A (simultaneous entrants count each other) and Bug B (a
+  leaving player discards others' staging), `docs/walkthroughs/2026-11-27-simultaneous-entry-and-leaving.md`, Q1–Q2 open;
+  the guard (a search can put at most one card onto the battlefield, manifest `v06.searchLimits`).
+- **Left from J (next session):** checker smoke mana (263 compiler cards), the I22 watcher pin for search, the seed 288
+  log-cap cause, the block map.
+- **This slice touches:** loader only (`TrySearchSpec`) plus the manifest. No commit-path code.
+- **Next slice:** the rest of J, then J0's fixes once approved.
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
