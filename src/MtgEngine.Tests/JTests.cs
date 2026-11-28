@@ -56,6 +56,19 @@ public static class JTests
         }
     }
 
+    /// <summary>Ruling 8e30398 (checker): an artifact whose activated ability costs a colour its own cost lacks (Leonin Sun
+    /// Standard's shape, {2} with "{1}{W}: creatures you control get +1/+1") is activated with that colour. Checker 0.3.18:
+    /// "activation: Insufficient mana to pay {1}{W} (pool W0 U0 B0 R0 G5 C0)".</summary>
+    [MtgTest]
+    public static void Test_J_Checker_AbilityCostColourStocked()
+    {
+        string card = "{\"id\":\"j_standard\",\"oracleId\":\"j_standard\",\"name\":\"j_standard\",\"manaCost\":\"{2}\",\"types\":[\"Artifact\"],"
+            + "\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}{W}\"}],\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":1,"
+            + "\"target\":{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}]}";
+        string o = OutcomeOf(CheckCard.RunJson(Doc(card)), "j_standard");
+        Assert.True(o.StartsWith("pass|"), o);
+    }
+
     /// <summary>J item 4: a one-colour cost stocks exactly the old single basic, so every card that passed under 0.3.16 runs
     /// the same deck (same log); a split cost stocks every pip colour, at least 3 lands each, and keeps the deck size.</summary>
     [MtgTest]
