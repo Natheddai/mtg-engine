@@ -3,18 +3,23 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.20, Card DSL schema v0.15 (unchanged).
-- **Current ruling:** `2d60a72` — slice J part 4: F1 (copy-target choice with too few live options after a leave isn't
-  asked), F2 (leave-test gap closed: one-target-seat setup, options ≥ required check), F3 (180 s limit), F4 (an empty copy-
-  target answer keeps the old targets), INT-13; then the cost-modifiers walkthrough (docs only).
-- **Slice J:** complete (Part A 0.3.18, Part B 0.3.19, fixes 0.3.20).
-- **Cost modifiers:** walkthrough `docs/walkthroughs/2026-11-28-cost-modifiers.md` written; **waiting on review before
-  any code.** Oracle text of Dwarven Mauler, The Lonely Mountain, Kíli and Buster Sword not confirmed (§0).
-- **This slice touched:** commit path (`LeavePlayer`'s copy-choice row, `SubmitChooseCopyTargets`, the shared
-  `CommitStagedCopy`), the leave test and the random bots.
-- **Next slice:** as the reviewer rules (cost modifiers part 1 if the walkthrough is approved).
+- **Version:** engine 0.3.21, Card DSL schema v0.16.
+- **Current ruling:** `d4391ad` (as updated by reviewer commit 06f66b3) — cost-modifiers walkthrough approved with W1–W6;
+  part 1 coded: static and self cost modifiers for spells, fixed amounts, generic reductions (INT-14, level 2); `{X}` costs
+  refused by name; `Costs.cs` (D53); the two-Knights test (603.6a).
+- **Cost modifiers:** part 1 done (0.3.21). **Part 2** (walkthrough §1/§6): counted amounts (`per`, `totalManaValue`:
+  Embercleave, Earthquake Dragon, Excalibur, The Lonely Mountain), `appliesTo: activated` with the ability-level self field
+  (W4, schema v0.17), `targets` (Dwarven Mauler). Coloured reductions (118.7b-d) not yet. Kíli and Buster Sword are
+  alternative costs (out of scope).
+- **This slice touched:** every cost site (cast, activation, offered abilities, target options), the cast and activation
+  stagings (`LockedCost`), the v0.6 checker and manifest oracle, the smoke checker, the fuzz pool and the enters-watcher
+  ablation seam.
+- **Next slice:** as the reviewer rules (cost modifiers part 2, or the queue below).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
-  with the mass pumps (ruling 2d60a72).
+  with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
+  with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
+- **Finding to place:** layer 5 reads a card's colours from `colorIdentity`; a spell's cost colours (`Costs`) come from its
+  mana cost (105.2, 202.2a). They differ for a card with a coloured activation cost; nothing reads both yet.
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
