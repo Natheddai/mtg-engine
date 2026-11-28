@@ -208,6 +208,11 @@ public static class CheckCard
             Math.Max(a.Green, b.Green), Math.Max(a.Colorless, b.Colorless), Math.Max(a.Generic, b.Generic));
     }
 
+    /// <summary>0.3.21 (ruling d4391ad): what the smoke stage stocks for a cast: the engine's own total (`Costs.SpellTotal`, cost
+    /// modifiers included: a self reduction stocks less, an increase more), not the printed cost.</summary>
+    internal static ManaCost Total(GameEngine eng, int player, CardDefinition def)
+        => Costs.SpellTotal(eng.State, eng.Cards, player, def, System.Collections.Immutable.ImmutableArray<Target>.Empty);
+
     private static List<string> LandDeck(ManaCost? cost, int n)
         => TestHelpers.Deck(Lands(cost, n));
 
@@ -264,7 +269,7 @@ public static class CheckCard
             && e.State.ActivePlayer == player && e.Pending is PriorityActionRequest);
         TestHelpers.GoToMainFor(eng, player);
         TestHelpers.DrawUntilHas(eng, player, defId, 1);
-        EnsureMana(eng, player, eng.Cards.Get(defId).Cost ?? ManaCost.Zero);
+        EnsureMana(eng, player, Total(eng, player, eng.Cards.Get(defId)));
         var before = new HashSet<int>(eng.State.Battlefield);
         int c = TestHelpers.HandCardOf(eng, player, defId);
         if (c < 0) throw new Exception($"never drew {defId}");
@@ -423,7 +428,7 @@ public static class CheckCard
         int model = TestHelpers.SetupCreature(eng, 1, "grizzly");
         TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
         TestHelpers.GoToMainFor(eng, 0);
-        EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+        EnsureMana(eng, 0, Total(eng, 0, def));
         int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
         if (hid < 0) throw new Exception("never drew " + def.Id);
         int mark = eng.Log.Count;
@@ -1242,7 +1247,7 @@ public static class CheckCard
     private static int SetupNamed(GameEngine eng, CardDatabase db, int player, string defId)
     {
         TestHelpers.DrawUntilHas(eng, player, defId, 1);
-        var cost = db.Get(defId).Cost ?? ManaCost.Zero;
+        var cost = Total(eng, player, db.Get(defId));
         EnsureMana(eng, player, cost);
         int hid = TestHelpers.HandCardOf(eng, player, defId);
         if (hid < 0) throw new Exception($"never drew {defId}");
@@ -1263,7 +1268,7 @@ public static class CheckCard
         {
             int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
             TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            EnsureMana(eng, 0, Total(eng, 0, def));
             int hid0 = TestHelpers.HandCardOf(eng, 0, def.Id);
             TestHelpers.Cast(eng, 0, hid0);
             TestHelpers.ResolveAll(eng);
@@ -1285,7 +1290,7 @@ public static class CheckCard
         else if (def.Effect == CardEffect.Search && def.Search is SearchSpec ss)
         {
             // I (0.3.16): cast, answer the search deterministically (the first eligible cards, TestHelpers.SearchBot), resolve.
-            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            EnsureMana(eng, 0, Total(eng, 0, def));
             int hid0 = TestHelpers.HandCardOf(eng, 0, def.Id);
             TestHelpers.Cast(eng, 0, hid0);
             var cast = eng.Log.OfType<SpellCastEvent>().LastOrDefault(e => e.DefinitionId == def.Id) ?? throw new Exception("no cast of the search spell");
@@ -1316,7 +1321,7 @@ public static class CheckCard
         {
             int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
             TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            EnsureMana(eng, 0, Total(eng, 0, def));
             int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
             TestHelpers.Cast(eng, 0, hid, victim);
             TestHelpers.ResolveAll(eng);
@@ -1348,9 +1353,9 @@ public static class CheckCard
         }
         else
         {
-            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            EnsureMana(eng, 0, Total(eng, 0, def));
             TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            EnsureMana(eng, 0, Total(eng, 0, def));
             int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
             int handBefore = eng.State.Players[0].Hand.Length;
             int lifeBefore = eng.State.Players[0].Life;
@@ -1360,7 +1365,7 @@ public static class CheckCard
                 // Targeted player damage (targetPlayer/targetOpponent, or the player
                 // arm of targetAny): the chosen player takes the damage (120.3a).
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, 1);
                 TestHelpers.ResolveAll(eng);
@@ -1376,7 +1381,7 @@ public static class CheckCard
             {
                 int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, victim);
                 TestHelpers.ResolveAll(eng);
@@ -1403,7 +1408,7 @@ public static class CheckCard
                 // Targeted player life loss (targetPlayer/targetOpponent): that
                 // player loses the life; life loss is never damage (119.3).
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, 1);
                 TestHelpers.ResolveAll(eng);
@@ -1446,7 +1451,7 @@ public static class CheckCard
                 // Opponent's deck carries grizzlies; a +1/+1 counter is legal on any creature.
                 int mine = TestHelpers.SetupCreature(eng, 1, "grizzly");
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, mine);
                 TestHelpers.ResolveAll(eng);
@@ -1459,7 +1464,7 @@ public static class CheckCard
             {
                 int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, victim);
                 TestHelpers.ResolveAll(eng);
@@ -1483,7 +1488,7 @@ public static class CheckCard
                 // graveyard with a CopyToken outcome.
                 int tmodel = TestHelpers.SetupCreature(eng, 1, "grizzly");
                 TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 int tmark = eng.Log.Count;
                 TestHelpers.Cast(eng, 0, hid, tmodel);
@@ -1511,7 +1516,7 @@ public static class CheckCard
             // of its own beyond the new one).
             int model = TestHelpers.SetupCreature(eng, 1, "grizzly");
             TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
-            EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+            EnsureMana(eng, 0, Total(eng, 0, def));
             hid = TestHelpers.HandCardOf(eng, 0, def.Id);
             int mark = eng.Log.Count;
             TestHelpers.Cast(eng, 0, hid, model);

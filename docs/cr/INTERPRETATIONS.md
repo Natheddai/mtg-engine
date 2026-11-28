@@ -267,3 +267,24 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Tests.** `JPart4Tests.Test_F1_CopyChoice_NoLiveOptionAfterLeave_NotAsked_CopyKeepsTargets`,
   `JPart4Tests.Test_F4_AfterLeave_Asked_Keep_BothDoNothing`, `JPart4Tests.Test_F4_NoLeave_OldTargetGone_Keep`,
   `JPart4Tests.Test_F4_OldTargetLegal_Keep_CopyDestroysIt`.
+
+## INT-14 — Cost increases before cost reductions; X before the total
+- **Question.** When an effect makes a spell cost more and another makes it cost less (Defense Grid and Pearl Medallion), in
+  which order do they apply, and does a reduction stop at {0} generic? And with {X} in a mana cost, is X chosen before or
+  after the total cost is worked out?
+- **Ruling.** All increases apply first, then all reductions; a generic reduction touches only the generic component and
+  stops at {0} (each component is floored). Defense Grid and Pearl Medallion on a {W} spell cast in another player's turn:
+  {W} + {3} = {3}{W}, then − {1} = {2}{W}. X is chosen before the total cost is calculated, so a generic reduction can lower
+  the X part. (The engine has no {X} in mana costs; such cards are refused by name until X is implemented.)
+- **Sources.** Level 2: the official Pearl Medallion rulings, 2023-07-28 (https://scryfall.com/card/mh3/347/pearl-medallion):
+  "apply those increases before applying cost reductions"; the reduction "reduces only the generic mana component of that
+  cost"; "If a spell you cast has {X} in its mana cost, you choose the value of X before calculating the spell's total cost."
+  Rules: CR 601.2f, 118.7a, 107.3a. 2026-11-06, `docs/cr/MagicCompRules_20261106.txt`.
+- **Limits.** Reductions are generic-only in part 1, so their relative order can't change a total (601.2f "in any order" is
+  not offered, D53). Coloured reductions (118.7b-d) arrive with a later part.
+- **Date.** Ruling d4391ad, 2026-11-28 (`rulings/2026-11-28-d4391ad-cost-modifiers-part1.md`, W3 and W5, as updated by
+  reviewer commit 06f66b3).
+- **Level.** 2.
+- **Tests.** `CostModifierTests.Test_CM_DefenseGrid_Pearl_IncreasesBeforeReductions_INT14`,
+  `CostModifierTests.Test_CM_PearlMedallion_StacksAndFloors_INT14`, `CostModifierTests.Test_CM_Loader_NamedRejections` (X),
+  ablations `Test_CM_Ablation_ReductionsFirst_Fails`, `Test_CM_Ablation_NoFloor_Fails`.

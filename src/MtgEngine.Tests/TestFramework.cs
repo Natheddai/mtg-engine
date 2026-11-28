@@ -122,7 +122,7 @@ public static class TestRunner
                 }
                 fail++;
                 failures.Add($"{name}: {inner.Message}");
-                Console.WriteLine($"  FAIL {name}: {inner.Message}");
+                Console.WriteLine($"  FAIL {name}: {inner.Message}"); if (Environment.GetEnvironmentVariable("MTG_TRACE") == "1") Console.WriteLine(inner.ToString());
                 if (Environment.GetEnvironmentVariable("MTG_TRACE") == "1") Console.WriteLine(inner.StackTrace);
             }
         }

@@ -101,6 +101,13 @@ public sealed class V06Checker
                     || (V06Tables.CardFieldsSince.TryGetValue(p.Name, out var fs) && !InVersion(fs))) Fail(RejectionCauses.Structure, $"unknown card field '{p.Name}'");
         foreach (var key in DslVocabulary.UnsupportedCardKeys)
             if (c.TryGetProperty(key, out _)) Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented");
+        ManaCostSymbols(c, "");
+        // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
+        if (c.TryGetProperty("costModifier", out var scm) && InVersion(V06Tables.CardFieldsSince["costModifier"]))
+        {
+            if (scm.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "costModifier must be an object");
+            else { Fields(scm, V06Tables.CostModifierFields(withAffected: false), new Ctx("costModifier", null, null)); CostModifierParams(scm); }
+        }
         Constraints("card", c);
 
         int wards = 0;
@@ -139,6 +146,7 @@ public sealed class V06Checker
         if (typeNames.Any(t => t is "Instant" or "Sorcery")) Fail(RejectionCauses.Structure, "an adventurer card is a permanent card (716): its own types can't be Instant or Sorcery");
         else if (typeNames.Contains("Land")) Fail(RejectionCauses.Unimplemented, "adventurer land not implemented");
         if (a.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "adventure must be an object"); return; }
+        ManaCostSymbols(a, "adventure: ");
         foreach (var p in a.EnumerateObject())
             if (!DslVocabulary.AdventureFields.Contains(p.Name, StringComparer.Ordinal)) Fail(RejectionCauses.Structure, $"unknown adventure field '{p.Name}'");
         foreach (var f in new[] { "name", "manaCost" })
@@ -172,7 +180,7 @@ public sealed class V06Checker
         if (a.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "ability must be an object"); return; }
         if (!a.TryGetProperty("kind", out var kEl) || kEl.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "ability needs a string 'kind'"); return; }
         string kind = kEl.GetString()!;
-        if (!T.AbilityKinds.TryGetValue(kind, out var spec)) { Fail(RejectionCauses.Vocabulary, $"ability kind '{kind}' unknown"); return; }
+        if (!T.AbilityKinds.TryGetValue(kind, out var spec) || !InVersion(spec.Since)) { Fail(RejectionCauses.Vocabulary, $"ability kind '{kind}' unknown"); return; } // 0.3.21: Since
         if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
@@ -185,6 +193,28 @@ public sealed class V06Checker
         Fields(obj, spec.Fields, new Ctx(kind, null, null), skip: "kind");
         Constraints("ability", obj);
         if (kind == "static") StaticParams(obj);
+        if (kind == "costModifier") CostModifierParams(obj);
+    }
+
+    /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §6): rules of a cost modifier the field walk can't state. A reduction by
+    /// coloured or colorless mana is Unimplemented by name in part 1 (manifest `costModifier.reductionGenericOnly`; 118.7b-d).</summary>
+    private void CostModifierParams(JsonElement a)
+    {
+        if (!DslVocabulary.CostReductionGenericOnly) return;
+        if (!(a.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.String && d.GetString() == "reduce")) return;
+        if (a.TryGetProperty("amount", out var am) && am.ValueKind == JsonValueKind.Object && am.TryGetProperty("mana", out var m)
+            && m.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(m.GetString()!, V06Tables.ManaPattern)
+            && System.Text.RegularExpressions.Regex.IsMatch(m.GetString()!, "\\{[WUBRGC]\\}"))
+            Fail(RejectionCauses.Unimplemented, "coloured cost reduction not implemented");
+    }
+
+    /// <summary>0.3.21 (W5, 107.3a): a mana cost holding an unimplemented symbol ({X}) is Unimplemented by name.</summary>
+    private void ManaCostSymbols(JsonElement o, string where)
+    {
+        if (!o.TryGetProperty("manaCost", out var mc) || mc.ValueKind != JsonValueKind.String) return;
+        foreach (var sym in DslVocabulary.ManaCostUnimplementedSymbols)
+            if (mc.GetString()!.Contains("{" + sym + "}", StringComparison.Ordinal))
+                Fail(RejectionCauses.Unimplemented, $"{where}{{{sym}}} in a mana cost not implemented (107.3a)");
     }
 
     private void StaticParams(JsonElement a)
@@ -282,6 +312,8 @@ public sealed class V06Checker
             case "selector":
                 {
                     string? word = Selector(v, spec.Position!, out bool ok);
+                    // 0.3.21: a selector slot defined but not implemented yet (cost modifier amount per/totalManaValue, part 2).
+                    if (ok && spec.Implemented is { Length: 0 }) { Fail(RejectionCauses.Unimplemented, $"'{name}' not implemented"); break; }
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
                     // pair it with the watcher events.
                     if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v)) { }

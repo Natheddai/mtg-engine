@@ -523,6 +523,31 @@ public static class InvariantTests
         Assert.True(IlReferences(typeof(GameEngine).GetMethod("AutoAdvanceCore", flags)!).Contains(step!), "AutoAdvanceCore runs SBAs through SbaStep");
     }
 
+    /// <summary>I11 extension (0.3.21, DECISIONS D53): cost totals live in `Costs`. IL scan of the engine assembly: the only readers of
+    /// a card's cost modifiers (`CardDefinition.CostModifiers` / `SelfCostModifier`) are `Costs` and `EffectHooks.EffectiveCostModifiers`
+    /// (plus the record's own generated members); `EffectiveCostModifiers` and `Costs.Modified` are called only from `Costs`; and the
+    /// engine's two total-cost sites delegate to `Costs`. Control: `Costs.SpellTotal` does read them (the scan isn't vacuous).</summary>
+    [MtgTest]
+    public static void Test_Inv11_CostTotalsLiveInCosts()
+    {
+        var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var all = typeof(GameEngine).Assembly.GetTypes().SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags))).ToList();
+        bool InCosts(MethodBase m) { for (var t = m.DeclaringType; t != null; t = t.DeclaringType) if (t == typeof(Costs)) return true; return false; }
+        var getters = new[] { typeof(CardDefinition).GetProperty("CostModifiers")!.GetMethod!, typeof(CardDefinition).GetProperty("SelfCostModifier")!.GetMethod! };
+        var eff = typeof(EffectHooks).GetMethod("EffectiveCostModifiers", flags)!;
+        var mod = typeof(Costs).GetMethod("Modified", flags)!;
+        var bad = all.Where(m => !InCosts(m) && m.DeclaringType != typeof(CardDefinition) && m != eff && IlReferences(m).Any(r => getters.Contains(r)))
+            .Select(m => m.DeclaringType!.Name + "." + m.Name).ToList();
+        Assert.Equal("", string.Join(",", bad), "cost modifiers are read only by Costs and EffectiveCostModifiers");
+        var effCallers = all.Where(m => IlReferences(m).Contains(eff) && !InCosts(m)).Select(m => m.DeclaringType!.Name + "." + m.Name).ToList();
+        Assert.Equal("", string.Join(",", effCallers), "EffectiveCostModifiers is called only from Costs");
+        var modCallers = all.Where(m => IlReferences(m).Contains(mod) && !InCosts(m)).Select(m => m.DeclaringType!.Name + "." + m.Name).ToList();
+        Assert.Equal("", string.Join(",", modCallers), "Costs.Modified is called only from Costs");
+        Assert.True(IlReferences(typeof(Costs).GetMethod("SpellTotal", flags)!).Contains(eff), "control: SpellTotal reads EffectiveCostModifiers");
+        Assert.True(IlReferences(typeof(GameEngine).GetMethod("TotalCastCost", flags)!).Contains(typeof(Costs).GetMethod("SpellTotal", flags)!), "TotalCastCost delegates to Costs");
+        Assert.True(IlReferences(typeof(GameEngine).GetMethod("TotalAbilityCost", flags)!).Contains(typeof(Costs).GetMethod("AbilityTotal", flags)!), "TotalAbilityCost delegates to Costs");
+    }
+
     /// <summary>I11 (D1 Part B, ruling 368d9d7): `LayerPass` is the only ordering of layer-2/4 entries. IL: `PickNext` (613.8a-c)
     /// is called only by `ComputeLayerPass`, which only `LayerPass` calls, which only `Derive24` calls (the reader behind
     /// `DerivedController`, `DerivedTypes`, `AppliedLayerEntries`); `LayerEntriesFor` refuses layers 2 and 4. Behaviour: over the
@@ -651,7 +676,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.16", "9.9" })
+        foreach (var v in new[] { "1.0", "0.17", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }

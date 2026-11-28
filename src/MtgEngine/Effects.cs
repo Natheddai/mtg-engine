@@ -615,6 +615,14 @@ public static class EffectHooks
         return abs.Count == 0 ? null : abs[0].Color;
     }
 
+    /// <summary>0.3.21: the static cost modifiers an object has now (613.1f: none when a layer-6 removeAllAbilities applies; a copy's
+    /// are the copied card's, via TryEffectiveDef). Computed, never cached (I10). Read only by `Costs`.</summary>
+    public static IReadOnlyList<CostModifierDef> EffectiveCostModifiers(GameObject obj, GameState state, CardDatabase cards)
+    {
+        if (!TryEffectiveDef(obj, state, cards, out var def) || def?.CostModifiers == null) return Array.Empty<CostModifierDef>();
+        return AbilityWiped(obj, state, cards) ? Array.Empty<CostModifierDef>() : def.CostModifiers;
+    }
+
     /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>
     public static ManaCost? EffectiveWard(GameObject obj, GameState state, CardDatabase cards)
     {

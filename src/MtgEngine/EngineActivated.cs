@@ -15,7 +15,7 @@ namespace MtgEngine;
 
 /// <summary>Choices made so far for the activation in progress (engine memory, like PendingCast; nothing is logged until commit).</summary>
 internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, int Player, ImmutableArray<Target> Targets, bool TargetsChosen,
-    ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen);
+    ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null); // 0.3.21: LockedCost
 
 /// <summary>A routed (pausable) cost still to pay: intent only. No proposed event, no Seq, no precomputed life total.</summary>
 internal abstract record CostStep;
@@ -157,7 +157,7 @@ public sealed partial class GameEngine
         if (k.DiscardSelf && !(o.Zone == Zone.Hand && State.Players[player].Hand.Contains(objId))) return $"{name} is not in your hand to discard (118.3).";
         if (k.DiscardCount > 0 && DiscardCandidates(player, objId, ab).Length < k.DiscardCount) return $"Not enough cards in hand to discard {k.DiscardCount} (118.3).";
         if (k.PayLife > 0 && State.Players[player].Life < k.PayLife) return $"Can't pay {k.PayLife} life with {State.Players[player].Life} (119.4).";
-        if (k.Mana is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m))
+        if (TotalAbilityCost(ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m)) // D53; ward is per target
             return $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
     }
@@ -166,15 +166,7 @@ public sealed partial class GameEngine
         => State.Players[player].Hand.Where(id => !(ab.Costs.DiscardSelf && id == sourceId)).ToImmutableArray();
 
     private ManaCost TotalAbilityCost(ActivatedDef ab, ImmutableArray<Target> targets, int player)
-    {
-        var cost = ab.Costs.Mana ?? ManaCost.Zero;
-        foreach (var t in targets)
-        {
-            if (t.Type != TargetType.Permanent || !State.Objects.TryGetValue(t.Id, out var o) || EffectHooks.Ctl(o, State, Cards, StoredCtl.Protection) == player) continue; // I23 (702.21a)
-            if (EffectHooks.EffectiveWard(o, State, Cards) is ManaCost w) cost = AddCosts(cost, w); // engine ward model (702.21, see report)
-        }
-        return cost;
-    }
+        => Costs.AbilityTotal(State, Cards, player, ab, targets); // D53: one function
 
     /// <summary>Every legal target for which the activation can still be completed (its total cost, ward included, is payable).</summary>
     private ImmutableArray<TargetOption> AbilityTargetOptions(CardDefinition def, ActivatedDef ab, int player)
@@ -237,6 +229,7 @@ public sealed partial class GameEngine
         if (!a.ManaChosen)
         {
             var cost = TotalAbilityCost(ab, a.Targets, a.Player);
+            a = _activation = a with { LockedCost = cost }; // 601.2f via 602.2b: locked in here (walkthrough §4)
             var allocs = ManaAllocations(State.Players[a.Player].Mana, cost);
             if (allocs.Length > 1)
             {
@@ -338,7 +331,7 @@ public sealed partial class GameEngine
             Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
-        var cost = TotalAbilityCost(ab, a.Targets, a.Player);
+        var cost = a.LockedCost ?? TotalAbilityCost(ab, a.Targets, a.Player);
         if (!cost.IsZero)
         {
             var after = State.Players[a.Player].Mana.TryPay(cost, a.GenericFrom)
