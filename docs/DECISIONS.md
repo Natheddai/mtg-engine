@@ -59,6 +59,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D48 | 0.3.14, slice G | Per-value schema gates (`valuesSince`); object damage sets stage their remaining objects; trigger mana color rides the trigger |
 | D49 | 0.3.15, slice H1 | Intrinsic land mana is derived from layer-4 output; spelled-out copies fold on load; mana actions carry an ability index |
 | D50 | 0.3.16, slice I | Library search: resolution-time decisions staged in `PendingSearch`, moves as one group with a data tail, arrangement inside one shuffle event |
+| D51 | 0.3.18, slice J Part A | Simultaneous entry: a move list carries its batch of entrant ids; replacements are evaluated on a before-batch view; entrants' enters triggers queue after the list |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
   (combat, keywords, triggers, immutable log + replay) stabilized before any
@@ -473,4 +474,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   one `LibraryShuffledEvent` states chosen order + the shuffled rest, and only the rest consumes RNG (Q2). (4) *Filter.*
   `CandidateKind.Card` with a printed-characteristics view (no layer reaches a library), so I21 holds. (5) *Gaps named:*
   another player's library (`library` accepts `you` only), Auras (unsupported cards can't be in a library, O-10), changeling.
-
+- 2026-11-28 (0.3.18, slice J Part A, ruling a47c668; walkthrough `docs/walkthroughs/2026-11-27-simultaneous-entry-and-leaving.md`
+  §A3a) — **Simultaneous entry.** (1) *The batch is data.* `ContinueMoves` takes a nullable batch (non-null = one
+  simultaneous event; today only a search's two or more found cards): the new ids of the earlier moves that entered the
+  battlefield, read from their committed events. `MoveListRemainder` and `MoveResume` carry it across a 616.1 pause; a resumed
+  move joins it from its committed event (I18). (2) *One view, not three filters.* `AppendReplaced` and the resume's
+  `ApplyOrdered` evaluate on `BeforeBatch`: live state minus the batch as objects and as sources of continuous, replacement
+  and copy entries (614.4, 614.12, INT-6). For an event that only adds objects this is the before-state (ruling a47c668 Q1);
+  `ContinueMoves` fails hard if a batch would also remove a permanent. The outcome still commits to live state.
+  (3) *603.6a.* A batch member's own enters triggers are queued after the last move, in move order, each citing its move;
+  watchers already ran per group (I22). `CreateTokens` needs neither (no entry replacements on tokens, D41; no self ETB).
+  Ablations `NoBatchExclusion`, `PerMoveEntryTriggers`.

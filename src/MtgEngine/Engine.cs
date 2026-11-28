@@ -187,7 +187,7 @@ public sealed partial class GameEngine
     /// (then the caller must NOT run it again); draw/life/token substitutions
     /// can set it.</summary>
     private GameEvent? AppendReplaced(GameEvent proposed0, out bool tailConsumed, ReplacementTail? tail = null, CopyIntent? copy = null, int postEnterCounters = 0,
-        ImmutableArray<int>? excluded = null, int depth = 0)
+        ImmutableArray<int>? excluded = null, int depth = 0, ImmutableArray<int>? batch = null)
     {
         tail ??= NoTail.Instance;
         tailConsumed = false;
@@ -196,11 +196,12 @@ public sealed partial class GameEngine
         // enters, and the player it enters under (110.2a; read here, an I23 construction site).
         EntryContext? entry = proposed0 is ObjectMovedZoneEvent pmv
             ? new EntryContext(copy?.CopiedDefId ?? pmv.NewObject.DefinitionId, pmv.NewObject.ControllerIndex, EntryAblationBits()) : null;
-        var cands = ReplacementEngine.CandidatesFor(proposed0, State, Cards, excluded, lookBack, entry);
+        var view = BeforeBatch(batch); // J A1 (614.4, 614.12): earlier entrants of the same event are neither sources nor counted
+        var cands = ReplacementEngine.CandidatesFor(proposed0, view, Cards, excluded, lookBack, entry);
         if (cands.Count < 2)
         {
             int seq = _seq++;
-            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, State, Cards, excluded, depth, lookBack, entry);
+            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, view, Cards, excluded, depth, lookBack, entry);
             if (outcome.Event != null)
             {
                 CommitLogged(outcome.Event);
@@ -239,7 +240,7 @@ public sealed partial class GameEngine
             ObjectMovedZoneEvent mv => new MoveResume(reqId, affected, desc, ids, tail, null,
                 excluded ?? ImmutableArray<int>.Empty, depth,
                 mv.OldObjectId, mv.NewObject.Zone, mv.CauseStackId, mv.Reason,
-                mv.NewObject.ControllerIndex, mv.NewObject.Tapped, mv.InsertLibraryTop, copy, postEnterCounters),
+                mv.NewObject.ControllerIndex, mv.NewObject.Tapped, mv.InsertLibraryTop, copy, postEnterCounters, batch),
             CardDrawnEvent dw => new DrawResume(reqId, affected, desc, ids, tail, null,
                 excluded ?? ImmutableArray<int>.Empty, depth, dw.PlayerIndex),
             DamageDealtEvent dd => new DamageResume(reqId, affected, desc, ids, tail, null,
@@ -336,8 +337,8 @@ public sealed partial class GameEngine
             return;
         }
         int seq = _seq++;
-        var outcome = ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, State, Cards,
-            staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry);
+        var outcome = ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, BeforeBatch((staged as MoveResume)?.Batch), Cards,
+            staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry); // J A1: the same view as at propose, rebuilt from live state
         GameEvent? main = null;
         if (outcome.Event != null)
         {
@@ -357,7 +358,7 @@ public sealed partial class GameEngine
             }
         }
         if (staged is MoveResume mr && main is ObjectMovedZoneEvent mv)
-            FinishMoveZone(mv, mr.Copy);
+            FinishMoveZone(mv, mr.Copy, deferEnter: mr.Batch != null);
         else if (staged is DrawResume dr && main is CardDrawnEvent dw)
             DetectDrawTriggers(dr.DrawPlayer, dw.Seq);
         else if (staged is DamageResume dgr && main is DamageDealtEvent dev && dev.Amount > 0)
@@ -414,7 +415,7 @@ public sealed partial class GameEngine
     {
         if (staged.Remainder is ReplacementRemainder rem)
         {
-            ContinueRemainderInner(rem);
+            ContinueRemainderInner(rem, main);
             if (Paused()) return;
         }
         else if (!RunTail(staged.Tail, main)) return;
@@ -423,12 +424,14 @@ public sealed partial class GameEngine
             Append(new CounterChangedEvent(0, mv.NewObject.Id, mr.PostEnterCounters));
     }
 
-    private void ContinueRemainderInner(ReplacementRemainder rem)
+    private void ContinueRemainderInner(ReplacementRemainder rem, GameEvent? main = null)
     {
         switch (rem)
         {
             case MoveListRemainder mlr:
-                ContinueMoves(mlr.RemainingMoves, mlr.Tail);
+                // J A1: the resumed move joins the batch if it entered the battlefield (its committed event decides, I18).
+                ContinueMoves(mlr.RemainingMoves, mlr.Tail, mlr.Batch is { } b && main is ObjectMovedZoneEvent pmv && pmv.NewObject.Zone == Zone.Battlefield
+                    ? b.Add(pmv.NewObject.Id) : mlr.Batch);
                 break;
             case DrawListRemainder dlr:
                 ContinueDraws(dlr.DrawPlayer, dlr.DrawsLeft, dlr.Tail);
@@ -514,7 +517,8 @@ public sealed partial class GameEngine
 
     /// <summary>Direct MoveZone follow-ups, shared by the fast path and the
     /// resume path: everything reads the COMMITTED event + live post-commit state.</summary>
-    private void FinishMoveZone(ObjectMovedZoneEvent ev, CopyIntent? copy)
+    /// <param name="deferEnter">J A2: a member of a simultaneous list; its own enters triggers are queued after the list.</param>
+    private void FinishMoveZone(ObjectMovedZoneEvent ev, CopyIntent? copy, bool deferEnter = false)
     {
         if (ev.FromZone == Zone.Battlefield && State.Combat != null && IsCombatant(ev.OldObjectId))
             Append(new RemovedFromCombatEvent(0, ev.OldObjectId, ev.Reason));
@@ -524,7 +528,7 @@ public sealed partial class GameEngine
             Append(new CopiedEvent(0, new CopyEntry(cid, ev.NewObject.Id,
                 copy.CopiedDefId, copy.ExceptKeywords.ToImmutableOrNull(), copy.ExceptTypes.ToImmutableOrNull(), ev.Seq)));
         }
-        DetectZoneTriggers(ev);
+        DetectZoneTriggers(ev, deferEnter && (TestJAblation & JAblation.PerMoveEntryTriggers) == 0 ? EnterMode.SkipEnter : EnterMode.All);
         if (ev.FromZone == Zone.Battlefield)
         {
             // INT-3 (D1 Part C): a batch member's effects existed immediately before the batch, so they keep applying to the
@@ -572,20 +576,63 @@ public sealed partial class GameEngine
         RunTail(tail, null);
     }
 
-    private void ContinueMoves(ImmutableArray<MoveIntent> moves, ReplacementTail tail)
+    /// <summary>Run a list of moves, then the tail. J (ruling a47c668, walkthrough 2026-11-27 §A3a): with a non-null
+    /// <paramref name="batch"/> the list is one simultaneous event. Each move's replacements are evaluated on
+    /// <see cref="BeforeBatch"/> (the earlier entrants are neither sources nor counted, 614.4/614.12/INT-6), and the entrants'
+    /// own enters triggers are queued only after the last move, so an intervening "if" sees all of them (603.6a, 603.4).</summary>
+    private void ContinueMoves(ImmutableArray<MoveIntent> moves, ReplacementTail tail, ImmutableArray<int>? batch = null)
     {
         for (int i = 0; i < moves.Length; i++)
         {
             var m = moves[i];
-            MoveZone(m.OldObjectId, m.ToZone, m.CauseStack, m.Reason, m.ControllerOverride, m.Tapped, m.ToTop,
-                m.Copy == null ? null : (m.Copy.CopiedDefId, m.Copy.ExceptKeywords, m.Copy.ExceptTypes));
+            if (batch is { IsEmpty: false } && State.Objects.TryGetValue(m.OldObjectId, out var mo) && mo.Zone == Zone.Battlefield)
+                throw new InvalidOperationException("J A1: a simultaneous event that also removes a permanent needs a real before-state (ruling a47c668)");
+            var ev = MoveZone(m.OldObjectId, m.ToZone, m.CauseStack, m.Reason, m.ControllerOverride, m.Tapped, m.ToTop,
+                m.Copy == null ? null : (m.Copy.CopiedDefId, m.Copy.ExceptKeywords, m.Copy.ExceptTypes), batch: batch);
             if (Paused())
             {
-                _pendingReplacement!.SetRemainder(new MoveListRemainder(moves.Skip(i + 1).ToImmutableArray(), tail));
+                _pendingReplacement!.SetRemainder(new MoveListRemainder(moves.Skip(i + 1).ToImmutableArray(), tail, batch));
                 return;
             }
+            if (batch is { } b && ev != null && ev.NewObject.Zone == Zone.Battlefield) batch = b.Add(ev.NewObject.Id);
         }
+        if (batch is { IsEmpty: false } entrants && (TestJAblation & JAblation.PerMoveEntryTriggers) == 0) QueueBatchEntryTriggers(entrants);
         RunTail(tail, null);
+    }
+
+    /// <summary>J A2 (603.6a): after the batch's last move, each entrant's own enters triggers, in move order, read from its
+    /// committed move event (so each cites its own Seq).</summary>
+    private void QueueBatchEntryTriggers(ImmutableArray<int> entrants)
+    {
+        foreach (int id in entrants)
+        {
+            ObjectMovedZoneEvent? mv = null;
+            for (int k = _log.Count - 1; k >= 0 && mv == null; k--)
+                if (_log[k] is ObjectMovedZoneEvent e && e.NewObject.Id == id) mv = e;
+            if (mv == null) throw new InvalidOperationException($"J A2: no move event for batch entrant {id}");
+            DetectZoneTriggers(mv, EnterMode.EnterOnly);
+        }
+    }
+
+    /// <summary>TEST-ONLY ablations for slice J Part A (each shown failing in JTests). Never set by engine code (I1 IL scan).</summary>
+    [Flags] internal enum JAblation { None = 0, NoBatchExclusion = 1, PerMoveEntryTriggers = 2 }
+    internal static JAblation TestJAblation { get; set; }
+
+    /// <summary>J A1 (ruling a47c668; Q1: an event that only adds objects): the live state without the batch's members, as
+    /// objects or as sources of continuous, replacement and copy entries. For such an event this is the state before it for
+    /// every battlefield reader. Computed fresh from live state (I18); never committed or stored.</summary>
+    private GameState BeforeBatch(ImmutableArray<int>? batch)
+    {
+        if (batch is not { IsEmpty: false } b || (TestJAblation & JAblation.NoBatchExclusion) != 0) return State;
+        var set = b.ToHashSet();
+        return State with
+        {
+            Battlefield = State.Battlefield.RemoveAll(set.Contains),
+            Objects = State.Objects.RemoveRange(b),
+            ContinuousEffects = State.ContinuousEffects.RemoveAll(e => set.Contains(e.SourceObjectId)),
+            ReplacementEffects = State.ReplacementEffects.RemoveAll(e => set.Contains(e.SourceObjectId)),
+            CopyEffects = State.CopyEffects.RemoveAll(e => set.Contains(e.ObjectId)),
+        };
     }
 
     private void ContinueMassDestroy(int stackId, int spellObjectId)
@@ -915,7 +962,8 @@ public sealed partial class GameEngine
     /// actually enters the battlefield, the CopiedEvent is appended BEFORE
     /// trigger detection, so copied ETB abilities fire (and entry creation
     /// for statics/replacements reads the copied box).</summary>
-    private ObjectMovedZoneEvent? MoveZone(int oldId, Zone toZone, int? causeStack, string reason, int? controllerOverride = null, bool tapped = false, bool toTop = false, (string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes)? copy = null, ReplacementTail? tail = null, int postEnterCounters = 0)
+    private ObjectMovedZoneEvent? MoveZone(int oldId, Zone toZone, int? causeStack, string reason, int? controllerOverride = null, bool tapped = false, bool toTop = false, (string CopiedDefId, List<string> ExceptKeywords, List<string> ExceptTypes)? copy = null, ReplacementTail? tail = null, int postEnterCounters = 0,
+        ImmutableArray<int>? batch = null)
     {
         if (!State.Objects.TryGetValue(oldId, out var old))
             throw new InvalidOperationException($"MoveZone: object {oldId} missing ({reason}).");
@@ -928,7 +976,7 @@ public sealed partial class GameEngine
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken }; // E1: a token stays a token (111.1); C0: 122.2
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
-        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters);
+        var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
         if (ev == null)
         {
@@ -936,7 +984,7 @@ public sealed partial class GameEngine
             if (tail.RunOnSkip && !RunTail(tail, null)) return null; // fast-path skip: tail (nested pause possible)
             return null;
         }
-        FinishMoveZone(ev, ci);
+        FinishMoveZone(ev, ci, deferEnter: batch != null);
         if (!RunTail(tail, ev)) return null; // tail itself paused
         return ev;
     }
@@ -1088,7 +1136,9 @@ public sealed partial class GameEngine
     /// controller + identity), since the object itself has left the zone.
     /// ETB instead reads the ENTERING object: a Clone entering as a copy fires
     /// the copied box's triggers under the copied name, not its own printed box.</summary>
-    private void DetectZoneTriggers(ObjectMovedZoneEvent mv)
+    private enum EnterMode { All, SkipEnter, EnterOnly }
+
+    private void DetectZoneTriggers(ObjectMovedZoneEvent mv, EnterMode mode = EnterMode.All)
     {
         if (!Cards.TryGet(mv.LastKnown.DefinitionId, out var def) || def == null) return;
         var probe = new GameObject(mv.OldObjectId, mv.LastKnown.DefinitionId,
@@ -1120,6 +1170,7 @@ public sealed partial class GameEngine
             };
             if (!fire) continue;
             bool isEnter = tr.Event == TriggerEvent.EntersBattlefield;
+            if (isEnter ? mode == EnterMode.SkipEnter : mode == EnterMode.EnterOnly) continue; // J A2: a batch queues enters at its end
             int controller = isEnter ? (State.Objects.TryGetValue(mv.NewObject.Id, out var nob) ? Ctl(nob, StoredCtl.Triggers) : mv.LastKnown.ControllerIndex) : LeaverController(mv); // I23
             var named = isEnter ? selfDef : def;
             string what = tr.Event == TriggerEvent.EntersBattlefield ? "ETB"

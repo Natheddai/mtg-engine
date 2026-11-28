@@ -58,8 +58,10 @@ internal sealed record DrawPhaseTail(int Holder) : ReplacementTail;
 
 /// <summary>How to continue a multi-event operation after the paused event commits.</summary>
 internal abstract record ReplacementRemainder;
-/// <summary>SubmitBottom/SubmitDiscard/Counter: run each remaining move, then Tail.</summary>
-internal sealed record MoveListRemainder(ImmutableArray<MoveIntent> RemainingMoves, ReplacementTail Tail) : ReplacementRemainder;
+/// <summary>SubmitBottom/SubmitDiscard/Counter: run each remaining move, then Tail. J (ruling a47c668 A1): Batch is non-null
+/// for a simultaneous list (a search's moves): the new ids of the earlier moves in the list that entered the battlefield
+/// (read from their committed events), excluded from every later move's replacement view (GameEngine.BeforeBatch).</summary>
+internal sealed record MoveListRemainder(ImmutableArray<MoveIntent> RemainingMoves, ReplacementTail Tail, ImmutableArray<int>? Batch = null) : ReplacementRemainder;
 /// <summary>DrawN: run this many more draws for this player, then Tail.</summary>
 internal sealed record DrawListRemainder(int DrawPlayer, int DrawsLeft, ReplacementTail Tail) : ReplacementRemainder;
 /// <summary>Wrath-style mass destroy: recompute victims live and continue, then the fixed tail.</summary>
@@ -111,7 +113,8 @@ internal sealed record MoveResume(
     ReplacementTail Tail, ReplacementRemainder? Remainder,
     ImmutableArray<int> ExcludedIds, int Depth,
     int OldObjectId, Zone ToZone, int? CauseStack, string Reason,
-    int? ControllerOverride, bool Tapped, bool ToTop, CopyIntent? Copy, int PostEnterCounters)
+    int? ControllerOverride, bool Tapped, bool ToTop, CopyIntent? Copy, int PostEnterCounters,
+    ImmutableArray<int>? Batch = null) // J A1: the paused move's simultaneous batch (earlier entrants), null outside one
     : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
 internal sealed record DrawResume(
     int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
