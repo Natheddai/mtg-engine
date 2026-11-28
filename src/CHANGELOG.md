@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.17: slice J (ruling d311b70)
+## [Unreleased] — 0.3.18: slice J part 2 (ruling a47c668)
+- `CLAUDE.md`: .NET SDK setup line under Commands (user request via ruling a47c668 §0).
+
+## 0.3.17: slice J part 1 (ruling d311b70)
 - Guard (Bug A): a `search` that can put more than one card onto the battlefield is a named rejection until simultaneous
   entry is fixed; manifest `v06.searchLimits`. Cultivate, Rampant Growth and Arid Mesa still load. No schema change.
 - J0 walkthrough (docs only): `docs/walkthroughs/2026-11-27-simultaneous-entry-and-leaving.md` (Bug A, Bug B).
