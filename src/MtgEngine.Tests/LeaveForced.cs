@@ -136,6 +136,7 @@ internal static class LeaveForced
     private static readonly (string Kind, Func<GameEngine> Build)[] Scripts =
     {
         ("CommanderZoneChoiceRequest", CommandZoneTests.LeaveSetup704_6d), // CZ (0.3.23): leave case (c), 704.6d pending
+        ("CommanderZoneChoiceRequest (903.9b)", CommandZoneTests.LeaveSetup903_9b), // CZ part B (0.3.24): leave cases (d), (e)
         ("TargetSelectionRequest", () =>
         {
             var eng = Game4(Mono("swamp", ("murder", 10)), Filler, Filler, Filler);

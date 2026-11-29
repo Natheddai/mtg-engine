@@ -9,8 +9,8 @@ namespace MtgEngine.Tests;
 /// <summary>Command zone part A (0.3.23, ruling 4a1c595, walkthrough 2026-11-29-command-zone §1, §2, §3.1, §4, §5, §6): setup
 /// (903.6, 903.7, 702.124b), casting from the command zone with the tax (903.8, 601.2f), the state-based return (704.6d) with its
 /// decline flag, commander damage (903.10a, 704.6c), "controls a commander" (903.3/903.3d, INT-16) and leave cases. 903.9b (a
-/// commander going to hand or library) is part B: here a bounced commander goes to the hand.</summary>
-public static class CommandZoneTests
+/// commander going to hand or library) is part B (0.3.24): `CommandZonePartBTests.cs`.</summary>
+public static partial class CommandZoneTests
 {
     // ---------------------------------------------------------------- cards (test data, schema v0.17)
     private const string You = "{\"controller\":\"you\",\"of\":\"player\"}";
@@ -36,7 +36,20 @@ public static class CommandZoneTests
         Spell("cz_exile", "Test Exile", "Instant", "{\"node\":\"moveZone\",\"target\":" + TgtCreature + ",\"destination\":\"exile\"}"),
         Spell("cz_bounce", "Test Bounce", "Instant", "{\"node\":\"moveZone\",\"target\":" + TgtCreature + ",\"destination\":\"hand\"}"),
         Spell("cz_tokcopy", "Test Token Copy", "Sorcery", "{\"node\":\"copyPermanent\",\"target\":" + TgtCreature + "}"),
+        // Part B (0.3.24, 903.9b): a tuck, stored hand/library/command replacements, and a Clone commander (ruling 04ed6c9 item 6).
+        Spell("cz_tuck", "Test Tuck", "Instant", "{\"node\":\"moveZone\",\"target\":" + TgtCreature + ",\"destination\":\"libraryTop\"}"),
+        Warden("cz_exiler", "Exile Warden", "{\"event\":\"zoneChange\",\"scope\":\"each\",\"fromZone\":\"battlefield\",\"toZone\":\"hand\"}", "exile"),
+        Warden("cz_returner", "Grave Turner", "{\"event\":\"dies\",\"scope\":\"each\"}", "hand"),
+        Warden("cz_tucker", "Hand Tucker", "{\"event\":\"zoneChange\",\"scope\":\"each\",\"fromZone\":\"battlefield\",\"toZone\":\"hand\"}", "libraryTop"),
+        Warden("cz_recaller", "Command Recaller", "{\"event\":\"zoneChange\",\"scope\":\"each\",\"toZone\":\"command\"}", "hand"),
+        Legend("cz_mimic", "Mimic Regent", "{3}", "\"U\"", 0, 0, "",
+            ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":" + TgtCreature + "}]}"),
     };
+    /// <summary>A 1/1 for {1} with one replacement ability: "if [replaces] would happen, move it to [destination] instead".</summary>
+    private static string Warden(string id, string name, string replaces, string destination)
+        => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + name + "\",\"manaCost\":\"{1}\",\"types\":[\"Creature\"],\"subtypes\":[\"Wizard\"],"
+           + "\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"replacement\",\"replaces\":" + replaces
+           + ",\"instead\":{\"node\":\"moveZone\",\"destination\":\"" + destination + "\"},\"duration\":\"indefinite\"}]}";
     // "Command Anthem" (DurationTests, schema v0.2): other creatures you control get +1/+1 as long as you control a commander.
     private const string Anthem = "{\"id\":\"cz_anthem\",\"oracleId\":\"cz_anthem\",\"name\":\"Command Anthem\",\"manaCost\":\"{1}\",\"types\":[\"Creature\"],\"subtypes\":[\"Soldier\"],"
         + "\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"static\",\"static\":\"pump\",\"target\":\"otherCreaturesYouControl\",\"power\":1,\"toughness\":1,"
@@ -349,17 +362,20 @@ public static class CommandZoneTests
     [MtgTest]
     public static void Test_CZ_Ablation_NoDeclineFlag_Fails() => Cz(GameEngine.CzAblation.NoDeclineFlag, Test_CZ_704_6d_Declined_NotOfferedAgainUntilItMoves, "NoDeclineFlag");
 
-    /// <summary>Part A: a bounced commander goes to its owner's hand (903.9b is part B; HANDOFF open item). Cast from hand it pays
-    /// no tax and isn't counted (903.8 counts command-zone casts only).</summary>
+    /// <summary>A bounced commander whose owner declines 903.9b goes to the hand (part A's behaviour, now the "no" answer). Cast
+    /// from hand it pays no tax and isn't counted (903.8 counts command-zone casts only).</summary>
     [MtgTest]
-    public static void Test_CZ_PartA_Bounce_GoesToHand_CastFromHandNoTax()
+    public static void Test_CZ_903_9b_BounceDeclined_GoesToHand_CastFromHandNoTax()
     {
         var eng = Two(9107, "cz_seer", d0: new[] { ("cz_bounce", 6) }, rampTo: 7);
         int key = Key(eng, 0);
         ToMain(eng, 0);
         CastCommander(eng, 0, key);
         CastAt(eng, 0, "cz_bounce", Card(eng, key)!.Id);
-        Assert.Equal(Zone.Hand, Card(eng, key)!.Zone, "part A: to the hand (903.9b is part B)");
+        Assert.Equal("903.9b", Asked(eng).Rule, "903.9b is offered");
+        Answer(eng, false);
+        Until(eng, e => e.State.Stack.IsEmpty && e.Pending is PriorityActionRequest);
+        Assert.Equal(Zone.Hand, Card(eng, key)!.Zone, "declined: to the hand");
         Assert.False(Asked0(eng), "no 704.6d offer for a hand");
         ToMain(eng, 0);
         TestHelpers.Cast(eng, 0, Card(eng, key)!.Id);

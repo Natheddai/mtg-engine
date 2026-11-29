@@ -63,6 +63,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D51 | 0.3.18, slice J Part A | Simultaneous entry: a move list carries its batch of entrant ids; replacements are evaluated on a before-batch view; entrants' enters triggers queue after the list |
 | D54 | 0.3.22, cost modifiers part 2 | Counted cost amounts read at lock-in; activated-ability modifiers read the source, the keyword and the targets (target before price, per-target affordability); printed colours from the mana cost or the colour indicator |
 | D55 | 0.3.23, command zone part A | Commanders are card objects keyed at setup (command-zone mode beside name mode); the tax in `Costs`; 704.6d asked before the check acts, a decline is a fact; commander damage stated on the event |
+| D56 | 0.3.24, command zone part B | 903.9b: a rules-made replacement candidate; the replacement pass can stop to ask the owner and commits nothing; answers are staged inputs re-run at resume; draws, re-offers and index 62 |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -557,3 +558,31 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   4a1c595 Q4: commander damage dealt by a leaver's commander keeps counting toward 704.6c (903.10a "over the course of the
   game"; 800.4i points the same way; no direct ruling); (b) part A has no 903.9b: a commander put into a hand or library goes
   there (HANDOFF O-25); (c) a commander can't be cast from the command zone as an Adventure (no such commander in the pools).
+- 2026-11-29 (0.3.24, command zone part B, ruling 04ed6c9; walkthrough `docs/walkthroughs/2026-11-29-command-zone.md` §3.2, §6;
+  ruling 4a1c595 Q2/Q3/Q5) — **D56.** (1) *A rules-made candidate.* For an event whose subject (the moved or drawn object) is a
+  commander card in command-zone mode, the engine passes a `CommanderContext`; `ReplacementEngine.CandidatesFor` then adds a
+  `commanderReturn` candidate whenever the event would put that card into its owner's hand or library (a draw included,
+  INT-17). It is never stored; its id is the self-entry encoding with ability index 62, `-(OldObjectId·64 + 63)`
+  (`ReplacementEngine.CommanderReturnIndex`), and the loader rejects by name a card whose replacement abilities would reach
+  index 62 (I15; the C1 self-entry bound drops from 63 to 62). It is presented last and never put in the 614.5 exclusion set
+  (`ChainExcluded` skips it). Events without a commander subject get no context, so their passes and log bytes are unchanged.
+  (2) *The pass can stop.* `Apply` / `ApplyOrdered` read the owner's answers so far; when the pass reaches 903.9b with none
+  left it returns `ReplacementOutcome.Ask` and the engine commits nothing (the reserved `Seq` is given back), stages the
+  inputs on the existing resume record (`ReplacementResume.Order`: the chosen 616.1 order, null for the 0/1-candidate pass;
+  `CommanderAnswers`) and raises `CommanderZoneChoiceRequest(rule 903.9b)` to the **owner**; the 616.1 order stays the
+  controller's (INT-18, Q2). Each answer re-runs the pass from the base event rebuilt on live state (I18). `Paused()` covers
+  both requests, so every loop remainder, the INT-1 mark and the leave path treat a 903.9b ask like a 616.1 pause. With one
+  candidate (903.9b alone) the engine always asks: a "may" is a decision (I8). (3) *More than once (614.5 exception, 616.1f).*
+  After the pass, a post-pass repeats while something changes: offer 903.9b if it applies and no stored entry has changed the
+  event since it was last offered, then apply the stored entries that haven't applied and now match, in presentation order (as
+  D42). Bound: 2n+1 applications for n stored entries; a 256-round guard throws. (4) *Draws.* A commander draw's "yes" turns
+  the `CardDrawnEvent` into the library → command move that `RebuildProposed` (the allowlisted construction site, I6/I23)
+  builds for it; the resume runs the move's follow-ups, not the draw triggers. (5) *Leaving.* A pending 903.9b answer re-runs
+  the staged pass after a leave: a subject that left with its owner rebuilds as nothing (D52), and the same owner asked about
+  the same object keeps the request id (B6). Ablations (CzAblation): `ControllerAnswers`, `NoDrawCandidate`,
+  `ReofferWithoutChange`, `ReturnOnce`; loader `TestAllowReservedReplacementIndex`. **Declared approximations:** (a) ruling
+  4a1c595 Q3: a draw redirected to the command zone is a replaced draw (121.6): no "drew a card" fact, no draw triggers, no
+  draw count (no source settles it); (b) Q5: after a "no", 903.9b is offered again only once a later replacement has changed
+  the event again (903.9b "may apply more than once", 616.1f "now applicable"; no source settles it); (c) the post-pass also
+  lets a stored entry that became applicable after a later one apply (616.1f), for commander events only; other events keep
+  the single pass.

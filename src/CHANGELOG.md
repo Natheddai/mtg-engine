@@ -3,7 +3,18 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.23: command zone part A (ruling 4a1c595)
+## [Unreleased] — 0.3.24: command zone part B (ruling 04ed6c9)
+- 903.9b: a commander that would go to its owner's hand or library, a draw included (INT-17), may go to the command zone
+  instead. A rules-made `commanderReturn` candidate; the replacement pass can stop for the owner's answer
+  (`CommanderZoneChoiceRequest`, rule `903.9b`) and commits nothing until it has it; the controller orders (INT-18). D56.
+- Declared approximations: a redirected draw is a replaced draw (no draw fact); after a "no", re-offered only once a later
+  replacement changed the event (Q5). 903.9b may apply more than once (614.5 exception).
+- Replacement ability index 62 is reserved (`ReplacementEngine.CommanderReturnIndex`): a card with 63+ replacement abilities
+  is rejected by name at load. Schema v0.17 unchanged.
+- Tests: `CommandZonePartBTests` (19, five ablations) incl. both 616.1 orders, leave cases (d)/(e), the copy-effect key test;
+  fuzz command-zone arm gains a tuck and `ret903_9b`; the leave test reaches a 903.9b request. O-25 retired.
+
+## 0.3.23: command zone part A (ruling 4a1c595)
 - Command-zone mode: `NewGameOptions.CommandZone` + `StartingLife` (903.6/903.7, 702.124b); commanders are card objects keyed
   at setup (`CommanderKey`, 903.3). Cast from the command zone with the tax, added before modifiers in `Costs` (903.8, 601.2f).
 - 704.6d: new decision `CommanderZoneChoiceRequest`; a decline is `CommanderReturnDeclinedEvent`. 704.6c/903.10a: combat

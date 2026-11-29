@@ -48,7 +48,7 @@ public sealed partial class GameEngine
     private readonly List<GameEvent> _log = new();
     private int _seq;
     private PendingCast? _cast;
-    private PendingReplacementSlot? _pendingReplacement; // 616.1 staging; non-null iff Pending is ReplacementOrderRequest
+    private PendingReplacementSlot? _pendingReplacement; // 616.1 staging; non-null iff Paused() (a ReplacementOrderRequest or a 903.9b CommanderZoneChoiceRequest)
     private PendingCopyChoice? _pendingCopyChoice; // choose staging; non-null iff Pending is ChooseCopyTargetsRequest
     private int _nextRequestId = 1;
     private (int Turn, TurnStep Step)? _damageDealtFor; // engine-memory: combat damage auto-action already done
@@ -221,11 +221,42 @@ public sealed partial class GameEngine
         EntryContext? entry = proposed0 is ObjectMovedZoneEvent pmv
             ? new EntryContext(copy?.CopiedDefId ?? pmv.NewObject.DefinitionId, pmv.NewObject.ControllerIndex, EntryAblationBits()) : null;
         var view = BeforeBatch(batch); // J A1 (614.4, 614.12): earlier entrants of the same event are neither sources nor counted
-        var cands = ReplacementEngine.CandidatesFor(proposed0, view, Cards, excluded, lookBack, entry);
+        var cz = CommanderContextFor(proposed0, ImmutableArray<bool>.Empty, null); // CZ part B (903.9b): commander events only
+        var cands = ReplacementEngine.CandidatesFor(proposed0, view, Cards, excluded, lookBack, entry, cz);
+        // 616.1: the affected object's controller orders. For an object entering the battlefield with its own entry modifications
+        // among the candidates, that is the player it enters under (110.2a), not its controller before the move.
+        int AffectedNow() => entry != null && cands.Any(c => c.ReplacesEvent == DslVocabulary.EntryEvent)
+            ? entry.EntersUnder : ReplacementOrderSupport.AffectedPlayerOf(proposed0, State, Cards);
+        ReplacementResume Stage(int reqId, int affected, string desc, ImmutableArray<int> ids) => proposed0 switch
+        {
+            ObjectMovedZoneEvent mv => new MoveResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth,
+                mv.OldObjectId, mv.NewObject.Zone, mv.CauseStackId, mv.Reason,
+                mv.NewObject.ControllerIndex, mv.NewObject.Tapped, mv.InsertLibraryTop, copy, postEnterCounters, batch),
+            CardDrawnEvent dw => new DrawResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth, dw.PlayerIndex),
+            DamageDealtEvent dd => new DamageResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth,
+                dd.SourceObjectId, dd.SourceController, dd.Amount, dd.RecipientPlayerIndex, dd.RecipientObjectId,
+                dd.IsCombat, dd.LifeGained, dd.Deathtouch, dd.CauseStackId),
+            LifeChangedEvent lf => new LifeResume(reqId, affected, desc, ids, tail, null,
+                excluded ?? ImmutableArray<int>.Empty, depth, lf.PlayerIndex, lf.NewLife),
+            _ => throw new InvalidOperationException($"AppendReplaced: unsupported {proposed0.GetType().Name}"),
+        };
         if (cands.Count < 2)
         {
             int seq = _seq++;
-            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, view, Cards, excluded, depth, lookBack, entry);
+            var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, view, Cards, excluded, depth, lookBack, entry, cz);
+            if (outcome.Ask is CommanderAsk ask)
+            {
+                // CZ part B (903.9b, a "may": a decision, I8): nothing committed, the Seq is given back; the inputs are staged and
+                // the owner is asked. The resume re-runs this pass (Order null) with the answers (I18).
+                _seq = seq;
+                int aff = AffectedNow();
+                StageCommanderAsk(Stage(0, aff, $"903.9b for {ReplacementOrderSupport.DescribeProposed(proposed0, State, Cards)}",
+                    cands.Select(e => e.Id).ToImmutableArray()), ask, proposed0);
+                return null;
+            }
             if (outcome.Event != null)
             {
                 CommitLogged(outcome.Event);
@@ -252,29 +283,11 @@ public sealed partial class GameEngine
             if (outcome.Event == null) return null;
             return outcome.Event;
         }
-        // 616.1: the affected object's controller orders. For an object entering the battlefield with its own entry modifications
-        // among the candidates, that is the player it enters under (110.2a), not its controller before the move.
-        int affected = entry != null && cands.Any(c => c.ReplacesEvent == DslVocabulary.EntryEvent)
-            ? entry.EntersUnder : ReplacementOrderSupport.AffectedPlayerOf(proposed0, State, Cards);
+        int affected = AffectedNow();
         string desc = $"Choose the order {State.Players[affected].Name} applies {cands.Count} replacements to {ReplacementOrderSupport.DescribeProposed(proposed0, State, Cards)} (616.1).";
         int reqId = NextReq();
         var ids = cands.Select(e => e.Id).ToImmutableArray();
-        ReplacementResume resume = proposed0 switch
-        {
-            ObjectMovedZoneEvent mv => new MoveResume(reqId, affected, desc, ids, tail, null,
-                excluded ?? ImmutableArray<int>.Empty, depth,
-                mv.OldObjectId, mv.NewObject.Zone, mv.CauseStackId, mv.Reason,
-                mv.NewObject.ControllerIndex, mv.NewObject.Tapped, mv.InsertLibraryTop, copy, postEnterCounters, batch),
-            CardDrawnEvent dw => new DrawResume(reqId, affected, desc, ids, tail, null,
-                excluded ?? ImmutableArray<int>.Empty, depth, dw.PlayerIndex),
-            DamageDealtEvent dd => new DamageResume(reqId, affected, desc, ids, tail, null,
-                excluded ?? ImmutableArray<int>.Empty, depth,
-                dd.SourceObjectId, dd.SourceController, dd.Amount, dd.RecipientPlayerIndex, dd.RecipientObjectId,
-                dd.IsCombat, dd.LifeGained, dd.Deathtouch, dd.CauseStackId),
-            LifeChangedEvent lf => new LifeResume(reqId, affected, desc, ids, tail, null,
-                excluded ?? ImmutableArray<int>.Empty, depth, lf.PlayerIndex, lf.NewLife),
-            _ => throw new InvalidOperationException($"AppendReplaced: unsupported {proposed0.GetType().Name}"),
-        };
+        var resume = Stage(reqId, affected, desc, ids);
         _pendingReplacement = new PendingReplacementSlot(resume);
         Pending = new ReplacementOrderRequest(reqId, affected, 0, ids, desc);
         return null;
@@ -284,8 +297,41 @@ public sealed partial class GameEngine
     /// the fast path for the given proposed event. Null in production; never set by engine code.</summary>
     internal Func<GameEvent, ReplacementEmission?>? TestEmitHook { get; set; }
 
-    /// <summary>True while a 616.1 choice is pending (the last pausable call staged instead of committing).</summary>
-    private bool Paused() => Pending is ReplacementOrderRequest;
+    /// <summary>True while a 616.1 choice is pending (the last pausable call staged instead of committing). CZ part B: a 903.9b
+    /// answer is part of the same staging (the replacement pass stopped to ask).</summary>
+    private bool Paused() => Pending is ReplacementOrderRequest || Pending is CommanderZoneChoiceRequest { Rule: Rule903_9b };
+    internal const string Rule903_9b = "903.9b", Rule704_6d = "704.6d";
+
+    /// <summary>CZ part B (903.9b): the commander context for a proposed event whose subject (the moved or drawn object) is a
+    /// commander card in command-zone mode; null otherwise, so every other event's pass is unchanged. Builds no event (I6).</summary>
+    private CommanderContext? CommanderContextFor(GameEvent ev, ImmutableArray<bool> answers, ObjectMovedZoneEvent? drawAsMove)
+    {
+        if (!State.CommandZoneMode) return null;
+        int subject = ev switch { ObjectMovedZoneEvent mv => mv.OldObjectId, CardDrawnEvent dw => dw.OldObjectId, _ => -1 };
+        if (subject < 0 || !State.Objects.TryGetValue(subject, out var o) || o.CommanderKey == null) return null;
+        int bits = ((TestCzAblation & CzAblation.NoDrawCandidate) != 0 ? CommanderContext.AblateNoDrawCandidate : 0)
+                 | ((TestCzAblation & CzAblation.ReofferWithoutChange) != 0 ? CommanderContext.AblateReofferWithoutChange : 0)
+                 | ((TestCzAblation & CzAblation.ReturnOnce) != 0 ? CommanderContext.AblateOnce : 0);
+        return new CommanderContext(answers, drawAsMove, bits);
+    }
+
+    /// <summary>CZ part B: stage the pass's inputs (the order if one was chosen, the answers so far) and ask the owner (903.9b;
+    /// the ControllerAnswers ablation asks the 616.1 orderer instead).</summary>
+    private void StageCommanderAsk(ReplacementResume resume, CommanderAsk ask, GameEvent proposed)
+    {
+        int rid = NextReq();
+        int to = (TestCzAblation & CzAblation.ControllerAnswers) != 0 ? resume.AffectedPlayer : ask.OwnerIndex;
+        _pendingReplacement = new PendingReplacementSlot(resume with { RequestId = rid });
+        string name = State.Objects.TryGetValue(ask.ObjectId, out var o) && Cards.TryGet(o.DefinitionId, out var d) && d != null ? d.Name : $"#{ask.ObjectId}";
+        string where = proposed switch
+        {
+            CardDrawnEvent => "your hand (a draw)",
+            ObjectMovedZoneEvent mv => mv.NewObject.Zone == Zone.Library ? "your library" : "your hand",
+            _ => "your hand or library",
+        };
+        Pending = new CommanderZoneChoiceRequest(rid, to, ask.ObjectId, Rule903_9b,
+            $"Your commander {name} would be put into {where}: put it into the command zone instead? (903.9b)");
+    }
 
     /// <summary>Test/ValidateState accessor: the staged choice, if any.</summary>
     public (int RequestId, int PlayerIndex, ImmutableArray<int> CandidateIds)? StagedReplacement
@@ -313,7 +359,7 @@ public sealed partial class GameEngine
         Pending = null;
         _pendingReplacement = null;
         CommitReplacementResume(slot.Resume, resp.OrderedReplacementIds.ToList());
-        if (Pending is ReplacementOrderRequest) return SubmitResult.Success(); // remainder paused again; new staging in place
+        if (Paused()) return SubmitResult.Success(); // remainder paused again (or 903.9b asks); new staging in place
         AutoAdvance();
         return SubmitResult.Success();
     }
@@ -321,11 +367,13 @@ public sealed partial class GameEngine
     /// <summary>Rebuild the base event fresh from live intent (no Seq, no
     /// outcome carried over). Null only on the defensive draw-into-empty path
     /// (unreachable while pending: state is frozen between propose and resume).</summary>
-    private GameEvent? RebuildProposed(ReplacementResume staged) => RebuildProposed(staged, out _);
+    private GameEvent? RebuildProposed(ReplacementResume staged) => RebuildProposed(staged, out _, out _);
 
     /// <param name="entry">C1: the rebuilt move's entry context (definition as it would enter, the player it enters under),
     /// computed here, fresh at resume (I18); null for a non-move.</param>
-    private GameEvent? RebuildProposed(ReplacementResume staged, out EntryContext? entry)
+    /// <param name="cz">CZ part B: the commander context with the staged 903.9b answers; for a commander's draw, the library-to-
+    /// command move a "yes" makes of it, built here from live state (this is the allowlisted construction site, I6/I23).</param>
+    private GameEvent? RebuildProposed(ReplacementResume staged, out EntryContext? entry, out CommanderContext? cz)
     {
         GameEvent? ev = staged switch
         {
@@ -348,6 +396,13 @@ public sealed partial class GameEngine
         };
         entry = ev is ObjectMovedZoneEvent emv && staged is MoveResume mr
             ? new EntryContext(mr.Copy?.CopiedDefId ?? emv.NewObject.DefinitionId, emv.NewObject.ControllerIndex, EntryAblationBits()) : null;
+        ObjectMovedZoneEvent? drawAsMove = null;
+        if (ev is CardDrawnEvent cdw && State.CommandZoneMode && State.Objects.TryGetValue(cdw.OldObjectId, out var dold) && dold.CommanderKey != null)
+            drawAsMove = new ObjectMovedZoneEvent(0, cdw.OldObjectId,
+                new GameObject(cdw.NewObjectId, dold.DefinitionId, dold.OwnerIndex, dold.OwnerIndex, Zone.Command, false, 0,
+                    CountersAcrossMove(dold), State.TurnNumber) { IsToken = dold.IsToken, CommanderKey = CarryKey(dold) },
+                Zone.Library, null, "903.9b: a drawn commander to the command zone", LkiOf(dold));
+        cz = ev == null ? null : CommanderContextFor(ev, staged.CommanderAnswers, drawAsMove);
         return ev;
     }
 
@@ -355,9 +410,10 @@ public sealed partial class GameEngine
     /// none), run the single pass in the chosen order against live state,
     /// commit main first (lowest Seq, as in the fast path), then run every
     /// follow-up off the committed event + live post-commit state.</summary>
-    private void CommitReplacementResume(ReplacementResume staged, IList<int> order)
+    /// <param name="order">The chosen 616.1 order; null for a pass staged from the 0/1-candidate path (CZ part B, 903.9b).</param>
+    private void CommitReplacementResume(ReplacementResume staged, IList<int>? order)
     {
-        GameEvent? main0 = RebuildProposed(staged, out var entry);
+        GameEvent? main0 = RebuildProposed(staged, out var entry, out var cz);
         if (main0 == null)
         {
             // Defensive draw-into-empty fallback (a live drawer only); otherwise the subject left the game (§B4b): skipped.
@@ -366,8 +422,17 @@ public sealed partial class GameEngine
             return;
         }
         int seq = _seq++;
-        var outcome = ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, BeforeBatch((staged as MoveResume)?.Batch), Cards,
-            staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry); // J A1: the same view as at propose, rebuilt from live state
+        var rview = BeforeBatch((staged as MoveResume)?.Batch); // J A1: the same view as at propose, rebuilt from live state
+        var outcome = order == null
+            ? ReplacementEngine.Apply(main0 with { Seq = seq }, rview, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry, cz)
+            : ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, rview, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry, cz);
+        if (outcome.Ask is CommanderAsk ask)
+        {
+            // CZ part B (903.9b): the pass reached 903.9b with no answer left: nothing committed, ask (again) with the inputs.
+            _seq = seq;
+            StageCommanderAsk(staged with { Order = order?.ToImmutableArray() }, ask, main0);
+            return;
+        }
         GameEvent? main = null;
         if (outcome.Event != null)
         {
@@ -390,6 +455,8 @@ public sealed partial class GameEngine
             FinishMoveZone(mv, mr.Copy, deferEnter: mr.Batch != null);
         else if (staged is DrawResume dr && main is CardDrawnEvent dw)
             DetectDrawTriggers(dr.DrawPlayer, dw.Seq);
+        else if (staged is DrawResume && main is ObjectMovedZoneEvent dmv)
+            FinishMoveZone(dmv, null); // CZ part B (903.9b, D56): a drawn commander put into the command zone: a replaced draw, a move
         else if (staged is DamageResume dgr && main is DamageDealtEvent dev && dev.Amount > 0)
             QueueDealsDamageTriggers(dev);
         if (outcome.Emission != null)
@@ -884,7 +951,10 @@ public sealed partial class GameEngine
     /// <summary>CZ (0.3.23) test-only ablations: the key not carried by a zone change; 704.6d without the decline flag (offered at
     /// every check); 704.6c counting non-combat damage; "controls a commander" by def id in command-zone mode; the tax counted
     /// per object (lost on a zone change).</summary>
-    [Flags] internal enum CzAblation { None = 0, NoKeyCarry = 1, NoDeclineFlag = 2, NonCombatCounts = 4, CommanderByDefId = 8, PerObjectCount = 16 }
+    [Flags] internal enum CzAblation { None = 0, NoKeyCarry = 1, NoDeclineFlag = 2, NonCombatCounts = 4, CommanderByDefId = 8, PerObjectCount = 16,
+        // Part B (0.3.24, ruling 04ed6c9): the controller (not the owner) answers 903.9b; no 903.9b candidate on a draw; a "no"
+        // re-offered with no change since (Q5); 903.9b at most once per event (as if it were in the 614.5 exclusion set).
+        ControllerAnswers = 32, NoDrawCandidate = 64, ReofferWithoutChange = 128, ReturnOnce = 256 }
     internal static CzAblation TestCzAblation { get; set; }
     /// <summary>CZ (903.10a): the key a damage event states: the source's own commander key, on combat damage only (the
     /// NonCombatCounts ablation states it on any damage).</summary>
@@ -967,11 +1037,11 @@ public sealed partial class GameEngine
         }
         else if (_pendingReplacement != null)
         {
-            ran = ResumeAfterLeave(asked as ReplacementOrderRequest);
+            ran = asked is CommanderZoneChoiceRequest { Rule: Rule903_9b } czq ? ResumeCommanderAskAfterLeave(czq) : ResumeAfterLeave(asked as ReplacementOrderRequest);
         }
         // §B2 `_sbaMark`: no fixed point from before the leave. A surviving SBA batch keeps its pre-leave mark (it can never
         // equal a state after PlayerLeftEvent, so it can't declare a false 104.4b draw) re-keyed to its current request.
-        if (_sbaBatch != null && Pending is ReplacementOrderRequest sr) _sbaMarkRequest = sr.RequestId;
+        if (_sbaBatch != null && Paused()) _sbaMarkRequest = Pending!.RequestId;
         else { _sbaMark = null; _sbaMarkRequest = null; }
         // Other requests (priority, mulligan, discard, attack/block, trigger order, blocker order) are recomputed from state.
         if (Pending != null || Paused()) { CheckSbaMark(); return; }
@@ -1041,7 +1111,7 @@ public sealed partial class GameEngine
     {
         var slot = _pendingReplacement!;
         var staged = slot.Resume;
-        var main0 = RebuildProposed(staged, out var entry);
+        var main0 = RebuildProposed(staged, out var entry, out var cz);
         if (main0 == null)
         {
             _pendingReplacement = null;
@@ -1049,7 +1119,7 @@ public sealed partial class GameEngine
             return true;
         }
         var view = BeforeBatch((staged as MoveResume)?.Batch);
-        var cands = ReplacementEngine.CandidatesFor(main0, view, Cards, staged.ExcludedIds, LookBackFor(main0), entry);
+        var cands = ReplacementEngine.CandidatesFor(main0, view, Cards, staged.ExcludedIds, LookBackFor(main0), entry, cz);
         var ids = cands.Select(c => c.Id).ToImmutableArray();
         int affected = entry != null && cands.Any(c => c.ReplacesEvent == DslVocabulary.EntryEvent)
             ? entry.EntersUnder : ReplacementOrderSupport.AffectedPlayerOf(main0, State, Cards); // as AppendReplaced (110.2a)
@@ -1067,6 +1137,29 @@ public sealed partial class GameEngine
         }
         _pendingReplacement = null;
         CommitReplacementResume(staged, ids.ToList());
+        return true;
+    }
+
+    /// <summary>CZ part B, leave cases (d) and (e): a staged 903.9b answer after a leave. The pass re-runs on live state with the
+    /// staged order and answers (I18): a subject that left with its owner rebuilds as nothing (D52) and its tail/remainder runs; a
+    /// leaver's stored entries simply no longer apply. If the same owner is asked about the same object again, the request is kept
+    /// with its id (B6). Returns true when staged work ran.</summary>
+    private bool ResumeCommanderAskAfterLeave(CommanderZoneChoiceRequest asked)
+    {
+        var staged = _pendingReplacement!.Resume;
+        // The leaver's stored entries are gone (800.4a): drop their ids from the staged inputs (synthesised ids are negative).
+        bool Live(int id) => id < 0 || State.ReplacementEffects.Any(e => e.Id == id);
+        staged = staged with { CandidateIds = staged.CandidateIds.Where(Live).ToImmutableArray(), Order = staged.Order?.Where(Live).ToImmutableArray() };
+        _pendingReplacement = null;
+        Pending = null;
+        CommitReplacementResume(staged, staged.Order);
+        if (Pending is CommanderZoneChoiceRequest { Rule: Rule903_9b } again && _pendingReplacement != null
+            && again.PlayerIndex == asked.PlayerIndex && again.ObjectId == asked.ObjectId)
+        {
+            _pendingReplacement.Resume = _pendingReplacement.Resume with { RequestId = asked.RequestId };
+            Pending = asked;
+            return false;
+        }
         return true;
     }
 
@@ -1684,7 +1777,7 @@ public sealed partial class GameEngine
             return SubmitResult.Fail($"Copied spell (stack #{st.CopiedStackId}) is no longer on the stack.");
         Pending = null;
         CommitStagedCopy(st, tst, keep ? tst.Targets : resp.Targets);
-        if (Pending is ReplacementOrderRequest) return SubmitResult.Success(); // nested 616.1 staged; resume continues
+        if (Paused()) return SubmitResult.Success(); // nested 616.1 staged; resume continues
         AutoAdvance();
         return SubmitResult.Success();
     }
@@ -2519,11 +2612,11 @@ public sealed partial class GameEngine
     /// without AutoAdvance.</summary>
     private void CheckSbaMark()
     {
-        if (_group != null && Pending is not ReplacementOrderRequest)
+        if (_group != null && !Paused())
             throw new InvalidOperationException($"E1: trigger group '{_group.Kind}' outlived its event (pending {Pending?.GetType().Name ?? "none"}).");
         if (_sbaMark == null && _sbaBatch == null) return;
-        if (_sbaMark != null && Pending is ReplacementOrderRequest r && r.RequestId == _sbaMarkRequest) return;
-        if (_sbaMark != null && _sbaBatch == null && Pending is CommanderZoneChoiceRequest cz && cz.RequestId == _sbaMarkRequest) return; // CZ: 704.6d asking
+        if (_sbaMark != null && Paused() && Pending!.RequestId == _sbaMarkRequest) return; // a 616.1 (or 903.9b) pause of that pass
+        if (_sbaMark != null && _sbaBatch == null && Pending is CommanderZoneChoiceRequest { Rule: Rule704_6d } cz && cz.RequestId == _sbaMarkRequest) return; // CZ: 704.6d asking
         throw new InvalidOperationException(_sbaMark == null
             ? "D1: SBA batch context outlived its pass."
             : $"D1: SBA fixed-point mark outlived its pass (pending {Pending?.GetType().Name ?? "none"}, request {(Pending as ReplacementOrderRequest)?.RequestId.ToString() ?? "-"}, mark request {_sbaMarkRequest?.ToString() ?? "-"}).");
@@ -2783,7 +2876,7 @@ public sealed partial class GameEngine
         var before = State;
         if (RunSbaOnce())
         {
-            if (Pending is CommanderZoneChoiceRequest cz)
+            if (Pending is CommanderZoneChoiceRequest { Rule: Rule704_6d } cz)
             {
                 // CZ (704.6d): the check is asking before it acts; nothing changed, so it is not a pass that acted. The previous
                 // pass's mark (if any) stays, re-keyed to this request (CheckSbaMark).
@@ -2791,7 +2884,7 @@ public sealed partial class GameEngine
                 return true;
             }
             _sbaMark = before;
-            _sbaMarkRequest = Pending is ReplacementOrderRequest r ? r.RequestId : null;
+            _sbaMarkRequest = Paused() ? Pending!.RequestId : null;
             return true;
         }
         _sbaMark = null;
@@ -2814,7 +2907,7 @@ public sealed partial class GameEngine
         var answers = _czAnswers ?? ImmutableDictionary<int, bool>.Empty;
         if (offers.FirstOrDefault(o => !answers.ContainsKey(o.Id)) is GameObject ask)
         {
-            Pending = new CommanderZoneChoiceRequest(NextReq(), ask.OwnerIndex, ask.Id, "704.6d",
+            Pending = new CommanderZoneChoiceRequest(NextReq(), ask.OwnerIndex, ask.Id, Rule704_6d,
                 $"Your commander {Cards.Get(ask.DefinitionId).Name} is in {(ask.Zone == Zone.Exile ? "exile" : "your graveyard")}: put it into the command zone? (704.6d)");
             return true;
         }
@@ -2930,7 +3023,22 @@ public sealed partial class GameEngine
 
     private SubmitResult SubmitCommanderZoneChoice(CommanderZoneChoiceRequest req, CommanderZoneChoiceResponse resp)
     {
-        if (req.Rule != "704.6d") return SubmitResult.Fail($"Commander choice for rule {req.Rule} is not supported (903.9b is part B).");
+        if (req.Rule == Rule903_9b)
+        {
+            // CZ part B: the replacement pass stopped for this answer. Re-run it from the rebuilt base event on live state with
+            // every answer so far (I18); it commits, or asks again (a later change re-offers, Q5).
+            var slot = _pendingReplacement;
+            if (slot == null || slot.Resume.RequestId != req.RequestId)
+                return SubmitResult.Fail($"Stale commander choice {resp.RequestId}; current is {(slot == null ? "none" : slot.Resume.RequestId.ToString())}.");
+            Pending = null;
+            _pendingReplacement = null;
+            var staged = slot.Resume with { CommanderAnswers = slot.Resume.CommanderAnswers.Add(resp.ToCommandZone) };
+            CommitReplacementResume(staged, staged.Order);
+            if (Paused()) return SubmitResult.Success();
+            AutoAdvance();
+            return SubmitResult.Success();
+        }
+        if (req.Rule != Rule704_6d) return SubmitResult.Fail($"Commander choice for rule {req.Rule} is not supported.");
         _czAnswers = (_czAnswers ?? ImmutableDictionary<int, bool>.Empty).SetItem(req.ObjectId, resp.ToCommandZone);
         Pending = null;
         AutoAdvance(); // the check re-gathers from live state with the answers so far (I18)
@@ -2953,7 +3061,7 @@ public sealed partial class GameEngine
             {
                 _pendingReplacement!.SetRemainder(new SbaBatchRemainder(moves.RemoveRange(0, i + 1), losers));
                 if ((TestSbaAblation & SbaAblation.NoMarkRequestUpdate) == 0)
-                    _sbaMarkRequest = ((ReplacementOrderRequest)Pending!).RequestId;
+                    _sbaMarkRequest = Pending!.RequestId; // a 616.1 order or a 903.9b answer
                 return;
             }
         }

@@ -113,6 +113,15 @@ public static class FuzzTests
             if (o.CommanderReturnDeclined && o.Zone is not (Zone.Graveyard or Zone.Exile)) throw new Exception($"CZ: decline flag on {o.Id} in {o.Zone}.");
         }
         foreach (var id in s.Command) if (s.Objects[id].CommanderKey == null) throw new Exception($"CZ: {id} in the command zone without a key.");
+        // Part B (0.3.24, 903.9b): a pending 903.9b answer is its owner's, about a live commander card; each applied 903.9b fact
+        // belongs to a move of a commander card into the command zone.
+        if (eng.Pending is CommanderZoneChoiceRequest { Rule: "903.9b" } q
+            && (!s.Objects.TryGetValue(q.ObjectId, out var qo) || qo.CommanderKey == null || qo.OwnerIndex != q.PlayerIndex || eng.StagedReplacement == null))
+            throw new Exception($"CZ: 903.9b request {q.RequestId} is not its commander's owner's (or nothing is staged).");
+        var bySeq = eng.Log.ToDictionary(e => e.Seq);
+        foreach (var a in eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.Kind == ReplacementEngine.CommanderReturnKind))
+            if (!bySeq.TryGetValue(a.TargetEventSeq, out var te) || te is not ObjectMovedZoneEvent { NewObject: { Zone: Zone.Command, CommanderKey: not null } })
+                throw new Exception($"CZ: 903.9b fact at Seq {a.Seq} without a commander move into the command zone.");
         var casts = eng.Log.OfType<SpellCastEvent>().Where(e => e.FromCommandZone).GroupBy(e => e.Controller).ToDictionary(g => g.Key, g => g.Count());
         var dmg = new Dictionary<int, int>();
         foreach (var d in eng.Log.OfType<DamageDealtEvent>())
@@ -329,17 +338,21 @@ public static class FuzzTests
         // inputs only (matching request/player/candidates, all live); no other
         // pending (or none) holds no staging.
         var rorPending = eng.Pending as ReplacementOrderRequest;
-        bool isReplPending = rorPending != null;
+        var czPending = eng.Pending as CommanderZoneChoiceRequest is { Rule: "903.9b" } czq ? czq : null; // CZ part B: the pass stopped to ask
+        bool isReplPending = rorPending != null || czPending != null;
         var staged = eng.StagedReplacement;
         if (isReplPending != (staged != null))
-            throw new Exception("Staging/pending mismatch: ReplacementOrderRequest pending without (or without) staged inputs.");
+            throw new Exception("Staging/pending mismatch: ReplacementOrderRequest (or 903.9b answer) pending without (or without) staged inputs.");
         if (isReplPending && staged != null)
         {
-            if (rorPending!.RequestId != staged.Value.RequestId) throw new Exception("Staged request id mismatch.");
-            if (rorPending.PlayerIndex != staged.Value.PlayerIndex) throw new Exception("Staged player mismatch.");
-            if (!rorPending.CandidateReplacementIds.SequenceEqual(staged.Value.CandidateIds))
-                throw new Exception("Staged candidates mismatch.");
-            if (staged.Value.CandidateIds.Length < 2) throw new Exception("Staging requires >= 2 candidates.");
+            if (eng.Pending!.RequestId != staged.Value.RequestId) throw new Exception("Staged request id mismatch.");
+            if (rorPending != null)
+            {
+                if (rorPending.PlayerIndex != staged.Value.PlayerIndex) throw new Exception("Staged player mismatch.");
+                if (!rorPending.CandidateReplacementIds.SequenceEqual(staged.Value.CandidateIds))
+                    throw new Exception("Staged candidates mismatch.");
+                if (staged.Value.CandidateIds.Length < 2) throw new Exception("Staging requires >= 2 candidates.");
+            }
             if (staged.Value.CandidateIds.Distinct().Count() != staged.Value.CandidateIds.Length)
                 throw new Exception("Staged candidates contain duplicates.");
             foreach (var id in staged.Value.CandidateIds)
@@ -622,8 +635,8 @@ public static class FuzzTests
     /// <summary>CZ (0.3.23) reach for the command-zone arm (ruling 4a1c595 part A item 3).</summary>
     public sealed class CzReach
     {
-        public int Games, Cast, Tax, Ret704_6d, Declined, Damage21;
-        public override string ToString() => $"CZ-REACH games={Games} cmdCast={Cast} cmdTax={Tax} ret704_6d={Ret704_6d} cmdDeclined={Declined} cmdDamage21={Damage21}";
+        public int Games, Cast, Tax, Ret704_6d, Ret903_9b, Declined, Damage21;
+        public override string ToString() => $"CZ-REACH games={Games} cmdCast={Cast} cmdTax={Tax} ret704_6d={Ret704_6d} ret903_9b={Ret903_9b} cmdDeclined={Declined} cmdDamage21={Damage21}";
     }
 
     public static void RunOneManaAwareSeed(ulong seed, Reach? reach = null, CzReach? cz = null)
@@ -694,7 +707,7 @@ public static class FuzzTests
                     var mine = new List<string> { ids[crng.Next(ids.Length)] };
                     if (crng.NextDouble() < 0.25) { var second = ids[crng.Next(ids.Length)]; if (second != mine[0]) mine.Add(second); }
                     commanders.Add(mine);
-                    decks[p].AddRange(new[] { "cz_slay", "cz_slay", "cz_exile", "cz_exile", "cz_bounce" });
+                    decks[p].AddRange(new[] { "cz_slay", "cz_slay", "cz_exile", "cz_exile", "cz_bounce", "cz_bounce", "cz_tuck" }); // 0.3.24: a bounce and a tuck for 903.9b
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
@@ -825,7 +838,7 @@ public static class FuzzTests
                             if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
                             break;
                         }
-                    case CommanderZoneChoiceRequest czq: // CZ: 704.6d, yes three times in four
+                    case CommanderZoneChoiceRequest czq: // CZ: 704.6d and 903.9b, yes three times in four
                         {
                             var r = eng.SubmitDecision(new CommanderZoneChoiceResponse(czq.RequestId, czq.PlayerIndex, rng.NextDouble() < 0.75));
                             if (!r.Ok) throw new Exception($"seed {seed}: commander choice: {r.Rejection}");
@@ -911,6 +924,7 @@ public static class FuzzTests
                 if (eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Request).OfType<ManaPaymentRequest>()
                     .Any(q => CommandZoneTests.CommanderIds.Contains(q.DefinitionId) && q.Cost.Total > (cardDb.Get(q.DefinitionId).Cost ?? ManaCost.Zero).Total)) cz.Tax++;
                 if (eng.Log.OfType<ObjectMovedZoneEvent>().Any(e => e.Reason.StartsWith("704.6d"))) cz.Ret704_6d++;
+                if (eng.Log.OfType<ReplacementAppliedEvent>().Any(e => e.Kind == ReplacementEngine.CommanderReturnKind)) cz.Ret903_9b++;
                 if (eng.Log.OfType<CommanderReturnDeclinedEvent>().Any()) cz.Declined++;
                 if (eng.Log.OfType<PlayerLostEvent>().Any(e => e.Reason.StartsWith("704.6c"))) cz.Damage21++;
             }
@@ -1026,6 +1040,7 @@ public static class FuzzTests
         if (cz.Cast == 0) zero.Add("cmdCast");
         if (cz.Tax == 0) zero.Add("cmdTax");
         if (cz.Ret704_6d == 0) zero.Add("ret704_6d");
+        if (cz.Ret903_9b == 0) zero.Add("ret903_9b");
         if (cz.Declined == 0) zero.Add("cmdDeclined");
         if (cz.Damage21 == 0) zero.Add("cmdDamage21");
         if (zero.Count > 0) throw new Exception("command-zone fuzz reach floor failed (count 0): " + string.Join(", ", zero));

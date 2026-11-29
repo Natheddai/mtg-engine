@@ -777,7 +777,21 @@ public sealed record ReplacementEmission(string Kind, int PlayerIndex, int Amoun
 /// when a skip/instead dropped it, plus one record per entry that applied
 /// and at most one instead-emission (the pass stops at the first null).</summary>
 public sealed record ReplacementOutcome(GameEvent? Event, List<ReplacementApplication> Applied,
-    ReplacementEmission? Emission);
+    ReplacementEmission? Emission, CommanderAsk? Ask = null);
+
+/// <summary>CZ part B (903.9b, walkthrough 2026-11-29-command-zone §3.2): the pass reached 903.9b's candidate with no answer left,
+/// so it committed nothing; the engine stages the inputs and asks the owner. Each answer re-runs the pass from the rebuilt base
+/// event on live state (I18).</summary>
+public sealed record CommanderAsk(int OwnerIndex, int ObjectId);
+
+/// <summary>CZ part B (903.9b): what the pass needs for an event whose subject is a commander card in command-zone mode. Answers:
+/// the owner's answers so far, consumed in the order the pass offers. DrawAsMove: for a draw, the library-to-command move a "yes"
+/// turns the draw into (built by the engine's allowlisted construction site, RebuildProposed; null before any answer, I6/I23).
+/// Null context = not a commander event: the pass is exactly as before (no byte changes elsewhere).</summary>
+public sealed record CommanderContext(ImmutableArray<bool> Answers, ObjectMovedZoneEvent? DrawAsMove = null, int TestAblation = 0)
+{
+    public const int AblateNoDrawCandidate = 1, AblateReofferWithoutChange = 2, AblateOnce = 4;
+}
 
 /// <summary>Replacement hook (CR 614-616): routes proposed zone-change, draw,
 /// damage, and life events through active permanent-based replacements.
@@ -794,7 +808,7 @@ public static class ReplacementEngine
     /// active replacements. Returns the event to commit (possibly rewritten),
     /// or null when skip dropped it.</summary>
     public static ReplacementOutcome Apply(GameEvent ev, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null, EntryContext? entry = null)
+        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null, EntryContext? entry = null, CommanderContext? cz = null)
     {
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
@@ -809,8 +823,115 @@ public static class ReplacementEngine
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
         ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission);
+        // CZ part B (903.9b): with 0 or 1 candidates the rules-made one has no place in an order, so it is first offered here.
+        var czp = new CommanderPass();
+        if (!CommanderPostPass(ref cur, state, cards, applied, excluded, depth, ref emission, cz, czp, lookBack))
+            return new ReplacementOutcome(null, applied, null, czp.Ask);
         return new ReplacementOutcome(cur, applied, emission);
     }
+
+    // ------------------------------------------------------------------ CZ part B: 903.9b, the commander's return
+
+    /// <summary>903.9b's rules-made candidate uses the self-entry id encoding with this ability index (reserved: a card whose
+    /// replacement abilities would reach it is rejected by name at load, I15). -(OldObjectId*64 + 63).</summary>
+    public const int CommanderReturnIndex = 62;
+    public const string CommanderReturnKind = "commanderReturn";
+    public static int CommanderReturnId(int oldObjectId) => -(oldObjectId * 64 + CommanderReturnIndex + 1);
+    public static bool IsCommanderReturnId(int id) => DecodeSelfEntryId(id) is { AbilityIndex: CommanderReturnIndex };
+
+    /// <summary>Per-pass memory of 903.9b's offers: the next answer to read, the stored applications counted at the last offer
+    /// (-1: never offered in this pass; Q5: a re-offer needs a stored entry to have changed the event since), and the ask when an
+    /// answer is missing.</summary>
+    private sealed class CommanderPass
+    {
+        public int Next;
+        public int LastOffer = -1;
+        public CommanderAsk? Ask;
+    }
+
+    /// <summary>903.9b applies to the event as it now stands: it would put a commander card (CommanderKey, 903.3) into its owner's
+    /// hand or library, by a move from anywhere or by a draw (INT-17, Q3: 121.1). Hands and libraries are always their owner's
+    /// here (400.3). The owner must still be in the game.</summary>
+    private static bool CommanderReturnApplies(GameEvent? cur, GameState state, CommanderContext? cz, out int objectId, out int owner)
+    {
+        objectId = -1; owner = -1;
+        if (cz == null || !state.CommandZoneMode) return false;
+        int oldId;
+        switch (cur)
+        {
+            case ObjectMovedZoneEvent mv when mv.NewObject.Zone is Zone.Hand or Zone.Library: oldId = mv.OldObjectId; break;
+            case CardDrawnEvent dw when (cz.TestAblation & CommanderContext.AblateNoDrawCandidate) == 0: oldId = dw.OldObjectId; break;
+            default: return false;
+        }
+        if (!state.Objects.TryGetValue(oldId, out var o) || o.CommanderKey == null) return false;
+        if (o.OwnerIndex < 0 || o.OwnerIndex >= state.Players.Length || !state.Players[o.OwnerIndex].IsAlive) return false;
+        objectId = oldId; owner = o.OwnerIndex;
+        return true;
+    }
+
+    /// <summary>One offer of 903.9b at its turn in the pass. False when an answer is missing (the ask is recorded). A "yes" puts
+    /// the commander into the command zone instead (a draw becomes the library-to-command move, DECISIONS D56: a replaced draw,
+    /// 121.6); a "no" leaves the event as it is.</summary>
+    private static bool OfferCommanderReturn(ref GameEvent? cur, GameState state, CommanderContext cz, CommanderPass p,
+        List<ReplacementApplication> applied)
+    {
+        if (!CommanderReturnApplies(cur, state, cz, out int oid, out int owner)) return true; // not applicable at its turn
+        p.LastOffer = StoredApplications(applied);
+        if (p.Next >= cz.Answers.Length) { p.Ask = new CommanderAsk(owner, oid); return false; }
+        if (!cz.Answers[p.Next++]) return true;
+        cur = cur switch
+        {
+            ObjectMovedZoneEvent mv => mv with { NewObject = mv.NewObject with { Zone = Zone.Command }, InsertLibraryTop = false },
+            CardDrawnEvent dw => (cz.DrawAsMove ?? throw new InvalidOperationException("903.9b: a redirected draw needs its move (engine bug)")) with { Seq = dw.Seq },
+            _ => cur,
+        };
+        applied.Add(new ReplacementApplication(CommanderReturnId(oid), CommanderReturnKind, null, false,
+            $"903.9b: commander #{oid} put into the command zone instead"));
+        return true;
+    }
+
+    private static int StoredApplications(List<ReplacementApplication> applied) => applied.Count(a => !IsCommanderReturnId(a.Id));
+
+    /// <summary>903.9b "may apply more than once to the same event" (an exception to 614.5) and 616.1f: after the pass, while
+    /// something changes, offer 903.9b if it applies and has not been offered since the last change by a stored entry (Q5,
+    /// DECISIONS D56), then apply the stored entries that haven't applied and now match, in presentation order (no order choice,
+    /// as D42 for self entries). A stored entry applies at most once (614.5), and 903.9b can apply again only after one changed the
+    /// event, so the loop ends within 2n+1 applications; the guard is the fail-hard backstop. Commander events only (cz != null).</summary>
+    private static bool CommanderPostPass(ref GameEvent? cur, GameState state, CardDatabase cards, List<ReplacementApplication> applied,
+        ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission, CommanderContext? cz, CommanderPass p, GameState? lookBack)
+    {
+        if (cz == null || !state.CommandZoneMode) return true;
+        for (int guard = 0; guard < 256; guard++)
+        {
+            if (cur == null) return true;
+            bool progress = false;
+            bool changed = p.LastOffer < 0 || StoredApplications(applied) > p.LastOffer || (cz.TestAblation & CommanderContext.AblateReofferWithoutChange) != 0;
+            bool once = (cz.TestAblation & CommanderContext.AblateOnce) != 0 && applied.Any(a => IsCommanderReturnId(a.Id));
+            if (changed && !once && CommanderReturnApplies(cur, state, cz, out _, out _))
+            {
+                int before = applied.Count;
+                if (!OfferCommanderReturn(ref cur, state, cz, p, applied)) return false;
+                if (applied.Count > before) progress = true;
+            }
+            foreach (var e in Active(state))
+            {
+                if (cur == null) break;
+                if (excluded?.Contains(e.Id) == true || applied.Any(a => a.Id == e.Id)) continue;
+                var es = EvalState(e, state, lookBack);
+                if (!GateHolds(e, es, cards)) continue;
+                if (!ControllerOf(e, es, cards, out int controller)) continue;
+                int before = applied.Count;
+                TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
+                if (applied.Count > before) progress = true;
+            }
+            if (!progress) return true;
+        }
+        throw new InvalidOperationException("903.9b post-pass did not terminate (engine bug)");
+    }
+
+    private static ReplacementEntry SynthCommanderReturn(int oldObjectId, string defId, int owner)
+        => new(CommanderReturnId(oldObjectId), oldObjectId, defId, CommanderReturnKind, "self", null, null,
+            CommanderReturnKind, 0, false, null, null, "indefinite", null, false, int.MaxValue, 0, owner);
 
     // ------------------------------------------------------------------ C1: entersBattlefield self entries
 
@@ -827,7 +948,7 @@ public static class ReplacementEngine
         if (entry == null || (entry.TestAblation & EntryContext.AblateNoSelfEntries) != 0) return list;
         if (!cards.TryGet(entry.DefinitionId, out var def) || def == null) return list;
         if (def.Replacements != null)
-            for (int i = 0; i < def.Replacements.Count && i < LoweredFlagIndex; i++)
+            for (int i = 0; i < def.Replacements.Count && i < (DslLoader.TestAllowReservedReplacementIndex ? LoweredFlagIndex : CommanderReturnIndex); i++) // 62: 903.9b's
             {
                 var r = def.Replacements[i];
                 if (r.ReplacesEvent != DslVocabulary.EntryEvent || r.Scope != "self") continue;
@@ -903,7 +1024,7 @@ public static class ReplacementEngine
     /// emits a ReplacementOrderRequest when this yields ≥2 (0/1 keep the
     /// synchronous fast path through Apply).</summary>
     public static List<ReplacementEntry> CandidatesFor(GameEvent proposed, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, GameState? lookBack = null, EntryContext? entry = null)
+        ImmutableArray<int>? excluded = null, GameState? lookBack = null, EntryContext? entry = null, CommanderContext? cz = null)
     {
         var list = new List<ReplacementEntry>();
         foreach (var e in Active(state))
@@ -951,6 +1072,10 @@ public static class ReplacementEngine
         if (proposed is ObjectMovedZoneEvent pm && pm.NewObject.Zone == Zone.Battlefield)
             foreach (var e in SelfEntries(pm, entry, state, cards))
                 if (excluded?.Contains(e.Id) != true) list.Add(e);
+        // CZ part B (903.9b): the rules-made candidate, presented last; never excluded (an exception to 614.5). A self entry needs a
+        // battlefield destination and 903.9b a hand or library, so the two never meet in one list.
+        if (CommanderReturnApplies(proposed, state, cz, out int coid, out int cowner))
+            list.Add(SynthCommanderReturn(coid, state.Objects[coid].DefinitionId, cowner));
         return list;
     }
 
@@ -958,7 +1083,7 @@ public static class ReplacementEngine
     /// player's chosen order. Runs at resume time against live state; the
     /// skip/moveZone/preventDamage arms are byte-identical (TryApplyOne).</summary>
     public static ReplacementOutcome ApplyOrdered(GameEvent ev, IList<int> order, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null, EntryContext? entry = null)
+        ImmutableArray<int>? excluded = null, int depth = 0, GameState? lookBack = null, EntryContext? entry = null, CommanderContext? cz = null)
     {
         var byId = new Dictionary<int, ReplacementEntry>();
         foreach (var e in Active(state)) byId[e.Id] = e;
@@ -969,9 +1094,16 @@ public static class ReplacementEngine
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
         GameEvent? cur = ev;
+        var czp = new CommanderPass();
         foreach (int id in order)
         {
             if (cur == null) break;
+            if (cz != null && IsCommanderReturnId(id))
+            {
+                // CZ part B (903.9b): its turn in the controller's order; the owner answers (INT-18).
+                if (!OfferCommanderReturn(ref cur, state, cz, czp, applied)) return new ReplacementOutcome(null, applied, null, czp.Ask);
+                continue;
+            }
             if (excluded?.Contains(id) == true) continue; // defensive: validated pre-pass; exclusion wins
             if (!byId.TryGetValue(id, out var e)) continue; // stale id: validated earlier; defensive skip
             var es = EvalState(e, state, lookBack);
@@ -980,6 +1112,8 @@ public static class ReplacementEngine
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
         ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission);
+        if (!CommanderPostPass(ref cur, state, cards, applied, excluded, depth, ref emission, cz, czp, lookBack))
+            return new ReplacementOutcome(null, applied, null, czp.Ask);
         return new ReplacementOutcome(cur, applied, emission);
     }
 
@@ -1139,7 +1273,7 @@ public static class ReplacementEngine
     {
         var set = new HashSet<int>();
         if (excluded.HasValue) foreach (var id in excluded.Value) set.Add(id);
-        foreach (var a in applied) set.Add(a.Id);
+        foreach (var a in applied) if (!IsCommanderReturnId(a.Id)) set.Add(a.Id); // 903.9b: never in the exclusion set (614.5 exception)
         return set.ToImmutableArray();
     }
 

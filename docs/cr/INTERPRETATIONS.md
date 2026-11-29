@@ -318,3 +318,30 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   a known wrong answer for copies (HANDOFF open item O-24).
 - **Tests.** `CommandZoneTests.Test_CZ_ControlsACommander_AnyPlayers_NotACopy_INT16`, ablation
   `Test_CZ_Ablation_CommanderByDefId_Fails`.
+
+## INT-17 — 903.9b covers drawing a commander
+- **Question.** A draw puts the top card of a library into its owner's hand (121.1). If that card is a commander, may its
+  owner put it into the command zone instead (903.9b)?
+- **Ruling.** Yes. A draw is a "put into its owner's hand" event, and 903.9b applies "from anywhere". The replacement is
+  offered on the draw itself. What follows a redirected draw is a declared approximation (DECISIONS D56 (a)): it is a replaced
+  draw, so no "drew a card" fact follows for it.
+- **Sources.** Level 1: CR 121.1 (a draw is "putting the top card of their library into their hand"), 903.9b ("If a commander
+  would be put into its owner's hand or library from anywhere, its owner may put it into the command zone instead"). Level 4
+  (persuasive only, under the older 903.9b wording, which also said "from anywhere"):
+  https://tappedout.net/mtg-questions/if-i-return-my-commander-to-my-hand-as-it-gets-discarded-can-i-then-decide-to-return-it-to-my-command-zone-also-what-if-its-put-on-top-of-my-deck-and-i-draw-it-can-i-do-it-then
+- **Date.** Ruling 4a1c595, 2026-11-29 (`rulings/2026-11-29-4a1c595-command-zone-part-a.md`, Q3); coded in 0.3.24 (ruling 04ed6c9).
+- **Level.** 1.
+- **Tests.** `CommandZoneTests.Test_CZ9b_Draw_Q3_ReplacedDrawToCommandZone`, ablation `Test_CZ9b_Ablation_NoDrawCandidate_Fails`.
+
+## INT-18 — 903.9b with other replacements: the controller orders, the owner answers
+- **Question.** When a commander controlled by another player would be put into its owner's hand and other replacement effects
+  also apply, who orders them, and who decides 903.9b?
+- **Ruling.** The affected object's controller orders the replacement effects (616.1); when 903.9b's turn comes, its owner
+  decides whether to put it into the command zone.
+- **Sources.** Level 1: CR 616.1 (the order goes to "the affected object's controller (or its owner if it has no
+  controller)"), 903.9b ("its owner may put it into the command zone instead").
+- **Date.** Ruling 4a1c595, 2026-11-29 (`rulings/2026-11-29-4a1c595-command-zone-part-a.md`, Q2); coded in 0.3.24 (ruling 04ed6c9).
+- **Level.** 1.
+- **Tests.** `CommandZoneTests.Test_CZ9b_StolenCommander_ControllerOrders_OwnerAnswers_Q2`, ablation
+  `Test_CZ9b_Ablation_ControllerAnswers_Fails`.
+
