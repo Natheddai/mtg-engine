@@ -1,0 +1,139 @@
+// Amounts (0.3.25, schema v0.18, ruling 9571415, DECISIONS D57, INT-19): the one reader of a computed amount — a count of a selector, a fixed
+// amount per counted object, the greatest or the total of a stat among a selector, or a stat of a referenced object. Effects read it
+// once, when the effect is applied (608.2h); a negative result is 0 (107.1b). A counted cost amount (`per`, `totalManaValue`, 0.3.22)
+// is read through the same functions (Costs.AmountOf), so a count means the same thing everywhere (pinned by Test_D57_*).
+// A pure read of state through the characteristics view: Selectors gets an explicit CharView (I21); controllers are derived (I23).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MtgEngine;
+
+/// <summary>0.3.25 (v0.18): an amount computed when its effect is applied. Kind: count (Of = a selector over permanents; Times = the
+/// amount per counted object) | greatest / total (Stat among Of's permanents) | statOf (Stat of Ref: "source" = the spell or the
+/// ability's source, "target" = the spell's or ability's target). Stat: power | toughness | manaValue.</summary>
+public sealed record ComputedAmount(
+    string Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Of = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Times = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Stat = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ref = null)
+{
+    /// <summary>From a checked v0.18 amount object (the loader's reduced `computedAmounts.&lt;slot&gt;`).</summary>
+    public static ComputedAmount FromJson(JsonElement a)
+    {
+        string kind = a.GetProperty("kind").GetString()!;
+        string? stat = a.TryGetProperty("stat", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
+        int times = a.TryGetProperty("times", out var tm) && tm.TryGetInt32(out int t) ? t : 1;
+        if (kind == "statOf") return new ComputedAmount(kind, Stat: stat, Ref: a.GetProperty("of").GetString());
+        return new ComputedAmount(kind, Selectors.Parse(a.GetProperty("of")), times, stat);
+    }
+
+    /// <summary>Rules text for describe ("the number of …", "its power").</summary>
+    public string Describe() => Kind switch
+    {
+        "count" => (Times != 1 ? $"{Times} for each" : "the number of") + " matching permanent" + (Times != 1 ? "" : "s"),
+        "greatest" => $"the greatest {Stat} among matching permanents",
+        "total" => $"the total {Stat} of matching permanents",
+        "statOf" => $"{(Ref == "source" ? "this object's" : "its target's")} {Stat}",
+        _ => Kind,
+    };
+}
+
+/// <summary>What a computed amount is read against: the controller ("you"), the source object (and whether it is a spell, whose own
+/// characteristics are its card's), the effect's target object if any, and how to find the last-known information of an object that
+/// left (the engine reads it from the logged move, 608.2h).</summary>
+public sealed record AmountContext(int Controller, int SourceId, int? TargetObjectId, CardDefinition? SpellDef, Func<int, LastKnownInfo?> LastKnown);
+
+public static class Amounts
+{
+    /// <summary>TEST-ONLY ablations (report per-commit ablation): no 107.1b floor; a gone object reads 0 instead of its last-known
+    /// information; the amount re-read for each recipient of a "to each" instruction (608.2h says once).</summary>
+    [Flags] internal enum Ablation { None = 0, NoFloor = 1, NoLastKnown = 2, RecountEachRecipient = 4 }
+    internal static Ablation TestAblation { get; set; }
+    internal static bool RecountEachRecipient => (TestAblation & Ablation.RecountEachRecipient) != 0;
+
+    /// <summary>The amount now (608.2h: once, when the effect is applied). 107.1b: a negative result is 0.</summary>
+    public static int Evaluate(ComputedAmount a, AmountContext c, GameState state, CardDatabase cards)
+    {
+        int raw = a.Kind switch
+        {
+            "count" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Count() * a.Times,
+            "total" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Sum(o => StatOf(o, a.Stat!, state, cards)),
+            "greatest" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Select(o => (int?)StatOf(o, a.Stat!, state, cards)).Max() ?? 0,
+            "statOf" => Referenced(a, c, state, cards),
+            _ => throw new InvalidOperationException($"computed amount kind '{a.Kind}' has no reader (loader should have rejected it)"),
+        };
+        return (TestAblation & Ablation.NoFloor) != 0 ? raw : Math.Max(0, raw);
+    }
+
+    /// <summary>D57: a counted cost amount — `per` (count) and `totalManaValue` (the total mana value) — through the same reader.</summary>
+    internal static int Count(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)
+        => Evaluate(new ComputedAmount("count", sel), new AmountContext(ctl, srcId, null, null, _ => null), state, cards);
+    internal static int TotalManaValue(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)
+        => Evaluate(new ComputedAmount("total", sel, Stat: "manaValue"), new AmountContext(ctl, srcId, null, null, _ => null), state, cards);
+
+    /// <summary>608.2h: a specific object's current information if it is still in the zone it's expected to be in (the battlefield,
+    /// or the stack for the spell itself), else its last-known information.</summary>
+    private static int Referenced(ComputedAmount a, AmountContext c, GameState state, CardDatabase cards)
+    {
+        if (a.Ref == "source" && c.SpellDef != null) return PrintedStat(c.SpellDef, a.Stat!);
+        int? id = a.Ref == "source" ? c.SourceId : c.TargetObjectId;
+        if (id is not int oid) return 0;
+        if (state.Objects.TryGetValue(oid, out var o)) // the same object (400.7): on the battlefield, its characteristics now; a card in hand, printed
+            return o.Zone == Zone.Battlefield ? StatOf(o, a.Stat!, state, cards) : cards.TryGet(o.DefinitionId, out var od) && od != null ? PrintedStat(od, a.Stat!) : 0;
+        if ((TestAblation & Ablation.NoLastKnown) != 0) return 0;
+        if (c.LastKnown(oid) is not LastKnownInfo lki) return 0;
+        return a.Stat switch
+        {
+            "power" => lki.Power,
+            "toughness" => lki.Toughness,
+            _ => cards.TryGet(lki.DefinitionId, out var d) && d?.Cost is ManaCost mc ? mc.Total : 0,
+        };
+    }
+
+    private static int PrintedStat(CardDefinition d, string stat) => stat switch
+    {
+        "power" => d.Power ?? 0,
+        "toughness" => d.Toughness ?? 0,
+        _ => d.Cost?.Total ?? 0,
+    };
+
+    /// <summary>A permanent's stat through the characteristics view: power/toughness after every layer (613), mana value 202.3.</summary>
+    internal static int StatOf(GameObject o, string stat, GameState state, CardDatabase cards) => stat switch
+    {
+        "power" => EffectHooks.FullPower(o, state, cards),
+        "toughness" => EffectHooks.FullToughness(o, state, cards),
+        _ => ManaValue(o, state, cards),
+    };
+
+    /// <summary>202.3: a permanent's mana value is the total of its mana cost (a copy's: the copied card's, 707.2; a token's: 0).</summary>
+    internal static int ManaValue(GameObject o, GameState state, CardDatabase cards)
+        => EffectHooks.TryEffectiveDef(o, state, cards, out var d) && d?.Cost is ManaCost mc ? mc.Total : 0;
+
+    /// <summary>The permanents on the battlefield matching <paramref name="sel"/>, "you" = <paramref name="ctl"/>, "other" = not
+    /// <paramref name="srcId"/>, read through the characteristics view (I21).</summary>
+    internal static IEnumerable<GameObject> Matching(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)
+    {
+        var ctx = new SelectorContext(srcId, ctl);
+        foreach (var id in state.Battlefield)
+            if (state.Objects.TryGetValue(id, out var o) && Selectors.Matches(sel, PermanentCandidate(o, state, cards), ctx)) yield return o;
+    }
+
+    /// <summary>A permanent as a selector reads it (I21: computed here, through the characteristics view): derived controller,
+    /// types and subtypes (layers 2, 4), colours (layer 5), printed supertypes, token-ness, and whether it is an attacking creature (506.4: declared
+    /// as an attacker this combat and not removed from combat).</summary>
+    internal static Candidate PermanentCandidate(GameObject o, GameState state, CardDatabase cards)
+    {
+        var (types, subs) = EffectHooks.DerivedTypes(o, state, cards);
+        bool leg = false, basic = false;
+        if (EffectHooks.TryEffectiveDef(o, state, cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
+        var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
+        var c = state.Combat;
+        bool attacking = c != null && c.Attackers.Any(a => a.AttackerId == o.Id && !a.RemovedFromCombat) && !c.RemovedFromCombat.Contains(o.Id);
+        return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, state, cards), types,
+            subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: EffectHooks.EffectiveColors(o, state, cards), IsAttacking: attacking));
+    }
+}

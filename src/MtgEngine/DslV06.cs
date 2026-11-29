@@ -468,14 +468,55 @@ public sealed class V06Checker
             return;
         }
         if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an integer or an amount object"); return; }
+        if (!InVersion(spec.AmountObjectSince)) { Fail(RejectionCauses.Structure, $"'{name}' must be an integer"); return; } // 0.3.25: pump before v0.18
         if (!v.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' amount needs a string 'kind'"); return; }
-        if (!T.AmountKinds.TryGetValue(k.GetString()!, out var ak)) { Fail(RejectionCauses.Vocabulary, $"amount kind '{k.GetString()}' unknown"); return; }
+        if (!T.AmountKinds.TryGetValue(k.GetString()!, out var ak) || !InVersion(ak.Since)) { Fail(RejectionCauses.Vocabulary, $"amount kind '{k.GetString()}' unknown"); return; }
         if (!ak.Positions.Contains(spec.Position!)) { Fail(RejectionCauses.Position, $"amount kind '{k.GetString()}' not legal in {spec.Position}"); return; }
         var ps = ak.Params ?? new();
         Fields(v, ps, new Ctx("amount", null, null), skip: "kind");
         if (k.GetString() == "fixed" && v.TryGetProperty("n", out var nv) && nv.ValueKind == JsonValueKind.Number && nv.TryGetInt32(out int fn) && spec.Min != null && fn < spec.Min)
             Fail(RejectionCauses.Parameter, $"'{name}' must be >= {spec.Min}");
-        if (!ak.Supported) Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' not implemented");
+        // 0.3.25 (v0.18, D57): a counted kind counts permanents with the count fields a counted cost amount implements.
+        if (ak.CountFields != null && v.TryGetProperty("of", out var sel) && sel.ValueKind == JsonValueKind.Object)
+        {
+            if (!(sel.TryGetProperty("of", out var sof) && sof.ValueKind == JsonValueKind.String && sof.GetString() == ak.CountOf))
+                Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' count of anything but {ak.CountOf}s not implemented");
+            foreach (var p in sel.EnumerateObject())
+                if (!ak.CountFields.Contains(p.Name, StringComparer.Ordinal) && T.SelectorFields.ContainsKey(p.Name))
+                    Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' count selector field '{p.Name}' not implemented");
+        }
+        bool supported = ak.Supported || (ak.SupportedSince != null && InVersion(ak.SupportedSince));
+        if (!supported) Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' not implemented");
+        else if (ak.ImplementedPositions != null && !ak.ImplementedPositions.Contains(spec.Position!))
+            Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' not implemented in {spec.Position}");
+    }
+
+    /// <summary>0.3.25 (v0.18, ruling 9571415): an amount object whose kind is not `fixed` (computed when the effect is applied, 608.2h).</summary>
+    internal static bool IsComputed(JsonElement v)
+        => v.ValueKind == JsonValueKind.Object && v.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() != "fixed";
+
+    /// <summary>0.3.25: where a computed amount may stand (manifest `amount.computedSlots`, `amount.computedOwners`), and `statOf` `of:
+    /// target` needs a targeted effect (or spell targets) in the same owner. Run on an effect list the field walk accepted.</summary>
+    private void ComputedAmounts(string kind, JsonElement effects, bool hasTarget)
+    {
+        foreach (var e in effects.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("node", out var nEl) || nEl.ValueKind != JsonValueKind.String) continue;
+            string node = nEl.GetString()!;
+            if (!T.EffectNodes.TryGetValue(node, out var en)) continue;
+            foreach (var (slot, spec) in en.Slots.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                if (spec.Type != "amount" || !e.TryGetProperty(slot, out var v) || !IsComputed(v)) continue;
+                // Only a kind this file's MINOR implements: an earlier file keeps its verdict (I13; the kind is Unimplemented there).
+                if (!(T.AmountKinds.TryGetValue(v.GetProperty("kind").GetString()!, out var ak) && InVersion(ak.Since)
+                      && (ak.Supported || (ak.SupportedSince != null && InVersion(ak.SupportedSince))))) continue;
+                if (!V06Tables.ComputedAmountOwners.Contains(kind) || !(V06Tables.ComputedAmountSlots.TryGetValue(node, out var slots) && slots.Contains(slot)))
+                    Fail(RejectionCauses.Unimplemented, $"computed amount in {kind} '{node}.{slot}' not implemented");
+                else if (v.TryGetProperty("kind", out var k) && k.GetString() == "statOf" && v.TryGetProperty("of", out var of)
+                    && of.ValueKind == JsonValueKind.String && of.GetString() == "target" && !hasTarget)
+                    Fail(RejectionCauses.Constraint, $"amount statOf 'of: target' needs a targeted effect in the same {kind}");
+            }
+        }
     }
 
     private void Costs(JsonElement v, string kind)
@@ -541,7 +582,7 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if (ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects) Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
-        int targeted = 0;
+        int targeted = 0; bool hasTarget = false;
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         string? costKind = null;
         if (kind == "activated" && owner.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.GetArrayLength() == 1
@@ -568,7 +609,9 @@ public sealed class V06Checker
                 _ => true,
             };
             if (!shapeOk) Fail(RejectionCauses.Constraint, $"effect '{node}' with target '{w}' is not an implemented shape");
+            if (w.StartsWith("target", StringComparison.Ordinal)) hasTarget = true;
         }
+        ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
     }
 
     // ------------------------------------------------------------------ constraint grammar
@@ -700,6 +743,14 @@ public sealed class V06Checker
                 if (e[slot] is not JsonNode v) continue;
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
+                else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
+                {
+                    // 0.3.25 (v0.18): a computed amount rides the reduced effect whole (`computedAmounts.<slot>`); the slot keeps a placeholder
+                    // the pre-0.6 parser accepts (1, or 0 for pump's +N/+M). The loader attaches it; the engine reads it when the effect is applied.
+                    if (e["computedAmounts"] is not JsonObject cm) e["computedAmounts"] = cm = new JsonObject();
+                    cm[slot] = ca.DeepClone();
+                    e[slot] = (string)e["node"]! == "pump" ? 0 : 1;
+                }
                 else if (spec.Type == "amount") e[slot] = v is JsonObject ao ? (int)ao["n"]! : v.DeepClone();
             }
         }

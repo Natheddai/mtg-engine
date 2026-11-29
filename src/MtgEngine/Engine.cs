@@ -830,7 +830,7 @@ public sealed partial class GameEngine
     private bool DealEffectDamagePausable(int sourceId, int sourceController, int amount,
         int? recipPlayer, int? recipObj, int? causeStack, ReplacementTail? tail = null)
     {
-        if (amount <= 0) return true;
+        if (amount <= 0) return tail == null || RunTail(tail, null); // 0.3.25: a computed 0 deals nothing (120.8) and the caller's tail still runs
         if (recipPlayer is int rp ? !AliveCheck(rp) : recipObj is int ro && !State.Objects.ContainsKey(ro))
             return tail == null || RunTail(tail, null); // §B4a / 800.4e: no damage to a player or object that left the game
         bool dt = false, ll = false;
@@ -845,7 +845,7 @@ public sealed partial class GameEngine
     /// <summary>Life loss (pausable). Returns false on pause.</summary>
     private bool LoseLifeNPausable(int playerIndex, int amount, ReplacementTail? tail = null)
     {
-        if (amount <= 0) return true;
+        if (amount <= 0) return tail == null || RunTail(tail, null); // 0.3.25: a computed 0 loses nothing (as damage above)
         var p = State.Players[playerIndex];
         if (!p.IsAlive) return tail == null || RunTail(tail, null); // §B4a: no life for a player who left; the caller's tail still runs
         return CommitThenTail(new LifeChangedEvent(0, playerIndex, p.Life - amount), tail);
@@ -857,6 +857,7 @@ public sealed partial class GameEngine
     {
         var p = State.Players[playerIndex];
         if (!p.IsAlive) return tail == null || RunTail(tail, null); // §B4a (as LoseLifeNPausable)
+        if (newLife == p.Life) return tail == null || RunTail(tail, null); // 0.3.25: a computed gain of 0 is no life-gain event (119.10)
         return CommitThenTail(new LifeChangedEvent(0, playerIndex, newLife), tail, null, excluded, depth);
     }
 
@@ -1418,15 +1419,28 @@ public sealed partial class GameEngine
     private bool ControlsCommander(int player)
         => EffectHooks.ControlsCommander(player, State, o => Ctl(o, StoredCtl.Conditions)); // I23; CZ: one reader (903.3d)
 
+    /// <summary>0.3.25 (v0.18, 608.2h, D57): a computed amount read now through Amounts. A referenced object that left reads its
+    /// last-known information from its logged move (the move event's LastKnown).</summary>
+    private int AmountNow(ComputedAmount a, int controller, int sourceId, int? targetObjectId, CardDefinition? spellDef)
+        => Amounts.Evaluate(a, new AmountContext(controller, sourceId, targetObjectId, spellDef, LastKnownFromLog), State, Cards);
+
+    /// <summary>The last-known information of an object that left its zone: the LastKnown of the latest logged move of that object id.</summary>
+    private LastKnownInfo? LastKnownFromLog(int oldObjectId)
+    {
+        for (int k = _log.Count - 1; k >= 0; k--)
+            if (_log[k] is ObjectMovedZoneEvent e && e.OldObjectId == oldObjectId) return e.LastKnown;
+        return null;
+    }
+
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
-        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null)
+        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
         int tid = State.NextTriggerId;
         Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount }));
     }
 
     /// <summary>Zone-change trigger detection, read from the LOGGED move event (replay never runs this).
@@ -1480,7 +1494,7 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search);
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
         }
     }
 
@@ -1509,7 +1523,7 @@ public sealed partial class GameEngine
             if (tr.Event != TriggerEvent.EntersBattlefield) continue;
             QueueTrigger(Ctl(entered, StoredCtl.Triggers), edef.Id, entered.Id, $"{edef.Name} ETB", // I23
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
-                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search);
+                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
         }
     }
 
@@ -1528,7 +1542,7 @@ public sealed partial class GameEngine
                 bool hit = (TestCAblation & CAblation.DropStepScope) != 0 ? ctl == player : tr.Scope == "each" || ctl == player;
                 if (!hit) continue;
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} draw",
-                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search);
+                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
             }
         }
     }
@@ -1892,7 +1906,7 @@ public sealed partial class GameEngine
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, ImmutableArray<Target>.Empty, q.ConditionControlsDef, q.FromDelayed,
-            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search));
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount));
     }
 
     private SubmitResult SubmitDiscard(DiscardRequest req, DiscardResponse resp)
@@ -2085,7 +2099,7 @@ public sealed partial class GameEngine
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (tr.Event != TriggerEvent.Attacks) continue;
                 QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search);
+                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
             }
         }
         DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
@@ -2795,7 +2809,7 @@ public sealed partial class GameEngine
             if (d.FireTurnNumber != State.TurnNumber || d.FireStep != State.Step) continue;
             Append(new DelayedTriggerFiredEvent(0, d.TriggerId));
             QueueTrigger(d.Controller, d.DefinitionId, d.SourceObjectId, d.TriggerName,
-                d.Effect, d.EffectValue, stepSeq, d.LastKnown, null, fromDelayed: true, targetPlayer: d.EffectTargetPlayer, requiresCommander: d.RequiresCommander);
+                d.Effect, d.EffectValue, stepSeq, d.LastKnown, null, fromDelayed: true, targetPlayer: d.EffectTargetPlayer, requiresCommander: d.RequiresCommander, amount: d.Amount);
         }
     }
 
@@ -2823,7 +2837,7 @@ public sealed partial class GameEngine
                 int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
                 if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
-                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search);
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount);
             }
         }
     }
@@ -3270,19 +3284,21 @@ public sealed partial class GameEngine
                 int tid = State.NextTriggerId;
                 Append(new DelayedTriggerCreatedEvent(0, new DelayedTrigger(tid, top.ControllerIndex, def.Id,
                     top.SourceObjectId, top.TriggerName ?? $"{def.Name} delayed", top.Effect, top.EffectValue,
-                    fireTurn, top.DelayedUntilStep.Value, lki, top.EffectTargetPlayer)));
+                    fireTurn, top.DelayedUntilStep.Value, lki, top.EffectTargetPlayer) { Amount = top.Amount }));
                 Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Delayed, null, null));
                 return;
             }
+            // 0.3.25 (v0.18, 608.2h): a computed amount is read now, once, as the ability resolves; else the value stated at queue time.
+            int tv = top.Amount is ComputedAmount tca ? AmountNow(tca, top.ControllerIndex, top.SourceObjectId, null, null) : top.EffectValue;
             if (top.Effect == CardEffect.DrawCards)
             {
-                DrawN(top.ControllerIndex, top.EffectValue <= 0 ? 1 : top.EffectValue,
+                DrawN(top.ControllerIndex, top.Amount != null ? tv : top.EffectValue <= 0 ? 1 : top.EffectValue,
                     new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDraw));
                 if (Paused()) return; // tail ran inside DrawN on success (or rides the remainder)
             }
             else if (top.Effect == CardEffect.GainLife)
             {
-                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + top.EffectValue,
+                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + tv,
                     new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLife))) return;
             }
             else if (top.Effect == CardEffect.AddMana && top.ManaColor is ManaColor tmc)
@@ -3302,10 +3318,11 @@ public sealed partial class GameEngine
                 OpenDamageGroup(); // E2 (INT-5): one "deals N damage to each ..." instruction is one event
                 for (int i = 0; i < players.Length; i++)
                 {
-                    if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, top.EffectValue, players[i], null, top.StackId))
+                    if (Amounts.RecountEachRecipient && top.Amount != null) tv = AmountNow(top.Amount, top.ControllerIndex, top.SourceObjectId, null, null); // test-only ablation (608.2h says once)
+                    if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, tv, players[i], null, top.StackId))
                     {
                         _pendingReplacement!.SetRemainder(new DamageSetRemainder(
-                            top.SourceObjectId, top.ControllerIndex, top.EffectValue, top.StackId,
+                            top.SourceObjectId, top.ControllerIndex, tv, top.StackId,
                             players.Skip(i + 1).ToImmutableArray(), dtail));
                         return;
                     }
@@ -3319,10 +3336,10 @@ public sealed partial class GameEngine
                 var ltail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityLifeLoss);
                 for (int i = 0; i < players.Length; i++)
                 {
-                    if (!LoseLifeNPausable(players[i], top.EffectValue))
+                    if (!LoseLifeNPausable(players[i], tv))
                     {
                         _pendingReplacement!.SetRemainder(new LifeSetRemainder(
-                            top.EffectValue, players.Skip(i + 1).ToImmutableArray(), ltail));
+                            tv, players.Skip(i + 1).ToImmutableArray(), ltail));
                         return;
                     }
                 }
@@ -3339,6 +3356,10 @@ public sealed partial class GameEngine
         // abilities BEFORE its own effect and tail move — after the fizzle
         // checks above, so fizzled/countered spells create nothing.
         if (def.IsSpell && def.Replacements?.Count > 0) CreateSpellShields(top, def);
+        // 0.3.25 (v0.18, 608.2h): a computed amount is read now, once, as the spell's effect is applied; else the fixed value.
+        int sv = def.EffectAmount is ComputedAmount sca
+            ? AmountNow(sca, top.ControllerIndex, top.SourceObjectId, top.Targets.FirstOrDefault(t => t.Type == TargetType.Permanent)?.Id, def)
+            : def.EffectValue;
         switch (def.Effect)
         {
             case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact || def.IsEnchantment: // 608.3 / 303.2: a permanent spell enters
@@ -3354,7 +3375,7 @@ public sealed partial class GameEngine
                     new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.ZoneChange, null, null));
                 return;
             case CardEffect.DrawCards:
-                DrawN(top.ControllerIndex, def.EffectValue,
+                DrawN(top.ControllerIndex, sv,
                     new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.Draw, null, null));
                 if (Paused()) return;
                 break;
@@ -3403,7 +3424,7 @@ public sealed partial class GameEngine
                     break;
                 }
             case CardEffect.GainLife:
-                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + def.EffectValue,
+                if (!GainLifeNPausable(top.ControllerIndex, State.Players[top.ControllerIndex].Life + sv,
                     new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.None, null, null))) return;
                 break;
             case CardEffect.DamageAny:
@@ -3419,11 +3440,11 @@ public sealed partial class GameEngine
                             top.StackId, SpellOutcome.Damage, tgt.Id, null);
                         if (tgt.Type == TargetType.Player)
                         {
-                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, tgt.Id, null, top.StackId, dttail)) return;
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, tgt.Id, null, top.StackId, dttail)) return;
                         }
                         else
                         {
-                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, null, tgt.Id, top.StackId, dttail)) return;
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, null, tgt.Id, top.StackId, dttail)) return;
                         }
                     }
                     else if (def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl)
@@ -3438,9 +3459,9 @@ public sealed partial class GameEngine
                         for (int i = 0; i < victims.Length; i++)
                         {
                             if (!State.Objects.TryGetValue(victims[i], out var vo2) || vo2.Zone != Zone.Battlefield) continue;
-                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, null, victims[i], top.StackId))
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, null, victims[i], top.StackId))
                             {
-                                _pendingReplacement!.SetRemainder(new DamageSetRemainder(top.SourceObjectId, top.ControllerIndex, def.EffectValue, top.StackId,
+                                _pendingReplacement!.SetRemainder(new DamageSetRemainder(top.SourceObjectId, top.ControllerIndex, sv, top.StackId,
                                     ImmutableArray<int>.Empty, dctail, victims.Skip(i + 1).ToImmutableArray()));
                                 return;
                             }
@@ -3457,10 +3478,10 @@ public sealed partial class GameEngine
                         OpenDamageGroup(); // E2 (INT-5)
                         for (int i = 0; i < dplayers.Length; i++)
                         {
-                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, def.EffectValue, dplayers[i], null, top.StackId))
+                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, dplayers[i], null, top.StackId))
                             {
                                 _pendingReplacement!.SetRemainder(new DamageSetRemainder(
-                                    top.SourceObjectId, top.ControllerIndex, def.EffectValue, top.StackId,
+                                    top.SourceObjectId, top.ControllerIndex, sv, top.StackId,
                                     dplayers.Skip(i + 1).ToImmutableArray(), dftail));
                                 return;
                             }
@@ -3479,7 +3500,7 @@ public sealed partial class GameEngine
                         foreach (var t in top.Targets)
                             if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
                         if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
-                        if (!LoseLifeNPausable(tgt.Id, def.EffectValue,
+                        if (!LoseLifeNPausable(tgt.Id, sv,
                             new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved",
                                 top.StackId, SpellOutcome.LifeLoss, tgt.Id, null))) return;
                         break;
@@ -3489,10 +3510,10 @@ public sealed partial class GameEngine
                         top.StackId, SpellOutcome.LifeLoss, null, null);
                     for (int i = 0; i < lplayers.Length; i++)
                     {
-                        if (!LoseLifeNPausable(lplayers[i], def.EffectValue))
+                        if (!LoseLifeNPausable(lplayers[i], sv))
                         {
                             _pendingReplacement!.SetRemainder(new LifeSetRemainder(
-                                def.EffectValue, lplayers.Skip(i + 1).ToImmutableArray(), lftail));
+                                sv, lplayers.Skip(i + 1).ToImmutableArray(), lftail));
                             return;
                         }
                     }
@@ -3538,7 +3559,7 @@ public sealed partial class GameEngine
                 {
                     if (def.TokenId == null) { FizzleSpell(top); if (Paused()) return; break; }
                     foreach (int p in PlayerSet(def.EffectTargetPlayer, top.ControllerIndex))
-                        CreateTokens(def.TokenId, p, def.EffectValue, top.StackId, $"{def.Name} creates tokens");
+                        CreateTokens(def.TokenId, p, sv, top.StackId, $"{def.Name} creates tokens");
                     var totail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Token, null, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", totail);
                     if (Paused()) return;
@@ -3570,8 +3591,8 @@ public sealed partial class GameEngine
                     foreach (var t in top.Targets)
                         if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
                     if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
-                    if (State.Objects.TryGetValue(tgt.Id, out var co))
-                        Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + def.EffectValue));
+                    if (sv > 0 && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
+                        Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + sv));
                     var actail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.Counters, tgt.Id, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", actail);
                     if (Paused()) return;

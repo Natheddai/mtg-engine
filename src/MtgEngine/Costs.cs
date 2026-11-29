@@ -82,7 +82,7 @@ public static class Costs
         var inc = new List<ManaCost>();
         var red = new List<ManaCost>();
         Candidate? source = state.Objects.TryGetValue(sourceId, out var so)
-            ? (so.Zone == Zone.Battlefield ? PermanentCandidate(so, state, cards)
+            ? (so.Zone == Zone.Battlefield ? Amounts.PermanentCandidate(so, state, cards)
                : new Candidate(CandidateKind.Card, so.Id, PrintedView(so, state, cards)))
             : null;
         foreach (var id in state.Battlefield)
@@ -110,17 +110,10 @@ public static class Costs
     /// Matching reads the characteristics view of each permanent on the battlefield (I21), "you" = <paramref name="ctl"/>.</summary>
     private static ManaCost AmountOf(CostModifierDef m, int srcId, int ctl, GameState state, CardDatabase cards)
     {
-        if (m.TotalManaValue is Selector tmv)
-            return ManaCost.Zero with { Generic = Matching(tmv, srcId, ctl, state, cards).Sum(o => ManaValue(o, state, cards)) };
-        if (m.Per is Selector per) return Times(m.Amount, Matching(per, srcId, ctl, state, cards).Count());
+        // 0.3.25 (D57): the count and the total are read by Amounts, the reader every computed effect amount uses.
+        if (m.TotalManaValue is Selector tmv) return ManaCost.Zero with { Generic = Amounts.TotalManaValue(tmv, srcId, ctl, state, cards) };
+        if (m.Per is Selector per) return Times(m.Amount, Amounts.Count(per, srcId, ctl, state, cards));
         return m.Amount;
-    }
-
-    private static IEnumerable<GameObject> Matching(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)
-    {
-        var ctx = new SelectorContext(srcId, ctl);
-        foreach (var id in state.Battlefield)
-            if (state.Objects.TryGetValue(id, out var o) && Selectors.Matches(sel, PermanentCandidate(o, state, cards), ctx)) yield return o;
     }
 
     /// <summary>`targeting` (0.3.22): at least one announced target matches ("abilities that target this creature"). No field = always.</summary>
@@ -131,25 +124,10 @@ public static class Costs
         foreach (var t in targets)
         {
             Candidate? c = t.Type == TargetType.Player ? new Candidate(CandidateKind.Player, t.Id, new CharView(t.Id, Array.Empty<string>()))
-                : t.Type == TargetType.Permanent && state.Objects.TryGetValue(t.Id, out var o) ? PermanentCandidate(o, state, cards) : null;
+                : t.Type == TargetType.Permanent && state.Objects.TryGetValue(t.Id, out var o) ? Amounts.PermanentCandidate(o, state, cards) : null;
             if (c is Candidate cc && Selectors.Matches(ts, cc, ctx)) return true;
         }
         return false;
-    }
-
-    /// <summary>A permanent as a selector reads it (I21: computed here, through the characteristics view): derived controller,
-    /// types and subtypes (layers 2, 4), colours (layer 5), printed supertypes, token-ness, and whether it is an attacking creature (506.4: declared
-    /// as an attacker this combat and not removed from combat).</summary>
-    private static Candidate PermanentCandidate(GameObject o, GameState state, CardDatabase cards)
-    {
-        var (types, subs) = EffectHooks.DerivedTypes(o, state, cards);
-        bool leg = false, basic = false;
-        if (EffectHooks.TryEffectiveDef(o, state, cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
-        var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
-        var c = state.Combat;
-        bool attacking = c != null && c.Attackers.Any(a => a.AttackerId == o.Id && !a.RemovedFromCombat) && !c.RemovedFromCombat.Contains(o.Id);
-        return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, state, cards), types,
-            subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: EffectHooks.EffectiveColors(o, state, cards), IsAttacking: attacking));
     }
 
     /// <summary>A card outside the battlefield (an ability's source in hand): its printed characteristics, its owner as controller.</summary>
@@ -158,10 +136,6 @@ public static class Costs
         var d = cards.Get(o.DefinitionId);
         return new CharView(o.OwnerIndex, d.Types ?? new List<string>(), d.Subtypes ?? new List<string>(), Name: d.Name);
     }
-
-    /// <summary>202.3: a permanent's mana value is the total of its mana cost (a copy's: the copied card's, 707.2; a token's: 0).</summary>
-    private static int ManaValue(GameObject o, GameState state, CardDatabase cards)
-        => EffectHooks.TryEffectiveDef(o, state, cards, out var d) && d?.Cost is ManaCost mc ? mc.Total : 0;
 
     private static ManaCost Times(ManaCost a, int n) => new(a.White * n, a.Blue * n, a.Black * n, a.Red * n, a.Green * n, a.Colorless * n, a.Generic * n);
 

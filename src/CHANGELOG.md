@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.24: command zone part B (ruling 04ed6c9)
+## [Unreleased] — 0.3.25: computed amounts (ruling 9571415, schema v0.18)
+- An effect amount can be computed when the effect is applied (608.2h, INT-19): `count` (`times` each), new `greatest`/`total`
+  (a stat among a selector), `statOf` source/target (current information, else LKI from the logged move). 107.1b: negative = 0.
+- Every amount effect: damage, gain/lose life, draw, +1/+1 counters, token count, pump power/toughness; spells, activated and
+  triggered abilities. One reader, `Amounts`, also behind counted cost amounts (`per`, `totalManaValue`). D57.
+- Schema v0.18 (minor): kinds implemented from v0.18 only (earlier files keep their verdicts), `greatest`/`total`, pump amounts;
+  manifest `amount.computedSlots`/`computedOwners`. `triggerObject` Unimplemented by name.
+- Fix found on the way: damage/life-loss helpers ignored their tail for an amount of 0 (never reached before: amounts were >= 1).
+- Tests: `ComputedAmountTests` (14, three ablations) incl. Dáin's count, count taken once, LKI, 107.1b, the 608.2b fizzle.
+
+## 0.3.24: command zone part B (ruling 04ed6c9)
 - 903.9b: a commander that would go to its owner's hand or library, a draw included (INT-17), may go to the command zone
   instead. A rules-made `commanderReturn` candidate; the replacement pass can stop for the owner's answer
   (`CommanderZoneChoiceRequest`, rule `903.9b`) and commits nothing until it has it; the controller orders (INT-18). D56.

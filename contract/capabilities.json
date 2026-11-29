@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.24",
-  "dsl": "0.17",
+  "engine": "0.3.25",
+  "dsl": "0.18",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -18,7 +18,8 @@
     "0.14",
     "0.15",
     "0.16",
-    "0.17"
+    "0.17",
+    "0.18"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -2395,7 +2396,67 @@
               "min": 1,
               "nonEmpty": false
             }
-          }
+          },
+          "supportedSince": "0.18",
+          "implementedPositions": [
+            "effect"
+          ],
+          "countFields": [
+            "attacking",
+            "controller",
+            "notSubtypes",
+            "notTypes",
+            "of",
+            "other",
+            "subtypes",
+            "supertypes",
+            "token",
+            "types"
+          ],
+          "countOf": "permanent"
+        },
+        "greatest": {
+          "evaluatedAt": "resolve",
+          "positions": [
+            "effect"
+          ],
+          "supported": false,
+          "params": {
+            "stat": {
+              "type": "enum",
+              "required": true,
+              "values": [
+                "manaValue",
+                "power",
+                "toughness"
+              ],
+              "nonEmpty": false
+            },
+            "of": {
+              "type": "selector",
+              "required": true,
+              "position": "effectCount",
+              "nonEmpty": false
+            }
+          },
+          "since": "0.18",
+          "supportedSince": "0.18",
+          "implementedPositions": [
+            "effect"
+          ],
+          "countFields": [
+            "attacking",
+            "controller",
+            "notSubtypes",
+            "notTypes",
+            "of",
+            "other",
+            "subtypes",
+            "supertypes",
+            "token",
+            "types"
+          ],
+          "countOf": "permanent"
         },
         "statOf": {
           "evaluatedAt": "resolve",
@@ -2423,11 +2484,91 @@
                 "target",
                 "triggerObject"
               ],
+              "implemented": [
+                "source",
+                "target"
+              ],
               "nonEmpty": false
             }
-          }
+          },
+          "supportedSince": "0.18",
+          "implementedPositions": [
+            "effect"
+          ]
+        },
+        "total": {
+          "evaluatedAt": "resolve",
+          "positions": [
+            "effect"
+          ],
+          "supported": false,
+          "params": {
+            "stat": {
+              "type": "enum",
+              "required": true,
+              "values": [
+                "manaValue",
+                "power",
+                "toughness"
+              ],
+              "nonEmpty": false
+            },
+            "of": {
+              "type": "selector",
+              "required": true,
+              "position": "effectCount",
+              "nonEmpty": false
+            }
+          },
+          "since": "0.18",
+          "supportedSince": "0.18",
+          "implementedPositions": [
+            "effect"
+          ],
+          "countFields": [
+            "attacking",
+            "controller",
+            "notSubtypes",
+            "notTypes",
+            "of",
+            "other",
+            "subtypes",
+            "supertypes",
+            "token",
+            "types"
+          ],
+          "countOf": "permanent"
         }
-      }
+      },
+      "computedSlots": {
+        "addCounters": [
+          "count"
+        ],
+        "createToken": [
+          "count"
+        ],
+        "damage": [
+          "amount"
+        ],
+        "draw": [
+          "count"
+        ],
+        "gainLife": [
+          "amount"
+        ],
+        "loseLife": [
+          "amount"
+        ],
+        "pump": [
+          "power",
+          "toughness"
+        ]
+      },
+      "computedOwners": [
+        "activated",
+        "spell",
+        "triggered"
+      ]
     },
     "costs": {
       "kinds": {
@@ -3931,9 +4072,11 @@
             "nonEmpty": false
           },
           "power": {
-            "type": "int",
+            "type": "amount",
             "required": true,
-            "nonEmpty": false
+            "position": "effect",
+            "nonEmpty": false,
+            "amountObjectSince": "0.18"
           },
           "target": {
             "type": "selector",
@@ -3942,9 +4085,11 @@
             "nonEmpty": false
           },
           "toughness": {
-            "type": "int",
+            "type": "amount",
             "required": true,
-            "nonEmpty": false
+            "position": "effect",
+            "nonEmpty": false,
+            "amountObjectSince": "0.18"
           }
         },
         "since": "0.7"

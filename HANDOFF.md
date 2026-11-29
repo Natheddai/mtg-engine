@@ -3,25 +3,32 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.24, Card DSL schema v0.17.
-- **Current ruling:** `04ed6c9` — command zone part A approved; part B coded (0.3.24): 903.9b as a rules-made replacement
-  candidate (the replacement pass stops for the owner's answer; the controller orders, INT-18), draws included (INT-17; a
-  redirected draw is a replaced draw), Q5 re-offers, may apply more than once, reserved index 62 rejected by name at load,
-  leave cases (d) and (e), the copy-effect key test; fuzz `ret903_9b`; checker republished (`dist/engine-checkcard-0.3.24`). D56.
+- **Version:** engine 0.3.25, Card DSL schema v0.18.
+- **Current ruling:** `9571415` — command zone part B approved; computed amounts coded (0.3.25, milestone 1 deck features
+  slice 1): `count`/`times`, `greatest`, `total`, `statOf` source/target on every amount effect (damage, life, draw, counters,
+  tokens, pump), read once when applied (608.2h, INT-19), LKI from the logged move, 107.1b; one reader `Amounts` shared with
+  counted cost amounts (D57); schema v0.18; checker republished (`dist/engine-checkcard-0.3.25`).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
   a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** `Effects.cs` (`ReplacementEngine`), `ReplacementOrder.cs`, `Engine.cs` (`AppendReplaced`, resume,
-  leave, SBA mark), `Dsl.cs` (index 62); contract pack (`COMPILER_README.md`, capabilities engine version); checker in `dist/`.
-- **Next slice:** milestone 1 deck features, as ruled (after review of part B).
+- **This slice touched:** new `Amounts.cs`; `Costs.cs` (`AmountOf` reads `Amounts`); `Engine.cs` / `EngineActivated.cs`
+  (resolution reads, zero-amount tails); `DslV06*.cs`, `Dsl.cs` (checker, reducer, loader); `Cards.cs`, `Objects.cs`, `Events.cs`
+  (null-omitted amount fields); `Describe.cs`; schema v0.18 and the contract pack; checker in `dist/`.
+- **Next slice:** milestone 1 deck features, slice 2, as the reviewer rules (planning order in ruling 9571415).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
   with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 
 ## Open items
+- **O-26** — Ruling 9571415 (deviation 1 of 0.3.24): apply 616.1f for every event (stored entries that become applicable
+  after another replacement changed the event), with a test on a non-commander event; today only commander events (D56 (c))
+  and self entries (D42) do. In whichever slice next touches the replacement pass.
+- **O-27** — Computed amounts not yet (ruling 9571415): X in a mana cost (107.3a, the casting path), die results, "this way"
+  counts (an earlier effect's result), `statOf` `triggerObject` (the queued trigger records no trigger object; "one or more"
+  has none), amounts in statics and replacements (`implementedPositions` effect only), counts of anything but permanents.
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
   Aura's host is chosen before 616.1 ordering (declared approximation, ruling
   f9ee7a7 ask 4). The faithful form (choice after ordering, before commit) is

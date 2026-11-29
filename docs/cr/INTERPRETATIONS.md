@@ -345,3 +345,19 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Tests.** `CommandZoneTests.Test_CZ9b_StolenCommander_ControllerOrders_OwnerAnswers_Q2`, ablation
   `Test_CZ9b_Ablation_ControllerAnswers_Fails`.
 
+## INT-19 — Computed amounts: read once when applied; current information or LKI; negative is 0
+- **Question.** When an effect's amount is computed from the game ("damage equal to the number of Dwarves you control", "life
+  equal to its power"), when is it read, from which object information, and what if it is negative?
+- **Ruling.** The answer is determined once, when the effect is applied; for a specific object, its current information if
+  it's still in the public zone it's expected to be in, else its last known information. A negative result is 0 (except
+  where the effect doubles or sets). A spell or ability whose every target is illegal doesn't resolve at all, so its amount
+  is never read (the ruling's "Swords to Plowshares on a bounced creature" example: no life is gained).
+- **Sources.** Level 1: CR 608.2h ("the answer is determined only once, when the effect is applied"; current information or
+  last known information), 107.1b (negative results are 0), 608.2b (the spell or ability is countered if all its targets are
+  illegal).
+- **Date.** Ruling 9571415, 2026-11-29 (`rulings/2026-11-29-9571415-computed-amounts.md`); coded in 0.3.25.
+- **Level.** 1.
+- **Tests.** `ComputedAmountTests.Test_CA_CountTakenOnce_TokenMidResolution` (ablation `RecountEachRecipient`),
+  `Test_CA_SourceSacrificed_LastKnownPower` (ablation `NoLastKnown`), `Test_CA_DiesTrigger_LastKnownPower`,
+  `Test_CA_PumpX_ThenItsPower_CurrentInformation`, `Test_CA_NegativePower_IsZero` (ablation `NoFloor`),
+  `Test_CA_TargetBouncedInResponse_Fizzles`.
