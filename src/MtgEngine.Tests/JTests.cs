@@ -222,6 +222,7 @@ public static class JTests
     {
         bool threw = false;
         try { run(); } catch (Exception ex) { threw = true; Console.WriteLine($"  ablation {what}: {ex.Message.Split('\n')[0]}"); }
+        finally { TestHelpers.AutoAnswerSearch = true; } // 0.3.22 (P2): a run that throws before Finish left it false (StaticGuard)
         Assert.True(threw, what + " should fail under the ablation");
     }
     private static void WithJ(GameEngine.JAblation a, Action run)

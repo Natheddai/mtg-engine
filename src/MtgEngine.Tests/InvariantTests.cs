@@ -533,10 +533,11 @@ public static class InvariantTests
         var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         var all = typeof(GameEngine).Assembly.GetTypes().SelectMany(t => t.GetMethods(flags).Cast<MethodBase>().Concat(t.GetConstructors(flags))).ToList();
         bool InCosts(MethodBase m) { for (var t = m.DeclaringType; t != null; t = t.DeclaringType) if (t == typeof(Costs)) return true; return false; }
-        var getters = new[] { typeof(CardDefinition).GetProperty("CostModifiers")!.GetMethod!, typeof(CardDefinition).GetProperty("SelfCostModifier")!.GetMethod! };
+        var getters = new[] { typeof(CardDefinition).GetProperty("CostModifiers")!.GetMethod!, typeof(CardDefinition).GetProperty("SelfCostModifier")!.GetMethod!,
+            typeof(ActivatedDef).GetProperty("SelfCostModifier")!.GetMethod! }; // 0.3.22: the ability-level self modifier (W4)
         var eff = typeof(EffectHooks).GetMethod("EffectiveCostModifiers", flags)!;
         var mod = typeof(Costs).GetMethod("Modified", flags)!;
-        var bad = all.Where(m => !InCosts(m) && m.DeclaringType != typeof(CardDefinition) && m != eff && IlReferences(m).Any(r => getters.Contains(r)))
+        var bad = all.Where(m => !InCosts(m) && m.DeclaringType != typeof(CardDefinition) && m.DeclaringType != typeof(ActivatedDef) && m != eff && IlReferences(m).Any(r => getters.Contains(r)))
             .Select(m => m.DeclaringType!.Name + "." + m.Name).ToList();
         Assert.Equal("", string.Join(",", bad), "cost modifiers are read only by Costs and EffectiveCostModifiers");
         var effCallers = all.Where(m => IlReferences(m).Contains(eff) && !InCosts(m)).Select(m => m.DeclaringType!.Name + "." + m.Name).ToList();
@@ -544,6 +545,7 @@ public static class InvariantTests
         var modCallers = all.Where(m => IlReferences(m).Contains(mod) && !InCosts(m)).Select(m => m.DeclaringType!.Name + "." + m.Name).ToList();
         Assert.Equal("", string.Join(",", modCallers), "Costs.Modified is called only from Costs");
         Assert.True(IlReferences(typeof(Costs).GetMethod("SpellTotal", flags)!).Contains(eff), "control: SpellTotal reads EffectiveCostModifiers");
+        Assert.True(IlReferences(typeof(Costs).GetMethod("AbilityTotal", flags)!).Contains(eff), "control: AbilityTotal reads EffectiveCostModifiers (0.3.22)");
         Assert.True(IlReferences(typeof(GameEngine).GetMethod("TotalCastCost", flags)!).Contains(typeof(Costs).GetMethod("SpellTotal", flags)!), "TotalCastCost delegates to Costs");
         Assert.True(IlReferences(typeof(GameEngine).GetMethod("TotalAbilityCost", flags)!).Contains(typeof(Costs).GetMethod("AbilityTotal", flags)!), "TotalAbilityCost delegates to Costs");
     }
@@ -676,7 +678,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.17", "9.9" })
+        foreach (var v in new[] { "1.0", "0.18", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }

@@ -288,3 +288,18 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Tests.** `CostModifierTests.Test_CM_DefenseGrid_Pearl_IncreasesBeforeReductions_INT14`,
   `CostModifierTests.Test_CM_PearlMedallion_StacksAndFloors_INT14`, `CostModifierTests.Test_CM_Loader_NamedRejections` (X),
   ablations `Test_CM_Ablation_ReductionsFirst_Fails`, `Test_CM_Ablation_NoFloor_Fails`.
+
+## INT-15 — Embercleave cast outside its controller's combat
+- **Question.** Embercleave costs {1} less for each attacking creature you control. Cast during another player's combat, or
+  outside combat, is anything counted? How low can it go, and can opponents change the count after it's announced?
+- **Ruling.** Only attacking creatures **you** control count, so outside your combat phase the cost isn't reduced. The
+  reduction is generic only: it can't go below {R}{R}. The count is fixed when the total is locked in; once the spell is
+  announced, no one can act until it's paid, so removing attackers can't raise the cost.
+- **Sources.** Level 2: the official Embercleave rulings (https://scryfall.com/card/eld/120): "If you cast Embercleave outside
+  of your combat phase, its cost won't be reduced." (2019-10-04); "can't reduce its cost below {R}{R}" (2024-11-08). Rules: CR
+  601.2f, 118.7a, 506.4.
+- **Date.** Ruling 11dcff7, 2026-11-29 (`rulings/2026-11-29-11dcff7-cost-modifiers-part2.md`, part 2 tests).
+- **Level.** 2.
+- **Tests.** `CostModifierPart2Tests.Test_CM2_Embercleave_OutsideYourCombat_FullPrice`,
+  `CostModifierPart2Tests.Test_CM2_Embercleave_Attackers_0_2_7`, `CostModifierPart2Tests.Test_CM2_CountChangesAfterLockIn_PaidUnchanged`.
+

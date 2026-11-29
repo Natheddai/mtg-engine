@@ -108,6 +108,15 @@ public sealed class V06Checker
             if (scm.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "costModifier must be an object");
             else { Fields(scm, V06Tables.CostModifierFields(withAffected: false), new Ctx("costModifier", null, null)); CostModifierParams(scm); }
         }
+        // 0.3.22 (ruling 11dcff7 P1, v0.17): the colour indicator (204): a non-empty list of colours, each at most once.
+        if (c.TryGetProperty("colors", out var ci) && InVersion(V06Tables.CardFieldsSince["colors"]))
+        {
+            if (ci.ValueKind != JsonValueKind.Array || ci.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String)) Fail(RejectionCauses.Structure, "'colors' must be an array of strings");
+            else if (ci.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, "'colors' must not be empty");
+            else foreach (var x in ci.EnumerateArray())
+                if (!new[] { "B", "G", "R", "U", "W" }.Contains(x.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'colors' value '{x.GetString()}' unknown");
+            if (ci.ValueKind == JsonValueKind.Array && ci.EnumerateArray().Select(x => x.ToString()).Distinct().Count() != ci.GetArrayLength()) Fail(RejectionCauses.Parameter, "'colors' holds a colour twice");
+        }
         Constraints("card", c);
 
         int wards = 0;
@@ -194,12 +203,29 @@ public sealed class V06Checker
         Constraints("ability", obj);
         if (kind == "static") StaticParams(obj);
         if (kind == "costModifier") CostModifierParams(obj);
+        if (kind == "activated" && obj.TryGetProperty("costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object && InVersion("0.17")) CostModifierParams(acm); // 0.3.22 (W4)
     }
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §6): rules of a cost modifier the field walk can't state. A reduction by
     /// coloured or colorless mana is Unimplemented by name in part 1 (manifest `costModifier.reductionGenericOnly`; 118.7b-d).</summary>
     private void CostModifierParams(JsonElement a)
     {
+        // 0.3.22: a counted amount: {mana, per} or {totalManaValue}; never both counts, never mana with totalManaValue (Parameter).
+        // Its selector counts permanents (`of` permanent) with the implemented fields only (manifest costModifier.countFields).
+        if (a.TryGetProperty("amount", out var amt) && amt.ValueKind == JsonValueKind.Object)
+        {
+            bool per = amt.TryGetProperty("per", out var pe), tmv = amt.TryGetProperty("totalManaValue", out var te);
+            if (tmv && (per || amt.TryGetProperty("mana", out _))) Fail(RejectionCauses.Parameter, "costModifier totalManaValue takes no mana and no per");
+            foreach (var (on, sel) in new[] { (per, pe), (tmv, te) })
+            {
+                if (!on || sel.ValueKind != JsonValueKind.Object) continue;
+                if (!(sel.TryGetProperty("of", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == "permanent"))
+                    Fail(RejectionCauses.Unimplemented, "costModifier count of anything but permanents not implemented");
+                foreach (var p in sel.EnumerateObject())
+                    if (!V06Tables.CostCountFields.Contains(p.Name, StringComparer.Ordinal) && T.SelectorFields.ContainsKey(p.Name))
+                        Fail(RejectionCauses.Unimplemented, $"costModifier count selector field '{p.Name}' not implemented");
+            }
+        }
         if (!DslVocabulary.CostReductionGenericOnly) return;
         if (!(a.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.String && d.GetString() == "reduce")) return;
         if (a.TryGetProperty("amount", out var am) && am.ValueKind == JsonValueKind.Object && am.TryGetProperty("mana", out var m)
@@ -639,6 +665,7 @@ public sealed class V06Checker
                             if (exp.Count != 1 || exp[0] is not JsonObject ea) throw new InvalidOperationException($"keyword '{kwName}' expansion is not one ability (not implemented)");
                             a.Clear();
                             foreach (var (k, v) in ea.ToList()) { ea.Remove(k); a[k] = v; }
+                            a["expandedFrom"] = kwName; // 0.3.22: the loader marks the ability as this keyword's (an equip-only cost modifier, 702.6)
                             chk.ReduceEffects(a);
                             break;
                         }

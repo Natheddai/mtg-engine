@@ -18,7 +18,8 @@ public enum CandidateKind { Permanent, Player, Spell, Card } // I: Card = a card
 /// callers that predate E1 leave them empty (their positions never carry those fields: the loader has no word for them).</summary>
 public readonly record struct CharView(int Controller, IReadOnlyList<string> Types,
     IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false, string? Name = null, // I: Name (search "name")
-    IReadOnlyList<string>? Colors = null); // 0.3.21: a spell's colours (costAffected only; Costs builds them from its mana cost, 202.2a)
+    IReadOnlyList<string>? Colors = null, // 0.3.21: a spell's colours (costAffected only; Costs builds them from its mana cost, 202.2a)
+    bool IsAttacking = false); // 0.3.22: an attacking creature (506.4); only Costs' counted amounts fill it
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -36,13 +37,14 @@ public sealed record Selector(
     ImmutableArray<string> AnySubtypes = default, // I (v0.15): has at least one of these subtypes ("Mountain or Plains card")
     string? Name = null, // I (v0.15): the card's name (201.2)
     ImmutableArray<string> Colors = default, // 0.3.21 (v0.16): has every one of these colours (costAffected: "white spells")
-    ImmutableArray<string> AnyColors = default); // 0.3.21 (v0.16): has at least one of these colours ("red or green")
+    ImmutableArray<string> AnyColors = default, // 0.3.21 (v0.16): has at least one of these colours ("red or green")
+    bool? Attacking = null); // 0.3.22 (v0.17): true = attacking creatures only (506.4; counted cost amounts, "for each attacking creature you control")
 
 public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -60,7 +62,8 @@ public static class Selectors
         return new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
             List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
             e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null,
-            List("anyTypes"), Sub("anySubtypes"), Str("name"), List("colors"), List("anyColors"));
+            List("anyTypes"), Sub("anySubtypes"), Str("name"), List("colors"), List("anyColors"),
+            e.TryGetProperty("attacking", out var at) && at.ValueKind is JsonValueKind.True or JsonValueKind.False ? at.GetBoolean() : null);
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -121,6 +124,7 @@ public static class Selectors
         var sups = c.View.Supertypes ?? Array.Empty<string>();
         if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
         if (s.Token is bool tok && (c.Kind != CandidateKind.Permanent || c.View.IsToken != tok)) return false;
+        if (s.Attacking is bool atk && (c.Kind != CandidateKind.Permanent || c.View.IsAttacking != atk)) return false; // 0.3.22
         switch (s.Controller)
         {
             case null or "any": break;

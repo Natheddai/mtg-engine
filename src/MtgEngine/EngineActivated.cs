@@ -157,7 +157,10 @@ public sealed partial class GameEngine
         if (k.DiscardSelf && !(o.Zone == Zone.Hand && State.Players[player].Hand.Contains(objId))) return $"{name} is not in your hand to discard (118.3).";
         if (k.DiscardCount > 0 && DiscardCandidates(player, objId, ab).Length < k.DiscardCount) return $"Not enough cards in hand to discard {k.DiscardCount} (118.3).";
         if (k.PayLife > 0 && State.Players[player].Life < k.PayLife) return $"Can't pay {k.PayLife} life with {State.Players[player].Life} (119.4).";
-        if (TotalAbilityCost(ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m)) // D53; ward is per target
+        // D53. 0.3.22 (ruling 11dcff7, 601.2c then 601.2f via 602.2b): a targeted ability is priced per target (a modifier may
+        // depend on the target, and ward is per target), so its affordability is AbilityTargetOptions' (some legal target makes it
+        // payable), which every caller checks. An untargeted ability is priced here.
+        if (ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m))
             return $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
     }
@@ -165,15 +168,15 @@ public sealed partial class GameEngine
     private ImmutableArray<int> DiscardCandidates(int player, int sourceId, ActivatedDef ab)
         => State.Players[player].Hand.Where(id => !(ab.Costs.DiscardSelf && id == sourceId)).ToImmutableArray();
 
-    private ManaCost TotalAbilityCost(ActivatedDef ab, ImmutableArray<Target> targets, int player)
-        => Costs.AbilityTotal(State, Cards, player, ab, targets); // D53: one function
+    private ManaCost TotalAbilityCost(int sourceId, ActivatedDef ab, ImmutableArray<Target> targets, int player)
+        => Costs.AbilityTotal(State, Cards, player, sourceId, ab, targets); // D53: one function
 
     /// <summary>Every legal target for which the activation can still be completed (its total cost, ward included, is payable).</summary>
-    private ImmutableArray<TargetOption> AbilityTargetOptions(CardDefinition def, ActivatedDef ab, int player)
+    private ImmutableArray<TargetOption> AbilityTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
     {
         var pool = State.Players[player].Mana;
         return LegalTargetOptions(AbilityAsSpell(def, ab), player)
-            .Where(opt => pool.CanPay(TotalAbilityCost(ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player)))
+            .Where(opt => pool.CanPay(TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player)))
             .ToImmutableArray();
     }
 
@@ -187,7 +190,7 @@ public sealed partial class GameEngine
             foreach (var ab in def.Activated)
             {
                 if (WhyCannotActivate(pi, id, ab.Index) != null) continue;
-                if (ab.TargetsRequired > 0 && AbilityTargetOptions(def, ab, pi).IsEmpty) continue;
+                if (ab.TargetsRequired > 0 && AbilityTargetOptions(id, def, ab, pi).IsEmpty) continue;
                 yield return new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index);
             }
         }
@@ -199,7 +202,7 @@ public sealed partial class GameEngine
         string? why = WhyCannotActivate(req.PlayerIndex, objId, idx);
         if (why != null) return SubmitResult.Fail(why);
         TryAbility(objId, idx, out _, out var def, out var ab);
-        if (ab.TargetsRequired > 0 && AbilityTargetOptions(def, ab, req.PlayerIndex).IsEmpty)
+        if (ab.TargetsRequired > 0 && AbilityTargetOptions(objId, def, ab, req.PlayerIndex).IsEmpty)
             return SubmitResult.Fail($"{def.Name}: no legal target that you could pay for; cannot activate (602.2, 601.2c).");
         _activation = new PendingActivation(objId, idx, req.PlayerIndex, ImmutableArray<Target>.Empty, ab.TargetsRequired == 0, null, null, false);
         return ContinueActivationChoices();
@@ -213,7 +216,7 @@ public sealed partial class GameEngine
         if (!a.TargetsChosen)
         {
             Pending = new AbilityTargetsRequest(NextReq(), a.Player, o.Id, ab.Index, $"Choose the target for {def.Name}: {ab.Text}.",
-                AbilityTargetOptions(def, ab, a.Player));
+                AbilityTargetOptions(o.Id, def, ab, a.Player));
             return SubmitResult.Success();
         }
         if (ab.Costs.DiscardCount > 0 && a.DiscardIds == null)
@@ -228,7 +231,7 @@ public sealed partial class GameEngine
         }
         if (!a.ManaChosen)
         {
-            var cost = TotalAbilityCost(ab, a.Targets, a.Player);
+            var cost = TotalAbilityCost(o.Id, ab, a.Targets, a.Player);
             a = _activation = a with { LockedCost = cost }; // 601.2f via 602.2b: locked in here (walkthrough §4)
             var allocs = ManaAllocations(State.Players[a.Player].Mana, cost);
             if (allocs.Length > 1)
@@ -331,7 +334,7 @@ public sealed partial class GameEngine
             Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
-        var cost = a.LockedCost ?? TotalAbilityCost(ab, a.Targets, a.Player);
+        var cost = (Costs.LockIn ? a.LockedCost : null) ?? TotalAbilityCost(o.Id, ab, a.Targets, a.Player);
         if (!cost.IsZero)
         {
             var after = State.Players[a.Player].Mana.TryPay(cost, a.GenericFrom)

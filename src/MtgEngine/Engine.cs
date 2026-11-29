@@ -1695,7 +1695,7 @@ public sealed partial class GameEngine
         if (_cast == null || _cast.HandCardId != req.HandCardId)
             return SubmitResult.Fail("No matching cast in progress (stale mana request).");
         var def = Cards.Get(req.DefinitionId);
-        var cost = _cast.LockedCost ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex); // 601.2f: pay the locked-in total
+        var cost = (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex); // 601.2f: pay the locked-in total
         var pool = State.Players[req.PlayerIndex].Mana;
         ManaPool? after;
         if (cost.IsZero) after = pool;
