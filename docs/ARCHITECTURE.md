@@ -77,7 +77,8 @@ nothing and is skipped. Tails tolerate a stack item that left with its controlle
 The engine never blocks: `AutoAdvance` runs until `PendingRequest` (mulligan,
 bottom, priority, targets, mana, trigger order, replacement order, copy-target
 choice, discard, attackers/blockers/order; 0.3.1: ability targets, ability cost
-choice, ability mana allocation) or game over. Answers go through
+choice, ability mana allocation; 0.3.23: the commander-zone choice, 704.6d, asked by
+the SBA check before it acts, D55) or game over. Answers go through
 `SubmitDecision`, which validates (wrong player/stale/duplicates/illegals →
 `Rejection`, nothing logged) or commits and audit-logs (`DecisionLoggedEvent`
 after the applied facts, I18). Pauses stage inputs only (never outcomes);

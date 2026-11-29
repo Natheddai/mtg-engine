@@ -303,3 +303,18 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Tests.** `CostModifierPart2Tests.Test_CM2_Embercleave_OutsideYourCombat_FullPrice`,
   `CostModifierPart2Tests.Test_CM2_Embercleave_Attackers_0_2_7`, `CostModifierPart2Tests.Test_CM2_CountChangesAfterLockIn_PaidUnchanged`.
 
+## INT-16 — "If you control a commander": whose commander
+- **Question.** Does "controls a commander" (Fierce Guardianship, Akroma's Will, the `controlsCommander` condition) mean the
+  player's own commander, or any player's? Does a copy of a commander count?
+- **Ruling.** Any player's commander counts: the condition is true while the player controls a permanent on the battlefield
+  that is a commander, whoever owns it. A permanent copying a commander is not a commander (903.3), so it doesn't count; a
+  commander under a copy effect still is one.
+- **Sources.** Level 1: CR 903.3d ("a permanent on the battlefield that is a commander"), 903.3 (the copy example). Level 2:
+  Fierce Guardianship ruling, 2020-04-17: "It doesn't matter whose commander you control. Any one will do." (Gatherer rulings,
+  mirrored at https://mtg.wtf/card/cmm/489/Fierce-Guardianship).
+- **Date.** Ruling 4a1c595, 2026-11-29 (`rulings/2026-11-29-4a1c595-command-zone-part-a.md`, Q1).
+- **Level.** 2.
+- **Scope.** Command-zone mode only. Name mode (commanders given as definition ids, D1) keeps its own-designated-def reading,
+  a known wrong answer for copies (HANDOFF open item O-24).
+- **Tests.** `CommandZoneTests.Test_CZ_ControlsACommander_AnyPlayers_NotACopy_INT16`, ablation
+  `Test_CZ_Ablation_CommanderByDefId_Fails`.

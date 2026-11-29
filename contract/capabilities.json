@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.22",
+  "engine": "0.3.23",
   "dsl": "0.17",
   "dslAccepted": [
     "0.1",
@@ -2240,7 +2240,8 @@
           "values": null,
           "valuesFrom": null,
           "positions": [
-            "triggerSource"
+            "triggerSource",
+            "effectCount"
           ],
           "sub": null,
           "since": "0.9"

@@ -60,11 +60,22 @@ public sealed record PlayerState(
     bool HasKeptMulligan,
     int PoisonCounters = 0,         // stubbed in Phase 2 (model only, no producers)
     string? CommanderDefId = null, // designated commander definition (controlsCommander predicate)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PartnerDefId = null // serialized only when set (older logs keep their hash); D1: a second commander (702.124); its color identity joins the first's (INT-7)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PartnerDefId = null, // serialized only when set (older logs keep their hash); D1: a second commander (702.124); its color identity joins the first's (INT-7)
+    // CZ (0.3.23, CR 903.8): times this player has cast each commander card (by key) from the command zone. Folded from
+    // SpellCastEvent.FromCommandZone. Null when empty (serialized only when set).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderCount>? CommanderCasts = null,
+    // CZ (903.10a, 704.6c): combat damage this player has been dealt by each commander card (by key) over the game. Folded
+    // from DamageDealtEvent.CommanderKey. Null when empty.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderDamageTaken>? CommanderDamage = null
 )
 {
     public bool IsAlive => !HasLost && !HasLeft;
 }
+
+/// <summary>CZ (903.8): casts of the commander card <paramref name="Key"/> from the command zone.</summary>
+public sealed record CommanderCount(int Key, int Casts);
+/// <summary>CZ (903.10a): combat damage dealt by the commander card <paramref name="Key"/> over the game.</summary>
+public sealed record CommanderDamageTaken(int Key, int Amount);
 
 /// <summary>One use of a once-each-turn activated ability (602.5b): the object and its ability index.</summary>
 public sealed record ActivationUse(int ObjectId, int AbilityIndex);
@@ -115,7 +126,11 @@ public sealed record GameState(
     ImmutableList<TurnMark>? TurnMarks = null, // latest turn start per player (302.6/602.5a); folded from PlayerTurnBeganEvent only
     // F (0.3.13, CR 716.3d): play-from-exile permissions; null when none, so older logs keep their hash.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ImmutableList<PlayPermission>? PlayPermissions = null
+    ImmutableList<PlayPermission>? PlayPermissions = null,
+    // CZ (0.3.23): the game was created in command-zone mode (GameCreatedEvent.CommandZone). Commanders are cards (903.3); the
+    // name mode's def-id readings are off. Serialized only when true.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    bool CommandZoneMode = false
 )
 {
     public IEnumerable<int> AliveIndices =>

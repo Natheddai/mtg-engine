@@ -33,7 +33,7 @@ internal sealed record NoTail : ReplacementTail
 internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail;
 /// <summary>Mana-payment tail: the cast announcement (hand->stack move was the
 /// paused event) + caster priority.</summary>
-internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets, bool AsAdventure = false) : ReplacementTail
+internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets, bool AsAdventure = false, bool FromCommandZone = false) : ReplacementTail
 {
     public override bool RunOnSkip => false; // replaced cast never reaches the stack: no announcement
     public override bool AppliesTo(GameEvent? main)

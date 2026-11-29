@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.22: cost modifiers part 2 + printed colours (ruling 11dcff7)
+## [Unreleased] — 0.3.23: command zone part A (ruling 4a1c595)
+- Command-zone mode: `NewGameOptions.CommandZone` + `StartingLife` (903.6/903.7, 702.124b); commanders are card objects keyed
+  at setup (`CommanderKey`, 903.3). Cast from the command zone with the tax, added before modifiers in `Costs` (903.8, 601.2f).
+- 704.6d: new decision `CommanderZoneChoiceRequest`; a decline is `CommanderReturnDeclinedEvent`. 704.6c/903.10a: combat
+  damage by a commander is stated on `DamageDealtEvent.CommanderKey` and summed per player. D55; INT-16 ("a commander" = any
+  player's, never a copy). Name mode (D1) unchanged.
+- Selector `token` legal at `effectCount` (cost-modifier counts); schema v0.17 unchanged (schema-diff: no bump).
+- Tests: `CommandZoneTests` (19, six ablations), `TokenCountTests` (2); fuzz command-zone arm (200 seeds, CZ-REACH floors);
+  leave test reaches `CommanderZoneChoiceRequest`; `ValidateState` checks commander keys, counts and records.
+
+## 0.3.22: cost modifiers part 2 + printed colours (ruling 11dcff7)
 - P1: printed colours come from the mana cost (202.2a/b) or the new v0.17 card field `colors` (colour indicator, 204), never
   `colorIdentity` (now `CardDefinition.ColorIdentity`, identity only). A Forest is colourless. Ablation `ColorsFromIdentity`.
 - Schema v0.17: counted amounts `per` / `totalManaValue` (selector field `attacking`), `appliesTo: activated` with

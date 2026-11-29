@@ -68,6 +68,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
+[JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
 [JsonDerivedType(typeof(PlayPermissionGrantedEvent), "playPermissionGranted")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
@@ -79,7 +80,11 @@ public abstract record GameEvent(int Seq);
 
 // --- setup (v2: Version carried; shuffle states its resulting order) ---
 public sealed record GameCreatedEvent(int Seq, int Version, ulong Seed, int PlayerCount, List<List<string>> Decklists, List<string> PlayerNames, List<string>? Commanders = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] List<string?>? Partners = null) : GameEvent(Seq); // D1: additive (old logs replay unchanged)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] List<string?>? Partners = null,
+    // CZ (0.3.23, CR 903.6/903.7/702.124b): command-zone mode. Per player, the commander cards (0-2 definition ids) that begin
+    // in the command zone, and the starting life. Both omitted when absent (old logs keep their bytes and hash).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] List<List<string>>? CommandZone = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? StartingLife = null) : GameEvent(Seq); // D1: additive (old logs replay unchanged)
 /// <summary>I (0.3.16, CR 701.20a/701.23e): cards were revealed by an instruction that says so. Not a zone change (701.20b);
 /// the applier records nothing (a logged fact; nothing in the vocabulary triggers on it).</summary>
 public sealed record CardsRevealedEvent(int Seq, int PlayerIndex, ImmutableArray<int> CardIds, int? CauseStackId) : GameEvent(Seq);
@@ -129,7 +134,9 @@ public sealed record LandPlayedEvent(int Seq, int PlayerIndex, int NewLandsPlaye
 /// <summary>Spell announcement. The hand-to-stack object move is a separate prior event; StackObjectId must exist in Zone.Stack.</summary>
 public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets,
     // F (0.3.13, CR 716.3): cast as an Adventure; DefinitionId is then the Adventure's definition. Serialized only when true.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false) : GameEvent(Seq);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false,
+    // CZ (0.3.23, CR 903.8): cast from the command zone (the applier counts it for the tax). Serialized only when true.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromCommandZone = false) : GameEvent(Seq);
 /// <summary>F (0.3.13, CR 716.3d): as an Adventure spell resolved, its controller exiled it; Player may play the exiled card
 /// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
 public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule) : GameEvent(Seq);
@@ -197,7 +204,10 @@ public sealed record RemovedFromCombatEvent(int Seq, int ObjectId, string Reason
 /// Combat or ability damage, logged per source and recipient (simultaneous within a step).
 /// Arithmetic only: recipient damage/life adjusted by Amount; SourceController gains LifeGained (lifelink, stated).
 /// </summary>
-public sealed record DamageDealtEvent(int Seq, int SourceObjectId, int SourceController, int Amount, int? RecipientPlayerIndex, int? RecipientObjectId, bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStackId) : GameEvent(Seq);
+public sealed record DamageDealtEvent(int Seq, int SourceObjectId, int SourceController, int Amount, int? RecipientPlayerIndex, int? RecipientObjectId, bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStackId,
+    // CZ (0.3.23, CR 903.10a): combat damage dealt by the commander card with this key, stated by the engine from the source's own
+    // object (the key is not a characteristic). Only on combat damage (ValidateState). Serialized only when set.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CommanderKey = null) : GameEvent(Seq);
 /// <summary>
 /// A token entered the battlefield under a player's control (one-shot createToken).
 /// Tokens have no previous zone, so they are created (not moved) by this additive fact.
@@ -231,6 +241,9 @@ public sealed record StateBasedActionsEvent(int Seq, ImmutableArray<SbaAction> A
 /// Not a zone change (I5): the object leaves the game state, so nothing triggers on it (its zone-change triggers already
 /// triggered on the move that put it there, 111.7's note). The applier removes the object and its id from `Zone`'s list.</summary>
 public sealed record TokenCeasedEvent(int Seq, int ObjectId, Zone Zone) : GameEvent(Seq);
+/// <summary>CZ (0.3.23, CR 704.6d): at a state-based-action check, the owner of commander ObjectId (in a graveyard or exile) did
+/// not put it into the command zone. Sets the object's CommanderReturnDeclined flag: it isn't offered again until it moves.</summary>
+public sealed record CommanderReturnDeclinedEvent(int Seq, int ObjectId) : GameEvent(Seq);
 public sealed record GameEndedEvent(int Seq, int? Winner) : GameEvent(Seq);
 
 /// <summary>Pure fold: Apply(state, event) = new state. No Cards database, no RNG calls, no ID generation.</summary>
@@ -295,6 +308,9 @@ public static class EventApplier
             CardsRevealedEvent => s, // I: a logged fact only
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
             TokenCeasedEvent e => ApplyTokenCeased(s, e),
+            CommanderReturnDeclinedEvent e => s.Objects.TryGetValue(e.ObjectId, out var cdo) && cdo.CommanderKey != null
+                ? s with { Objects = s.Objects.SetItem(e.ObjectId, cdo with { CommanderReturnDeclined = true }) }
+                : throw new InvalidOperationException($"CommanderReturnDeclined: {e.ObjectId} is not a commander."),
             PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
@@ -329,9 +345,25 @@ public static class EventApplier
             string name = p < e.PlayerNames.Count ? e.PlayerNames[p] : $"P{p}";
             string? cmdr = e.Commanders != null && p < e.Commanders.Count ? e.Commanders[p] : null;
             string? partner = e.Partners != null && p < e.Partners.Count ? e.Partners[p] : null;
-            players.Add(new PlayerState(p, name, 20, lib.ToImmutable(), ImmutableArray<int>.Empty,
+            if (e.CommandZone != null && p < e.CommandZone.Count) // CZ: the cards state the designation (INT-7 identity reads it)
+            {
+                if (e.CommandZone[p].Count > 0) cmdr = e.CommandZone[p][0];
+                if (e.CommandZone[p].Count > 1) partner = e.CommandZone[p][1];
+            }
+            players.Add(new PlayerState(p, name, e.StartingLife ?? 20, lib.ToImmutable(), ImmutableArray<int>.Empty,
                 ImmutableArray<int>.Empty, ManaPool.Empty, 0, false, false, false, 0, false, 0, cmdr, partner));
         }
+        // CZ (903.6): commander cards begin in the command zone, ids after every library, seat then list order. The key is the
+        // card's setup id (903.3: an attribute of the card, carried across zone changes).
+        var command = ImmutableArray.CreateBuilder<int>();
+        if (e.CommandZone != null)
+            for (int p = 0; p < e.PlayerCount && p < e.CommandZone.Count; p++)
+                foreach (var cardId in e.CommandZone[p])
+                {
+                    objs.Add(nextId, new GameObject(nextId, cardId, p, p, Zone.Command) { CommanderKey = nextId });
+                    command.Add(nextId);
+                    nextId++;
+                }
         var order = Enumerable.Range(0, e.PlayerCount).ToImmutableArray();
         return s with
         {
@@ -349,7 +381,8 @@ public static class EventApplier
             Players = players.ToImmutable(),
             Battlefield = ImmutableArray<int>.Empty,
             Exile = ImmutableArray<int>.Empty,
-            Command = ImmutableArray<int>.Empty,
+            Command = command.ToImmutable(),
+            CommandZoneMode = e.CommandZone != null,
             Objects = objs.ToImmutable(),
             Losers = ImmutableHashSet<int>.Empty,
             ExtraTurns = ImmutableList<int>.Empty,
@@ -668,6 +701,11 @@ public static class EventApplier
         if (!s.Objects.TryGetValue(e.StackObjectId, out var so) || so.Zone != Zone.Stack)
             throw new InvalidOperationException($"Cast: stack object {e.StackObjectId} missing (move must precede cast).");
         var p = s.Players[e.Controller];
+        if (e.FromCommandZone) // CZ (903.8): one more cast of this commander card from the command zone, by this player
+        {
+            int key = so.CommanderKey ?? throw new InvalidOperationException($"Cast: {e.StackObjectId} from the command zone is not a commander.");
+            p = p with { CommanderCasts = CommanderFolds.Bump(p.CommanderCasts, key) };
+        }
         var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets);
         return s with
         {
@@ -933,7 +971,10 @@ public static class EventApplier
         else if (e.RecipientPlayerIndex.HasValue)
         {
             var pl = players[e.RecipientPlayerIndex.Value];
-            players = players.SetItem(e.RecipientPlayerIndex.Value, pl with { Life = pl.Life - e.Amount });
+            pl = pl with { Life = pl.Life - e.Amount };
+            if (e.CommanderKey is int key && e.Amount > 0) // CZ (903.10a): add what the event states
+                pl = pl with { CommanderDamage = CommanderFolds.AddDamage(pl.CommanderDamage, key, e.Amount) };
+            players = players.SetItem(e.RecipientPlayerIndex.Value, pl);
         }
         if (e.LifeGained != 0)
         {
@@ -1099,5 +1140,22 @@ public static class EventApplier
     private static GameState ApplyCoin(GameState s, CoinFlippedEvent e)
     {
         return s with { Rng = new RngState(e.NewRngS) };
+    }
+}
+
+/// <summary>CZ (0.3.23): the mechanical folds of the commander records (I4: add what the event states).</summary>
+internal static class CommanderFolds
+{
+    public static ImmutableList<CommanderCount> Bump(ImmutableList<CommanderCount>? list, int key)
+    {
+        var l = list ?? ImmutableList<CommanderCount>.Empty;
+        int i = l.FindIndex(c => c.Key == key);
+        return i < 0 ? l.Add(new CommanderCount(key, 1)) : l.SetItem(i, l[i] with { Casts = l[i].Casts + 1 });
+    }
+    public static ImmutableList<CommanderDamageTaken> AddDamage(ImmutableList<CommanderDamageTaken>? list, int key, int amount)
+    {
+        var l = list ?? ImmutableList<CommanderDamageTaken>.Empty;
+        int i = l.FindIndex(c => c.Key == key);
+        return i < 0 ? l.Add(new CommanderDamageTaken(key, amount)) : l.SetItem(i, l[i] with { Amount = l[i].Amount + amount });
     }
 }

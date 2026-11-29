@@ -16,7 +16,7 @@ namespace MtgEngine;
 public static class Costs
 {
     /// <summary>TEST-ONLY ablations (report per-commit ablation): reductions before increases; no {0} floor; ignore `targeting`; no lock-in (0.3.22).</summary>
-    [Flags] internal enum Ablation { None = 0, ReductionsFirst = 1, NoFloor = 2, NoTargetFilter = 4, NoLockIn = 8 } // 0.3.22: ignore `targeting`; pay a total recomputed at payment (not the locked one)
+    [Flags] internal enum Ablation { None = 0, ReductionsFirst = 1, NoFloor = 2, NoTargetFilter = 4, NoLockIn = 8, TaxAfterReductions = 16 } // 0.3.22: ignore `targeting`; pay a total recomputed at payment (not the locked one)
     internal static Ablation TestAblation { get; set; }
     /// <summary>601.2f: the engine pays the total locked in at the payment request (false only under the NoLockIn ablation).</summary>
     internal static bool LockIn => (TestAblation & Ablation.NoLockIn) == 0;
@@ -24,7 +24,8 @@ public static class Costs
     /// <summary>Total cost for <paramref name="caster"/> to cast <paramref name="def"/> (the definition being cast: the Adventure's
     /// for an Adventure) with <paramref name="targets"/>: printed cost, cost modifiers (static ones on the battlefield and the
     /// card's own self modifier), then ward of targeted opponents' permanents.</summary>
-    public static ManaCost SpellTotal(GameState state, CardDatabase cards, int caster, CardDefinition def, ImmutableArray<Target> targets)
+    public static ManaCost SpellTotal(GameState state, CardDatabase cards, int caster, CardDefinition def, ImmutableArray<Target> targets,
+        int? commanderKey = null)
     {
         var inc = new List<ManaCost>();
         var red = new List<ManaCost>();
@@ -45,7 +46,29 @@ public static class Costs
         }
         if (def.SelfCostModifier is CostModifierDef self && TurnHolds(self, caster, state))
             (self.Increases ? inc : red).Add(AmountOf(self, -1, caster, state, cards)); // "you" = the caster (the spell's controller)
-        return AddWard(state, cards, caster, Modified(def.Cost ?? ManaCost.Zero, inc, red), targets);
+        // CZ (903.8, 601.2f): the commander tax is an additional cost: added to the base before increases and reductions, so the
+        // floor applies to the sum and a generic reduction can lower the tax. Ward stays last.
+        var tax = commanderKey is int key ? CommanderTax(state, caster, key) : ManaCost.Zero;
+        if ((TestAblation & Ablation.TaxAfterReductions) != 0)
+            return AddWard(state, cards, caster, Add(Modified(def.Cost ?? ManaCost.Zero, inc, red), tax), targets);
+        return AddWard(state, cards, caster, Modified(Add(def.Cost ?? ManaCost.Zero, tax), inc, red), targets);
+    }
+
+    /// <summary>CZ: the untargeted total for <paramref name="caster"/> to cast card object <paramref name="cardId"/> from where it
+    /// is (the tax when it is a commander in the command zone). For drivers and checkers; the engine's own path is the same.</summary>
+    public static ManaCost CastTotal(GameState state, CardDatabase cards, int caster, int cardId)
+    {
+        var o = state.Objects[cardId];
+        int? key = state.Command.Contains(cardId) ? o.CommanderKey : null;
+        return SpellTotal(state, cards, caster, cards.Get(o.DefinitionId), ImmutableArray<Target>.Empty, key);
+    }
+
+    /// <summary>CZ (903.8): {2} for each previous time <paramref name="caster"/> cast commander card <paramref name="key"/> from the
+    /// command zone this game. The one place the tax is computed.</summary>
+    public static ManaCost CommanderTax(GameState state, int caster, int key)
+    {
+        int casts = state.Players[caster].CommanderCasts?.FirstOrDefault(c => c.Key == key)?.Casts ?? 0;
+        return ManaCost.Zero with { Generic = 2 * casts };
     }
 
     /// <summary>Total cost for <paramref name="player"/> to activate ability <paramref name="ab"/> of object

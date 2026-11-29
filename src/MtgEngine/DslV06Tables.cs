@@ -164,7 +164,10 @@ public sealed record V06Tables(
             ["controller"] = new("enum", new[] { "any", "opponent", "you" }, WithTgt(WithCost(allPos))),
             ["other"] = new("bool", null, allPos),
             // E1 (ruling 4ff86d6, schema v0.9): token = true matches tokens, false nontoken (111.1). Watcher sources only.
-            ["token"] = new("bool", null, new[] { "triggerSource" }, Since: "0.9"),
+            // 0.3.23 (compiler report 563b1c0 finding 1): also effectCount, so a cost modifier can count tokens ("for each creature
+            // token you control"); CostCountFields already listed it and Selectors reads it. The v0.17 JSON schema already allows
+            // the field (schema-diff: no bump); only the legal positions grow.
+            ["token"] = new("bool", null, new[] { "triggerSource", "effectCount" }, Since: "0.9"),
             // G1 (schema v0.14): "artifact or creature": at least one of these types (types = all of them). Chosen targets only.
             ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search", CostAffected }, Since: "0.14"),
             // I (schema v0.15): "Mountain or Plains card" (at least one of these subtypes) and a card's name (201.2). Search only.

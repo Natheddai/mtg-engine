@@ -70,6 +70,7 @@ public static class FuzzTests
         foreach (var d in ITests.FuzzLoad()) merged[d.Id] = d; // 0.3.16: slice I search cards
         foreach (var d in CostModifierTests.Db().All.Where(d => d.Id is "pearl_medallion" or "defense_grid" or "sphere_of_resistance")) merged[d.Id] = d; // 0.3.21: cost modifiers
         foreach (var d in CostModifierPart2Tests.Db().All.Where(d => d.Id is "dwarven_mauler" or "t_sword" or "t_rally")) merged[d.Id] = d; // 0.3.22: part 2
+        foreach (var d in CommandZoneTests.Load()) merged[d.Id] = d; // 0.3.23: command-zone arm (its own seeds; the 1000 never draw these)
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -94,6 +95,38 @@ public static class FuzzTests
     }
     /// <summary>Test-only observer: sees every engine handed to ValidateState (A2 order gate collects scenario engines).</summary>
     public static Action<GameEngine>? ValidateStateObserver;
+
+    /// <summary>CZ (0.3.23, walkthrough §7): each commander key is held by at most one live object, only by a card object (never a
+    /// token, a token copy or a spell copy; a commander under a copy effect keeps it, ruling 4a1c595 change 1); command-zone
+    /// objects all have keys and exist only in command-zone mode; the tax counts equal the logged command-zone casts; the damage
+    /// records equal the logged keyed damage; a key is only on combat damage; a decline flag only in a graveyard or exile.</summary>
+    internal static void ValidateCommanders(GameEngine eng)
+    {
+        var s = eng.State;
+        var keyed = s.Objects.Values.Where(o => o.CommanderKey != null).ToList();
+        if (!s.CommandZoneMode && (keyed.Count > 0 || s.Command.Length > 0)) throw new Exception("CZ: commander objects outside command-zone mode.");
+        if (!s.CommandZoneMode) return;
+        foreach (var g in keyed.GroupBy(o => o.CommanderKey!.Value)) if (g.Count() > 1) throw new Exception($"CZ: key {g.Key} on {g.Count()} live objects.");
+        foreach (var o in keyed)
+        {
+            if (o.IsToken || o.IsCopy) throw new Exception($"CZ: key {o.CommanderKey} on a token or spell copy {o.Id}.");
+            if (o.CommanderReturnDeclined && o.Zone is not (Zone.Graveyard or Zone.Exile)) throw new Exception($"CZ: decline flag on {o.Id} in {o.Zone}.");
+        }
+        foreach (var id in s.Command) if (s.Objects[id].CommanderKey == null) throw new Exception($"CZ: {id} in the command zone without a key.");
+        var casts = eng.Log.OfType<SpellCastEvent>().Where(e => e.FromCommandZone).GroupBy(e => e.Controller).ToDictionary(g => g.Key, g => g.Count());
+        var dmg = new Dictionary<int, int>();
+        foreach (var d in eng.Log.OfType<DamageDealtEvent>())
+        {
+            if (d.CommanderKey == null) continue;
+            if (!d.IsCombat) throw new Exception($"CZ: commander key on non-combat damage (Seq {d.Seq}).");
+            if (d.RecipientPlayerIndex is int rp && d.Amount > 0) dmg[rp] = dmg.GetValueOrDefault(rp) + d.Amount;
+        }
+        foreach (var pl in s.Players)
+        {
+            if ((pl.CommanderCasts?.Sum(c => c.Casts) ?? 0) != casts.GetValueOrDefault(pl.Index)) throw new Exception($"CZ: p{pl.Index} tax counts differ from the logged casts.");
+            if ((pl.CommanderDamage?.Sum(c => c.Amount) ?? 0) != dmg.GetValueOrDefault(pl.Index)) throw new Exception($"CZ: p{pl.Index} commander damage differs from the logged damage.");
+        }
+    }
 
     public static void ValidateState(GameEngine eng)
     {
@@ -120,6 +153,7 @@ public static class FuzzTests
             if (p.Mana.White < 0 || p.Mana.Blue < 0 || p.Mana.Black < 0 || p.Mana.Red < 0 || p.Mana.Green < 0 || p.Mana.Colorless < 0)
                 throw new Exception("Negative mana pile.");
         }
+        ValidateCommanders(eng);
         // AE (I20, walkthrough §3): attachment state. AttachedTo only on battlefield objects, naming an id that was issued; the
         // attach timestamp is a logged Seq; nothing is attached to itself. (Legality is the SBA's job, 704.5n, not checked here.)
         int lastSeq = eng.Log.Count > 0 ? eng.Log[eng.Log.Count - 1].Seq : 0;
@@ -585,7 +619,14 @@ public static class FuzzTests
         return $"ok {start}-{start + count - 1}";
     }
 
-    public static void RunOneManaAwareSeed(ulong seed, Reach? reach = null)
+    /// <summary>CZ (0.3.23) reach for the command-zone arm (ruling 4a1c595 part A item 3).</summary>
+    public sealed class CzReach
+    {
+        public int Games, Cast, Tax, Ret704_6d, Declined, Damage21;
+        public override string ToString() => $"CZ-REACH games={Games} cmdCast={Cast} cmdTax={Tax} ret704_6d={Ret704_6d} cmdDeclined={Declined} cmdDamage21={Damage21}";
+    }
+
+    public static void RunOneManaAwareSeed(ulong seed, Reach? reach = null, CzReach? cz = null)
     {
             var pool = ExamplePool();
             var cardDb = pool?.db ?? TestHelpers.Cards();
@@ -640,7 +681,24 @@ public static class FuzzTests
                 if (seed % 8 == 3) d.AddRange(new[] { "dwarven_mauler", "dwarven_mauler", "t_sword", "t_sword", "t_rally", "t_rally" });
                 decks.Add(d);
             }
-            var eng = TestHelpers.NewGame(decks, seed, cardDb);
+            GameEngine eng;
+            if (cz != null)
+            {
+                // CZ arm: each player gets one commander (a quarter of seats two), from its own stream, and removal so 704.6d is
+                // reached; 40 life (903.7). The 1000 seeded games never come here (cz == null), so their bytes are unchanged.
+                var commanders = new List<List<string>>();
+                for (int p = 0; p < nPlayers; p++)
+                {
+                    var crng = new Random(unchecked((int)(seed * 41 + (ulong)p)));
+                    var ids = CommandZoneTests.CommanderIds;
+                    var mine = new List<string> { ids[crng.Next(ids.Length)] };
+                    if (crng.NextDouble() < 0.25) { var second = ids[crng.Next(ids.Length)]; if (second != mine[0]) mine.Add(second); }
+                    commanders.Add(mine);
+                    decks[p].AddRange(new[] { "cz_slay", "cz_slay", "cz_exile", "cz_exile", "cz_bounce" });
+                }
+                eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
+            }
+            else eng = TestHelpers.NewGame(decks, seed, cardDb);
             int steps = 0;
             // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
             // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
@@ -687,7 +745,7 @@ public static class FuzzTests
                                 {
                                     if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
                                     var def = eng.Cards.Get(ho.DefinitionId);
-                                    var cost = Costs.SpellTotal(eng.State, eng.Cards, pr.PlayerIndex, def, ImmutableArray<Target>.Empty); // 0.3.21: the engine's total
+                                    var cost = Costs.CastTotal(eng.State, eng.Cards, pr.PlayerIndex, a.CardObjectId); // 0.3.21: the engine's total
                                     if (!mana.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
                                     if (def.NeedsTargets && wardOut) continue;
                                 }
@@ -767,6 +825,12 @@ public static class FuzzTests
                             if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
                             break;
                         }
+                    case CommanderZoneChoiceRequest czq: // CZ: 704.6d, yes three times in four
+                        {
+                            var r = eng.SubmitDecision(new CommanderZoneChoiceResponse(czq.RequestId, czq.PlayerIndex, rng.NextDouble() < 0.75));
+                            if (!r.Ok) throw new Exception($"seed {seed}: commander choice: {r.Rejection}");
+                            break;
+                        }
                     case SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest: // I
                         {
                             var r = eng.SubmitDecision(SearchBot.Respond(eng.Pending, rng)!);
@@ -838,6 +902,17 @@ public static class FuzzTests
                 var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
                 if (!GameSerialization.StatesEqual(eng.State, rebuilt))
                     throw new Exception($"seed {seed}: replay mismatch {GameSerialization.StateHash(eng.State)} vs {GameSerialization.StateHash(rebuilt)}");
+            }
+            if (cz != null)
+            {
+                cz.Games++;
+                var czCasts = eng.Log.OfType<SpellCastEvent>().Where(e => e.FromCommandZone).ToList();
+                if (czCasts.Count > 0) cz.Cast++;
+                if (eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Request).OfType<ManaPaymentRequest>()
+                    .Any(q => CommandZoneTests.CommanderIds.Contains(q.DefinitionId) && q.Cost.Total > (cardDb.Get(q.DefinitionId).Cost ?? ManaCost.Zero).Total)) cz.Tax++;
+                if (eng.Log.OfType<ObjectMovedZoneEvent>().Any(e => e.Reason.StartsWith("704.6d"))) cz.Ret704_6d++;
+                if (eng.Log.OfType<CommanderReturnDeclinedEvent>().Any()) cz.Declined++;
+                if (eng.Log.OfType<PlayerLostEvent>().Any(e => e.Reason.StartsWith("704.6c"))) cz.Damage21++;
             }
             if (reach != null)
             {
@@ -932,4 +1007,28 @@ public static class FuzzTests
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
+
+    /// <summary>CZ (0.3.23, ruling 4a1c595 part A item 3, Q6): the command-zone arm, its own 200 seeds (the 1000 keep their bytes).
+    /// Commanders from CommandZoneTests, 40 life, removal in every deck. Reach floors on every counter.</summary>
+    [MtgTest]
+    public static void Test_Fuzz_CommandZoneArm_200Games()
+    {
+        if (ExamplePool() == null) throw new SkipException("contract/examples not on disk; fuzz ran without the example pool");
+        var cz = new CzReach();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (ulong seed = CzSeedBase; seed < CzSeedBase + 200; seed++)
+        {
+            try { RunOneManaAwareSeed(seed, null, cz); }
+            catch (Exception ex) when (!ex.Message.StartsWith("seed ")) { throw new Exception($"seed {seed}: {ex.Message}", ex); }
+        }
+        Console.WriteLine(cz + $" secs={sw.Elapsed.TotalSeconds:F1}");
+        var zero = new List<string>();
+        if (cz.Cast == 0) zero.Add("cmdCast");
+        if (cz.Tax == 0) zero.Add("cmdTax");
+        if (cz.Ret704_6d == 0) zero.Add("ret704_6d");
+        if (cz.Declined == 0) zero.Add("cmdDeclined");
+        if (cz.Damage21 == 0) zero.Add("cmdDamage21");
+        if (zero.Count > 0) throw new Exception("command-zone fuzz reach floor failed (count 0): " + string.Join(", ", zero));
+    }
+    internal const ulong CzSeedBase = 20000;
 }
