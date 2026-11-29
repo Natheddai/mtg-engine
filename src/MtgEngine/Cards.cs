@@ -105,7 +105,11 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Keyword = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Duration = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FromCommanderIdentity = false, // D1: addManaIdentity (903.4f, INT-7)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null); // I: an activated search (Arid Mesa)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null, // I: an activated search (Arid Mesa)
+    // 0.3.25 (v0.18): computed amounts, read when this effect is applied (608.2h): Value's (draw, life, damage, counters, tokens) and pump's.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? PowerAmount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? ToughnessAmount = null);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -165,7 +169,8 @@ public sealed record TriggerDef(
     Selector? Recipient = null, // E2: dealsDamage "...to a player/opponent/you"; INT-5: once per matching recipient
     string Scope = "self", // C0 (F3): trigger.scope. Player events (upkeep/endStep/draw): self ≡ you = the ability's controller's step/draw, each = every one
     ManaColor? ManaColor = null, // G1: a triggered addMana's color (EffectValue = the amount); not a mana ability (605.1b)
-    SearchSpec? Search = null // I: a triggered search (Effect = Search)
+    SearchSpec? Search = null, // I: a triggered search (Effect = Search)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null // 0.3.25 (v0.18): read at resolution (608.2h); EffectValue is then a placeholder
 );
 
 /// <summary>One structured static ability (CR 604/611; layers slice wires all
@@ -290,7 +295,8 @@ public sealed record CardDefinition(
     bool ProducesIsIntrinsic = false, // H1 (0.3.15): `Produces` is a printed basic land type's intrinsic ability written out (305.6), folded on load
     List<CostModifierDef>? CostModifiers = null, // 0.3.21 (v0.16): static cost modifiers this permanent has (read through EffectHooks.EffectiveCostModifiers)
     CostModifierDef? SelfCostModifier = null, // 0.3.21 (v0.16): "this spell costs ... less/more" (read by Costs while the card is being cast)
-    List<string>? ColorIdentity = null // 0.3.22 (ruling 11dcff7 P1): `colorIdentity` data (903.4); commander identity and deck legality only, never colour
+    List<string>? ColorIdentity = null, // 0.3.22 (ruling 11dcff7 P1): `colorIdentity` data (903.4); commander identity and deck legality only, never colour
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder
 )
 {
     public bool IsLand => Kind == CardKind.Land;

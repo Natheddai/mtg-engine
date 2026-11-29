@@ -430,6 +430,14 @@ public sealed partial class GameEngine
         // player do nothing: no mana, no search, no control change to them (800.4a, 800.4b); draws/life already no-op.
         bool ctlGone = !State.Players[ctl].IsAlive;
         if (ctlGone && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl) return RunTail(next, null);
+        // 0.3.25 (v0.18, 608.2h): this effect's computed amounts are read now, once, as it is applied (an earlier effect of the list has
+        // already happened; a later one reads its own when it comes). A target that left reads its last-known information.
+        if (e.Amount != null || e.PowerAmount != null || e.ToughnessAmount != null)
+        {
+            int? tobj = run.Target is { Type: TargetType.Permanent } rt ? rt.Id : null;
+            int Now(ComputedAmount? a, int dflt) => a == null ? dflt : AmountNow(a, ctl, src, tobj, null);
+            e = e with { Value = Now(e.Amount, e.Value), Power = Now(e.PowerAmount, e.Power), Toughness = Now(e.ToughnessAmount, e.Toughness) };
+        }
         switch (e.Effect)
         {
             case CardEffect.DrawCards:
@@ -440,7 +448,7 @@ public sealed partial class GameEngine
                 if (!State.Players[ctl].IsAlive) return RunTail(next, null); // the helper is a silent no-op for a gone player
                 return GainLifeNPausable(ctl, State.Players[ctl].Life + e.Value, next);
             case CardEffect.AddCounters:
-                if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var co))
+                if (e.Value > 0 && tgt != null && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
                     Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));
                 return RunTail(next, null);
             case CardEffect.DamageAny when tgt != null:

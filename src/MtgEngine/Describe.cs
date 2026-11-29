@@ -110,10 +110,10 @@ public static class Describe
             foreach (var r in def.Replacements)
                 out_.Add(ReplacementSentence(def, r, db));
         foreach (var t in def.Triggers ?? Enumerable.Empty<TriggerDef>())
-            out_.Add(TriggerSentence(def, t));
+            out_.Add(t.Amount is ComputedAmount ta ? TriggerSentence(def, t with { EffectValue = X }) + $" X is {ta.Describe()}." : TriggerSentence(def, t)); // 0.3.25
         if (def.IsSpell || def.Effect is CardEffect.CopyPermanent or CardEffect.CopySpell)
         {
-            var ss = SpellSentence(def, db);
+            var ss = def.EffectAmount is ComputedAmount sa ? SpellSentence(def with { EffectValue = X }, db) + $" X is {sa.Describe()}." : SpellSentence(def, db);
             if (!string.IsNullOrEmpty(ss)) out_.Add(ss);
         }
         return out_;
@@ -494,8 +494,12 @@ public static class Describe
         return "aeiou".Contains(c) ? "an" : "a";
     }
 
+    /// <summary>0.3.25: the value a computed amount is described with ("X"; the sentence then says what X is).</summary>
+    private const int X = int.MinValue;
+
     internal static string NumberWord(int n) => n switch
     {
+        X => "X",
         0 => "zero", 1 => "one", 2 => "two", 3 => "three", 4 => "four",
         5 => "five", 6 => "six", 7 => "seven", 8 => "eight", 9 => "nine",
         10 => "ten", 11 => "eleven", 12 => "twelve",

@@ -678,7 +678,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.18", "9.9" })
+        foreach (var v in new[] { "1.0", "0.19", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }
@@ -1366,7 +1366,7 @@ public static class InvariantTests
     /// <summary>Members and types a method body references (call/callvirt/newobj/
     /// ldftn targets, field refs, and isinst/castclass/box/ldtoken types),
     /// read from its IL. Minimal ECMA-335 operand walker; test-only.</summary>
-    private static IEnumerable<MemberInfo> IlReferences(MethodBase m)
+    internal static IEnumerable<MemberInfo> IlReferences(MethodBase m)
     {
         byte[]? il = m.GetMethodBody()?.GetILAsByteArray();
         if (il == null) yield break;

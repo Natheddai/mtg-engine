@@ -43,10 +43,16 @@ public sealed record FieldSpec(
     [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false,
     string? Since = null,           // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
     string? RequiredUnless = null,  // D2 (0.12): Required, unless this sibling field is present (createToken predefined)
-    Dictionary<string, string>? ValuesSince = null); // G1 (0.14): enum values that a file must declare a later schema MINOR for
+    Dictionary<string, string>? ValuesSince = null, // G1 (0.14): enum values that a file must declare a later schema MINOR for
+    string? AmountObjectSince = null); // 0.3.25 (v0.18): an amount slot that took integers only before this MINOR (pump power/toughness)
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null); // Since: E1 (0.9)
-public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null);
+/// <summary>An amount kind (walkthrough 3.2). 0.3.25 (v0.18): Since = first MINOR that has the kind; SupportedSince = the MINOR from which a
+/// defined kind is implemented (earlier files keep their verdict); ImplementedPositions = the amount classes it is implemented in (null =
+/// all of Positions); CountFields/CountOf = the selector `of` and fields a counted kind implements (the same set a counted cost amount
+/// implements, `costModifier.countFields`: one count vocabulary, D57).</summary>
+public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null,
+    string? Since = null, string? SupportedSince = null, string[]? ImplementedPositions = null, string[]? CountFields = null, string? CountOf = null);
 public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
 public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported);
 /// <param name="HostAffected">AE: true when the node is implemented with `affected: {relation:"host"}` ("equipped creature");
@@ -120,6 +126,10 @@ public sealed record V06Tables(
                         throw new InvalidOperationException($"v06 tables: shorthand {pos}.{w} uses field '{p.Name}' that is not legal at {pos}");
             }
         }
+        foreach (var (node, slots) in ComputedAmountSlots) // 0.3.25: a computed slot is an amount slot of a known node
+            foreach (var sl in slots)
+                if (!EffectNodes.TryGetValue(node, out var cn) || !cn.Slots.TryGetValue(sl, out var cs) || cs.Type != "amount")
+                    throw new InvalidOperationException($"v06 tables: amount.computedSlots.{node} names '{sl}', which is not an amount slot");
         foreach (var (kname, k) in KeywordExpansions) _ = JsonDocument.Parse(k);
         foreach (var (en, w) in TriggerShapes)
             if (!AbilityKinds["triggered"].EffectsImplemented.Contains(en))
@@ -137,6 +147,8 @@ public sealed record V06Tables(
     private static FieldSpec Sel(string pos, bool req = false) => new("selector", req, Position: pos);
     private static FieldSpec Amt(string cls, bool req, int min = 1) => new("amount", req, Position: cls, Min: min);
     private static FieldSpec Int(bool req = false, int? min = null) => new("int", req, Min: min);
+    /// <summary>0.3.25 (v0.18): pump's +N/+M: any integer as before, or (v0.18 files) a computed amount ("+X/+X where X is ...").</summary>
+    private static FieldSpec PumpAmt => new("amount", true, Position: "effect", AmountObjectSince: "0.18");
     private static FieldSpec Str(bool req = false) => new("string", req);
     private static FieldSpec Cond(string pos) => new("condition", false, Position: pos);
 
@@ -243,10 +255,20 @@ public sealed record V06Tables(
         {
             ["fixed"] = new("parse", new[] { "effect", "static", "trigger" }, true, new() { ["n"] = Int(true) }),
             ["x"] = new("announce", new[] { "effect" }, false),
+            // 0.3.25 (v0.18, ruling 9571415): count, statOf, greatest and total are read once, when the effect is applied (608.2h), in
+            // effect position only; a negative result is 0 (107.1b). Counted kinds count permanents with CostCountFields (D57).
             ["count"] = new("resolve", new[] { "effect", "static", "trigger" }, false,
-                new() { ["of"] = Sel("effectCount", true), ["times"] = Int(false, 1) }),
+                new() { ["of"] = Sel("effectCount", true), ["times"] = Int(false, 1) },
+                SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
+            ["greatest"] = new("resolve", new[] { "effect" }, false,
+                new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
+                Since: "0.18", SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
             ["statOf"] = new("resolve", new[] { "effect", "trigger" }, false,
-                new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Enum(new[] { "source", "target", "triggerObject" }, true) }),
+                new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Enum(new[] { "source", "target", "triggerObject" }, true, new[] { "source", "target" }) },
+                SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }),
+            ["total"] = new("resolve", new[] { "effect" }, false,
+                new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
+                Since: "0.18", SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
         };
 
         var costs = new Dictionary<string, CostKind>
@@ -325,7 +347,7 @@ public sealed record V06Tables(
                 ["keyword"] = Enum(DslVocabulary.Keywords, true) with { RequiredUnless = "keywords" },
                 ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, NonEmpty: true, Since: "0.14"), // G1: "gains hexproof and indestructible"
                 ["target"] = tgt }, "0.7"),
-            ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = Int(true), ["target"] = tgt, ["toughness"] = Int(true) }, "0.7"),
+            ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = PumpAmt, ["target"] = tgt, ["toughness"] = PumpAmt }, "0.7"),
             ["unattach"] = new(new() { ["attachment"] = Sel("attachment", true) }),
             // I (schema v0.15, CR 701.23/701.24): search your library. Exactly one of destination (every found card) or
             // destinations (one per card, in order: Cultivate). libraryTop goes with shuffle beforePlacing (701.24b).
@@ -527,7 +549,17 @@ public sealed record V06Tables(
     public const string CostTargets = "costTargets";
     /// <summary>0.3.22: the selector fields a counted cost amount (`per`, `totalManaValue`) implements; any other field legal at
     /// effectCount is Unimplemented there by name (manifest `costModifier.countFields`). Its `of` must be `permanent`.</summary>
-    public static readonly string[] CostCountFields = { "attacking", "controller", "notSubtypes", "notTypes", "of", "other", "subtypes", "supertypes", "token", "types" };
+    /// <summary>0.3.25 (v0.18, ruling 9571415): effect node -> the amount slots a computed amount is implemented in. Any other amount
+    /// slot holding a computed kind is Unimplemented by name (manifest `amount.computedSlots`).</summary>
+    public static readonly Dictionary<string, string[]> ComputedAmountSlots = new(StringComparer.Ordinal)
+    {
+        ["addCounters"] = new[] { "count" }, ["createToken"] = new[] { "count" }, ["damage"] = new[] { "amount" }, ["draw"] = new[] { "count" },
+        ["gainLife"] = new[] { "amount" }, ["loseLife"] = new[] { "amount" }, ["pump"] = new[] { "power", "toughness" },
+    };
+    /// <summary>0.3.25: the ability kinds (and `spell`) whose effects may carry a computed amount (manifest `amount.computedOwners`).</summary>
+    public static readonly string[] ComputedAmountOwners = { "activated", "spell", "triggered" };
+
+    public static string[] CostCountFields => new[] { "attacking", "controller", "notSubtypes", "notTypes", "of", "other", "subtypes", "supertypes", "token", "types" };
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §1/§6): the fields of a cost modifier. With `affected` (and `appliesTo`): the
     /// static ability kind. Without: the card's self `costModifier` (W4). `amount` is an object: `mana` (part 1), or `per` /
@@ -610,7 +642,9 @@ public sealed record V06Tables(
             ["v06OnlyShorthands"] = V06OnlyShorthands.GroupBy(x => x.Position).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Select(x => x.Word).OrderBy(w => w, StringComparer.Ordinal).ToArray()),
         },
-        ["amount"] = new Dictionary<string, object> { ["kinds"] = AmountKinds },
+        // 0.3.25 (v0.18): the effect slots a computed amount (any kind but fixed) is implemented in, and the ability kinds whose
+        // effects may carry one; `statOf` `of: target` needs a targeted effect in the same spell or ability (Constraint).
+        ["amount"] = new Dictionary<string, object> { ["kinds"] = AmountKinds, ["computedSlots"] = ComputedAmountSlots, ["computedOwners"] = ComputedAmountOwners },
         ["costs"] = new Dictionary<string, object> { ["kinds"] = CostKinds },
         ["conditions"] = new Dictionary<string, object> { ["kinds"] = ConditionKinds },
         ["abilityKinds"] = AbilityKinds,

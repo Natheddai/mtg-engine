@@ -64,6 +64,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D54 | 0.3.22, cost modifiers part 2 | Counted cost amounts read at lock-in; activated-ability modifiers read the source, the keyword and the targets (target before price, per-target affordability); printed colours from the mana cost or the colour indicator |
 | D55 | 0.3.23, command zone part A | Commanders are card objects keyed at setup (command-zone mode beside name mode); the tax in `Costs`; 704.6d asked before the check acts, a decline is a fact; commander damage stated on the event |
 | D56 | 0.3.24, command zone part B | 903.9b: a rules-made replacement candidate; the replacement pass can stop to ask the owner and commits nothing; answers are staged inputs re-run at resume; draws, re-offers and index 62 |
+| D57 | 0.3.25, computed amounts | One amount reader (`Amounts`) for effect amounts and counted cost amounts; read once when the effect is applied, every remainder carries the number; LKI from the logged move; v0.18 gates the verdicts |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -586,3 +587,25 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   the event again (903.9b "may apply more than once", 616.1f "now applicable"; no source settles it); (c) the post-pass also
   lets a stored entry that became applicable after a later one apply (616.1f), for commander events only; other events keep
   the single pass.
+- 2026-11-29 (0.3.25, computed amounts, ruling 9571415) — **D57.** (1) *One reader.* `Amounts.cs` reads every computed amount:
+  `count` (permanents matching `of`, `times` each), `greatest` / `total` (a `stat` among them), `statOf` (`stat` of the
+  `source` or the `target`). A counted cost amount is the same reading: `per` is `count` (times the mana amount) and
+  `totalManaValue` is `total` of `manaValue`; `Costs.AmountOf` calls `Amounts.Count` / `Amounts.TotalManaValue`, and the
+  selector rules are shared (position `effectCount`; manifest `countFields` / `countOf` on each counted kind are the cost
+  modifier's `CostCountFields`). So a count means the same thing everywhere. (2) *When.* 608.2h: the engine reads the amount
+  as the effect is applied — the spell's switch, the trigger's branch, `RunAbilityEffect` for each effect of a list (a later
+  effect reads its own after the earlier ones happened) — and every remainder (`DamageSetRemainder`, `LifeSetRemainder`,
+  `DamagePlayersTail`) carries the number, so a pause or a mid-resolution change never re-reads it. 107.1b: a negative result
+  is 0; a 0 deals, loses or gains nothing (the damage and loss helpers now run their tail on 0; a gain of 0 is no event).
+  (3) *Which object.* A referenced object still on the battlefield (the same object, 400.7) gives its characteristics now
+  (layers included); a spell's own `source` is its card; an object that left gives the `LastKnown` of its latest logged move
+  (`LastKnownFromLog`; a dies trigger and a sacrificed source alike). (4) *Data.* The reducer moves a computed amount to
+  `computedAmounts.<slot>` with a placeholder in the slot; the loader attaches it (`EffectAmount`, `TriggerDef.Amount`,
+  `AbilityEffect.Amount`/`PowerAmount`/`ToughnessAmount`); it rides the queued trigger, the stack item and the delayed trigger
+  (null-omitted, so every existing log keeps its bytes). (5) *Versions (I13).* v0.18 implements `count`/`statOf` (defined
+  since v0.6; `supportedSince`) and adds `greatest`/`total` (`since`) and pump's amount (`amountObjectSince`); a v0.6–v0.17
+  file keeps its verdict and cause (the compiler fixture's verdicts are unchanged). Effect position only (`implementedPositions`);
+  slots per `computedSlots`, owners per `computedOwners`; `statOf` `of: target` needs a targeted effect (Constraint);
+  `triggerObject` is Unimplemented by name. Ablations (`Amounts.TestAblation`): `NoFloor`, `NoLastKnown`, `RecountEachRecipient`.
+  **Declared approximation:** a referenced card in a hand is read from its printed characteristics (608.2h speaks of public
+  zones; no card in the pools reads a hand card's stat).

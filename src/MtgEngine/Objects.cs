@@ -80,7 +80,8 @@ public sealed record StackItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastKnownInfo? SourceLki = null, // 113.7a/608.2h: refreshed when the source moves
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? Effects = null, // 0.3.2: the ability's effect list (finding 13)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null, // G1: a triggered addMana's color, stated at placement
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null // I: a triggered search, stated at placement
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null, // I: a triggered search, stated at placement
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null // 0.3.25: a triggered computed amount, read at resolution (608.2h)
 );
 
 /// <summary>
@@ -131,7 +132,8 @@ public sealed record QueuedTrigger(
     string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
     bool RequiresCommander = false, // intervening-if controlsCommander (checked at queue + place + resolve)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null, // G1: a triggered addMana's color
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null // I: a triggered search
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null, // I: a triggered search
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null // 0.3.25: a computed amount, read at resolution
 );
 
 /// <summary>A delayed triggered ability (CR 603.7) waiting for its step. Lives in state.</summary>
@@ -147,7 +149,8 @@ public sealed record DelayedTrigger(
     TurnStep FireStep,
     LastKnownInfo LastKnown,
     string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
-    bool RequiresCommander = false // intervening-if controlsCommander (checked at fire)
+    bool RequiresCommander = false, // intervening-if controlsCommander (checked at fire)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null // 0.3.25: read when the fired trigger resolves
 );
 
 /// <summary>One active continuous effect (CR 611; layers slice carries the full
