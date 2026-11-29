@@ -41,7 +41,14 @@ public sealed record GameObject(
     // F (0.3.13, CR 716.3b/716.3c): a spell on the stack cast as an Adventure (or a copy of one): it has only its alternative
     // characteristics. Set by SpellCastEvent / SpellCopiedEvent; every zone change builds a fresh object, so it never survives
     // leaving the stack (716.4). Serialized only when true.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false,
+    // CZ (0.3.23, CR 903.3): a commander card. The id the card got in the command zone at setup, carried by every zone change
+    // (MoveZone, RebuildProposed) like IsToken; never set on a token, a token copy or a spell copy. Read through
+    // EffectHooks.IsCommander. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int? CommanderKey = null,
+    // CZ (704.6d): the owner declined the command zone at a check while this object was in a graveyard or exile. A new object
+    // (the next zone change) clears it. Set only by CommanderReturnDeclinedEvent. Serialized only when true.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CommanderReturnDeclined = false
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has

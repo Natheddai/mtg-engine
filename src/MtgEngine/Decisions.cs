@@ -29,6 +29,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(SearchLibraryRequest), "searchLibrary")]
 [JsonDerivedType(typeof(ArrangeLibraryTopRequest), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsRequest), "assignFoundCards")]
+[JsonDerivedType(typeof(CommanderZoneChoiceRequest), "commanderZoneChoice")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind);
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
@@ -103,6 +104,10 @@ public sealed record ArrangeLibraryTopRequest(int RequestId, int PlayerIndex, in
 /// and the slots differ (INT-10: with fewer found, the slots fill in written order).</summary>
 public sealed record AssignFoundCardsRequest(int RequestId, int PlayerIndex, int SourceStackId, ImmutableArray<int> Cards, ImmutableArray<string> Slots)
     : DecisionRequest(RequestId, PlayerIndex, "AssignFoundCards");
+/// <summary>CZ (0.3.23, CR 704.6d; 903.9b in part B): the owner of commander ObjectId may put it into the command zone. Rule
+/// names the rule offering it ("704.6d").</summary>
+public sealed record CommanderZoneChoiceRequest(int RequestId, int PlayerIndex, int ObjectId, string Rule, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "CommanderZoneChoice");
 
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>
 public sealed record ManaAllocation(int White, int Blue, int Black, int Red, int Green, int Colorless)
@@ -162,6 +167,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(SearchLibraryResponse), "searchLibrary")]
 [JsonDerivedType(typeof(ArrangeLibraryTopResponse), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
+[JsonDerivedType(typeof(CommanderZoneChoiceResponse), "commanderZoneChoice")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -177,6 +183,8 @@ public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, Immut
 public sealed record ArrangeLibraryTopResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Order) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>CardForSlot[i]: the found card that goes to Slots[i].</summary>
 public sealed record AssignFoundCardsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardForSlot) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>CZ: true = put the commander into the command zone.</summary>
+public sealed record CommanderZoneChoiceResponse(int RequestId, int PlayerIndex, bool ToCommandZone) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record TargetSelectionResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ChooseCopyTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaPaymentResponse(int RequestId, int PlayerIndex, Dictionary<ManaColor, int>? GenericFrom) : DecisionResponse(RequestId, PlayerIndex);

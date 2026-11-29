@@ -706,21 +706,33 @@ public static class EffectHooks
     public static bool ReplacementHolds(ReplacementEntry e, int controller, GameState state, CardDatabase cards)
         => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, o => Ctl(o, state, cards, StoredCtl.Conditions));
 
+    /// <summary>CZ (0.3.23, CR 903.3/903.3d, INT-16): a commander card object (never a token, token copy or spell copy; a commander
+    /// under a copy effect stays one).</summary>
+    public static bool IsCommander(GameObject o) => o.CommanderKey != null;
+
+    /// <summary>"Controls a commander" (903.3d), the one reading for every reader (activateIf, intervening if, asLongAs).
+    /// Command-zone mode: <paramref name="controller"/> controls (I23) a battlefield permanent that is a commander, any player's
+    /// (INT-16). Name mode (D1): controls a permanent whose definition is their own designated commander (known approximation:
+    /// a copy matches too; retire with name mode).</summary>
+    public static bool ControlsCommander(int controller, GameState state, Func<GameObject, int> ctlOf)
+    {
+        bool cz = state.CommandZoneMode && (GameEngine.TestCzAblation & GameEngine.CzAblation.CommanderByDefId) == 0;
+        string? cmd = state.Players[controller].CommanderDefId, partner = state.Players[controller].PartnerDefId; // D1: either commander
+        if (!cz && string.IsNullOrEmpty(cmd)) return false;
+        foreach (var id in state.Battlefield)
+        {
+            if (!state.Objects.TryGetValue(id, out var o)) continue;
+            if (ctlOf(o) != controller) continue;
+            if (cz) { if (IsCommander(o)) return true; continue; }
+            if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.IsNullOrEmpty(partner) && o.DefinitionId.Equals(partner, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
     private static bool WhileHolds(string? controlsDef, bool requiresCommander, int controller, GameState state, Func<GameObject, int> ctlOf)
     {
-        if (requiresCommander)
-        {
-            string? cmd = state.Players[controller].CommanderDefId, partner = state.Players[controller].PartnerDefId; // D1: either commander
-            if (string.IsNullOrEmpty(cmd)) return false;
-            foreach (var id in state.Battlefield)
-            {
-                if (!state.Objects.TryGetValue(id, out var o)) continue;
-                if (ctlOf(o) != controller) continue;
-                if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
-                if (!string.IsNullOrEmpty(partner) && o.DefinitionId.Equals(partner, StringComparison.OrdinalIgnoreCase)) return true;
-            }
-            return false;
-        }
+        if (requiresCommander) return ControlsCommander(controller, state, ctlOf);
         if (controlsDef != null)
         {
             foreach (var id in state.Battlefield)

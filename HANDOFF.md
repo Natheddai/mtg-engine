@@ -3,15 +3,20 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.22, Card DSL schema v0.17.
-- **Current ruling:** `9919ea8` — cost modifiers part 2 and printed colours approved (0.3.22); next: the command-zone
-  walkthrough, docs only. Written: `docs/walkthroughs/2026-11-29-command-zone.md` (setup 903.6/903.7, casting and tax
-  903.8, return by 704.6d and 903.9b, commander damage 704.6c/903.10a, 903.3/903.3d, leaving 800.4a; questions Q1-Q7).
+- **Version:** engine 0.3.23, Card DSL schema v0.17.
+- **Current ruling:** `4a1c595` — command-zone walkthrough approved with changes; part A coded (0.3.23): setup (903.6/903.7),
+  casting with the tax (903.8), 704.6d with the decline flag, commander damage (704.6c/903.10a), "controls a commander"
+  (INT-16), leave cases (a), (b), (c), (f); the command-zone fuzz arm; selector `token` at `effectCount`. D55.
+- **Command zone:** part A done. Part B (next, 0.3.24): 903.9b (walkthrough §3.2) with draws (Q3, a declared approximation:
+  a draw redirected to the command zone is a replaced draw), Q5 (re-offer after a later change), the reserved replacement
+  index 62 as a named constant rejected by name at load, leave cases (d) and (e). The finish-line game from the three real
+  decklists waits for a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** docs only (the walkthrough, this file, the ruling). No code.
-- **Next slice:** as the reviewer rules on the command-zone walkthrough (stop for review; no code before go-ahead).
+- **This slice touched:** `Events.cs`, `State.cs`, `Objects.cs`, `Engine.cs`, `EngineActivated.cs`, `Effects.cs`, `Costs.cs`,
+  `Decisions.cs`, `ReplacementOrder.cs`, `DslV06Tables.cs`; schema v0.17 `token` description; contract pack.
+- **Next slice:** command zone part B, after review of part A.
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
   with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
@@ -63,6 +68,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-23** — Ruling 11dcff7 P2: `A2OrderGateTests.Test_A2_LayerEntriesFor_OrderUnchanged` failed once in 0.3.21 (a nested
   reflection exception); it did not fail in any run of 0.3.22. The runner now fails any test that leaves a static ablation or
   auto-answer flag set (`StaticGuard`), so that cause is ruled out from here on. Cause unknown; record only.
+- **O-24** — Retire name mode (`CommanderDefIds`/`PartnerDefIds`, D1) once its tests move to command-zone mode: there a
+  token copy or Clone of your commander "is" your commander (a known wrong answer, 903.3). Command-zone mode is the general
+  rule; name mode is the special case (ruling 4a1c595 change 4).
+- **O-25** — Until part B (903.9b), a commander put into its owner's hand or library goes there: a bounced or tucked commander
+  is not offered the command zone (704.6d covers graveyard and exile only). Cast from the hand it pays no tax and isn't counted.
 - **O-8** — Compiler fixture `tests/fixtures/oracle_v06_random.jsonl`, stamp
   0.8: 2,000/2,000 agree, cause compared on schema-valid lines only; a
   schema-invalid line's cause is unspecified (ruling 1641bdf).

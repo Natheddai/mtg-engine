@@ -22,6 +22,11 @@ public sealed class NewGameOptions
     public List<string>? CommanderDefIds { get; set; }
     /// <summary>D1: a second commander per player (two commanders, 702.124; null = none). Its color identity joins the first's.</summary>
     public List<string?>? PartnerDefIds { get; set; }
+    /// <summary>CZ (0.3.23, CR 903.6, 702.124b): command-zone mode. Per player, 0-2 commander cards that begin in the command
+    /// zone (not in the decklist). Replaces CommanderDefIds/PartnerDefIds (name mode); the two can't be combined.</summary>
+    public List<List<string>>? CommandZone { get; set; }
+    /// <summary>CZ (903.7): starting life (null = 20). A Commander game passes 40.</summary>
+    public int? StartingLife { get; set; }
     public required CardDatabase Cards { get; set; }
 }
 
@@ -58,6 +63,10 @@ public sealed partial class GameEngine
     // the battlefield, whose source retirements are logged at the batch end. Engine memory only across the batch's own 616.1
     // pauses (CheckSbaMark traps any other survival), so a rebuilt engine never needs it.
     private SbaBatch? _sbaBatch;
+    // CZ (0.3.23, CR 704.6d): the owners' answers so far in the SBA check being asked (object id -> to the command zone). Engine
+    // memory only while a CommanderZoneChoiceRequest is pending; nothing is committed until every offer is answered, and each
+    // resume re-gathers from live state with these answers (I18). Cleared by the check that uses them, a leave and teardown.
+    private ImmutableDictionary<int, bool>? _czAnswers;
     private sealed class SbaBatch
     {
         public required GameState S0 { get; init; }
@@ -119,6 +128,20 @@ public sealed partial class GameEngine
                 if (pid != null) opts.Cards.Get(pid);
         }
 
+        if (opts.CommandZone != null)
+        {
+            if (opts.CommanderDefIds != null || opts.PartnerDefIds != null)
+                throw new ArgumentException("CommandZone replaces CommanderDefIds/PartnerDefIds; pass one or the other.");
+            if (opts.CommandZone.Count != opts.PlayerCount)
+                throw new ArgumentException("CommandZone count must equal player count.");
+            foreach (var cz in opts.CommandZone)
+            {
+                if (cz.Count > 2) throw new ArgumentException("At most two commanders per player (702.124).");
+                foreach (var cid in cz) opts.Cards.Get(cid);
+            }
+        }
+        if (opts.StartingLife is int sl && sl <= 0) throw new ArgumentException("StartingLife must be positive.");
+
         var eng = new GameEngine(opts.Cards);
         var names = opts.PlayerNames ?? Enumerable.Range(0, opts.PlayerCount).Select(i => $"P{i}").ToList();
         while (names.Count < opts.PlayerCount) names.Add($"P{names.Count}");
@@ -130,7 +153,8 @@ public sealed partial class GameEngine
             ImmutableArray<ReplacementEntry>.Empty, 1, ImmutableArray<CopyEntry>.Empty, 1, null,
             GameStatus.PreGameMulligan, null, null);
         eng.State = empty;
-        eng.Append(new GameCreatedEvent(0, EventSchema.Version, opts.Seed, opts.PlayerCount, opts.Decklists, names, opts.CommanderDefIds, opts.PartnerDefIds));
+        eng.Append(new GameCreatedEvent(0, EventSchema.Version, opts.Seed, opts.PlayerCount, opts.Decklists, names, opts.CommanderDefIds, opts.PartnerDefIds,
+            opts.CommandZone?.Select(l => l.ToList()).ToList(), opts.StartingLife));
         for (int p = 0; p < opts.PlayerCount; p++) eng.ShufflePlayer(p);
         for (int p = 0; p < opts.PlayerCount; p++) eng.DrawN(p, 7);
         eng.AutoAdvance();
@@ -313,12 +337,12 @@ public sealed partial class GameEngine
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
                 new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
-                    CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken }, // E1: a token stays a token (111.1); C0: 122.2
+                    CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
             DamageResume g => new DamageDealtEvent(0, g.SourceId, g.SourceController, g.Amount,
-                g.RecipPlayer, g.RecipObj, g.IsCombat, g.LifeGained, g.Deathtouch, g.CauseStack),
+                g.RecipPlayer, g.RecipObj, g.IsCombat, g.LifeGained, g.Deathtouch, g.CauseStack, CommanderDamageKey(g.SourceId, g.IsCombat)), // CZ: from the live source (I18)
             LifeResume l => new LifeChangedEvent(0, l.LifePlayer, l.LifeNewLife),
             _ => null,
         };
@@ -487,7 +511,7 @@ public sealed partial class GameEngine
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
             case CastTail ct:
-                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure));
+                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone));
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
@@ -730,7 +754,7 @@ public sealed partial class GameEngine
         if (amount <= 0) return true;
         int gained = lifelink ? amount : 0;
         return CommitThenTail(new DamageDealtEvent(0, sourceId, sourceController, amount,
-            recipPlayer, recipObj, true, gained, deathtouch, null), tail,
+            recipPlayer, recipObj, true, gained, deathtouch, null, CommanderDamageKey(sourceId, true)), tail,
             dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 
@@ -747,7 +771,7 @@ public sealed partial class GameEngine
         { dt = HasKeyword(so, Keywords.Deathtouch); ll = HasKeyword(so, Keywords.Lifelink); }
         int gained = ll ? amount : 0;
         return CommitThenTail(new DamageDealtEvent(0, sourceId, sourceController, amount,
-            recipPlayer, recipObj, false, gained, dt, causeStack), tail,
+            recipPlayer, recipObj, false, gained, dt, causeStack, CommanderDamageKey(sourceId, false)), tail,
             dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 
@@ -845,6 +869,7 @@ public sealed partial class GameEngine
             (SearchLibraryRequest slr, SearchLibraryResponse slresp) => SubmitSearchLibrary(slr, slresp), // I
             (ArrangeLibraryTopRequest alr, ArrangeLibraryTopResponse alresp) => SubmitArrangeLibraryTop(alr, alresp),
             (AssignFoundCardsRequest afr, AssignFoundCardsResponse afresp) => SubmitAssignFoundCards(afr, afresp),
+            (CommanderZoneChoiceRequest czr, CommanderZoneChoiceResponse czresp) => SubmitCommanderZoneChoice(czr, czresp),
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
@@ -856,6 +881,16 @@ public sealed partial class GameEngine
     /// <summary>TEST-ONLY ablations for slice J Part B (each shown failing in the leave test). Never set by engine code.</summary>
     [Flags] internal enum BAblation { None = 0, ClearAllOnLeave = 1, EarlyNextTurn = 2, CopyChoiceAskShort = 4, CopyKeepRejected = 8 }
     internal static BAblation TestBAblation { get; set; }
+    /// <summary>CZ (0.3.23) test-only ablations: the key not carried by a zone change; 704.6d without the decline flag (offered at
+    /// every check); 704.6c counting non-combat damage; "controls a commander" by def id in command-zone mode; the tax counted
+    /// per object (lost on a zone change).</summary>
+    [Flags] internal enum CzAblation { None = 0, NoKeyCarry = 1, NoDeclineFlag = 2, NonCombatCounts = 4, CommanderByDefId = 8, PerObjectCount = 16 }
+    internal static CzAblation TestCzAblation { get; set; }
+    /// <summary>CZ (903.10a): the key a damage event states: the source's own commander key, on combat damage only (the
+    /// NonCombatCounts ablation states it on any damage).</summary>
+    internal int? CommanderDamageKey(int sourceId, bool isCombat)
+        => (isCombat || (TestCzAblation & CzAblation.NonCombatCounts) != 0) && State.Objects.TryGetValue(sourceId, out var so) ? so.CommanderKey : null;
+    private static int? CarryKey(GameObject old) => (TestCzAblation & CzAblation.NoKeyCarry) != 0 ? null : old.CommanderKey;
     /// <summary>TEST-ONLY seam: called with the stack id each time ResolveTop starts resolving an item (the leave test's
     /// "nothing resolves twice" check). Never set by engine code.</summary>
     internal static Action<GameEngine, int>? TestOnResolveStart { get; set; }
@@ -884,6 +919,7 @@ public sealed partial class GameEngine
                     Append(new RemovedFromCombatEvent(0, id, "800.4a: its controller left the game"));
         Append(new PlayerLeftEvent(0, L));
         Pending = null;
+        _czAnswers = null; // CZ (704.6d): the check is asked again from live state; the leaver's commanders left with them (800.4a)
         if (State.IsGameOver) { ClearStaging(); return; }
         bool asksL = asked?.PlayerIndex == L;
         bool ran = false; // a dropped staging ran its tail (it may have paused or asked again)
@@ -956,7 +992,7 @@ public sealed partial class GameEngine
 
     private void ClearStaging()
     {
-        _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null;
+        _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
         _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; Pending = null;
     }
 
@@ -1156,7 +1192,7 @@ public sealed partial class GameEngine
         var lki = LkiOf(old);
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
-            toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken }; // E1: a token stays a token (111.1); C0: 122.2
+            toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
@@ -1287,19 +1323,7 @@ public sealed partial class GameEngine
 
     /// <summary>controlsCommander predicate: controller controls their designated commander.</summary>
     private bool ControlsCommander(int player)
-    {
-        var pl = State.Players[player];
-        string? cmd = pl.CommanderDefId, partner = pl.PartnerDefId; // D1: either of two commanders
-        if (string.IsNullOrEmpty(cmd)) return false;
-        foreach (var id in State.Battlefield)
-        {
-            if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (Ctl(o, StoredCtl.Conditions) != player) continue; // I23
-            if (o.DefinitionId.Equals(cmd, StringComparison.OrdinalIgnoreCase)) return true;
-            if (!string.IsNullOrEmpty(partner) && o.DefinitionId.Equals(partner, StringComparison.OrdinalIgnoreCase)) return true;
-        }
-        return false;
-    }
+        => EffectHooks.ControlsCommander(player, State, o => Ctl(o, StoredCtl.Conditions)); // I23; CZ: one reader (903.3d)
 
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
@@ -1574,7 +1598,11 @@ public sealed partial class GameEngine
         // F (716.3d): from exile only with this player's permission, and never as an Adventure.
         bool fromExile = !asAdventure && State.Exile.Contains(handCardId)
             && (State.PlayPermissions?.Any(p => p.ObjectId == handCardId && p.Player == req.PlayerIndex) ?? false);
-        if (!pl.Hand.Contains(handCardId) && !fromExile) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
+        // CZ (903.8): a commander its owner owns, from the command zone (never as an Adventure: not in this slice).
+        bool fromCommand = !asAdventure && State.Command.Contains(handCardId) && ho.CommanderKey != null && ho.OwnerIndex == req.PlayerIndex;
+        if (State.Command.Contains(handCardId) && !fromCommand)
+            return SubmitResult.Fail($"Card {handCardId} is in the command zone but is not a commander you own (903.8).");
+        if (!pl.Hand.Contains(handCardId) && !fromExile && !fromCommand) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
         CardDefinition def;
         try { def = Cards.Get(ho.DefinitionId); }
         catch { return SubmitResult.Fail($"Unknown card {ho.DefinitionId}."); }
@@ -1678,12 +1706,18 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Total cost to cast (601.2f): one function, `Costs.SpellTotal` (D53).</summary>
-    private ManaCost TotalCastCost(CardDefinition def, ImmutableArray<Target> targets, int caster)
-        => Costs.SpellTotal(State, Cards, caster, def, targets);
+    private ManaCost TotalCastCost(CardDefinition def, ImmutableArray<Target> targets, int caster, int cardId)
+        => Costs.SpellTotal(State, Cards, caster, def, targets,
+            (TestCzAblation & CzAblation.PerObjectCount) != 0 && CommanderKeyIfInCommandZone(cardId) != cardId ? (CommanderKeyIfInCommandZone(cardId) is null ? null : -1)
+            : CommanderKeyIfInCommandZone(cardId));
+
+    /// <summary>CZ (903.8): the commander key of a card being cast from the command zone (null otherwise).</summary>
+    private int? CommanderKeyIfInCommandZone(int cardId)
+        => State.Command.Contains(cardId) && State.Objects.TryGetValue(cardId, out var o) ? o.CommanderKey : null;
 
     private SubmitResult RequestManaPayment(int playerIndex, int handCardId, CardDefinition def, ImmutableArray<Target> targets)
     {
-        var cost = TotalCastCost(def, targets, playerIndex);
+        var cost = TotalCastCost(def, targets, playerIndex, handCardId);
         var pool = State.Players[playerIndex].Mana;
         if (_cast != null) _cast = _cast with { LockedCost = cost }; // 601.2f: the total is locked in here (walkthrough §4)
         Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, pool, handCardId, def.Id);
@@ -1695,7 +1729,7 @@ public sealed partial class GameEngine
         if (_cast == null || _cast.HandCardId != req.HandCardId)
             return SubmitResult.Fail("No matching cast in progress (stale mana request).");
         var def = Cards.Get(req.DefinitionId);
-        var cost = (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex); // 601.2f: pay the locked-in total
+        var cost = (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex, req.HandCardId); // 601.2f: pay the locked-in total
         var pool = State.Players[req.PlayerIndex].Mana;
         ManaPool? after;
         if (cost.IsZero) after = pool;
@@ -1717,8 +1751,9 @@ public sealed partial class GameEngine
         // at resume on pause — never on a fast-path skip.
         int predictedStackObj = State.NextObjectId;
         int stackId = State.NextStackId;
+        bool fromCommand = CommanderKeyIfInCommandZone(req.HandCardId) != null; // CZ (903.8): counted for the tax
         var mv = MoveZone(req.HandCardId, Zone.Stack, null, $"cast {def.Name}",
-            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null));
+            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand));
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume announces the cast
         if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
         if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");
@@ -2488,6 +2523,7 @@ public sealed partial class GameEngine
             throw new InvalidOperationException($"E1: trigger group '{_group.Kind}' outlived its event (pending {Pending?.GetType().Name ?? "none"}).");
         if (_sbaMark == null && _sbaBatch == null) return;
         if (_sbaMark != null && Pending is ReplacementOrderRequest r && r.RequestId == _sbaMarkRequest) return;
+        if (_sbaMark != null && _sbaBatch == null && Pending is CommanderZoneChoiceRequest cz && cz.RequestId == _sbaMarkRequest) return; // CZ: 704.6d asking
         throw new InvalidOperationException(_sbaMark == null
             ? "D1: SBA batch context outlived its pass."
             : $"D1: SBA fixed-point mark outlived its pass (pending {Pending?.GetType().Name ?? "none"}, request {(Pending as ReplacementOrderRequest)?.RequestId.ToString() ?? "-"}, mark request {_sbaMarkRequest?.ToString() ?? "-"}).");
@@ -2498,8 +2534,8 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; return; }
-            if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest) return; // unwound from a pause or a resolution-time choice (I)
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; return; }
+            if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest or CommanderZoneChoiceRequest) return; // unwound from a pause or a resolution-time choice (I)
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
             if (State.Status == GameStatus.PreGameMulligan)
@@ -2747,6 +2783,13 @@ public sealed partial class GameEngine
         var before = State;
         if (RunSbaOnce())
         {
+            if (Pending is CommanderZoneChoiceRequest cz)
+            {
+                // CZ (704.6d): the check is asking before it acts; nothing changed, so it is not a pass that acted. The previous
+                // pass's mark (if any) stays, re-keyed to this request (CheckSbaMark).
+                if (_sbaMark != null) _sbaMarkRequest = cz.RequestId;
+                return true;
+            }
             _sbaMark = before;
             _sbaMarkRequest = Pending is ReplacementOrderRequest r ? r.RequestId : null;
             return true;
@@ -2766,12 +2809,27 @@ public sealed partial class GameEngine
     private bool RunSbaOnce()
     {
         var s0 = State;
+        // CZ (704.6d): ask every offer of this check before anything is performed (the choice is part of the check, 704.3).
+        var offers = CommanderReturnOffers(s0);
+        var answers = _czAnswers ?? ImmutableDictionary<int, bool>.Empty;
+        if (offers.FirstOrDefault(o => !answers.ContainsKey(o.Id)) is GameObject ask)
+        {
+            Pending = new CommanderZoneChoiceRequest(NextReq(), ask.OwnerIndex, ask.Id, "704.6d",
+                $"Your commander {Cards.Get(ask.DefinitionId).Name} is in {(ask.Zone == Zone.Exile ? "exile" : "your graveyard")}: put it into the command zone? (704.6d)");
+            return true;
+        }
+        _czAnswers = null;
+        var toCommand = offers.Where(o => answers[o.Id]).Select(o => o.Id).ToList();
+        foreach (var o in offers.Where(o => !answers[o.Id]))
+            Append(new CommanderReturnDeclinedEvent(0, o.Id)); // not an action (704.3): the check isn't repeated for it
         var losers = new List<(int PlayerIndex, string Reason)>();
         foreach (var pl in s0.Players)
         {
             if (!pl.IsAlive) continue;
             if (pl.Life <= 0) losers.Add((pl.Index, "704.5a: life 0 or less"));
             else if (pl.AttemptedDrawFromEmpty) losers.Add((pl.Index, "704.5b: drew from an empty library"));
+            // CZ (704.6c, 903.10a): 21 or more combat damage from one commander. A leaver's commander still counts (Q4, D-entry).
+            else if (pl.CommanderDamage?.Any(d => d.Amount >= 21) == true) losers.Add((pl.Index, "704.6c: 21 combat damage from one commander"));
         }
         // Each object once, by the first rule that applies (f, then g, then j).
         var moveRule = new Dictionary<int, string>();
@@ -2833,14 +2891,15 @@ public sealed partial class GameEngine
         // triggers triggered on the move (111.7's note).
         var ceased = (TestSbaAblation & SbaAblation.NoTokenCease) != 0 ? new List<GameObject>()
             : s0.Objects.Values.Where(o => o.IsToken && o.Zone != Zone.Battlefield).OrderBy(o => o.Id).ToList();
-        if (losers.Count == 0 && moveRule.Count == 0 && unattach.Count == 0 && ceased.Count == 0) return false;
-        var moves = s0.Battlefield.Where(moveRule.ContainsKey).Select(id => (id, moveRule[id])).ToImmutableArray();
+        if (losers.Count == 0 && moveRule.Count == 0 && unattach.Count == 0 && ceased.Count == 0 && toCommand.Count == 0) return false;
+        var moves = s0.Battlefield.Where(moveRule.ContainsKey).Select(id => (id, moveRule[id]))
+            .Concat(toCommand.Select(id => (id, "704.6d: commander to the command zone"))).ToImmutableArray();
         var actions = unattach.Select(id => new SbaAction("704.5n", id, null))
             .Concat(ceased.Select(o => new SbaAction("704.5d", o.Id, null)))
             .Concat(moves.Select(m => new SbaAction(Rule(m.Item2), m.id, null)))
             .Concat(losers.Select(l => new SbaAction(Rule(l.Reason), null, l.PlayerIndex))).ToImmutableArray();
         Append(new StateBasedActionsEvent(0, actions));
-        _sbaBatch = new SbaBatch { S0 = s0, Members = moveRule.Keys.ToImmutableHashSet() };
+        _sbaBatch = new SbaBatch { S0 = s0, Members = moveRule.Keys.Concat(toCommand).ToImmutableHashSet() };
         OpenGroup("sba", s0); // E1 (INT-4): the batch is one event for watchers; members' LKI already reads S0 (INT-3)
         // 704.3: the unattaches are performed first. They are unreplaceable and never pause, and nothing later in the batch reads
         // them (moves, LKI and triggers look back at S0, INT-3), so the pause/resume staging (SbaBatchRemainder) is unchanged.
@@ -2854,6 +2913,30 @@ public sealed partial class GameEngine
         static string Rule(string reason) => reason.Substring(0, reason.IndexOf(':'));
     }
 
+    /// <summary>CZ (704.6d): the commanders a check offers: in a graveyard or exile, owner still in the game, not declined since
+    /// they got there (the flag; "put there since the last check" = "not yet offered at a check", walkthrough §3.1). Owners in
+    /// APNAP order (101.4), then object id.</summary>
+    private List<GameObject> CommanderReturnOffers(GameState s0)
+    {
+        if (!s0.CommandZoneMode) return new List<GameObject>();
+        bool ignoreFlag = (TestCzAblation & CzAblation.NoDeclineFlag) != 0;
+        int n = s0.Players.Length;
+        return s0.Objects.Values
+            .Where(o => o.CommanderKey != null && o.Zone is (Zone.Graveyard or Zone.Exile) && s0.Players[o.OwnerIndex].IsAlive
+                        && (ignoreFlag || !o.CommanderReturnDeclined))
+            .Where(o => o.Zone != Zone.Graveyard || s0.Players[o.OwnerIndex].Graveyard.Contains(o.Id))
+            .OrderBy(o => (o.OwnerIndex - s0.ActivePlayer + n) % n).ThenBy(o => o.Id).ToList();
+    }
+
+    private SubmitResult SubmitCommanderZoneChoice(CommanderZoneChoiceRequest req, CommanderZoneChoiceResponse resp)
+    {
+        if (req.Rule != "704.6d") return SubmitResult.Fail($"Commander choice for rule {req.Rule} is not supported (903.9b is part B).");
+        _czAnswers = (_czAnswers ?? ImmutableDictionary<int, bool>.Empty).SetItem(req.ObjectId, resp.ToCommandZone);
+        Pending = null;
+        AutoAdvance(); // the check re-gathers from live state with the answers so far (I18)
+        return SubmitResult.Success();
+    }
+
     /// <summary>The batch's member moves from `moves` on, then its end. A 616.1 pause stages the rest as an SbaBatchRemainder
     /// and moves the INT-1 trap to the batch's current request.</summary>
     private void ContinueSbaBatch(ImmutableArray<(int ObjectId, string Reason)> moves, ImmutableArray<(int PlayerIndex, string Reason)> losers)
@@ -2861,9 +2944,11 @@ public sealed partial class GameEngine
         for (int i = 0; i < moves.Length; i++)
         {
             var (id, reason) = moves[i];
-            // Defensive: members are all on the battlefield at S0 and only members move until the batch ends.
-            if (!State.Objects.TryGetValue(id, out var o) || o.Zone != Zone.Battlefield) continue;
-            MoveZone(id, Zone.Graveyard, null, reason);
+            // Defensive: members are all on the battlefield at S0 (704.6d members in a graveyard or exile) and only members move
+            // until the batch ends.
+            bool toCmd = reason.StartsWith("704.6d", StringComparison.Ordinal);
+            if (!State.Objects.TryGetValue(id, out var o) || (toCmd ? o.Zone is not (Zone.Graveyard or Zone.Exile) : o.Zone != Zone.Battlefield)) continue;
+            MoveZone(id, toCmd ? Zone.Command : Zone.Graveyard, null, reason);
             if (Paused())
             {
                 _pendingReplacement!.SetRemainder(new SbaBatchRemainder(moves.RemoveRange(0, i + 1), losers));
@@ -2954,6 +3039,13 @@ public sealed partial class GameEngine
             if (perm.Player != pi || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
             if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef)) continue;
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id));
+        }
+        // CZ (CR 903.8): a commander this player owns, from the command zone, at its normal timing.
+        foreach (var cid in State.Command)
+        {
+            if (!State.Objects.TryGetValue(cid, out var co) || co.CommanderKey == null || co.OwnerIndex != pi) continue;
+            if (!Cards.TryGet(co.DefinitionId, out var cdef) || cdef == null || cdef.IsLand || !CastableNow(pi, cdef)) continue;
+            avail.Add(new AvailableAction(PriorityActionType.CastSpell, cid, cdef.Id));
         }
         foreach (var bid in State.Battlefield)
         {

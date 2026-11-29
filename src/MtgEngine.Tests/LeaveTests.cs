@@ -92,6 +92,7 @@ public static class LeaveTests
             AbilityCostChoiceRequest ac => eng.SubmitDecision(new AbilityCostChoiceResponse(ac.RequestId, ac.PlayerIndex, rng.Next(ac.Options.Length))),
             AbilityManaPaymentRequest am => eng.SubmitDecision(new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, rng.Next(am.Options.Length))),
             ManaChoiceRequest mc => eng.SubmitDecision(new ManaChoiceResponse(mc.RequestId, mc.PlayerIndex, rng.Next(mc.Options.Length))),
+            CommanderZoneChoiceRequest cz => eng.SubmitDecision(new CommanderZoneChoiceResponse(cz.RequestId, cz.PlayerIndex, rng.NextDouble() < 0.75)),
             SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest => eng.SubmitDecision(SearchBot.Respond(pend, rng)!),
             DiscardRequest dr => eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray())),
             DeclareAttackersRequest da => eng.SubmitDecision(new DeclareAttackersResponse(da.RequestId, da.PlayerIndex, da.LegalAttackers
@@ -151,7 +152,7 @@ public static class LeaveTests
             {
                 if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
                 var def = eng.Cards.Get(ho.DefinitionId);
-                if (!mana.CanPay(Costs.SpellTotal(eng.State, eng.Cards, pr.PlayerIndex, def, ImmutableArray<Target>.Empty)) || (def.NeedsTargets && wardOut)) continue;
+                if (!mana.CanPay(Costs.CastTotal(eng.State, eng.Cards, pr.PlayerIndex, a.CardObjectId)) || (def.NeedsTargets && wardOut)) continue;
             }
             ok.Add(a);
         }

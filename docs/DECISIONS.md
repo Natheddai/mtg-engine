@@ -62,6 +62,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D52 | 0.3.19, slice J Part B | A player leaves at any waiting point: staged work continues per field (INT-11), kept requests re-raised, the turn continues (800.4j); declared approximations |
 | D51 | 0.3.18, slice J Part A | Simultaneous entry: a move list carries its batch of entrant ids; replacements are evaluated on a before-batch view; entrants' enters triggers queue after the list |
 | D54 | 0.3.22, cost modifiers part 2 | Counted cost amounts read at lock-in; activated-ability modifiers read the source, the keyword and the targets (target before price, per-target affordability); printed colours from the mana cost or the colour indicator |
+| D55 | 0.3.23, command zone part A | Commanders are card objects keyed at setup (command-zone mode beside name mode); the tax in `Costs`; 704.6d asked before the check acts, a decline is a fact; commander damage stated on the event |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -532,4 +533,27 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   `ColorsFromIdentity`. **Declared approximations:** abilities that set colour (devoid, 702.114) are not modelled; "historic"
   (700.6) is not expressible (Excalibur refused); `affected` for an activated ability reads the source's controller (the
   activator in every case 602.2 allows from the battlefield).
-
+- 2026-11-29 (0.3.23, command zone part A, ruling 4a1c595; walkthrough `docs/walkthroughs/2026-11-29-command-zone.md` §1, §2,
+  §3.1, §4, §5, §6) — **D55.** (1) *Two modes.* `NewGameOptions.CommandZone` (with `StartingLife`) puts commander cards in the
+  command zone (`GameCreatedEvent.CommandZone`, `GameState.CommandZoneMode`); name mode (D1's `CommanderDefIds`) is unchanged
+  and the two can't be combined. (2) *Commander identity (903.3).* `GameObject.CommanderKey` = the card's setup id, carried by
+  the two sites that carry `IsToken` (`MoveZone`, `RebuildProposed`); never set on a token, token copy or spell copy. The tax
+  count (`PlayerState.CommanderCasts`) and the damage record (`PlayerState.CommanderDamage`) are keyed by it; ablations
+  `NoKeyCarry`, `PerObjectCount`. (3) *Casting (903.8).* The existing `CastSpell` action on a command-zone object the player
+  owns; `SpellCastEvent.FromCommandZone` is the counted fact. The tax is an additional generic cost added to the base inside
+  `Costs.SpellTotal`, before increases and reductions (601.2f), locked in with the total; ablation `TaxAfterReductions`.
+  (4) *704.6d.* `RunSbaOnce` asks each offer (owners APNAP, then id) before it performs anything; answers are engine memory
+  (`_czAnswers`) re-applied to a fresh gather at each resume (I18); a "yes" is a member move of the batch (graveyard/exile →
+  command, reason `704.6d`), a "no" is `CommanderReturnDeclinedEvent`, which sets `GameObject.CommanderReturnDeclined` (a new
+  object clears it), so "put there since the last check" = "not yet offered at a check". The INT-1 mark survives an ask
+  (re-keyed like a 616.1 pause). One decision type, `CommanderZoneChoiceRequest` (rule `704.6d`; 903.9b in part B). With
+  several offers, the earlier answers' `DecisionLoggedEvent`s precede the batch they feed (the facts commit with the last
+  answer). A leave drops the staged answers; the check asks again from live state. Ablation `NoDeclineFlag`. (5) *Commander
+  damage (903.10a).* The engine states `DamageDealtEvent.CommanderKey` from the source's own object on combat damage only
+  (rebuilt from the live source at a `DamageResume`); the applier adds the committed amount to a player recipient; 704.6c is a
+  loss in `RunSbaOnce`. Ablation `NonCombatCounts`. (6) *Controls a commander* (INT-16): one reader,
+  `EffectHooks.ControlsCommander`, for activateIf, intervening if and asLongAs; command-zone mode reads the key on any
+  battlefield permanent the player controls (I23). Ablation `CommanderByDefId`. **Declared approximations:** (a) ruling
+  4a1c595 Q4: commander damage dealt by a leaver's commander keeps counting toward 704.6c (903.10a "over the course of the
+  game"; 800.4i points the same way; no direct ruling); (b) part A has no 903.9b: a commander put into a hand or library goes
+  there (HANDOFF O-25); (c) a commander can't be cast from the command zone as an Adventure (no such commander in the pools).

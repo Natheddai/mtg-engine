@@ -588,7 +588,8 @@ public sealed partial class GameEngine
             dt = creature && ld.Keywords?.Contains(Keywords.Deathtouch) == true;
             ll = creature && ld.Keywords?.Contains(Keywords.Lifelink) == true;
         }
-        return CommitThenTail(new DamageDealtEvent(0, sourceId, controller, amount, recipPlayer, recipObj, false, ll ? amount : 0, dt, causeStack), tail,
+        return CommitThenTail(new DamageDealtEvent(0, sourceId, controller, amount, recipPlayer, recipObj, false, ll ? amount : 0, dt, causeStack,
+            CommanderDamageKey(sourceId, false)), tail,
             dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 }

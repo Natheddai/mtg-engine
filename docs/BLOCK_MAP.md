@@ -44,7 +44,7 @@ selector at the positions the manifest lists.
 | 33 | `trigger:DamageDone` | supported | `dealsDamage` (self; watchers on combat damage) |
 | 34 | `effect:Scry` | missing | — |
 | 35 | `keyword:Vigilance` | supported | keyword `vigilance` |
-| 36 | `static:ReduceCost` | missing | — |
+| 36 | `static:ReduceCost` | supported | (0.3.21–0.3.23) static and self `costModifier`: reduce or increase spells and activated abilities (generic reductions only), fixed or counted amounts (`per`, `totalManaValue`; counts can now name tokens, 0.3.23); the commander tax is added before them (903.8) |
 | 37 | `keyword:Flash` | supported | keyword `flash` |
 | 38 | `effect:Mill` | missing | — |
 | 39 | `effect:ChangeZone[Battlefield->Exile]` | supported | `moveZone` to `exile`, target permanent |
