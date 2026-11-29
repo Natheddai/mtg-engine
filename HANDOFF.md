@@ -7,7 +7,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **Current ruling:** `9571415` — command zone part B approved; computed amounts coded (0.3.25, milestone 1 deck features
   slice 1): `count`/`times`, `greatest`, `total`, `statOf` source/target on every amount effect (damage, life, draw, counters,
   tokens, pump), read once when applied (608.2h, INT-19), LKI from the logged move, 107.1b; one reader `Amounts` shared with
-  counted cost amounts (D57); schema v0.18; checker republished (`dist/engine-checkcard-0.3.25`).
+  counted cost amounts (D57); schema v0.18; checker republished (`dist/engine-checkcard-0.3.25`, built from `8c02061`).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
   a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
