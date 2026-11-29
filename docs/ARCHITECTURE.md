@@ -51,7 +51,8 @@ builds a proposed event (IDs/snapshots stated up front by the engine), then
 commits through one of two paths: `Append` (plain: `EffectHooks.Propose`,
 today identity) or `AppendReplaced` (the routed kinds — draw, damage, life,
 zone moves: `ReplacementEngine.CandidatesFor`/`Apply`; 0/1 candidates commit
-inline, ≥2 stage a `ReplacementOrderRequest` and pause). Commit assigns the
+inline, ≥2 stage a `ReplacementOrderRequest` and pause; a commander's 903.9b
+answer pauses the same way, D56). Commit assigns the
 next `Seq`, appends to the log, and folds `EventApplier.Apply` (pure mechanical
 update, watermark-validated). `ValidateState` pins log/`Seq` lockstep (I16).
 Replay (`RebuildFromLog`) refolds the bare log with no card database (I4).
@@ -108,7 +109,11 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   `ReplacementOrder.cs` + `Engine.cs` commit/resume paths. Entry replacements (0.3.10, C1): the hook synthesises the entering
   object's own `entersBattlefield` self entries (and the lowered card-level `entersTapped`) from an `EntryContext` (definition
   as it would enter, the player it enters under) that `AppendReplaced` and `RebuildProposed` build; they are candidates beside
-  the stored entries and are never stored (DECISIONS D41).
+  the stored entries and are never stored (DECISIONS D41). 903.9b (0.3.24, command zone part B, D56): for a commander card
+  that would go to its owner's hand or library (a draw included) the hook also synthesises a `commanderReturn` candidate (id
+  index 62, reserved) from a `CommanderContext`; the pass can then stop with `ReplacementOutcome.Ask` and commit nothing: the
+  engine stages the inputs (the order, `ReplacementResume.CommanderAnswers`) and asks the owner with a
+  `CommanderZoneChoiceRequest` (rule `903.9b`); each answer re-runs the pass from the rebuilt base event (I18).
 - Copies (707): snapshot/overlay in `Effects.cs`, stack arms + cease in
   `Engine.cs`, records in `Events.cs`/`Objects.cs`.
 - Activated abilities (602), mana abilities (605), costs (118), summoning sickness (302.6):

@@ -107,7 +107,13 @@ internal abstract record ReplacementResume(
     ReplacementTail Tail,
     ReplacementRemainder? Remainder,
     ImmutableArray<int> ExcludedIds,
-    int Depth);
+    int Depth)
+{
+    /// <summary>CZ part B (903.9b): the 616.1 order once chosen (null: the 0/1-candidate pass, as on the fast path), and the
+    /// owner's 903.9b answers so far. Inputs only: each answer re-runs the pass from the rebuilt base event (I18).</summary>
+    public ImmutableArray<int>? Order { get; init; }
+    public ImmutableArray<bool> CommanderAnswers { get; init; } = ImmutableArray<bool>.Empty;
+}
 internal sealed record MoveResume(
     int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
     ReplacementTail Tail, ReplacementRemainder? Remainder,
@@ -137,7 +143,7 @@ internal sealed record LifeResume(
     : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
 
 /// <summary>Engine-memory staging slot (mutable container of immutable data).
-/// Null whenever no ReplacementOrderRequest is pending; discarded by LeavePlayer.</summary>
+/// Null whenever no ReplacementOrderRequest (or 903.9b CommanderZoneChoiceRequest, part B) is pending; discarded by LeavePlayer.</summary>
 internal sealed class PendingReplacementSlot
 {
     public ReplacementResume Resume;
