@@ -3,23 +3,24 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.21, Card DSL schema v0.16.
-- **Current ruling:** `d4391ad` (as updated by reviewer commit 06f66b3) — cost-modifiers walkthrough approved with W1–W6;
-  part 1 coded: static and self cost modifiers for spells, fixed amounts, generic reductions (INT-14, level 2); `{X}` costs
-  refused by name; `Costs.cs` (D53); the two-Knights test (603.6a).
-- **Cost modifiers:** part 1 done (0.3.21). **Part 2** (walkthrough §1/§6): counted amounts (`per`, `totalManaValue`:
-  Embercleave, Earthquake Dragon, Excalibur, The Lonely Mountain), `appliesTo: activated` with the ability-level self field
-  (W4, schema v0.17), `targets` (Dwarven Mauler). Coloured reductions (118.7b-d) not yet. Kíli and Buster Sword are
-  alternative costs (out of scope).
-- **This slice touched:** every cost site (cast, activation, offered abilities, target options), the cast and activation
-  stagings (`LockedCost`), the v0.6 checker and manifest oracle, the smoke checker, the fuzz pool and the enters-watcher
-  ablation seam.
-- **Next slice:** as the reviewer rules (cost modifiers part 2, or the queue below).
+- **Version:** engine 0.3.22, Card DSL schema v0.17.
+- **Current ruling:** `11dcff7` — cost modifiers part 1 approved; P1 printed colours (mana cost or the colour indicator,
+  never `colorIdentity`); P2 the one-time `A2OrderGateTests` failure (static-state guard); part 2 coded: counted amounts
+  (`per`, `totalManaValue`, `attacking`), `appliesTo: activated` with `keywordAbility`/`targeting`, the ability-level self
+  modifier (W4), target before price (D54), INT-15 (Embercleave, level 2).
+- **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
+  (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
+  Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
+- **This slice touched:** the loader's colours (every card), `Costs` (counts, activated modifiers), activation affordability
+  (`WhyCannotActivate`, `AbilityTargetOptions`), the equip expansion (`expandedFrom`), the v0.6 checker and manifest oracle,
+  the test runner (static guard), the fuzz pool.
+- **Next slice:** as the reviewer rules (the reviewer proposed a command-zone walkthrough: commander casting, tax 903.8,
+  commander damage).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
   with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
-- **Finding to place:** layer 5 reads a card's colours from `colorIdentity`; a spell's cost colours (`Costs`) come from its
-  mana cost (105.2, 202.2a). They differ for a card with a coloured activation cost; nothing reads both yet.
+- **Finding:** protection (702.16) is not implemented (no keyword), so P1's two protection tests have no engine to run on;
+  colour is read by layer 5, cost selectors and (0.3.22) counted/activated views only.
 
 ## Open items
 - **O-1** — Faithful Aura entry (v0.6 design §7.2, DECISIONS index D24): the
@@ -64,6 +65,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   creature teams; a v0.6 `affected` selector has no engine shape), so H1's 305.7 and 613.1f tests drive the characteristics
   view with resolution-origin entries. A land-wide static (or "becomes a [basic land type]", 305.7's set form) needs its own
   vocabulary slice; then those tests should run through cards.
+- **O-23** — Ruling 11dcff7 P2: `A2OrderGateTests.Test_A2_LayerEntriesFor_OrderUnchanged` failed once in 0.3.21 (a nested
+  reflection exception); it did not fail in any run of 0.3.22. The runner now fails any test that leaves a static ablation or
+  auto-answer flag set (`StaticGuard`), so that cause is ruled out from here on. Cause unknown; record only.
 - **O-8** — Compiler fixture `tests/fixtures/oracle_v06_random.jsonl`, stamp
   0.8: 2,000/2,000 agree, cause compared on schema-valid lines only; a
   schema-invalid line's cause is unspecified (ruling 1641bdf).
