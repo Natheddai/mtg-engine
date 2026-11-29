@@ -696,7 +696,7 @@ public static class EffectHooks
         if (string.IsNullOrEmpty(pl.CommanderDefId)) return null;
         var letters = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in new[] { pl.CommanderDefId, pl.PartnerDefId })
-            if (!string.IsNullOrEmpty(id)) foreach (var c in cards.Get(id).Colors ?? new List<string>()) letters.Add(c);
+            if (!string.IsNullOrEmpty(id)) foreach (var c in cards.Get(id).ColorIdentity ?? new List<string>()) letters.Add(c); // 0.3.22: identity, not colour (P1)
         var b = ImmutableArray.CreateBuilder<ManaColor>();
         foreach (var (l, c) in new[] { ("W", ManaColor.White), ("U", ManaColor.Blue), ("B", ManaColor.Black), ("R", ManaColor.Red), ("G", ManaColor.Green) })
             if (letters.Contains(l)) b.Add(c);

@@ -44,9 +44,9 @@ public static class CostModifierTests
         Cm("increase", "{1}", "{\"of\":\"spell\",\"controller\":\"opponent\"}"));
     internal static readonly string Sphere = Perm("sphere_of_resistance", "Sphere of Resistance", "{2}", Art, "", "", "", "Spells cost {1} more to cast.", Cm("increase", "{1}", "{\"of\":\"spell\"}"));
     // Test cards. c_thief: "you control all creatures" (layer 2) for the control-change case.
-    private static readonly string Thief = "{\"id\":\"c_thief\",\"oracleId\":\"c_thief\",\"name\":\"Test Thief\",\"manaCost\":\"{1}\",\"types\":[\"Enchantment\"],\"abilities\":[{\"kind\":\"static\",\"static\":\"setController\",\"player\":\"you\",\"duration\":\"indefinite\","
+    internal static readonly string Thief = "{\"id\":\"c_thief\",\"oracleId\":\"c_thief\",\"name\":\"Test Thief\",\"manaCost\":\"{1}\",\"types\":[\"Enchantment\"],\"abilities\":[{\"kind\":\"static\",\"static\":\"setController\",\"player\":\"you\",\"duration\":\"indefinite\","
         + "\"affected\":{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}";
-    private static readonly string Fetch = "{\"id\":\"c_fetch\",\"oracleId\":\"c_fetch\",\"name\":\"Test Fetch\",\"manaCost\":\"{1}\",\"types\":[\"Sorcery\"],\"text\":\"search\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"search\","
+    internal static readonly string Fetch = "{\"id\":\"c_fetch\",\"oracleId\":\"c_fetch\",\"name\":\"Test Fetch\",\"manaCost\":\"{1}\",\"types\":[\"Sorcery\"],\"text\":\"search\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"search\","
         + "\"filter\":{\"of\":\"card\",\"anyTypes\":[\"Artifact\",\"Creature\",\"Enchantment\"]},\"count\":2,\"upTo\":true,\"destination\":\"battlefield\",\"shuffle\":\"after\"}]}}";
     private static string Draw(string id, string cost, string type = "Sorcery", string extra = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"" + cost + "\",\"types\":[\"" + type + "\"]" + extra
@@ -81,18 +81,23 @@ public static class CostModifierTests
         => Setup(players, seed, boards, Array.Empty<(int, string)>(), p0Spells);
     /// <param name="later">Extra library cards per player, fetched or cast later by the test.</param>
     private static GameEngine Setup(int players, ulong seed, (int P, string[] Perms)[] boards, (int P, string Id)[] later, params string[] p0Spells)
+        => SetupWith(Db(), players, seed, boards, later, p0Spells);
+    /// <summary>0.3.22: the same setup over another card database (cost modifiers part 2).</summary>
+    internal static GameEngine SetupWith(CardDatabase db, int players, ulong seed, (int P, string[] Perms)[] boards, (int P, string Id)[] later, params string[] p0Spells)
+        => SetupWith(db, "plateau", players, seed, boards, later, p0Spells);
+    internal static GameEngine SetupWith(CardDatabase db, string land, int players, ulong seed, (int P, string[] Perms)[] boards, (int P, string Id)[] later, params string[] p0Spells)
     {
         var decks = new List<List<string>>();
         for (int p = 0; p < players; p++)
         {
-            var parts = new List<(string, int)> { ("plateau", 20), ("c_fetch", 8) };
+            var parts = new List<(string, int)> { (land, 20), ("c_fetch", 8) };
             foreach (var b in boards.Where(b => b.P == p))
                 foreach (var g in b.Perms.GroupBy(x => x)) parts.Add((g.Key, g.Count() + 3));
             if (p == 0) foreach (var s in p0Spells) parts.Add((s, 3));
             foreach (var l in later.Where(l => l.P == p)) parts.Add((l.Id, 4));
             decks.Add(TestHelpers.Deck(parts.ToArray()));
         }
-        var eng = TestHelpers.NewGame(decks, seed, Db());
+        var eng = TestHelpers.NewGame(decks, seed, db);
         TestHelpers.KeepAllMulligans(eng);
         foreach (var (p, perms) in boards)
             for (int i = 0; i < perms.Length; i += 2) FetchOnto(eng, p, perms.Skip(i).Take(2).ToArray());
@@ -136,7 +141,7 @@ public static class CostModifierTests
         => Costs.SpellTotal(eng.State, eng.Cards, caster, eng.Cards.Get(def), targets.ToImmutableArray());
     private static void Is(string want, GameEngine eng, int caster, string def, string why, params Target[] targets)
         => Assert.Equal(M(want), Total(eng, caster, def, targets), $"{def} cast by p{caster}: {why}");
-    private static void Finish(GameEngine eng)
+    internal static void Finish(GameEngine eng)
     {
         FuzzTests.ValidateState(eng);
         Assert.True(GameSerialization.StatesEqual(eng.State, GameEngine.RebuildFromLog(eng.Log.ToList())), "replay-from-log equality");
@@ -199,7 +204,7 @@ public static class CostModifierTests
     public static void Test_CM_Ablation_NoFloor_Fails()
         => Ablated(Costs.Ablation.NoFloor, () => Test_CM_PearlMedallion_StacksAndFloors_INT14(), "NoFloor");
 
-    private static void Ablated(Costs.Ablation a, Action run, string what)
+    internal static void Ablated(Costs.Ablation a, Action run, string what)
     {
         bool threw = false;
         Costs.TestAblation = a;
@@ -342,19 +347,19 @@ public static class CostModifierTests
     }
 
     // ---------------------------------------------------------------- loader (W5, W6, part 1 limits)
-    private static CardDefinition Load(string card, string version = "0.16")
+    internal static CardDefinition Load(string card, string version = "0.16")
         => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + version + "\",\"cards\":[" + card + "]}").All.Single(d => d.Id == "t");
     private static string T(string extra, string cost = "{1}", string type = "Artifact")
         => "{\"id\":\"t\",\"oracleId\":\"t\",\"name\":\"t\",\"manaCost\":\"" + cost + "\",\"types\":[\"" + type + "\"]" + extra + "}";
     private static ManifestOracle? _oracle;
     /// <summary>The manifest oracle (a reader of the serialized manifest only) reaches the loader's verdict and cause.</summary>
-    private static void OracleAgrees(string card, string version, CardDefinition d)
+    internal static void OracleAgrees(string card, string version, CardDefinition d)
     {
         var r = (_oracle ??= new ManifestOracle(DslCapabilities.ToJson())).Check(card, version);
         Assert.Equal(d.Supported, r.Supported, "oracle vs loader: " + card);
         if (!d.Supported) Assert.Equal(d.UnsupportedCause, r.Cause, "oracle cause: " + card);
     }
-    private static void Rejected(string card, string cause, string reasonPart, string version = "0.16")
+    internal static void Rejected(string card, string cause, string reasonPart, string version = "0.16")
     {
         var d = Load(card, version);
         OracleAgrees(card, version, d);
@@ -374,11 +379,16 @@ public static class CostModifierTests
         Rejected(T(Ab(Cm("atLeast", "{3}", "{\"of\":\"spell\"}"))), RejectionCauses.Vocabulary, "direction");
         // Part 1 limits, each by name.
         Rejected(T(Ab(Cm("reduce", "{W}", "{\"of\":\"spell\"}"))), RejectionCauses.Unimplemented, "coloured cost reduction not implemented");
-        Rejected(T(Ab(Cm("reduce", "{1}", "{\"of\":\"spell\"}").Replace("\"spell\",\"direction\"", "\"activated\",\"direction\""))), RejectionCauses.Unimplemented, "appliesTo");
-        Rejected(T(Ab("{\"kind\":\"costModifier\",\"appliesTo\":\"spell\",\"direction\":\"reduce\",\"amount\":{\"mana\":\"{1}\",\"per\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Equipment\"]}},\"affected\":{\"of\":\"spell\"}}")),
-            RejectionCauses.Unimplemented, "'per' not implemented");
-        Rejected(T(Ab("{\"kind\":\"costModifier\",\"appliesTo\":\"spell\",\"direction\":\"reduce\",\"amount\":{\"totalManaValue\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Dragon\"]}},\"affected\":{\"of\":\"spell\"}}")),
-            RejectionCauses.Unimplemented, "'totalManaValue' not implemented");
+        // 0.3.22 (part 2): appliesTo activated is implemented; its subject is the ability's source permanent (602.2b).
+        Rejected(T(Ab(Cm("reduce", "{1}", "{\"of\":\"spell\"}").Replace("\"spell\",\"direction\"", "\"activated\",\"direction\""))), RejectionCauses.Constraint, "costModifierActivatedAffectsPermanents");
+        // 0.3.22 (part 2): `per` and `totalManaValue` (defined since 0.16) are implemented, so a v0.16 file has them too.
+        foreach (var counted in new[] { "{\"mana\":\"{1}\",\"per\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Equipment\"]}}", "{\"totalManaValue\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Dragon\"]}}" })
+        {
+            string c = T(Ab("{\"kind\":\"costModifier\",\"appliesTo\":\"spell\",\"direction\":\"reduce\",\"amount\":" + counted + ",\"affected\":{\"of\":\"spell\"}}"));
+            var cd = Load(c);
+            OracleAgrees(c, "0.16", cd);
+            Assert.True(cd.Supported, cd.UnsupportedReason ?? "");
+        }
         // W2: the subject is a spell; colours exist only at costAffected.
         Rejected(T(Ab(Cm("reduce", "{1}", "{\"of\":\"permanent\"}"))), RejectionCauses.Constraint, "costModifierAffectsSpells");
         Rejected(T(Ab("{\"kind\":\"static\",\"static\":\"modifyPT\",\"power\":1,\"toughness\":1,\"duration\":\"indefinite\",\"affected\":{\"mode\":\"each\",\"of\":\"permanent\",\"colors\":[\"W\"]}}")),

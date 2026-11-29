@@ -149,17 +149,19 @@ public sealed record V06Tables(
         // 0.3.21 (v0.16, walkthrough 2026-11-28 §6 W2): costAffected = the spell being paid for. It joins only the fields listed
         // with WithCost, never the allPos-wide ones (state, other, stats, ...).
         string[] WithCost(string[] p) => p.Concat(new[] { CostAffected }).ToArray();
+        // 0.3.22 (v0.17): costTargets = an announced target of the spell or ability being paid for (a cost modifier's `targeting`).
+        string[] WithTgt(string[] p) => p.Concat(new[] { CostTargets }).ToArray();
         var sel = new Dictionary<string, SelField>(StringComparer.Ordinal)
         {
-            ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, WithCost(WithSearch(allPos))),
-            ["self"] = new("bool", null, new[] { "attachment", "costObject", "target", "triggerSource" }),
+            ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, WithTgt(WithCost(WithSearch(allPos)))),
+            ["self"] = new("bool", null, new[] { "attachment", "costObject", "target", "triggerSource", CostTargets }),
             ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target", "triggerSource" }), // E1: "whenever equipped creature dies"
-            ["types"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithCost(WithSearch(allPos))),
+            ["types"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithTgt(WithCost(WithSearch(allPos)))),
             ["notTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithCost(WithSearch(allPos))),
-            ["subtypes"] = new("enumlist", SubtypeTable.All, WithCost(WithSearch(allPos))),
+            ["subtypes"] = new("enumlist", SubtypeTable.All, WithTgt(WithCost(WithSearch(allPos)))),
             ["notSubtypes"] = new("enumlist", SubtypeTable.All, WithCost(WithSearch(allPos))),
             ["supertypes"] = new("enumlist", DslVocabulary.Supertypes, WithSearch(allPos)),
-            ["controller"] = new("enum", new[] { "any", "opponent", "you" }, WithCost(allPos)),
+            ["controller"] = new("enum", new[] { "any", "opponent", "you" }, WithTgt(WithCost(allPos))),
             ["other"] = new("bool", null, allPos),
             // E1 (ruling 4ff86d6, schema v0.9): token = true matches tokens, false nontoken (111.1). Watcher sources only.
             ["token"] = new("bool", null, new[] { "triggerSource" }, Since: "0.9"),
@@ -171,6 +173,8 @@ public sealed record V06Tables(
             ["colors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { CostAffected }, Since: "0.16"),
             ["anyColors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { CostAffected }, Since: "0.16"),
             ["name"] = new("string", null, new[] { "search" }, Since: "0.15"),
+            // 0.3.22 (v0.17): attacking creatures (506.4), for a counted cost amount ("for each attacking creature you control").
+            ["attacking"] = new("bool", null, new[] { "effectCount" }, Since: "0.17"),
             // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
             ["stats"] = new("stats", null, new[] { "conditionObject", "effectCount", "target" },
                 new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } }),
@@ -368,6 +372,8 @@ public sealed record V06Tables(
                 new()
                 {
                     ["activateIf"] = Cond("activateIf"),
+                    // 0.3.22 (v0.17, W4): the ability's own cost modifier ("this ability costs {1} less to activate for each ...").
+                    ["costModifier"] = new("object", Fields: CostModifierFields(withAffected: false), Since: "0.17"),
                     ["costs"] = new("costs", true),
                     ["effects"] = new("effects", true),
                     ["limit"] = Enum(new[] { "oncePerTurn" }, false, new[] { "oncePerTurn" }),
@@ -436,7 +442,7 @@ public sealed record V06Tables(
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
 
-        return new V06Tables(WithCost(WithSearch(allPos)), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
+        return new V06Tables(WithTgt(WithCost(WithSearch(allPos))), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
     }
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -487,7 +493,11 @@ public sealed record V06Tables(
             new("triggeredAddManaOneColor", "ability", "forbids",
                 new[] { M("kind", "eq", "\"triggered\""), M("effects[*].node", "eq", "\"addMana\""), M("effects[*].orColors", "present") }, Array.Empty<Match>()),
             // 0.3.21 (v0.16): a cost modifier's subject is a spell in part 1 (W2); part 2 widens this with appliesTo activated.
-            new("costModifierAffectsSpells", "ability", "implies", new[] { M("kind", "eq", "\"costModifier\"") }, new[] { M("affected.of", "eq", "\"spell\"") }),
+            new("costModifierAffectsSpells", "ability", "implies", new[] { M("kind", "eq", "\"costModifier\""), M("appliesTo", "eq", "\"spell\"") }, new[] { M("affected.of", "eq", "\"spell\"") }),
+            // 0.3.22 (v0.17, 602.2b): an activated-ability modifier's subject is the ability, read through its source permanent;
+            // `keywordAbility` (equip abilities only, 702.6) is for activated-ability modifiers only.
+            new("costModifierActivatedAffectsPermanents", "ability", "implies", new[] { M("kind", "eq", "\"costModifier\""), M("appliesTo", "eq", "\"activated\"") }, new[] { M("affected.of", "eq", "\"permanent\"") }),
+            new("costModifierKeywordActivatedOnly", "ability", "forbids", new[] { M("kind", "eq", "\"costModifier\""), M("appliesTo", "eq", "\"spell\""), M("keywordAbility", "present") }, Array.Empty<Match>()),
             // selector scope
             new("targetModeNotOnCard", "selector", "forbids", new[] { M("mode", "eq", "\"target\""), M("of", "eq", "\"card\"") }, Array.Empty<Match>()),
         };
@@ -504,12 +514,17 @@ public sealed record V06Tables(
     /// <summary>0.3.3 (ruling 9be8fc7, fixture finding): the card-level keys of a v0.6+ card (the schema's card properties).
     /// Any other key is Structure in a v0.6+ file; lowered pre-0.6 cards are not checked for it (they load as before).</summary>
     public static readonly string[] CardFields = { "abilities", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
-        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier" };
+        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors" };
     /// <summary>F (0.3.13): card fields that a file must declare a later schema MINOR for (else they are unknown, Structure).</summary>
-    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["adventure"] = "0.13", ["costModifier"] = "0.16" };
+    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17" }; // 0.3.22: colors = the colour indicator (204)
 
     /// <summary>0.3.21 (v0.16): the selector position of a cost modifier's `affected` (walkthrough 2026-11-28 §6 W2).</summary>
     public const string CostAffected = "costAffected";
+    /// <summary>0.3.22 (v0.17): the selector position of a cost modifier's `targeting` (an announced target).</summary>
+    public const string CostTargets = "costTargets";
+    /// <summary>0.3.22: the selector fields a counted cost amount (`per`, `totalManaValue`) implements; any other field legal at
+    /// effectCount is Unimplemented there by name (manifest `costModifier.countFields`). Its `of` must be `permanent`.</summary>
+    public static readonly string[] CostCountFields = { "attacking", "controller", "notSubtypes", "notTypes", "of", "other", "subtypes", "supertypes", "token", "types" };
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §1/§6): the fields of a cost modifier. With `affected` (and `appliesTo`): the
     /// static ability kind. Without: the card's self `costModifier` (W4). `amount` is an object: `mana` (part 1), or `per` /
@@ -522,8 +537,8 @@ public sealed record V06Tables(
             ["amount"] = new("object", true, Fields: new()
             {
                 ["mana"] = new FieldSpec("mana", true) with { RequiredUnless = "totalManaValue" },
-                ["per"] = new("selector", Position: "effectCount", Implemented: Array.Empty<string>()),
-                ["totalManaValue"] = new("selector", Position: "effectCount", Implemented: Array.Empty<string>()),
+                ["per"] = new("selector", Position: "effectCount"),            // 0.3.22: implemented
+                ["totalManaValue"] = new("selector", Position: "effectCount"), // 0.3.22: implemented
             }),
             ["direction"] = Enum(DslVocabulary.CostModifierDirections, true),
             ["turn"] = Enum(DslVocabulary.CostModifierTurns),
@@ -532,6 +547,8 @@ public sealed record V06Tables(
         {
             f["affected"] = Sel(CostAffected, true);
             f["appliesTo"] = Enum(DslVocabulary.CostModifierAppliesToDefined, true, DslVocabulary.CostModifierAppliesTo);
+            f["keywordAbility"] = Enum(DslVocabulary.CostModifierKeywords) with { Since = "0.17" };   // 0.3.22: equip abilities only (702.6)
+            f["targeting"] = Sel(CostTargets) with { Since = "0.17" };                                 // 0.3.22: an announced target matches
         }
         return f;
     }
@@ -558,7 +575,24 @@ public sealed record V06Tables(
         ["manaCostUnimplementedSymbols"] = DslVocabulary.ManaCostUnimplementedSymbols,
         // 0.3.21 (W4): the card's self `costModifier` (since 0.16): these fields; the same rules as the ability kind's.
         ["selfCostModifier"] = new Dictionary<string, object> { ["since"] = "0.16", ["fields"] = CostModifierFields(withAffected: false) },
-        ["costModifier"] = new Dictionary<string, object> { ["reductionGenericOnly"] = DslVocabulary.CostReductionGenericOnly },
+        ["costModifier"] = new Dictionary<string, object>
+        {
+            ["reductionGenericOnly"] = DslVocabulary.CostReductionGenericOnly,
+            // 0.3.22: a counted amount's selector: `of` permanent and only these fields (others Unimplemented); `mana` with `per`,
+            // never with `totalManaValue`, and not both counts (Parameter).
+            ["countFields"] = CostCountFields, ["countOf"] = "permanent",
+            // 0.3.22: the ability-level self modifier (W4): `abilities[i].costModifier` on an activated ability, since 0.17.
+            ["abilitySelfSince"] = "0.17",
+            // 0.3.22 (ruling 11dcff7): what no v0.17 selector can say; a card needing it is not expressible (the compiler emits no modifier).
+            ["notExpressible"] = new[] { "historic (700.6): artifact or Legendary or Saga, an any-of across a type, a supertype and a subtype (Excalibur)" },
+        },
+        // 0.3.22 (ruling 11dcff7 P1): printed colours = card field `colors` (colour indicator, 204, since 0.17) when present, else the
+        // coloured mana symbols of the mana cost (202.2a; none = colourless, 202.2b). `colorIdentity` is identity only (903.4).
+        ["printedColors"] = new Dictionary<string, object>
+        {
+            ["from"] = new[] { "colors", "manaCost" }, ["colorsSince"] = "0.17",
+            ["approximations"] = new[] { "abilities that set colour (devoid, 702.114) are not modelled" },
+        },
         ["selector"] = new Dictionary<string, object>
         {
             ["fields"] = SelectorFields.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)new Dictionary<string, object?>

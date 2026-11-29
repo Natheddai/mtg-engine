@@ -93,6 +93,7 @@ public static class TestRunner
 
     private static int RunFiltered(Func<System.Reflection.MethodInfo, bool> pred)
     {
+        StaticGuard.AssertReset();
         var methods = Assembly.GetExecutingAssembly().GetTypes()
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
             .Where(m => m.GetCustomAttribute<MtgTestAttribute>() != null && pred(m))
@@ -107,6 +108,7 @@ public static class TestRunner
             try
             {
                 m.Invoke(null, null);
+                StaticGuard.AssertReset(); // 0.3.22 (ruling 11dcff7 P2): no test leaves a static ablation or auto-answer flag set
                 pass++;
                 Console.WriteLine($"  PASS {name}");
             }
@@ -138,4 +140,32 @@ public static class TestRunner
     private static string Summary(int pass, int fail, int skip, int total) => skip == 0
         ? $"--- {pass} passed, {fail} failed, {total} total ---"
         : $"--- {pass} passed, {fail} failed, {skip} skipped, {total} total ---";
+}
+
+/// <summary>0.3.22 (ruling 11dcff7 P2): the engine's TEST-ONLY ablations that are static (`Costs.TestAblation` and the other
+/// `Test*Ablation` properties; the watcher ablations live on the engine) and the test helpers' static auto-answer flags must be
+/// back at their defaults after every test, or a later test would run ablated. Checked by the runner after each passing test;
+/// a test that leaves one set fails (the flag is reset first, so the next test is clean).</summary>
+internal static class StaticGuard
+{
+    private static readonly (PropertyInfo P, object? Default)[] Ablations = typeof(GameEngine).Assembly.GetTypes()
+        .SelectMany(t => t.GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+        .Where(p => p.Name.StartsWith("Test", StringComparison.Ordinal) && p.Name.EndsWith("Ablation", StringComparison.Ordinal) && p.CanWrite && p.PropertyType.IsEnum)
+        .Select(p => (p, Activator.CreateInstance(p.PropertyType)))
+        .ToArray();
+    private static readonly FieldInfo[] AutoAnswers = typeof(TestHelpers).GetFields(BindingFlags.Static | BindingFlags.Public)
+        .Where(f => f.Name.StartsWith("AutoAnswer", StringComparison.Ordinal) && f.FieldType == typeof(bool)).ToArray();
+
+    /// <summary>The static ablations the guard watches (a test pins that the set is not empty and includes Costs').</summary>
+    internal static IEnumerable<string> Watched => Ablations.Select(a => a.P.DeclaringType!.Name + "." + a.P.Name).Concat(AutoAnswers.Select(f => "TestHelpers." + f.Name));
+
+    internal static void AssertReset()
+    {
+        var left = new List<string>();
+        foreach (var (p, d) in Ablations)
+            if (!Equals(p.GetValue(null), d)) { left.Add($"{p.DeclaringType!.Name}.{p.Name}={p.GetValue(null)}"); p.SetValue(null, d); }
+        foreach (var f in AutoAnswers)
+            if (!(bool)f.GetValue(null)!) { left.Add("TestHelpers." + f.Name + "=false"); f.SetValue(null, true); }
+        if (left.Count > 0) throw new InvalidOperationException("static test state left set: " + string.Join(", ", left));
+    }
 }

@@ -97,7 +97,7 @@ itself silently.
   the 613.8 ordering is reached only through `LayerPass`; `LayerEntriesFor` refuses layers 2/4; applied lists do not depend on
   the state's list order) and `Test_Inv11_SbaFixedPointLivesNextToRunSbaOnce` (IL: `SbaStep` is the only caller of `RunSbaOnce`).
   Cost totals (0.3.21, D53) live in `Costs` (`SpellTotal`, `AbilityTotal`; 601.2f, 602.2b): pinned by
-  `Test_Inv11_CostTotalsLiveInCosts` (IL: only `Costs` and `EffectHooks.EffectiveCostModifiers` read a card's cost modifiers;
+  `Test_Inv11_CostTotalsLiveInCosts` (IL: only `Costs` and `EffectHooks.EffectiveCostModifiers` read a card's or (0.3.22) an ability's cost modifiers;
   the engine's total-cost sites delegate to `Costs`).
 
 ### I12 — The capabilities manifest is generated from the dispatch tables

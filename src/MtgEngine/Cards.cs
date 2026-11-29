@@ -119,7 +119,9 @@ public sealed record ActivatedDef(
     bool IsManaAbility,          // 605.1a: no target, adds mana, not loyalty, no card to/from a library; no stack (605.3b)
     string? IfControlsDef = null,        // activateIf controls (definition)
     bool IfControlsCommander = false,    // activateIf controlsCommander
-    string Text = "")
+    string Text = "",
+    string? Keyword = null,                  // 0.3.22: "equip" when this ability is the expansion of the equip keyword (702.6)
+    CostModifierDef? SelfCostModifier = null) // 0.3.22 (v0.17, W4): "this ability costs ... less" (abilities[i].costModifier)
 {
     /// <summary>The effect that targets (at most one), else the first: target legality reads it.</summary>
     [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];
@@ -140,7 +142,11 @@ public sealed record SearchSlot(int Count, string To);
 /// the spell being paid for (W2). Self position (card field `costModifier`): Affected is null (the subject is the card itself, W4).
 /// Part 1: AppliesTo "spell"; Amount a fixed mana amount (a reduction is generic only); Turn any | casterTurn | notCasterTurn, read
 /// against the caster (the spell's controller).</summary>
-public sealed record CostModifierDef(string AppliesTo, string Direction, ManaCost Amount, Selector? Affected, string Turn = "any")
+/// 0.3.22 (v0.17, part 2): Per (count the matching permanents, Amount each) or TotalManaValue (generic = their total mana value;
+/// Amount is then zero); AppliesTo "activated" (Affected then reads the ability's source permanent); Keyword (field `keywordAbility`) "equip" (equip
+/// abilities only, 702.6); Targets (field `targeting`: at least one announced target matches). An ability's own self modifier sits on ActivatedDef.
+public sealed record CostModifierDef(string AppliesTo, string Direction, ManaCost Amount, Selector? Affected, string Turn = "any",
+    Selector? Per = null, Selector? TotalManaValue = null, string? Keyword = null, Selector? Targets = null)
 {
     [JsonIgnore] public bool Increases => Direction == "increase";
 }
@@ -269,7 +275,7 @@ public sealed record CardDefinition(
     List<StaticDef>? Statics = null,         // structured static abilities (layers slice: all 9 layer-mapped nodes)
     List<string>? Types = null,             // printed card types, e.g. ["Creature"] (layer 4 reads)
     List<string>? Subtypes = null,          // printed subtypes, e.g. ["Bear"] (layer 4 reads)
-    List<string>? Colors = null,             // printed colors from colorIdentity, e.g. ["G"] (layer 5 reads)
+    List<string>? Colors = null,             // 0.3.22 (ruling 11dcff7 P1): printed colours, from PrintedColors.Of (202.2a/b, 204); layer 5 reads
     List<ReplacementDef>? Replacements = null, // structured replacement abilities (hook slice: permanents' CR 614-616 effects)
     List<string>? CopyExceptKeywords = null, // copyPermanent: keywords to drop from the copy (707.2 exceptions)
     List<string>? CopyExceptTypes = null, // copyPermanent: types/subtypes to drop from the copy
@@ -283,7 +289,8 @@ public sealed record CardDefinition(
     SearchSpec? Search = null, // I (0.3.16): a search spell's instruction (Effect = Search)
     bool ProducesIsIntrinsic = false, // H1 (0.3.15): `Produces` is a printed basic land type's intrinsic ability written out (305.6), folded on load
     List<CostModifierDef>? CostModifiers = null, // 0.3.21 (v0.16): static cost modifiers this permanent has (read through EffectHooks.EffectiveCostModifiers)
-    CostModifierDef? SelfCostModifier = null // 0.3.21 (v0.16): "this spell costs ... less/more" (read by Costs while the card is being cast)
+    CostModifierDef? SelfCostModifier = null, // 0.3.21 (v0.16): "this spell costs ... less/more" (read by Costs while the card is being cast)
+    List<string>? ColorIdentity = null // 0.3.22 (ruling 11dcff7 P1): `colorIdentity` data (903.4); commander identity and deck legality only, never colour
 )
 {
     public bool IsLand => Kind == CardKind.Land;
@@ -292,6 +299,27 @@ public sealed record CardDefinition(
     public bool IsEnchantment => Kind == CardKind.Enchantment; // T1: a plain (non-Aura) enchantment permanent (303.1, 303.2)
     public bool IsSpell => Kind is CardKind.Instant or CardKind.Sorcery;
     public bool NeedsTargets => TargetsRequired > 0;
+}
+
+/// <summary>0.3.22 (ruling 11dcff7 P1, CR 202.2, 204): the one function for an object's printed colours. A colour indicator (the card
+/// field `colors`, v0.17) wins; otherwise the colours of the coloured mana symbols in the mana cost (202.2a), none = colourless
+/// (202.2b). Colour identity (903.4) is never read here. WUBRG order. The loader stores the result in CardDefinition.Colors, and
+/// both the permanent path (EffectHooks.EffectiveColors, layer 5's start) and the spell path (Costs.SpellView) read that field.
+/// Declared approximation: abilities that set colour (devoid, 702.114) are not modelled (manifest `printedColors`).</summary>
+public static class PrintedColors
+{
+    public static List<string> Of(ManaCost? cost, IReadOnlyList<string>? indicator)
+    {
+        if (indicator != null) return new[] { "W", "U", "B", "R", "G" }.Where(indicator.Contains).ToList();
+        var c = cost ?? ManaCost.Zero;
+        var l = new List<string>();
+        if (c.White > 0) l.Add("W");
+        if (c.Blue > 0) l.Add("U");
+        if (c.Black > 0) l.Add("B");
+        if (c.Red > 0) l.Add("R");
+        if (c.Green > 0) l.Add("G");
+        return l;
+    }
 }
 
 /// <summary>Canonical keyword names (lowercase). Engine reads via EffectHooks.HasKeyword.</summary>

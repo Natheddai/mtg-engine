@@ -61,6 +61,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D50 | 0.3.16, slice I | Library search: resolution-time decisions staged in `PendingSearch`, moves as one group with a data tail, arrangement inside one shuffle event |
 | D52 | 0.3.19, slice J Part B | A player leaves at any waiting point: staged work continues per field (INT-11), kept requests re-raised, the turn continues (800.4j); declared approximations |
 | D51 | 0.3.18, slice J Part A | Simultaneous entry: a move list carries its batch of entrant ids; replacements are evaluated on a before-batch view; entrants' enters triggers queue after the list |
+| D54 | 0.3.22, cost modifiers part 2 | Counted cost amounts read at lock-in; activated-ability modifiers read the source, the keyword and the targets (target before price, per-target affordability); printed colours from the mana cost or the colour indicator |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -514,3 +515,21 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   characteristics view of the spell built in `Costs` (I21): its types and subtypes, the caster, and its colours from its mana
   cost (105.2, 202.2a), not `colorIdentity`. **Declared approximation:** the reduction order of 601.2f is not offered (the
   same as D29's fixed cost order): with generic-only reductions after every increase it can't change the total.
+- 2026-11-29 (0.3.22, cost modifiers part 2 and printed colours, ruling 11dcff7; walkthrough `docs/walkthroughs/2026-11-28-cost-modifiers.md`
+  §1, §4, §6) — **D54.** (1) *Counted amounts.* `per` (the amount once per matching permanent) and `totalManaValue` (generic =
+  their total mana value, 202.3) count battlefield permanents through a view `Costs` builds (derived controller, types,
+  subtypes, colours; printed supertypes; token; attacking per 506.4), "you" = the modifier's controller (self: the caster or
+  activator). They are read when the total is computed, so they are locked in with it (601.2f); ablation `NoLockIn`. The
+  selector sits at `effectCount` (the `count` amount's position) with an implemented-fields list (`countFields`); no new
+  counter. (2) *Activated abilities* (602.2b): same function and order as spells, ward after. A static modifier's `affected`
+  reads the ability's source permanent; `keywordAbility: equip` matches the equip keyword's expansion only (the reducer marks
+  it, `ActivatedDef.Keyword`); `targeting` matches an announced target (ablation `NoTargetFilter`). The ability-level self
+  modifier (W4) is `ActivatedDef.SelfCostModifier`. (3) *Target before price* (601.2c then 601.2f): `WhyCannotActivate`
+  prices only untargeted abilities; a targeted one is affordable if some legal target makes it payable
+  (`AbilityTargetOptions`, already per target). (4) *Printed colours* (P1, 202.2a/b, 204): one function, `PrintedColors.Of`
+  (colour indicator `colors` if present, else the mana cost's coloured symbols), stored in `CardDefinition.Colors`; layer 5
+  and `Costs.SpellView` read it; `colorIdentity` is `CardDefinition.ColorIdentity` (commander identity, 903.4); ablation
+  `ColorsFromIdentity`. **Declared approximations:** abilities that set colour (devoid, 702.114) are not modelled; "historic"
+  (700.6) is not expressible (Excalibur refused); `affected` for an activated ability reads the source's controller (the
+  activator in every case 602.2 allows from the battlefield).
+

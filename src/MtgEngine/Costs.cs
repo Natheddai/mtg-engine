@@ -15,9 +15,11 @@ namespace MtgEngine;
 
 public static class Costs
 {
-    /// <summary>TEST-ONLY ablations (report per-commit ablation): reductions before increases; no {0} floor.</summary>
-    [Flags] internal enum Ablation { None = 0, ReductionsFirst = 1, NoFloor = 2 }
+    /// <summary>TEST-ONLY ablations (report per-commit ablation): reductions before increases; no {0} floor; ignore `targeting`; no lock-in (0.3.22).</summary>
+    [Flags] internal enum Ablation { None = 0, ReductionsFirst = 1, NoFloor = 2, NoTargetFilter = 4, NoLockIn = 8 } // 0.3.22: ignore `targeting`; pay a total recomputed at payment (not the locked one)
     internal static Ablation TestAblation { get; set; }
+    /// <summary>601.2f: the engine pays the total locked in at the payment request (false only under the NoLockIn ablation).</summary>
+    internal static bool LockIn => (TestAblation & Ablation.NoLockIn) == 0;
 
     /// <summary>Total cost for <paramref name="caster"/> to cast <paramref name="def"/> (the definition being cast: the Adventure's
     /// for an Adventure) with <paramref name="targets"/>: printed cost, cost modifiers (static ones on the battlefield and the
@@ -37,17 +39,108 @@ public static class Costs
             {
                 if (m.AppliesTo != "spell" || !TurnHolds(m, caster, state)) continue;
                 if (m.Affected is Selector s && !Selectors.Matches(s, new Candidate(CandidateKind.Spell, -1, view), new SelectorContext(src.Id, ctl))) continue;
-                (m.Increases ? inc : red).Add(m.Amount);
+                if (!TargetsHold(m, targets, src.Id, ctl, state, cards)) continue;
+                (m.Increases ? inc : red).Add(AmountOf(m, src.Id, ctl, state, cards));
             }
         }
-        if (def.SelfCostModifier is CostModifierDef self && TurnHolds(self, caster, state)) (self.Increases ? inc : red).Add(self.Amount);
+        if (def.SelfCostModifier is CostModifierDef self && TurnHolds(self, caster, state))
+            (self.Increases ? inc : red).Add(AmountOf(self, -1, caster, state, cards)); // "you" = the caster (the spell's controller)
         return AddWard(state, cards, caster, Modified(def.Cost ?? ManaCost.Zero, inc, red), targets);
     }
 
-    /// <summary>Total cost to activate <paramref name="ab"/> with <paramref name="targets"/> (602.2b: its activation cost is the
-    /// analog of a mana cost). Part 1 has no activated-ability modifiers, so this is the activation mana plus ward.</summary>
-    public static ManaCost AbilityTotal(GameState state, CardDatabase cards, int player, ActivatedDef ab, ImmutableArray<Target> targets)
-        => AddWard(state, cards, player, ab.Costs.Mana ?? ManaCost.Zero, targets);
+    /// <summary>Total cost for <paramref name="player"/> to activate ability <paramref name="ab"/> of object
+    /// <paramref name="sourceId"/> with <paramref name="targets"/> (602.2b: the activation cost is the analog of a mana cost, so
+    /// the same order as a spell: + increases, - reductions, floor, then ward). 0.3.22 (part 2): static modifiers with
+    /// `appliesTo: activated` (their `affected` reads the ability's source; `keywordAbility: equip` only equip abilities, 702.6; `targeting`
+    /// the announced targets, so the targets are chosen before the price, 601.2c then 601.2f), then the ability's own self modifier
+    /// (W4). Mana abilities are priced the same way (they pay through the same activation flow).</summary>
+    public static ManaCost AbilityTotal(GameState state, CardDatabase cards, int player, int sourceId, ActivatedDef ab, ImmutableArray<Target> targets)
+    {
+        var inc = new List<ManaCost>();
+        var red = new List<ManaCost>();
+        Candidate? source = state.Objects.TryGetValue(sourceId, out var so)
+            ? (so.Zone == Zone.Battlefield ? PermanentCandidate(so, state, cards)
+               : new Candidate(CandidateKind.Card, so.Id, PrintedView(so, state, cards)))
+            : null;
+        foreach (var id in state.Battlefield)
+        {
+            if (!state.Objects.TryGetValue(id, out var src)) continue;
+            var mods = EffectHooks.EffectiveCostModifiers(src, state, cards);
+            if (mods.Count == 0) continue;
+            int ctl = EffectHooks.DerivedController(src, state, cards); // I23
+            foreach (var m in mods)
+            {
+                if (m.AppliesTo != "activated" || !TurnHolds(m, player, state)) continue;
+                if (m.Keyword != null && ab.Keyword != m.Keyword) continue; // 702.6: an equip-only modifier
+                if (m.Affected is Selector s && (source is not Candidate sc || !Selectors.Matches(s, sc, new SelectorContext(src.Id, ctl)))) continue;
+                if ((TestAblation & Ablation.NoTargetFilter) == 0 && !TargetsHold(m, targets, src.Id, ctl, state, cards)) continue;
+                (m.Increases ? inc : red).Add(AmountOf(m, src.Id, ctl, state, cards));
+            }
+        }
+        if (ab.SelfCostModifier is CostModifierDef self && TurnHolds(self, player, state))
+            (self.Increases ? inc : red).Add(AmountOf(self, sourceId, player, state, cards)); // "you" = the activator (602.2)
+        return AddWard(state, cards, player, Modified(ab.Costs.Mana ?? ManaCost.Zero, inc, red), targets);
+    }
+
+    /// <summary>0.3.22: a modifier's amount now (it is locked in with the total, 601.2f; INT-15 for Embercleave): a fixed amount; `per` = that amount once
+    /// per matching permanent; `totalManaValue` = generic mana equal to the total mana value (202.3) of the matching permanents.
+    /// Matching reads the characteristics view of each permanent on the battlefield (I21), "you" = <paramref name="ctl"/>.</summary>
+    private static ManaCost AmountOf(CostModifierDef m, int srcId, int ctl, GameState state, CardDatabase cards)
+    {
+        if (m.TotalManaValue is Selector tmv)
+            return ManaCost.Zero with { Generic = Matching(tmv, srcId, ctl, state, cards).Sum(o => ManaValue(o, state, cards)) };
+        if (m.Per is Selector per) return Times(m.Amount, Matching(per, srcId, ctl, state, cards).Count());
+        return m.Amount;
+    }
+
+    private static IEnumerable<GameObject> Matching(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)
+    {
+        var ctx = new SelectorContext(srcId, ctl);
+        foreach (var id in state.Battlefield)
+            if (state.Objects.TryGetValue(id, out var o) && Selectors.Matches(sel, PermanentCandidate(o, state, cards), ctx)) yield return o;
+    }
+
+    /// <summary>`targeting` (0.3.22): at least one announced target matches ("abilities that target this creature"). No field = always.</summary>
+    private static bool TargetsHold(CostModifierDef m, ImmutableArray<Target> targets, int srcId, int ctl, GameState state, CardDatabase cards)
+    {
+        if (m.Targets is not Selector ts) return true;
+        var ctx = new SelectorContext(srcId, ctl);
+        foreach (var t in targets)
+        {
+            Candidate? c = t.Type == TargetType.Player ? new Candidate(CandidateKind.Player, t.Id, new CharView(t.Id, Array.Empty<string>()))
+                : t.Type == TargetType.Permanent && state.Objects.TryGetValue(t.Id, out var o) ? PermanentCandidate(o, state, cards) : null;
+            if (c is Candidate cc && Selectors.Matches(ts, cc, ctx)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A permanent as a selector reads it (I21: computed here, through the characteristics view): derived controller,
+    /// types and subtypes (layers 2, 4), colours (layer 5), printed supertypes, token-ness, and whether it is an attacking creature (506.4: declared
+    /// as an attacker this combat and not removed from combat).</summary>
+    private static Candidate PermanentCandidate(GameObject o, GameState state, CardDatabase cards)
+    {
+        var (types, subs) = EffectHooks.DerivedTypes(o, state, cards);
+        bool leg = false, basic = false;
+        if (EffectHooks.TryEffectiveDef(o, state, cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
+        var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
+        var c = state.Combat;
+        bool attacking = c != null && c.Attackers.Any(a => a.AttackerId == o.Id && !a.RemovedFromCombat) && !c.RemovedFromCombat.Contains(o.Id);
+        return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, state, cards), types,
+            subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: EffectHooks.EffectiveColors(o, state, cards), IsAttacking: attacking));
+    }
+
+    /// <summary>A card outside the battlefield (an ability's source in hand): its printed characteristics, its owner as controller.</summary>
+    private static CharView PrintedView(GameObject o, GameState state, CardDatabase cards)
+    {
+        var d = cards.Get(o.DefinitionId);
+        return new CharView(o.OwnerIndex, d.Types ?? new List<string>(), d.Subtypes ?? new List<string>(), Name: d.Name);
+    }
+
+    /// <summary>202.3: a permanent's mana value is the total of its mana cost (a copy's: the copied card's, 707.2; a token's: 0).</summary>
+    private static int ManaValue(GameObject o, GameState state, CardDatabase cards)
+        => EffectHooks.TryEffectiveDef(o, state, cards, out var d) && d?.Cost is ManaCost mc ? mc.Total : 0;
+
+    private static ManaCost Times(ManaCost a, int n) => new(a.White * n, a.Blue * n, a.Black * n, a.Red * n, a.Green * n, a.Colorless * n, a.Generic * n);
 
     /// <summary>601.2f with INT-14's order: + increases, - reductions (118.7a: generic only), floor each component at {0}.</summary>
     internal static ManaCost Modified(ManaCost baseCost, IReadOnlyList<ManaCost> increases, IReadOnlyList<ManaCost> reductions)
@@ -82,18 +175,13 @@ public static class Costs
     };
 
     /// <summary>The spell as it will be on the stack (walkthrough §3, §6 W2): the cast definition's types and subtypes, the
-    /// caster as its controller, and its colours from its mana cost (105.2, 202.2a).</summary>
+    /// caster as its controller, and its printed colours (0.3.22: CardDefinition.Colors, the same PrintedColors.Of result layer 5
+    /// starts from; 105.2, 202.2a, 204).</summary>
     internal static CharView SpellView(CardDefinition def, int caster)
     {
         var types = def.Types is { Count: > 0 } t ? (IReadOnlyList<string>)t : new[] { def.Kind.ToString() };
-        var c = def.Cost ?? ManaCost.Zero;
-        var colors = new List<string>();
-        if (c.White > 0) colors.Add("W");
-        if (c.Blue > 0) colors.Add("U");
-        if (c.Black > 0) colors.Add("B");
-        if (c.Red > 0) colors.Add("R");
-        if (c.Green > 0) colors.Add("G");
-        return new CharView(caster, types, def.Subtypes ?? new List<string>(), Name: def.Name, Colors: colors);
+        return new CharView(caster, types, def.Subtypes ?? new List<string>(), Name: def.Name,
+            Colors: def.Colors ?? PrintedColors.Of(def.Cost, null));
     }
 
     internal static ManaCost Add(ManaCost a, ManaCost b) => new(

@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.21"; // 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.22"; // 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 16; // 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 17; // 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -152,9 +152,10 @@ public static class DslVocabulary
     // reads them while it builds, whatever the static initialization order. Manifest keys `costModifiers` and v06 (I12).
     public static string[] CostModifierPositions => new[] { "self", "static" };
     public static string[] CostModifierAppliesToDefined => new[] { "activated", "spell" };
-    public static string[] CostModifierAppliesTo => new[] { "spell" };           // implemented (part 2: activated)
+    public static string[] CostModifierAppliesTo => new[] { "activated", "spell" }; // implemented (0.3.22: activated)
     public static string[] CostModifierDirections => new[] { "increase", "reduce" };
-    public static string[] CostModifierAmountKinds => new[] { "mana" };          // implemented (part 2: per, totalManaValue)
+    public static string[] CostModifierAmountKinds => new[] { "mana", "per", "totalManaValue" }; // implemented (0.3.22: per, totalManaValue)
+    public static string[] CostModifierKeywords => new[] { "equip" };            // 0.3.22: `keywordAbility` (702.6)
     public static string[] CostModifierAmountKindsDefined => new[] { "mana", "per", "totalManaValue" };
     public static string[] CostModifierTurns => new[] { "any", "casterTurn", "notCasterTurn" };
     public static string[] CostModifierAffectedFields => new[] { "anyColors", "anySubtypes", "anyTypes", "colors", "controller", "notSubtypes", "notTypes", "of", "subtypes", "types" };
@@ -593,6 +594,8 @@ public static partial class DslLoader
     /// attach node are accepted. False for the pre-0.6 parse (the lowering cross-check), which keeps rejecting them.</param>
     /// <param name="dslMinor">C1: the file's schema MINOR (gates vocabulary marked Since a later minor in the passthrough
     /// replacement body, I13). -1 = unknown: everything newer than 0.10 is rejected.</param>
+    private static readonly string[] PrintedColorLetters = { "W", "U", "B", "R", "G" };
+
     private static CardDefinition ParseCard(JsonElement c, HashSet<string> seen, List<CardDefinition> extra,
         string? forcedBad = null, string? forcedCause = null, bool v06Words = false, int dslMinor = -1)
     {
@@ -632,6 +635,15 @@ public static partial class DslLoader
             try { cost = ManaCost.Parse(costEl.GetString()!); }
             catch (Exception ex) when (bad != null) { _ = ex; cost = null; } // 0.3.21 (W5): already rejected by name (e.g. {X}, 107.3a): loads unsupported
             catch (Exception ex) { throw new InvalidDataException($"Card '{id}': bad manaCost: {ex.Message}"); }
+        }
+
+        // 0.3.22 (ruling 11dcff7 P1, v0.17): the colour indicator (204), the printed colours when present (else the mana cost, 202.2a).
+        List<string>? indicator = null;
+        if (c.TryGetProperty("colors", out var colEl) && dslMinor >= 17)
+        {
+            indicator = StrList(c, "colors");
+            if (bad == null && (colEl.ValueKind != JsonValueKind.Array || indicator.Count == 0 || indicator.Any(x => !PrintedColorLetters.Contains(x))))
+                bad = "card 'colors' must be a non-empty list of W/U/B/R/G (colour indicator, 204)";
         }
 
         int? power = IntProp(c, "power"), toughness = IntProp(c, "toughness");
@@ -796,9 +808,11 @@ public static partial class DslLoader
             basic, produces, entersTapped, effect, effectValue, targetsRequired, targetType,
             legendary, trigs, statics, keywords, ward, oracleId,
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
-            new List<string>(types), new List<string>(subtypes), StrList(c, "colorIdentity"), rdefs,
+            new List<string>(types), new List<string>(subtypes),
+            (TestDLoaderAblation & DLoaderAblation.ColorsFromIdentity) != 0 ? StrList(c, "colorIdentity") : PrintedColors.Of(cost, indicator), rdefs,
             copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords,
-            Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, SelfCostModifier: selfCm);
+            Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, SelfCostModifier: selfCm,
+            ColorIdentity: StrList(c, "colorIdentity"));
     }
 
     /// <summary>0.3.21 (schema v0.16, walkthrough 2026-11-28 §6): one cost modifier, from a checked v0.16 body. `isStatic`: the ability
@@ -812,22 +826,50 @@ public static partial class DslLoader
         string dir = Str("direction"), turn = a.TryGetProperty("turn", out _) ? Str("turn") : "any";
         if (!DslVocabulary.CostModifierDirections.Contains(dir)) { why = $"costModifier direction '{dir}' not implemented"; return false; }
         if (!DslVocabulary.CostModifierTurns.Contains(turn)) { why = $"costModifier turn '{turn}' not implemented"; return false; }
-        string applies = isStatic ? Str("appliesTo") : "spell";
-        if (!DslVocabulary.CostModifierAppliesTo.Contains(applies)) { why = $"costModifier appliesTo '{applies}' not implemented"; return false; }
-        if (!a.TryGetProperty("amount", out var am) || am.ValueKind != JsonValueKind.Object
-            || !am.TryGetProperty("mana", out var mEl) || mEl.ValueKind != JsonValueKind.String || am.EnumerateObject().Count() != 1)
-        { why = "costModifier amount other than {mana} not implemented"; return false; }
-        ManaCost amt;
-        try { amt = ManaCost.Parse(mEl.GetString()!); } catch (FormatException) { why = $"costModifier mana '{mEl.GetString()}' unparseable"; return false; }
-        if (dir == "reduce" && DslVocabulary.CostReductionGenericOnly && amt.Total != amt.Generic) { why = "coloured cost reduction not implemented"; return false; }
-        Selector? aff = null;
+        string applies = isStatic ? Str("appliesTo") : "self";
+        if (isStatic && !DslVocabulary.CostModifierAppliesTo.Contains(applies)) { why = $"costModifier appliesTo '{applies}' not implemented"; return false; }
+        if (!a.TryGetProperty("amount", out var am) || am.ValueKind != JsonValueKind.Object) { why = "costModifier needs an amount object"; return false; }
+        // 0.3.22 (part 2): {mana}, {mana, per} (that amount per matching permanent), {totalManaValue} (generic, 202.3).
+        var keys = am.EnumerateObject().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        bool fixedAmt = keys.SequenceEqual(new[] { "mana" }), perAmt = keys.SequenceEqual(new[] { "mana", "per" }), tmvAmt = keys.SequenceEqual(new[] { "totalManaValue" });
+        if (!fixedAmt && !perAmt && !tmvAmt) { why = "costModifier amount must be {mana}, {mana, per} or {totalManaValue}"; return false; }
+        ManaCost amt = ManaCost.Zero;
+        if (!tmvAmt)
+        {
+            var mEl = am.GetProperty("mana");
+            if (mEl.ValueKind != JsonValueKind.String) { why = "costModifier mana must be a string"; return false; }
+            try { amt = ManaCost.Parse(mEl.GetString()!); } catch (FormatException) { why = $"costModifier mana '{mEl.GetString()}' unparseable"; return false; }
+            if (dir == "reduce" && DslVocabulary.CostReductionGenericOnly && amt.Total != amt.Generic) { why = "coloured cost reduction not implemented"; return false; }
+        }
+        Selector? Counted(string k)
+        {
+            if (!am.TryGetProperty(k, out var e)) return null;
+            var sel = Selectors.Parse(e);
+            return sel.Of == "permanent" && sel.Unhandled.IsEmpty && sel.Mode == null && !sel.Self && sel.Relation == null ? sel : throw new FormatException(k);
+        }
+        Selector? per, tmv;
+        try { per = Counted("per"); tmv = Counted("totalManaValue"); }
+        catch (FormatException fe) { why = $"costModifier {fe.Message} must count permanents (of permanent)"; return false; }
+        Selector? aff = null, tgts = null;
+        string? keyword = null;
         if (isStatic)
         {
             if (!a.TryGetProperty("affected", out var afEl)) { why = "costModifier needs affected"; return false; }
             aff = Selectors.Parse(afEl);
-            if (aff.Of != "spell" || !aff.Unhandled.IsEmpty) { why = "costModifier affected must be a spell selector"; return false; }
+            string want = applies == "activated" ? "permanent" : "spell"; // activated: the ability's source (602.2b)
+            if (aff.Of != want || !aff.Unhandled.IsEmpty) { why = $"costModifier affected must be a {want} selector"; return false; }
+            if (a.TryGetProperty("keywordAbility", out _))
+            {
+                keyword = Str("keywordAbility");
+                if (applies != "activated" || !DslVocabulary.CostModifierKeywords.Contains(keyword)) { why = $"costModifier keywordAbility '{keyword}' not implemented"; return false; }
+            }
+            if (a.TryGetProperty("targeting", out var tEl))
+            {
+                tgts = Selectors.Parse(tEl);
+                if (!tgts.Unhandled.IsEmpty) { why = "costModifier targeting has unhandled fields"; return false; }
+            }
         }
-        def = new CostModifierDef(applies, dir, amt, aff, turn);
+        def = new CostModifierDef(isStatic ? applies : "spell", dir, amt, aff, turn, per, tmv, keyword, tgts);
         return true;
     }
 
@@ -1058,6 +1100,11 @@ public static partial class DslLoader
         if (timing is not ("instant" or "sorcery")) { why = $"timing '{timing}' not implemented"; return null; }
         if (zone is not ("battlefield" or "hand")) { why = $"zone '{zone}' not implemented"; return null; }
         bool once = Str("limit", "") == "oncePerTurn";
+        // 0.3.22 (v0.17, W4): the ability's own cost modifier ("this ability costs {1} less ... for each ..."); the reduced keyword
+        // expansion names its keyword (DslV06 Reduce) so an equip-only modifier can tell an equip ability (702.6) from another attach.
+        CostModifierDef? selfCm = null;
+        if (a.TryGetProperty("costModifier", out var acm) && !TryCostModifier(acm, false, out selfCm, out string acmWhy)) { why = acmWhy; return null; }
+        string? keywordOf = a.TryGetProperty("expandedFrom", out var kwf) && kwf.ValueKind == JsonValueKind.String ? kwf.GetString() : null;
         if (a.TryGetProperty("limit", out var lim) && !once) { why = $"limit '{lim}' not implemented"; return null; }
         string? ifDef = null; bool ifCmd = false;
         if (a.TryGetProperty("activateIf", out var ai) && ai.ValueKind == JsonValueKind.Object)
@@ -1070,7 +1117,8 @@ public static partial class DslLoader
         // 605.1a: no target, could add mana, not loyalty, and (2026-11-06) its cost and effect move no card to or from a library.
         bool libraryMove = effs.Any(x => x.Effect == CardEffect.DrawCards);
         bool isMana = effs.Any(x => x.Effect == CardEffect.AddMana) && effs.All(x => x.TargetsRequired == 0) && !libraryMove;
-        return new ActivatedDef(index, k, timing, once, zone, effs, isMana, ifDef, ifCmd, string.Join(", ", effs.Select(x => $"{x.Effect} {x.Word}")));
+        return new ActivatedDef(index, k, timing, once, zone, effs, isMana, ifDef, ifCmd, string.Join(", ", effs.Select(x => $"{x.Effect} {x.Word}")),
+            keywordOf, selfCm);
     }
 
     private static bool TryLandMana(JsonElement a, out ManaColor color, out string why)
@@ -1503,7 +1551,7 @@ public static partial class DslLoader
             + "\"effects\":[{\"node\":\"addMana\",\"color\":\"W\",\"orColors\":[\"U\",\"B\",\"R\",\"G\"],\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}",
     };
     /// <summary>Slice D test-only loader ablations (default off; only tests may set it, pinned by I1's IL scan).</summary>
-    [Flags] internal enum DLoaderAblation { None = 0, TreasureNoSacrifice = 1, IgnoreTokenColors = 2 }
+    [Flags] internal enum DLoaderAblation { None = 0, TreasureNoSacrifice = 1, IgnoreTokenColors = 2, ColorsFromIdentity = 4 } // 0.3.22: the pre-P1 colours
     internal static DLoaderAblation TestDLoaderAblation { get; set; }
     internal const string PredefinedModifiedReason = "createToken predefined with modified or added characteristics not implemented (111.10)";
 

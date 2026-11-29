@@ -98,7 +98,11 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   cast, `AbilityTotal` for an activation): base cost + increases − reductions (INT-14), floored per component, then ward.
   Static modifiers come from `EffectHooks.EffectiveCostModifiers` (613.1f), the self one from the definition being cast;
   `affected` is matched by `Selectors` against a view `Costs.SpellView` builds (I21). The total is locked into the cast or
-  activation staging when the payment request is raised (`LockedCost`).
+  activation staging when the payment request is raised (`LockedCost`). 0.3.22 (D54): counted amounts (`per`,
+  `totalManaValue`) count battlefield permanents through views `Costs` builds (derived controller/types, colours, attacking);
+  activated-ability modifiers read the ability's source, `keywordAbility` and `targeting`; a targeted ability is priced per
+  target (`AbilityTargetOptions`), so its target comes before its price. Printed colours: `PrintedColors.Of` (`Cards.cs`),
+  stored in `CardDefinition.Colors`, read by layer 5 and `SpellView` alike; `ColorIdentity` is identity only.
 - Replacement (614-616): `Effects.cs` (`ReplacementEngine`) + 616.1 staging in
   `ReplacementOrder.cs` + `Engine.cs` commit/resume paths. Entry replacements (0.3.10, C1): the hook synthesises the entering
   object's own `entersBattlefield` self entries (and the lowered card-level `entersTapped`) from an `EntryContext` (definition

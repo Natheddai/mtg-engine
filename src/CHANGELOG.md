@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.21: cost modifiers part 1 (ruling d4391ad)
+## [Unreleased] — 0.3.22: cost modifiers part 2 + printed colours (ruling 11dcff7)
+- P1: printed colours come from the mana cost (202.2a/b) or the new v0.17 card field `colors` (colour indicator, 204), never
+  `colorIdentity` (now `CardDefinition.ColorIdentity`, identity only). A Forest is colourless. Ablation `ColorsFromIdentity`.
+- Schema v0.17: counted amounts `per` / `totalManaValue` (selector field `attacking`), `appliesTo: activated` with
+  `keywordAbility` and `targeting` (position `costTargets`), ability field `costModifier` (W4). INT-15 (Embercleave, level 2).
+- Targeted abilities are priced per target (601.2c before 601.2f): Equip {3} at Dwarven Mauler is offered with 2 mana (D54).
+- P2: the runner's `StaticGuard` fails any test that leaves a static ablation or auto-answer flag set.
+- Tests: `CostModifierPart2Tests` (16), ablations `NoLockIn`, `NoTargetFilter`; fuzz reach `costCounted`/`abilityCostReduced`.
+
+## 0.3.21: cost modifiers part 1 (ruling d4391ad)
 - Schema v0.16: ability kind `costModifier` (spells; increase/reduce a fixed mana amount; `affected` at new position
   `costAffected`, with new `colors`/`anyColors`; `turn`), card field `costModifier` (self). `{X}` mana costs named-rejected (W5).
 - `Costs.cs` (D53, I11 extension): one total for casts and activations; increases before reductions, floor, then ward (INT-14,
