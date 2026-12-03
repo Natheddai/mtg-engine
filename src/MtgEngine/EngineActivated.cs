@@ -47,6 +47,9 @@ public sealed partial class GameEngine
     public (int SourceObjectId, int AbilityIndex, int Player)? StagedActivation
         => _activation == null ? null : (_activation.SourceObjectId, _activation.AbilityIndex, _activation.Player);
 
+    /// <summary>Test/ValidateState accessor (0.3.28): the trigger whose target is being chosen (603.3d), if any.</summary>
+    public int? StagedTriggerTarget => _triggerTargets?.TriggerId;
+
     /// <summary>Test/ValidateState accessor: the stack id an ActivationRemainder is paying for, if a 616.1 pause staged one.</summary>
     public int? StagedActivationRemainderStackId
     {
@@ -280,6 +283,7 @@ public sealed partial class GameEngine
 
     private SubmitResult SubmitAbilityTargets(AbilityTargetsRequest req, AbilityTargetsResponse resp)
     {
+        if (req.TriggerId != null) return SubmitTriggerTargets(req, resp); // 0.3.28: a triggered ability's target (603.3d)
         var a = _activation;
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale target request).");

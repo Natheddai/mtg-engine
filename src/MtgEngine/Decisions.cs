@@ -72,7 +72,10 @@ public sealed record TargetOption(TargetType Type, int Id, string Label, ManaCos
 /// <summary>Choose the target of an activated ability (601.2c via 602.2b). Not keyed to a hand card: the source is the
 /// object whose ability is being activated. Options are every legal target for which the whole activation can still be
 /// paid (a target whose ward cost could not be paid is not offered).</summary>
-public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, string Description, ImmutableArray<TargetOption> Options)
+/// <summary>0.3.28 (walkthrough 2026-12-03 §B, 603.3d): with TriggerId set, the targets of that queued triggered ability, chosen as it is
+/// put on the stack (AbilityIndex is then -1).</summary>
+public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, string Description, ImmutableArray<TargetOption> Options,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? TriggerId = null)
     : DecisionRequest(RequestId, PlayerIndex, "AbilityTargets");
 
 /// <summary>Choose which cards pay a "discard N cards" activation cost (601.2h). Options are every legal set of exactly

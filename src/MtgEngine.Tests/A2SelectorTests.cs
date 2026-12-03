@@ -66,7 +66,7 @@ public static class A2SelectorTests
         Assert.True(M("targetSpell", Spell()));
         Assert.False(M("targetSpell", Perm("Creature")));
         // Fields without behaviour in A2 refuse loudly instead of matching silently.
-        using var d = JsonDocument.Parse("{\"of\":\"permanent\",\"stats\":[{\"stat\":\"power\",\"op\":\">=\",\"n\":2}]}");
+        using var d = JsonDocument.Parse("{\"of\":\"permanent\",\"state\":\"tapped\"}");
         var sel = Selectors.Parse(d.RootElement);
         bool threw = false;
         try { Selectors.Matches(sel, Perm("Creature"), ctx); } catch (InvalidOperationException) { threw = true; }

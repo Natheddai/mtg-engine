@@ -357,6 +357,27 @@ public static class Describe
     private static string AndList(List<string> xs) => xs.Count switch
     { 1 => xs[0], 2 => xs[0] + " and " + xs[1], _ => string.Join(", ", xs.Take(xs.Count - 1)) + ", and " + xs[^1] };
 
+    /// <summary>0.3.28: a triggered ability's chosen-target selector as a noun phrase ("Equipment you control with mana value 2 to 3").</summary>
+    private static string TargetNoun(string spec)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(spec);
+        var r = d.RootElement;
+        var words = new List<string>();
+        foreach (var f in new[] { "subtypes", "types" })
+            if (r.TryGetProperty(f, out var a) && a.ValueKind == System.Text.Json.JsonValueKind.Array)
+                words.AddRange(a.EnumerateArray().Select(x => x.GetString() ?? ""));
+        string noun = words.Count == 0 ? "permanent" : string.Join(" ", words);
+        if (r.TryGetProperty("controller", out var c) && c.GetString() == "you") noun += " you control";
+        if (r.TryGetProperty("stats", out var st) && st.ValueKind == System.Text.Json.JsonValueKind.Array)
+            noun += " with " + string.Join(" and ", st.EnumerateArray().Select(x =>
+            {
+                string stat = x.GetProperty("stat").GetString() == "manaValue" ? "mana value" : x.GetProperty("stat").GetString()!;
+                string op = x.GetProperty("op").GetString() switch { "<=" => "or less", ">=" => "or greater", _ => "" };
+                return $"{stat} {x.GetProperty("value").GetInt32()}{(op == "" ? "" : " " + op)}";
+            }));
+        return noun;
+    }
+
     /// <summary>0.3.26: the third-person verb of an object event.</summary>
     private static string VerbOf(TriggerEvent e) => e switch
     {
@@ -400,6 +421,7 @@ public static class Describe
             },
             CardEffect.CreateToken when t.TokenId != null => t.EffectValue == 1 ? "create a token (described below)" : $"create {t.EffectValue} tokens (described below)", // 0.3.27
             CardEffect.Sacrifice => "sacrifice it", // 0.3.27 (701.21a)
+            CardEffect.Attach when t.TargetSpec != null => $"attach target {TargetNoun(t.TargetSpec)} to it", // 0.3.28 (603.3d)
             CardEffect.Pump when t.Pump is { } pe => $"it gets {(pe.Power >= 0 ? "+" : "")}{pe.Power}/{(pe.Toughness >= 0 ? "+" : "")}{pe.Toughness}"
                 + (pe.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.26 (bushido 702.45a)
             _ => t.Effect.ToString(),

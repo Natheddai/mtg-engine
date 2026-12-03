@@ -356,7 +356,12 @@ public sealed class ManifestOracle
                     bool watcher = pos == "triggerSource" && Prop(v, "of", out var wof) && wof.ValueKind == JsonValueKind.String
                         && wof.GetString() == V.GetProperty("watcherSource").GetProperty("of").GetString()
                         && v.EnumerateObject().All(x => Has(V.GetProperty("watcherSource").GetProperty("fields"), x.Name));
-                    if (ok && w == null && !watcher && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient") Bad("Unimplemented");
+                    // 0.3.28: v06.triggerTarget: a triggered ability's chosen target needs no word (positions, kinds, of, mode, controller, fields, since).
+                    var tt = V.GetProperty("triggerTarget");
+                    bool trigTarget = kind != null && Has(tt.GetProperty("positions"), pos) && Has(tt.GetProperty("kinds"), kind)
+                        && int.Parse(tt.GetProperty("since").GetString()!.Split('.')[1]) <= minor
+                        && TriggerTargetShape(v, tt);
+                    if (ok && w == null && !watcher && !trigTarget && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient") Bad("Unimplemented");
                     if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`)
                     break;
                 }
@@ -376,6 +381,14 @@ public sealed class ManifestOracle
         }
     }
 
+    // 0.3.28: a selector of v06.triggerTarget's shape (of, mode and controller as given; only the listed fields).
+    private static bool TriggerTargetShape(JsonElement v, JsonElement tt)
+        => v.ValueKind == JsonValueKind.Object
+           && Prop(v, "of", out var tof) && tof.ValueKind == JsonValueKind.String && tof.GetString() == tt.GetProperty("of").GetString()
+           && Prop(v, "mode", out var tmd) && tmd.ValueKind == JsonValueKind.String && tmd.GetString() == tt.GetProperty("mode").GetString()
+           && Prop(v, "controller", out var tct) && tct.ValueKind == JsonValueKind.String && tct.GetString() == tt.GetProperty("controller").GetString()
+           && v.EnumerateObject().All(x => Has(tt.GetProperty("fields"), x.Name));
+
     // ---------------------------------------------------------------- selector
     private string? Selector(JsonElement s, string position, out bool ok)
     {
@@ -386,7 +399,9 @@ public sealed class ManifestOracle
         foreach (var p in s.EnumerateObject())
         {
             if (!fields.TryGetProperty(p.Name, out var f) || !InVersion(f)) { Bad("Vocabulary"); continue; } // E1: a field with since
-            if (!Has(f.GetProperty("positions"), position)) { Bad("Position"); continue; }
+            // 0.3.28: selector.fields.<f>.positionsSince: a position the field joined at a later MINOR is Position before it.
+            if (!Has(f.GetProperty("positions"), position)
+                || (Prop(f, "positionsSince", out var psn) && Prop(psn, position, out var psv) && int.Parse(psv.GetString()!.Split('.')[1]) > minor)) { Bad("Position"); continue; }
             var val = p.Value; string t = Str(f, "type")!;
             string[]? set = Str(f, "valuesFrom") == "subtypes" ? Subtypes.EnumerateArray().Select(x => x.GetString()!).ToArray()
                 : Prop(f, "values", out var vs) && vs.ValueKind == JsonValueKind.Array ? vs.EnumerateArray().Select(x => x.GetString()!).ToArray() : null;
@@ -582,6 +597,12 @@ public sealed class ManifestOracle
             // 0.3.27 (manifest abilityKinds.<kind>.effectsImplementedSince): a legal node implemented from a later MINOR is Unimplemented before it.
             if (!Has(ak.GetProperty("effectsImplemented"), node)
                 || (Prop(ak, "effectsImplementedSince", out var eis) && Prop(eis, node, out var eisv) && int.Parse(eisv.GetString()!.Split('.')[1]) > minor)) { Bad("Unimplemented"); continue; }
+            // 0.3.28 (manifest triggerTarget.implements): in those kinds, the node needs a chosen target (triggerTarget's shape) in the named slot.
+            {
+                var tt = V.GetProperty("triggerTarget");
+                if (kind != null && Has(tt.GetProperty("kinds"), kind) && Prop(tt.GetProperty("implements"), node, out var tslot)
+                    && !(Prop(e, tslot.GetString()!, out var tsv) && TriggerTargetShape(tsv, tt))) { Bad("Unimplemented"); continue; }
+            }
             if (bad.Count != before || lastWord == null) continue;
             string w = lastWord;
             if (w.StartsWith("target", StringComparison.Ordinal) && Prop(ak, "maxTargetedEffects", out var mt) && ++targeted > mt.GetInt32()) Bad("Unimplemented");

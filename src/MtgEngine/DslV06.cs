@@ -350,6 +350,9 @@ public sealed class V06Checker
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
                     // pair it with the watcher events.
                     if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v)) { }
+                    // 0.3.28 (v0.21): a triggered ability's chosen target (manifest `triggerTarget`) needs no word.
+                    else if (ok && word == null && spec.Position == "attachment" && ctx.Kind == "triggered" && InVersion(DslVocabulary.TriggerTargetSince)
+                             && V06Tables.IsTriggerTargetShape(v)) { }
                     else if (ok && word == null && spec.Position == "damageRecipient" && v.TryGetProperty("of", out var rof) && rof.ValueKind == JsonValueKind.String && rof.GetString() == "permanent")
                         Fail(RejectionCauses.Unimplemented, "damage recipient 'permanent' not implemented"); // E2 (ruling b40c0c9 ask 4)
                     else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient")
@@ -387,7 +390,8 @@ public sealed class V06Checker
         foreach (var p in s.EnumerateObject())
         {
             if (!T.SelectorFields.TryGetValue(p.Name, out var f) || !InVersion(f.Since)) { Fail(RejectionCauses.Vocabulary, $"selector field '{p.Name}' unknown"); continue; }
-            if (!f.Positions.Contains(position)) { Fail(RejectionCauses.Position, $"selector field '{p.Name}' not legal at position {position}"); continue; }
+            if (!f.Positions.Contains(position) || (f.PositionsSince != null && f.PositionsSince.TryGetValue(position, out var psn) && !InVersion(psn))) // 0.3.28
+            { Fail(RejectionCauses.Position, $"selector field '{p.Name}' not legal at position {position}"); continue; }
             var v = p.Value;
             switch (f.Type)
             {
@@ -611,6 +615,10 @@ public sealed class V06Checker
             if (!ak.EffectsImplemented.Contains(node)
                 || (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
+            // 0.3.28 (manifest triggerTarget.implements): implemented in a triggered ability only with a chosen target in that slot.
+            if (kind == "triggered" && V06Tables.TriggerTargetImplements.TryGetValue(node, out var ttSlot)
+                && !(e.TryGetProperty(ttSlot, out var ttv) && V06Tables.IsTriggerTargetShape(ttv)))
+            { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind} without a chosen target as its {ttSlot}"); continue; }
             if (F.Count != before || _lastTarget == null) continue;
             string w = _lastTarget;
             if (w.StartsWith("target", StringComparison.Ordinal) && ak.MaxTargetedEffects is int mt && ++targeted > mt)
@@ -746,6 +754,12 @@ public sealed class V06Checker
     private string? TryWord(string position, JsonElement sel)
         => _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(sel), out var w) ? w : null;
 
+    private string? TryWordNode(string position, JsonNode sel)
+    {
+        using var d = JsonDocument.Parse(sel.ToJsonString());
+        return TryWord(position, d.RootElement);
+    }
+
     private string Word(string position, JsonNode sel)
     {
         using var d = JsonDocument.Parse(sel.ToJsonString());
@@ -762,6 +776,7 @@ public sealed class V06Checker
             {
                 if (e[slot] is not JsonNode v) continue;
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
+                else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {

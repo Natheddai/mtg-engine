@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.27",
-  "dsl": "0.20",
+  "engine": "0.3.28",
+  "dsl": "0.21",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -21,7 +21,8 @@
     "0.17",
     "0.18",
     "0.19",
-    "0.20"
+    "0.20",
+    "0.21"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -501,6 +502,9 @@
   "triggerShapes": {
     "addMana": [
       "you"
+    ],
+    "attach": [
+      "self"
     ],
     "createToken": [
       "you"
@@ -2004,11 +2008,15 @@
           ],
           "valuesFrom": null,
           "positions": [
+            "attachment",
             "resolutionAffected",
             "staticAffected",
             "target"
           ],
-          "sub": null
+          "sub": null,
+          "positionsSince": {
+            "attachment": "0.21"
+          }
         },
         "name": {
           "type": "string",
@@ -2194,6 +2202,7 @@
           "values": null,
           "valuesFrom": null,
           "positions": [
+            "attachment",
             "conditionObject",
             "effectCount",
             "target"
@@ -2209,6 +2218,9 @@
               "=",
               "\u003E="
             ]
+          },
+          "positionsSince": {
+            "attachment": "0.21"
           }
         },
         "subtypes": {
@@ -3038,6 +3050,7 @@
         ],
         "effectsImplemented": [
           "addMana",
+          "attach",
           "createToken",
           "damage",
           "draw",
@@ -3056,7 +3069,8 @@
           "pump": "0.19"
         },
         "effectsImplementedSince": {
-          "createToken": "0.20"
+          "createToken": "0.20",
+          "attach": "0.21"
         }
       },
       "activated": {
@@ -4382,6 +4396,9 @@
       ],
       "sacrifice": [
         "self"
+      ],
+      "attach": [
+        "self"
       ]
     },
     "activatedTargets": {
@@ -5325,6 +5342,33 @@
         "token",
         "types"
       ]
+    },
+    "triggerTarget": {
+      "positions": [
+        "attachment"
+      ],
+      "kinds": [
+        "triggered"
+      ],
+      "of": "permanent",
+      "mode": "target",
+      "controller": "you",
+      "fields": [
+        "anyTypes",
+        "controller",
+        "mode",
+        "notSubtypes",
+        "notTypes",
+        "of",
+        "stats",
+        "subtypes",
+        "token",
+        "types"
+      ],
+      "since": "0.21",
+      "implements": {
+        "attach": "attachment"
+      }
     },
     "intrinsicLandMana": {
       "rule": "305.6",

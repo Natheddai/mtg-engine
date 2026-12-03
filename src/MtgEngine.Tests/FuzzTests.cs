@@ -374,11 +374,17 @@ public static class FuzzTests
         // player); a staged ActivationRemainder pays for an item that is on the stack.
         var actReq = eng.Pending switch
         {
-            AbilityTargetsRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             AbilityCostChoiceRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             AbilityManaPaymentRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             _ => ((int, int, int)?)null,
         };
+        // 0.3.28: a trigger's target request (603.3d) <=> that trigger's placement is staged.
+        int? ttReq = eng.Pending is AbilityTargetsRequest { TriggerId: int tid } ? tid : null;
+        if (ttReq != eng.StagedTriggerTarget)
+            throw new Exception($"Staging/pending mismatch: trigger target request {ttReq} vs staged {eng.StagedTriggerTarget}.");
+        if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
+            throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         if (actReq != eng.StagedActivation)
             throw new Exception($"Staging/pending mismatch: activation request {actReq} vs staged {eng.StagedActivation}.");
         if (eng.StagedActivationRemainderStackId is int ars && ars >= 0 && !s.Stack.Any(st => st.StackId == ars && st.Kind == StackItemKind.ActivatedAbility))

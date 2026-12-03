@@ -151,11 +151,11 @@ public static class CheckCard
         return "forest";
     }
 
-    private static GameEngine NewGame(CardDatabase db, List<string> myDeck, ulong seed, List<string>? commanders = null)
+    private static GameEngine NewGame(CardDatabase db, List<string> myDeck, ulong seed, List<string>? commanders = null, List<string>? oppDeck = null)
         => GameEngine.NewGame(new NewGameOptions
         {
             PlayerCount = 2,
-            Decklists = new List<List<string>> { myDeck, new List<string>(OppDeck) },
+            Decklists = new List<List<string>> { myDeck, new List<string>(oppDeck ?? OppDeck) },
             Seed = seed,
             Cards = db,
             CommanderDefIds = commanders,
@@ -413,7 +413,10 @@ public static class CheckCard
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
         }
         else { deck.AddRange(LandDeck(def.Cost, 20)); deck.AddRange(TestHelpers.Deck((def.Id, 4))); }
-        var eng = NewGame(db, deck, seed, CommandersFor(def));
+        // 0.3.28: a flier whose own trigger needs it blocked (becomes blocked, is dealt damage) meets a reach blocker.
+        bool flierBlocked = def.Keywords != null && def.Keywords.Contains(Keywords.Flying)
+            && (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage)));
+        var eng = NewGame(db, deck, seed, CommandersFor(def), flierBlocked ? OppDeck.Concat(TestHelpers.Deck(("giant_spider", 3))).ToList() : null);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         return eng;
@@ -528,7 +531,7 @@ public static class CheckCard
                 if (!eng.Log.OfType<DelayedTriggerCreatedEvent>().Any(e => e.Delayed.DefinitionId == def.Id))
                     throw new Exception($"delayed trigger ({t.Event}) never created");
             }
-            else if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id))
+            else if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id) && !(t.TargetSpec != null && DroppedForNoTarget(eng, def.Id)))
                 throw new Exception($"trigger ({t.Event}) never placed on the stack");
         }
         string staticNote = (def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) : "";
@@ -536,6 +539,15 @@ public static class CheckCard
         Validate(eng);
         string watchNote = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source != null) ? SmokeWatchers(db, def) : "";
         return "smoke scenario completed; state valid" + staticNote + replNote + watchNote + EvaluateTriggerExpect(eng, def, expectRaw);
+    }
+
+    /// <summary>0.3.28: a trigger with a chosen target (603.3d) that triggered but had no legal target in the smoke game (the stage
+    /// has no permanent its selector names, e.g. Frodo's Equipment) was removed as it was put on the stack: that is evidence it
+    /// triggered. Its resolution is pinned by the engine's own tests (TriggeredTargetTests).</summary>
+    private static bool DroppedForNoTarget(GameEngine eng, string defId)
+    {
+        var mine = eng.Log.OfType<TriggerQueuedEvent>().Where(e => e.Trigger.DefinitionId == defId).Select(e => e.Trigger.TriggerId).ToHashSet();
+        return eng.Log.OfType<TriggerDroppedEvent>().Any(d => mine.Contains(d.TriggerId) && d.Reason.Contains("603.3d", StringComparison.Ordinal));
     }
 
     /// <summary>TEST-ONLY ablation (CheckCardAmountTests): the expected amount is the card's fixed EffectValue (the 0.3.26 bug).</summary>
@@ -558,7 +570,10 @@ public static class CheckCard
     /// blocked by a grizzly) fails with a reason, like the attack driver.</summary>
     private static void BlockedCombat(GameEngine eng, int me, bool attackerIsMine)
     {
-        int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        // 0.3.28 (compiler finding at 1f6416d): a creature with flying is blocked only by flying or reach (702.9b, 702.17b): the
+        // opponent's deck carries Giant Spiders (reach) for it (FreshMine).
+        bool flier = attackerIsMine && EffectHooks.HasKeyword(eng.State.Objects[me], Keywords.Flying, eng.State, eng.Cards);
+        int bear = TestHelpers.SetupCreature(eng, 1, flier ? "giant_spider" : "grizzly");
         if (attackerIsMine) MeetInCombat(eng, 0, me, bear, "creature has a becomes-blocked/is-dealt-damage trigger but cannot attack or be blocked");
         else MeetInCombat(eng, 1, bear, me, "creature has a blocks trigger but cannot block");
     }
