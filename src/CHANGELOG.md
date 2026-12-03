@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.27: tokens from triggers (ruling 708cf4d, schema v0.20)
+## [Unreleased] — 0.3.28: targets for triggered abilities + triggered attach (ruling 55a36c4, schema v0.21)
+- A triggered ability's target is chosen as it is put on the stack (603.3d; asked only with several legal targets, removed with
+  none) and checked again on resolution (608.2b). Triggered `attach` ("attach target Equipment ... to it", 701.3a–c; D60).
+- Selector `stats` is evaluated (it was vocabulary only). Fixed on the way: a trigger's target was rechecked against the card's spell
+  targeting before its own selector.
+- Schema v0.21 (minor, manifest keys `triggerTarget`, `positionsSince`); v0.6–v0.20 verdicts and causes unchanged.
+- check-card: reach blocker for a flier's becomes-blocked/is-dealt-damage trigger; a 603.3d removal counts as triggered.
+- Tests: `TriggeredTargetTests` (ablations IgnoreStats, NoResolutionRecheck, ReattachSameHost); a LeaveForced row.
+
+## 0.3.27: tokens from triggers (ruling 708cf4d, schema v0.20)
 - check-card compares a spell's computed amount (read with `Amounts.Evaluate` before resolution), not its fixed value (27
   corpus cards wrongly failed; compiler finding 1 at 095205a).
 - `createToken` in a triggered ability (colours, keywords, computed count); a token's own `abilities` (111.3, the card's ability

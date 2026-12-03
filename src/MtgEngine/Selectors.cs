@@ -19,7 +19,8 @@ public enum CandidateKind { Permanent, Player, Spell, Card } // I: Card = a card
 public readonly record struct CharView(int Controller, IReadOnlyList<string> Types,
     IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false, string? Name = null, // I: Name (search "name")
     IReadOnlyList<string>? Colors = null, // 0.3.21: a spell's colours (costAffected only; Costs builds them from its mana cost, 202.2a)
-    bool IsAttacking = false); // 0.3.22: an attacking creature (506.4); only Costs' counted amounts fill it
+    bool IsAttacking = false, // 0.3.22: an attacking creature (506.4); only Costs' counted amounts fill it
+    int? ManaValue = null, int? Power = null, int? Toughness = null); // 0.3.28: `stats` (202.3, 208); only a triggered ability's target view fills them
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -38,13 +39,17 @@ public sealed record Selector(
     string? Name = null, // I (v0.15): the card's name (201.2)
     ImmutableArray<string> Colors = default, // 0.3.21 (v0.16): has every one of these colours (costAffected: "white spells")
     ImmutableArray<string> AnyColors = default, // 0.3.21 (v0.16): has at least one of these colours ("red or green")
-    bool? Attacking = null); // 0.3.22 (v0.17): true = attacking creatures only (506.4; counted cost amounts, "for each attacking creature you control")
+    bool? Attacking = null, // 0.3.22 (v0.17): true = attacking creatures only (506.4; counted cost amounts, "for each attacking creature you control")
+    ImmutableArray<StatTest> Stats = default); // 0.3.28 (v0.21): every test holds ("mana value 2 or 3" = >= 2 and <= 3)
+
+/// <summary>0.3.28: one `stats` entry: the candidate's stat compared with Value by Op ("&lt;=", "=", "&gt;=").</summary>
+public sealed record StatTest(string Stat, string Op, int Value);
 
 public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -63,7 +68,12 @@ public static class Selectors
             List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
             e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null,
             List("anyTypes"), Sub("anySubtypes"), Str("name"), List("colors"), List("anyColors"),
-            e.TryGetProperty("attacking", out var at) && at.ValueKind is JsonValueKind.True or JsonValueKind.False ? at.GetBoolean() : null);
+            e.TryGetProperty("attacking", out var at) && at.ValueKind is JsonValueKind.True or JsonValueKind.False ? at.GetBoolean() : null,
+            e.TryGetProperty("stats", out var st) && st.ValueKind == JsonValueKind.Array
+                ? st.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(x => new StatTest(
+                    x.TryGetProperty("stat", out var a) ? a.GetString() ?? "" : "", x.TryGetProperty("op", out var b) ? b.GetString() ?? "" : "",
+                    x.TryGetProperty("value", out var c) && c.TryGetInt32(out int cv) ? cv : 0)).ToImmutableArray()
+                : ImmutableArray<StatTest>.Empty);
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -125,6 +135,15 @@ public static class Selectors
         if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
         if (s.Token is bool tok && (c.Kind != CandidateKind.Permanent || c.View.IsToken != tok)) return false;
         if (s.Attacking is bool atk && (c.Kind != CandidateKind.Permanent || c.View.IsAttacking != atk)) return false; // 0.3.22
+        // 0.3.28 (v0.21): stats read the caller's view (I21); a view without the stat (a player, or a caller that doesn't fill it) fails.
+        if (!s.Stats.IsDefaultOrEmpty)
+            foreach (var t in s.Stats)
+            {
+                int? have = t.Stat switch { "manaValue" => c.View.ManaValue, "power" => c.View.Power, "toughness" => c.View.Toughness, _ => null };
+                if (c.Kind != CandidateKind.Permanent || have is not int h) return false;
+                bool ok = t.Op switch { "<=" => h <= t.Value, ">=" => h >= t.Value, "=" => h == t.Value, _ => false };
+                if (!ok) return false;
+            }
         switch (s.Controller)
         {
             case null or "any": break;

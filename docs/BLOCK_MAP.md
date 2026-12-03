@@ -70,7 +70,7 @@ and selectors are the v0.6 selector at the positions the manifest lists. Updated
 | 57 | `keyword:Menace` | supported | keyword `menace` |
 | 58 | `effect:ChangeZone[Graveyard->Exile]` | missing | no graveyard card targets |
 | 59 | `effect:CopyPermanent` | supported | `copyPermanent` (Clone, token copy; layer 1) |
-| 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure). Missing: Auras (O-10) |
+| 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure); (0.3.28) a triggered "attach target Equipment you control to it" (603.3d target). Missing: Auras (O-10) |
 
 **Totals:** supported 30, partial 10, missing 20 (0.3.27: #25 Sacrifice missing → partial). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
 reviewed), #14 Discard, #15 SpellCast, #17 PumpAll (O-5), #19 Effect, #20 Dig, #22 Graveyard→Hand.

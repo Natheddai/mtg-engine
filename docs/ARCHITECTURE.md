@@ -144,6 +144,12 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   `DetectDealtDamage` (called from `DetectDamage`, same groups) for `blocks`/`becomesBlocked`/`isDealtDamage`, self and watchers.
   A trigger's events are `Event` plus `TriggerDef.OrOn`; detection sites ask `TriggerDef.On(e)`. A triggered `pump`
   (`TriggerDef.Pump`, an `AbilityEffect` on the queued trigger and stack item) resolves through `RunAbilityEffects`.
+- Triggered targets (0.3.28, D60: 603.3d, 608.2b): `TriggerDef.TargetSpec` (the target selector's JSON) rides `QueuedTrigger`,
+  `TriggerPlacedEvent` and `StackItem`. `Engine.cs`: `PlaceInOrder` places an ordered list and stops at a paused placement;
+  `PlaceOneTrigger` computes options (`TriggerTargetOptions`/`TriggerTargetMatches`, a `CharView` with mana value, power and
+  toughness) and may pause on an `AbilityTargetsRequest` with `TriggerId` (staging `_triggerTargets`: the remainder of the order;
+  answered by `SubmitTriggerTargets`, routed from `SubmitAbilityTargets`). Resolution rechecks against the same matcher, then a
+  triggered `attach` calls `ResolveAttach`. Selector `stats` is evaluated in `Selectors.Matches`.
 - Controller reads (0.3.9, I23): rules code asks `EffectHooks.DerivedController` (via `EffectHooks.Ctl(o, state, cards,
   StoredCtl group)`); the stored `GameObject.ControllerIndex` is the layer-2 base, read only by appliers, the derivation and
   construction sites.

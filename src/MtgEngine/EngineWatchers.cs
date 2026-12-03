@@ -170,7 +170,7 @@ public sealed partial class GameEngine
         foreach (var seq in once ? hits.Take(1) : hits)
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
     }
 
     // ================================================================== E2: attacks, damage (ruling b40c0c9; addendum 2026-11-21)
@@ -242,7 +242,7 @@ public sealed partial class GameEngine
                 foreach (var d in hits)
                     QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
                         EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
             }
         }
         // ---- watchers (combat damage only, damageWatcherNeedsCombat)
@@ -294,7 +294,7 @@ public sealed partial class GameEngine
                 foreach (var seq in seqs)
                     QueueTrigger(ctl, rdef.Id, rid, $"{rdef.Name} is dealt damage", tr.Effect, tr.EffectValue, seq,
                         EffectHooks.LastKnownOf(ro, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
             }
         }
         // ---- watchers: one trigger per matching recipient (a selector over permanents)
@@ -337,7 +337,7 @@ public sealed partial class GameEngine
                     if (tr.Source != null || !tr.On(ev)) continue;
                     QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
                         EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
                 }
             }
         // ---- watchers

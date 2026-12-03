@@ -1030,6 +1030,12 @@ public sealed partial class GameEngine
             }
             else Pending = RecheckTargets(asked!, null) is { } cq ? cq : asked;
         }
+        else if (_triggerTargets != null)
+        {
+            // 0.3.28 (walkthrough §B): the placement is recomputed from state. The leaver's queued triggers left with them
+            // (800.4a); anyone else's choice is asked again from the live options (a new request).
+            _triggerTargets = null;
+        }
         else if (_search != null)
         {
             var st = _search;
@@ -1064,7 +1070,7 @@ public sealed partial class GameEngine
     private void ClearStaging()
     {
         _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
-        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; Pending = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; _triggerTargets = null; Pending = null;
     }
 
     /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
@@ -1434,13 +1440,13 @@ public sealed partial class GameEngine
 
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
-        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null)
+        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
         int tid = State.NextTriggerId;
         Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec }));
     }
 
     /// <summary>Zone-change trigger detection, read from the LOGGED move event (replay never runs this).
@@ -1500,7 +1506,7 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
         }
     }
 
@@ -1529,7 +1535,7 @@ public sealed partial class GameEngine
             if (!tr.On(TriggerEvent.EntersBattlefield)) continue;
             QueueTrigger(Ctl(entered, StoredCtl.Triggers), edef.Id, entered.Id, $"{edef.Name} ETB", // I23
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
-                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
         }
     }
 
@@ -1548,7 +1554,7 @@ public sealed partial class GameEngine
                 bool hit = (TestCAblation & CAblation.DropStepScope) != 0 ? ctl == player : tr.Scope == "each" || ctl == player;
                 if (!hit) continue;
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} draw",
-                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
             }
         }
     }
@@ -1885,34 +1891,126 @@ public sealed partial class GameEngine
             if (!mine.Contains(id)) return SubmitResult.Fail($"Trigger {id} is not yours to order.");
         if (resp.OrderedTriggerIds.Distinct().Count() != resp.OrderedTriggerIds.Length)
             return SubmitResult.Fail("Duplicate triggers in order.");
-        Pending = null;
         foreach (var tid in resp.OrderedTriggerIds)
-        {
-            var q = State.QueuedTriggers.FirstOrDefault(t => t.TriggerId == tid);
-            if (q == null) return SubmitResult.Fail($"Trigger {tid} is no longer queued.");
-            PlaceOneTrigger(q);
-        }
+            if (!State.QueuedTriggers.Any(t => t.TriggerId == tid)) return SubmitResult.Fail($"Trigger {tid} is no longer queued.");
+        Pending = null;
+        if (!PlaceInOrder(resp.OrderedTriggerIds, resetPriority: false)) return SubmitResult.Success(); // 0.3.28: a target is asked
         AutoAdvance();
         return SubmitResult.Success();
     }
 
-    /// <summary>Place one queued trigger on the stack (intervening-if rechecked at placement).</summary>
-    private void PlaceOneTrigger(QueuedTrigger q)
+    /// <summary>0.3.28 (walkthrough 2026-12-03 §B): the triggers still to be put on the stack, in their 603.3b order, while the
+    /// controller of the first chooses its target (603.3d). Null unless that AbilityTargetsRequest (TriggerId set) is pending.</summary>
+    private sealed record PendingTriggerTargets(int RequestId, int TriggerId, ImmutableArray<int> Rest, bool ResetPriority);
+    private PendingTriggerTargets? _triggerTargets;
+
+    /// <summary>0.3.28: put these queued triggers on the stack in this order. False when one of them asks for its target: the rest
+    /// waits in `_triggerTargets` (state is frozen while it is asked; I7: the unplaced ones stay queued in state).</summary>
+    private bool PlaceInOrder(ImmutableArray<int> ids, bool resetPriority)
+    {
+        for (int i = 0; i < ids.Length; i++)
+        {
+            var q = State.QueuedTriggers.FirstOrDefault(t => t.TriggerId == ids[i]);
+            if (q == null) continue;
+            if (!PlaceOneTrigger(q, null))
+            {
+                _triggerTargets = new PendingTriggerTargets(Pending!.RequestId, q.TriggerId, ids.RemoveRange(0, i + 1), resetPriority);
+                return false;
+            }
+        }
+        if (resetPriority && !State.Stack.IsEmpty) Append(new PriorityResetEvent(0, ActiveOrNext())); // 101.4 / 800.4j
+        return true;
+    }
+
+    /// <summary>0.3.28 (603.3d): the target answer for a triggered ability being put on the stack.</summary>
+    private SubmitResult SubmitTriggerTargets(AbilityTargetsRequest req, AbilityTargetsResponse resp)
+    {
+        var pt = _triggerTargets;
+        if (pt == null || pt.RequestId != req.RequestId || pt.TriggerId != req.TriggerId) return SubmitResult.Fail("No matching trigger target choice (stale request).");
+        if (resp.Targets.Length != 1) return SubmitResult.Fail("This ability needs exactly 1 target.");
+        var t = resp.Targets[0];
+        if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
+        var q = State.QueuedTriggers.FirstOrDefault(x => x.TriggerId == pt.TriggerId) ?? throw new InvalidOperationException("the asked trigger left the queue while frozen");
+        _triggerTargets = null;
+        Pending = null;
+        PlaceOneTrigger(q, resp.Targets);
+        if (!PlaceInOrder(pt.Rest, pt.ResetPriority)) return SubmitResult.Success();
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>0.3.28 (walkthrough 2026-12-03 §B, I21): the permanents a triggered ability's chosen target may be, read from the
+    /// characteristics view the engine builds (types, subtypes, controller, mana value, power, toughness), relative to the trigger's
+    /// controller and source. Only `controller: you` selectors load (so hexproof and ward never apply: 702.11b, 702.21a).</summary>
+    private ImmutableArray<TargetOption> TriggerTargetOptions(string spec, int controller, int sourceId)
+    {
+        var sel = ParseTargetSpec(spec);
+        var b = ImmutableArray.CreateBuilder<TargetOption>();
+        foreach (var id in State.Battlefield)
+            if (State.Objects.TryGetValue(id, out var o) && TriggerTargetMatches(sel, o, controller, sourceId))
+                b.Add(new TargetOption(TargetType.Permanent, id, $"{(Cards.TryGet(o.DefinitionId, out var od) && od != null ? od.Name : o.DefinitionId)} #{id}"));
+        return b.ToImmutable();
+    }
+
+    private static Selector ParseTargetSpec(string spec)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(spec);
+        return Selectors.Parse(doc.RootElement);
+    }
+
+    private bool TriggerTargetMatches(Selector sel, GameObject o, int controller, int sourceId)
+    {
+        if (o.Zone != Zone.Battlefield) return false;
+        var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
+        bool creature = types.Contains("Creature");
+        var view = new CharView(EffectHooks.DerivedController(o, State, Cards), types, subs.Select(SubtypeTable.Normalize).ToList(),
+            IsToken: o.IsToken, ManaValue: Amounts.ManaValue(o, State, Cards),
+            Power: creature ? EffectHooks.FullPower(o, State, Cards) : null, Toughness: creature ? EffectHooks.FullToughness(o, State, Cards) : null);
+        if ((TestTriggerTargetAblation & TriggerTargetAblation.IgnoreStats) != 0) sel = sel with { Stats = ImmutableArray<StatTest>.Empty };
+        return Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, o.Id, view), new SelectorContext(sourceId, controller));
+    }
+
+    /// <summary>TEST-ONLY ablations (TriggeredTargetTests).</summary>
+    [Flags] internal enum TriggerTargetAblation { None = 0, IgnoreStats = 1, NoResolutionRecheck = 2 }
+    internal TriggerTargetAblation TestTriggerTargetAblation { get; set; }
+
+    /// <summary>Place one queued trigger on the stack (intervening-if rechecked at placement). 0.3.28 (603.3d): a trigger with a
+    /// chosen target gets it now. No legal target: it is removed (logged as dropped). One legal target: it is that one (a forced
+    /// choice is not asked, like a single discard set or mana allocation). Several: its controller is asked (an AbilityTargetsRequest
+    /// naming the trigger) and this returns false with nothing committed for it. <paramref name="chosen"/> is that answer.</summary>
+    private bool PlaceOneTrigger(QueuedTrigger q, ImmutableArray<Target>? chosen)
     {
         if (q.ConditionControlsDef != null && !ControlsDef(q.Controller, q.ConditionControlsDef))
         {
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
-            return;
+            return true;
         }
         if (q.RequiresCommander && !ControlsCommander(q.Controller))
         {
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"controlsCommander failed at placement: {q.TriggerName}"));
-            return;
+            return true;
+        }
+        var targets = chosen ?? ImmutableArray<Target>.Empty;
+        if (q.TargetSpec != null && chosen == null)
+        {
+            var opts = TriggerTargetOptions(q.TargetSpec, q.Controller, q.SourceObjectId);
+            if (opts.IsEmpty)
+            {
+                Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
+                return true;
+            }
+            if (opts.Length > 1)
+            {
+                Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1, $"Choose the target for {q.TriggerName} (603.3d).", opts, q.TriggerId);
+                return false;
+            }
+            targets = ImmutableArray.Create(new Target(opts[0].Type, opts[0].Id));
         }
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
-            q.SourceObjectId, q.TriggerName, ImmutableArray<Target>.Empty, q.ConditionControlsDef, q.FromDelayed,
-            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId));
+            q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec));
+        return true;
     }
 
     private SubmitResult SubmitDiscard(DiscardRequest req, DiscardResponse resp)
@@ -2105,7 +2203,7 @@ public sealed partial class GameEngine
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (!tr.On(TriggerEvent.Attacks)) continue;
                 QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
             }
         }
         DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
@@ -2847,7 +2945,7 @@ public sealed partial class GameEngine
                 int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
                 if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
-                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId);
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
             }
         }
     }
@@ -3128,14 +3226,9 @@ public sealed partial class GameEngine
                 return false;
             }
         }
-        foreach (var pi in order)
-        {
-            var mine = State.QueuedTriggers.Where(t => t.Controller == pi).ToImmutableArray();
-            foreach (var q in mine) PlaceOneTrigger(q);
-        }
-        if (!State.Stack.IsEmpty)
-            Append(new PriorityResetEvent(0, ActiveOrNext())); // 101.4 / 800.4j
-        return true;
+        // 0.3.28: placement may stop to ask a target (603.3d); the rest continues from SubmitTriggerTargets.
+        var all = order.SelectMany(pi => State.QueuedTriggers.Where(t => t.Controller == pi).Select(t => t.TriggerId)).ToImmutableArray();
+        return PlaceInOrder(all, resetPriority: true);
     }
 
     private void EmitPriorityRequest()
@@ -3253,7 +3346,8 @@ public sealed partial class GameEngine
         }
         if (top.Kind == StackItemKind.ActivatedAbility) { ResolveActivated(top, def); return; } // 0.3.1: own legality (608.2b)
         bool needsTargets = def.TargetsRequired > 0 || top.Targets.Length > 0;
-        if (needsTargets && top.Targets.Length > 0)
+        // 0.3.28: a trigger's chosen target (TargetSpec) is checked against its own selector below, not the card's spell targeting.
+        if (needsTargets && top.Targets.Length > 0 && top.TargetSpec == null)
         {
             bool anyLegal = false;
             foreach (var t in top.Targets)
@@ -3296,6 +3390,26 @@ public sealed partial class GameEngine
                     top.SourceObjectId, top.TriggerName ?? $"{def.Name} delayed", top.Effect, top.EffectValue,
                     fireTurn, top.DelayedUntilStep.Value, lki, top.EffectTargetPlayer) { Amount = top.Amount }));
                 Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Delayed, null, null));
+                return;
+            }
+            // 0.3.28 (608.2b, walkthrough §B): a chosen target is checked again; if every target is illegal the ability does nothing.
+            if (top.TargetSpec != null && !top.Targets.IsEmpty && (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0)
+            {
+                var tsel = ParseTargetSpec(top.TargetSpec);
+                if (!top.Targets.Any(t => t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var tob)
+                        && TriggerTargetMatches(tsel, tob, top.ControllerIndex, top.SourceObjectId)))
+                {
+                    Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
+                    return;
+                }
+            }
+            if (top.Effect == CardEffect.Attach && top.TargetSpec != null)
+            {
+                // 0.3.28 (701.3a-c, 301.5c): attach the target (an Equipment) to the ability's source. The source must still be that
+                // permanent (400.7); ResolveAttach does nothing for an attachment already there (701.3b) or an illegal pairing (301.5c).
+                if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.SourceObjectId, out var host) && host.Zone == Zone.Battlefield)
+                    ResolveAttach(top.Targets[0].Id, host, top.StackId);
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }
             // 0.3.25 (v0.18, 608.2h): a computed amount is read now, once, as the ability resolves; else the value stated at queue time.

@@ -137,6 +137,7 @@ internal static class LeaveForced
     {
         ("CommanderZoneChoiceRequest", CommandZoneTests.LeaveSetup704_6d), // CZ (0.3.23): leave case (c), 704.6d pending
         ("CommanderZoneChoiceRequest (903.9b)", CommandZoneTests.LeaveSetup903_9b), // CZ part B (0.3.24): leave cases (d), (e)
+        ("AbilityTargetsRequest (trigger, 603.3d)", TriggeredTargetTests.LeaveSetup), // 0.3.28: a trigger's target, placement recomputed
         ("TargetSelectionRequest", () =>
         {
             var eng = Game4(Mono("swamp", ("murder", 10)), Filler, Filler, Filler);

@@ -522,8 +522,8 @@ public static class CombatShieldTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.27", root.GetProperty("engine").GetString());
-        Assert.Equal("0.20", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.28", root.GetProperty("engine").GetString());
+        Assert.Equal("0.21", root.GetProperty("dsl").GetString());
         var scopes = root.GetProperty("damageScopes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(scopes.SetEquals(new[] { "all", "combat" }), "damage scopes must be exactly all/combat");
         var events = root.GetProperty("replacesEvents").EnumerateArray().Select(e => e.GetString()).ToHashSet();

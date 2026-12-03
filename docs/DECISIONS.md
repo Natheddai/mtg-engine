@@ -67,6 +67,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D57 | 0.3.25, computed amounts | One amount reader (`Amounts`) for effect amounts and counted cost amounts; read once when the effect is applied, every remainder carries the number; LKI from the logged move; v0.18 gates the verdicts |
 | D58 | 0.3.26, commander trigger events | One ability, several trigger events (`TriggerDef.OrOn`, one detection site per event, at most once per occurrence); triggered pump runs the activated pump path; bushido is a keyword expansion; v0.19 gates the verdicts (`effectsSince`) |
 | D59 | 0.3.27, tokens from triggers | A token with abilities is a v0.6 card object parsed by the v0.6 loader (one ability vocabulary); triggered createToken/sacrifice ride the queued trigger; `effectsImplementedSince` keeps old causes |
+| D60 | 0.3.28, triggered targets | A triggered ability's target is chosen at placement (after APNAP order) as a paused `AbilityTargetsRequest` naming the trigger, re-staged from state; a forced choice is not asked; no legal target removes it; 608.2b on resolution against its own selector; `stats` evaluated; `triggerTarget` in the manifest |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -643,3 +644,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   ("sacrifice a creature") is O-29. (4) *Versions (I13).* `sacrifice` is a node `since` 0.20, `abilities` a slot `since` 0.20, and
   a triggered `createToken` was already legal but Unimplemented. A new per-kind manifest key `effectsImplementedSince` keeps that
   verdict and cause for v0.6–v0.19 files (beside 0.3.26's `effectsSince`, which keeps Slot).
+- 2026-12-03 (0.3.28, targets for triggered abilities, ruling 55a36c4, walkthrough 2026-12-03 §B) — **D60.** (1) *When (603.3d).*
+  A queued trigger whose effect names a chosen target (`TargetSpec`, the target selector's JSON on the trigger) gets it as it is put
+  on the stack, after the APNAP order (603.3b) is fixed: no legal target removes it (`TriggerDroppedEvent`, logged); one is that
+  one, not asked (as a single discard set or mana allocation is not); several pause on an `AbilityTargetsRequest` with `TriggerId`
+  (the activated request's shape, one answer path), with the order's remainder staged. Leave re-stages it from state. The chosen
+  targets are on `TriggerPlacedEvent` (I8). (2) *Resolution (608.2b).* The target is checked again against the trigger's own
+  selector, not the card's spell targeting; illegal → it does nothing (`Fizzle`). (3) *Attach (701.3a–c, 301.5c).* A triggered
+  `attach` attaches its chosen target to the source through `ResolveAttach` (I20), if the source is still that permanent (400.7);
+  already attached does nothing (701.3b). (4) *`stats`.* The selector field was vocabulary only until now; `Selectors.Matches`
+  evaluates it on a view carrying mana value, power and toughness (I21). (5) *Versions (I13).* Manifest key `triggerTarget`
+  (positions, kinds, shape, fields, since 0.21, `implements`: in a triggered ability `attach` is implemented only with such a
+  target as its `attachment`; living weapon's "attach this to it" stays Unimplemented); selector `positionsSince` (mode, stats at
+  attachment). v0.6–v0.20 verdicts and causes unchanged.

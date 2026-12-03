@@ -184,7 +184,10 @@ public sealed record TriggerDef(
     // resolves through the activated-ability effect path (EngineActivated.RunAbilityEffect), the one pump code path.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null,
     // 0.3.27 (v0.20, ruling 708cf4d item 2): a triggered createToken's loader-registered token definition (111.3, 111.4).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null,
+    // 0.3.28 (v0.21, ruling 55a36c4, walkthrough 2026-12-03 §B): the chosen target's selector (its v0.6 JSON), chosen as the trigger
+    // is put on the stack (603.3d) and checked again on resolution (608.2b). Today: a triggered attach's attachment (Frodo).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>

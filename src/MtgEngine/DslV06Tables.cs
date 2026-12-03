@@ -46,7 +46,8 @@ public sealed record FieldSpec(
     Dictionary<string, string>? ValuesSince = null, // G1 (0.14): enum values that a file must declare a later schema MINOR for
     string? AmountObjectSince = null); // 0.3.25 (v0.18): an amount slot that took integers only before this MINOR (pump power/toughness)
 
-public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null); // Since: E1 (0.9)
+public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null, // Since: E1 (0.9)
+    Dictionary<string, string>? PositionsSince = null); // 0.3.28: a position this field joined at a later MINOR (Position before it)
 /// <summary>An amount kind (walkthrough 3.2). 0.3.25 (v0.18): Since = first MINOR that has the kind; SupportedSince = the MINOR from which a
 /// defined kind is implemented (earlier files keep their verdict); ImplementedPositions = the amount classes it is implemented in (null =
 /// all of Positions); CountFields/CountOf = the selector `of` and fields a counted kind implements (the same set a counted cost amount
@@ -193,11 +194,14 @@ public sealed record V06Tables(
             // 0.3.22 (v0.17): attacking creatures (506.4), for a counted cost amount ("for each attacking creature you control").
             ["attacking"] = new("bool", null, new[] { "effectCount" }, Since: "0.17"),
             // stats read layer-7 output: legal where the matched set is not itself an input to a layer (613.8).
-            ["stats"] = new("stats", null, new[] { "conditionObject", "effectCount", "target" },
-                new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } }),
+            ["stats"] = new("stats", null, new[] { "attachment", "conditionObject", "effectCount", "target" },
+                new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } },
+                PositionsSince: new() { ["attachment"] = DslVocabulary.TriggerTargetSince }),
             ["state"] = new("enumlist", new[] { "attached", "tapped", "unattached", "untapped" }, notStatic),
             ["zone"] = new("enum", new[] { "battlefield", "exile", "graveyard", "hand", "library", "stack" }, new[] { "conditionObject", "effectCount", "target" }),
-            ["mode"] = new("enum", new[] { "chosen", "each", "target" }, new[] { "resolutionAffected", "staticAffected", "target" }),
+            // 0.3.28 (v0.21): `mode` and `stats` at `attachment`: a triggered attach's chosen target (Frodo, walkthrough 2026-12-03 §B)
+            ["mode"] = new("enum", new[] { "chosen", "each", "target" }, new[] { "attachment", "resolutionAffected", "staticAffected", "target" },
+                PositionsSince: new() { ["attachment"] = DslVocabulary.TriggerTargetSince }),
             ["quantity"] = new("quantity", null, new[] { "resolutionAffected", "target" },
                 new() { ["kind"] = new[] { "all", "exactly", "one", "upTo" } }),
             ["ref"] = new("enum", new[] { "createdByPreviousEffect", "movedByPreviousEffect" }, new[] { "target" }),
@@ -402,7 +406,7 @@ public sealed record V06Tables(
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
                 EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince },
-                EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince }),
+                EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince }),
             ["activated"] = new(true, false,
                 new()
                 {
@@ -670,6 +674,9 @@ public sealed record V06Tables(
                 ["valuesFrom"] = k.Key is "subtypes" or "notSubtypes" ? "subtypes" : null,
                 ["positions"] = k.Value.Positions, ["sub"] = k.Value.Sub,
             }.Concat(k.Value.Since != null ? new[] { new KeyValuePair<string, object?>("since", k.Value.Since) } : Array.Empty<KeyValuePair<string, object?>>())
+             .Concat(k.Value.PositionsSince != null // 0.3.28: a position this field joined later (Position before it)
+                 ? new[] { new KeyValuePair<string, object?>("positionsSince", k.Value.PositionsSince.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value)) }
+                 : Array.Empty<KeyValuePair<string, object?>>())
              .ToDictionary(x => x.Key, x => x.Value)),
             ["shorthands"] = Shorthands,
             // AE: shorthand rows a v0.1-v0.5 file can't use (lowering skips them); position -> words.
@@ -690,6 +697,12 @@ public sealed record V06Tables(
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
         ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields },
+        // 0.3.28 (v0.21, 603.3d): a triggered ability's chosen target needs no word: at these positions, in these ability kinds, a
+        // selector with `of` and `mode` as given, `controller` "you", and only the listed fields (walkthrough 2026-12-03 §B).
+        ["triggerTarget"] = new Dictionary<string, object> { ["positions"] = new[] { "attachment" }, ["kinds"] = new[] { "triggered" }, ["of"] = "permanent",
+            ["mode"] = "target", ["controller"] = "you", ["fields"] = TriggerTargetFields, ["since"] = DslVocabulary.TriggerTargetSince,
+            // In those kinds, these nodes are implemented only when the named slot holds such a chosen target (else Unimplemented).
+            ["implements"] = TriggerTargetImplements },
         // H1 (0.3.15, ruling 2b38e8b Q4): every basic land type gives a land its intrinsic mana ability (305.6) at every stamp, so the
         // compiler emits no ability for it; a spelled-out copy in the legacy land shape is folded, never doubled. The engine's table (I12).
         ["intrinsicLandMana"] = new Dictionary<string, object>
@@ -708,6 +721,18 @@ public sealed record V06Tables(
     public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
     public static readonly string[] WatcherSourceFields =
         { "controller", "notSubtypes", "notTypes", "of", "other", "relation", "subtypes", "supertypes", "token", "types" };
+    /// <summary>0.3.28: the fields a triggered ability's chosen target may use (manifest `triggerTarget.fields`); the engine builds the
+    /// view they read (types, subtypes, controller, mana value, power, toughness, token).</summary>
+    public static readonly string[] TriggerTargetFields = { "anyTypes", "controller", "mode", "notSubtypes", "notTypes", "of", "stats", "subtypes", "token", "types" };
+    /// <summary>0.3.28: node -> the slot that must hold a chosen target for the node to be implemented in a triggered ability
+    /// (manifest `triggerTarget.implements`): "attach target Equipment ... to it" is; living weapon's "attach this to it" is not yet.</summary>
+    public static readonly Dictionary<string, string> TriggerTargetImplements = new(StringComparer.Ordinal) { ["attach"] = "attachment" };
+    public static bool IsTriggerTargetShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
+           && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "target"
+           && s.TryGetProperty("controller", out var ct) && ct.ValueKind == System.Text.Json.JsonValueKind.String && ct.GetString() == "you"
+           && s.EnumerateObject().All(p => TriggerTargetFields.Contains(p.Name, StringComparer.Ordinal));
     public static bool IsWatcherShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
