@@ -1434,13 +1434,13 @@ public sealed partial class GameEngine
 
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
-        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null)
+        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
         int tid = State.NextTriggerId;
         Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump }));
     }
 
     /// <summary>Zone-change trigger detection, read from the LOGGED move event (replay never runs this).
@@ -1474,27 +1474,33 @@ public sealed partial class GameEngine
         foreach (var tr in EffectHooks.EffectiveTriggers(selfProbe, view, Cards))
         {
             if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
-            bool fire = tr.Event switch
+            // 0.3.26 (603.2c): an ability with several events triggers at most once for this one move (the first of its events it matches).
+            TriggerEvent? hit = null;
+            foreach (var ev in tr.AllEvents())
             {
-                TriggerEvent.EntersBattlefield => mv.NewObject.Zone == Zone.Battlefield,
-                TriggerEvent.Dies => mv.FromZone == Zone.Battlefield && mv.NewObject.Zone == Zone.Graveyard,
-                TriggerEvent.LeavesBattlefield => mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield,
-                _ => false,
-            };
-            if (!fire) continue;
-            bool isEnter = tr.Event == TriggerEvent.EntersBattlefield;
+                bool fire = ev switch
+                {
+                    TriggerEvent.EntersBattlefield => mv.NewObject.Zone == Zone.Battlefield,
+                    TriggerEvent.Dies => mv.FromZone == Zone.Battlefield && mv.NewObject.Zone == Zone.Graveyard,
+                    TriggerEvent.LeavesBattlefield => mv.FromZone == Zone.Battlefield && mv.NewObject.Zone != Zone.Battlefield,
+                    _ => false,
+                };
+                if (fire) { hit = ev; break; }
+            }
+            if (hit is not TriggerEvent fired) continue;
+            bool isEnter = fired == TriggerEvent.EntersBattlefield;
             if (isEnter ? mode == EnterMode.SkipEnter : mode == EnterMode.EnterOnly) continue; // J A2: a batch queues enters at its end
             int controller = isEnter ? (State.Objects.TryGetValue(mv.NewObject.Id, out var nob) ? Ctl(nob, StoredCtl.Triggers) : mv.LastKnown.ControllerIndex) : LeaverController(mv); // I23
             var named = isEnter ? selfDef : def;
-            string what = tr.Event == TriggerEvent.EntersBattlefield ? "ETB"
-                : tr.Event == TriggerEvent.Dies ? "dies" : "leaves";
+            string what = fired == TriggerEvent.EntersBattlefield ? "ETB"
+                : fired == TriggerEvent.Dies ? "dies" : "leaves";
             // An enters trigger's source is the permanent that entered (the new object, 400.7), not the object it was before the
             // move: "it deals 1 damage" is dealt by the permanent, so its damage triggers and keywords apply (0.3.8 fix). Leaves
             // triggers keep the departed object and its LKI (113.7a).
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump);
         }
     }
 
@@ -1520,10 +1526,10 @@ public sealed partial class GameEngine
         foreach (var tr in EffectHooks.EffectiveTriggers(entered, State, Cards))
         {
             if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
-            if (tr.Event != TriggerEvent.EntersBattlefield) continue;
+            if (!tr.On(TriggerEvent.EntersBattlefield)) continue;
             QueueTrigger(Ctl(entered, StoredCtl.Triggers), edef.Id, entered.Id, $"{edef.Name} ETB", // I23
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
-                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
+                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump);
         }
     }
 
@@ -1542,7 +1548,7 @@ public sealed partial class GameEngine
                 bool hit = (TestCAblation & CAblation.DropStepScope) != 0 ? ctl == player : tr.Scope == "each" || ctl == player;
                 if (!hit) continue;
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} draw",
-                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
+                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump);
             }
         }
     }
@@ -1906,7 +1912,7 @@ public sealed partial class GameEngine
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, ImmutableArray<Target>.Empty, q.ConditionControlsDef, q.FromDelayed,
-            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount));
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump));
     }
 
     private SubmitResult SubmitDiscard(DiscardRequest req, DiscardResponse resp)
@@ -2097,9 +2103,9 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
             {
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
-                if (tr.Event != TriggerEvent.Attacks) continue;
+                if (!tr.On(TriggerEvent.Attacks)) continue;
                 QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount);
+                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump);
             }
         }
         DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
@@ -2182,7 +2188,8 @@ public sealed partial class GameEngine
             }
         }
         Pending = null;
-        Append(new BlockersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
+        var bdev = (BlockersDeclaredEvent)Append(new BlockersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
+        DetectBlockTriggers(bdev); // 0.3.26 (509.3a/c/f): blocks / becomes blocked, from the logged declaration (I3, I7)
         AutoAdvance();
         return SubmitResult.Success();
     }
@@ -2837,7 +2844,7 @@ public sealed partial class GameEngine
                 int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
                 if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
-                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount);
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump);
             }
         }
     }
@@ -3344,6 +3351,15 @@ public sealed partial class GameEngine
                     }
                 }
                 if (!RunTail(ltail, null)) return;
+            }
+            else if (top.Effect == CardEffect.Pump && top.Pump is AbilityEffect pe)
+            {
+                // 0.3.26 (v0.19, 702.45a): "it gets +N/+N until end of turn" is the activated pump on its source (one code path,
+                // EngineActivated.CreateResolutionEffect: a source that left is a new object, 400.7, and gets nothing).
+                LastKnownInfo plki = State.Objects.TryGetValue(top.SourceObjectId, out var pso)
+                    ? EffectHooks.LastKnownOf(pso, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
+                var prun = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, null, plki, new[] { pe });
+                RunAbilityEffects(prun, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
             }
             else
             {

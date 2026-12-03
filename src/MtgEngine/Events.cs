@@ -146,7 +146,8 @@ public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEv
 public sealed record TriggerPlacedEvent(int Seq, int TriggerId, int StackId, int Controller, string DefinitionId, int SourceObjectId, string TriggerName, ImmutableArray<Target> Targets, string? ConditionControlsDef = null, bool FromDelayed = false, CardEffect Effect = CardEffect.None, int EffectValue = 0, TurnStep? DelayedUntilStep = null, string? EffectTargetPlayer = null, bool RequiresCommander = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null) : GameEvent(Seq); // G1: a triggered addMana's color; I: a triggered search; 0.3.25: a computed amount
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null) : GameEvent(Seq); // 0.3.26: a triggered pump; G1: a triggered addMana's color; I: a triggered search; 0.3.25: a computed amount
 /// <summary>A queued trigger was dropped (intervening-if false at placement). Consumes the queue entry.</summary>
 public sealed record TriggerDroppedEvent(int Seq, int TriggerId, string Reason) : GameEvent(Seq);
 public enum SpellOutcome { EnterBattlefield, Draw, Destroy, Counter, Fizzle, AbilityDraw, AbilityLife, Delayed, None, Damage, LifeLoss, Token, Counters, ZoneChange, AbilityDamage, AbilityLifeLoss, MassDestroy, Copy, CopyToken, AbilityEffects }
@@ -736,7 +737,7 @@ public static class EventApplier
         for (int i = 0; i < s.QueuedTriggers.Length; i++)
             if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
         if (qi < 0) throw new InvalidOperationException($"TriggerPlaced: queued trigger {e.TriggerId} missing.");
-        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount };
+        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump };
         return s with
         {
             NextStackId = s.NextStackId + 1,

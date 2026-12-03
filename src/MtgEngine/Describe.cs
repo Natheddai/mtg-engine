@@ -342,7 +342,8 @@ public static class Describe
         string noun = string.Join(" ", words);
         if (s.Relation == "host") noun = "the permanent this is attached to";
         string ctl = s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" };
-        string verb = t.Event switch { TriggerEvent.Dies => "dies", TriggerEvent.LeavesBattlefield => "leaves the battlefield", _ => "enters" };
+        string verb = string.Join(" or ", t.AllEvents().Select(VerbOf)); // 0.3.26: several events
+        if (t.OrOn != null) return $"Whenever {(s.Other ? "" : "a ")}{noun}{ctl} {verb}";
         if (t.OneOrMore) return $"Whenever one or more {noun}{ctl} {(verb == "dies" ? "die" : verb == "enters" ? "enter" : "leave the battlefield")} at once";
         string art = s.Other || noun.StartsWith("the ") ? "" : (noun.Length > 0 && "aeiou".Contains(noun[0]) ? "an " : "a ");
         return $"Whenever {art}{noun}{ctl} {verb}";
@@ -356,9 +357,17 @@ public static class Describe
     private static string AndList(List<string> xs) => xs.Count switch
     { 1 => xs[0], 2 => xs[0] + " and " + xs[1], _ => string.Join(", ", xs.Take(xs.Count - 1)) + ", and " + xs[^1] };
 
+    /// <summary>0.3.26: the third-person verb of an object event.</summary>
+    private static string VerbOf(TriggerEvent e) => e switch
+    {
+        TriggerEvent.Dies => "dies", TriggerEvent.LeavesBattlefield => "leaves the battlefield", TriggerEvent.Attacks => "attacks",
+        TriggerEvent.DealsDamage => "deals damage", TriggerEvent.Blocks => "blocks", TriggerEvent.BecomesBlocked => "becomes blocked",
+        TriggerEvent.IsDealtDamage => "is dealt damage", _ => "enters",
+    };
+
     private static string TriggerSentence(CardDefinition def, TriggerDef t)
     {
-        string when = t.Event switch
+        string when = t.OrOn != null ? $"Whenever {def.Name} {string.Join(" or ", t.AllEvents().Select(VerbOf))}" : t.Event switch
         {
             TriggerEvent.EntersBattlefield => $"When {def.Name} enters the battlefield",
             TriggerEvent.Dies => $"When {def.Name} dies",
@@ -369,6 +378,9 @@ public static class Describe
             TriggerEvent.EndStep => "At the beginning of your end step",
             TriggerEvent.Draw => "Whenever you draw a card",
             TriggerEvent.FirstMainPhase => "At the beginning of your first main phase", // G1: 505.1
+            TriggerEvent.Blocks => $"Whenever {def.Name} blocks",                 // 0.3.26
+            TriggerEvent.BecomesBlocked => $"Whenever {def.Name} becomes blocked", // 0.3.26
+            TriggerEvent.IsDealtDamage => $"Whenever {def.Name} is dealt damage",  // 0.3.26
             _ => $"When {def.Name} triggers",
         };
         if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(t); // E1 (G1: a step trigger's source is "you")
@@ -386,6 +398,8 @@ public static class Describe
                 "eachPlayer" => t.EffectValue == 1 ? "each player loses 1 life" : $"each player loses {NumberWord(t.EffectValue)} life",
                 _ => t.EffectValue == 1 ? "you lose 1 life" : $"you lose {NumberWord(t.EffectValue)} life",
             },
+            CardEffect.Pump when t.Pump is { } pe => $"it gets {(pe.Power >= 0 ? "+" : "")}{pe.Power}/{(pe.Toughness >= 0 ? "+" : "")}{pe.Toughness}"
+                + (pe.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.26 (bushido 702.45a)
             _ => t.Effect.ToString(),
         };
         if (t.DelayedUntilStep.HasValue)

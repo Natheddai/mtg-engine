@@ -354,6 +354,9 @@ public static class V06GridTests
             string card = V06Grid.Apply(creature, ("abilities[0].keyword", JsonSerializer.Serialize(kw.Name)));
             Compare(Oracle, "keyword " + kw.Name, card, t);
             var lv = V06Grid.Loader(card);
+            // 0.3.26: bushido is a v0.19 value (valuesSince); this grid writes v0.6 files, so it is Vocabulary here. Its expansion
+            // and the oracle at v0.19 are pinned in CommanderTriggerTests (Test_CT_Loader_*, Test_CT_Manifest_And_OracleGrid).
+            if (kw.Name == "bushido") { Assert.Equal("rejected:Vocabulary", V06Grid.Show(lv), "keyword 'bushido' is v0.19 vocabulary"); continue; }
             if (kw.Name == "equip") Assert.Equal("supported", V06Grid.Show(lv), "keyword 'equip' is implemented (0.3.5 AE)");
             else Assert.Equal("rejected:Unimplemented", V06Grid.Show(lv), $"keyword '{kw.Name}' is structurally valid and not yet implemented");
             // the expanded abilities, written out by hand, take the same path
@@ -383,8 +386,8 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.25", m.GetProperty("engine").GetString());
-        Assert.Equal("0.18", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.26", m.GetProperty("engine").GetString());
+        Assert.Equal("0.19", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");

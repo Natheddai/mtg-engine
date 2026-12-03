@@ -305,6 +305,39 @@ public static class ComputedAmountTests
         CostModifierTests.Finish(eng);
     }
 
+    /// <summary>Ruling 684f7ce item 5 (deviation: not expressible as a card). The ruling asked for a two-effect spell "exile target
+    /// creature, then gain life equal to its power", where the gain reads the last known power because the spell's own earlier
+    /// effect moved the target. No v0.18/v0.19 ability can carry it: a spell takes one effect, and no activated or triggered effect
+    /// moves a target. This pins the same read below the card layer: the target left (bounced), and `statOf target` reads the
+    /// last known power of the object that left (7: printed 5, +2/+0 from the Captain), not the printed card's and not the new
+    /// object in hand (400.7). The resolver is the engine's (the LastKnown of the latest logged move of that object id). Ablation
+    /// NoLastKnown (0) fails it.</summary>
+    [MtgTest]
+    public static void Test_CA_TargetLeft_StatOfTargetReadsLastKnown()
+    {
+        var eng = Setup(2, 9112, new[] { (0, new[] { "ca_captain", "ca_dwarf", "ca_ogre" }) }, "ca_unsummon");
+        TestHelpers.DrawUntilHas(eng, 0, "ca_unsummon");
+        int t0 = eng.State.TurnNumber;
+        LeaveForced.Until(eng, e => e.State.TurnNumber >= t0 + 2 && LeaveForced.PriorityFor(e, 0, true)); // untapped lands
+        TestHelpers.GoToMainFor(eng, 0);
+        int ogre = Mine(eng, 0, "ca_ogre")[0];
+        TestHelpers.PlayLandThenTapAll(eng, 0);
+        ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, Mine(eng, 0, "ca_captain")[0], 0, ogre), "activate");
+        TestHelpers.ResolveAll(eng);
+        Assert.Equal(7, EffectHooks.FullPower(eng.State.Objects[ogre], eng.State, eng.Cards), "setup: 7 power");
+        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "ca_unsummon"), ogre);
+        TestHelpers.ResolveAll(eng);
+        Assert.False(eng.State.Objects.ContainsKey(ogre), "the Ogre left: its old object id is gone (400.7)");
+        LastKnownInfo? Lki(int id) => eng.Log.OfType<ObjectMovedZoneEvent>().LastOrDefault(e => e.OldObjectId == id)?.LastKnown;
+        var power = new ComputedAmount("statOf", null, Stat: "power", Ref: "target");
+        int Read() => Amounts.Evaluate(power, new AmountContext(0, Mine(eng, 0, "ca_captain")[0], ogre, null, Lki), eng.State, eng.Cards);
+        Assert.Equal(7, Read(), "608.2h: the last known power, pump included");
+        Amounts.TestAblation = Amounts.Ablation.NoLastKnown;
+        try { Assert.Equal(0, Read(), "ablation NoLastKnown reads 0"); }
+        finally { Amounts.TestAblation = Amounts.Ablation.None; }
+        CostModifierTests.Finish(eng);
+    }
+
     // ---------------------------------------------------------------- loader, oracle, describe, D57
     private static string T(string effects, string targets = "none")
         => "{\"id\":\"t\",\"oracleId\":\"t\",\"name\":\"t\",\"manaCost\":\"{1}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"" + targets + "\",\"effects\":[" + effects + "]}}";

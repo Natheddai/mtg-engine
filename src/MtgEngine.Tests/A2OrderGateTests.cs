@@ -31,6 +31,7 @@ public static class A2OrderGateTests
     public sealed class Trace
     {
         public long Lists, Multi24, Reordered, States;
+        public string Where = "(start)"; // O-23: the input being folded or run (with its seed)
         public readonly IncrementalHash H = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         public StreamWriter? Dump;
         public void Add(string line) { H.AppendData(Encoding.UTF8.GetBytes(line + "\n")); Dump?.WriteLine(line); }
@@ -85,6 +86,13 @@ public static class A2OrderGateTests
     public static Trace Run()
     {
         var t = new Trace();
+        try { RunInto(t); }
+        catch (Exception ex) when (ex is not SkipException) { t.Dump?.Dispose(); throw Diagnose(ex, t); }
+        return t;
+    }
+
+    private static void RunInto(Trace t)
+    {
         var dumpPath = Environment.GetEnvironmentVariable("A2_TRACE_DUMP");
         if (!string.IsNullOrEmpty(dumpPath)) t.Dump = new StreamWriter(dumpPath);
         var db = FuzzTests.ExamplePool()?.db ?? TestHelpers.Cards();
@@ -95,6 +103,7 @@ public static class A2OrderGateTests
             using (var gz = new GZipStream(File.OpenRead(f), CompressionMode.Decompress))
             using (var rd = new StreamReader(gz)) text = rd.ReadToEnd();
             using var doc = JsonDocument.Parse(text);
+            t.Where = "golden " + Path.GetFileName(f);
             Fold(GameSerialization.LogFromJson(doc.RootElement.GetProperty("log").GetRawText()), db, t, Path.GetFileName(f));
         }
         // Scenario engines: every LayerTests / CopyTests test, observed through ValidateState (last log seen per engine).
@@ -109,18 +118,20 @@ public static class A2OrderGateTests
                              .Where(m => m.GetCustomAttribute<MtgTestAttribute>() != null).OrderBy(m => m.Name, StringComparer.Ordinal))
                 {
                     current = type.Name + "." + m.Name;
+                    t.Where = "scenario test " + current;
                     try { m.Invoke(null, null); }
                     catch (TargetInvocationException ex) when (ex.InnerException is SkipException) { }
                 }
         }
         finally { FuzzTests.ValidateStateObserver = null; }
-        foreach (var e in order) Fold(e.Log.ToList(), e.Cards, t, seen[e]);
+        foreach (var e in order) { t.Where = "scenario log " + seen[e] + " (seed " + e.State.Seed + ")"; Fold(e.Log.ToList(), e.Cards, t, seen[e]); }
         // 0.3.1: the six dependency scenarios are folded from logs the base engine (c365f17, A2 as approved) wrote, not from a live
         // replay: slice B1's 302.6 fix changes which creatures may attack under a control-changing static, so a live run plays a
         // different game. The live scenarios still run (ValidateState + replay equality); the gate reads the recorded inputs.
-        foreach (var (tag, e) in DependencyScenarios()) Fold(RecordedDependencyLog(tag), e.Cards, t, tag);
+        t.Where = "dependency scenarios (seeds 7100-7105)";
+        foreach (var (tag, e) in DependencyScenarios()) { t.Where = $"dependency scenario {tag} (seed {7100 + int.Parse(tag[3..])})"; Fold(RecordedDependencyLog(tag), e.Cards, t, tag); }
+        t.Where = "(done)";
         t.Dump?.Dispose();
-        return t;
     }
 
     private static List<GameEvent> RecordedDependencyLog(string tag)
@@ -139,11 +150,24 @@ public static class A2OrderGateTests
         string hash = Convert.ToHexString(t.H.GetHashAndReset());
         Console.WriteLine($"  layer order trace: {t.States} states, {t.Lists} non-empty lists, {t.Multi24} layer-2/4 lists with >=2 entries ({t.Reordered} ordered by dependency, not timestamp), sha256 {hash}");
         if (Environment.GetEnvironmentVariable("A2_TRACE_RECORD") == "1") return; // recording run at the base SHA
-        Assert.True(t.Multi24 > 0 && t.Reordered > 0, "the trace must contain layer-2/4 applied lists that dependency ordering decides (else the gate is vacuous)");
-        Assert.Equal(ExpectedReordered, t.Reordered, "lists ordered by dependency");
-        Assert.Equal(ExpectedLists, t.Lists, "non-empty lists");
-        Assert.Equal(ExpectedMulti24, t.Multi24, "layer-2/4 lists with >=2 entries");
-        Assert.Equal(ExpectedHash, hash, "layer order digest (re-recorded on the D1 Part B commit)");
+        // O-23 (ruling 684f7ce item 5): a failure names where the trace stood, so the next occurrence can be diagnosed.
+        string at = $" [A2 state: last input {t.Where}, {t.States} states, {t.Lists} lists, {t.Multi24} multi, {t.Reordered} reordered, sha256 {hash}]";
+        Assert.True(t.Multi24 > 0 && t.Reordered > 0, "the trace must contain layer-2/4 applied lists that dependency ordering decides (else the gate is vacuous)" + at);
+        Assert.Equal(ExpectedReordered, t.Reordered, "lists ordered by dependency" + at);
+        Assert.Equal(ExpectedLists, t.Lists, "non-empty lists" + at);
+        Assert.Equal(ExpectedMulti24, t.Multi24, "layer-2/4 lists with >=2 entries" + at);
+        Assert.Equal(ExpectedHash, hash, "layer order digest (re-recorded on the D1 Part B commit)" + at);
+    }
+
+    /// <summary>O-23 (ruling 684f7ce): rethrow an exception from inside the trace with its input (golden file, scenario test or
+    /// dependency scenario and its seed), the trace counters so far, and the innermost exception's type, message and stack (a
+    /// TargetInvocationException alone said only "Exception has been thrown by the target of an invocation").</summary>
+    private static Exception Diagnose(Exception ex, Trace t)
+    {
+        var inner = ex;
+        while (inner is TargetInvocationException { InnerException: { } ie }) inner = ie;
+        return new Exception($"A2 gate failed at input {t.Where} (states {t.States}, lists {t.Lists}, multi {t.Multi24}, reordered {t.Reordered}): "
+            + $"{inner.GetType().Name}: {inner.Message}\n{inner.StackTrace}", ex);
     }
 
     // Scenarios with several layer-2 and layer-4 entries on one object (the only lists DependencyOrder reorders), mixing the

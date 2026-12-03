@@ -1,21 +1,23 @@
 # Block map: the reviewer's universal build order vs the engine's vocabulary
 
 J item 7 (rulings d311b70, a47c668). For each block name in the reviewer's `notes/universal-build-order.md` (mtg-reviewer),
-the engine's own vocabulary at engine 0.3.18 / Card DSL v0.15, read from `contract/capabilities.json` and the open items in
+the engine's own vocabulary at engine 0.3.26 / Card DSL v0.19, read from `contract/capabilities.json` and the open items in
 `HANDOFF.md`. Built **from the block names only**, never from any Forge file. **supported** = the block's ordinary form loads
 and runs; **partial** = some forms; **missing** = no vocabulary yet. Like the note's counts, "supported" is an upper bound:
-amounts are fixed numbers throughout (amount kinds `x` and `count` are defined, not implemented), and selectors are the v0.6
-selector at the positions the manifest lists.
+amounts are fixed numbers or (0.3.25, v0.18) computed amounts in effect slots — `count`, `greatest`, `total`, `statOf`
+source/target, read when the effect is applied (X in a mana cost, die results and `triggerObject` aren't implemented, O-27) —
+and selectors are the v0.6 selector at the positions the manifest lists. Updated in every slice that changes the vocabulary
+(ruling 684f7ce).
 
 | # | Block | Status | Engine vocabulary (or what's missing) |
 |---:|---|---|---|
-| 1 | `effect:Pump` | supported | effect `pump` (±N/±N, until end of turn or indefinite), `grantKeyword`; targeted |
+| 1 | `effect:Pump` | supported | effect `pump` (±N/±N or a computed amount, until end of turn or indefinite), `grantKeyword`; targeted, or the ability's own source (activated; triggered since 0.3.26) |
 | 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams and the equipped creature. Missing: land-wide statics (O-20), the enchanted creature (O-10) |
-| 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set |
+| 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount |
 | 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6) |
 | 5 | `effect:Destroy` | supported | effect `destroy` (target) |
 | 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords), predefined Treasure, living weapon's Germ. Missing: token supertypes such as legendary (O-3) |
-| 7 | `trigger:ChangesZone` | supported | `entersBattlefield`, `dies`, `leavesBattlefield`; self and watcher sources, "one or more" (I22) |
+| 7 | `trigger:ChangesZone` | supported | `entersBattlefield`, `dies`, `leavesBattlefield`; self and watcher sources, "one or more" (I22); "enters or attacks" and other lists (`orOn`, 0.3.26) |
 | 8 | `effect:Draw` | supported | effect `draw` |
 | 9 | `keyword:Flying` | supported | keyword `flying` |
 | 10 | `effect:PutCounter` | partial | `addCounters` with `p1p1` (`poison` defined, not implemented) |
@@ -26,7 +28,7 @@ selector at the positions the manifest lists.
 | 15 | `trigger:SpellCast` | missing | no cast trigger event |
 | 16 | `effect:LoseLife` | supported | effect `loseLife` (target or fixed player set) |
 | 17 | `effect:PumpAll` | missing | a resolution-created effect over a non-targeted set has no hosting slot (`resolutionAffected`, O-5) |
-| 18 | `trigger:Attacks` | supported | `attacks` (self and watchers) |
+| 18 | `trigger:Attacks` | supported | `attacks` (self and watchers), also in a list ("whenever ~ enters or attacks", `orOn`, 0.3.26) |
 | 19 | `effect:Effect` | missing | no temporary rules effects or emblems |
 | 20 | `effect:Dig` | missing | `search` looks at the whole library; no "look at the top N" |
 | 21 | `effect:ChangeZone[Battlefield->Hand]` | supported | `moveZone` to `hand`, target permanent |
@@ -41,7 +43,7 @@ selector at the positions the manifest lists.
 | 30 | `effect:Counter` | supported | effect `counter` (target spell) |
 | 31 | `effect:ChangeZone[Library->Battlefield]` | supported | `search` to `battlefield`/`battlefieldTapped`, any number of cards (0.3.18); own library only (O-21) |
 | 32 | `keyword:Equip` | supported | `equip` expansion, `attach`, 704.5n |
-| 33 | `trigger:DamageDone` | supported | `dealsDamage` (self; watchers on combat damage) |
+| 33 | `trigger:DamageDone` | supported | `dealsDamage` (self; watchers on combat damage); `isDealtDamage` (self and watchers, any damage, once per damage event; 0.3.26) |
 | 34 | `effect:Scry` | missing | — |
 | 35 | `keyword:Vigilance` | supported | keyword `vigilance` |
 | 36 | `static:ReduceCost` | supported | (0.3.21–0.3.23) static and self `costModifier`: reduce or increase spells and activated abilities (generic reductions only), fixed or counted amounts (`per`, `totalManaValue`; counts can now name tokens, 0.3.23); the commander tax is added before them (903.8) |
@@ -72,3 +74,7 @@ selector at the positions the manifest lists.
 
 **Totals:** supported 30, partial 9, missing 21. The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
 reviewed), #14 Discard, #15 SpellCast, #17 PumpAll (O-5), #19 Effect, #20 Dig, #22 Graveyard→Hand.
+
+**Outside the 60 blocks** (milestone 1, 0.3.26): trigger events `blocks` and `becomesBlocked` (509.3a/c, self and watchers) and
+keyword `bushido` N (702.45). "Becomes tapped", "becomes the target", "beginning of combat" and "put into a graveyard from the
+battlefield" are milestone 3.
