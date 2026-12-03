@@ -82,7 +82,8 @@ public sealed record StackItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null, // G1: a triggered addMana's color, stated at placement
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null, // I: a triggered search, stated at placement
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null, // 0.3.25: a triggered computed amount, read at resolution (608.2h)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null // 0.3.26: a triggered pump on its source, stated at placement
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null, // 0.3.26: a triggered pump on its source, stated at placement
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null // 0.3.27: a triggered createToken's token definition
 );
 
 /// <summary>
@@ -135,7 +136,8 @@ public sealed record QueuedTrigger(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null, // G1: a triggered addMana's color
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null, // I: a triggered search
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null, // 0.3.25: a computed amount, read at resolution
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null // 0.3.26: a triggered pump on its source
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null, // 0.3.26: a triggered pump on its source
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null // 0.3.27: a triggered createToken's token definition
 );
 
 /// <summary>A delayed triggered ability (CR 603.7) waiting for its step. Lives in state.</summary>

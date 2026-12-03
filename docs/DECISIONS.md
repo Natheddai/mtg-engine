@@ -66,6 +66,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D56 | 0.3.24, command zone part B | 903.9b: a rules-made replacement candidate; the replacement pass can stop to ask the owner and commits nothing; answers are staged inputs re-run at resume; draws, re-offers and index 62 |
 | D57 | 0.3.25, computed amounts | One amount reader (`Amounts`) for effect amounts and counted cost amounts; read once when the effect is applied, every remainder carries the number; LKI from the logged move; v0.18 gates the verdicts |
 | D58 | 0.3.26, commander trigger events | One ability, several trigger events (`TriggerDef.OrOn`, one detection site per event, at most once per occurrence); triggered pump runs the activated pump path; bushido is a keyword expansion; v0.19 gates the verdicts (`effectsSince`) |
+| D59 | 0.3.27, tokens from triggers | A token with abilities is a v0.6 card object parsed by the v0.6 loader (one ability vocabulary); triggered createToken/sacrifice ride the queued trigger; `effectsImplementedSince` keeps old causes |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -629,3 +630,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   is `effectsSince` 0.19 (new per-ability-kind manifest key: the node is Slot in a triggered ability before it, as it was), so a
   v0.6–v0.18 file keeps its verdict and cause. Found in verification: the tables over-promised a `firstMainPhase` trigger with a
   permanent watcher source (the loader rejected it); constraint `watcherSourceNeedsWatcherEvent` now lists `firstMainPhase`.
+- 2026-12-03 (0.3.27, tokens from triggers, ruling 708cf4d) — **D59.** (1) *Token abilities (111.3).* `createToken.abilities`
+  (v0.20) holds the same ability list a card has. The checker judges each with the card's `Ability()` walker (field type
+  `abilities`), so one vocabulary and one set of tables. The loader builds the token as a v0.6 card object (name, types,
+  subtypes, P/T, keywords, colour indicator, abilities) and parses it with `ParseCardV06`, the D2 predefined-token path. A token
+  the loader can't parse rejects the creating effect with the token's reason. The reducer leaves the nested list raw (it is
+  reduced when the token parses), and `NonStringEnumField` skips it. (2) *Triggered createToken.* `TriggerDef.TokenId` rides the
+  queued trigger and the stack item (null-omitted, so old logs keep their bytes). It resolves through `CreateTokens`, the one
+  token path (I19: a sink), with the count read on resolution (D57). (3) *Sacrifice (701.21a).* A new effect `sacrifice`
+  (`CardEffect.Sacrifice`), triggered and `self` only. It moves the source if it is still on the battlefield under the ability's
+  controller (400.7, I23), through `ContinueMoves` (routed, I6; an existing pause shape, no new staging). A chosen sacrifice
+  ("sacrifice a creature") is O-29. (4) *Versions (I13).* `sacrifice` is a node `since` 0.20, `abilities` a slot `since` 0.20, and
+  a triggered `createToken` was already legal but Unimplemented. A new per-kind manifest key `effectsImplementedSince` keeps that
+  verdict and cause for v0.6–v0.19 files (beside 0.3.26's `effectsSince`, which keeps Slot).

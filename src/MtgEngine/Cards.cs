@@ -58,6 +58,9 @@ public enum CardEffect
     Attach = 17,
     /// <summary>I (0.3.16): search a library (CR 701.23), carrying a SearchSpec.</summary>
     Search,
+    /// <summary>0.3.27 (v0.20, ruling 708cf4d item 3): a triggered ability's "sacrifice it" / "sacrifice ~" (701.21a): its source,
+    /// if that permanent is still on the battlefield under the ability's controller, moves to its owner's graveyard.</summary>
+    Sacrifice,
 }
 
 public enum TriggerEvent
@@ -179,7 +182,9 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TriggerEvent>? OrOn = null,
     // 0.3.26 (v0.19): a triggered pump on the ability's own source ("it gets +N/+N until end of turn"; bushido, 702.45a). It
     // resolves through the activated-ability effect path (EngineActivated.RunAbilityEffect), the one pump code path.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null,
+    // 0.3.27 (v0.20, ruling 708cf4d item 2): a triggered createToken's loader-registered token definition (111.3, 111.4).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>

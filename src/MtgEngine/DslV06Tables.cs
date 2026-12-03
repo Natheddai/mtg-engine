@@ -69,7 +69,8 @@ public sealed record AbilityKind(
     int? ImplementedEffectsMax = null,        // 0.3.2: when set, any 1..max effects are implemented (implementedEffects is then the minimum)
     int? MaxTargetedEffects = null,           // 0.3.2: at most this many effects may target (one target per ability in slice B)
     string? Since = null,                     // 0.3.21: first schema version that has this ability kind ("0.16"); null = 0.6
-    Dictionary<string, string>? EffectsSince = null); // 0.3.26: an effect node legal in this kind from a later MINOR (Slot before it; triggered pump: 0.19)
+    Dictionary<string, string>? EffectsSince = null, // 0.3.26: an effect node legal in this kind from a later MINOR (Slot before it; triggered pump: 0.19)
+    Dictionary<string, string>? EffectsImplementedSince = null); // 0.3.27: a legal node implemented in this kind from a later MINOR (Unimplemented before it; triggered createToken: 0.20)
 public sealed record Match(string Path, string Op, JsonElement? Value = null);
 public sealed record Constraint(string Id, string Scope, string Kind, Match[] If, Match[] Then);
 
@@ -320,6 +321,8 @@ public sealed record V06Tables(
             ["counter"] = new(new() { ["target"] = tgt }),
             ["createToken"] = new(new()
             {
+                // 0.3.27 (v0.20, 111.3): the token's own abilities, the same list a card has (D59)
+                ["abilities"] = new("abilities", Since: DslVocabulary.TokenAbilitiesSince),
                 ["colors"] = new("strlist", Values: new[] { "B", "G", "R", "U", "W" }, Since: "0.12"),  // D2 (R-2): [] = colorless
                 ["count"] = Amt("effect", false),
                 ["keywords"] = new("strlist", Values: DslVocabulary.Keywords),
@@ -333,6 +336,7 @@ public sealed record V06Tables(
             }),
             ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["destroy"] = new(new() { ["target"] = tgt }),
+            ["sacrifice"] = new(new() { ["target"] = tgt }, DslVocabulary.TokenAbilitiesSince), // 0.3.27 (701.21a): "sacrifice it"; triggered, self only
             ["destroyAll"] = new(new() { ["target"] = tgt }),
             ["draw"] = new(new() { ["count"] = Amt("effect", true), ["target"] = tgt }),
             ["enterTapped"] = new(new()),
@@ -367,7 +371,7 @@ public sealed record V06Tables(
         };
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "search", "unattach" };
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "sacrifice", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "search", "unattach" };
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -397,7 +401,8 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince }),
+                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince },
+                EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince }),
             ["activated"] = new(true, false,
                 new()
                 {

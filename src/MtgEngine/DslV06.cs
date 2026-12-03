@@ -365,6 +365,10 @@ public sealed class V06Checker
                 else foreach (var e in v.EnumerateArray()) Condition(name, e, ctx.CondPos);
                 break;
             case "costs": Costs(v, ctx.Kind); break;
+            case "abilities": // 0.3.27 (v0.20, 111.3): a token's own abilities, judged as a card's (one ability vocabulary)
+                if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array"); break; }
+                { var keep = _lastTarget; foreach (var ab in v.EnumerateArray()) Ability(ab, 0); _lastTarget = keep; } // the outer effect's target stays
+                break;
             case "effects": Effects(v, ctx.Kind, ctx.Owner!.Value); break;
             default: Fail(RejectionCauses.Structure, $"table error: field type '{spec.Type}'"); break;
         }
@@ -604,7 +608,9 @@ public sealed class V06Checker
             { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
             int before = F.Count; _lastTarget = null;
             Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
-            if (!ak.EffectsImplemented.Contains(node)) { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
+            if (!ak.EffectsImplemented.Contains(node)
+                || (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
+            { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
             if (F.Count != before || _lastTarget == null) continue;
             string w = _lastTarget;
             if (w.StartsWith("target", StringComparison.Ordinal) && ak.MaxTargetedEffects is int mt && ++targeted > mt)

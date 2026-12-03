@@ -1,7 +1,7 @@
 # Block map: the reviewer's universal build order vs the engine's vocabulary
 
 J item 7 (rulings d311b70, a47c668). For each block name in the reviewer's `notes/universal-build-order.md` (mtg-reviewer),
-the engine's own vocabulary at engine 0.3.26 / Card DSL v0.19, read from `contract/capabilities.json` and the open items in
+the engine's own vocabulary at engine 0.3.27 / Card DSL v0.20, read from `contract/capabilities.json` and the open items in
 `HANDOFF.md`. Built **from the block names only**, never from any Forge file. **supported** = the block's ordinary form loads
 and runs; **partial** = some forms; **missing** = no vocabulary yet. Like the note's counts, "supported" is an upper bound:
 amounts are fixed numbers or (0.3.25, v0.18) computed amounts in effect slots — `count`, `greatest`, `total`, `statOf`
@@ -16,7 +16,7 @@ and selectors are the v0.6 selector at the positions the manifest lists. Updated
 | 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount |
 | 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6) |
 | 5 | `effect:Destroy` | supported | effect `destroy` (target) |
-| 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords), predefined Treasure, living weapon's Germ. Missing: token supertypes such as legendary (O-3) |
+| 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords, their own abilities since 0.3.27), predefined Treasure, living weapon's Germ; from spells and (0.3.27) triggered abilities. Missing: token supertypes such as legendary (O-3), from activated abilities |
 | 7 | `trigger:ChangesZone` | supported | `entersBattlefield`, `dies`, `leavesBattlefield`; self and watcher sources, "one or more" (I22); "enters or attacks" and other lists (`orOn`, 0.3.26) |
 | 8 | `effect:Draw` | supported | effect `draw` |
 | 9 | `keyword:Flying` | supported | keyword `flying` |
@@ -35,7 +35,7 @@ and selectors are the v0.6 selector at the positions the manifest lists. Updated
 | 22 | `effect:ChangeZone[Graveyard->Hand]` | missing | no graveyard card targets (`targetModeNotOnCard`) |
 | 23 | `effect:Animate` | partial | type and P/T changes exist as statics (`changeTypes`, `setPT`); "becomes a creature until end of turn" as a resolving effect is missing (O-5) |
 | 24 | `keyword:Trample` | supported | keyword `trample` |
-| 25 | `effect:Sacrifice` | missing | sacrifice exists as a cost only |
+| 25 | `effect:Sacrifice` | partial | a cost; and (0.3.27) a triggered ability's "sacrifice it" (self). Missing: a chosen sacrifice ("sacrifice a creature", O-29), in spells and activated abilities |
 | 26 | `effect:ChangeZone[Graveyard->Battlefield]` | missing | no graveyard card targets |
 | 27 | `effect:Tap` | missing | tapping exists as a cost only |
 | 28 | `replace:Moved` | partial | `zoneChange`/`dies` with `skip` or `moveZone`; self entry replacements (`enterTapped`, `enterUntapped`, `enterWithCounters`, `unless`). Missing: other-scope entry replacements (O-15) |
@@ -72,7 +72,7 @@ and selectors are the v0.6 selector at the positions the manifest lists. Updated
 | 59 | `effect:CopyPermanent` | supported | `copyPermanent` (Clone, token copy; layer 1) |
 | 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure). Missing: Auras (O-10) |
 
-**Totals:** supported 30, partial 9, missing 21. The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
+**Totals:** supported 30, partial 10, missing 20 (0.3.27: #25 Sacrifice missing → partial). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
 reviewed), #14 Discard, #15 SpellCast, #17 PumpAll (O-5), #19 Effect, #20 Dig, #22 Graveyard→Hand.
 
 **Outside the 60 blocks** (milestone 1, 0.3.26): trigger events `blocks` and `becomesBlocked` (509.3a/c, self and watchers) and
