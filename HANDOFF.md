@@ -9,7 +9,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   earlier `optional` effect in the same ability; "if you don't" an open item; "ask even when the effect would do nothing" a
   declared approximation in DECISIONS). Slice 4a coded (0.3.28): targets for triggered abilities (603.3d, 608.2b; D60),
   triggered `attach` (Frodo's form), `stats` evaluated, check-card reach blocker for fliers; checker republished
-  (`dist/engine-checkcard-0.3.28`, built from `512ee91`). **Vrondiss and Frodo stay unsupported** until "you may" (slice 4b).
+  (`dist/engine-checkcard-0.3.28`, built from `943c1e8`). **Vrondiss and Frodo stay unsupported** until "you may" (slice 4b).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
   a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
