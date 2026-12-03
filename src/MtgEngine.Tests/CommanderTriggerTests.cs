@@ -305,6 +305,21 @@ public static class CommanderTriggerTests
         Assert.True(n > 1000, $"grid size {n}");
     }
 
+    /// <summary>The published checker drives the new events (found in verification: before this, check-card failed every card with
+    /// a blocks / becomes-blocked / is-dealt-damage trigger, and every attack or combat-damage watcher since 0.3.8, as "never placed
+    /// on the stack"): each card here must pass check-card.</summary>
+    [MtgTest]
+    public static void Test_CT_CheckCard_DrivesTheNewEvents()
+    {
+        string attackWatch = Creature("ct_attackwatch", "\"Soldier\"", 2, 2, Trig("attacks", Gain1, "{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}"));
+        string hurtWatch = Creature("ct_hurtwatch", "\"Soldier\"", 2, 2, Trig("isDealtDamage", Gain1, "{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}"));
+        var cards = new[] { Konda, Twinblade, Vrondiss, Frodo, BlockWatch, attackWatch, hurtWatch };
+        using var doc = System.Text.Json.JsonDocument.Parse(CheckCard.RunJson(Doc(cards)));
+        foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray())
+            Assert.Equal("pass", r.GetProperty("outcome").GetString(), r.GetProperty("card").GetString() + ": " + r.GetProperty("reason").GetString());
+        Assert.Equal(cards.Length, doc.RootElement.GetProperty("results").GetArrayLength(), "every card checked");
+    }
+
     [MtgTest]
     public static void Test_CT_Describe()
     {

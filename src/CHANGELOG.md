@@ -9,8 +9,9 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - One ability, several events: `trigger.orOn` (603.2c; at most once per occurrence). Triggered `pump` on its own source runs the
   activated pump path. Keyword `bushido` N is that triggered ability (702.45a/b). D58.
 - Schema v0.19 (minor): events/`bushido` valuesSince, `orOn`/`n` since, manifest `effectsSince` (triggered pump); v0.6–v0.18
-  verdicts and causes unchanged. Fix: `watcherSourceNeedsWatcherEvent` lists `firstMainPhase` (the tables over-promised it).
-- Tests: `CommanderTriggerTests` (9, four ablations), the LKI read of a target that left; A2 gate names its input on failure
+  verdicts and causes unchanged. Fixes: `watcherSourceNeedsWatcherEvent` lists `firstMainPhase` (tables over-promised it);
+  check-card drives block/damage events and attack/combat-damage watchers (they failed as "never placed" since 0.3.8).
+- Tests: `CommanderTriggerTests` (10, four ablations), the LKI read of a target that left; A2 gate names its input on failure
   (O-23); `docs/BLOCK_MAP.md` at 0.3.26.
 
 ## 0.3.25: computed amounts (ruling 9571415, schema v0.18)

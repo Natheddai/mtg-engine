@@ -472,8 +472,8 @@ public static class CheckCard
         }
         int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("creature did not enter");
-        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event == TriggerEvent.Attacks);
-        bool needsUnblockedDamage = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event == TriggerEvent.DealsDamage);
+        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.Attacks));
+        bool needsUnblockedDamage = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.DealsDamage));
         if (attacks || needsUnblockedDamage)
         {
             var dar = TestHelpers.SetupAttack(eng, 0);
@@ -493,6 +493,13 @@ public static class CheckCard
                 TestHelpers.ResolveAll(eng);
             }
         }
+        // 0.3.26 (ruling 684f7ce): blocks / becomes blocked / is dealt damage. This creature attacks and an opponent's grizzly blocks
+        // it (becomes blocked, is dealt damage); then a grizzly attacks and this creature blocks it (blocks, is dealt damage).
+        var selfTrs = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Where(t => t.Source == null).ToList();
+        bool blockedOrHurt = selfTrs.Any(t => t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage));
+        bool blocks = selfTrs.Any(t => t.On(TriggerEvent.Blocks));
+        if (blockedOrHurt && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: true);
+        if (blocks && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: false);
         if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase)) // G1: FirstMainPhase
         {
             int t0 = eng.State.TurnNumber;
@@ -500,7 +507,8 @@ public static class CheckCard
                 && e.Pending is PriorityActionRequest, 1200);
             TestHelpers.ResolveAll(eng);
         }
-        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.Event is TriggerEvent.Dies or TriggerEvent.LeavesBattlefield))
+        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.Dies) || t.On(TriggerEvent.LeavesBattlefield)))
+            && eng.State.Battlefield.Contains(me))
         {
             TestHelpers.DrawUntilHas(eng, 1, "murder", 1);
             TestHelpers.GoToMainFor(eng, 1);
@@ -528,6 +536,36 @@ public static class CheckCard
         Validate(eng);
         string watchNote = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source != null) ? SmokeWatchers(db, def) : "";
         return "smoke scenario completed; state valid" + staticNote + replNote + watchNote + EvaluateTriggerExpect(eng, def, expectRaw);
+    }
+
+    /// <summary>0.3.26: one combat in which <paramref name="me"/> (player 0's) and an opponent's grizzly meet: player 0 attacks with
+    /// `me` and the grizzly blocks it, or the grizzly attacks and `me` blocks it. A creature that can't attack or block (or can't be
+    /// blocked by a grizzly) fails with a reason, like the attack driver.</summary>
+    private static void BlockedCombat(GameEngine eng, int me, bool attackerIsMine)
+    {
+        int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        if (attackerIsMine) MeetInCombat(eng, 0, me, bear, "creature has a becomes-blocked/is-dealt-damage trigger but cannot attack or be blocked");
+        else MeetInCombat(eng, 1, bear, me, "creature has a blocks trigger but cannot block");
+    }
+
+    /// <summary>0.3.26: player <paramref name="attackingPlayer"/> attacks the other player with <paramref name="attacker"/>, and
+    /// <paramref name="blocker"/> blocks it; combat runs to its end and the stack resolves.</summary>
+    private static void MeetInCombat(GameEngine eng, int attackingPlayer, int attacker, int blocker, string why)
+    {
+        var dar = TestHelpers.SetupAttack(eng, attackingPlayer);
+        if (!dar.LegalAttackers.Any(o => o.CreatureId == attacker)) throw new Exception(why);
+        var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, attackingPlayer,
+            ImmutableArray.Create(new AttackAssignment(attacker, 1 - attackingPlayer))));
+        if (!r.Ok) throw new Exception("attack declaration: " + r.Rejection?.Reason);
+        bool blockedIt = false;
+        TestHelpers.FinishCombat(eng, dbr =>
+        {
+            if (!dbr.LegalBlockers.Any(b => b.CreatureId == blocker && b.CanBlockAttackerIds.Contains(attacker))) return ImmutableArray<BlockAssignment>.Empty;
+            blockedIt = true;
+            return ImmutableArray.Create(new BlockAssignment(blocker, attacker));
+        });
+        if (!blockedIt) throw new Exception(why);
+        TestHelpers.ResolveAll(eng);
     }
 
     /// <summary>E1 watcher driver (data-driven): a probe creature from the database whose printed characteristics match every
@@ -560,7 +598,7 @@ public static class CheckCard
         int me = SetupPaid(eng, 0, def.Id);
         var probes = new List<(int Player, int Id)>();
         foreach (int p in new[] { 0, 1 }) probes.Add((p, TestHelpers.SetupCreature(eng, p, probeDef.Id)));
-        if (watchers.Any(t => t.Event is TriggerEvent.Dies or TriggerEvent.LeavesBattlefield))
+        if (watchers.Any(t => t.On(TriggerEvent.Dies) || t.On(TriggerEvent.LeavesBattlefield)))
             foreach (var (p, id) in probes)
             {
                 int q = 1 - p;
@@ -572,6 +610,16 @@ public static class CheckCard
                 if (!eng.State.Battlefield.Contains(id)) continue;
                 TestHelpers.Cast(eng, q, m, id);
                 TestHelpers.ResolveAll(eng);
+            }
+        // 0.3.26: combat watcher events (attacks, blocks, becomes blocked, deals / is dealt combat damage): fresh probes meet in
+        // two combats, player 0's probe attacking and player 1's blocking, then the other way round (each side's watcher sees its
+        // own creature attack, block, become blocked, deal and be dealt damage).
+        var combatEvents = new[] { TriggerEvent.Attacks, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.DealsDamage, TriggerEvent.IsDealtDamage };
+        if (drivable.Any(t => combatEvents.Any(t.On)))
+            foreach (int ap in new[] { 0, 1 })
+            {
+                int a = TestHelpers.SetupCreature(eng, ap, probeDef.Id), b = TestHelpers.SetupCreature(eng, 1 - ap, probeDef.Id);
+                MeetInCombat(eng, ap, a, b, $"watcher driver: probe {probeDef.Id} can't attack or be blocked");
             }
         foreach (var t in drivable)
             if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id && eng.Log.OfType<TriggerQueuedEvent>()
