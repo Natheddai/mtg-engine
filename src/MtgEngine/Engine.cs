@@ -938,6 +938,7 @@ public sealed partial class GameEngine
             (ArrangeLibraryTopRequest alr, ArrangeLibraryTopResponse alresp) => SubmitArrangeLibraryTop(alr, alresp),
             (AssignFoundCardsRequest afr, AssignFoundCardsResponse afresp) => SubmitAssignFoundCards(afr, afresp),
             (CommanderZoneChoiceRequest czr, CommanderZoneChoiceResponse czresp) => SubmitCommanderZoneChoice(czr, czresp),
+            (OptionalEffectRequest oer, OptionalEffectResponse oeresp) => SubmitOptionalEffect(oer, oeresp), // 0.3.29
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
@@ -1030,6 +1031,19 @@ public sealed partial class GameEngine
             }
             else Pending = RecheckTargets(asked!, null) is { } cq ? cq : asked;
         }
+        else if (_optional != null)
+        {
+            // 0.3.29: the asker left — the ability was theirs (113.7a). A trigger left the stack with them (800.4a): nothing ran.
+            // An activated list continues without the effect (INT-11: the rest runs; nothing for the leaver).
+            var op = _optional;
+            if (op.Player == L)
+            {
+                _optional = null; ran = true;
+                if (op.Run != null) OptionalAnswered(op.Run, op.EffectIndex, false, op.Final!);
+                else if (State.Stack.Any(it => it.StackId == op.StackId)) RunTail(new ResolveTriggerTail(op.StackId, SpellOutcome.AbilityEffects), null);
+            }
+            else Pending = asked;
+        }
         else if (_triggerTargets != null)
         {
             // 0.3.28 (walkthrough §B): the placement is recomputed from state. The leaver's queued triggers left with them
@@ -1070,7 +1084,7 @@ public sealed partial class GameEngine
     private void ClearStaging()
     {
         _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
-        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; _triggerTargets = null; Pending = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; _triggerTargets = null; _optional = null; Pending = null;
     }
 
     /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
@@ -1440,13 +1454,13 @@ public sealed partial class GameEngine
 
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
-        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null)
+        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
         int tid = State.NextTriggerId;
         Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional }));
     }
 
     /// <summary>Zone-change trigger detection, read from the LOGGED move event (replay never runs this).
@@ -1506,7 +1520,7 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
         }
     }
 
@@ -1535,7 +1549,7 @@ public sealed partial class GameEngine
             if (!tr.On(TriggerEvent.EntersBattlefield)) continue;
             QueueTrigger(Ctl(entered, StoredCtl.Triggers), edef.Id, entered.Id, $"{edef.Name} ETB", // I23
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
-                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
+                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
         }
     }
 
@@ -1554,7 +1568,7 @@ public sealed partial class GameEngine
                 bool hit = (TestCAblation & CAblation.DropStepScope) != 0 ? ctl == player : tr.Scope == "each" || ctl == player;
                 if (!hit) continue;
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} draw",
-                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
+                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
             }
         }
     }
@@ -2009,7 +2023,7 @@ public sealed partial class GameEngine
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
-            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec));
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec, q.Optional));
         return true;
     }
 
@@ -2203,7 +2217,7 @@ public sealed partial class GameEngine
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (!tr.On(TriggerEvent.Attacks)) continue;
                 QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
+                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
             }
         }
         DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
@@ -2749,7 +2763,7 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; return; }
             if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest or CommanderZoneChoiceRequest) return; // unwound from a pause or a resolution-time choice (I)
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
@@ -2945,7 +2959,7 @@ public sealed partial class GameEngine
                 int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
                 if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
-                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec);
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
             }
         }
     }
@@ -3403,6 +3417,7 @@ public sealed partial class GameEngine
                     return;
                 }
             }
+            if (AskTriggerOptional(top, def)) return; // 0.3.29 (603.5, 608.2d): "you may", asked on resolution after the 608.2b recheck
             if (top.Effect == CardEffect.Attach && top.TargetSpec != null)
             {
                 // 0.3.28 (701.3a-c, 301.5c): attach the target (an Equipment) to the ability's source. The source must still be that

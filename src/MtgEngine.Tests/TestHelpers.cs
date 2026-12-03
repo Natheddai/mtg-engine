@@ -128,6 +128,8 @@ public static class TestHelpers
     public static bool AutoAnswerChooseCopyTargets = true;
     /// <summary>I: answer SearchLibrary/ArrangeLibraryTop/AssignFoundCards deterministically (SearchBot, rng null).</summary>
     public static bool AutoAnswerSearch = true;
+    /// <summary>0.3.29: the answer AutoHandleNonPriority gives an OptionalEffectRequest ("you may"); null leaves it pending.</summary>
+    public static bool? AutoOptionalUse = true;
 
     /// <summary>Auto-answer trigger-order (keep APNAP order), replacement-order
     /// (keep proposed timestamp-then-id order = pre-616.1 behavior), and discard (first N) until priority/mulligan/gameover.</summary>
@@ -176,6 +178,12 @@ public static class TestHelpers
                 }
                 var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr.RequestId, ccr.PlayerIndex, tgts));
                 if (!r.Ok) throw new Exception("ChooseCopyTargets failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (AutoOptionalUse is bool use && eng.Pending is OptionalEffectRequest oer) // 0.3.29
+            {
+                var r = eng.SubmitDecision(new OptionalEffectResponse(oer.RequestId, oer.PlayerIndex, use));
+                if (!r.Ok) throw new Exception("OptionalEffect failed: " + r.Rejection?.Reason);
                 continue;
             }
             if (eng.Pending is DiscardRequest dr)

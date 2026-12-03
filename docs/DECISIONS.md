@@ -68,6 +68,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D58 | 0.3.26, commander trigger events | One ability, several trigger events (`TriggerDef.OrOn`, one detection site per event, at most once per occurrence); triggered pump runs the activated pump path; bushido is a keyword expansion; v0.19 gates the verdicts (`effectsSince`) |
 | D59 | 0.3.27, tokens from triggers | A token with abilities is a v0.6 card object parsed by the v0.6 loader (one ability vocabulary); triggered createToken/sacrifice ride the queued trigger; `effectsImplementedSince` keeps old causes |
 | D60 | 0.3.28, triggered targets | A triggered ability's target is chosen at placement (after APNAP order) as a paused `AbilityTargetsRequest` naming the trigger, re-staged from state; a forced choice is not asked; no legal target removes it; 608.2b on resolution against its own selector; `stats` evaluated; `triggerTarget` in the manifest |
+| D61 | 0.3.29, "you may" | One `OptionalEffectRequest`/`Response` for every optional effect, asked as the effect is reached on resolution (state frozen; a "no" is a logged decision); effect flags `optional`/`ifYouDid` (each `ifYouDid` needs an earlier `optional`); triggered abilities keep one effect; declared approximation: asked even when the effect would do nothing |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -657,3 +658,21 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (positions, kinds, shape, fields, since 0.21, `implements`: in a triggered ability `attach` is implemented only with such a
   target as its `attachment`; living weapon's "attach this to it" stays Unimplemented); selector `positionsSince` (mode, stats at
   attachment). v0.6–v0.20 verdicts and causes unchanged.
+- 2026-12-03 (0.3.29, "you may", ruling 55a36c4 slice 4b, walkthrough 2026-12-03 §A with changes 1–3) — **D61.** (1) *The
+  decision (603.5, 608.2c, 608.2d).* An effect flagged `optional` asks the ability's controller (113.7a) as the effect is
+  reached on resolution: `OptionalEffectRequest(SourceStackId, EffectIndex, Description)` / `OptionalEffectResponse(Use)`, one
+  type for every optional effect (`CommanderZoneChoiceRequest` stays separate, A4). Nothing of the effect has happened while it
+  is pending; the answer is a `DecisionLoggedEvent` (I8), a "no" included, and the skipped effect commits nothing, so replay needs
+  no special case. Staging `_optional` (`EngineOptional.cs`): a trigger's "yes" re-enters `ResolveTop` (I18: it reads live
+  state then); an activated list continues at the next effect. (2) *Targets first (ruling change 1, 608.2b).* An ability whose
+  targets are all illegal on resolution does nothing, so nothing is asked; the target recheck runs before the question.
+  (3) *"If you do" (608.2c, ruling change 3).* `ifYouDid` goes on every effect of the "if you do" sentence and runs only if the
+  last optional effect before it was performed (`AbilityRun.LastOptionalDeclined`). Constraint `ifYouDidNeedsEarlierOptional`:
+  each `ifYouDid` effect needs an earlier `optional` effect in the same ability. **Open (O-31):** "if you don't" is not covered.
+  (4) *Scope.* Triggered abilities still run one effect (the walkthrough's multi-effect runner for triggers is not built), so
+  `ifYouDid` is implemented in activated abilities only and `optional` in triggered and activated; spells: Unimplemented
+  (manifest `optionalEffects`). (5) *Leave.* If the asker leaves while asked, the effect is not performed: a trigger left the
+  stack with them (800.4a); an activated list runs on without it (INT-11). (6) **Declared approximation (ruling change 1):** the
+  question is asked even when the effect would do nothing (no token can be made, the Equipment is already attached). Asking is
+  harmless and logged; no source settles whether a player is asked then. (7) *Versions (I13).* The flags are slots `since`
+  0.22 on every effect node; a v0.6–v0.21 file keeps its verdicts (the fields are Structure there).

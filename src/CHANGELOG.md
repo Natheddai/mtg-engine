@@ -3,7 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.28: targets for triggered abilities + triggered attach (ruling 55a36c4, schema v0.21)
+## [Unreleased] — 0.3.29: "you may" (ruling 55a36c4 slice 4b, schema v0.22)
+- Effect flags `optional` ("you may") and `ifYouDid` ("if you do"): one `OptionalEffectRequest` asked as the effect is reached on
+  resolution (603.5, 608.2c-d; D61). No question when every target is illegal (608.2b). A "no" is a logged decision.
+- Implemented in triggered (`optional`) and activated abilities (`optional`, `ifYouDid`); spells: Unimplemented. Constraint
+  `ifYouDidNeedsEarlierOptional`. Declared approximation: asked even when the effect would do nothing.
+- Vrondiss and Frodo load and run with "you may" (yes and no). Fuzz: two "you may" cards in seed % 8 == 5; both answers reached.
+- Schema v0.22 (minor, `+optional`, `+ifYouDid`); v0.6–v0.21 verdicts unchanged. Manifest key `optionalEffects`.
+- Tests: `OptionalEffectTests` (ablations NeverAsk, IgnoreIfYouDid); a LeaveForced row.
+
+## 0.3.28: targets for triggered abilities + triggered attach (ruling 55a36c4, schema v0.21)
 - A triggered ability's target is chosen as it is put on the stack (603.3d; asked only with several legal targets, removed with
   none) and checked again on resolution (608.2b). Triggered `attach` ("attach target Equipment ... to it", 701.3a–c; D60).
 - Selector `stats` is evaluated (it was vocabulary only). Fixed on the way: a trigger's target was rechecked against the card's spell

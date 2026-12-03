@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.28",
-  "dsl": "0.21",
+  "engine": "0.3.29",
+  "dsl": "0.22",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -22,7 +22,8 @@
     "0.18",
     "0.19",
     "0.20",
-    "0.21"
+    "0.21",
+    "0.22"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -3616,6 +3617,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3660,6 +3673,18 @@
             ],
             "nonEmpty": true,
             "since": "0.7"
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3670,6 +3695,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         },
         "since": "0.12"
@@ -3687,6 +3724,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3762,6 +3811,18 @@
                 "nonEmpty": false
               }
             }
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3781,6 +3842,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3791,6 +3864,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3902,6 +3987,18 @@
             "nonEmpty": true,
             "implLen": 1,
             "requiredUnless": "predefined"
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3919,6 +4016,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3929,6 +4038,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3939,6 +4060,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         },
         "since": "0.20"
@@ -3950,6 +4083,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -3967,11 +4112,36 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
       "enterTapped": {
-        "slots": {}
+        "slots": {
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          }
+        }
       },
       "enterWithCounters": {
         "slots": {
@@ -3989,6 +4159,18 @@
               "p1p1"
             ],
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -4006,6 +4188,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -4023,6 +4217,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -4046,6 +4252,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -4063,11 +4281,36 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
       "skip": {
-        "slots": {}
+        "slots": {
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          }
+        }
       },
       "gainControl": {
         "slots": {
@@ -4085,6 +4328,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         },
         "since": "0.7"
@@ -4155,6 +4410,18 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         },
         "since": "0.7"
@@ -4189,6 +4456,18 @@
             "position": "effect",
             "nonEmpty": false,
             "amountObjectSince": "0.18"
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         },
         "since": "0.7"
@@ -4200,6 +4479,18 @@
             "required": true,
             "position": "attachment",
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         }
       },
@@ -4275,6 +4566,18 @@
             "type": "bool",
             "required": false,
             "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
           }
         },
         "since": "0.15"
@@ -5369,6 +5672,23 @@
       "implements": {
         "attach": "attachment"
       }
+    },
+    "optionalEffects": {
+      "flags": [
+        "ifYouDid",
+        "optional"
+      ],
+      "since": "0.22",
+      "kinds": {
+        "ifYouDid": [
+          "activated"
+        ],
+        "optional": [
+          "activated",
+          "triggered"
+        ]
+      },
+      "constraint": "ifYouDidNeedsEarlierOptional"
     },
     "intrinsicLandMana": {
       "rule": "305.6",

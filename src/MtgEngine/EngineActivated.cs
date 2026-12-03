@@ -31,7 +31,7 @@ internal sealed record ActivationTail(int StackId, int Controller) : Replacement
 /// <summary>0.3.2: one run of an ability's effect list (a resolving stack ability, or a mana ability with StackId -1).
 /// Engine memory only (rides tails/remainders); each effect reads live state when it runs (I18).</summary>
 internal sealed record AbilityRun(int StackId, int Controller, int SourceId, string DefId, int AbilityIndex, Target? Target,
-    LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects);
+    LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects, bool LastOptionalDeclined = false); // 0.3.29: "if you do" reads it
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
 /// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
@@ -65,7 +65,7 @@ public sealed partial class GameEngine
     /// runs on the resume path. Null in production; never set by engine code (I1 IL scan).</summary>
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
-    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest;
+    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest;
 
     private PendingManaChoice? _manaChoice; // non-null iff Pending is a ManaChoiceRequest
 
@@ -420,7 +420,23 @@ public sealed partial class GameEngine
     private bool RunAbilityEffects(AbilityRun run, int i, ReplacementTail final)
     {
         if (i >= run.Effects.Count) return RunTail(final, null);
-        return RunAbilityEffect(run, run.Effects[i], new AbilityEffectsTail(run, i + 1, final));
+        var e = run.Effects[i];
+        // 0.3.29 (608.2c): "if you do" — skipped when the last optional effect before it was declined.
+        if (e.IfYouDid && run.LastOptionalDeclined && (TestOptionalAblation & OptionalAblation.IgnoreIfYouDid) == 0)
+            return RunAbilityEffects(run, i + 1, final);
+        if (e.Optional)
+        {
+            // 603.5/608.2d: asked as it is reached. A controller who left can't choose: the effect isn't performed (INT-11: the rest
+            // of the list runs; nothing for the leaver).
+            if (!State.Players[run.Controller].IsAlive) return RunAbilityEffects(run with { LastOptionalDeclined = true }, i + 1, final);
+            if ((TestOptionalAblation & OptionalAblation.NeverAsk) == 0)
+            {
+                AskOptional(run.Controller, run.StackId, i, $"{Cards.Get(run.DefId).Name}: you may (effect {i + 1}, 603.5).", run, final);
+                return false;
+            }
+            run = run with { LastOptionalDeclined = false };
+        }
+        return RunAbilityEffect(run, e, new AbilityEffectsTail(run, i + 1, final));
     }
 
     /// <summary>One effect; completes by running `next`, or stages it (616.1 pause, or the mana-color choice) and returns false.</summary>

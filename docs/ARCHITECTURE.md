@@ -150,6 +150,10 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   toughness) and may pause on an `AbilityTargetsRequest` with `TriggerId` (staging `_triggerTargets`: the remainder of the order;
   answered by `SubmitTriggerTargets`, routed from `SubmitAbilityTargets`). Resolution rechecks against the same matcher, then a
   triggered `attach` calls `ResolveAttach`. Selector `stats` is evaluated in `Selectors.Matches`.
+- Optional effects (0.3.29, D61: 603.5, 608.2c-d): `EngineOptional.cs` (`PendingOptional`, `_optional`, `AskOptional`,
+  `SubmitOptionalEffect`, `AskTriggerOptional`). A trigger asks in `ResolveTop` after its 608.2b recheck (flag `StackItem.Optional`,
+  carried from `TriggerDef.Optional` through `QueuedTrigger`/`TriggerPlacedEvent`); an activated list asks in `RunAbilityEffects`
+  (`AbilityEffect.Optional`/`IfYouDid`, `AbilityRun.LastOptionalDeclined`). Manifest `v06.optionalEffects` (`V06Tables.OptionalKinds`).
 - Controller reads (0.3.9, I23): rules code asks `EffectHooks.DerivedController` (via `EffectHooks.Ctl(o, state, cards,
   StoredCtl group)`); the stored `GameObject.ControllerIndex` is the layer-2 base, read only by appliers, the derivation and
   construction sites.

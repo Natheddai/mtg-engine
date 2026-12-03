@@ -579,7 +579,7 @@ public sealed class ManifestOracle
         if (count == 0) { Bad("Structure"); return; }
         if (count > ak.GetProperty("maxEffects").GetInt32()) Bad("Constraint");
         else if (Prop(ak, "implementedEffectsMax", out var emx) ? count > emx.GetInt32() : count != ak.GetProperty("implementedEffects").GetInt32()) Bad("Unimplemented");
-        int targeted = 0; bool hasTarget = false;
+        int targeted = 0; bool hasTarget = false, sawOptional = false;
         string? spellTargets = Str(owner, "targets");
         string? costKind = null;
         if (kind == "activated" && Prop(owner, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.GetArrayLength() == 1) costKind = Str(cs[0], "cost");
@@ -594,6 +594,16 @@ public sealed class ManifestOracle
                 || (Prop(ak, "effectsSince", out var esn) && Prop(esn, node, out var esv) && int.Parse(esv.GetString()!.Split('.')[1]) > minor)) { Bad("Slot"); continue; }
             int before = bad.Count; lastWord = null;
             Fields(e, en.GetProperty("slots"), kind, null, e, "node");
+            // 0.3.29 (manifest v06.optionalEffects): kinds implementing each flag; an `ifYouDid` needs an earlier `optional`.
+            {
+                var oe = V.GetProperty("optionalEffects");
+                bool opt = Prop(e, "optional", out var ov) && ov.ValueKind == JsonValueKind.True;
+                bool iyd = Prop(e, "ifYouDid", out var iv) && iv.ValueKind == JsonValueKind.True;
+                if (opt && !Has(oe.GetProperty("kinds").GetProperty("optional"), kind ?? "")) Bad("Unimplemented");
+                if (iyd && !sawOptional) Bad("Constraint");
+                else if (iyd && !Has(oe.GetProperty("kinds").GetProperty("ifYouDid"), kind ?? "")) Bad("Unimplemented");
+                if (opt) sawOptional = true;
+            }
             // 0.3.27 (manifest abilityKinds.<kind>.effectsImplementedSince): a legal node implemented from a later MINOR is Unimplemented before it.
             if (!Has(ak.GetProperty("effectsImplemented"), node)
                 || (Prop(ak, "effectsImplementedSince", out var eis) && Prop(eis, node, out var eisv) && int.Parse(eisv.GetString()!.Split('.')[1]) > minor)) { Bad("Unimplemented"); continue; }
