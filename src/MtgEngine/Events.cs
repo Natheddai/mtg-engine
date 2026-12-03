@@ -147,7 +147,8 @@ public sealed record TriggerPlacedEvent(int Seq, int TriggerId, int StackId, int
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManaColor? ManaColor = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] SearchSpec? Search = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null) : GameEvent(Seq); // 0.3.26: a triggered pump; G1: a triggered addMana's color; I: a triggered search; 0.3.25: a computed amount
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null) : GameEvent(Seq); // 0.3.27: a triggered token; 0.3.26: a triggered pump; G1: a triggered addMana's color; I: a triggered search; 0.3.25: a computed amount
 /// <summary>A queued trigger was dropped (intervening-if false at placement). Consumes the queue entry.</summary>
 public sealed record TriggerDroppedEvent(int Seq, int TriggerId, string Reason) : GameEvent(Seq);
 public enum SpellOutcome { EnterBattlefield, Draw, Destroy, Counter, Fizzle, AbilityDraw, AbilityLife, Delayed, None, Damage, LifeLoss, Token, Counters, ZoneChange, AbilityDamage, AbilityLifeLoss, MassDestroy, Copy, CopyToken, AbilityEffects }
@@ -737,7 +738,7 @@ public static class EventApplier
         for (int i = 0; i < s.QueuedTriggers.Length; i++)
             if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
         if (qi < 0) throw new InvalidOperationException($"TriggerPlaced: queued trigger {e.TriggerId} missing.");
-        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump };
+        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump, TokenId = e.TokenId };
         return s with
         {
             NextStackId = s.NextStackId + 1,

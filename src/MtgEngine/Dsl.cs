@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.26"; // 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.27"; // 0.3.27: tokens from triggers (createToken, token abilities, sacrifice; schema v0.20; ruling 708cf4d). 0.3.26: 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 19; // 0.3.26: v0.19 = v0.18 + trigger events blocks/becomesBlocked/isDealtDamage, trigger.orOn, pump in triggered abilities, keyword bushido with n; 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 20; // 0.3.27: v0.20 = v0.19 + triggered createToken, createToken `abilities`, effect node sacrifice; 0.3.26: 0.3.26: v0.19 = v0.18 + trigger events blocks/becomesBlocked/isDealtDamage, trigger.orOn, pump in triggered abilities, keyword bushido with n; 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -80,7 +80,7 @@ public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone" }; // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
-    public static readonly string[] TriggerEffectNodes = { "addMana", "damage", "draw", "gainLife", "loseLife", "pump" }; // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only)
+    public static readonly string[] TriggerEffectNodes = { "addMana", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "sacrifice" }; // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
@@ -115,6 +115,8 @@ public static class DslVocabulary
         ["gainLife"] = new[] { "you" }, ["loseLife"] = new[] { "eachOpponent", "eachPlayer", "you" },
         ["addMana"] = new[] { "you" }, // G1
         ["pump"] = new[] { "self" },   // 0.3.26 (v0.19): "it gets +N/+N until end of turn" (bushido, 702.45a)
+        ["createToken"] = new[] { "you" }, // 0.3.27 (v0.20): tokens under the ability's controller (111.2)
+        ["sacrifice"] = new[] { "self" },  // 0.3.27 (v0.20): "sacrifice it" (701.21a)
     };
     // Full closed effect vocabulary from the schema (spec §4). Nodes here but in
     // no implemented table load as Supported=false with a reason (never silent).
@@ -146,6 +148,7 @@ public static class DslVocabulary
     public const string TriggerOrOnSince = "0.19";      // 0.3.26: trigger.orOn
     public const string TriggeredPumpSince = "0.19";    // 0.3.26: pump in a triggered ability
     public const string BushidoSince = "0.19";          // 0.3.26: keyword ability bushido N (702.45)
+    public const string TokenAbilitiesSince = "0.20";   // 0.3.27: createToken `abilities` (111.3), triggered createToken, effect sacrifice
     // Object-scoped trigger events require scope "self" (CR 603); the rest allow self/you/each.
     public static readonly string[] SelfScopedTriggerEvents =
         { "attacks", "becomesBlocked", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // 0.3.26: + blocks, becomesBlocked, isDealtDamage
@@ -717,7 +720,7 @@ public static partial class DslLoader
                         }
                     case "triggered":
                         trigs ??= new List<TriggerDef>();
-                        var td = TryTrigger(a, out string? twhy, v06Words);
+                        var td = TryTrigger(a, out string? twhy, v06Words, id, oracleId, extra);
                         if (td == null) bad = twhy;
                         else trigs.Add(a.TryGetProperty("effects", out var tes) && tes.ValueKind == JsonValueKind.Array && tes.GetArrayLength() == 1
                             ? td with { Amount = ComputedOfAny(tes[0]) } : td); // 0.3.25 (v0.18)
@@ -932,6 +935,7 @@ public static partial class DslLoader
             foreach (var p in el.EnumerateObject())
             {
                 if (p.Name == "expect") continue;
+                if (p.Name == "abilities" && el.TryGetProperty("node", out _)) continue; // 0.3.27: a token's own v0.6 abilities, checked when the token parses
                 var v = p.Value;
                 if (DslVocabulary.EnumStringFieldSet.Contains(p.Name))
                 {
@@ -1193,7 +1197,7 @@ public static partial class DslLoader
         return true;
     }
 
-    private static TriggerDef? TryTrigger(JsonElement a, out string? why, bool v06Words = false)
+    private static TriggerDef? TryTrigger(JsonElement a, out string? why, bool v06Words = false, string cardId = "", string oracleId = "", List<CardDefinition>? extra = null)
     {
         why = null;
         if (!a.TryGetProperty("trigger", out var tr) || tr.ValueKind != JsonValueKind.Object)
@@ -1273,14 +1277,32 @@ public static partial class DslLoader
         var e = ef[0];
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
-        var td0 = TryTriggerEffect(e, node, tgt, ev, ifControls, delayed, requiresCommander, watch, oneOrMore, combat, recipient, scope, v06Words, out why);
+        var td0 = TryTriggerEffect(e, node, tgt, ev, ifControls, delayed, requiresCommander, watch, oneOrMore, combat, recipient, scope, v06Words, out why, cardId, oracleId, extra);
         return td0 == null ? null : orOn == null ? td0 : td0 with { OrOn = orOn };
     }
 
     private static TriggerDef? TryTriggerEffect(JsonElement e, string node, string tgt, TriggerEvent ev, string? ifControls, TurnStep? delayed,
-        bool requiresCommander, Selector? watch, bool oneOrMore, bool combat, Selector? recipient, string scope, bool v06Words, out string? why)
+        bool requiresCommander, Selector? watch, bool oneOrMore, bool combat, Selector? recipient, string scope, bool v06Words, out string? why,
+        string cardId = "", string oracleId = "", List<CardDefinition>? extra = null)
     {
         why = null;
+        if (node == "createToken") // 0.3.27 (v0.20, ruling 708cf4d item 2): "create a 5/4 red and green Dragon Spirit creature token"
+        {
+            if (!v06Words || extra == null) { why = "trigger effect 'createToken' needs a v0.20 file"; return null; }
+            if (tgt != "you") { why = $"trigger createToken for '{tgt}' not implemented"; return null; }
+            if (delayed != null) { why = "delayed trigger createToken not implemented"; return null; }
+            if (!TryTokenDef(e, cardId, oracleId, extra, out string? tid, out string? terr)) { why = terr; return null; }
+            int count = e.TryGetProperty("count", out var tcEl) && tcEl.TryGetInt32(out int tcn) ? tcn : 1;
+            if (count < 1) { why = "createToken needs count >= 1"; return null; }
+            return new TriggerDef(ev, CardEffect.CreateToken, count, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, TokenId: tid);
+        }
+        if (node == "sacrifice") // 0.3.27 (v0.20, 701.21a): "sacrifice it" / "sacrifice ~", the ability's own source
+        {
+            if (!v06Words) { why = "trigger effect 'sacrifice' needs a v0.20 file"; return null; }
+            if (tgt != "self") { why = $"trigger sacrifice of '{tgt}' not implemented (a chosen sacrifice is O-29)"; return null; }
+            if (delayed != null) { why = "delayed trigger sacrifice not implemented"; return null; }
+            return new TriggerDef(ev, CardEffect.Sacrifice, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
+        }
         if (node == "pump") // 0.3.26 (v0.19): "it gets +N/+N until end of turn"; the activated pump effect on the ability's source
         {
             if (!v06Words) { why = "trigger effect 'pump' needs a v0.19 file"; return null; }
@@ -1588,12 +1610,43 @@ public static partial class DslLoader
         }
         int tokN = extra.Count(d => d.Id.StartsWith(cardId + "::token::", StringComparison.Ordinal));
         string tid = $"{cardId}::token::{tokN}";
+        if (e.TryGetProperty("abilities", out var tabEl)) return TryTokenWithAbilities(e, tabEl, name, power.Value, toughness.Value, types, subtypes, keywords, tid, oracleId + "::token::" + tokN, extra, out tokenId, out why);
         string typeLine = "Creature" + (subtypes.Count > 0 ? " — " + string.Join(" ", subtypes) : "");
         var def = new CardDefinition(tid, name, CardKind.Creature, typeLine, null, power, toughness,
             $"Token — {name} {power}/{toughness}.", false, null, false,
             CardEffect.None, 0, 0, "", false, null, null, keywords, null,
             oracleId + "::token::" + tokN, true, null, null, null, null, null, false, null,
             new List<string>(types), new List<string>(subtypes), TokenColors(e));
+        extra.Add(def);
+        tokenId = tid;
+        return true;
+    }
+
+    /// <summary>0.3.27 (v0.20, ruling 708cf4d item 3, 111.3, D59): a token whose creating effect gives it abilities. The token is a
+    /// v0.6 card object (its name, types, subtypes, P/T, keywords, colour indicator and the same ability list a card has) parsed by
+    /// the v0.6 loader like a predefined token (111.10, D2): one ability vocabulary, validated by the same tables. The creating card's
+    /// checker already validated these abilities at its own schema version; a later MINOR only adds, so parsing at the newest accepts
+    /// the same set. A token the loader can't parse rejects the createToken effect with the token's own reason.</summary>
+    private static bool TryTokenWithAbilities(JsonElement e, JsonElement abilities, string name, int power, int toughness, List<string> types,
+        List<string> subtypes, List<string>? keywords, string tid, string toid, List<CardDefinition> extra, out string? tokenId, out string? why)
+    {
+        tokenId = null; why = null;
+        if (abilities.ValueKind != JsonValueKind.Array) { why = "createToken abilities must be an array"; return false; }
+        var node = new System.Text.Json.Nodes.JsonObject
+        {
+            ["id"] = tid, ["oracleId"] = toid, ["name"] = name,
+            ["types"] = new System.Text.Json.Nodes.JsonArray(types.Select(t => (System.Text.Json.Nodes.JsonNode?)t).ToArray()),
+            ["power"] = power, ["toughness"] = toughness,
+        };
+        if (subtypes.Count > 0) node["subtypes"] = new System.Text.Json.Nodes.JsonArray(subtypes.Select(t => (System.Text.Json.Nodes.JsonNode?)t).ToArray());
+        if (keywords is { Count: > 0 }) node["keywords"] = new System.Text.Json.Nodes.JsonArray(keywords.Select(t => (System.Text.Json.Nodes.JsonNode?)t).ToArray());
+        var cols = TokenColors(e);
+        if (cols.Count > 0) node["colors"] = new System.Text.Json.Nodes.JsonArray(cols.Select(t => (System.Text.Json.Nodes.JsonNode?)t).ToArray());
+        node["abilities"] = (TestDLoaderAblation & DLoaderAblation.TokenAbilitiesDropped) != 0 ? new System.Text.Json.Nodes.JsonArray() // test-only ablation
+            : System.Text.Json.Nodes.JsonNode.Parse(abilities.GetRawText());
+        using var doc = JsonDocument.Parse(node.ToJsonString());
+        var def = ParseCardV06(doc.RootElement.Clone(), new HashSet<string>(StringComparer.OrdinalIgnoreCase), extra, DslVersion.SupportedMinor);
+        if (!def.Supported) { why = $"createToken token: {def.UnsupportedReason}"; return false; }
         extra.Add(def);
         tokenId = tid;
         return true;
@@ -1620,7 +1673,7 @@ public static partial class DslLoader
             + "\"effects\":[{\"node\":\"addMana\",\"color\":\"W\",\"orColors\":[\"U\",\"B\",\"R\",\"G\"],\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}",
     };
     /// <summary>Slice D test-only loader ablations (default off; only tests may set it, pinned by I1's IL scan).</summary>
-    [Flags] internal enum DLoaderAblation { None = 0, TreasureNoSacrifice = 1, IgnoreTokenColors = 2, ColorsFromIdentity = 4 } // 0.3.22: the pre-P1 colours
+    [Flags] internal enum DLoaderAblation { None = 0, TreasureNoSacrifice = 1, IgnoreTokenColors = 2, ColorsFromIdentity = 4, TokenAbilitiesDropped = 8 } // 0.3.22: the pre-P1 colours
     internal static DLoaderAblation TestDLoaderAblation { get; set; }
     internal const string PredefinedModifiedReason = "createToken predefined with modified or added characteristics not implemented (111.10)";
 

@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.26: commander trigger events (ruling 684f7ce, schema v0.19)
+## [Unreleased] — 0.3.27: tokens from triggers (ruling 708cf4d, schema v0.20)
+- check-card compares a spell's computed amount (read with `Amounts.Evaluate` before resolution), not its fixed value (27
+  corpus cards wrongly failed; compiler finding 1 at 095205a).
+- `createToken` in a triggered ability (colours, keywords, computed count); a token's own `abilities` (111.3, the card's ability
+  list and tables, D59); effect `sacrifice` on the ability's own source (701.21a).
+- Schema v0.20 (minor); v0.6–v0.19 verdicts and causes unchanged (new manifest key `effectsImplementedSince`).
+- Not built: a triggered `attach` (Frodo): triggered abilities take no targets yet (a new decision during trigger placement).
+  It and "you may" are in `docs/walkthroughs/2026-12-03-you-may.md`. "Mana value 2 or 3" is already `stats`.
+- Tests: `CheckCardAmountTests`, `TokenTriggerTests` (ablations: fixed amount, token colours, token abilities, sacrifice).
+
+## 0.3.26: commander trigger events (ruling 684f7ce, schema v0.19)
 - New trigger events, self and watchers: `blocks` (509.3a), `becomesBlocked` (509.3c, once however many block it), detected from
   the logged declaration (509.3f); `isDealtDamage` (once per damage event, 603.2c/510.2; prevented damage none, 603.2g). INT-20.
 - One ability, several events: `trigger.orOn` (603.2c; at most once per occurrence). Triggered `pump` on its own source runs the

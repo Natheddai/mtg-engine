@@ -22,7 +22,7 @@ public static class DslTests
     {
         // Wrong major, higher minor, missing, and malformed versions all fail the file.
         // DSL 0.5 is the current vocabulary slice (0.1/0.2/0.3/0.4 stay compatible).
-        foreach (var v in new[] { "1.0", "0.20", "9.9" })
+        foreach (var v in new[] { "1.0", "0.21", "9.9" })
         {
             var doc = "{\"schemaVersion\":\"" + v + "\",\"cards\":[]}";
             try { DslLoader.LoadFromJson(doc); Assert.Fail("version " + v + " should be rejected"); }

@@ -398,6 +398,8 @@ public static class Describe
                 "eachPlayer" => t.EffectValue == 1 ? "each player loses 1 life" : $"each player loses {NumberWord(t.EffectValue)} life",
                 _ => t.EffectValue == 1 ? "you lose 1 life" : $"you lose {NumberWord(t.EffectValue)} life",
             },
+            CardEffect.CreateToken when t.TokenId != null => t.EffectValue == 1 ? "create a token (described below)" : $"create {t.EffectValue} tokens (described below)", // 0.3.27
+            CardEffect.Sacrifice => "sacrifice it", // 0.3.27 (701.21a)
             CardEffect.Pump when t.Pump is { } pe => $"it gets {(pe.Power >= 0 ? "+" : "")}{pe.Power}/{(pe.Toughness >= 0 ? "+" : "")}{pe.Toughness}"
                 + (pe.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.26 (bushido 702.45a)
             _ => t.Effect.ToString(),
