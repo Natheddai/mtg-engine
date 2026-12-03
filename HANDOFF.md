@@ -3,20 +3,21 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.25, Card DSL schema v0.18.
-- **Current ruling:** `9571415` — command zone part B approved; computed amounts coded (0.3.25, milestone 1 deck features
-  slice 1): `count`/`times`, `greatest`, `total`, `statOf` source/target on every amount effect (damage, life, draw, counters,
-  tokens, pump), read once when applied (608.2h, INT-19), LKI from the logged move, 107.1b; one reader `Amounts` shared with
-  counted cost amounts (D57); schema v0.18; checker republished (`dist/engine-checkcard-0.3.25`, built from `8c02061`).
+- **Version:** engine 0.3.26, Card DSL schema v0.19.
+- **Current ruling:** `684f7ce` — computed amounts approved; commander trigger events coded (0.3.26, milestone 1 slice 2):
+  `blocks`/`becomesBlocked` (509.3a/c/f), `isDealtDamage` (603.2c, 603.2g), self and watchers; `trigger.orOn` (one ability,
+  several events); triggered `pump` on its source; keyword `bushido` N (702.45a/b); INT-20, D58; schema v0.19; checker
+  republished (`dist/engine-checkcard-0.3.26`, built from `be8fbc9`).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
   a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** new `Amounts.cs`; `Costs.cs` (`AmountOf` reads `Amounts`); `Engine.cs` / `EngineActivated.cs`
-  (resolution reads, zero-amount tails); `DslV06*.cs`, `Dsl.cs` (checker, reducer, loader); `Cards.cs`, `Objects.cs`, `Events.cs`
-  (null-omitted amount fields); `Describe.cs`; schema v0.18 and the contract pack; checker in `dist/`.
-- **Next slice:** milestone 1 deck features, slice 2, as the reviewer rules (planning order in ruling 9571415).
+- **This slice touched:** `EngineWatchers.cs` (`DetectBlockTriggers`, `DetectDealtDamage`, `On(e)` at every site); `Engine.cs`
+  (blockers hook, zone-change path per event, triggered pump branch); `Cards.cs` (`TriggerEvent`, `TriggerDef.OrOn`/`Pump`),
+  `Objects.cs`/`Events.cs` (null-omitted `Pump`); `Dsl.cs`, `DslV06*.cs` (loader, tables, `effectsSince`, bushido expansion,
+  reducer); `Describe.cs`; `ManifestOracle.cs`; `CheckCard.cs` (combat drivers); schema v0.19 and the contract pack; `docs/BLOCK_MAP.md`; checker in `dist/`.
+- **Next slice:** milestone 1, slice 3, as the reviewer rules (ruling 684f7ce: tokens from triggers, attaching, prevention, dice).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
   with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
@@ -73,13 +74,21 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   vocabulary slice; then those tests should run through cards.
 - **O-23** — Ruling 11dcff7 P2: `A2OrderGateTests.Test_A2_LayerEntriesFor_OrderUnchanged` failed once in 0.3.21 (a nested
   reflection exception); it did not fail in any run of 0.3.22. The runner now fails any test that leaves a static ablation or
-  auto-answer flag set (`StaticGuard`), so that cause is ruled out from here on. Cause unknown; record only.
+  auto-answer flag set (`StaticGuard`), so that cause is ruled out from here on. 0.3.26 (ruling 684f7ce): the gate reruns every
+  LayerTests/CopyTests test by reflection, so any of those failing shows up as exactly that message (seen this slice while the
+  version pins were stale); a failure now names its input (golden file, scenario test, or dependency scenario with its seed),
+  the counters so far and the innermost exception. Record only.
 - **O-24** — Retire name mode (`CommanderDefIds`/`PartnerDefIds`, D1) once its tests move to command-zone mode: there a
   token copy or Clone of your commander "is" your commander (a known wrong answer, 903.3). Command-zone mode is the general
   rule; name mode is the special case (ruling 4a1c595 change 4).
 - **O-8** — Compiler fixture `tests/fixtures/oracle_v06_random.jsonl`, stamp
   0.8: 2,000/2,000 agree, cause compared on schema-valid lines only; a
   schema-invalid line's cause is unspecified (ruling 1641bdf).
+
+- **O-28** — 0.3.26 (ruling 684f7ce): not yet: a creature that blocks several attackers (a blocker is assigned once; 509.3a's
+  "even if it blocks several" is unreachable), "becomes tapped", "becomes the target", "cast", "beginning of combat", "put into a
+  graveyard from the battlefield" (milestone 3); `orOn` with `combat`/`recipient`; `dealsDamage` with `isDealtDamage` in one
+  ability; a triggered pump on anything but its source.
 
 ## Deferred slices (written walkthrough + go-ahead before any code)
 - **O-9** — CR 704.5j legend rule: the controller chooses which legend to
