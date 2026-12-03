@@ -538,6 +538,21 @@ public static class CheckCard
         return "smoke scenario completed; state valid" + staticNote + replNote + watchNote + EvaluateTriggerExpect(eng, def, expectRaw);
     }
 
+    /// <summary>TEST-ONLY ablation (CheckCardAmountTests): the expected amount is the card's fixed EffectValue (the 0.3.26 bug).</summary>
+    internal static bool TestFixedExpectedAmount { get; set; }
+
+    /// <summary>0.3.27 (ruling 708cf4d item 1): the amount a just-cast spell's effect should apply. A fixed amount is EffectValue; a
+    /// computed amount (608.2h) is read through the engine's one reader, `Amounts.Evaluate`, on the state just before the spell
+    /// resolves (the spell is on top of the stack; nothing acts in between). The resolver for an object that left is not needed
+    /// here (no smoke target leaves before resolution).</summary>
+    private static int ExpectedAmount(GameEngine eng, CardDefinition def, int? targetObjectId)
+    {
+        if (def.EffectAmount is not ComputedAmount ca || TestFixedExpectedAmount) return def.EffectValue;
+        var top = eng.State.Stack.LastOrDefault(s => s.DefinitionId == def.Id && s.ControllerIndex == 0)
+            ?? throw new Exception("the spell is not on the stack");
+        return Amounts.Evaluate(ca, new AmountContext(top.ControllerIndex, top.SourceObjectId, targetObjectId, def, _ => null), eng.State, eng.Cards);
+    }
+
     /// <summary>0.3.26: one combat in which <paramref name="me"/> (player 0's) and an opponent's grizzly meet: player 0 attacks with
     /// `me` and the grizzly blocks it, or the grizzly attacks and `me` blocks it. A creature that can't attack or block (or can't be
     /// blocked by a grizzly) fails with a reason, like the attack driver.</summary>
@@ -1416,14 +1431,19 @@ public static class CheckCard
                 EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, 1);
+                int amt = ExpectedAmount(eng, def, null); // 0.3.27: a computed amount, read on the state just before resolution
                 TestHelpers.ResolveAll(eng);
-                int want = oppLifeBefore - def.EffectValue;
+                int want = oppLifeBefore - amt;
                 if (eng.State.Players[1].Life != want)
                     throw new Exception($"player 1 life {eng.State.Players[1].Life} != {want} after targeted damage");
                 var devp = eng.Log.OfType<DamageDealtEvent>().FirstOrDefault(d => d.RecipientPlayerIndex == 1 && !d.IsCombat);
-                if (devp == null) throw new Exception("no non-combat DamageDealtEvent for player 1");
-                if (devp.Amount != def.EffectValue) throw new Exception($"damage amount {devp.Amount} != {def.EffectValue}");
-                if (devp.CauseStackId == null) throw new Exception("spell damage states no cause stack");
+                if (amt > 0)
+                {
+                    if (devp == null) throw new Exception("no non-combat DamageDealtEvent for player 1");
+                    if (devp.Amount != amt) throw new Exception($"damage amount {devp.Amount} != {amt}");
+                    if (devp.CauseStackId == null) throw new Exception("spell damage states no cause stack");
+                }
+                else if (devp != null && devp.Amount > 0) throw new Exception($"damage amount {devp.Amount} != 0");
             }
             else if (def.Effect == CardEffect.DamageAny && def.TargetsRequired > 0)
             {
@@ -1432,22 +1452,28 @@ public static class CheckCard
                 EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, victim);
+                int amt = ExpectedAmount(eng, def, victim); // 0.3.27
                 TestHelpers.ResolveAll(eng);
                 var dev = eng.Log.OfType<DamageDealtEvent>().FirstOrDefault(d => d.RecipientObjectId == victim && !d.IsCombat);
-                if (dev == null) throw new Exception("no non-combat DamageDealtEvent for the victim");
-                if (dev.Amount != def.EffectValue) throw new Exception($"damage amount {dev.Amount} != {def.EffectValue}");
-                if (dev.CauseStackId == null) throw new Exception("spell damage states no cause stack");
+                if (amt > 0)
+                {
+                    if (dev == null) throw new Exception("no non-combat DamageDealtEvent for the victim");
+                    if (dev.Amount != amt) throw new Exception($"damage amount {dev.Amount} != {amt}");
+                    if (dev.CauseStackId == null) throw new Exception("spell damage states no cause stack");
+                }
+                else if (dev != null && dev.Amount > 0) throw new Exception($"damage amount {dev.Amount} != 0");
             }
             else if (def.Effect == CardEffect.DamageAny)
             {
                 TestHelpers.Cast(eng, 0, hid);
+                int amt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
                 foreach (int p in FixedSet(def.EffectTargetPlayer, 0))
                 {
-                    int want = LifeSnapshot(p, lifeBefore, oppLifeBefore) - def.EffectValue;
+                    int want = LifeSnapshot(p, lifeBefore, oppLifeBefore) - amt;
                     if (eng.State.Players[p].Life != want)
                         throw new Exception($"player {p} life {eng.State.Players[p].Life} != {want} after fixed damage");
-                    if (!eng.Log.OfType<DamageDealtEvent>().Any(d => d.RecipientPlayerIndex == p && !d.IsCombat && d.Amount == def.EffectValue))
+                    if (amt > 0 && !eng.Log.OfType<DamageDealtEvent>().Any(d => d.RecipientPlayerIndex == p && !d.IsCombat && d.Amount == amt))
                         throw new Exception($"no non-combat DamageDealtEvent for player {p}");
                 }
             }
@@ -1459,9 +1485,10 @@ public static class CheckCard
                 EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, 1);
+                int amtt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
                 var castt = eng.Log.OfType<SpellCastEvent>().FirstOrDefault(e => e.DefinitionId == def.Id);
-                int wantt = oppLifeBefore - def.EffectValue;
+                int wantt = oppLifeBefore - amtt;
                 if (eng.State.Players[1].Life != wantt)
                     throw new Exception($"player 1 life {eng.State.Players[1].Life} != {wantt} after targeted life loss");
                 if (castt != null && eng.Log.OfType<DamageDealtEvent>().Any(d => d.CauseStackId == castt.StackId))
@@ -1470,11 +1497,12 @@ public static class CheckCard
             else if (def.Effect == CardEffect.LoseLife)
             {
                 TestHelpers.Cast(eng, 0, hid);
+                int amt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
                 var cast = eng.Log.OfType<SpellCastEvent>().FirstOrDefault(e => e.DefinitionId == def.Id);
                 foreach (int p in FixedSet(def.EffectTargetPlayer, 0))
                 {
-                    int want = LifeSnapshot(p, lifeBefore, oppLifeBefore) - def.EffectValue;
+                    int want = LifeSnapshot(p, lifeBefore, oppLifeBefore) - amt;
                     if (eng.State.Players[p].Life != want)
                         throw new Exception($"player {p} life {eng.State.Players[p].Life} != {want} after life loss");
                 }
@@ -1484,14 +1512,15 @@ public static class CheckCard
             else if (def.Effect == CardEffect.CreateToken)
             {
                 TestHelpers.Cast(eng, 0, hid);
+                int amt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
                 if (def.TokenId == null) throw new Exception("createToken spell states no token id");
                 var toks = eng.State.Battlefield
                     .Where(id => eng.State.Objects[id].DefinitionId == def.TokenId && eng.State.Objects[id].ControllerIndex == 0)
                     .ToList();
-                if (toks.Count != def.EffectValue)
-                    throw new Exception($"token count {toks.Count} != {def.EffectValue}");
-                if (!eng.Log.OfType<TokenCreatedEvent>().Any(e => e.Token.DefinitionId == def.TokenId))
+                if (toks.Count != amt)
+                    throw new Exception($"token count {toks.Count} != {amt}");
+                if (amt > 0 && !eng.Log.OfType<TokenCreatedEvent>().Any(e => e.Token.DefinitionId == def.TokenId))
                     throw new Exception("no TokenCreatedEvent in log");
             }
             else if (def.Effect == CardEffect.AddCounters)
@@ -1502,10 +1531,11 @@ public static class CheckCard
                 EnsureMana(eng, 0, Total(eng, 0, def));
                 hid = TestHelpers.HandCardOf(eng, 0, def.Id);
                 TestHelpers.Cast(eng, 0, hid, mine);
+                int amt = ExpectedAmount(eng, def, mine); // 0.3.27
                 TestHelpers.ResolveAll(eng);
-                if (!eng.State.Objects.TryGetValue(mine, out var mo) || mo.PlusOneCounters != def.EffectValue)
-                    throw new Exception($"counter count {mo?.PlusOneCounters} != {def.EffectValue}");
-                if (!eng.Log.OfType<CounterChangedEvent>().Any(e => e.ObjectId == mine && e.NewPlusOneCounters == def.EffectValue))
+                if (!eng.State.Objects.TryGetValue(mine, out var mo) || mo.PlusOneCounters != amt)
+                    throw new Exception($"counter count {mo?.PlusOneCounters} != {amt}");
+                if (amt > 0 && !eng.Log.OfType<CounterChangedEvent>().Any(e => e.ObjectId == mine && e.NewPlusOneCounters == amt))
                     throw new Exception("no CounterChangedEvent for the target");
             }
             else if (def.Effect == CardEffect.MoveZoneTo)
@@ -1629,16 +1659,18 @@ public static class CheckCard
         else if (def.Effect == CardEffect.DrawCards)
             {
                 TestHelpers.Cast(eng, 0, hid);
+                int amt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
-                if (eng.State.Players[0].Hand.Length != handBefore - 1 + def.EffectValue)
-                    throw new Exception("draw count mismatch");
+                if (eng.State.Players[0].Hand.Length != handBefore - 1 + amt)
+                    throw new Exception($"draw count mismatch (hand {eng.State.Players[0].Hand.Length}, want {handBefore - 1 + amt})");
             }
             else if (def.Effect == CardEffect.GainLife)
             {
                 TestHelpers.Cast(eng, 0, hid);
+                int amt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
-                if (eng.State.Players[0].Life != lifeBefore + def.EffectValue)
-                    throw new Exception("life gain mismatch");
+                if (eng.State.Players[0].Life != lifeBefore + amt)
+                    throw new Exception($"life gain mismatch (life {eng.State.Players[0].Life}, want {lifeBefore + amt})");
             }
             else if (def.Effect == CardEffect.None && def.Replacements?.Count > 0)
             {
