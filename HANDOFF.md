@@ -3,21 +3,24 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.26, Card DSL schema v0.19.
-- **Current ruling:** `684f7ce` — computed amounts approved; commander trigger events coded (0.3.26, milestone 1 slice 2):
-  `blocks`/`becomesBlocked` (509.3a/c/f), `isDealtDamage` (603.2c, 603.2g), self and watchers; `trigger.orOn` (one ability,
-  several events); triggered `pump` on its source; keyword `bushido` N (702.45a/b); INT-20, D58; schema v0.19; checker
-  republished (`dist/engine-checkcard-0.3.26`, built from `be8fbc9`).
+- **Version:** engine 0.3.27, Card DSL schema v0.20.
+- **Current ruling:** `708cf4d` — commander trigger events approved; milestone 1 slice 3 coded (0.3.27): check-card reads
+  computed amounts; `createToken` in triggered abilities; a token's own `abilities` (111.3, D59); effect `sacrifice` on the
+  source (701.21a); schema v0.20; checker republished (`dist/engine-checkcard-0.3.27`, built from `03ec5f9`). **Not built:** item 4, triggered
+  `attach` (Frodo). Triggered abilities take no targets yet: a new decision during trigger placement (CLAUDE.md walkthrough
+  list). It and "you may" are designed in `docs/walkthroughs/2026-12-03-you-may.md`, **waiting for go-ahead**. **Vrondiss and
+  Frodo stay unsupported** until "you may" (and, for Frodo, triggered targets) exist: the compiler keeps refusing "you may".
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
   a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** `EngineWatchers.cs` (`DetectBlockTriggers`, `DetectDealtDamage`, `On(e)` at every site); `Engine.cs`
-  (blockers hook, zone-change path per event, triggered pump branch); `Cards.cs` (`TriggerEvent`, `TriggerDef.OrOn`/`Pump`),
-  `Objects.cs`/`Events.cs` (null-omitted `Pump`); `Dsl.cs`, `DslV06*.cs` (loader, tables, `effectsSince`, bushido expansion,
-  reducer); `Describe.cs`; `ManifestOracle.cs`; `CheckCard.cs` (combat drivers); schema v0.19 and the contract pack; `docs/BLOCK_MAP.md`; checker in `dist/`.
-- **Next slice:** milestone 1, slice 3, as the reviewer rules (ruling 684f7ce: tokens from triggers, attaching, prevention, dice).
+- **This slice touched:** `CheckCard.cs` (`ExpectedAmount`); `Engine.cs` (triggered createToken and sacrifice branches);
+  `Cards.cs`/`Objects.cs`/`Events.cs` (`CardEffect.Sacrifice`, null-omitted `TokenId`); `Dsl.cs` (`TryTokenWithAbilities`,
+  triggered createToken/sacrifice), `DslV06*.cs` (`abilities` field type, `sacrifice` node, `effectsImplementedSince`);
+  `Describe.cs`; `ManifestOracle.cs`; schema v0.20 and the contract pack; `docs/BLOCK_MAP.md`; checker in `dist/`.
+- **Next slice:** the walkthrough's §B (targets for triggered abilities, triggered `attach`) and §A ("you may"), after the
+  reviewer's go-ahead; then the rest of milestone 1 (prevention, dice) as ruled.
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
   with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
@@ -85,6 +88,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   0.8: 2,000/2,000 agree, cause compared on schema-valid lines only; a
   schema-invalid line's cause is unspecified (ruling 1641bdf).
 
+- **O-29** — 0.3.27 (ruling 708cf4d): `sacrifice` is a triggered ability's own source only. Not yet: a chosen sacrifice
+  ("sacrifice a creature", 701.21a with a choice), in spells or activated abilities; `createToken` in activated abilities.
 - **O-28** — 0.3.26 (ruling 684f7ce): not yet: a creature that blocks several attackers (a blocker is assigned once; 509.3a's
   "even if it blocks several" is unreachable), "becomes tapped", "becomes the target", "cast", "beginning of combat", "put into a
   graveyard from the battlefield" (milestone 3); `orOn` with `combat`/`recipient`; `dealsDamage` with `isDealtDamage` in one
