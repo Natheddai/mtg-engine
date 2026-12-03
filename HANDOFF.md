@@ -3,24 +3,25 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.27, Card DSL schema v0.20.
-- **Current ruling:** `708cf4d` — commander trigger events approved; milestone 1 slice 3 coded (0.3.27): check-card reads
-  computed amounts; `createToken` in triggered abilities; a token's own `abilities` (111.3, D59); effect `sacrifice` on the
-  source (701.21a); schema v0.20; checker republished (`dist/engine-checkcard-0.3.27`, built from `03ec5f9`). **Not built:** item 4, triggered
-  `attach` (Frodo). Triggered abilities take no targets yet: a new decision during trigger placement (CLAUDE.md walkthrough
-  list). It and "you may" are designed in `docs/walkthroughs/2026-12-03-you-may.md`, **waiting for go-ahead**. **Vrondiss and
-  Frodo stay unsupported** until "you may" (and, for Frodo, triggered targets) exist: the compiler keeps refusing "you may".
+- **Version:** engine 0.3.28, Card DSL schema v0.21.
+- **Current ruling:** `55a36c4` — 0.3.27 approved; "you may" walkthrough approved with changes (A1: no question when every
+  target is illegal, 608.2b, and cite 608.2c/608.2d; A2: `ifYouDid` on every effect of the "if you do" sentence, each needing an
+  earlier `optional` effect in the same ability; "if you don't" an open item; "ask even when the effect would do nothing" a
+  declared approximation in DECISIONS). Slice 4a coded (0.3.28): targets for triggered abilities (603.3d, 608.2b; D60),
+  triggered `attach` (Frodo's form), `stats` evaluated, check-card reach blocker for fliers; checker republished
+  (`dist/engine-checkcard-0.3.28`, built from `512ee91`). **Vrondiss and Frodo stay unsupported** until "you may" (slice 4b).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
   a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** `CheckCard.cs` (`ExpectedAmount`); `Engine.cs` (triggered createToken and sacrifice branches);
-  `Cards.cs`/`Objects.cs`/`Events.cs` (`CardEffect.Sacrifice`, null-omitted `TokenId`); `Dsl.cs` (`TryTokenWithAbilities`,
-  triggered createToken/sacrifice), `DslV06*.cs` (`abilities` field type, `sacrifice` node, `effectsImplementedSince`);
-  `Describe.cs`; `ManifestOracle.cs`; schema v0.20 and the contract pack; `docs/BLOCK_MAP.md`; checker in `dist/`.
-- **Next slice:** the walkthrough's §B (targets for triggered abilities, triggered `attach`) and §A ("you may"), after the
-  reviewer's go-ahead; then the rest of milestone 1 (prevention, dice) as ruled.
+- **This slice touched:** `Engine.cs` (`PlaceInOrder`, `PlaceOneTrigger` targets, `SubmitTriggerTargets`, resolution recheck
+  and attach), `EngineActivated.cs`/`EngineWatchers.cs`, `Selectors.cs` (`stats`), `Cards.cs`/`Objects.cs`/`Events.cs`/
+  `Decisions.cs` (null-omitted `TargetSpec`, `TriggerId`), `Dsl.cs`/`DslV06*.cs` (`triggerTarget`, `positionsSince`),
+  `Describe.cs`, `CheckCard.cs`, `ManifestOracle.cs`, `FuzzTests.ValidateState` (trigger-target staging); schema v0.21 and the
+  contract pack; `docs/BLOCK_MAP.md`; checker in `dist/`.
+- **Next slice:** 4b, "you may" (0.3.29, schema v0.22): walkthrough §A with ruling 55a36c4's changes 1–3; Vrondiss and Frodo
+  end to end (yes and no); the fuzz reaches both answers; checker `dist/engine-checkcard-0.3.29`. Then the rest of milestone 1.
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
   with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
@@ -88,6 +89,10 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   0.8: 2,000/2,000 agree, cause compared on schema-valid lines only; a
   schema-invalid line's cause is unspecified (ruling 1641bdf).
 
+- **O-30** — 0.3.28 (ruling 55a36c4): a triggered ability's chosen target exists only as a triggered `attach`'s `attachment`
+  (yours, a permanent). Not yet: targets in other triggered effects or other controllers; living weapon's "attach this to it"
+  (Unimplemented); an Equipment that is also a creature can't be written (multi-type cards), so 301.5c for a triggered attach is
+  untested for a triggered attach (the walkthrough §B3 case; `ResolveAttach` defers to `LegalEquipHost`).
 - **O-29** — 0.3.27 (ruling 708cf4d): `sacrifice` is a triggered ability's own source only. Not yet: a chosen sacrifice
   ("sacrifice a creature", 701.21a with a choice), in spells or activated abilities; `createToken` in activated abilities.
 - **O-28** — 0.3.26 (ruling 684f7ce): not yet: a creature that blocks several attackers (a blocker is assigned once; 509.3a's
