@@ -597,7 +597,7 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if (ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects) Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
-        int targeted = 0; bool hasTarget = false;
+        int targeted = 0; bool hasTarget = false, sawOptional = false;
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         string? costKind = null;
         if (kind == "activated" && owner.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.GetArrayLength() == 1
@@ -612,6 +612,13 @@ public sealed class V06Checker
             { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
             int before = F.Count; _lastTarget = null;
             Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
+            // 0.3.29 (manifest optionalEffects): "you may" / "if you do" (the slots carry `since`; here: kinds and order).
+            bool opt = e.TryGetProperty("optional", out var oEl) && oEl.ValueKind == JsonValueKind.True;
+            bool iyd = e.TryGetProperty("ifYouDid", out var iEl) && iEl.ValueKind == JsonValueKind.True;
+            if (opt && !V06Tables.OptionalKinds["optional"].Contains(kind)) Fail(RejectionCauses.Unimplemented, $"an optional effect not implemented in a {kind}");
+            if (iyd && !sawOptional) Fail(RejectionCauses.Constraint, $"constraint {V06Tables.IfYouDidConstraint}: 'ifYouDid' needs an earlier 'optional' effect");
+            else if (iyd && !V06Tables.OptionalKinds["ifYouDid"].Contains(kind)) Fail(RejectionCauses.Unimplemented, $"an 'ifYouDid' effect not implemented in a {kind}");
+            if (opt) sawOptional = true;
             if (!ak.EffectsImplemented.Contains(node)
                 || (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }

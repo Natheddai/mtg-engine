@@ -30,6 +30,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ArrangeLibraryTopRequest), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsRequest), "assignFoundCards")]
 [JsonDerivedType(typeof(CommanderZoneChoiceRequest), "commanderZoneChoice")]
+[JsonDerivedType(typeof(OptionalEffectRequest), "optionalEffect")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind);
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
@@ -112,6 +113,12 @@ public sealed record AssignFoundCardsRequest(int RequestId, int PlayerIndex, int
 public sealed record CommanderZoneChoiceRequest(int RequestId, int PlayerIndex, int ObjectId, string Rule, string Description)
     : DecisionRequest(RequestId, PlayerIndex, "CommanderZoneChoice");
 
+/// <summary>0.3.29 (603.5, 608.2c, 608.2d; walkthrough 2026-12-03 §A, ruling 55a36c4): "you may" — the controller of the resolving
+/// ability (or of the spell) chooses whether to perform effect EffectIndex of stack item SourceStackId. Asked as the effect is
+/// reached during resolution; one type for every optional effect. Description: the effect's sentence.</summary>
+public sealed record OptionalEffectRequest(int RequestId, int PlayerIndex, int SourceStackId, int EffectIndex, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "OptionalEffect");
+
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>
 public sealed record ManaAllocation(int White, int Blue, int Black, int Red, int Green, int Colorless)
 {
@@ -171,6 +178,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(ArrangeLibraryTopResponse), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
 [JsonDerivedType(typeof(CommanderZoneChoiceResponse), "commanderZoneChoice")]
+[JsonDerivedType(typeof(OptionalEffectResponse), "optionalEffect")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -188,6 +196,8 @@ public sealed record ArrangeLibraryTopResponse(int RequestId, int PlayerIndex, I
 public sealed record AssignFoundCardsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardForSlot) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>CZ: true = put the commander into the command zone.</summary>
 public sealed record CommanderZoneChoiceResponse(int RequestId, int PlayerIndex, bool ToCommandZone) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.29: true = perform the optional effect ("you may"); false = skip it and every `ifYouDid` effect that follows it.</summary>
+public sealed record OptionalEffectResponse(int RequestId, int PlayerIndex, bool Use) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record TargetSelectionResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ChooseCopyTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaPaymentResponse(int RequestId, int PlayerIndex, Dictionary<ManaColor, int>? GenericFrom) : DecisionResponse(RequestId, PlayerIndex);

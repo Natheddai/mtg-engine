@@ -373,6 +373,13 @@ public sealed record V06Tables(
                 ["upTo"] = new("bool"),
             }, "0.15"),
         };
+        // 0.3.29 (v0.22, 603.5, 608.2c-d): every effect node takes the flags `optional` ("you may") and `ifYouDid` ("if you do");
+        // which ability kinds implement them is `OptionalKinds` (manifest `optionalEffects`).
+        foreach (var n in nodes.Values)
+        {
+            n.Slots["optional"] = new("bool", Since: DslVocabulary.OptionalSince);
+            n.Slots["ifYouDid"] = new("bool", Since: DslVocabulary.OptionalSince);
+        }
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "search", "unattach" };
         string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "sacrifice", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
@@ -703,6 +710,11 @@ public sealed record V06Tables(
             ["mode"] = "target", ["controller"] = "you", ["fields"] = TriggerTargetFields, ["since"] = DslVocabulary.TriggerTargetSince,
             // In those kinds, these nodes are implemented only when the named slot holds such a chosen target (else Unimplemented).
             ["implements"] = TriggerTargetImplements },
+        // 0.3.29 (v0.22): "you may" / "if you do" effect flags: the kinds implementing each, and the ordering constraint's name
+        // (an `ifYouDid` effect needs an earlier `optional` effect in the same ability's `effects`).
+        ["optionalEffects"] = new Dictionary<string, object> { ["flags"] = new[] { "ifYouDid", "optional" }, ["since"] = DslVocabulary.OptionalSince,
+            ["kinds"] = OptionalKinds.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
+            ["constraint"] = IfYouDidConstraint },
         // H1 (0.3.15, ruling 2b38e8b Q4): every basic land type gives a land its intrinsic mana ability (305.6) at every stamp, so the
         // compiler emits no ability for it; a spelled-out copy in the legacy land shape is folded, never doubled. The engine's table (I12).
         ["intrinsicLandMana"] = new Dictionary<string, object>
@@ -723,6 +735,12 @@ public sealed record V06Tables(
         { "controller", "notSubtypes", "notTypes", "of", "other", "relation", "subtypes", "supertypes", "token", "types" };
     /// <summary>0.3.28: the fields a triggered ability's chosen target may use (manifest `triggerTarget.fields`); the engine builds the
     /// view they read (types, subtypes, controller, mana value, power, toughness, token).</summary>
+    /// <summary>0.3.29 (v0.22): the ability kinds whose effect runner implements each flag (manifest `optionalEffects.kinds`). A
+    /// triggered ability runs one effect, so "if you do" is implemented only in activated abilities' effect lists. Each `ifYouDid`
+    /// effect needs an earlier `optional` effect in the same ability (constraint `ifYouDidNeedsEarlierOptional`, ruling 55a36c4 A2).</summary>
+    public static readonly Dictionary<string, string[]> OptionalKinds = new(StringComparer.Ordinal)
+    { ["ifYouDid"] = new[] { "activated" }, ["optional"] = new[] { "activated", "triggered" } };
+    public const string IfYouDidConstraint = "ifYouDidNeedsEarlierOptional";
     public static readonly string[] TriggerTargetFields = { "anyTypes", "controller", "mode", "notSubtypes", "notTypes", "of", "stats", "subtypes", "token", "types" };
     /// <summary>0.3.28: node -> the slot that must hold a chosen target for the node to be implemented in a triggered ability
     /// (manifest `triggerTarget.implements`): "attach target Equipment ... to it" is; living weapon's "attach this to it" is not yet.</summary>

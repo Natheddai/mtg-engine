@@ -115,7 +115,11 @@ public sealed record AbilityEffect(
     // 0.3.25 (v0.18): computed amounts, read when this effect is applied (608.2h): Value's (draw, life, damage, counters, tokens) and pump's.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? PowerAmount = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? ToughnessAmount = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? ToughnessAmount = null,
+    // 0.3.29 (v0.22, 603.5, 608.2c-d): "you may" — the controller is asked as this effect is reached; `IfYouDid`: runs only if the
+    // last optional effect before it in the list was performed ("if you do").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IfYouDid = false);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -187,7 +191,9 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null,
     // 0.3.28 (v0.21, ruling 55a36c4, walkthrough 2026-12-03 §B): the chosen target's selector (its v0.6 JSON), chosen as the trigger
     // is put on the stack (603.3d) and checked again on resolution (608.2b). Today: a triggered attach's attachment (Frodo).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null,
+    // 0.3.29 (v0.22, ruling 55a36c4 slice 4b): "you may" — the controller chooses on resolution (603.5, 608.2d).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>

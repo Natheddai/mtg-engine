@@ -108,6 +108,7 @@ internal static class LeaveForced
                 case PriorityActionRequest pr: Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass))); break;
                 case DeclareAttackersRequest da: Ok(eng.SubmitDecision(new DeclareAttackersResponse(da.RequestId, da.PlayerIndex, ImmutableArray<AttackAssignment>.Empty))); break;
                 case DeclareBlockersRequest db: Ok(eng.SubmitDecision(new DeclareBlockersResponse(db.RequestId, db.PlayerIndex, ImmutableArray<BlockAssignment>.Empty))); break;
+                case OptionalEffectRequest oe when TestHelpers.AutoOptionalUse is bool use: Ok(eng.SubmitDecision(new OptionalEffectResponse(oe.RequestId, oe.PlayerIndex, use))); break; // 0.3.29
                 default: LeaveTests.Answer(eng, rng); break;
             }
         }
@@ -138,6 +139,7 @@ internal static class LeaveForced
         ("CommanderZoneChoiceRequest", CommandZoneTests.LeaveSetup704_6d), // CZ (0.3.23): leave case (c), 704.6d pending
         ("CommanderZoneChoiceRequest (903.9b)", CommandZoneTests.LeaveSetup903_9b), // CZ part B (0.3.24): leave cases (d), (e)
         ("AbilityTargetsRequest (trigger, 603.3d)", TriggeredTargetTests.LeaveSetup), // 0.3.28: a trigger's target, placement recomputed
+        ("OptionalEffectRequest", OptionalEffectTests.LeaveSetup), // 0.3.29: "you may" mid-list; the asker leaving skips it (INT-11)
         ("TargetSelectionRequest", () =>
         {
             var eng = Game4(Mono("swamp", ("murder", 10)), Filler, Filler, Filler);

@@ -426,6 +426,7 @@ public static class Describe
                 + (pe.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.26 (bushido 702.45a)
             _ => t.Effect.ToString(),
         };
+        if (t.Optional) what = "you may " + (what.StartsWith("you ", StringComparison.Ordinal) ? what[4..] : what); // 0.3.29 (603.5)
         if (t.DelayedUntilStep.HasValue)
             return $"{when}, {what} at the beginning of the next end step.";
         return $"{when}, {what}.";

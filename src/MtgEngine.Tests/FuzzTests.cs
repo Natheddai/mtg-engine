@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -71,6 +71,7 @@ public static class FuzzTests
         foreach (var d in CostModifierTests.Db().All.Where(d => d.Id is "pearl_medallion" or "defense_grid" or "sphere_of_resistance")) merged[d.Id] = d; // 0.3.21: cost modifiers
         foreach (var d in CostModifierPart2Tests.Db().All.Where(d => d.Id is "dwarven_mauler" or "t_sword" or "t_rally")) merged[d.Id] = d; // 0.3.22: part 2
         foreach (var d in CommandZoneTests.Load()) merged[d.Id] = d; // 0.3.23: command-zone arm (its own seeds; the 1000 never draw these)
+        foreach (var d in OptionalEffectTests.FuzzLoad()) merged[d.Id] = d; // 0.3.29: "you may" (a triggered and an activated one)
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -379,6 +380,12 @@ public static class FuzzTests
             AbilityManaPaymentRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             _ => ((int, int, int)?)null,
         };
+        // 0.3.29: an OptionalEffectRequest <=> its answer is staged, for a stack item that is still there (or an ability mid-list).
+        var oeReq = eng.Pending is OptionalEffectRequest oq ? (oq.SourceStackId, oq.EffectIndex, oq.PlayerIndex) : ((int, int, int)?)null;
+        if (oeReq != eng.StagedOptional)
+            throw new Exception($"Staging/pending mismatch: optional effect request {oeReq} vs staged {eng.StagedOptional}.");
+        if (oeReq is { } oqv && oqv.Item1 >= 0 && !s.Stack.Any(st => st.StackId == oqv.Item1))
+            throw new Exception($"Staged optional effect for stack #{oqv.Item1}, which is not on the stack.");
         // 0.3.28: a trigger's target request (603.3d) <=> that trigger's placement is staged.
         int? ttReq = eng.Pending is AbilityTargetsRequest { TriggerId: int tid } ? tid : null;
         if (ttReq != eng.StagedTriggerTarget)
@@ -603,6 +610,12 @@ public static class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: mana choice rejected: {r.Rejection}");
                         break;
                     }
+                case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
+                    {
+                        var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
+                        if (!r.Ok) throw new Exception($"seed {seed}: optional effect rejected: {r.Rejection}");
+                        break;
+                    }
                 case SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest: // I: a seeded search answer
                     {
                         var r = eng.SubmitDecision(SearchBot.Respond(eng.Pending, rng)!);
@@ -698,6 +711,10 @@ public static class FuzzTests
                 // added without drawing from any random stream. Not seed % 8 == 7: the one activationPaused game is there (measured:
                 // adding them there took activationPaused from 1 to 0).
                 if (seed % 8 == 3) d.AddRange(new[] { "dwarven_mauler", "dwarven_mauler", "t_sword", "t_sword", "t_rally", "t_rally" });
+                // 0.3.29 ("you may", ruling 55a36c4 slice 4b): two "When this enters, you may draw a card" creatures and two "{T}: You may
+                // gain 1 life. If you do, draw a card" artifacts in seed % 8 == 5, added without drawing from any random stream, so the
+                // other seeds keep their games. The bots answer yes three times in four: both answers are reached.
+                if (seed % 8 == 5) d.AddRange(new[] { "ym_scholar", "ym_scholar", "ym_lamp", "ym_lamp" });
                 decks.Add(d);
             }
             GameEngine eng;
@@ -844,6 +861,12 @@ public static class FuzzTests
                             if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
                             break;
                         }
+                    case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
+                        {
+                            var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
+                            if (!r.Ok) throw new Exception($"seed {seed}: optional effect: {r.Rejection}");
+                            break;
+                        }
                     case CommanderZoneChoiceRequest czq: // CZ: 704.6d and 903.9b, yes three times in four
                         {
                             var r = eng.SubmitDecision(new CommanderZoneChoiceResponse(czq.RequestId, czq.PlayerIndex, rng.NextDouble() < 0.75));
@@ -956,6 +979,8 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Response is PriorityActionResponse { Action: PriorityActionType.ActivateManaAbility, AbilityIndex: 1 } mr
                     && dl.Request is PriorityActionRequest mq && mq.Available.Any(a => a.CardObjectId == mr.CardObjectId && a.DefinitionId == HTests.PlateauId))) reach.TwoTypeLandMana++; // 0.3.15 H1
                 if (eng.Log.Any(e => e is DecisionLoggedEvent { Request: SearchLibraryRequest })) reach.SearchAnswered++; // 0.3.16 I
+                foreach (var oe in eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Response).OfType<OptionalEffectResponse>()) // 0.3.29
+                    if (oe.Use) reach.OptionalYes++; else reach.OptionalNo++;
                 // 0.3.21: a payment request whose total is below / above the printed cost (untargeted spells, so no ward in it).
                 var mprs = eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Request).OfType<ManaPaymentRequest>()
                     .Select(q => (q.Cost, Def: cardDb.Get(q.DefinitionId))).Where(x => x.Def.TargetsRequired == 0).ToList();
@@ -1020,6 +1045,8 @@ public static class FuzzTests
         if (reach.EnterModPaused == 0) zero.Add("enterModPaused");
         if (reach.TwoTypeLandMana == 0) zero.Add("twoTypeLandMana");
         if (reach.SearchAnswered == 0) zero.Add("searchAnswered");
+        if (reach.OptionalYes == 0) zero.Add("optionalYes"); // 0.3.29: both answers of "you may" are reached
+        if (reach.OptionalNo == 0) zero.Add("optionalNo");
         if (reach.CostReduced == 0) zero.Add("costReduced");
         if (reach.CostIncreased == 0) zero.Add("costIncreased");
         if (reach.CostCounted == 0) zero.Add("costCounted");

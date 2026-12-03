@@ -1,13 +1,14 @@
 # Block map: the reviewer's universal build order vs the engine's vocabulary
 
 J item 7 (rulings d311b70, a47c668). For each block name in the reviewer's `notes/universal-build-order.md` (mtg-reviewer),
-the engine's own vocabulary at engine 0.3.27 / Card DSL v0.20, read from `contract/capabilities.json` and the open items in
+the engine's own vocabulary at engine 0.3.29 / Card DSL v0.22, read from `contract/capabilities.json` and the open items in
 `HANDOFF.md`. Built **from the block names only**, never from any Forge file. **supported** = the block's ordinary form loads
 and runs; **partial** = some forms; **missing** = no vocabulary yet. Like the note's counts, "supported" is an upper bound:
 amounts are fixed numbers or (0.3.25, v0.18) computed amounts in effect slots — `count`, `greatest`, `total`, `statOf`
 source/target, read when the effect is applied (X in a mana cost, die results and `triggerObject` aren't implemented, O-27) —
 and selectors are the v0.6 selector at the positions the manifest lists. Updated in every slice that changes the vocabulary
-(ruling 684f7ce).
+(ruling 684f7ce). Not a block of its own: (0.3.29) "you may" and "if you do" are effect flags (`optional`, `ifYouDid`) in
+triggered and activated abilities (`ifYouDid`: activated only), not in spells yet.
 
 | # | Block | Status | Engine vocabulary (or what's missing) |
 |---:|---|---|---|
