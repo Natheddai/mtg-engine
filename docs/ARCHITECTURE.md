@@ -140,6 +140,10 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   `DealCombatDamage`, closed there or in `ContinueCombat`) and `damage` (`OpenDamageGroup` around the damage-set loops, closed
   there or in `ContinueDamageSet`); `QueueDealsDamageTriggers` now hands every damage event to `WatchDamage`, and `DetectDamage`
   runs the self and watcher damage triggers per event. `TriggerDef.Combat`/`Recipient`.
+  0.3.26 (D58, INT-20): `DetectBlockTriggers` (after `SubmitDeclareBlockers` commits the `BlockersDeclaredEvent`) and
+  `DetectDealtDamage` (called from `DetectDamage`, same groups) for `blocks`/`becomesBlocked`/`isDealtDamage`, self and watchers.
+  A trigger's events are `Event` plus `TriggerDef.OrOn`; detection sites ask `TriggerDef.On(e)`. A triggered `pump`
+  (`TriggerDef.Pump`, an `AbilityEffect` on the queued trigger and stack item) resolves through `RunAbilityEffects`.
 - Controller reads (0.3.9, I23): rules code asks `EffectHooks.DerivedController` (via `EffectHooks.Ctl(o, state, cards,
   StoredCtl group)`); the stored `GameObject.ControllerIndex` is the layer-2 base, read only by appliers, the derivation and
   construction sites.

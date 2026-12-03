@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.25"; // 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.26"; // 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 18; // 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 19; // 0.3.26: v0.19 = v0.18 + trigger events blocks/becomesBlocked/isDealtDamage, trigger.orOn, pump in triggered abilities, keyword bushido with n; 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -80,7 +80,7 @@ public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone" }; // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
-    public static readonly string[] TriggerEffectNodes = { "addMana", "damage", "draw", "gainLife", "loseLife" }; // G1: addMana (uses the stack, 605.1b)
+    public static readonly string[] TriggerEffectNodes = { "addMana", "damage", "draw", "gainLife", "loseLife", "pump" }; // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump" };
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
@@ -114,6 +114,7 @@ public static class DslVocabulary
         ["damage"] = new[] { "eachOpponent", "eachPlayer", "you" }, ["draw"] = new[] { "you" },
         ["gainLife"] = new[] { "you" }, ["loseLife"] = new[] { "eachOpponent", "eachPlayer", "you" },
         ["addMana"] = new[] { "you" }, // G1
+        ["pump"] = new[] { "self" },   // 0.3.26 (v0.19): "it gets +N/+N until end of turn" (bushido, 702.45a)
     };
     // Full closed effect vocabulary from the schema (spec §4). Nodes here but in
     // no implemented table load as Supported=false with a reason (never silent).
@@ -134,10 +135,20 @@ public static class DslVocabulary
         ["endStep"] = TriggerEvent.EndStep,
         ["draw"] = TriggerEvent.Draw,
         ["firstMainPhase"] = TriggerEvent.FirstMainPhase, // G1 (schema 0.14): "at the beginning of your first main phase"
+        ["blocks"] = TriggerEvent.Blocks,                 // 0.3.26 (schema 0.19): 509.3a
+        ["becomesBlocked"] = TriggerEvent.BecomesBlocked, // 0.3.26 (schema 0.19): 509.3c
+        ["isDealtDamage"] = TriggerEvent.IsDealtDamage,   // 0.3.26 (schema 0.19): 603.2c, 603.2g
     };
+    /// <summary>0.3.26: trigger events, effect nodes and keywords that exist from a later schema MINOR only (the v0.6 tables gate
+    /// them with valuesSince; the pre-0.6 loader never accepts them).</summary>
+    public static readonly Dictionary<string, string> TriggerEventsSince = new(StringComparer.Ordinal)
+    { ["becomesBlocked"] = "0.19", ["blocks"] = "0.19", ["firstMainPhase"] = "0.14", ["isDealtDamage"] = "0.19" };
+    public const string TriggerOrOnSince = "0.19";      // 0.3.26: trigger.orOn
+    public const string TriggeredPumpSince = "0.19";    // 0.3.26: pump in a triggered ability
+    public const string BushidoSince = "0.19";          // 0.3.26: keyword ability bushido N (702.45)
     // Object-scoped trigger events require scope "self" (CR 603); the rest allow self/you/each.
     public static readonly string[] SelfScopedTriggerEvents =
-        { "attacks", "dealsDamage", "dies", "entersBattlefield", "leavesBattlefield" };
+        { "attacks", "becomesBlocked", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // 0.3.26: + blocks, becomesBlocked, isDealtDamage
     public static readonly string[] TriggerScopes = { "each", "self", "you" };
     // Effects allowed per ability kind (the loader's "exactly 1 effect" checks read this).
     public static readonly (string Kind, int Count)[] EffectsPerAbility = { ("activated", 2), ("spell", 1), ("trigger", 1) }; // 0.3.2: activated = at most 2 (painland)
@@ -1190,8 +1201,25 @@ public static partial class DslLoader
         string on = tr.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.String ? onEl.GetString()! : "";
         if (!DslVocabulary.TriggerEventsByName.TryGetValue(on, out var ev))
         { why = $"trigger event '{on}' not implemented in Phase 2"; return null; }
-        if (ev == TriggerEvent.FirstMainPhase && !v06Words) // G1: a v0.14 value (valuesSince); never a pre-0.6 word
-        { why = $"trigger event '{on}' needs a v0.6+ file (schemaVersion 0.14 or later)"; return null; }
+        if (DslVocabulary.TriggerEventsSince.TryGetValue(on, out var evSince) && !v06Words) // G1/0.3.26: a later-MINOR value (valuesSince); never a pre-0.6 word
+        { why = $"trigger event '{on}' needs a v0.6+ file (schemaVersion {evSince} or later)"; return null; }
+        // 0.3.26 (v0.19): further events of the same ability (603.2c). Object events only (the checker's orOn values and constraint
+        // orOnNeedsObjectEvent); repeats collapse (one occurrence triggers the ability once).
+        List<TriggerEvent>? orOn = null;
+        if (tr.TryGetProperty("orOn", out var ooEl))
+        {
+            if (!v06Words || ooEl.ValueKind != JsonValueKind.Array) { why = "trigger orOn needs a v0.19 file"; return null; }
+            orOn = new List<TriggerEvent>();
+            foreach (var x in ooEl.EnumerateArray())
+            {
+                string xs = x.ValueKind == JsonValueKind.String ? x.GetString()! : "";
+                if (!DslVocabulary.SelfScopedTriggerEventSet.Contains(xs) || !DslVocabulary.TriggerEventsByName.TryGetValue(xs, out var xev))
+                { why = $"trigger orOn event '{xs}' not implemented"; return null; }
+                if (xev != ev && !orOn.Contains(xev)) orOn.Add(xev);
+            }
+            if (!DslVocabulary.SelfScopedTriggerEventSet.Contains(on)) { why = $"trigger orOn needs an object event (not '{on}')"; return null; }
+            if (orOn.Count == 0) orOn = null;
+        }
         string scope = tr.TryGetProperty("scope", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString()! : "self";
         bool selfOnly = DslVocabulary.SelfScopedTriggerEventSet.Contains(on);
         // E1: a reduced v0.6+ card's watcher source (V06Tables.WatcherSource); never reachable from a pre-0.6 file.
@@ -1245,6 +1273,25 @@ public static partial class DslLoader
         var e = ef[0];
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
+        var td0 = TryTriggerEffect(e, node, tgt, ev, ifControls, delayed, requiresCommander, watch, oneOrMore, combat, recipient, scope, v06Words, out why);
+        return td0 == null ? null : orOn == null ? td0 : td0 with { OrOn = orOn };
+    }
+
+    private static TriggerDef? TryTriggerEffect(JsonElement e, string node, string tgt, TriggerEvent ev, string? ifControls, TurnStep? delayed,
+        bool requiresCommander, Selector? watch, bool oneOrMore, bool combat, Selector? recipient, string scope, bool v06Words, out string? why)
+    {
+        why = null;
+        if (node == "pump") // 0.3.26 (v0.19): "it gets +N/+N until end of turn"; the activated pump effect on the ability's source
+        {
+            if (!v06Words) { why = "trigger effect 'pump' needs a v0.19 file"; return null; }
+            if (tgt != "self") { why = $"trigger pump target '{tgt}' not implemented"; return null; }
+            if (delayed != null) { why = "delayed trigger pump not implemented"; return null; }
+            string dur = e.TryGetProperty("duration", out var duEl) && duEl.ValueKind == JsonValueKind.String ? duEl.GetString()! : "untilEndOfTurn";
+            int PInt(string f) => e.TryGetProperty(f, out var v) && v.TryGetInt32(out int n) ? n : 0;
+            var pe = new AbilityEffect(CardEffect.Pump, 0, 0, "", null, null, "self", Power: PInt("power"), Toughness: PInt("toughness"), Duration: dur,
+                PowerAmount: ComputedOf(e, "power"), ToughnessAmount: ComputedOf(e, "toughness"));
+            return new TriggerDef(ev, CardEffect.Pump, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Pump: pe);
+        }
         if (node == "search") // I (v0.15): Dwarven Recruiter's enters trigger
         {
             if (!TrySearchSpec(e, out var tsp, out var tsw)) { why = tsw; return null; }

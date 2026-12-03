@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.25: computed amounts (ruling 9571415, schema v0.18)
+## [Unreleased] — 0.3.26: commander trigger events (ruling 684f7ce, schema v0.19)
+- New trigger events, self and watchers: `blocks` (509.3a), `becomesBlocked` (509.3c, once however many block it), detected from
+  the logged declaration (509.3f); `isDealtDamage` (once per damage event, 603.2c/510.2; prevented damage none, 603.2g). INT-20.
+- One ability, several events: `trigger.orOn` (603.2c; at most once per occurrence). Triggered `pump` on its own source runs the
+  activated pump path. Keyword `bushido` N is that triggered ability (702.45a/b). D58.
+- Schema v0.19 (minor): events/`bushido` valuesSince, `orOn`/`n` since, manifest `effectsSince` (triggered pump); v0.6–v0.18
+  verdicts and causes unchanged. Fix: `watcherSourceNeedsWatcherEvent` lists `firstMainPhase` (the tables over-promised it).
+- Tests: `CommanderTriggerTests` (9, four ablations), the LKI read of a target that left; A2 gate names its input on failure
+  (O-23); `docs/BLOCK_MAP.md` at 0.3.26.
+
+## 0.3.25: computed amounts (ruling 9571415, schema v0.18)
 - An effect amount can be computed when the effect is applied (608.2h, INT-19): `count` (`times` each), new `greatest`/`total`
   (a stat among a selector), `statOf` source/target (current information, else LKI from the logged move). 107.1b: negative = 0.
 - Every amount effect: damage, gain/lose life, draw, +1/+1 counters, token count, pump power/toughness; spells, activated and

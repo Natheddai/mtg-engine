@@ -72,6 +72,9 @@ public enum TriggerEvent
     EndStep,           // beginning of each end step (Phase 2)
     Draw,              // whenever you draw a card (Phase 2)
     FirstMainPhase,    // G1 (0.3.14): beginning of the first main phase of the turn (505.1a, 505.1b)
+    Blocks,            // 0.3.26 (v0.19): "whenever ~ blocks" (509.3a: once per combat per blocker)
+    BecomesBlocked,    // 0.3.26 (v0.19): "whenever ~ becomes blocked" (509.3c: once, however many creatures block it)
+    IsDealtDamage,     // 0.3.26 (v0.19): "whenever ~ is dealt damage" (603.2c: once per damage event; prevented damage, none, 603.2g)
 }
 
 /// <summary>An activated ability's cost list (CR 602.1a, 118), slice B1. Each kind appears at most once (loader-enforced).
@@ -170,8 +173,22 @@ public sealed record TriggerDef(
     string Scope = "self", // C0 (F3): trigger.scope. Player events (upkeep/endStep/draw): self ≡ you = the ability's controller's step/draw, each = every one
     ManaColor? ManaColor = null, // G1: a triggered addMana's color (EffectValue = the amount); not a mana ability (605.1b)
     SearchSpec? Search = null, // I: a triggered search (Effect = Search)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null // 0.3.25 (v0.18): read at resolution (608.2h); EffectValue is then a placeholder
-);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null, // 0.3.25 (v0.18): read at resolution (608.2h); EffectValue is then a placeholder
+    // 0.3.26 (v0.19, ruling 684f7ce): further trigger events of the same ability ("whenever ~ enters or attacks"); 603.2c: it
+    // triggers once per event that occurs. Object events only; one occurrence triggers the ability at most once.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TriggerEvent>? OrOn = null,
+    // 0.3.26 (v0.19): a triggered pump on the ability's own source ("it gets +N/+N until end of turn"; bushido, 702.45a). It
+    // resolves through the activated-ability effect path (EngineActivated.RunAbilityEffect), the one pump code path.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null
+)
+{
+    /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
+    public bool On(TriggerEvent e) => Event == e || (OrOn != null && !TestOrOnIgnored && OrOn.Contains(e));
+    /// <summary>The ability's events, its first event first.</summary>
+    public IEnumerable<TriggerEvent> AllEvents() => OrOn == null || TestOrOnIgnored ? new[] { Event } : new[] { Event }.Concat(OrOn);
+    /// <summary>TEST-ONLY ablation (CommanderTriggerTests): further events are ignored (only the first event triggers).</summary>
+    internal static bool TestOrOnIgnored { get; set; }
+}
 
 /// <summary>One structured static ability (CR 604/611; layers slice wires all
 /// nine layer-mapped nodes). Duration: indefinite | untilEndOfTurn |

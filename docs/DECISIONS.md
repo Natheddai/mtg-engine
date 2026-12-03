@@ -65,6 +65,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D55 | 0.3.23, command zone part A | Commanders are card objects keyed at setup (command-zone mode beside name mode); the tax in `Costs`; 704.6d asked before the check acts, a decline is a fact; commander damage stated on the event |
 | D56 | 0.3.24, command zone part B | 903.9b: a rules-made replacement candidate; the replacement pass can stop to ask the owner and commits nothing; answers are staged inputs re-run at resume; draws, re-offers and index 62 |
 | D57 | 0.3.25, computed amounts | One amount reader (`Amounts`) for effect amounts and counted cost amounts; read once when the effect is applied, every remainder carries the number; LKI from the logged move; v0.18 gates the verdicts |
+| D58 | 0.3.26, commander trigger events | One ability, several trigger events (`TriggerDef.OrOn`, one detection site per event, at most once per occurrence); triggered pump runs the activated pump path; bushido is a keyword expansion; v0.19 gates the verdicts (`effectsSince`) |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -609,3 +610,22 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   `triggerObject` is Unimplemented by name. Ablations (`Amounts.TestAblation`): `NoFloor`, `NoLastKnown`, `RecountEachRecipient`.
   **Declared approximation:** a referenced card in a hand is read from its printed characteristics (608.2h speaks of public
   zones; no card in the pools reads a hand card's stat).
+- 2026-11-29 (0.3.26, commander trigger events, ruling 684f7ce) — **D58.** (1) *Several events, one ability.* A trigger's events
+  are its `Event` plus `OrOn` (v0.19 `trigger.orOn`, object events only); every detection site asks `TriggerDef.On(e)` instead of
+  comparing `Event`, so a new event joins an ability without a new path. One occurrence triggers an ability at most once: the
+  zone-change path takes the first of its events that the move matches (an ability with `dies` and `leavesBattlefield` triggers
+  once when the creature dies); a pair that one damage event could match twice (`dealsDamage` with `isDealtDamage`) is a named
+  Constraint. Repeats in `orOn` collapse. (2) *New events.* `blocks` / `becomesBlocked` are detected from the logged
+  `BlockersDeclaredEvent` right after it commits (`DetectBlockTriggers`: one per distinct blocker, one per distinct blocked
+  attacker, live characteristics, 509.3f); `isDealtDamage` joins the damage group (`DetectDealtDamage`: one per recipient per
+  group, so one per combat damage step, INT-4/INT-5; only damage that was dealt is a member, so prevention triggers nothing).
+  Self abilities and watchers (a selector over the blockers / attackers / recipients; `watcherSource.events`) alike. (3) *Pump.*
+  A triggered `pump` (target `self` only) carries the activated ability's `AbilityEffect` (`TriggerDef.Pump`, riding the queued
+  trigger and the stack item, null-omitted so existing logs keep their bytes) and resolves through `RunAbilityEffects` →
+  `CreateResolutionEffect`: the one pump path (a source that left is a new object and gets nothing, 400.7; computed amounts as
+  in D57). (4) *Bushido.* A keyword expansion (`keywordExpansions.bushido`, placeholder `$n`), so the keyword *is* the triggered
+  ability (702.45a) and two instances are two abilities (702.45b); the checker and the oracle expand it only in a v0.19 file.
+  (5) *Versions (I13).* The events and `bushido` are `valuesSince` 0.19, `orOn` and `n` are `since` 0.19, and a triggered `pump`
+  is `effectsSince` 0.19 (new per-ability-kind manifest key: the node is Slot in a triggered ability before it, as it was), so a
+  v0.6–v0.18 file keeps its verdict and cause. Found in verification: the tables over-promised a `firstMainPhase` trigger with a
+  permanent watcher source (the loader rejected it); constraint `watcherSourceNeedsWatcherEvent` now lists `firstMainPhase`.

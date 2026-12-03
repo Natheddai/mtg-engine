@@ -264,10 +264,17 @@ public sealed class V06Checker
     private void Expand(JsonElement kw)
     {
         if (!kw.TryGetProperty("keyword", out var k) || k.ValueKind != JsonValueKind.String || !T.KeywordExpansions.TryGetValue(k.GetString()!, out var tmpl)) return;
+        // 0.3.26: a keyword from a later MINOR (valuesSince) is not expanded in an older file (its value is already Vocabulary).
+        if (T.AbilityKinds["keyword"].Fields["keyword"].ValuesSince is { } kvs && kvs.TryGetValue(k.GetString()!, out var ksince) && !InVersion(ksince)) return;
         string costs = kw.TryGetProperty("costs", out var c) ? c.GetRawText() : "[]";
-        using var doc = JsonDocument.Parse(tmpl.Replace("\"$costs\"", costs));
+        using var doc = JsonDocument.Parse(ExpandTemplate(tmpl, costs, kw.TryGetProperty("n", out var nn) && nn.ValueKind == JsonValueKind.Number ? nn.GetRawText() : null));
         foreach (var a in doc.RootElement.EnumerateArray()) Ability(a.Clone(), 1);
     }
+
+    /// <summary>0.3.26: a keyword expansion's template with its placeholders filled: $costs (the keyword ability's costs) and $n (its
+    /// number, bushido N; 0 when absent: constraint bushidoNeedsN rejects that card anyway).</summary>
+    public static string ExpandTemplate(string tmpl, string costs, string? n)
+        => tmpl.Replace("\"$costs\"", costs).Replace("\"$n\"", n ?? "0");
 
     // ------------------------------------------------------------------ generic field walk
     private readonly record struct Ctx(string Kind, string? CondPos, JsonElement? Owner);
@@ -593,7 +600,8 @@ public sealed class V06Checker
             if (!e.TryGetProperty("node", out var nEl) || nEl.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "effect needs a string 'node'"); continue; }
             string node = nEl.GetString()!;
             if (!T.EffectNodes.TryGetValue(node, out var en) || !InVersion(en.Since)) { Fail(RejectionCauses.Vocabulary, $"effect node '{node}' unknown"); continue; }
-            if (!ak.Effects.Contains(node)) { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
+            if (!ak.Effects.Contains(node) || (ak.EffectsSince != null && ak.EffectsSince.TryGetValue(node, out var esn) && !InVersion(esn))) // 0.3.26: EffectsSince
+            { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
             int before = F.Count; _lastTarget = null;
             Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
             if (!ak.EffectsImplemented.Contains(node)) { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
@@ -671,6 +679,20 @@ public sealed class V06Checker
     /// <summary>Rewrites a card the checker accepted into the pre-0.6 shape: selectors become target words (the shorthand
     /// table inverted), fixed amounts become integers, trigger.source becomes scope, v0.6 conditions become the v0.5
     /// permanent/commander form, static.affected becomes target. Everything else is copied.</summary>
+    private static void ReduceTriggered(JsonObject a, V06Checker chk)
+    {
+        if (a["trigger"] is JsonObject tr && tr["source"] is JsonNode src)
+        {
+            // E1: a watcher source has no word; the reduced card carries it whole (scope "watcher").
+            using var sd = JsonDocument.Parse(src.ToJsonString());
+            if (chk.TryWord("triggerSource", sd.RootElement) is string sw) tr["scope"] = sw;
+            else { tr["scope"] = "watcher"; tr["watcherSource"] = src.DeepClone(); }
+            tr.Remove("source");
+        }
+        if (a["interveningIf"] is JsonObject ii) a["interveningIf"] = ReduceCondition(ii);
+        chk.ReduceEffects(a);
+    }
+
     public static JsonObject Reduce(JsonElement card, V06Tables? tables = null)
     {
         var t = tables ?? V06Tables.Default;
@@ -683,16 +705,7 @@ public sealed class V06Checker
                 switch ((string?)a["kind"])
                 {
                     case "triggered":
-                        if (a["trigger"] is JsonObject tr && tr["source"] is JsonNode src)
-                        {
-                            // E1: a watcher source has no word; the reduced card carries it whole (scope "watcher").
-                            using var sd = JsonDocument.Parse(src.ToJsonString());
-                            if (chk.TryWord("triggerSource", sd.RootElement) is string sw) tr["scope"] = sw;
-                            else { tr["scope"] = "watcher"; tr["watcherSource"] = src.DeepClone(); }
-                            tr.Remove("source");
-                        }
-                        if (a["interveningIf"] is JsonObject ii) a["interveningIf"] = ReduceCondition(ii);
-                        chk.ReduceEffects(a);
+                        ReduceTriggered(a, chk);
                         break;
                     case "activated":
                         if (a["activateIf"] is JsonObject ai) a["activateIf"] = ReduceCondition(ai);
@@ -704,12 +717,13 @@ public sealed class V06Checker
                         {
                             var kwName = (string?)a["keyword"];
                             if (kwName == null || !t.KeywordExpansions.TryGetValue(kwName, out var tmpl)) break;
-                            var exp = JsonNode.Parse(tmpl.Replace("\"$costs\"", a["costs"]?.ToJsonString() ?? "[]"))!.AsArray();
+                            var exp = JsonNode.Parse(ExpandTemplate(tmpl, a["costs"]?.ToJsonString() ?? "[]", a["n"]?.ToJsonString()))!.AsArray();
                             if (exp.Count != 1 || exp[0] is not JsonObject ea) throw new InvalidOperationException($"keyword '{kwName}' expansion is not one ability (not implemented)");
                             a.Clear();
                             foreach (var (k, v) in ea.ToList()) { ea.Remove(k); a[k] = v; }
                             a["expandedFrom"] = kwName; // 0.3.22: the loader marks the ability as this keyword's (an equip-only cost modifier, 702.6)
-                            chk.ReduceEffects(a);
+                            if ((string?)a["kind"] == "triggered") ReduceTriggered(a, chk); // 0.3.26: bushido's expansion is a triggered ability
+                            else chk.ReduceEffects(a);
                             break;
                         }
                     case "static":

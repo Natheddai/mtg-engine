@@ -68,7 +68,8 @@ public sealed record AbilityKind(
     int? ImplementedCostsMax = null,          // 0.3.1: when set, any 1..max implemented costs, each kind at most once (implementedCosts is then unused)
     int? ImplementedEffectsMax = null,        // 0.3.2: when set, any 1..max effects are implemented (implementedEffects is then the minimum)
     int? MaxTargetedEffects = null,           // 0.3.2: at most this many effects may target (one target per ability in slice B)
-    string? Since = null);                    // 0.3.21: first schema version that has this ability kind ("0.16"); null = 0.6
+    string? Since = null,                     // 0.3.21: first schema version that has this ability kind ("0.16"); null = 0.6
+    Dictionary<string, string>? EffectsSince = null); // 0.3.26: an effect node legal in this kind from a later MINOR (Slot before it; triggered pump: 0.19)
 public sealed record Match(string Path, string Op, JsonElement? Value = null);
 public sealed record Constraint(string Id, string Scope, string Kind, Match[] If, Match[] Then);
 
@@ -366,7 +367,7 @@ public sealed record V06Tables(
         };
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "search", "unattach" };
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "search", "unattach" }; // G1: addMana; I: search
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "search", "unattach" };
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -385,14 +386,18 @@ public sealed record V06Tables(
                     ["trigger"] = new("object", true, Fields: new()
                     {
                         ["on"] = Enum(DslVocabulary.TriggerEventsByName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), true)
-                            with { ValuesSince = new() { ["firstMainPhase"] = "0.14" } }, // G1: 505.1a
+                            with { ValuesSince = new(DslVocabulary.TriggerEventsSince) }, // G1: 505.1a; 0.3.26: blocks, becomesBlocked, isDealtDamage
+                        // 0.3.26 (v0.19, 603.2c): further object events of the same ability ("whenever ~ enters or attacks")
+                        ["orOn"] = new("strlist", Values: DslVocabulary.SelfScopedTriggerEvents, NonEmpty: true, Since: DslVocabulary.TriggerOrOnSince,
+                            ValuesSince: DslVocabulary.TriggerEventsSince.Where(k => DslVocabulary.SelfScopedTriggerEventSet.Contains(k.Key)).ToDictionary(k => k.Key, k => k.Value)),
                         ["source"] = Sel("triggerSource", true),
                         ["oneOrMore"] = new("bool", Since: "0.9"), // E1: 603.2c, once per event (INT-4)
                         ["combat"] = new("bool", Since: "0.10"),   // E2: combat damage only (510)
                         ["recipient"] = new("selector", Position: "damageRecipient", Since: "0.10"), // E2: "...to a player" (INT-5: once per matching recipient)
                     }),
                 },
-                trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0),
+                trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
+                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince }),
             ["activated"] = new(true, false,
                 new()
                 {
@@ -435,7 +440,14 @@ public sealed record V06Tables(
             ["replacement"] = new(true, true, new(), Array.Empty<string>(), Array.Empty<string>(), 0, 0, Array.Empty<string>(), Array.Empty<string>(), 0),
             // AE: equip is implemented (its expansion is checked as an activated ability, so its costs are the activated ones).
             ["keyword"] = new(true, false,
-                new() { ["costs"] = new("costs"), ["keyword"] = Enum(new[] { "enchant", "equip", "livingWeapon", "reconfigure" }, true, new[] { "equip" }) },
+                new()
+                {
+                    ["costs"] = new("costs"),
+                    // 0.3.26 (v0.19): bushido N (702.45a); its expansion is the triggered ability (blocks or becomes blocked, pump).
+                    ["keyword"] = Enum(new[] { "bushido", "enchant", "equip", "livingWeapon", "reconfigure" }, true, new[] { "bushido", "equip" })
+                        with { ValuesSince = new() { ["bushido"] = DslVocabulary.BushidoSince } },
+                    ["n"] = Int(false, 1) with { Since = DslVocabulary.BushidoSince }, // 0.3.26: a keyword's number (bushido N)
+                },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1, DslVocabulary.ActivatedCostKinds.Length),
         };
@@ -461,6 +473,8 @@ public sealed record V06Tables(
         // stay Unimplemented (enchant: Auras slice; livingWeapon, reconfigure: attachment follow-ups).
         var expansions = new Dictionary<string, string>
         {
+            // 0.3.26 (v0.19, 702.45a): "Whenever this creature blocks or becomes blocked, it gets +N/+N until end of turn." $n = N.
+            ["bushido"] = "[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"blocks\",\"orOn\":[\"becomesBlocked\"],\"source\":{\"self\":true}},\"effects\":[{\"node\":\"pump\",\"target\":{\"self\":true},\"power\":\"$n\",\"toughness\":\"$n\",\"duration\":\"untilEndOfTurn\"}]}]",
             ["equip"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]}]",
             ["enchant"] = "[]",
             ["livingWeapon"] = "[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"createToken\",\"name\":\"Phyrexian Germ\",\"types\":[\"Creature\"],\"power\":0,\"toughness\":0,\"target\":{\"controller\":\"you\",\"of\":\"player\"}},{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"ref\":\"createdByPreviousEffect\"}}]}]",
@@ -498,11 +512,26 @@ public sealed record V06Tables(
             new("recipientNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.recipient", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
             // E1: a dies/enters/leaves trigger is self-sourced or watches permanents (603.6a, 603.6c).
             new("watcherEventSourceIsPermanent", "ability", "forbids",
-                new[] { M("trigger.on", "in", "[\"attacks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
+                new[] { M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"blocks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"isDealtDamage\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
                 Array.Empty<Match>()),
+            // 0.3.26 (v0.19, ruling 684f7ce item 3): `orOn` lists further OBJECT events of one ability (603.2c).
+            new("orOnNeedsObjectEvent", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, Array.Empty<Match>()),
+            // The damage qualifiers belong to one dealsDamage event, so not to an ability with several events.
+            new("combatNotWithOrOn", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.combat", "present") }, Array.Empty<Match>()),
+            new("recipientNotWithOrOn", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.recipient", "present") }, Array.Empty<Match>()),
+            // A damage watcher needs `combat` (damageWatcherNeedsCombat), which an ability with several events can't take.
+            new("damageWatcherNotInOrOn", "ability", "forbids", new[] { M("trigger.orOn[*]", "eq", "\"dealsDamage\""), M("trigger.source.of", "eq", "\"permanent\"") }, Array.Empty<Match>()),
+            // One damage event can be both "deals" and "is dealt" (a creature damaging itself); not implemented as one ability.
+            new("dealsAndIsDealtDamage", "ability", "forbids", new[] { M("trigger.on", "eq", "\"dealsDamage\""), M("trigger.orOn[*]", "eq", "\"isDealtDamage\"") }, Array.Empty<Match>()),
+            new("isDealtAndDealsDamage", "ability", "forbids", new[] { M("trigger.on", "eq", "\"isDealtDamage\""), M("trigger.orOn[*]", "eq", "\"dealsDamage\"") }, Array.Empty<Match>()),
+            new("orOnDealsAndIsDealtDamage", "ability", "forbids", new[] { M("trigger.orOn[*]", "eq", "\"dealsDamage\""), M("trigger.orOn[*]", "eq", "\"isDealtDamage\"") }, Array.Empty<Match>()),
+            // 0.3.26 (702.45a): bushido has a number and no cost; only bushido takes a number.
+            new("bushidoNeedsN", "ability", "implies", new[] { M("kind", "eq", "\"keyword\""), M("keyword", "eq", "\"bushido\"") }, new[] { M("n", "present") }),
+            new("nNeedsBushido", "ability", "forbids", new[] { M("n", "present"), M("keyword", "ne", "\"bushido\"") }, Array.Empty<Match>()),
+            new("bushidoTakesNoCosts", "ability", "forbids", new[] { M("keyword", "eq", "\"bushido\""), M("costs", "present") }, Array.Empty<Match>()),
             // E1: a permanent-watching source exists only for the object events above.
             new("watcherSourceNeedsWatcherEvent", "ability", "forbids",
-                new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"draw\",\"endStep\",\"upkeep\"]") },
+                new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, // 0.3.26 fix: + firstMainPhase (the tables over-promised it)
                 Array.Empty<Match>()),
             // E1: "one or more" counts matching objects of one event; a self source is one object.
             new("oneOrMoreNeedsWatcherSource", "ability", "implies",
@@ -671,7 +700,7 @@ public sealed record V06Tables(
     /// <summary>E1 (walkthrough 2026-11-20-e §3.4): trigger events whose source may be a selector over permanents other than the
     /// ability's own source (manifest `watcherSource.events`). At position triggerSource a selector with `of: "permanent"` and only
     /// these fields is implemented even though it reduces to no shorthand word (manifest `watcherSource.fields`).</summary>
-    public static readonly string[] WatcherEvents = { "attacks", "dealsDamage", "dies", "entersBattlefield", "leavesBattlefield" }; // E2: + attacks, dealsDamage
+    public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
     public static readonly string[] WatcherSourceFields =
         { "controller", "notSubtypes", "notTypes", "of", "other", "relation", "subtypes", "supertypes", "token", "types" };
     public static bool IsWatcherShape(System.Text.Json.JsonElement s)

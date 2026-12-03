@@ -361,3 +361,21 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   `Test_CA_SourceSacrificed_LastKnownPower` (ablation `NoLastKnown`), `Test_CA_DiesTrigger_LastKnownPower`,
   `Test_CA_PumpX_ThenItsPower_CurrentInformation`, `Test_CA_NegativePower_IsZero` (ablation `NoFloor`),
   `Test_CA_TargetBouncedInResponse_Fizzles`.
+
+## INT-20 — Block and damage trigger events: once per creature per combat, once per damage event
+- **Question.** How often do "whenever ~ blocks", "whenever ~ becomes blocked" and "whenever ~ is dealt damage" trigger, and
+  how often does an ability with several trigger events ("whenever ~ blocks or becomes blocked", "enters or attacks")?
+- **Ruling.** "Blocks" triggers once each combat for that creature, even if it blocks several creatures; "becomes blocked"
+  triggers once, even if several creatures block it; both read the creature's characteristics as it blocks or becomes blocked.
+  "Is dealt damage" triggers once per damage event, however much damage the event holds (combat damage is one event); damage
+  that was prevented isn't dealt and triggers nothing. An ability with several trigger events triggers once per event that
+  occurs; in combat, "blocks" and "becomes blocked" are separate events, so one creature can't do both in one combat. Bushido N
+  is the triggered ability "whenever this creature blocks or becomes blocked, it gets +N/+N until end of turn"; each instance
+  triggers separately.
+- **Sources.** Level 1: CR 509.3a, 509.3c, 509.3f, 603.2c, 603.2g, 510.2, 702.45a, 702.45b.
+- **Date.** Ruling 684f7ce, 2026-11-29 (`rulings/2026-11-29-684f7ce-commander-trigger-events.md`); coded in 0.3.26.
+- **Level.** 1.
+- **Tests.** `CommanderTriggerTests.Test_CT_Konda_Blocks_GetsPlus5UntilEndOfTurn` (ablation `BlockTriggersNotDetected`),
+  `Test_CT_Konda_BlockedByTwo_TriggersOnce` (ablation `BecomesBlockedPerBlocker`), `Test_CT_TwoBushidoInstances_EachTriggers`,
+  `Test_CT_Vrondiss_DealtCombatDamageByTwo_TriggersOnce` (ablation `PerMemberIsDealtDamage`), `Test_CT_PreventedDamage_NoTrigger`,
+  `Test_CT_Frodo_EntersOrAttacks_EachEventTriggers` (ablation `TestOrOnIgnored`).
