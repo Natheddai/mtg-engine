@@ -40,6 +40,7 @@ public sealed record Selector(
     ImmutableArray<string> Colors = default, // 0.3.21 (v0.16): has every one of these colours (costAffected: "white spells")
     ImmutableArray<string> AnyColors = default, // 0.3.21 (v0.16): has at least one of these colours ("red or green")
     bool? Attacking = null, // 0.3.22 (v0.17): true = attacking creatures only (506.4; counted cost amounts, "for each attacking creature you control")
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     ImmutableArray<StatTest> Stats = default); // 0.3.28 (v0.21): every test holds ("mana value 2 or 3" = >= 2 and <= 3)
 
 /// <summary>0.3.28: one `stats` entry: the candidate's stat compared with Value by Op ("&lt;=", "=", "&gt;=").</summary>
@@ -73,7 +74,7 @@ public static class Selectors
                 ? st.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(x => new StatTest(
                     x.TryGetProperty("stat", out var a) ? a.GetString() ?? "" : "", x.TryGetProperty("op", out var b) ? b.GetString() ?? "" : "",
                     x.TryGetProperty("value", out var c) && c.TryGetInt32(out int cv) ? cv : 0)).ToImmutableArray()
-                : ImmutableArray<StatTest>.Empty);
+                : default); // absent: default, omitted from logs (old logs keep their bytes)
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
