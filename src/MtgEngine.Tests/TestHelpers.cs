@@ -130,6 +130,8 @@ public static class TestHelpers
     public static bool AutoAnswerSearch = true;
     /// <summary>0.3.29: the answer AutoHandleNonPriority gives an OptionalEffectRequest ("you may"); null leaves it pending.</summary>
     public static bool? AutoOptionalUse = true;
+    /// <summary>0.3.30: answers to "you may" questions, in order (then <see cref="AutoOptionalUse"/>): a chain that asks twice.</summary>
+    public static System.Collections.Generic.Queue<bool>? AutoOptionalScript = null;
 
     /// <summary>Auto-answer trigger-order (keep APNAP order), replacement-order
     /// (keep proposed timestamp-then-id order = pre-616.1 behavior), and discard (first N) until priority/mulligan/gameover.</summary>
@@ -180,8 +182,9 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("ChooseCopyTargets failed: " + r.Rejection?.Reason);
                 continue;
             }
-            if (AutoOptionalUse is bool use && eng.Pending is OptionalEffectRequest oer) // 0.3.29
+            if ((AutoOptionalUse is bool || AutoOptionalScript is { Count: > 0 }) && eng.Pending is OptionalEffectRequest oer) // 0.3.29
             {
+                bool use = AutoOptionalScript is { Count: > 0 } script ? script.Dequeue() : AutoOptionalUse!.Value; // 0.3.30
                 var r = eng.SubmitDecision(new OptionalEffectResponse(oer.RequestId, oer.PlayerIndex, use));
                 if (!r.Ok) throw new Exception("OptionalEffect failed: " + r.Rejection?.Reason);
                 continue;

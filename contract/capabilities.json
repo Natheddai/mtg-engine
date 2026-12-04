@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.29",
-  "dsl": "0.22",
+  "engine": "0.3.30",
+  "dsl": "0.23",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -23,7 +23,8 @@
     "0.19",
     "0.20",
     "0.21",
-    "0.22"
+    "0.22",
+    "0.23"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -45,6 +46,7 @@
     "loseLife",
     "moveZone",
     "pump",
+    "rollDice",
     "sacrifice"
   ],
   "effectNodesDefinedNotImplemented": [
@@ -63,6 +65,7 @@
     "firstMainPhase",
     "isDealtDamage",
     "leavesBattlefield",
+    "rollsDice",
     "upkeep"
   ],
   "keywords": [
@@ -528,6 +531,9 @@
     ],
     "pump": [
       "self"
+    ],
+    "rollDice": [
+      "you"
     ],
     "sacrifice": [
       "self"
@@ -2894,6 +2900,7 @@
           "grantKeyword",
           "loseLife",
           "moveZone",
+          "rollDice",
           "search",
           "unattach"
         ],
@@ -2976,6 +2983,7 @@
                   "firstMainPhase",
                   "isDealtDamage",
                   "leavesBattlefield",
+                  "rollsDice",
                   "upkeep"
                 ],
                 "nonEmpty": false,
@@ -2983,7 +2991,8 @@
                   "becomesBlocked": "0.19",
                   "blocks": "0.19",
                   "firstMainPhase": "0.14",
-                  "isDealtDamage": "0.19"
+                  "isDealtDamage": "0.19",
+                  "rollsDice": "0.23"
                 }
               },
               "orOn": {
@@ -3045,6 +3054,7 @@
           "gainLife",
           "loseLife",
           "pump",
+          "rollDice",
           "sacrifice",
           "search",
           "unattach"
@@ -3058,6 +3068,7 @@
           "gainLife",
           "loseLife",
           "pump",
+          "rollDice",
           "sacrifice",
           "search"
         ],
@@ -3071,7 +3082,8 @@
         },
         "effectsImplementedSince": {
           "createToken": "0.20",
-          "attach": "0.21"
+          "attach": "0.21",
+          "rollDice": "0.23"
         }
       },
       "activated": {
@@ -3196,6 +3208,7 @@
           "grantKeyword",
           "loseLife",
           "pump",
+          "rollDice",
           "search",
           "unattach"
         ],
@@ -3211,6 +3224,7 @@
           "grantKeyword",
           "loseLife",
           "pump",
+          "rollDice",
           "search"
         ],
         "maxEffects": 2,
@@ -3236,7 +3250,10 @@
         "implementedCosts": 1,
         "implementedCostsMax": 7,
         "implementedEffectsMax": 2,
-        "maxTargetedEffects": 1
+        "maxTargetedEffects": 1,
+        "effectsImplementedSince": {
+          "rollDice": "0.23"
+        }
       },
       "static": {
         "supported": true,
@@ -4312,6 +4329,41 @@
           }
         }
       },
+      "rollDice": {
+        "slots": {
+          "count": {
+            "type": "int",
+            "required": false,
+            "min": 1,
+            "nonEmpty": false
+          },
+          "sides": {
+            "type": "int",
+            "required": true,
+            "min": 2,
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          }
+        },
+        "since": "0.23"
+      },
       "gainControl": {
         "slots": {
           "duration": {
@@ -4675,9 +4727,13 @@
       "damage": [
         "eachOpponent",
         "eachPlayer",
+        "self",
         "you"
       ],
       "draw": [
+        "you"
+      ],
+      "rollDice": [
         "you"
       ],
       "gainLife": [
@@ -4703,6 +4759,9 @@
       "attach": [
         "self"
       ]
+    },
+    "triggerShapesSince": {
+      "damage.self": "0.23"
     },
     "activatedTargets": {
       "addCounters": [
@@ -4751,6 +4810,9 @@
         "creaturesYouControl",
         "self",
         "targetCreature"
+      ],
+      "rollDice": [
+        "you"
       ]
     },
     "keywordExpansions": {

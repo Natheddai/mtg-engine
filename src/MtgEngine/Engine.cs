@@ -3450,6 +3450,17 @@ public sealed partial class GameEngine
             {
                 StartSearch(top.ControllerIndex, top.Search, top.StackId, new ResolveTriggerTail(top.StackId, SpellOutcome.ZoneChange)); // I
             }
+            else if (top.Effect == CardEffect.DamageAny && top.EffectTargetPlayer == "self")
+            {
+                // 0.3.30 (v0.23): "it deals N damage to itself" — the ability's own source, only if it is still that permanent on the
+                // battlefield (a source that left is a new object, 400.7). The one damage path (replacements, triggers, lifelink).
+                var sdtail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDamage);
+                if (State.Objects.TryGetValue(top.SourceObjectId, out var dso) && dso.Zone == Zone.Battlefield)
+                {
+                    if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, tv, null, top.SourceObjectId, top.StackId, sdtail)) return;
+                }
+                else if (!RunTail(sdtail, null)) return;
+            }
             else if (top.Effect == CardEffect.DamageAny)
             {
                 var players = PlayerSet(top.EffectTargetPlayer, top.ControllerIndex).ToImmutableArray();
@@ -3504,6 +3515,15 @@ public sealed partial class GameEngine
                     if (Paused()) return;
                 }
                 else if (!RunTail(stail, null)) return;
+            }
+            else if (top.Effect == CardEffect.RollDice && top.Pump is AbilityEffect re)
+            {
+                // 0.3.30 (706): a triggered "roll a dN" is the activated roll effect (one code path, RunAbilityEffect); the effect rides the
+                // stack item in the Pump slot (as a triggered pump does, 0.3.26).
+                LastKnownInfo rlki = State.Objects.TryGetValue(top.SourceObjectId, out var rso)
+                    ? EffectHooks.LastKnownOf(rso, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
+                var rrun = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, null, rlki, new[] { re });
+                RunAbilityEffects(rrun, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
             }
             else if (top.Effect == CardEffect.Pump && top.Pump is AbilityEffect pe)
             {

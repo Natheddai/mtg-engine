@@ -154,6 +154,7 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   `SubmitOptionalEffect`, `AskTriggerOptional`). A trigger asks in `ResolveTop` after its 608.2b recheck (flag `StackItem.Optional`,
   carried from `TriggerDef.Optional` through `QueuedTrigger`/`TriggerPlacedEvent`); an activated list asks in `RunAbilityEffects`
   (`AbilityEffect.Optional`/`IfYouDid`, `AbilityRun.LastOptionalDeclined`). Manifest `v06.optionalEffects` (`V06Tables.OptionalKinds`).
+- Dice (0.3.30, D62: 706): `EngineDice.cs` (`RollDiceNow`, `DetectRollTriggers`, `TestRollDice`); `DiceRolledEvent` in `Events.cs`; `CardEffect.RollDice` runs in `EngineActivated.cs` (`RunAbilityEffect`) and, for a trigger, from `Engine.cs` via the stack item's `Pump` slot.
 - Controller reads (0.3.9, I23): rules code asks `EffectHooks.DerivedController` (via `EffectHooks.Ctl(o, state, cards,
   StoredCtl group)`); the stored `GameObject.ControllerIndex` is the layer-2 base, read only by appliers, the derivation and
   construction sites.
