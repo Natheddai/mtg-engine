@@ -282,9 +282,11 @@ public static class CombatShieldTests
         int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
         AttackFromOpp(eng, bear, 0);
         var dev = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(0, dev.Amount); // same shield covers combat: exhausts 2 -> 0
+        Assert.Equal(0, dev.Amount); // same prevention covers combat
         Assert.Equal(18, eng.State.Players[0].Life);
-        Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idCmb), "exhausted shield must retire");
+        // 0.3.31 (615.10, ruling 767b7d2): a permanent's prevention applies to each event separately and is never counted down (before 0.3.31: exhausted 2 -> 0 and retired).
+        Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idCmb), "a static prevention never exhausts");
+        Assert.Equal(2, eng.State.ReplacementEffects.First(e => e.Id == idCmb).ShieldRemaining);
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
@@ -303,13 +305,14 @@ public static class CombatShieldTests
         Assert.Equal(0, zap!.Amount); // absent scope key = all: non-combat prevented
         Assert.Equal(20, eng.State.Players[0].Life);
         Assert.Equal(1, eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Count(a => a.ReplacementId == idGen));
-        Assert.Equal(1, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
+        // 0.3.31 (615.10, ruling 767b7d2): a permanent's prevention applies to each event separately and is never counted down (before 0.3.31: 1 left after the zap, then 1 of 2 combat prevented, life 19, retired).
+        Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
         int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
         AttackFromOpp(eng, bear, 0);
         var dev = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(1, dev.Amount); // remaining 1 prevents one of two
-        Assert.Equal(19, eng.State.Players[0].Life);
-        Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idGen), "exhausted shield must retire");
+        Assert.Equal(0, dev.Amount); // prevent 3 again, in this event
+        Assert.Equal(20, eng.State.Players[0].Life);
+        Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idGen), "a static prevention never exhausts");
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
@@ -349,9 +352,9 @@ public static class CombatShieldTests
                 var apps = eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.TargetEventSeq == dev.Seq).ToList();
                 Assert.Equal(1, apps.Count); // combat shield sees a fully-prevented remainder: no-op, no log
                 Assert.Equal(idGen, apps[0].ReplacementId);
-                Assert.Equal(1, apps[0].NewRemaining);
+                Assert.Null(apps[0].NewRemaining); // 0.3.31 (615.10, ruling 767b7d2): a permanent's prevention applies to each event separately and is never counted down (before 0.3.31: 1 left)
                 Assert.True(dev.Seq < apps[0].Seq, "main event first, applied facts after");
-                Assert.Equal(1, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
+                Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
                 Assert.Equal(2, eng.State.ReplacementEffects.First(e => e.Id == idCmb).ShieldRemaining);
                 var logged = eng.Log.Skip(mainMark).OfType<DecisionLoggedEvent>()
                     .FirstOrDefault(e => e.Request is ReplacementOrderRequest rr && rr.RequestId == req.RequestId);
@@ -366,8 +369,8 @@ public static class CombatShieldTests
             FuzzTests.ValidateState(eng);
             AssertReplayEqual(eng);
         }
-        // Order [combat, general]: combat exhausts preventing both; general
-        // sees 0, no-op. Same final life, different attribution.
+        // Order [combat, general]: combat prevents both; general sees 0, no-op.
+        // Same final life, different attribution. (Before 0.3.31 combat also exhausted and retired; 615.10: it stays.)
         {
             var db = Overlay(General("c_gen", "Fog Watcher", 3), Combat("c_cmb", "Peace Watcher", 2));
             var eng = Fresh2P(db, Mine(("forest", 24), ("c_gen", 4), ("c_cmb", 4)), new List<string>(OppBase), 913);
@@ -387,11 +390,10 @@ public static class CombatShieldTests
                 var apps = eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.TargetEventSeq == dev.Seq).ToList();
                 Assert.Equal(1, apps.Count);
                 Assert.Equal(idCmb, apps[0].ReplacementId);
-                Assert.Equal(0, apps[0].NewRemaining);
+                Assert.Null(apps[0].NewRemaining);
                 Assert.True(dev.Seq < apps[0].Seq, "main event first, applied facts after");
-                Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idCmb),
-                    "exhausted combat shield must retire");
-                Assert.False(eng.State.ReplacementEffects.Any(e => e.Id == idCmb), "retired entry gone from state");
+                Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idCmb), "a static prevention never exhausts");
+                Assert.Equal(2, eng.State.ReplacementEffects.First(e => e.Id == idCmb).ShieldRemaining);
                 Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
                 var logged = eng.Log.Skip(mainMark).OfType<DecisionLoggedEvent>()
                     .FirstOrDefault(e => e.Request is ReplacementOrderRequest rr && rr.RequestId == req.RequestId);
@@ -411,8 +413,9 @@ public static class CombatShieldTests
     [MtgTest]
     public static void Test_CombatShield_ExhaustionLeavesGeneral()
     {
-        // First combat exhausts the combat-only shield; the second combat is
-        // covered by the general shield alone (fast path, no new request).
+        // 0.3.31 (615.10, ruling 767b7d2): a permanent's prevention applies to each event separately and is never counted down: the name is kept for the old->new list (before 0.3.31 the second hit exhausted the combat-only
+        // shield and the third was covered by the general one alone, 1 of 2 prevented). Now neither ever exhausts: every hit has
+        // both candidates (a 616.1 request each time) and is fully prevented.
         var db = Overlay(General("c_gen", "Fog Watcher", 3), Combat("c_cmb", "Peace Watcher", 2));
         var eng = Fresh2P(db, Mine(("forest", 24), ("c_gen", 4), ("c_cmb", 4)), new List<string>(OppBig), 914);
         int gen = TestHelpers.SetupCreature(eng, 0, "c_gen");
@@ -422,9 +425,9 @@ public static class CombatShieldTests
         AttackFromOpp(eng, bear, 0); // auto-answer: proposed (timestamp) order, general first
         var dev1 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
         Assert.Equal(0, dev1.Amount);
-        Assert.Equal(1, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
+        Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
         Assert.Equal(2, eng.State.ReplacementEffects.First(e => e.Id == idCmb).ShieldRemaining);
-        // Manually exhaust the combat shield with a second hit ordered combat-first.
+        // A second hit ordered combat-first: the combat-only prevention takes it all and stays.
         WithManualOrder(() =>
         {
             var req = DriveToReplacementOrder(eng, bear, 0);
@@ -435,16 +438,16 @@ public static class CombatShieldTests
         });
         TestHelpers.FinishCombat(eng);
         TestHelpers.ResolveAll(eng);
-        Assert.False(eng.State.ReplacementEffects.Any(e => e.Id == idCmb), "exhausted combat shield retired");
+        Assert.True(eng.State.ReplacementEffects.Any(e => e.Id == idCmb), "the combat-only prevention is still there");
         int decisionsBefore = eng.Log.OfType<DecisionLoggedEvent>().Count(e => e.Request is ReplacementOrderRequest);
         int appsBefore = eng.Log.OfType<ReplacementAppliedEvent>().Count();
         AttackFromOpp(eng, bear, 0);
         var dev3 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(1, dev3.Amount); // general (1 left) prevents one of two
-        Assert.Equal(decisionsBefore, eng.Log.OfType<DecisionLoggedEvent>().Count(e => e.Request is ReplacementOrderRequest),
-            "single covering shield: no new 616.1 request");
+        Assert.Equal(0, dev3.Amount); // general first (auto order) prevents both
+        Assert.Equal(decisionsBefore + 1, eng.Log.OfType<DecisionLoggedEvent>().Count(e => e.Request is ReplacementOrderRequest),
+            "two covering preventions: a new 616.1 request");
         Assert.Equal(appsBefore + 1, eng.Log.OfType<ReplacementAppliedEvent>().Count());
-        Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idGen));
+        Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idGen || e.EffectId == idCmb), "neither exhausts");
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
@@ -522,8 +525,8 @@ public static class CombatShieldTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.30", root.GetProperty("engine").GetString());
-        Assert.Equal("0.23", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.31", root.GetProperty("engine").GetString());
+        Assert.Equal("0.24", root.GetProperty("dsl").GetString());
         var scopes = root.GetProperty("damageScopes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(scopes.SetEquals(new[] { "all", "combat" }), "damage scopes must be exactly all/combat");
         var events = root.GetProperty("replacesEvents").EnumerateArray().Select(e => e.GetString()).ToHashSet();

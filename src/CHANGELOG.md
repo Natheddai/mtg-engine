@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.30: rolling dice + Vrondiss end to end (ruling 348cdd9, schema v0.23)
+## [Unreleased] — 0.3.31: prevention by origin, "prevent all", the `turn` gate (Frodo; ruling 767b7d2, schema v0.24)
+- 615.10 vs 615.7: a permanent's prevention applies to each event and is never counted; only a resolved spell's is a shield (D63).
+  Behaviour change with no schema change (level-1 fix); 12 pinned tests and the fog_shield/peace_watch outcomes moved (report list).
+- `preventDamage` `amount: "all"` (never counted, either position); `while` `turn` (you | opponent) on damage replacements, read
+  through the derived controller when the damage would be dealt (I23). Frodo end to end, both turns, control change, leave.
+- Zero-amount events pinned: is dealt / deals damage triggers, lifelink, deathtouch, marked damage, commander damage (903.10a).
+- Delayed triggers: `optional` and `search` are named Unimplemented; manifest `delayedTriggers` (oracle agrees). 704.5h comments.
+- Checker: Force of Savagery (enters, dies to 704.5f) and Kongming (legend rule killed the buddy copy) pass; turn-gate probes.
+- Schema v0.24 (minor); manifest `prevention`; `dist/` keeps only `engine-checkcard-0.3.31`.
+
+## 0.3.30: rolling dice + Vrondiss end to end (ruling 348cdd9, schema v0.23)
 - Effect `rollDice` ("roll N dS", 706): the result comes from the seeded stream and is logged as one `DiceRolledEvent` (I8, like a
   shuffle); the natural result is the logged value (706.2/706.3 not yet; O-32). Triggered and activated abilities; spells: Unimplemented.
 - Trigger event `rollsDice` ("whenever you roll one or more dice"): once per roll instruction, however many dice (scopes you, each).

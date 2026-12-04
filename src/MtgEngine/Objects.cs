@@ -28,7 +28,7 @@ public sealed record GameObject(
     int Damage = 0,
     int PlusOneCounters = 0, // +1/+1 counters (Phase 2, layer 7d)
     int EnteredTurnNumber = 0, // turn this object entered its current zone (summoning-sickness tracking, Phase 2)
-    bool DeathtouchDamage = false, // marked by damage from a deathtouch source (704.5g; cleared with damage)
+    bool DeathtouchDamage = false, // marked by damage from a deathtouch source (704.5h, 702.2b; cleared with damage, O-34)
     bool IsCopy = false, // 707.10a: spell-copy flag (stack copies only; Clone permanents are real)
     // AE (I20): the permanent or player this attachment is attached to (301.5c: one at most). Read only through
     // EffectHooks.HostOf: "attached" means HostOf != null (701.3d: a host that left leaves this stale, no event).
@@ -220,7 +220,9 @@ public sealed record ReplacementEntry(
     int ShieldRemaining, // preventDamage shield's unspent amount (installed = InsteadAmount; consumed by applications)
     int ControllerIndex = -1, // explicit controller for spell-anchored entries (0.2.12; -1 = derive from battlefield source)
     string DamageScope = "all", // 0.2.15: all | combat (damage only; legacy logs lack the field and fold to all)
-    string? InsteadTokenId = null // 0.2.16: createToken token definition (loader-registered extra def; null otherwise; legacy logs fold to null)
+    string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise; legacy logs fold to null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31: preventDamage "all" (never counted, never exhausted); omitted when false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null // 0.3.31: asLongAs gate "turn" (you | opponent), read at the event (615.1, I23); omitted when null
 );
 
 /// <summary>One active copy effect (CR 707; copy slice). Lives in

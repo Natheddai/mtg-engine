@@ -276,7 +276,9 @@ public sealed record ReplacementDef(
     bool WhileRequiresCommander = false, // asLongAs: controlsCommander (read-time gate)
     string DamageScope = "all", // 0.2.15: all | combat (damage only; absent in old files folds to all)
     string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise)
-    EntryCondition? Unless = null // C1 (schema 0.11): entersBattlefield only; the modification applies unless this holds (INT-6)
+    EntryCondition? Unless = null, // C1 (schema 0.11): entersBattlefield only; the modification applies unless this holds (INT-6)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31 (v0.24): preventDamage amount "all" (InsteadAmount 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null // 0.3.31 (v0.24): asLongAs gate `turn` (you | opponent)
 );
 
 /// <summary>C1 (schema 0.11): the `unless` of an entersBattlefield self replacement ("this enters tapped unless you control

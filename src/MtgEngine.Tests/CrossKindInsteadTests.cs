@@ -213,7 +213,7 @@ public static class CrossKindInsteadTests
         // emitter sees 0 (no-op, no draw); [emit, prevent] draws 2 and the
         // preventer never runs (original skipped). Same life, genuinely
         // different outcomes — not shared-outcome attribution like 0.2.15.
-        // Order [prevent, emit]: no draws, shield 3->1.
+        // Order [prevent, emit]: no draws (0.3.31, 615.10: the static prevention is not counted; before: shield 3->1).
         {
             var db = Overlay(General(), DamageToDraw());
             var eng = Fresh2P(db, Mine(("forest", 24), ("x_gen", 4), ("x_dd", 4)), new List<string>(OppBase), 920);
@@ -238,8 +238,8 @@ public static class CrossKindInsteadTests
                 var apps = eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.TargetEventSeq == dev.Seq).ToList();
                 Assert.Equal(1, apps.Count); // emitter no-ops: no application, no emission
                 Assert.Equal(idGen, apps[0].ReplacementId);
-                Assert.Equal(1, apps[0].NewRemaining);
-                Assert.Equal(1, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
+                Assert.Null(apps[0].NewRemaining); // 0.3.31 (615.10, ruling 767b7d2): a permanent's prevention is never counted down (before 0.3.31: 3 -> 1)
+                Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == idGen).ShieldRemaining);
                 var logged = eng.Log.Skip(mark).OfType<DecisionLoggedEvent>()
                     .FirstOrDefault(e => e.Request is ReplacementOrderRequest rr && rr.RequestId == req.RequestId);
                 Assert.NotNull(logged);
@@ -475,8 +475,8 @@ public static class CrossKindInsteadTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.30", root.GetProperty("engine").GetString());
-        Assert.Equal("0.23", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.31", root.GetProperty("engine").GetString());
+        Assert.Equal("0.24", root.GetProperty("dsl").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters" }),
             "instead nodes must be exactly the hook six + C1's three entry modifications");

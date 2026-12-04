@@ -17,14 +17,14 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.30"; // 0.3.30: dice (706: rollDice, rollsDice, a triggered "damage to itself"; schema v0.23; ruling 348cdd9). 0.3.29: "you may" (optional effects, 603.5/608.2d; schema v0.22; ruling 55a36c4). 0.3.28: triggered targets + attach (603.3d; schema v0.21; ruling 55a36c4). 0.3.27: 0.3.27: tokens from triggers (createToken, token abilities, sacrifice; schema v0.20; ruling 708cf4d). 0.3.26: 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.31"; // 0.3.31: prevention by origin (615.7 shield vs 615.10 each event), amount "all", replacement gate `turn` (Frodo; schema v0.24; ruling 767b7d2). 0.3.30: dice (706: rollDice, rollsDice, a triggered "damage to itself"; schema v0.23; ruling 348cdd9). 0.3.29: "you may" (optional effects, 603.5/608.2d; schema v0.22; ruling 55a36c4). 0.3.28: triggered targets + attach (603.3d; schema v0.21; ruling 55a36c4). 0.3.27: 0.3.27: tokens from triggers (createToken, token abilities, sacrifice; schema v0.20; ruling 708cf4d). 0.3.26: 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 23; // 0.3.30: v0.23 = v0.22 + effect node rollDice (activated, triggered), trigger event rollsDice, triggered damage to self; 0.3.29: v0.22 = v0.21 + effect flags optional / ifYouDid; 0.3.28: v0.21 = v0.20 + triggered attach with a chosen target (mode/stats at attachment); 0.3.27: 0.3.27: v0.20 = v0.19 + triggered createToken, createToken `abilities`, effect node sacrifice; 0.3.26: 0.3.26: v0.19 = v0.18 + trigger events blocks/becomesBlocked/isDealtDamage, trigger.orOn, pump in triggered abilities, keyword bushido with n; 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 24; // 0.3.31: v0.24 = v0.23 + preventDamage amount "all", condition turn in a replacement while; 0.3.30: v0.23 = v0.22 + effect node rollDice (activated, triggered), trigger event rollsDice, triggered damage to self; 0.3.29: v0.22 = v0.21 + effect flags optional / ifYouDid; 0.3.28: v0.21 = v0.20 + triggered attach with a chosen target (mode/stats at attachment); 0.3.27: 0.3.27: v0.20 = v0.19 + triggered createToken, createToken `abilities`, effect node sacrifice; 0.3.26: 0.3.26: v0.19 = v0.18 + trigger events blocks/becomesBlocked/isDealtDamage, trigger.orOn, pump in triggered abilities, keyword bushido with n; 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -159,6 +159,19 @@ public static class DslVocabulary
     public const string DiceSince = "0.23";             // 0.3.30: rollDice (706), rollsDice, a triggered damage to itself
     public const string OptionalSince = "0.22";         // 0.3.29: effect flags optional ("you may") and ifYouDid ("if you do")
     public const string TriggerTargetSince = "0.21";    // 0.3.28: a triggered ability's chosen target (603.3d): triggered attach, mode/stats at attachment
+    /// <summary>0.3.31 (v0.24, ruling 767b7d2): a replacement's preventDamage `amount` word "all" (615.1a: the whole event, never
+    /// counted) and the condition `turn` in a replacement's `while` (the gate, read at the event; 615.1, I23). Older files keep their
+    /// verdicts (the loader names the version). Manifest key `prevention` is these tables serialized (I12).</summary>
+    public const string PreventionSince = "0.24";
+    public static readonly string[] PreventAmountWords = { "all" };
+    public static readonly string[] ReplacementGateConditions = { "controls", "controlsCommander", "turn" }; // replacement `while` (statics: controls/controlsCommander)
+    public static readonly string[] TurnWhose = { "opponent", "you" };
+    public static readonly string[] TurnGateEvents = { "damage" };
+    /// <summary>0.3.31 (ruling 767b7d2): what a delayed trigger (`delayUntil`) cannot carry yet: DelayedTrigger has no slot for these
+    /// effects' specs or for the "you may" flag, so the loader names each as Unimplemented. Manifest key `delayedTriggers` (I12); the
+    /// loader's rejections are pinned against this table (DelayedLimitTests).</summary>
+    public static readonly string[] DelayedEffectsNotImplemented = { "attach", "createToken", "pump", "rollDice", "sacrifice", "search" };
+    public static readonly string[] DelayedFlagsNotImplemented = { "optional" }; // the `turn` gate is built for damage replacements only (others: O-33)
     // Object-scoped trigger events require scope "self" (CR 603); the rest allow self/you/each.
     public static readonly string[] SelfScopedTriggerEvents =
         { "attacks", "becomesBlocked", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // 0.3.26: + blocks, becomesBlocked, isDealtDamage
@@ -477,6 +490,19 @@ public static class DslCapabilities
         },
         ["tokens"] = "ignored", // DECISIONS D41: a token (incl. a token copy) never applies these; card-level entersTapped on a copied card still does
     };
+    /// <summary>0.3.31 (v0.24, ruling 767b7d2): preventDamage amount words, the replacement gate's conditions, and how long a
+    /// prevention lasts by where it came from: a static ability's applies to each event separately (615.10), a resolved spell's
+    /// is a shield counted down to 0 (615.7); "all" is never counted.</summary>
+    public static readonly Dictionary<string, object> Prevention = new()
+    {
+        ["since"] = DslVocabulary.PreventionSince,
+        ["amountWords"] = DslVocabulary.PreventAmountWords,
+        ["gateConditions"] = DslVocabulary.ReplacementGateConditions,
+        ["turnWhose"] = DslVocabulary.TurnWhose,
+        ["turnGateEvents"] = DslVocabulary.TurnGateEvents,
+        ["static"] = "eachEvent",
+        ["resolved"] = "shield",
+    };
     public static readonly string[] Layouts = DslVocabulary.Layouts;
     public static readonly string[] LayoutsDefinedNotImplemented = DslVocabulary.DefinedLayouts
         .Where(s => !DslVocabulary.LayoutSet.Contains(s))
@@ -512,6 +538,8 @@ public static class DslCapabilities
             ["copyNewTargets"] = CopyNewTargets,
             ["replacementOrdering"] = "interactive-616.1", // 616.1: affected player orders simultaneous replacements
             ["entryReplacements"] = EntryReplacements,
+            ["prevention"] = Prevention,
+            ["delayedTriggers"] = new Dictionary<string, object> { ["effectsNotImplemented"] = DslVocabulary.DelayedEffectsNotImplemented, ["flagsNotImplemented"] = DslVocabulary.DelayedFlagsNotImplemented },
             ["triggerScopes"] = TriggerScopes,
             ["effectTargets"] = EffectTargets,
             ["spellTargets"] = SpellTargets,
@@ -540,6 +568,10 @@ public static partial class DslLoader
     /// <summary>TEST-ONLY ablation (ruling 04ed6c9 item 4): load a card whose replacement abilities reach the reserved index 62
     /// (903.9b's), as before part B, when the id silently collided. Never set by engine code.</summary>
     internal static bool TestAllowReservedReplacementIndex { get; set; }
+    /// <summary>0.3.31 TEST-ONLY ablation (ruling 767b7d2): load `delayUntil` with `optional` / with `search` as before (the flag or spec
+    /// silently dropped at fire). Never set by engine code; StaticGuard resets it.</summary>
+    [Flags] internal enum DelayedAblation { None = 0, AcceptOptional = 1, AcceptSearch = 2 }
+    internal static DelayedAblation TestDelayedAblation { get; set; }
     public static CardDatabase LoadFromJson(string json)
     {
         JsonDocument doc;
@@ -1296,6 +1328,10 @@ public static partial class DslLoader
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
         var td0 = TryTriggerEffect(e, node, tgt, ev, ifControls, delayed, requiresCommander, watch, oneOrMore, combat, recipient, scope, v06Words, out why, cardId, oracleId, extra);
+        // 0.3.31 (ruling 767b7d2, Second Opinion finding 1): a delayed trigger carries no "you may" (DelayedTrigger has no Optional
+        // and FireDueDelayed passes none: the question would never be asked). Named, like createToken/attach/sacrifice/pump/rollDice.
+        if (td0 != null && delayed != null && EffectFlag(e, "optional") && (TestDelayedAblation & DelayedAblation.AcceptOptional) == 0)
+        { why = "delayed trigger optional (\"you may\") not implemented"; return null; }
         if (td0 != null && EffectFlag(e, "optional")) td0 = td0 with { Optional = true }; // 0.3.29 (v0.22): "you may" (603.5)
         return td0 == null ? null : orOn == null ? td0 : td0 with { OrOn = orOn };
     }
@@ -1360,6 +1396,8 @@ public static partial class DslLoader
         }
         if (node == "search") // I (v0.15): Dwarven Recruiter's enters trigger
         {
+            // 0.3.31 (ruling 767b7d2): a delayed trigger carries no search spec (DelayedTrigger has no Search; it would do nothing).
+            if (delayed != null && (TestDelayedAblation & DelayedAblation.AcceptSearch) == 0) { why = "delayed trigger search not implemented"; return null; }
             if (!TrySearchSpec(e, out var tsp, out var tsw)) { why = tsw; return null; }
             return new TriggerDef(ev, CardEffect.Search, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Search: tsp);
         }
@@ -1948,6 +1986,10 @@ public static partial class DslLoader
         bool HasI(string p) => iEl.TryGetProperty(p, out var e) && e.ValueKind != JsonValueKind.Null;
         int amount = 0;
         bool hasAmount = iEl.TryGetProperty("amount", out var amEl) && amEl.ValueKind == JsonValueKind.Number && amEl.TryGetInt32(out amount);
+        // 0.3.31 (v0.24): preventDamage `amount: "all"` (615.1a); its own flag, never a big number (the log never shows a fake count).
+        bool preventAll = node == "preventDamage" && iEl.TryGetProperty("amount", out var awEl) && awEl.ValueKind == JsonValueKind.String
+            && DslVocabulary.PreventAmountWords.Contains(awEl.GetString(), StringComparer.Ordinal);
+        int preventionMinor = int.Parse(DslVocabulary.PreventionSince.Split('.')[1]);
         string? mode = iEl.TryGetProperty("mode", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
         bool doubles = mode == "double";
         string? target = iEl.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() : null;
@@ -2024,7 +2066,9 @@ public static partial class DslLoader
         {
             if (!DslVocabulary.Pairs(node, rev))
             { why = $"Card '{cardId}': instead 'preventDamage' pairs with replaces damage only (not '{rev}')"; return false; }
-            if (!hasAmount || amount < 1)
+            if (preventAll && dslMinor < preventionMinor)
+            { why = $"Card '{cardId}': instead 'preventDamage' amount 'all' needs schemaVersion {DslVocabulary.PreventionSince} or later"; return false; }
+            if (!preventAll && (!hasAmount || amount < 1))
             { why = $"Card '{cardId}': instead 'preventDamage' needs integer 'amount' >= 1 (shield size)"; return false; }
             if (target == null || !DslVocabulary.DefinedInsteadTargetSet.Contains(target))
             { why = $"Card '{cardId}': instead 'preventDamage' needs a 'target' (fixed words: {string.Join(", ", DslVocabulary.InsteadTargets)})"; return false; }
@@ -2042,13 +2086,26 @@ public static partial class DslLoader
         // reject loudly instead of minting an instantly-dead shield.
         // Permanent-anchored abilities keep whileSourceRemains as before.
         if (isSpellPosition && dur == "whileSourceRemains") { why = $"Card '{cardId}': replacement duration 'whileSourceRemains' needs a battlefield source (not applicable at spell position; use 'untilEndOfTurn')"; return false; }
-        string? whileControls = null;
+        string? whileControls = null, whileTurn = null;
         bool whileCommander = false, hasWhile = false;
         if (a.TryGetProperty("while", out var wEl) && wEl.ValueKind == JsonValueKind.Object)
         {
             hasWhile = true;
             string cond = wEl.TryGetProperty("condition", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString()! : "";
-            if (cond == "controlsCommander")
+            if (cond == "turn" && dslMinor >= preventionMinor)
+            {
+                // 0.3.31 (v0.24, ruling 767b7d2 change 6): "during your turn" / "during an opponent's turn", read at the event.
+                foreach (var p in wEl.EnumerateObject())
+                    if (p.Name is not ("condition" or "whose")) { why = $"while condition 'turn' takes no '{p.Name}' (whose only)"; return false; }
+                string whose = wEl.TryGetProperty("whose", out var woEl) && woEl.ValueKind == JsonValueKind.String ? woEl.GetString()! : "";
+                if (!DslVocabulary.TurnWhose.Contains(whose, StringComparer.Ordinal))
+                { why = $"while condition 'turn' needs 'whose' ({string.Join(", ", DslVocabulary.TurnWhose)})"; return false; }
+                if (!DslVocabulary.TurnGateEvents.Contains(rev, StringComparer.Ordinal)) { why = $"while condition 'turn' on replaces '{rev}' not implemented (damage only)"; return false; }
+                whileTurn = whose;
+            }
+            else if (cond == "turn")
+            { why = $"while condition 'turn' needs schemaVersion {DslVocabulary.PreventionSince} or later"; return false; }
+            else if (cond == "controlsCommander")
             {
                 if (wEl.TryGetProperty("permanent", out _))
                 { why = "controlsCommander takes no 'permanent' (commander is designated at game setup)"; return false; }
@@ -2077,7 +2134,7 @@ public static partial class DslLoader
         }
         rdef = new ReplacementDef(rev, scope, fromZone, toZone, node, node == "preventDamage" || node == "draw" || node == "gainLife" || node == "createToken" ? amount : 0, doubles && rev == "lifeGain",
             node == "preventDamage" ? target : null, node == "moveZone" ? dest : null,
-            dur, whileControls, whileCommander, damageScope, tokenId);
+            dur, whileControls, whileCommander, damageScope, tokenId, PreventAll: preventAll, WhileTurn: whileTurn);
         return true;
     }
 

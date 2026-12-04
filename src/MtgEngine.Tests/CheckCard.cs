@@ -127,6 +127,7 @@ public static class CheckCard
             }
             return new CheckResult(def.Id, "pass", detail);
         }
+        catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
         {
             return new CheckResult(def.Id, "fail", ex.Message);
@@ -271,12 +272,14 @@ public static class CheckCard
         TestHelpers.DrawUntilHas(eng, player, defId, 1);
         EnsureMana(eng, player, Total(eng, player, eng.Cards.Get(defId)));
         var before = new HashSet<int>(eng.State.Battlefield);
+        int mark = eng.Log.Count;
         int c = TestHelpers.HandCardOf(eng, player, defId);
         if (c < 0) throw new Exception($"never drew {defId}");
         TestHelpers.Cast(eng, player, c);
         TestHelpers.ResolveAll(eng);
         foreach (var id in eng.State.Battlefield)
             if (!before.Contains(id) && eng.State.Objects[id].DefinitionId == defId && eng.State.Objects[id].ControllerIndex == player) return id;
+        EnteredThenLeft.ThrowIf(eng, defId, mark);
         throw new Exception($"{defId} did not enter.");
     }
 
@@ -407,7 +410,7 @@ public static class CheckCard
             // permanent when it is a bear).
             string other = land == "forest" ? "plains" : "forest";
             int lands = 16 - 2 * need.Count;
-            int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : 0;
+            int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : def.IsLegendary && statics.Count > 0 ? 2 : 0; // 0.3.31: a legendary card's buddy
             deck.AddRange(LandDeck(def.Cost, lands - bears)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
@@ -789,8 +792,12 @@ public static class CheckCard
         // for the smoke; ReplacementTests covers multi-source boards).
         foreach (var r in reps.Where(r => r.Duration != "untilEndOfTurn"))
         {
-            ProbeReplacementLive(db, eng, def, sourceId, r, expectApply: true);
-            note += $"; {r.ReplacesEvent}/{r.InsteadNode} applied";
+            if (r.WhileTurn != null) note += ProbeTurnGate(db, eng, def, sourceId, r); // 0.3.31: both turns
+            else
+            {
+                ProbeReplacementLive(db, eng, def, sourceId, r, expectApply: true);
+                note += $"; {r.ReplacesEvent}/{r.InsteadNode} applied";
+            }
             if (!eng.State.Battlefield.Contains(sourceId))
             {
                 AssertReplacementsRetired(eng, created.Where(c => c.Effect.Duration != "untilEndOfTurn").Select(c => c.Effect.Id).ToList());
@@ -808,7 +815,7 @@ public static class CheckCard
             AssertReplayEqual(eng);
             return note;
         }
-        var gate = reps.FirstOrDefault(r => r.Duration == "asLongAs");
+        var gate = reps.FirstOrDefault(r => r.Duration == "asLongAs" && r.WhileTurn == null); // a turn gate was probed on both turns above
         if (gate != null)
         {
             // Close the gate (named permanent, or the buddy copy for
@@ -828,7 +835,7 @@ public static class CheckCard
                 OpponentMurders(eng, victim);
             }
             int appliedBefore = eng.Log.OfType<ReplacementAppliedEvent>().Count();
-            foreach (var r in reps.Where(r => r.Duration != "untilEndOfTurn"))
+            foreach (var r in reps.Where(r => r.Duration != "untilEndOfTurn" && r.WhileTurn == null))
                 ProbeReplacementLive(db, eng, def, sourceId, r, expectApply: false);
             int appliedAfter = eng.Log.OfType<ReplacementAppliedEvent>().Count();
             if (appliedAfter != appliedBefore)
@@ -840,6 +847,36 @@ public static class CheckCard
         }
         AssertReplayEqual(eng);
         return note;
+    }
+
+    /// <summary>0.3.31 (ruling 767b7d2): a `turn`-gated damage prevention (the loader allows the gate on damage only). The
+    /// opponent's-turn probe (they attack) applies exactly when `whose` is `opponent`; for `whose: you` the your-turn probe has
+    /// the source attack and an opponent's creature block it (creature-directed targets). A player-directed `you` gate has no
+    /// your-turn producer in the stage set (it would need a noncombat source): the note says so.</summary>
+    private static string ProbeTurnGate(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId, ReplacementDef r)
+    {
+        if (!(r.ReplacesEvent == "damage" && r.InsteadNode == "preventDamage"))
+            throw new Exception($"turn gate on replaces {r.ReplacesEvent} + instead {r.InsteadNode} has no smoke probe");
+        bool theirs = r.WhileTurn == "opponent";
+        ProbeReplacementLive(db, eng, def, sourceId, r, expectApply: theirs);
+        string note = $"; damage/preventDamage on the opponent's turn {(theirs ? "applied" : "not applied (gate)")}";
+        if (theirs || !eng.State.Battlefield.Contains(sourceId)) return note;
+        if (r.InsteadTarget is not ("self" or "eachCreature")) return note + "; your-turn probe not run (player-directed: no noncombat source)";
+        if (!EffectHooks.IsCreatureDerived(eng.State.Objects[sourceId], eng.State, db)) return note + "; your-turn probe not run (the source is not a creature)";
+        int mark = eng.Log.Count;
+        int blocker = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        if (!eng.State.Objects.TryGetValue(blocker, out var bo)) throw new Exception("opponent bear missing");
+        int raw = EffectHooks.FullPower(bo, eng.State, db);
+        int dmgBefore = eng.State.Objects[sourceId].Damage;
+        DeclareSingleAttack(eng, 0, sourceId, 1);
+        TestHelpers.FinishCombat(eng, dbr => ImmutableArray.Create(new BlockAssignment(blocker, sourceId)));
+        TestHelpers.ResolveAll(eng);
+        var dev = eng.Log.Skip(mark).OfType<DamageDealtEvent>().FirstOrDefault(d => d.RecipientObjectId == sourceId && d.IsCombat)
+            ?? throw new Exception("no combat damage event for the blocked source");
+        CheckPreventedFold(eng, def.Id, mark, dev, raw, expectApply: true);
+        if (eng.State.Objects.TryGetValue(sourceId, out var so) && so.Damage != dmgBefore + dev.Amount)
+            throw new Exception($"source damage {so.Damage} != {dmgBefore} + dealt {dev.Amount}");
+        return note + "; on your turn applied";
     }
 
     /// <summary>One live probe for a single replacement ability. expectApply:
@@ -1014,16 +1051,33 @@ public static class CheckCard
     /// prevented = raw - dealt. Every application must prevent a positive
     /// amount off the running remaining; exhaustion retires immediately.
     /// Remaining is folded from installed amounts through ALL earlier
-    /// applications (probes compose: later probes start from live shields).</summary>
+    /// applications (probes compose: later probes start from live shields).
+    /// 0.3.31 (615.10, ruling 767b7d2): a permanent's prevention (and any "all") is never counted: its applications state no
+    /// remaining amount and never retire it; in the window it prevents at most its amount ("all": the rest).</summary>
     private static void CheckPreventedFold(GameEngine eng, string defId, int mark, DamageDealtEvent dev, int raw, bool expectApply)
     {
         var installed = new Dictionary<int, int>();
+        var perEvent = new Dictionary<int, ReplacementEntry>();
         foreach (var c in eng.Log.OfType<ReplacementCreatedEvent>().Where(e => e.Effect.SourceDefId == defId))
+        {
             installed[c.Effect.Id] = c.Effect.InsteadAmount;
+            if (c.Effect.PreventAll || c.Effect.ControllerIndex < 0) perEvent[c.Effect.Id] = c.Effect;
+        }
         var rem = new Dictionary<int, int>(installed);
-        int windowTotal = 0, windowCount = 0;
+        int windowTotal = 0, windowCount = 0, perEventCap = 0, perEventCount = 0;
+        bool perEventAll = false;
         foreach (var a in eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.Kind == "preventDamage" && installed.ContainsKey(a.ReplacementId)))
         {
+            if (perEvent.TryGetValue(a.ReplacementId, out var pe))
+            {
+                if (a.NewRemaining != null) throw new Exception($"replacement #{a.ReplacementId} (a static ability's prevention) was counted down (615.10)");
+                if (eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == a.ReplacementId && e.Reason == "shield exhausted"))
+                    throw new Exception($"replacement #{a.ReplacementId} (a static ability's prevention) was exhausted (615.10)");
+                if (a.TargetEventSeq != dev.Seq) continue;
+                windowCount++; perEventCount++;
+                if (pe.PreventAll) perEventAll = true; else perEventCap += pe.InsteadAmount;
+                continue;
+            }
             int prev = rem[a.ReplacementId];
             if (a.NewRemaining == null) throw new Exception("preventDamage application states no remaining shield");
             int took = prev - a.NewRemaining.Value;
@@ -1044,7 +1098,11 @@ public static class CheckCard
         if (prevented < 0) throw new Exception($"dealt {dev.Amount} exceeds raw {raw}");
         if (expectApply && prevented <= 0 && raw > 0)
             throw new Exception("prevention changed nothing (shield did not apply)");
-        if (windowTotal != prevented) throw new Exception($"prevented fold {windowTotal} != raw-dealt {prevented}");
+        int byPerEvent = prevented - windowTotal; // what the uncounted (615.10 / "all") applications prevented
+        if (perEventCount == 0 && byPerEvent != 0) throw new Exception($"prevented fold {windowTotal} != raw-dealt {prevented}");
+        if (perEventCount > 0 && (byPerEvent < perEventCount || (!perEventAll && byPerEvent > perEventCap)))
+            throw new Exception($"static prevention fold {byPerEvent} outside [{perEventCount}, {(perEventAll ? "all" : perEventCap.ToString())}] (raw {raw}, dealt {dev.Amount}, shields {windowTotal})");
+        if (perEventAll && dev.Amount != 0) throw new Exception($"prevent-all applied but {dev.Amount} damage was dealt");
     }
 
     private static void DeclareSingleAttack(GameEngine eng, int attackerOwner, int attackerId, int defender)
@@ -1183,8 +1241,11 @@ public static class CheckCard
             note += "; untilEndOfTurn expired";
             return note;
         }
-        // Buddy = a second copy of the source (same controller).
-        int buddy = SetupPaid(eng, 0, def.Id);
+        // Buddy = a second copy of the source (same controller). 0.3.31 (ruling 767b7d2, compiler finding 2: Kongming): a second
+        // copy of a legendary card dies to the legend rule (704.5j), so a legendary card's buddy is a plain creature you control.
+        bool legendary = def.IsLegendary;
+        int buddy = SetupPaid(eng, 0, legendary ? "grizzly" : def.Id);
+        if (legendary) note += "; buddy: a grizzly (legendary)";
         AssertStaticsLive(db, eng, def, statics, buddy, "live");
         note += $"; live ok";
         if (statics.Any(s => s.Duration == "whileSourceRemains"))
@@ -1237,6 +1298,7 @@ public static class CheckCard
     private static void AssertStaticsLive(CardDatabase db, GameEngine eng, CardDefinition def, List<StaticDef> statics, int buddy, string phase)
     {
         var bo = eng.State.Objects[buddy];
+        var bdef = db.Get(bo.DefinitionId); // the buddy's printed P/T (a copy of the card, or a grizzly for a legendary card)
         foreach (var s in statics)
         {
             var entries = eng.State.ContinuousEffects
@@ -1255,15 +1317,15 @@ public static class CheckCard
             int expP = 0, expT = 0;
             foreach (var e in eng.State.ContinuousEffects.Where(e => e.Node is "pump" or "modifyPT"))
                 if (EffectHooks.EntryAppliesTo(e, bo, eng.State, db)) { expP += e.Power; expT += e.Toughness; }
-            if (EffectHooks.FullPower(bo, eng.State, db) != (def.Power ?? 0) + expP
-                || EffectHooks.FullToughness(bo, eng.State, db) != (def.Toughness ?? 0) + expT)
+            if (EffectHooks.FullPower(bo, eng.State, db) != (bdef.Power ?? 0) + expP
+                || EffectHooks.FullToughness(bo, eng.State, db) != (bdef.Toughness ?? 0) + expT)
                 throw new Exception($"{phase}: 7c delta +{expP}/+{expT} not reflected on the buddy");
         }
         // No P/T statics at all (e.g. after retirement/gate-close): baseline P/T.
         if (!statics.Any(s => s.Node is "pump" or "modifyPT" or "definePT" or "setPT"))
         {
-            if (EffectHooks.FullPower(bo, eng.State, db) != (def.Power ?? 0)
-                || EffectHooks.FullToughness(bo, eng.State, db) != (def.Toughness ?? 0))
+            if (EffectHooks.FullPower(bo, eng.State, db) != (bdef.Power ?? 0)
+                || EffectHooks.FullToughness(bo, eng.State, db) != (bdef.Toughness ?? 0))
                 throw new Exception($"{phase}: buddy P/T not back at baseline");
         }
         // Spot checks per node kind.
@@ -1835,5 +1897,23 @@ public static class CheckCard
         if (map.TryGetValue("targetDestroyed", out _))
             throw new Exception("expect 'targetDestroyed' applies to spells only");
         return ExpectSuffix(map, checked_);
+    }
+}
+
+/// <summary>0.3.31 (ruling 767b7d2, compiler finding 2: Force of Savagery, an 8/0): the permanent entered the battlefield and a
+/// state-based action put it into the graveyard before the stage could probe it (704.5f, toughness 0). That is the card working, so
+/// the smoke stage ends with a pass that says so; the replay is checked first.</summary>
+internal sealed class EnteredThenLeft : Exception
+{
+    private EnteredThenLeft(string m) : base(m) { }
+    internal static void ThrowIf(GameEngine eng, string defId, int mark)
+    {
+        var moves = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().ToList();
+        var entered = moves.FirstOrDefault(m => m.NewObject.Zone == Zone.Battlefield && m.NewObject.DefinitionId == defId);
+        if (entered == null) return;
+        var left = moves.FirstOrDefault(m => m.OldObjectId == entered.NewObject.Id && m.Seq > entered.Seq && m.Reason.StartsWith("704.", StringComparison.Ordinal));
+        if (left == null) return;
+        if (!GameSerialization.StatesEqual(eng.State, GameEngine.RebuildFromLog(eng.Log.ToList()))) throw new Exception("replay-from-log must equal live state");
+        throw new EnteredThenLeft($"smoke scenario completed; state valid; {defId} entered, then left by a state-based action ({left.Reason})");
     }
 }

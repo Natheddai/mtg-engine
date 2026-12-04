@@ -3,28 +3,36 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.30, Card DSL schema v0.23.
-- **Current ruling:** `348cdd9` — 0.3.30 (rolling dice, `rollsDice` trigger, triggered "damage to itself", Vrondiss end to end; D62) coded;
-  the Frodo prevention walkthrough follows (docs only, waiting for go-ahead). Earlier: `55a36c4` — slices 4a (0.3.28: targets for triggered abilities, triggered `attach`, `stats` evaluated; D60)
-  and 4b (0.3.29: "you may", walkthrough §A with the ruling's changes 1–3; D61) coded. Vrondiss and Frodo load and run with "you
-  may" (yes and no). Checker for 0.3.30 at `dist/engine-checkcard-0.3.30` (built from `aeb63a9`).
-- **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
-  a user decision (none of the three commanders compiles yet; reviewer to rule).
+- **Version:** engine 0.3.31, Card DSL schema v0.24.
+- **Current ruling:** `767b7d2` — 0.3.31 coded: prevention by origin (615.7 shield vs 615.10 each event, D63), `amount: "all"`,
+  the `turn` gate on damage replacements (Frodo end to end), zero-amount consumers pinned, delayed `optional`/`search` refused by
+  name (manifest `delayedTriggers`), checker fixes (Force of Savagery, Kongming). Checker at `dist/engine-checkcard-0.3.31` (the
+  only build in `dist/`). Earlier: `348cdd9` (0.3.30 dice, Vrondiss).
+- **Milestone 1:** Vrondiss and Frodo run in the engine. Next is slice 6, the four-deck game (`ROADMAP.md`, milestone 1 item 5),
+  once the compiler publishes the decks.
+- **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** `EngineOptional.cs` (new: `_optional`, `SubmitOptionalEffect`), `EngineActivated.cs`
-  (`RunAbilityEffects` asks; `AbilityRun.LastOptionalDeclined`), `Engine.cs` (trigger question after the 608.2b recheck, dispatch,
-  leave, staging resets), `Decisions.cs`, `Cards.cs`/`Objects.cs`/`Events.cs` (null-omitted `Optional`/`IfYouDid`), `Dsl.cs`/
-  `DslV06*.cs` (`optionalEffects`), `Describe.cs`, `ManifestOracle.cs`, `FuzzTests` (answers, reach, staging, two cards in
-  seed % 8 == 5), `LeaveForced`/`LeaveTests`/`TestHelpers`; schema v0.22 and the contract pack.
-- **Next slice:** prevention for Frodo, after the walkthrough is approved (see `docs/walkthroughs/`).
+- **This slice touched:** `Effects.cs` (`CountsDown`, the preventDamage arm, `TurnGate`/`TurnHolds`), `Objects.cs`/`Cards.cs`
+  (`PreventAll`, `WhileTurn`, omitted when default), `Engine.cs` (both entry creation sites; 704.5h comments), `Dsl.cs` (amount
+  "all", `turn` gate, delayed rejections, manifest `prevention`/`delayedTriggers`), `Describe.cs`; tests `PreventionTests`,
+  `DelayedLimitTests`, `CheckerFindingTests`, the pinned count-down tests (report), `CheckCard` (615.10 fold, turn-gate probe,
+  legendary buddy, entered-then-left), `ManifestOracle`, `FuzzTests.ValidateState`; schema v0.24 and the contract pack.
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
-  with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
-  with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
+  with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). The five public `Test*` hooks on
+  `GameEngine` become internal when the player surface for `mtg-play` is documented and versioned.
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 
 ## Open items
+- **O-33** — Ruling 767b7d2 Q2: the shared condition gate for statics (`staticGate`); `turn` is built only in a damage
+  replacement's `while` (not statics, `activateIf`, `interveningIf`, or other replacement events).
+- **O-34** — Ruling 767b7d2: 704.5h counts deathtouch damage dealt "since the last time state-based actions were checked", but
+  `DeathtouchDamage` stays set until damage is removed at cleanup (SBA is commit path: walkthrough first). The logged SBA reason
+  text still says "704.5g: deathtouch" (kept for log bytes; comments now cite 704.5h).
+- **O-35** — Ruling 767b7d2 Q3: 615.12 "damage can't be prevented" (no flag; prevention would need to skip, with a both-orders test).
+- **O-36** — Ruling 767b7d2: carry `optional` and `search` through delayed triggers (`DelayedTrigger` has neither slot; today both
+  are named Unimplemented, manifest `delayedTriggers`).
 - **O-26** — Ruling 9571415 (deviation 1 of 0.3.24): apply 616.1f for every event (stored entries that become applicable
   after another replacement changed the event), with a test on a non-commander event; today only commander events (D56 (c))
   and self entries (D42) do. In whichever slice next touches the replacement pass.
@@ -110,7 +118,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   Walkthrough reviewed and sound
   (`docs/walkthroughs/2026-11-20-auras-enchantment.md`); parked since ruling
   669541a, due after slice E — done (E1 0.3.7, E2 0.3.8).
-- **O-11** — Infinite shields (no-amount prevention).
+- **O-11** — closed in 0.3.31: "prevent all" is `amount: "all"` (never counted; a spell's `untilEndOfTurn` Fog included).
 - **O-12** — Draw doubling (`mode: double` on draw; today a named rejection).
 - **O-13** — Chosen-target `instead` (`preventDamage` with a chosen target).
 - **O-14** — Any edge that emits damage: the end-to-end `DamageResume`

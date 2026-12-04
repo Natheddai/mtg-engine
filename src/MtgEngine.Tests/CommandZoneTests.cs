@@ -84,11 +84,11 @@ public static partial class CommandZoneTests
         return TestHelpers.Deck(new[] { (land, 22) }.Concat(extra).Concat(n < 40 ? new[] { ("grizzly", 40 - n) } : Array.Empty<(string, int)>()).ToArray());
     }
 
-    internal static GameEngine Game(ulong seed, List<List<string>> commanders, List<List<string>> decks, int rampTo = 9)
+    internal static GameEngine Game(ulong seed, List<List<string>> commanders, List<List<string>> decks, int rampTo = 9, CardDatabase? db = null)
     {
         var eng = GameEngine.NewGame(new NewGameOptions
         {
-            PlayerCount = decks.Count, Decklists = decks, Seed = seed, Cards = Db(), CommandZone = commanders, StartingLife = 40,
+            PlayerCount = decks.Count, Decklists = decks, Seed = seed, Cards = db ?? Db(), CommandZone = commanders, StartingLife = 40,
         });
         TestHelpers.KeepAllMulligans(eng);
         if (rampTo > 0) TestHelpers.AdvanceRamping(eng, rampTo);
@@ -432,6 +432,29 @@ public static partial class CommandZoneTests
         Assert.True(eng.State.Players[1].Life > 0, "with life left (40 - 28 = 12): the loss is 704.6c's, not 704.5a's");
         Assert.True(eng.Log.OfType<PlayerLostEvent>().Any(l => l.PlayerIndex == 1 && l.Reason.StartsWith("704.6c")), "the reason is 704.6c");
         Assert.Equal(0, eng.State.Players[0].CommanderDamage?.Count ?? 0, "nothing recorded on the attacker");
+        Finish(eng);
+    }
+
+    /// <summary>0.3.31 (ruling 767b7d2 change 5; CR 120.8, 615.6, 903.10a): a commander's combat damage that a prevention stops entirely
+    /// is no damage dealt: the committed zero-amount event adds nothing to the tally and costs no life.</summary>
+    [MtgTest]
+    public static void Test_CZ_PreventedCommanderDamage_NotRecorded()
+    {
+        var db = new CardDatabase(Db().All.Where(d => d.Id != "pv_sanctuary").Concat(DslLoader.LoadFromJson(PreventionTests.Doc(PreventionTests.Sanctuary)).All));
+        var eng = Game(9131, new() { new() { "cz_colossus" }, new() }, new() { Deck("forest", ("cz_slay", 6)), Deck("forest", ("pv_sanctuary", 4)) }, 13, db);
+        int key = Key(eng, 0);
+        int sanct = eng.State.Objects.Values.First(o => o.DefinitionId == "pv_sanctuary" && o.Zone == Zone.Library).Id;
+        eng.TestMoveObject(sanct, Zone.Battlefield);
+        Assert.True(eng.State.ReplacementEffects.Any(e => e.SourceDefId == "pv_sanctuary" && e.PreventAll), "p1's 'prevent all damage to you'");
+        ToMain(eng, 0);
+        CastCommander(eng, 0, key);
+        ToMain(eng, 0);
+        int mark = eng.Log.Count;
+        AttackWith(eng, 0, new[] { Card(eng, key)!.Id }, 1);
+        var hit = eng.Log.Skip(mark).OfType<DamageDealtEvent>().Single(d => d.RecipientPlayerIndex == 1 && d.IsCombat);
+        Assert.True(hit.Amount == 0 && hit.CommanderKey == key, "the commander's combat damage event, prevented in full");
+        Assert.Equal(40, eng.State.Players[1].Life);
+        Assert.Null(eng.State.Players[1].CommanderDamage, "nothing added to the tally (903.10a: damage dealt)");
         Finish(eng);
     }
 

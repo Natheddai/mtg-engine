@@ -189,7 +189,7 @@ public static class Describe
         {
             "skip" => "that doesn't happen",
             "moveZone" => MoveInsteadPhrase(r.InsteadDestination) + " instead",
-            "preventDamage" => $"prevent {r.InsteadAmount} of that damage",
+            "preventDamage" => r.PreventAll ? "prevent all of that damage" : $"prevent {r.InsteadAmount} of that damage", // 0.3.31: "all"
             "draw" => $"draw {r.InsteadAmount} card{(r.InsteadAmount == 1 ? "" : "s")} instead",
             "gainLife" => r.InsteadDoubles ? "gain twice that much life instead" : $"gain {r.InsteadAmount} life instead",
             "createToken" => CreateTokenInsteadPhrase(def, r, db),
@@ -203,6 +203,7 @@ public static class Describe
             "asLongAs" when r.WhileControlsDef != null => $" as long as you control {Article(r.WhileControlsDef)} {r.WhileControlsDef}",
             _ => "",
         };
+        if (r.WhileTurn != null) return $"During {(r.WhileTurn == "you" ? "your turn" : "each opponent's turn")}, if {trigger}, {instead}."; // 0.3.31: the turn gate
         return $"If {trigger}, {instead}{tail}.";
     }
 

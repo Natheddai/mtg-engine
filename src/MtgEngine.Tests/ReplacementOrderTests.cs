@@ -263,7 +263,7 @@ public static class ReplacementOrderTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.30", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.31", root.GetProperty("engine").GetString());
         Assert.Equal("interactive-616.1", root.GetProperty("replacementOrdering").GetString());
     }
 
@@ -323,7 +323,8 @@ public static class ReplacementOrderTests
         {
             var req = DriveToReplacementOrder(eng, 1, bear, 0);
             int mainMark = eng.Log.Count;
-            // Reversed pick: newer shield consumes first and exhausts.
+            // Reversed pick: the newer prevention applies first and takes it all. 0.3.31 (615.10, ruling 767b7d2): both are a
+            // permanent's preventions, never counted or exhausted (before 0.3.31 the newer exhausted and retired).
             var ok = eng.SubmitDecision(new ReplacementOrderResponse(req.RequestId, 0,
                 ImmutableArray.Create(idNew, idOld)));
             Assert.True(ok.Ok, ok.Rejection?.Reason);
@@ -333,11 +334,10 @@ public static class ReplacementOrderTests
             var apps = eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.TargetEventSeq == dev.Seq).ToList();
             Assert.Equal(1, apps.Count); // older sees a fully-prevented remainder: no-op, no log
             Assert.Equal(idNew, apps[0].ReplacementId);
-            Assert.Equal(0, apps[0].NewRemaining);
+            Assert.Null(apps[0].NewRemaining);
             Assert.True(dev.Seq < apps[0].Seq, "main event first (lowest Seq), applied facts after");
-            Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idNew),
-                "exhausted newer shield must retire");
-            Assert.False(eng.State.ReplacementEffects.Any(e => e.Id == idNew), "retired entry gone from state");
+            Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idNew), "a static prevention never exhausts");
+            Assert.Equal(2, eng.State.ReplacementEffects.First(e => e.Id == idNew).ShieldRemaining);
             Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == idOld).ShieldRemaining);
             // Audit: the answer is logged after the applied/retired facts with the chosen order.
             var logged = eng.Log.Skip(mainMark).OfType<DecisionLoggedEvent>()
@@ -350,23 +350,25 @@ public static class ReplacementOrderTests
             AssertReplayEqual(eng);
         });
         TestHelpers.FinishCombat(eng);
-        // Second hit: only the older shield remains -> fast path, no new request.
+        // Second hit: both preventions remain (0.3.31; before: only the older, fast path) -> a new 616.1 request, auto-answered
+        // in the proposed order: the older takes it all.
+        TestHelpers.ResolveAll(eng);
         int decisionsBefore = eng.Log.OfType<DecisionLoggedEvent>().Count(e => e.Request is ReplacementOrderRequest);
         int appsBefore = eng.Log.OfType<ReplacementAppliedEvent>().Count();
         var dar2 = TestHelpers.PassToDeclare(eng, 1);
         var rd = eng.SubmitDecision(new DeclareAttackersResponse(dar2.RequestId, 1,
             ImmutableArray.Create(new AttackAssignment(bear, 0))));
         if (!rd.Ok) throw new Exception("attack declaration: " + rd.Rejection?.Reason);
-        TestHelpers.FinishCombat(eng); // auto-answers nothing (no request on the fast path)
+        TestHelpers.FinishCombat(eng); // auto-answers the 616.1 request in the proposed order
         TestHelpers.ResolveAll(eng);
-        Assert.Equal(decisionsBefore, eng.Log.OfType<DecisionLoggedEvent>().Count(e => e.Request is ReplacementOrderRequest));
+        Assert.Equal(decisionsBefore + 1, eng.Log.OfType<DecisionLoggedEvent>().Count(e => e.Request is ReplacementOrderRequest));
         var dev2 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
         Assert.Equal(0, dev2.Amount);
         var apps2 = eng.Log.OfType<ReplacementAppliedEvent>().Skip(appsBefore).ToList();
         Assert.Equal(1, apps2.Count);
         Assert.Equal(idOld, apps2[0].ReplacementId);
-        Assert.Equal(1, apps2[0].NewRemaining);
-        Assert.Equal(1, eng.State.ReplacementEffects.First(e => e.Id == idOld).ShieldRemaining);
+        Assert.Null(apps2[0].NewRemaining);
+        Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == idOld).ShieldRemaining);
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }

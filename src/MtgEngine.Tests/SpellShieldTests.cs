@@ -216,27 +216,20 @@ public static class SpellShieldTests
         Assert.NotNull(folded, "field-less legacy shape must still fold");
         Assert.Equal(-1, folded!.ControllerIndex);
         Assert.Equal(live.Id, folded.Id);
-        // Live behavior identical: 2 dmg vs 3 shield -> 0 through, 1 left;
-        // next 2 -> 1 through, exhaust + retire; then full 2.
+        // Live behavior: the derive path is untouched. 0.3.31 (615.10, ruling 767b7d2): a permanent's "prevent 3" applies to
+        // each event separately: three hits of 2, all prevented, never counted (before 0.3.31: 0, then 1 through + retired, then 2).
         int bear = TestHelpers.SetupCreature(eng0, 1, "grizzly");
         int entryId = live.Id;
-        AttackFromOpp(eng0, bear, 0);
-        var dev1 = eng0.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(0, dev1.Amount);
-        Assert.Equal(20, eng0.State.Players[0].Life);
-        Assert.Equal(1, eng0.Log.OfType<ReplacementAppliedEvent>().Count(a => a.ReplacementId == entryId));
-        Assert.Equal(1, eng0.State.ReplacementEffects.First(e => e.Id == entryId).ShieldRemaining);
-        AttackFromOpp(eng0, bear, 0);
-        var dev2 = eng0.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(1, dev2.Amount);
-        Assert.Equal(19, eng0.State.Players[0].Life);
-        Assert.True(eng0.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == entryId), "exhausted shield must retire");
-        int appsBefore = eng0.Log.OfType<ReplacementAppliedEvent>().Count();
-        AttackFromOpp(eng0, bear, 0);
-        var dev3 = eng0.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(2, dev3.Amount);
-        Assert.Equal(17, eng0.State.Players[0].Life);
-        Assert.Equal(appsBefore, eng0.Log.OfType<ReplacementAppliedEvent>().Count());
+        for (int hit = 1; hit <= 3; hit++)
+        {
+            AttackFromOpp(eng0, bear, 0);
+            var dev = eng0.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
+            Assert.Equal(0, dev.Amount, $"hit {hit}");
+            Assert.Equal(20, eng0.State.Players[0].Life);
+            Assert.Equal(hit, eng0.Log.OfType<ReplacementAppliedEvent>().Count(a => a.ReplacementId == entryId));
+            Assert.Equal(3, eng0.State.ReplacementEffects.First(e => e.Id == entryId).ShieldRemaining);
+        }
+        Assert.False(eng0.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == entryId), "a static prevention never exhausts");
         FuzzTests.ValidateState(eng0);
         AssertReplayEqual(eng0);
     }
@@ -536,7 +529,7 @@ public static class SpellShieldTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.30", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.31", root.GetProperty("engine").GetString());
         Assert.Equal("interactive-616.1", root.GetProperty("replacementOrdering").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters" }),

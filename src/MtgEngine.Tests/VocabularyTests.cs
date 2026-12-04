@@ -265,7 +265,7 @@ public static class VocabularyTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.23", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.24", root.GetProperty("dsl").GetString());
         var nodes = root.GetProperty("effectNodes").EnumerateArray().Select(e => e.GetString()).ToList();
         Assert.True(nodes.Contains("destroyAll"), "manifest must list destroyAll");
         var st = root.GetProperty("spellTargets").EnumerateArray().Select(e => e.GetString()).ToList();
