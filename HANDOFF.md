@@ -4,10 +4,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 ## State
 - **Version:** engine 0.3.31, Card DSL schema v0.24.
-- **Current ruling:** `eb69afd` — 0.3.31 approved; slice 6 coded: the four-deck game (milestone 1 item 5, first piece of R-5(b)).
-  Tests only, no engine code, so no version cut: the checker stays `dist/engine-checkcard-0.3.31` (built from `b5ef9a4`), and
-  **listing `README.md` in its `SHA256SUMS` is still owed: it rides on the next cut** (ruling eb69afd item 6a). Earlier: `767b7d2`
-  (0.3.31 prevention by origin, Frodo), `348cdd9` (0.3.30 dice, Vrondiss).
+- **Current ruling:** `f6a4b8c` — slice 6 approved; next the player surface for `mtg-play` (milestone 2 prerequisite).
+  **Step 1 pushed:** the written walkthrough `docs/PLAYER_API.md` (surface 1.0.0, `ViewFor`, `PendingFor`, `Payable`,
+  `Status`/`VerifyReplay`, back doors, hidden-information audit A-1..A-4). **Waiting for the reviewer's go** before step 2 (code,
+  0.3.32, both `dist/` folders). The checker stays `dist/engine-checkcard-0.3.31`; listing `README.md` in its `SHA256SUMS` rides on
+  0.3.32 (ruling eb69afd item 6a). Earlier: `eb69afd` (slice 6, the four-deck game), `767b7d2` (0.3.31 prevention by origin).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
@@ -23,6 +24,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 
 ## Open items
+- **O-37** — Ruling f6a4b8c audit A-3 (`docs/PLAYER_API.md` §7): self-entry replacement ids (and `CommanderReturnId`) encode the
+  moving object's id, which can be a hidden card's. Safe while only the owner orders them; a leak if a non-owner ever orders
+  replacements for a card leaving a hidden zone (e.g. from another player's library, O-21). Record only.
 - **O-33** — Ruling 767b7d2 Q2: the shared condition gate for statics (`staticGate`); `turn` is built only in a damage
   replacement's `while` (not statics, `activateIf`, `interveningIf`, or other replacement events).
 - **O-34** — Ruling 767b7d2: 704.5h counts deathtouch damage dealt "since the last time state-based actions were checked", but
