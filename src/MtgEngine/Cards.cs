@@ -61,6 +61,9 @@ public enum CardEffect
     /// <summary>0.3.27 (v0.20, ruling 708cf4d item 3): a triggered ability's "sacrifice it" / "sacrifice ~" (701.21a): its source,
     /// if that permanent is still on the battlefield under the ability's controller, moves to its owner's graveyard.</summary>
     Sacrifice,
+    /// <summary>0.3.30 (v0.23, ruling 348cdd9, CR 706): "roll N dS" — the controller rolls `Value` dice of `Sides` sides in one
+    /// instruction; the results come from the game's seeded random stream and are logged as one fact (I8).</summary>
+    RollDice,
 }
 
 public enum TriggerEvent
@@ -78,6 +81,7 @@ public enum TriggerEvent
     Blocks,            // 0.3.26 (v0.19): "whenever ~ blocks" (509.3a: once per combat per blocker)
     BecomesBlocked,    // 0.3.26 (v0.19): "whenever ~ becomes blocked" (509.3c: once, however many creatures block it)
     IsDealtDamage,     // 0.3.26 (v0.19): "whenever ~ is dealt damage" (603.2c: once per damage event; prevented damage, none, 603.2g)
+    RollsDice,         // 0.3.30 (v0.23): "whenever you roll one or more dice" (706; once per roll instruction, however many dice it rolls)
 }
 
 /// <summary>An activated ability's cost list (CR 602.1a, 118), slice B1. Each kind appears at most once (loader-enforced).
@@ -119,7 +123,9 @@ public sealed record AbilityEffect(
     // 0.3.29 (v0.22, 603.5, 608.2c-d): "you may" — the controller is asked as this effect is reached; `IfYouDid`: runs only if the
     // last optional effect before it in the list was performed ("if you do").
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IfYouDid = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IfYouDid = false,
+    // 0.3.30 (v0.23, CR 706): RollDice — the die's number of sides (Value is the number of dice).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sides = 0);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>

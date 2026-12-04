@@ -3,8 +3,9 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.29, Card DSL schema v0.22.
-- **Current ruling:** `55a36c4` — slices 4a (0.3.28: targets for triggered abilities, triggered `attach`, `stats` evaluated; D60)
+- **Version:** engine 0.3.30, Card DSL schema v0.23.
+- **Current ruling:** `348cdd9` — 0.3.30 (rolling dice, `rollsDice` trigger, triggered "damage to itself", Vrondiss end to end; D62) coded;
+  the Frodo prevention walkthrough follows (docs only, waiting for go-ahead). Earlier: `55a36c4` — slices 4a (0.3.28: targets for triggered abilities, triggered `attach`, `stats` evaluated; D60)
   and 4b (0.3.29: "you may", walkthrough §A with the ruling's changes 1–3; D61) coded. Vrondiss and Frodo load and run with "you
   may" (yes and no). Checker republished (`dist/engine-checkcard-0.3.29`, built from `824e22e`).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
@@ -17,7 +18,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   leave, staging resets), `Decisions.cs`, `Cards.cs`/`Objects.cs`/`Events.cs` (null-omitted `Optional`/`IfYouDid`), `Dsl.cs`/
   `DslV06*.cs` (`optionalEffects`), `Describe.cs`, `ManifestOracle.cs`, `FuzzTests` (answers, reach, staging, two cards in
   seed % 8 == 5), `LeaveForced`/`LeaveTests`/`TestHelpers`; schema v0.22 and the contract pack.
-- **Next slice:** the rest of milestone 1 (prevention, dice) as ruled; Vrondiss's d20 needs dice.
+- **Next slice:** prevention for Frodo, after the walkthrough is approved (see `docs/walkthroughs/`).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); from the compiler's `fb9e670`: a `stats` field in `watcherSource` ("another creature
   with power 2 or less enters"), and an optional ("you may") slot in triggered abilities (ruling d4391ad).
@@ -85,9 +86,12 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   0.8: 2,000/2,000 agree, cause compared on schema-valid lines only; a
   schema-invalid line's cause is unspecified (ruling 1641bdf).
 
+- **O-32** — 0.3.30 (ruling 348cdd9): dice results tables (706.3: "if the result is 1-9 ... 10-19 ...") and roll modifiers/rerolls (706.2)
+  are not built; a roll's result is the logged natural value. A triggered roll rides the stack item's `Pump` slot (D62); a second
+  triggered effect kind that needs it should get its own slot.
 - **O-31** — 0.3.29 (ruling 55a36c4 change 3): "if you don't" is not covered (no flag); "you may" in spells, and more than one
   effect in a triggered ability (so `ifYouDid` there), are not built.
-- **O-30** — 0.3.28 (ruling 55a36c4): a triggered ability's chosen target exists only as a triggered `attach`'s `attachment`
+- **O-30** — 0.3.28 (ruling 55a36c4; ruling 348cdd9 adds: `TriggerTargetMatches` is a second target-legality path to unify): a triggered ability's chosen target exists only as a triggered `attach`'s `attachment`
   (yours, a permanent). Not yet: targets in other triggered effects or other controllers; living weapon's "attach this to it"
   (Unimplemented); an Equipment that is also a creature can't be written (multi-type cards), so 301.5c for a triggered attach is
   untested for a triggered attach (the walkthrough §B3 case; `ResolveAttach` defers to `LegalEquipHost`).

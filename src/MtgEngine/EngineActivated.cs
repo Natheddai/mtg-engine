@@ -449,7 +449,7 @@ public sealed partial class GameEngine
         // §B4a (ruling 8e30398 C1; INT-11): the rest of an ability's list can run after its controller left. Effects for that
         // player do nothing: no mana, no search, no control change to them (800.4a, 800.4b); draws/life already no-op.
         bool ctlGone = !State.Players[ctl].IsAlive;
-        if (ctlGone && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl) return RunTail(next, null);
+        if (ctlGone && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl or CardEffect.RollDice) return RunTail(next, null);
         // 0.3.25 (v0.18, 608.2h): this effect's computed amounts are read now, once, as it is applied (an earlier effect of the list has
         // already happened; a later one reads its own when it comes). A target that left reads its last-known information.
         if (e.Amount != null || e.PowerAmount != null || e.ToughnessAmount != null)
@@ -462,6 +462,9 @@ public sealed partial class GameEngine
         {
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();
+            case CardEffect.RollDice: // 0.3.30 (706): one instruction, one event; its triggers are queued now and wait for priority
+                RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value);
+                return RunTail(next, null);
             case CardEffect.Search when e.Search != null: // I: Arid Mesa (the search happens at resolution, 605.1a)
                 return StartSearch(ctl, e.Search, cause, next);
             case CardEffect.GainLife:

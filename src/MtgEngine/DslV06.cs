@@ -633,7 +633,8 @@ public sealed class V06Checker
             bool shapeOk = kind switch
             {
                 "spell" => DslVocabulary.SpellTripleSet.Contains((node, w, spellTargets ?? "none")),
-                "triggered" => T.TriggerShapes.TryGetValue(node, out var ws) && ws.Contains(w),
+                "triggered" => T.TriggerShapes.TryGetValue(node, out var ws) && ws.Contains(w)
+                    && !(DslVocabulary.TriggerShapesSince.TryGetValue(node + "." + w, out var tss) && !InVersion(tss)), // 0.3.30: damage.self from v0.23
                 "activated" => T.ActivatedTargets.TryGetValue(node, out var aws) && aws.Contains(w), // 0.3.2: addMana too
                 _ => true,
             };

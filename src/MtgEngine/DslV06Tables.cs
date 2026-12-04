@@ -350,6 +350,8 @@ public sealed record V06Tables(
             ["moveZone"] = new(new() { ["destination"] = Enum(Dest, true), ["target"] = tgt }),
             ["preventDamage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["skip"] = new(new()),
+            // 0.3.30 (schema v0.23, CR 706): "roll N dS" (count dice of `sides` sides, one instruction); the roller is the ability's controller.
+            ["rollDice"] = new(new() { ["count"] = Int(false, 1), ["sides"] = Int(true, 2), ["target"] = tgt }, DslVocabulary.DiceSince),
             // 0.3.2 (schema v0.7): resolution-created continuous effects of activated abilities (611.2c locked set, 613.7b).
             ["gainControl"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["target"] = tgt }, "0.7"),
             ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }),
@@ -381,9 +383,9 @@ public sealed record V06Tables(
             n.Slots["ifYouDid"] = new("bool", Since: DslVocabulary.OptionalSince);
         }
 
-        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "search", "unattach" };
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "sacrifice", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
-        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "search", "unattach" };
+        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "rollDice", "search", "unattach" };
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "rollDice", "sacrifice", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
+        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "search", "unattach" };
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
@@ -413,7 +415,7 @@ public sealed record V06Tables(
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
                 EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince },
-                EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince }),
+                EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince }),
             ["activated"] = new(true, false,
                 new()
                 {
@@ -428,7 +430,8 @@ public sealed record V06Tables(
                 },
                 actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").ToArray(), 2, 1,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
-                DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects),
+                DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
+                EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince }),
             ["static"] = new(true, false,
                 new()
                 {
@@ -483,6 +486,9 @@ public sealed record V06Tables(
 
         // Trigger effect target words the pre-0.6 loader accepts, per node (TryTrigger reads this table).
         var trigShapes = DslVocabulary.TriggerShapes.ToDictionary(k => k.Key, k => k.Value);
+        // 0.3.30: a v0.6+ word of an existing node that exists from a later MINOR (the checker reads TriggerShapesSince); not in the pre-0.6 table.
+        foreach (var k in DslVocabulary.TriggerShapesSince.Keys)
+        { var (kn, kw) = (k.Split('.')[0], k.Split('.')[1]); trigShapes[kn] = trigShapes[kn].Append(kw).OrderBy(x => x, StringComparer.Ordinal).ToArray(); }
 
         // Keyword expansions (walkthrough 3.6, amended 12.6). $costs is the keyword ability's own cost list.
         // A1 ships these as data and proves they pass the same oracle as hand-written abilities. AE implements equip; the others
@@ -699,6 +705,7 @@ public sealed record V06Tables(
         ["effects"] = EffectNodes,
         ["staticNodes"] = StaticNodes,
         ["triggerShapes"] = TriggerShapes,
+        ["triggerShapesSince"] = DslVocabulary.TriggerShapesSince.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => k.Value), // 0.3.30: (node.word) -> first schema MINOR
         ["activatedTargets"] = ActivatedTargets,
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,

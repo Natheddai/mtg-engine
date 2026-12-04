@@ -41,11 +41,11 @@ public static class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo;
+        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, DiceRolled, RollTrigger;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo} diceRolled={DiceRolled} rollTrigger={RollTrigger}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -72,6 +72,7 @@ public static class FuzzTests
         foreach (var d in CostModifierPart2Tests.Db().All.Where(d => d.Id is "dwarven_mauler" or "t_sword" or "t_rally")) merged[d.Id] = d; // 0.3.22: part 2
         foreach (var d in CommandZoneTests.Load()) merged[d.Id] = d; // 0.3.23: command-zone arm (its own seeds; the 1000 never draw these)
         foreach (var d in OptionalEffectTests.FuzzLoad()) merged[d.Id] = d; // 0.3.29: "you may" (a triggered and an activated one)
+        foreach (var d in DiceTests.FuzzLoad()) merged[d.Id] = d; // 0.3.30: dice (a die, a Vrondiss, a watcher, a roller)
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -715,6 +716,10 @@ public static class FuzzTests
                 // gain 1 life. If you do, draw a card" artifacts in seed % 8 == 5, added without drawing from any random stream, so the
                 // other seeds keep their games. The bots answer yes three times in four: both answers are reached.
                 if (seed % 8 == 5) d.AddRange(new[] { "ym_scholar", "ym_scholar", "ym_lamp", "ym_lamp" });
+                // 0.3.30 (dice, ruling 348cdd9 slice 5): two "{T}: roll a d20" artifacts, two "when this enters, roll two d6" creatures, two
+                // Vrondiss (roll -> may deal 1 to itself -> enrage) and a "whenever a player rolls" watcher in seed % 8 == 6 (disjoint from
+                // the "you may" seeds), added without drawing from any random stream, so the other seeds keep their games.
+                if (seed % 8 == 6) d.AddRange(new[] { "dx_die", "dx_die", "dx_roller", "dx_roller", "dx_vrondiss", "dx_vrondiss", "dx_watcher" });
                 decks.Add(d);
             }
             GameEngine eng;
@@ -979,6 +984,8 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Response is PriorityActionResponse { Action: PriorityActionType.ActivateManaAbility, AbilityIndex: 1 } mr
                     && dl.Request is PriorityActionRequest mq && mq.Available.Any(a => a.CardObjectId == mr.CardObjectId && a.DefinitionId == HTests.PlateauId))) reach.TwoTypeLandMana++; // 0.3.15 H1
                 if (eng.Log.Any(e => e is DecisionLoggedEvent { Request: SearchLibraryRequest })) reach.SearchAnswered++; // 0.3.16 I
+                if (eng.Log.Any(e => e is DiceRolledEvent)) reach.DiceRolled++;                                                       // 0.3.30
+                if (eng.Log.Any(e => e is TriggerQueuedEvent tq && tq.Trigger.TriggerName.EndsWith(" roll", StringComparison.Ordinal))) reach.RollTrigger++;
                 foreach (var oe in eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Response).OfType<OptionalEffectResponse>()) // 0.3.29
                     if (oe.Use) reach.OptionalYes++; else reach.OptionalNo++;
                 // 0.3.21: a payment request whose total is below / above the printed cost (untargeted spells, so no ward in it).
@@ -1047,6 +1054,8 @@ public static class FuzzTests
         if (reach.SearchAnswered == 0) zero.Add("searchAnswered");
         if (reach.OptionalYes == 0) zero.Add("optionalYes"); // 0.3.29: both answers of "you may" are reached
         if (reach.OptionalNo == 0) zero.Add("optionalNo");
+        if (reach.DiceRolled == 0) zero.Add("diceRolled"); // 0.3.30: a roll instruction was made, and a roll trigger was queued
+        if (reach.RollTrigger == 0) zero.Add("rollTrigger");
         if (reach.CostReduced == 0) zero.Add("costReduced");
         if (reach.CostIncreased == 0) zero.Add("costIncreased");
         if (reach.CostCounted == 0) zero.Add("costCounted");

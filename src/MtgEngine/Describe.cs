@@ -384,6 +384,7 @@ public static class Describe
         TriggerEvent.Dies => "dies", TriggerEvent.LeavesBattlefield => "leaves the battlefield", TriggerEvent.Attacks => "attacks",
         TriggerEvent.DealsDamage => "deals damage", TriggerEvent.Blocks => "blocks", TriggerEvent.BecomesBlocked => "becomes blocked",
         TriggerEvent.IsDealtDamage => "is dealt damage", _ => "enters",
+        // (RollsDice is a player event, not an object event: it has no verb here)
     };
 
     private static string TriggerSentence(CardDefinition def, TriggerDef t)
@@ -402,6 +403,7 @@ public static class Describe
             TriggerEvent.Blocks => $"Whenever {def.Name} blocks",                 // 0.3.26
             TriggerEvent.BecomesBlocked => $"Whenever {def.Name} becomes blocked", // 0.3.26
             TriggerEvent.IsDealtDamage => $"Whenever {def.Name} is dealt damage",  // 0.3.26
+            TriggerEvent.RollsDice => t.Scope == "each" ? "Whenever a player rolls one or more dice" : "Whenever you roll one or more dice", // 0.3.30 (706)
             _ => $"When {def.Name} triggers",
         };
         if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(t); // E1 (G1: a step trigger's source is "you")
@@ -411,7 +413,8 @@ public static class Describe
         {
             CardEffect.DrawCards => $"draw {(t.EffectValue == 1 ? "a card" : NumberWord(t.EffectValue) + " cards")}",
             CardEffect.GainLife => t.EffectValue == 1 ? "you gain 1 life" : $"you gain {NumberWord(t.EffectValue)} life",
-            CardEffect.DamageAny => $"deal {NumberWord(t.EffectValue)} damage to {PlayerSetPhrase(t.TargetPlayer)}",
+            CardEffect.DamageAny => $"deal {NumberWord(t.EffectValue)} damage to {(t.TargetPlayer == "self" ? "itself" : PlayerSetPhrase(t.TargetPlayer))}", // 0.3.30: "itself"
+            CardEffect.RollDice when t.Pump is { } re => re.Value == 1 ? $"roll a d{re.Sides}" : $"roll {NumberWord(re.Value)} d{re.Sides}", // 0.3.30 (706.1)
             CardEffect.AddMana when t.ManaColor is { } mc => "add " + string.Concat(Enumerable.Repeat("{" + ManaSymbol(mc) + "}", Math.Max(1, t.EffectValue))), // G1
             CardEffect.LoseLife => t.TargetPlayer switch
             {

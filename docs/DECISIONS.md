@@ -69,6 +69,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D59 | 0.3.27, tokens from triggers | A token with abilities is a v0.6 card object parsed by the v0.6 loader (one ability vocabulary); triggered createToken/sacrifice ride the queued trigger; `effectsImplementedSince` keeps old causes |
 | D60 | 0.3.28, triggered targets | A triggered ability's target is chosen at placement (after APNAP order) as a paused `AbilityTargetsRequest` naming the trigger, re-staged from state; a forced choice is not asked; no legal target removes it; 608.2b on resolution against its own selector; `stats` evaluated; `triggerTarget` in the manifest |
 | D61 | 0.3.29, "you may" | One `OptionalEffectRequest`/`Response` for every optional effect, asked as the effect is reached on resolution (state frozen; a "no" is a logged decision); effect flags `optional`/`ifYouDid` (each `ifYouDid` needs an earlier `optional`); triggered abilities keep one effect; declared approximation: asked even when the effect would do nothing |
+| D62 | 0.3.30, rolling dice | A roll is one logged `DiceRolledEvent` (results + new RNG state, I8); "one or more dice" triggers once per instruction; a triggered roll rides the stack item's `Pump` slot as an `AbilityEffect`; version-gated shapes via `TriggerShapesSince`. |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -676,3 +677,12 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   question is asked even when the effect would do nothing (no token can be made, the Equipment is already attached). Asking is
   harmless and logged; no source settles whether a player is asked then. (7) *Versions (I13).* The flags are slots `since`
   0.22 on every effect node; a v0.6–v0.21 file keeps its verdicts (the fields are Structure there).
+- 2026-12-04 (0.3.30, rolling dice, ruling 348cdd9) — **D62.** (1) *A roll is a fact (706, I8).* `RollDiceNow` draws each die from
+  the seeded stream (`NextInt(sides)+1`) and appends one `DiceRolledEvent(PlayerIndex, Sides, Results, NewRngS)`; replay reads the
+  log and never draws. Applying it only restores the RNG state (I4). Natural result only: modifiers (706.2) and results tables
+  (706.3) are O-32. (2) *Once per instruction.* `DetectRollTriggers` runs once per `DiceRolledEvent`, so "roll two d6" fires
+  "whenever you roll one or more dice" once. (3) *Triggered roll.* A triggered ability carries one effect; the roll is an
+  `AbilityEffect(RollDice, count, Sides)` in the stack item's `Pump` slot and runs through `RunAbilityEffects`, so activated and
+  triggered rolls share one path. (4) *Version gating (I13).* "damage to self" in a trigger exists since 0.23 via the new
+  `TriggerShapesSince`, kept out of the legacy `triggerShapes`, so every older file keeps its verdict and cause; the manifest
+  oracle applies the same table. (5) *Fuzz.* Dice cards live only in seed % 8 == 6 and draw no random numbers while building decks.

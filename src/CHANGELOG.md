@@ -3,7 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.29: "you may" (ruling 55a36c4 slice 4b, schema v0.22)
+## [Unreleased] — 0.3.30: rolling dice + Vrondiss end to end (ruling 348cdd9, schema v0.23)
+- Effect `rollDice` ("roll N dS", 706): the result comes from the seeded stream and is logged as one `DiceRolledEvent` (I8, like a
+  shuffle); the natural result is the logged value (706.2/706.3 not yet; O-32). Triggered and activated abilities; spells: Unimplemented.
+- Trigger event `rollsDice` ("whenever you roll one or more dice"): once per roll instruction, however many dice (scopes you, each).
+- Triggered "deal N damage to itself" (`damage.self`, gated since 0.23 by `triggerShapesSince`; older verdicts unchanged).
+- Vrondiss: roll d20 -> optional 1 damage to itself -> enrage -> optional Dragon Spirit, yes and no answers; replay equal.
+- Schema v0.23 (minor, `+rollDice`, `+sides`); manifest keys `triggerShapesSince`, `effectsImplementedSince.rollDice`.
+- Fuzz: dice cards only in seed % 8 == 6; 875 of 1000 game logs byte-identical to 0.3.29, the 125 others are exactly those seeds.
+- Tests: `DiceTests` (ablations TriggerPerDie, IgnoreScope); `EngineDice.cs` new. Checker: `dist/engine-checkcard-0.3.30`.
+
+## 0.3.29: "you may" (ruling 55a36c4 slice 4b, schema v0.22)
 - Effect flags `optional` ("you may") and `ifYouDid` ("if you do"): one `OptionalEffectRequest` asked as the effect is reached on
   resolution (603.5, 608.2c-d; D61). No question when every target is illegal (608.2b). A "no" is a logged decision.
 - Implemented in triggered (`optional`) and activated abilities (`optional`, `ifYouDid`); spells: Unimplemented. Constraint

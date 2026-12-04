@@ -63,6 +63,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(PriorityPassedEvent), "pass")]
 [JsonDerivedType(typeof(PriorityResetEvent), "prioReset")]
 [JsonDerivedType(typeof(CoinFlippedEvent), "coin")]
+[JsonDerivedType(typeof(DiceRolledEvent), "diceRolled")]
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
@@ -231,6 +232,10 @@ public sealed record PlayerLeftEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record PriorityPassedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record PriorityResetEvent(int Seq, int NewPriorityPlayer) : GameEvent(Seq);
 public sealed record CoinFlippedEvent(int Seq, int PlayerIndex, bool Result, ulong NewRngS) : GameEvent(Seq);
+/// <summary>0.3.30 (CR 706.1): one roll instruction — `Results` are the natural results of its dice (706.2: no modifiers yet), drawn
+/// from the game's seeded stream; the event states both the results and the stream's new state (I8, like a shuffle), so replay reads
+/// them from the log. One event per instruction: "whenever you roll one or more dice" triggers once per event.</summary>
+public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, ImmutableArray<int> Results, ulong NewRngS) : GameEvent(Seq);
 public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
@@ -307,6 +312,7 @@ public static class EventApplier
             PriorityPassedEvent e => ApplyPass(s, e),
             PriorityResetEvent e => s with { PriorityPlayer = e.NewPriorityPlayer, PassCount = 0 },
             CoinFlippedEvent e => ApplyCoin(s, e),
+            DiceRolledEvent e => s with { Rng = new RngState(e.NewRngS) },
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,

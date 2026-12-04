@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Immutable;
+using System.Linq;
+
+namespace MtgEngine;
+
+/// <summary>0.3.30 (v0.23, ruling 348cdd9 slice 5; CR 706): rolling dice and "whenever you roll one or more dice".
+/// A roll instruction (706.1: "roll N dS") is ONE event: its dice are drawn from the game's seeded stream and stated in a
+/// DiceRolledEvent together with the stream's new state (I8, like a shuffle result), so replay reads them from the log. The natural
+/// result is the logged value (706.2: no result modifiers yet; results tables, 706.3, are open item O-32). A roll is not a
+/// replaceable event here (no replacement can apply to it today), so it is appended directly.</summary>
+public sealed partial class GameEngine
+{
+    [Flags] internal enum DiceAblation { None = 0, TriggerPerDie = 1, IgnoreScope = 2 }
+    /// <summary>TEST-ONLY ablations: one trigger per die instead of one per roll instruction; "you" read as "each".</summary>
+    internal DiceAblation TestDiceAblation { get; set; }
+
+    /// <summary>Roll `count` dice of `sides` sides for `player` as one instruction, then detect its triggers.</summary>
+    private void RollDiceNow(int player, int sides, int count)
+    {
+        if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return; // a gone player rolls nothing (800.4a)
+        var rng = State.Rng;
+        var results = ImmutableArray.CreateBuilder<int>(count);
+        for (int i = 0; i < count; i++)
+        {
+            var (v, next) = rng.NextInt(sides);
+            rng = next;
+            results.Add(v + 1);
+        }
+        var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S));
+        DetectRollTriggers(player, ev.Seq, count);
+    }
+
+    /// <summary>Test and check-card hook: `player` rolls `count` dice of `sides` sides as one instruction (as an ability would).</summary>
+    public void TestRollDice(int player, int sides, int count = 1)
+    {
+        if (State.IsGameOver) return;
+        RollDiceNow(player, sides, count);
+        Pending = null;
+        AutoAdvance(); // as TestSetLife: the queued triggers go on the stack
+    }
+
+    /// <summary>"Whenever you roll one or more dice" (706): one trigger per roll instruction however many dice it rolled, for each
+    /// permanent whose controller rolled ("you") or for any roller ("each"; the draw rule, C0 F3).</summary>
+    private void DetectRollTriggers(int roller, int rollSeq, int dice)
+    {
+        bool perDie = (TestDiceAblation & DiceAblation.TriggerPerDie) != 0;
+        foreach (var id in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(id, out var o)) continue;
+            int ctl = Ctl(o, StoredCtl.Triggers); // I23
+            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
+            foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
+            {
+                if (tr.Source != null || tr.Event != TriggerEvent.RollsDice) continue;
+                bool hit = tr.Scope == "each" || ctl == roller || (TestDiceAblation & DiceAblation.IgnoreScope) != 0;
+                if (!hit) continue;
+                for (int k = 0; k < (perDie ? dice : 1); k++)
+                    QueueTrigger(ctl, def.Id, id, $"{def.Name} roll", tr.Effect, tr.EffectValue, rollSeq, EffectHooks.LastKnownOf(o, State, Cards),
+                        tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander,
+                        search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+            }
+        }
+    }
+}

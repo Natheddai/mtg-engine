@@ -386,8 +386,8 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.29", m.GetProperty("engine").GetString());
-        Assert.Equal("0.22", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.30", m.GetProperty("engine").GetString());
+        Assert.Equal("0.23", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");
@@ -396,7 +396,7 @@ public static class V06GridTests
         // every defined position appears; positions with no hosting slot in 0.3.0 are reported by the next test
         Assert.Equal(13, v.GetProperty("positions").GetArrayLength()); // 0.3.8: + damageRecipient; 0.3.16: + search; 0.3.21: + costAffected; 0.3.22: + costTargets
         // triggerShapes in the manifest is the table TryTrigger reads
-        Assert.Equal(DslVocabulary.TriggerShapes["damage"].Length, v.GetProperty("triggerShapes").GetProperty("damage").GetArrayLength());
+        Assert.Equal(DslVocabulary.TriggerShapes["damage"].Length + DslVocabulary.TriggerShapesSince.Keys.Count(k => k.StartsWith("damage.")), v.GetProperty("triggerShapes").GetProperty("damage").GetArrayLength()); // 0.3.30: the v06 view adds the since-words
     }
 
     [MtgTest]

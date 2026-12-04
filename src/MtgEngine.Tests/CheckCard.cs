@@ -510,6 +510,13 @@ public static class CheckCard
                 && e.Pending is PriorityActionRequest, 1200);
             TestHelpers.ResolveAll(eng);
         }
+        // 0.3.30 (706): "whenever you roll one or more dice" — the smoke game has its controller roll one d6 (a roll instruction as an
+        // ability would make it; the roll itself is pinned by DiceTests).
+        if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.Event == TriggerEvent.RollsDice) && eng.State.Battlefield.Contains(me))
+        {
+            eng.TestRollDice(0, 6, 1);
+            TestHelpers.ResolveAll(eng);
+        }
         if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.Dies) || t.On(TriggerEvent.LeavesBattlefield)))
             && eng.State.Battlefield.Contains(me))
         {
