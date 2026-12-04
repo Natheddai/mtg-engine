@@ -1,0 +1,1 @@
+compiler output/decks/ at 6dc3e98 (code cb453d1; compiler 0.3.31, engine pin 0.3.31, DSL v0.24): the five files byte-for-byte; reviewer checked SHA256SUMS, re-ran tools/publish_decks.py (git diff empty) and the full pytest (2005 passed). All four commanders are supported. Adventure cards: match a list line to its card by the part of the name before ' // '.

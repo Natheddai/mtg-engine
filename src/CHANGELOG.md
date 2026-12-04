@@ -3,6 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.31 + slice 6: the four-deck game (ruling eb69afd; tests only, no engine code, no version cut)
+- The compiler's four decks (relay `compiler-decks-cb453d1`) vendored byte-for-byte in `src/MtgEngine.Tests/decks/`; the first test
+  checks the relay's SHA256SUMS.
+- R-5(b), first piece: all 66 compiled cards load and pass check-card; each list sums to 100; stamps 0.3.31 / 0.24.
+- Stand-ins: unsupported lines → basics of the commander's colours (alternating for two); commanders are never replaced.
+- Four-player game (Dáin, Frodo, Konda, Vrondiss), 40 life, command zone, the fuzz's random decisions: seeds 0-9, ValidateState
+  every step, replay equality, each seed run twice with the same log digest. `FuzzTests.RandomDecision` (the switch, extracted).
+- Harness fix (seed 7): the bots now price an Adventure before casting it; the 1000 fuzz games are byte-identical.
+- Commander scenarios from the compiled cards: Frodo (attach on entering; prevented on your turn, dealt on theirs), Dáin, Vrondiss.
+
 ## [Unreleased] — 0.3.31: prevention by origin, "prevent all", the `turn` gate (Frodo; ruling 767b7d2, schema v0.24)
 - 615.10 vs 615.7: a permanent's prevention applies to each event and is never counted; only a resolved spell's is a shield (D63).
   Behaviour change with no schema change (level-1 fix); 12 pinned tests and the fog_shield/peace_watch outcomes moved (report list).
