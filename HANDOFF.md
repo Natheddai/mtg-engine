@@ -4,21 +4,19 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 ## State
 - **Version:** engine 0.3.31, Card DSL schema v0.24.
-- **Current ruling:** `767b7d2` — 0.3.31 coded: prevention by origin (615.7 shield vs 615.10 each event, D63), `amount: "all"`,
-  the `turn` gate on damage replacements (Frodo end to end), zero-amount consumers pinned, delayed `optional`/`search` refused by
-  name (manifest `delayedTriggers`), checker fixes (Force of Savagery, Kongming). Checker at `dist/engine-checkcard-0.3.31` (built from `b5ef9a4`; the
-  only build in `dist/`). Earlier: `348cdd9` (0.3.30 dice, Vrondiss).
-- **Milestone 1:** Vrondiss and Frodo run in the engine. Next is slice 6, the four-deck game (`ROADMAP.md`, milestone 1 item 5),
-  once the compiler publishes the decks.
+- **Current ruling:** `eb69afd` — 0.3.31 approved; slice 6 coded: the four-deck game (milestone 1 item 5, first piece of R-5(b)).
+  Tests only, no engine code, so no version cut: the checker stays `dist/engine-checkcard-0.3.31` (built from `b5ef9a4`), and
+  **listing `README.md` in its `SHA256SUMS` is still owed: it rides on the next cut** (ruling eb69afd item 6a). Earlier: `767b7d2`
+  (0.3.31 prevention by origin, Frodo), `348cdd9` (0.3.30 dice, Vrondiss).
+- **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
+  vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** `Effects.cs` (`CountsDown`, the preventDamage arm, `TurnGate`/`TurnHolds`), `Objects.cs`/`Cards.cs`
-  (`PreventAll`, `WhileTurn`, omitted when default), `Engine.cs` (both entry creation sites; 704.5h comments), `Dsl.cs` (amount
-  "all", `turn` gate, delayed rejections, manifest `prevention`/`delayedTriggers`), `Describe.cs`; tests `PreventionTests`,
-  `DelayedLimitTests`, `CheckerFindingTests`, the pinned count-down tests (report), `CheckCard` (615.10 fold, turn-gate probe,
-  legendary buddy, entered-then-left), `ManifestOracle`, `FuzzTests.ValidateState`; schema v0.24 and the contract pack.
+- **This slice touched:** tests only. `DeckGameTests.cs` (sums, R-5(b) load/check-card, stand-ins, the game, Frodo/Dáin/Vrondiss
+  scenarios from the compiled cards), `decks/` (the relay's six files), `FuzzTests.cs` (`RandomDecision` extracted unchanged;
+  Adventure casts priced before the bots pick them).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). The five public `Test*` hooks on
   `GameEngine` become internal when the player surface for `mtg-play` is documented and versioned.

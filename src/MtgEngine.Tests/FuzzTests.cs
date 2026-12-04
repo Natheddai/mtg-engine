@@ -683,7 +683,8 @@ public static class FuzzTests
             spells = spells.Concat(AeEquipmentTests.Ids).ToArray(); // 0.3.5 (slice AE): artifacts and Equipment (in the pool db)
             spells = spells.Concat(PerchanceTriggerTests.FuzzIds).ToArray(); // 0.3.7 (slice E1): watchers, tokens, a destroyAll
             var exampleSet = pool == null ? new HashSet<string>() : pool.Value.exampleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool sawPause = false, sawResume = false, castExample = false, sawActPause = false, sawStolen = false;
+            bool castExample = false, sawStolen = false;
+            var seen = new LoopSeen(); // 0.3.31 slice 6: the decision switch is shared with the four-deck game (DeckGameTests)
             var decks = new List<List<string>>();
             for (int p = 0; p < nPlayers; p++)
             {
@@ -758,195 +759,7 @@ public static class FuzzTests
                         && EffectHooks.DerivedController(so, eng.State, eng.Cards) != so.ControllerIndex);
                 var pend = eng.Pending;
                 if (pend == null) break;
-                switch (pend)
-                {
-                    case MulliganRequest mr:
-                        {
-                            bool keep = rng.NextDouble() < 0.7 || eng.State.Players[mr.PlayerIndex].MulligansTaken >= 2;
-                            var r = eng.SubmitDecision(new MulliganResponse(mr.RequestId, mr.PlayerIndex, keep));
-                            if (!r.Ok) throw new Exception($"seed {seed}: mulligan: {r.Rejection}");
-                            break;
-                        }
-                    case BottomCardsRequest br:
-                        {
-                            var s = br.HandCardIds.OrderBy(_ => rng.Next()).Take(br.CountToBottom).ToImmutableArray();
-                            var r = eng.SubmitDecision(new BottomCardsResponse(br.RequestId, br.PlayerIndex, s));
-                            if (!r.Ok) throw new Exception($"seed {seed}: bottom: {r.Rejection}");
-                            break;
-                        }
-                    case PriorityActionRequest pr:
-                        {
-                            // Mana-aware: filter CastSpell to payable only.
-                            var mana = eng.State.Players[pr.PlayerIndex].Mana;
-                            // Ward surprise guard: targeted spells may cost ward (702.21) — skip them
-                            // while any ward permanent is on the battlefield (no cancel-cast exists).
-                            bool wardOut = eng.State.Battlefield.Any(id =>
-                            {
-                                if (!eng.State.Objects.TryGetValue(id, out var wo)) return false;
-                                return eng.Cards.TryGet(wo.DefinitionId, out var wod) && wod?.WardCost != null;
-                            });
-                            var payable = new List<AvailableAction> { pr.Available[0] }; // pass always
-                            foreach (var a in pr.Available.Skip(1))
-                            {
-                                if (a.Type == PriorityActionType.CastSpell)
-                                {
-                                    if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
-                                    var def = eng.Cards.Get(ho.DefinitionId);
-                                    var cost = Costs.CastTotal(eng.State, eng.Cards, pr.PlayerIndex, a.CardObjectId); // 0.3.21: the engine's total
-                                    if (!mana.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
-                                    if (def.NeedsTargets && wardOut) continue;
-                                }
-                                payable.Add(a);
-                            }
-                            AvailableAction pick = payable.Count <= 1 || rng.NextDouble() < 0.35
-                                ? payable[0]
-                                : payable[1 + rng.Next(payable.Count - 1)];
-                            PriorityActionResponse resp = pick.Type == PriorityActionType.Pass
-                                ? new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)
-                                : new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, pick.Type, pick.CardObjectId, pick.AbilityIndex);
-                            var r = eng.SubmitDecision(resp);
-                            if (!r.Ok) throw new Exception($"seed {seed}: priority {pick.Type}: {r.Rejection}");
-                            break;
-                        }
-                    case TargetSelectionRequest tr:
-                        {
-                            var pick = tr.Options[rng.Next(tr.Options.Length)];
-                            var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex,
-                                ImmutableArray.Create(new Target(pick.Type, pick.Id))));
-                            if (!r.Ok) throw new Exception($"seed {seed}: targets: {r.Rejection}");
-                            break;
-                        }
-                    case ManaPaymentRequest mr2:
-                        {
-                            var r = eng.SubmitDecision(new ManaPaymentResponse(mr2.RequestId, mr2.PlayerIndex, null));
-                            if (!r.Ok) throw new Exception($"seed {seed}: mana (should be payable): {r.Rejection}");
-                            break;
-                        }
-                    case TriggerOrderRequest tor:
-                        {
-                            var order = tor.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
-                            var r = eng.SubmitDecision(new TriggerOrderResponse(tor.RequestId, tor.PlayerIndex, order));
-                            if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
-                            break;
-                        }
-                    case ReplacementOrderRequest ror2:
-                        {
-                            sawPause = true;
-                            if (eng.StagedActivationRemainderStackId != null) sawActPause = true; // 616.1 pause inside an activation (B1)
-                            var order = ror2.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
-                            var r = eng.SubmitDecision(new ReplacementOrderResponse(ror2.RequestId, ror2.PlayerIndex, order));
-                            if (!r.Ok) throw new Exception($"seed {seed}: replacement order: {r.Rejection}");
-                            sawResume = true;
-                            break;
-                        }
-                    case ChooseCopyTargetsRequest ccr2:
-                        {
-                            var picks = LeaveTests.CopyPicks(eng, ccr2, rng); // empty = keep the old targets (ruling 2d60a72 F4)
-                            var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr2.RequestId, ccr2.PlayerIndex, picks));
-                            if (!r.Ok) throw new Exception($"seed {seed}: choose-copy: {r.Rejection}");
-                            break;
-                        }
-                    case AbilityTargetsRequest atr:
-                        {
-                            if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
-                            var pick = atr.Options[rng.Next(atr.Options.Length)];
-                            var r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
-                            if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
-                            break;
-                        }
-                    case AbilityCostChoiceRequest acr:
-                        {
-                            var r = eng.SubmitDecision(new AbilityCostChoiceResponse(acr.RequestId, acr.PlayerIndex, rng.Next(acr.Options.Length)));
-                            if (!r.Ok) throw new Exception($"seed {seed}: ability cost choice rejected: {r.Rejection}");
-                            break;
-                        }
-                    case AbilityManaPaymentRequest amr:
-                        {
-                            var r = eng.SubmitDecision(new AbilityManaPaymentResponse(amr.RequestId, amr.PlayerIndex, rng.Next(amr.Options.Length)));
-                            if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
-                            break;
-                        }
-                    case ManaChoiceRequest mcq:
-                        {
-                            var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
-                            if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
-                            break;
-                        }
-                    case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
-                        {
-                            var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
-                            if (!r.Ok) throw new Exception($"seed {seed}: optional effect: {r.Rejection}");
-                            break;
-                        }
-                    case CommanderZoneChoiceRequest czq: // CZ: 704.6d and 903.9b, yes three times in four
-                        {
-                            var r = eng.SubmitDecision(new CommanderZoneChoiceResponse(czq.RequestId, czq.PlayerIndex, rng.NextDouble() < 0.75));
-                            if (!r.Ok) throw new Exception($"seed {seed}: commander choice: {r.Rejection}");
-                            break;
-                        }
-                    case SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest: // I
-                        {
-                            var r = eng.SubmitDecision(SearchBot.Respond(eng.Pending, rng)!);
-                            if (!r.Ok) throw new Exception($"seed {seed}: search answer: {r.Rejection}");
-                            break;
-                        }
-                    case DiscardRequest dr:
-                        {
-                            var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
-                            var r = eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, disc));
-                            if (!r.Ok) throw new Exception($"seed {seed}: discard: {r.Rejection}");
-                            break;
-                        }
-                    case DeclareAttackersRequest dar:
-                        {
-                            var asg = new List<AttackAssignment>();
-                            foreach (var o in dar.LegalAttackers)
-                            {
-                                if (o.CanAttackPlayerIndices.IsEmpty) continue;
-                                if (rng.NextDouble() < 0.5)
-                                    asg.Add(new AttackAssignment(o.CreatureId,
-                                        o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)]));
-                            }
-                            var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, asg.ToImmutableArray()));
-                            if (!r.Ok) throw new Exception($"seed {seed}: attackers: {r.Rejection}");
-                            break;
-                        }
-                    case DeclareBlockersRequest dbr:
-                        {
-                            var asg = new List<BlockAssignment>();
-                            foreach (var o in dbr.LegalBlockers)
-                            {
-                                if (o.CanBlockAttackerIds.IsEmpty) continue;
-                                if (rng.NextDouble() < 0.5)
-                                    asg.Add(new BlockAssignment(o.CreatureId,
-                                        o.CanBlockAttackerIds[rng.Next(o.CanBlockAttackerIds.Length)]));
-                            }
-                            var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, asg.ToImmutableArray()));
-                            // Menace (702.111): exactly one blocker is illegal when fixable — add one and retry.
-                            int tries = 0;
-                            while (!r.Ok && r.Rejection != null && r.Rejection.Reason.Contains("menace") && tries++ < 5)
-                            {
-                                if (!TryFixMenace(eng, dbr, asg)) break;
-                                r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, asg.ToImmutableArray()));
-                            }
-                            if (!r.Ok)
-                            {
-                                // Empty is always legal (no evasion/menace violation possible): fall back.
-                                r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
-                                if (!r.Ok) throw new Exception($"seed {seed}: even empty block rejected: {r.Rejection}");
-                            }
-                            break;
-                        }
-                    case OrderBlockersRequest obr:
-                        {
-                            var perm = obr.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
-                            var r = eng.SubmitDecision(new OrderBlockersResponse(obr.RequestId, obr.PlayerIndex, perm));
-                            if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
-                            break;
-                        }
-                    default:
-                        throw new Exception($"seed {seed}: unknown request {pend.GetType().Name}");
-                }
+                RandomDecision(eng, pend, rng, seed, seen);
                 if (steps % 200 == 0) ValidateState(eng);
             }
             ValidateState(eng);
@@ -972,8 +785,8 @@ public static class FuzzTests
             {
                 reach.Games++;
                 if (eng.Log.Count >= LogCap) reach.CappedSeeds.Add(seed);
-                if (sawPause) reach.Pause++;
-                if (sawResume) reach.Resume++;
+                if (seen.Pause) reach.Pause++;
+                if (seen.Resume) reach.Resume++;
                 if (eng.Log.Any(e => e is CopiedEvent or SpellCopiedEvent)) reach.Copy++;
                 if (eng.Log.Any(e => e is TokenCreatedEvent)) reach.Token++;
                 if (eng.Log.Any(e => e is ContinuousCreatedEvent)) reach.LayerStatic++;
@@ -982,7 +795,7 @@ public static class FuzzTests
                 if (actIds.Count > 0) reach.AbilityActivated++;
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome != SpellOutcome.Fizzle)) reach.AbilityResolved++;
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome == SpellOutcome.Fizzle)) reach.AbilityFizzled++;
-                if (sawActPause) reach.ActivationPaused++;
+                if (seen.ActPause) reach.ActivationPaused++;
                 if (sawStolen) reach.Stolen++;                                                                    // 0.3.9 sweep
                 if (eng.Log.Any(e => e is ReplacementAppliedEvent ra && ra.ReplacementId < 0)) reach.EnterMod++;   // 0.3.10 C1: a self entry applied
                 if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Request is ReplacementOrderRequest rr && rr.CandidateReplacementIds.Any(x => x < 0))) reach.EnterModPaused++;
@@ -1012,6 +825,214 @@ public static class FuzzTests
                 if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("attacks (watcher"))) reach.AttackWatcher++;        // 0.3.8 E2
                 if (eng.Log.Any(e => e is TriggerQueuedEvent q && q.Trigger.TriggerName.Contains("deals combat damage (watcher"))) reach.DamageWatcher++; // 0.3.8 E2  // printed; no floor (needs a type-removing static)
             }
+    }
+
+
+    /// <summary>What the random decision loop saw (616.1 pause, resume, a pause inside an activation).</summary>
+    public sealed class LoopSeen { public bool Pause, Resume, ActPause; }
+
+    /// <summary>The fuzz's random legal decision for <paramref name="pend"/>, drawing only from <paramref name="rng"/> (0.3.31 slice 6:
+    /// extracted unchanged from RunOneManaAwareSeed so the four-deck game drives the same loop; the 1000 games' draws are unchanged).</summary>
+    public static void RandomDecision(GameEngine eng, DecisionRequest pend, Random rng, ulong seed, LoopSeen seen)
+    {
+        switch (pend)
+        {
+            case MulliganRequest mr:
+                {
+                    bool keep = rng.NextDouble() < 0.7 || eng.State.Players[mr.PlayerIndex].MulligansTaken >= 2;
+                    var r = eng.SubmitDecision(new MulliganResponse(mr.RequestId, mr.PlayerIndex, keep));
+                    if (!r.Ok) throw new Exception($"seed {seed}: mulligan: {r.Rejection}");
+                    break;
+                }
+            case BottomCardsRequest br:
+                {
+                    var s = br.HandCardIds.OrderBy(_ => rng.Next()).Take(br.CountToBottom).ToImmutableArray();
+                    var r = eng.SubmitDecision(new BottomCardsResponse(br.RequestId, br.PlayerIndex, s));
+                    if (!r.Ok) throw new Exception($"seed {seed}: bottom: {r.Rejection}");
+                    break;
+                }
+            case PriorityActionRequest pr:
+                {
+                    // Mana-aware: filter CastSpell to payable only.
+                    var mana = eng.State.Players[pr.PlayerIndex].Mana;
+                    // Ward surprise guard: targeted spells may cost ward (702.21) — skip them
+                    // while any ward permanent is on the battlefield (no cancel-cast exists).
+                    bool wardOut = eng.State.Battlefield.Any(id =>
+                    {
+                        if (!eng.State.Objects.TryGetValue(id, out var wo)) return false;
+                        return eng.Cards.TryGet(wo.DefinitionId, out var wod) && wod?.WardCost != null;
+                    });
+                    var payable = new List<AvailableAction> { pr.Available[0] }; // pass always
+                    foreach (var a in pr.Available.Skip(1))
+                    {
+                        if (a.Type == PriorityActionType.CastSpell)
+                        {
+                            if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
+                            var def = eng.Cards.Get(ho.DefinitionId);
+                            var cost = Costs.CastTotal(eng.State, eng.Cards, pr.PlayerIndex, a.CardObjectId); // 0.3.21: the engine's total
+                            if (!mana.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
+                            if (def.NeedsTargets && wardOut) continue;
+                        }
+                        else if (a.Type == PriorityActionType.CastAdventure)
+                        {
+                            // 0.3.31 slice 6 (four-deck seed 7): an Adventure is priced by its own definition (716.3a); unfiltered, the
+                            // bot cast Concerted Care with an empty pool. The fuzz pool has no Adventure card: the 1000 games never come here.
+                            var adv = eng.Cards.Get(a.DefinitionId);
+                            var cost = Costs.SpellTotal(eng.State, eng.Cards, pr.PlayerIndex, adv, ImmutableArray<Target>.Empty);
+                            if (!mana.CanPay(cost)) continue;
+                            if (adv.NeedsTargets && wardOut) continue;
+                        }
+                        payable.Add(a);
+                    }
+                    AvailableAction pick = payable.Count <= 1 || rng.NextDouble() < 0.35
+                        ? payable[0]
+                        : payable[1 + rng.Next(payable.Count - 1)];
+                    PriorityActionResponse resp = pick.Type == PriorityActionType.Pass
+                        ? new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)
+                        : new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, pick.Type, pick.CardObjectId, pick.AbilityIndex);
+                    var r = eng.SubmitDecision(resp);
+                    if (!r.Ok) throw new Exception($"seed {seed}: priority {pick.Type}: {r.Rejection}");
+                    break;
+                }
+            case TargetSelectionRequest tr:
+                {
+                    var pick = tr.Options[rng.Next(tr.Options.Length)];
+                    var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex,
+                        ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                    if (!r.Ok) throw new Exception($"seed {seed}: targets: {r.Rejection}");
+                    break;
+                }
+            case ManaPaymentRequest mr2:
+                {
+                    var r = eng.SubmitDecision(new ManaPaymentResponse(mr2.RequestId, mr2.PlayerIndex, null));
+                    if (!r.Ok) throw new Exception($"seed {seed}: mana (should be payable): {r.Rejection}");
+                    break;
+                }
+            case TriggerOrderRequest tor:
+                {
+                    var order = tor.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                    var r = eng.SubmitDecision(new TriggerOrderResponse(tor.RequestId, tor.PlayerIndex, order));
+                    if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                    break;
+                }
+            case ReplacementOrderRequest ror2:
+                {
+                    seen.Pause = true;
+                    if (eng.StagedActivationRemainderStackId != null) seen.ActPause = true; // 616.1 pause inside an activation (B1)
+                    var order = ror2.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                    var r = eng.SubmitDecision(new ReplacementOrderResponse(ror2.RequestId, ror2.PlayerIndex, order));
+                    if (!r.Ok) throw new Exception($"seed {seed}: replacement order: {r.Rejection}");
+                    seen.Resume = true;
+                    break;
+                }
+            case ChooseCopyTargetsRequest ccr2:
+                {
+                    var picks = LeaveTests.CopyPicks(eng, ccr2, rng); // empty = keep the old targets (ruling 2d60a72 F4)
+                    var r = eng.SubmitDecision(new ChooseCopyTargetsResponse(ccr2.RequestId, ccr2.PlayerIndex, picks));
+                    if (!r.Ok) throw new Exception($"seed {seed}: choose-copy: {r.Rejection}");
+                    break;
+                }
+            case AbilityTargetsRequest atr:
+                {
+                    if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
+                    var pick = atr.Options[rng.Next(atr.Options.Length)];
+                    var r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                    if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
+                    break;
+                }
+            case AbilityCostChoiceRequest acr:
+                {
+                    var r = eng.SubmitDecision(new AbilityCostChoiceResponse(acr.RequestId, acr.PlayerIndex, rng.Next(acr.Options.Length)));
+                    if (!r.Ok) throw new Exception($"seed {seed}: ability cost choice rejected: {r.Rejection}");
+                    break;
+                }
+            case AbilityManaPaymentRequest amr:
+                {
+                    var r = eng.SubmitDecision(new AbilityManaPaymentResponse(amr.RequestId, amr.PlayerIndex, rng.Next(amr.Options.Length)));
+                    if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
+                    break;
+                }
+            case ManaChoiceRequest mcq:
+                {
+                    var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
+                    if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
+                    break;
+                }
+            case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
+                {
+                    var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
+                    if (!r.Ok) throw new Exception($"seed {seed}: optional effect: {r.Rejection}");
+                    break;
+                }
+            case CommanderZoneChoiceRequest czq: // CZ: 704.6d and 903.9b, yes three times in four
+                {
+                    var r = eng.SubmitDecision(new CommanderZoneChoiceResponse(czq.RequestId, czq.PlayerIndex, rng.NextDouble() < 0.75));
+                    if (!r.Ok) throw new Exception($"seed {seed}: commander choice: {r.Rejection}");
+                    break;
+                }
+            case SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest: // I
+                {
+                    var r = eng.SubmitDecision(SearchBot.Respond(eng.Pending, rng)!);
+                    if (!r.Ok) throw new Exception($"seed {seed}: search answer: {r.Rejection}");
+                    break;
+                }
+            case DiscardRequest dr:
+                {
+                    var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
+                    var r = eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, disc));
+                    if (!r.Ok) throw new Exception($"seed {seed}: discard: {r.Rejection}");
+                    break;
+                }
+            case DeclareAttackersRequest dar:
+                {
+                    var asg = new List<AttackAssignment>();
+                    foreach (var o in dar.LegalAttackers)
+                    {
+                        if (o.CanAttackPlayerIndices.IsEmpty) continue;
+                        if (rng.NextDouble() < 0.5)
+                            asg.Add(new AttackAssignment(o.CreatureId,
+                                o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)]));
+                    }
+                    var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, asg.ToImmutableArray()));
+                    if (!r.Ok) throw new Exception($"seed {seed}: attackers: {r.Rejection}");
+                    break;
+                }
+            case DeclareBlockersRequest dbr:
+                {
+                    var asg = new List<BlockAssignment>();
+                    foreach (var o in dbr.LegalBlockers)
+                    {
+                        if (o.CanBlockAttackerIds.IsEmpty) continue;
+                        if (rng.NextDouble() < 0.5)
+                            asg.Add(new BlockAssignment(o.CreatureId,
+                                o.CanBlockAttackerIds[rng.Next(o.CanBlockAttackerIds.Length)]));
+                    }
+                    var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, asg.ToImmutableArray()));
+                    // Menace (702.111): exactly one blocker is illegal when fixable — add one and retry.
+                    int tries = 0;
+                    while (!r.Ok && r.Rejection != null && r.Rejection.Reason.Contains("menace") && tries++ < 5)
+                    {
+                        if (!TryFixMenace(eng, dbr, asg)) break;
+                        r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, asg.ToImmutableArray()));
+                    }
+                    if (!r.Ok)
+                    {
+                        // Empty is always legal (no evasion/menace violation possible): fall back.
+                        r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                        if (!r.Ok) throw new Exception($"seed {seed}: even empty block rejected: {r.Rejection}");
+                    }
+                    break;
+                }
+            case OrderBlockersRequest obr:
+                {
+                    var perm = obr.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
+                    var r = eng.SubmitDecision(new OrderBlockersResponse(obr.RequestId, obr.PlayerIndex, perm));
+                    if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                    break;
+                }
+            default:
+                throw new Exception($"seed {seed}: unknown request {pend.GetType().Name}");
+        }
     }
 
     [MtgTest]
