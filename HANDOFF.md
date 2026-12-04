@@ -7,7 +7,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **Current ruling:** `348cdd9` — 0.3.30 (rolling dice, `rollsDice` trigger, triggered "damage to itself", Vrondiss end to end; D62) coded;
   the Frodo prevention walkthrough follows (docs only, waiting for go-ahead). Earlier: `55a36c4` — slices 4a (0.3.28: targets for triggered abilities, triggered `attach`, `stats` evaluated; D60)
   and 4b (0.3.29: "you may", walkthrough §A with the ruling's changes 1–3; D61) coded. Vrondiss and Frodo load and run with "you
-  may" (yes and no). Checker republished (`dist/engine-checkcard-0.3.29`, built from `824e22e`).
+  may" (yes and no). Checker for 0.3.30 at `dist/engine-checkcard-0.3.30` (built from `aeb63a9`).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d). The finish-line game from the three real decklists waits for
   a user decision (none of the three commanders compiles yet; reviewer to rule).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
