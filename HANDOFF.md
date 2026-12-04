@@ -6,7 +6,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **Version:** engine 0.3.31, Card DSL schema v0.24.
 - **Current ruling:** `767b7d2` — 0.3.31 coded: prevention by origin (615.7 shield vs 615.10 each event, D63), `amount: "all"`,
   the `turn` gate on damage replacements (Frodo end to end), zero-amount consumers pinned, delayed `optional`/`search` refused by
-  name (manifest `delayedTriggers`), checker fixes (Force of Savagery, Kongming). Checker at `dist/engine-checkcard-0.3.31` (the
+  name (manifest `delayedTriggers`), checker fixes (Force of Savagery, Kongming). Checker at `dist/engine-checkcard-0.3.31` (built from `b5ef9a4`; the
   only build in `dist/`). Earlier: `348cdd9` (0.3.30 dice, Vrondiss).
 - **Milestone 1:** Vrondiss and Frodo run in the engine. Next is slice 6, the four-deck game (`ROADMAP.md`, milestone 1 item 5),
   once the compiler publishes the decks.
