@@ -1351,7 +1351,7 @@ public sealed partial class GameEngine
             Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
                 id, entered.Id, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
                 r.InsteadNode, r.InsteadAmount, r.InsteadDoubles, r.InsteadTarget, r.InsteadDestination,
-                r.Duration, r.WhileControlsDef, r.WhileRequiresCommander, enterSeq, r.InsteadAmount, -1, r.DamageScope, r.InsteadTokenId)));
+                r.Duration, r.WhileControlsDef, r.WhileRequiresCommander, enterSeq, r.InsteadAmount, -1, r.DamageScope, r.InsteadTokenId, r.PreventAll, r.WhileTurn)));
         }
     }
 
@@ -1373,7 +1373,7 @@ public sealed partial class GameEngine
                 id, top.SourceObjectId, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
                 r.InsteadNode, r.InsteadAmount, r.InsteadDoubles, r.InsteadTarget, r.InsteadDestination,
                 r.Duration, r.WhileControlsDef, r.WhileRequiresCommander, _seq, r.InsteadAmount,
-                top.ControllerIndex, r.DamageScope, r.InsteadTokenId)));
+                top.ControllerIndex, r.DamageScope, r.InsteadTokenId, r.PreventAll, r.WhileTurn)));
         }
     }
 
@@ -3071,7 +3071,7 @@ public sealed partial class GameEngine
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (Tou(o) <= 0) Gather(id, "704.5f: toughness 0 or less");
         }
-        // 704.5g: lethal damage or deathtouch (indestructible is not destroyed this way, 702.12).
+        // 704.5g: lethal damage; 704.5h: deathtouch (indestructible is not destroyed either way, 702.12).
         foreach (var id in s0.Battlefield)
         {
             if (!s0.Objects.TryGetValue(id, out var o)) continue;
@@ -3079,7 +3079,7 @@ public sealed partial class GameEngine
             if (HasKeyword(o, Keywords.Indestructible)) continue;
             int tough = Tou(o);
             if (tough > 0 && o.Damage >= tough) Gather(id, "704.5g: lethal damage");
-            else if (o.Damage > 0 && o.DeathtouchDamage) Gather(id, "704.5g: deathtouch");
+            else if (o.Damage > 0 && o.DeathtouchDamage) Gather(id, "704.5g: deathtouch"); // logged reason text: kept for log bytes (the rule is 704.5h; O-34)
         }
         // 704.5j: legend rule. Every duplicate but the kept one (lowest id: the existing approximation of the player's choice).
         foreach (var pl in s0.Players)

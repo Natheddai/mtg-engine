@@ -70,6 +70,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D60 | 0.3.28, triggered targets | A triggered ability's target is chosen at placement (after APNAP order) as a paused `AbilityTargetsRequest` naming the trigger, re-staged from state; a forced choice is not asked; no legal target removes it; 608.2b on resolution against its own selector; `stats` evaluated; `triggerTarget` in the manifest |
 | D61 | 0.3.29, "you may" | One `OptionalEffectRequest`/`Response` for every optional effect, asked as the effect is reached on resolution (state frozen; a "no" is a logged decision); effect flags `optional`/`ifYouDid` (each `ifYouDid` needs an earlier `optional`); triggered abilities keep one effect; declared approximation: asked even when the effect would do nothing |
 | D62 | 0.3.30, rolling dice | A roll is one logged `DiceRolledEvent` (results + new RNG state, I8); "one or more dice" triggers once per instruction; a triggered roll rides the stack item's `Pump` slot as an `AbilityEffect`; version-gated shapes via `TriggerShapesSince`. |
+| D63 | 0.3.31, prevention by origin | Whether a prevention wears out depends on where it came from: a resolved spell's entry (explicit controller) is a 615.7 shield, a permanent's is per event (615.10), "all" is never counted; the `turn` gate lives on the replacement entry and is read through the derived controller at the event. |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -686,3 +687,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   triggered rolls share one path. (4) *Version gating (I13).* "damage to self" in a trigger exists since 0.23 via the new
   `TriggerShapesSince`, kept out of the legacy `triggerShapes`, so every older file keeps its verdict and cause; the manifest
   oracle applies the same table. (5) *Fuzz.* Dice cards live only in seed % 8 == 6 and draw no random numbers while building decks.
+- 2026-12-04 (0.3.31, prevention by origin, ruling 767b7d2) — **D63.** (1) *One rule, origin decides (615.1a, 615.7, 615.10).*
+  `ReplacementEngine.CountsDown(e)`: only an entry made by `CreateSpellShields` (ControllerIndex >= 0) with a numeric amount is a
+  shield (counted, `NewRemaining`, retired at 0). A permanent's entry (`DetectReplacementEntry`, any duration) prevents up to its
+  amount in each event and logs no remaining amount. Existing v0.23 files keep their verdicts; their outcomes change (level-1 fix,
+  no schema change; I13 is about the schema). (2) *"all"* is a flag on the entry (`PreventAll`, omitted when false), never a big
+  number, never counted. (3) *The gate.* `WhileTurn` on the entry (omitted when null); `GateHolds` -> `ReplacementHolds` ->
+  `EffectHooks.TurnHolds(whose, controller)`, the controller being `ControllerOf` (I23), on the state the pass sees (615.1).
+  `turn` is not built elsewhere: the walkthrough's "the condition the engine already uses for activateIf" was wrong (it was
+  vocabulary only, not implemented); statics/activateIf/interveningIf stay open. The loader allows the gate on damage only.
+  (4) *Zero-amount events stay committed* (the fact plus its applications); every consumer reads the amount (120.8, 615.6).
+

@@ -704,7 +704,16 @@ public static class EffectHooks
     }
 
     public static bool ReplacementHolds(ReplacementEntry e, int controller, GameState state, CardDatabase cards)
-        => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, o => Ctl(o, state, cards, StoredCtl.Conditions));
+        => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, o => Ctl(o, state, cards, StoredCtl.Conditions))
+           && (e.WhileTurn == null || ReplacementEngine.TurnGate(e.WhileTurn, controller, state));
+
+    /// <summary>0.3.31 (ruling 767b7d2 change 6): the condition `turn` ("during your turn" / "during an opponent's turn"). `you`:
+    /// the active player is <paramref name="controller"/>, the reader's derived controller (I23: never the stored owner or
+    /// controller); `opponent`: the active player is another player (in this engine's multiplayer every other player is an
+    /// opponent). Read against the state the caller passes, i.e. when the event would happen (615.1). The one evaluator of the
+    /// condition: today only the replacement gate calls it (`activateIf`/`interveningIf`/statics `turn` are not built).</summary>
+    public static bool TurnHolds(string whose, int controller, GameState state)
+        => whose == "you" ? state.ActivePlayer == controller : state.ActivePlayer != controller;
 
     /// <summary>CZ (0.3.23, CR 903.3/903.3d, INT-16): a commander card object (never a token, token copy or spell copy; a commander
     /// under a copy effect stays one).</summary>
@@ -1052,7 +1061,7 @@ public static class ReplacementEngine
                     && MatchesDamageTarget(e, dd, controller, es, cards)
                     && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, es, cards)
                     && dd.Amount > 0
-                    && (e.InsteadNode == "preventDamage" ? e.ShieldRemaining > 0
+                    && (e.InsteadNode == "preventDamage" ? !CountsDown(e) || e.ShieldRemaining > 0
                         : e.InsteadNode == "draw" ? e.InsteadAmount >= 1
                         : e.InsteadNode == "gainLife" ? e.InsteadAmount >= 1 && !e.InsteadDoubles
                         : e.InsteadNode == "createToken" ? e.InsteadAmount >= 1 && e.InsteadTokenId != null
@@ -1227,16 +1236,31 @@ public static class ReplacementEngine
                         break;
                     }
                     if (e.InsteadNode != "preventDamage") break; // cross-kind only above; anything else does not apply
-                    if (e.ShieldRemaining <= 0) break; // exhausted shields retire on exhaustion; never apply empty
-                    int prevented = Math.Min(dd.Amount, e.ShieldRemaining);
+                    // 0.3.31 (ruling 767b7d2 change 1): one rule, whether it wears out depends on where it came from. A
+                    // shield made by a resolving spell counts down and retires at 0 (615.7); a static ability's prevention
+                    // prevents up to its amount in EACH applicable event, separately (615.10), and is never counted or
+                    // exhausted. "all" is the amount word of the same rule: the whole event, never counted (615.1a, 615.6).
+                    bool counts = CountsDown(e);
+                    if (counts && e.ShieldRemaining <= 0) break; // exhausted shields retire on exhaustion; never apply empty
+                    int cap = e.PreventAll ? dd.Amount : counts ? e.ShieldRemaining : e.InsteadAmount;
+                    int prevented = Math.Min(dd.Amount, cap);
                     if (prevented <= 0) break; // event already fully prevented: no-op, shield untouched, no application
                     int left = dd.Amount - prevented;
-                    int remain = e.ShieldRemaining - prevented;
-                    int gained = dd.LifeGained > 0 ? left : 0; // lifelink tracks damage actually dealt
+                    int gained = dd.LifeGained > 0 ? left : 0; // lifelink tracks damage actually dealt (702.15b)
                     cur = dd with { Amount = left, LifeGained = gained };
-                    bool exhausted = remain <= 0;
-                    applied.Add(new ReplacementApplication(e.Id, "preventDamage", remain, exhausted,
-                        $"replacement #{e.Id} ({e.SourceDefId}) prevented {prevented} damage ({remain} shield left)"));
+                    if (counts)
+                    {
+                        int remain = e.ShieldRemaining - prevented;
+                        bool exhausted = remain <= 0;
+                        applied.Add(new ReplacementApplication(e.Id, "preventDamage", remain, exhausted,
+                            $"replacement #{e.Id} ({e.SourceDefId}) prevented {prevented} damage ({remain} shield left)"));
+                    }
+                    else
+                    {
+                        bool ablExhaust = e.PreventAll && (TestPreventAblation & PreventAblation.ExhaustsLikeShield) != 0; // ablation only
+                        applied.Add(new ReplacementApplication(e.Id, "preventDamage", null, ablExhaust,
+                            $"replacement #{e.Id} ({e.SourceDefId}) prevented {prevented} damage{(e.PreventAll ? " (all)" : "")}"));
+                    }
                     break;
                 }
                 case LifeChangedEvent lf when MatchesLife(e, lf, controller, state):
@@ -1308,6 +1332,28 @@ public static class ReplacementEngine
         if (src.Zone != Zone.Battlefield) return false; // 614 analog of 611.2a: source must be on the battlefield
         controller = EffectHooks.Ctl(src, state, cards, StoredCtl.Replacement); // I23: a stolen source's replacement is the thief's (614)
         return true;
+    }
+
+    /// <summary>0.3.31 TEST-ONLY ablations (ruling 767b7d2): GateIgnoresTurn (the `turn` gate always holds), WhoseOpponent (`you`
+    /// read as `opponent` and back), ExhaustsLikeShield (an "all" entry retires after its first application), StaticCountsDown
+    /// (a static's finite prevention is counted down like a spell's shield: the pre-0.3.31 behaviour, 615.10 broken). Never set
+    /// by engine code; the runner's StaticGuard fails any test that leaves one set.</summary>
+    [Flags] internal enum PreventAblation { None = 0, GateIgnoresTurn = 1, WhoseOpponent = 2, ExhaustsLikeShield = 4, StaticCountsDown = 8 }
+    internal static PreventAblation TestPreventAblation { get; set; }
+
+    /// <summary>0.3.31 (615.7 vs 615.10): a preventDamage entry is counted down (a shield) only when a resolving spell or
+    /// ability created it (`CreateSpellShields`: the entry carries its explicit controller, ControllerIndex &gt;= 0) and its
+    /// amount is a number. A permanent's replacement ability (`DetectReplacementEntry`, ControllerIndex -1), whatever its
+    /// duration, applies separately to each event; "all" is never counted.</summary>
+    internal static bool CountsDown(ReplacementEntry e)
+        => !e.PreventAll && (e.ControllerIndex >= 0 || (TestPreventAblation & PreventAblation.StaticCountsDown) != 0);
+
+    /// <summary>The replacement gate's `turn` reading (ruling 767b7d2 change 6), with the test ablations.</summary>
+    internal static bool TurnGate(string whose, int controller, GameState state)
+    {
+        if ((TestPreventAblation & PreventAblation.GateIgnoresTurn) != 0) return true;
+        if ((TestPreventAblation & PreventAblation.WhoseOpponent) != 0) whose = whose == "you" ? "opponent" : "you";
+        return EffectHooks.TurnHolds(whose, controller, state);
     }
 
     private static bool GateHolds(ReplacementEntry e, GameState state, CardDatabase cards)

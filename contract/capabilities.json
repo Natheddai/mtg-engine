@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.30",
-  "dsl": "0.23",
+  "engine": "0.3.31",
+  "dsl": "0.24",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -24,7 +24,8 @@
     "0.20",
     "0.21",
     "0.22",
-    "0.23"
+    "0.23",
+    "0.24"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -242,6 +243,39 @@
       "evaluatedOn": "stateBeforeTheMove"
     },
     "tokens": "ignored"
+  },
+  "prevention": {
+    "since": "0.24",
+    "amountWords": [
+      "all"
+    ],
+    "gateConditions": [
+      "controls",
+      "controlsCommander",
+      "turn"
+    ],
+    "turnWhose": [
+      "opponent",
+      "you"
+    ],
+    "turnGateEvents": [
+      "damage"
+    ],
+    "static": "eachEvent",
+    "resolved": "shield"
+  },
+  "delayedTriggers": {
+    "effectsNotImplemented": [
+      "attach",
+      "createToken",
+      "pump",
+      "rollDice",
+      "sacrifice",
+      "search"
+    ],
+    "flagsNotImplemented": [
+      "optional"
+    ]
   },
   "triggerScopes": [
     "each",

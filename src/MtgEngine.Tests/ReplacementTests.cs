@@ -284,34 +284,29 @@ public static class ReplacementTests
     [MtgTest]
     public static void Test_Replacement_FogPartialExhaust()
     {
+        // 0.3.31 (ruling 767b7d2 change 1, CR 615.10): a permanent's "prevent 3" applies to EACH damage event separately; it is
+        // never counted down or exhausted. (Before 0.3.31 this pinned a shield: 0, then 1 through and retired, then 2.)
         var db = Overlay(Fog());
         var eng = Fresh2P(db, Mine(("forest", 20), ("t_fog", 4)), new List<string>(OppBase), 501);
         int fog = TestHelpers.SetupCreature(eng, 0, "t_fog");
         int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
         int entryId = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == fog).Effect.Id;
-        // Hit 1 (2 dmg vs shield 3): fully prevented, 1 shield left, life stays 20.
         int a0 = eng.Log.OfType<ReplacementAppliedEvent>().Count();
-        AttackFromOpp(eng, bear, 0);
-        var dev1 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(0, dev1.Amount);
-        Assert.Equal(20, eng.State.Players[0].Life);
-        var apps1 = eng.Log.OfType<ReplacementAppliedEvent>().Skip(a0).ToList();
-        Assert.Equal(1, apps1.Count);
-        Assert.Equal(entryId, apps1[0].ReplacementId);
-        Assert.Equal(1, apps1[0].NewRemaining);
-        // Hit 2: prevents the last 1, 1 gets through, shield exhausts and retires.
-        AttackFromOpp(eng, bear, 0);
-        var dev2 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(1, dev2.Amount);
-        Assert.Equal(19, eng.State.Players[0].Life);
-        Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == entryId), "exhausted shield must retire");
-        // Hit 3: unreplaced, full 2.
-        int a2 = eng.Log.OfType<ReplacementAppliedEvent>().Count();
-        AttackFromOpp(eng, bear, 0);
-        var dev3 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(2, dev3.Amount);
-        Assert.Equal(17, eng.State.Players[0].Life);
-        Assert.Equal(a2, eng.Log.OfType<ReplacementAppliedEvent>().Count());
+        for (int hit = 1; hit <= 3; hit++)
+        {
+            int before = eng.Log.OfType<ReplacementAppliedEvent>().Count();
+            AttackFromOpp(eng, bear, 0);
+            var dev = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
+            Assert.Equal(0, dev.Amount, $"hit {hit}: 2 damage vs prevent 3, all prevented");
+            Assert.Equal(20, eng.State.Players[0].Life);
+            var apps = eng.Log.OfType<ReplacementAppliedEvent>().Skip(before).ToList();
+            Assert.Equal(1, apps.Count);
+            Assert.Equal(entryId, apps[0].ReplacementId);
+            Assert.Null(apps[0].NewRemaining, "a static prevention states no remaining amount (615.10)");
+            Assert.Equal(3, eng.State.ReplacementEffects.First(e => e.Id == entryId).ShieldRemaining);
+        }
+        Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == entryId), "a static prevention never exhausts");
+        Assert.Equal(a0 + 3, eng.Log.OfType<ReplacementAppliedEvent>().Count());
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
@@ -329,32 +324,32 @@ public static class ReplacementTests
         int fog = TestHelpers.SetupCreature(eng, 0, "t_fog");
         int entryId = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == fog).Effect.Id;
         int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
-        // Hit 1: 2 prevented, 1 shield left, life stays 20.
+        // 0.3.31 (615.10, ruling 767b7d2): the permanent's prevention is not a shield; the lockstep part stands (the applied fact is
+        // logged after the damage event, and StateAt(dev.Seq) contains the damage). Before 0.3.31: 1 left, then 1 through and retired.
+        // Hit 1: 2 prevented, life stays 20.
         AttackFromOpp(eng, bear, 0);
         var dev1 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
         Assert.Equal(0, dev1.Amount);
         Assert.Equal(20, eng.State.Players[0].Life);
         var at1 = GameEngine.RebuildFromLog(eng.Log.TakeWhile(e => e.Seq <= dev1.Seq).ToList());
         Assert.Equal(20, at1.Players[0].Life);
-        // The consumption fact is logged after the damage event, so as of the
-        // damage Seq the shield still shows its installed amount; at the
-        // applied fact's Seq it shows 1 left.
         var app1 = eng.Log.OfType<ReplacementAppliedEvent>().First(a => a.TargetEventSeq == dev1.Seq);
         Assert.Equal(entryId, app1.ReplacementId);
-        Assert.Equal(3, at1.ReplacementEffects.First(e => e.Id == entryId).ShieldRemaining);
+        Assert.True(dev1.Seq < app1.Seq, "the applied fact follows its damage event");
+        Assert.Null(app1.NewRemaining);
         var atApp1 = GameEngine.RebuildFromLog(eng.Log.TakeWhile(e => e.Seq <= app1.Seq).ToList());
-        Assert.Equal(1, atApp1.ReplacementEffects.First(e => e.Id == entryId).ShieldRemaining);
-        // Hit 2: exhausts — 1 prevented, 1 gets through, life 19, entry retires.
+        Assert.Equal(3, atApp1.ReplacementEffects.First(e => e.Id == entryId).ShieldRemaining);
+        // Hit 2: the same — all 2 prevented, life 20, the entry stays.
         AttackFromOpp(eng, bear, 0);
         var dev2 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(1, dev2.Amount);
-        Assert.Equal(19, eng.State.Players[0].Life);
+        Assert.Equal(0, dev2.Amount);
+        Assert.Equal(20, eng.State.Players[0].Life);
         var at2 = GameEngine.RebuildFromLog(eng.Log.TakeWhile(e => e.Seq <= dev2.Seq).ToList());
-        Assert.Equal(19, at2.Players[0].Life);
-        Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == entryId), "exhausted shield must retire");
+        Assert.Equal(20, at2.Players[0].Life);
+        Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == entryId), "a static prevention never exhausts");
         var atEnd = GameEngine.RebuildFromLog(eng.Log.ToList());
         Assert.True(GameSerialization.StatesEqual(eng.State, atEnd), "full rebuild must equal live state");
-        Assert.False(atEnd.ReplacementEffects.Any(e => e.Id == entryId), "exhausted entry retired in rebuild");
+        Assert.True(atEnd.ReplacementEffects.Any(e => e.Id == entryId), "the entry is still there in the rebuild");
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
@@ -369,28 +364,24 @@ public static class ReplacementTests
         int idOld = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == fog3).Effect.Id;
         int idNew = eng.Log.OfType<ReplacementCreatedEvent>().First(e => e.Effect.SourceObjectId == fog2).Effect.Id;
         int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
-        // 2 damage vs shields 3 + 2: the OLDER entry applies first and takes
+        // 2 damage vs prevent 3 + prevent 2: the OLDER entry applies first and takes
         // all of it; the newer sees a fully-prevented remainder (no-op, no log).
+        // 0.3.31 (615.10, ruling 767b7d2): both are a permanent's preventions, so the second hit is the same as the first (before
+        // 0.3.31 the older was counted down to 1, then exhausted on hit 2 with the newer taking the last 1).
         int a0 = eng.Log.OfType<ReplacementAppliedEvent>().Count();
-        AttackFromOpp(eng, bear, 0);
-        var dev = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(0, dev.Amount);
-        var apps = eng.Log.OfType<ReplacementAppliedEvent>().Skip(a0).ToList();
-        Assert.Equal(1, apps.Count);
-        Assert.Equal(idOld, apps[0].ReplacementId);
-        Assert.Equal(1, apps[0].NewRemaining);
-        // Second hit (2 vs 1 + 2): older prevents 1 and exhausts, newer takes
-        // the last 1 — deterministic timestamp-then-id order.
-        AttackFromOpp(eng, bear, 0);
-        var dev2 = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
-        Assert.Equal(0, dev2.Amount);
-        var apps2 = eng.Log.OfType<ReplacementAppliedEvent>().Skip(a0 + 1).ToList();
-        Assert.Equal(2, apps2.Count);
-        Assert.Equal(idOld, apps2[0].ReplacementId);
-        Assert.Equal(0, apps2[0].NewRemaining);
-        Assert.Equal(idNew, apps2[1].ReplacementId);
-        Assert.Equal(1, apps2[1].NewRemaining);
-        Assert.True(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idOld), "exhausted older shield must retire");
+        for (int hit = 1; hit <= 2; hit++)
+        {
+            int before = eng.Log.OfType<ReplacementAppliedEvent>().Count();
+            AttackFromOpp(eng, bear, 0);
+            var dev = eng.Log.OfType<DamageDealtEvent>().Last(d => d.RecipientPlayerIndex == 0 && d.IsCombat);
+            Assert.Equal(0, dev.Amount);
+            var apps = eng.Log.OfType<ReplacementAppliedEvent>().Skip(before).ToList();
+            Assert.Equal(1, apps.Count, $"hit {hit}: one application");
+            Assert.Equal(idOld, apps[0].ReplacementId);
+            Assert.Null(apps[0].NewRemaining);
+        }
+        Assert.Equal(a0 + 2, eng.Log.OfType<ReplacementAppliedEvent>().Count());
+        Assert.False(eng.Log.OfType<ReplacementRetiredEvent>().Any(e => e.EffectId == idOld || e.EffectId == idNew), "neither is exhausted");
         FuzzTests.ValidateState(eng);
         AssertReplayEqual(eng);
     }
@@ -672,7 +663,7 @@ public static class ReplacementTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.30", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.31", root.GetProperty("engine").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters" }), "instead nodes must be exactly the hook six + C1's three entry modifications");
         Assert.Equal(0, root.GetProperty("insteadNodesDefinedNotImplemented").GetArrayLength());

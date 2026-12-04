@@ -268,10 +268,16 @@ public static class FuzzTests
         {
             if (!seenRepl.Add(e.Id)) throw new Exception($"Duplicate replacement id {e.Id}.");
             if (e.Id >= s.NextReplacementId) throw new Exception($"Replacement {e.Id} >= watermark {s.NextReplacementId}.");
-            if (e.InsteadNode == "preventDamage")
+            if (e.InsteadNode == "preventDamage" && e.PreventAll) // 0.3.31: "all" is never counted (stored amount 0)
+            {
+                if (e.InsteadAmount != 0 || e.ShieldRemaining != 0) throw new Exception($"Replacement {e.Id} prevent-all carries an amount.");
+            }
+            else if (e.InsteadNode == "preventDamage")
             {
                 if (e.ShieldRemaining <= 0) throw new Exception($"Replacement {e.Id} exhausted shield still active.");
                 if (e.ShieldRemaining > e.InsteadAmount) throw new Exception($"Replacement {e.Id} shield above installed amount.");
+                if (e.ControllerIndex < 0 && e.ShieldRemaining != e.InsteadAmount && ReplacementEngine.TestPreventAblation == ReplacementEngine.PreventAblation.None)
+                    throw new Exception($"Replacement {e.Id} (a permanent's prevention) was counted down (615.10).");
             }
             if (e.InsteadDoubles && (e.InsteadNode != "gainLife" || e.InsteadAmount != 0 || e.ReplacesEvent != "lifeGain"))
                 throw new Exception($"Replacement {e.Id} doubling outside lifeGain-replaces gainLife/amount-zero.");
