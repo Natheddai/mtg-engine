@@ -71,6 +71,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D61 | 0.3.29, "you may" | One `OptionalEffectRequest`/`Response` for every optional effect, asked as the effect is reached on resolution (state frozen; a "no" is a logged decision); effect flags `optional`/`ifYouDid` (each `ifYouDid` needs an earlier `optional`); triggered abilities keep one effect; declared approximation: asked even when the effect would do nothing |
 | D62 | 0.3.30, rolling dice | A roll is one logged `DiceRolledEvent` (results + new RNG state, I8); "one or more dice" triggers once per instruction; a triggered roll rides the stack item's `Pump` slot as an `AbilityEffect`; version-gated shapes via `TriggerShapesSince`. |
 | D63 | 0.3.31, prevention by origin | Whether a prevention wears out depends on where it came from: a resolved spell's entry (explicit controller) is a 615.7 shield, a permanent's is per event (615.10), "all" is never counted; the `turn` gate lives on the replacement entry and is read through the derived controller at the event. |
+| D64 | 0.3.32, the player surface | Hidden information is enforced at the surface, not in state: a player program holds a `PlayerSeat` (its view, its request, a submit for its seat only, card facts it may know); views and `Payable`/`Affordable`/`ManaPlan` are computed on demand, never stored or logged; a rejection naming an id the seat may not see is one generic message; `State` and the test hooks are internal; the log text uses `\n` everywhere. |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -697,4 +698,17 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   `turn` is not built elsewhere: the walkthrough's "the condition the engine already uses for activateIf" was wrong (it was
   vocabulary only, not implemented); statics/activateIf/interveningIf stay open. The loader allows the gate on damage only.
   (4) *Zero-amount events stay committed* (the fact plus its applications); every consumer reads the amount (120.8, 615.6).
-
+- 2026-12-05 (0.3.32, the player surface, rulings f6a4b8c and f6653ff) — **D64.** (1) *Where hidden information is enforced.*
+  Not in state (state holds every card, I8 needs it) but at the surface: `PlayerApi.cs`. A player program is given only a
+  `PlayerSeat`; `ViewFor`, `PendingFor`, `SubmitDecision`, `Pending` and `Log` are runner-only, because the first three take any
+  seat number and the last two carry other seats' information. The proof is a test, not a type: the non-interference test permutes
+  the hidden cards and compares views, rejection reasons and card-facts answers byte for byte. (2) *Read-only, never logged.* Views,
+  card facts, `Payable`, `Affordable` and `ManaPlan` are computed from live state on demand (I10); the `AvailableAction` fields are
+  `[JsonIgnore]` init properties (requests are logged inside `DecisionLoggedEvent`). The activations offered only with a plan are
+  the one thing that reaches the log: as entries of the logged priority request (their flags do not); the fuzz bot skips them, so
+  every game plays as before. (3) *The plan* uses only offered mana abilities whose cost is exactly {T} (a fixed, documented rule;
+  exact feasibility by Hall's condition), never the ability's own source when the ability taps or sacrifices it. (4) *Rejections*
+  for an action not on offer check `VisibleTo` before any lookup and give one message for every hidden id. (5) *Card facts* answer
+  only for definitions the seat may know (own decklist and commanders, its view, its request), so they cannot tell a bot what is
+  in an opponent's deck. (6) *Internal back doors* (`State`, `Test*`, staged accessors): `InternalsVisibleTo` keeps the tests;
+  `Costs`, `RebuildFromLog`, `GameSerialization` stay public, not on the surface. (7) *Line endings:* `LogToJson` writes `\n`.

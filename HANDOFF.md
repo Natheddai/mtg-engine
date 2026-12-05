@@ -3,24 +3,25 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.31, Card DSL schema v0.24.
-- **Current ruling:** `f6a4b8c` — slice 6 approved; next the player surface for `mtg-play` (milestone 2 prerequisite).
-  **Step 1 pushed:** the written walkthrough `docs/PLAYER_API.md` (surface 1.0.0, `ViewFor`, `PendingFor`, `Payable`,
-  `Status`/`VerifyReplay`, back doors, hidden-information audit A-1..A-4). **Waiting for the reviewer's go** before step 2 (code,
-  0.3.32, both `dist/` folders). The checker stays `dist/engine-checkcard-0.3.31`; listing `README.md` in its `SHA256SUMS` rides on
-  0.3.32 (ruling eb69afd item 6a). Earlier: `eb69afd` (slice 6, the four-deck game), `767b7d2` (0.3.31 prevention by origin).
+- **Version:** engine 0.3.32, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0.
+- **Current ruling:** `f6653ff` — player surface step 1 approved with additions; **step 2 pushed** (0.3.32): `PlayerApi.cs`
+  (views, the `PlayerSeat` handle, `Status`, `VerifyReplay`, card facts), `EngineAffordable.cs` (`Payable`/`Affordable`/`ManaPlan`,
+  activations offered with a plan), generic rejections for hidden ids, `State`/`Test*`/staged accessors internal, `LogToJson` with
+  `\n`. Both release folders: `dist/engine-checkcard-0.3.32/`, `dist/engine-player-0.3.32/`. Waiting for review. Earlier: `f6a4b8c`
+  (player surface step 1), `eb69afd` (slice 6, the four-deck game), `767b7d2` (0.3.31 prevention by origin).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** tests only. `DeckGameTests.cs` (sums, R-5(b) load/check-card, stand-ins, the game, Frodo/Dáin/Vrondiss
-  scenarios from the compiled cards), `decks/` (the relay's six files), `FuzzTests.cs` (`RandomDecision` extracted unchanged;
-  Adventure casts priced before the bots pick them).
+- **This slice touched:** `PlayerApi.cs`, `EngineAffordable.cs` (new); `Decisions.cs` (`AvailableAction` fields, `ManaStep`);
+  `Engine.cs` (priority request priced, `HiddenRejection`, internals); `EngineActivated.cs` (`AvailableAbilities` with needs-mana
+  offers); `Serialization.cs` (`\n`); tests `PlayerSurfaceTests.cs`, `FuzzTests.cs` (`OnStep`/`OnGameEnd` seams, the `fuzz-digest`
+  command, the bot skips not-payable activations). Docs: `PLAYER_API.md`, `ARCHITECTURE.md` (+ the face-down obligation), D64.
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
-  with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). The five public `Test*` hooks on
-  `GameEngine` become internal when the player surface for `mtg-play` is documented and versioned.
+  with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
+  `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 
 ## Open items
@@ -144,8 +145,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 ## Roles
 - Engine builder (this repo). Compiler builder (own repo; reads only
   `contract/`, which this repo vendors at the release SHA the reviewer
-  names). Reviewer (separate chat; reads GitHub: commits, CI check-runs,
-  `reports/`).
+  names). Play builder (own repo `mtg-play`; reads only this repo's
+  `dist/engine-player-<version>/`, through the reviewer's relay). Reviewer
+  (separate chat; reads GitHub: commits, CI check-runs, `reports/`).
 
 ## Process (full text: `CLAUDE.md`, `CONTRIBUTING.md`)
 - One slice, then stop. Push to `origin/main`; CI green on the pushed SHA;

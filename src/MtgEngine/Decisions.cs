@@ -44,7 +44,21 @@ public enum PriorityActionType { Pass, PlayLand, CastSpell, ActivateManaAbility,
 /// <summary>One legal priority action. AbilityIndex (0.3.1) names which of the object's activated abilities
 /// (CardDefinition.Activated) an ActivateAbility entry is; serialized only when nonzero, so older logs read unchanged.</summary>
 public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, string DefinitionId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AbilityIndex = 0)
+{
+    /// <summary>0.3.32 (PLAYER_API.md §4): the seat's current mana pool pays this action's total now. Never serialized (the log's
+    /// bytes do not move); true on a request read back from a log.</summary>
+    [JsonIgnore] public bool Payable { get; init; } = true;
+    /// <summary>0.3.32 (ruling f6653ff item 3): the pool plus a plan of the seat's offered {T}-only mana abilities pays it. Never serialized.</summary>
+    [JsonIgnore] public bool Affordable { get; init; } = true;
+    /// <summary>0.3.32: when Affordable and not Payable, the mana abilities to activate first (in order), by the documented rule;
+    /// otherwise empty. Not promised to stay valid after another action changes the board. Never serialized.</summary>
+    [JsonIgnore] public ImmutableArray<ManaStep> ManaPlan { get; init; } = ImmutableArray<ManaStep>.Empty;
+}
+
+/// <summary>0.3.32 (ruling f6653ff item 3): one step of a mana plan. Type and AbilityIndex name the exact offered action
+/// (ActivateManaAbility or ActivateAbility); Choice answers the ManaChoiceRequest that ability asks, when it asks one.</summary>
+public sealed record ManaStep(PriorityActionType Type, int ObjectId, int AbilityIndex, ManaColor? Choice);
 
 public sealed record PriorityActionRequest(int RequestId, int PlayerIndex, TurnStep Step, bool CanPlaySorcerySpeed, ImmutableArray<AvailableAction> Available)
     : DecisionRequest(RequestId, PlayerIndex, "Priority");

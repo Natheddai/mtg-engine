@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+// 0.3.32 (PLAYER_API.md §4, ruling f6653ff item 3): what each priority action costs against what the seat could pay. `Payable`: the
+// current pool pays the engine's own total (Costs). `Affordable`: the pool plus mana from the seat's offered {T}-only mana abilities
+// pays it (605.1a: mana abilities of both kinds, plain lands and ActivateAbility with IsManaAbility). `ManaPlan`: one such plan, by a
+// fixed rule. Read-only: nothing here appends an event or changes state; requests carry the results in [JsonIgnore] fields only.
+
+namespace MtgEngine;
+
+public sealed partial class GameEngine
+{
+    /// <summary>TEST-ONLY switch for the digest proof (report): the priority request offers no activation that needs mana first, as
+    /// before 0.3.32. Never set by engine code.</summary>
+    internal static bool TestHideAffordableOffers { get; set; }
+
+    /// <summary>One way a mana source can be used: the offered action that names it, the mana it makes, and the colour to answer
+    /// its ManaChoiceRequest with (null when it asks none).</summary>
+    private sealed record PlanVariant(PriorityActionType Type, int AbilityIndex, ManaPool Produced, ManaColor? Choice);
+
+    /// <summary>One source: an object whose offered mana abilities cost only {T} (so it is used at most once). Simple when every
+    /// variant makes one mana: then it is one unit of mana of any of its variants' colours.</summary>
+    private sealed record PlanSource(int ObjectId, ImmutableArray<PlanVariant> Variants)
+    {
+        public bool Simple => Variants.All(v => v.Produced.Total == 1);
+        public bool SingleColour => Variants.Select(v => ColorMask(v.Produced)).Distinct().Count() == 1 && Variants.All(v => BitCount(ColorMask(v.Produced)) == 1);
+        public int UnitMask => Variants.Aggregate(0, (m, v) => m | ColorMask(v.Produced));
+    }
+
+    private static readonly ManaColor[] ColorOrder = { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless };
+    private static int Amount(ManaPool p, int c) => c switch { 0 => p.White, 1 => p.Blue, 2 => p.Black, 3 => p.Red, 4 => p.Green, _ => p.Colorless };
+    private static int Demand(ManaCost k, int c) => c switch { 0 => k.White, 1 => k.Blue, 2 => k.Black, 3 => k.Red, 4 => k.Green, _ => k.Colorless };
+    private static int ColorMask(ManaPool p) { int m = 0; for (int c = 0; c < 6; c++) if (Amount(p, c) > 0) m |= 1 << c; return m; }
+    private static int BitCount(int m) { int n = 0; while (m != 0) { n += m & 1; m >>= 1; } return n; }
+    private static ManaPool Plus(ManaPool a, ManaPool b)
+        => new(a.White + b.White, a.Blue + b.Blue, a.Black + b.Black, a.Red + b.Red, a.Green + b.Green, a.Colorless + b.Colorless);
+    private static ManaPool One(ManaColor c, int n) => c switch
+    {
+        ManaColor.White => new(n, 0, 0, 0, 0, 0), ManaColor.Blue => new(0, n, 0, 0, 0, 0), ManaColor.Black => new(0, 0, n, 0, 0, 0),
+        ManaColor.Red => new(0, 0, 0, n, 0, 0), ManaColor.Green => new(0, 0, 0, 0, n, 0), _ => new(0, 0, 0, 0, 0, n),
+    };
+
+    /// <summary>Whether <paramref name="pool"/> plus one unit for each mask in <paramref name="units"/> (a unit may be any colour in its
+    /// mask) pays <paramref name="cost"/>. Exact: the coloured demands are a bipartite matching, decided by Hall's condition over the
+    /// 63 colour sets; generic needs only the count.</summary>
+    private static bool PaysWithUnits(ManaPool pool, ManaCost cost, IReadOnlyList<int> units)
+    {
+        if (pool.Total + units.Count < cost.Total) return false;
+        for (int mask = 1; mask < 64; mask++)
+        {
+            int need = 0, have = 0;
+            for (int c = 0; c < 6; c++) if ((mask & (1 << c)) != 0) { need += Demand(cost, c); have += Amount(pool, c); }
+            if (need == 0) continue;
+            foreach (var u in units) if ((u & mask) != 0) have++;
+            if (have < need) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Whether the pool plus every source in <paramref name="use"/> (each used once, any variant) pays the cost.</summary>
+    private static bool Feasible(ManaPool pool, ManaCost cost, IReadOnlyList<PlanSource> use)
+    {
+        var units = use.Where(s => s.Simple).Select(s => s.UnitMask).ToList();
+        var complex = use.Where(s => !s.Simple).ToList();
+        bool Rec(int i, ManaPool p)
+        {
+            if (i == complex.Count) return PaysWithUnits(p, cost, units);
+            foreach (var v in complex[i].Variants) if (Rec(i + 1, Plus(p, v.Produced))) return true;
+            return false;
+        }
+        return Rec(0, pool);
+    }
+
+    /// <summary>The seat's offered mana sources whose only cost is {T} (ruling f6653ff item 3): plain mana abilities (ActivateManaAbility)
+    /// and offered, payable ActivateAbility mana abilities whose total cost is zero, whose costs are only {T}, and whose every effect
+    /// adds mana with at most one colour choice. Grouped by object (one {T} each). <paramref name="exclude"/>: an object the action
+    /// itself taps or sacrifices.</summary>
+    private List<PlanSource> PlanSources(int pi, IEnumerable<AvailableAction> offered, int? exclude)
+    {
+        var byObj = new SortedDictionary<int, List<PlanVariant>>();
+        void Add(int id, PlanVariant v) { if (!byObj.TryGetValue(id, out var l)) byObj[id] = l = new(); l.Add(v); }
+        foreach (var a in offered)
+        {
+            if (exclude == a.CardObjectId || !State.Objects.TryGetValue(a.CardObjectId, out var o)) continue;
+            if (a.Type == PriorityActionType.ActivateManaAbility)
+            {
+                var abs = ManaAbilitiesOf(o);
+                if (a.AbilityIndex >= 0 && a.AbilityIndex < abs.Count) Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, One(abs[a.AbilityIndex].Color, 1), null));
+                continue;
+            }
+            if (a.Type != PriorityActionType.ActivateAbility || !a.Payable) continue;
+            if (!TryAbility(o.Id, a.AbilityIndex, out _, out _, out var ab) || !ab.IsManaAbility) continue;
+            var k = ab.Costs;
+            if (!k.Tap || k.Untap || k.SacrificeSelf || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0) continue;
+            if (!TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue;
+            if (ab.Effects.Any(e => e.Effect != CardEffect.AddMana || e.Optional || e.IfYouDid)) continue;
+            var fixedPart = new ManaPool(0, 0, 0, 0, 0, 0);
+            (int Amount, ImmutableArray<ManaColor> Opts)? choice = null;
+            bool usable = true;
+            foreach (var e in ab.Effects)
+            {
+                ImmutableArray<ManaColor>? opts = e.FromCommanderIdentity ? EffectHooks.CommanderIdentity(pi, State, Cards)
+                    : e.Choice is { Length: > 1 } ch ? ch : null;
+                if (e.FromCommanderIdentity && opts is not { IsEmpty: false }) { usable = false; break; } // no identity: no mana
+                if (opts is { Length: > 1 } o2)
+                {
+                    if (choice != null) { usable = false; break; } // two choices in one ability: not planned
+                    choice = (e.Value, o2);
+                }
+                else fixedPart = Plus(fixedPart, One(opts?[0] ?? e.Color ?? e.Choice!.Value[0], e.Value));
+            }
+            if (!usable) continue;
+            if (choice is { } cc)
+                foreach (var col in cc.Opts) Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, Plus(fixedPart, One(col, cc.Amount)), col));
+            else Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, fixedPart, null));
+        }
+        // The documented order: single-colour sources first, then the rest; ascending object id within each.
+        return byObj.Select(kv => new PlanSource(kv.Key, kv.Value.ToImmutableArray()))
+            .OrderBy(s => s.SingleColour ? 0 : 1).ThenBy(s => s.ObjectId).ToList();
+    }
+
+    /// <summary>The plan for <paramref name="cost"/> (null when not affordable). Rule: start from every source; going from the last
+    /// source in the order back to the first, leave a source out when the rest still pays; then, in order, give each kept source its
+    /// first variant (ability index, then the colours in the order the ability lists them) that still lets the rest pay.</summary>
+    private ImmutableArray<ManaStep>? PlanFor(ManaPool pool, ManaCost cost, List<PlanSource> sources)
+    {
+        if (!Feasible(pool, cost, sources)) return null;
+        var keep = sources.ToList();
+        for (int i = sources.Count - 1; i >= 0; i--)
+        {
+            var without = keep.Where(s => s.ObjectId != sources[i].ObjectId).ToList();
+            if (Feasible(pool, cost, without)) keep = without;
+        }
+        var steps = ImmutableArray.CreateBuilder<ManaStep>();
+        var p = pool;
+        for (int i = 0; i < keep.Count; i++)
+        {
+            var rest = keep.Skip(i + 1).ToList();
+            var v = keep[i].Variants.First(x => Feasible(Plus(p, x.Produced), cost, rest)); // exists: the set as a whole is feasible
+            p = Plus(p, v.Produced);
+            steps.Add(new ManaStep(v.Type, keep[i].ObjectId, v.AbilityIndex, v.Choice));
+        }
+        var plan = steps.ToImmutable();
+        if ((TestViewAblation & ViewAblation.PlanDropsStep) != 0 && plan.Length > 0) plan = plan.RemoveAt(plan.Length - 1);
+        return plan;
+    }
+
+    /// <summary>Price one action (PLAYER_API.md §4): Payable against the pool, Affordable with the {T}-only sources, and a plan when
+    /// it is affordable but not payable now.</summary>
+    private AvailableAction Priced(AvailableAction a, ManaCost total, ManaPool pool, List<PlanSource> sources)
+    {
+        if (pool.CanPay(total)) return a with { Payable = true, Affordable = true };
+        var plan = PlanFor(pool, total, sources);
+        return plan is { } pl ? a with { Payable = false, Affordable = true, ManaPlan = pl } : a with { Payable = false, Affordable = false };
+    }
+
+    /// <summary>Fill Payable / Affordable / ManaPlan on a priority request's actions. <paramref name="needsMana"/>: activations offered
+    /// only if a plan makes them payable (dropped when none does). Returns the request's final action list.</summary>
+    private ImmutableArray<AvailableAction> PriceActions(int pi, List<AvailableAction> offered, HashSet<AvailableAction> needsMana) // reference set: records with equal fields stay distinct
+    {
+        var pool = State.Players[pi].Mana;
+        var all = PlanSources(pi, offered.Where(a => !needsMana.Contains(a)), null);
+        var res = ImmutableArray.CreateBuilder<AvailableAction>(offered.Count);
+        foreach (var a in offered)
+        {
+            switch (a.Type)
+            {
+                case PriorityActionType.CastSpell:
+                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId), pool, all));
+                    break;
+                case PriorityActionType.CastAdventure:
+                    res.Add(Priced(a, Costs.SpellTotal(State, Cards, pi, Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty), pool, all));
+                    break;
+                case PriorityActionType.ActivateAbility:
+                    {
+                        TryAbility(a.CardObjectId, a.AbilityIndex, out _, out var def, out var ab);
+                        if (!needsMana.Contains(a))
+                        {
+                            // Offered as before: payable now (an untargeted total, or some target's). Computed for the agreement test.
+                            bool pay = ab.TargetsRequired == 0
+                                ? pool.CanPay(TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi))
+                                : !AbilityTargetOptions(a.CardObjectId, def, ab, pi).IsEmpty;
+                            res.Add(a with { Payable = pay, Affordable = pay });
+                            break;
+                        }
+                        // Needs mana first: the plan may not tap or sacrifice the ability's own source.
+                        var k = ab.Costs;
+                        var src = k.Tap || k.Untap || k.SacrificeSelf ? PlanSources(pi, offered.Where(x => !needsMana.Contains(x)), a.CardObjectId) : all;
+                        ImmutableArray<ManaStep>? plan = null;
+                        if (ab.TargetsRequired == 0) plan = PlanFor(pool, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
+                        else
+                            foreach (var opt in LegalTargetOptions(AbilityAsSpell(def, ab), pi)) // the first target (option order) a plan pays
+                            {
+                                plan = PlanFor(pool, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), pi), src);
+                                if (plan != null) break;
+                            }
+                        if (plan is { } pl) res.Add(a with { Payable = false, Affordable = true, ManaPlan = pl });
+                        break;
+                    }
+                default:
+                    res.Add(a with { Payable = true, Affordable = true });
+                    break;
+            }
+        }
+        return res.ToImmutable();
+    }
+}

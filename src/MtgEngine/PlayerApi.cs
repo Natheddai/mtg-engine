@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text.Json;
+// The player surface (docs/PLAYER_API.md, rulings f6a4b8c and f6653ff; DECISIONS D64). What a player program (a bot in mtg-play,
+// later a UI) and the runner that hosts a game may call. A player program holds a PlayerSeat: its seat's view, its seat's
+// pending request, a submit that only answers for that seat, and the facts of cards that seat may know. Everything here reads
+// state and returns new immutable records: never stored in state, never logged (I2, I8 unaffected).
+
+namespace MtgEngine;
+
+/// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
+public static class PlayerApi
+{
+    public const string Version = "1.0.0";
+}
+
+/// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
+/// library, another seat's hand) appears in it, and it does not change when those cards' identities change.</summary>
+public sealed record PlayerView(
+    int Seat, int TurnNumber, int ActivePlayer, TurnStep Step,
+    int PriorityPlayer,
+    GameStatusView Status,
+    SelfView Self,
+    ImmutableArray<SeatView> Seats,
+    ImmutableArray<PermanentView> Battlefield,
+    ImmutableArray<StackItemView> Stack,
+    ImmutableArray<CardView> Exile);
+
+public sealed record SelfView(ImmutableArray<CardView> Hand, ManaPool ManaPool, int LibrarySize, int MulligansTaken, bool HasKeptHand);
+
+public sealed record SeatView(
+    int Seat, string Name, int Life, int HandSize, int LibrarySize, bool HasLost, bool HasLeft,
+    int PoisonCounters,
+    ImmutableArray<CardView> Graveyard,
+    ImmutableArray<CardView> CommandZone,
+    ImmutableArray<CommanderDamageView> CommanderDamageTaken,
+    ImmutableArray<CommanderCastView> CommanderCasts);
+
+public sealed record CardView(int ObjectId, string DefinitionId);
+public sealed record CommanderDamageView(int CommanderKey, string DefinitionId, int Amount);
+public sealed record CommanderCastView(int CommanderKey, string DefinitionId, int Casts);
+
+/// <summary>One permanent. AttackingPlayer: the player it is attacking (null if it is not an attacking creature); BlockingAttackers:
+/// the attackers it blocks (empty if it is not blocking). Both from the combat declarations (508, 509), removed-from-combat excluded.</summary>
+public sealed record PermanentView(
+    int ObjectId, string DefinitionId, int Owner,
+    int Controller,
+    bool Tapped, bool SummoningSick,
+    int Damage, bool IsToken, int PlusOneCounters,
+    int? AttachedToObjectId, int? AttachedToPlayer,
+    ImmutableArray<int> AttachedHere,
+    ImmutableArray<string> Types, ImmutableArray<string> Subtypes, ImmutableArray<string> Colors,
+    int? Power, int? Toughness,
+    ImmutableArray<string> Keywords,
+    ManaCost? WardCost,
+    int? CommanderKey,
+    int? AttackingPlayer,
+    ImmutableArray<int> BlockingAttackers);
+
+public sealed record StackItemView(
+    int StackId, StackItemKind Kind, string DefinitionId, int Controller,
+    int? SourceObjectId,
+    ImmutableArray<Target> Targets, bool IsCopy, bool AsAdventure,
+    string? Description);
+
+/// <summary>The game's status for the runner and for every seat (§5). Winner: a seat, or null for a draw or no winner yet.
+/// EndReason: once the game is over, the last PlayerLostEvent's reason, or "left" when the last loss was a PlayerLeftEvent.</summary>
+public sealed record GameStatusView(int TurnNumber, int ActivePlayer, TurnStep Step, bool IsPreGame, bool IsGameOver, int? Winner, string? EndReason);
+
+/// <summary>The runner's record check (§5): the log rebuilt and compared with the current state. FirstDifference names the first
+/// differing top-level state field (a hint for a bug report, not part of the contract).</summary>
+public sealed record ReplayResult(bool Equal, int Events, string? FirstDifference);
+
+/// <summary>A card's printed facts (ruling f6653ff item 4). Text is the engine's own rendering (Describe), not promised word for word.</summary>
+public sealed record CardFactsView(string DefinitionId, string Name, ManaCost? ManaCost, int ManaValue, ImmutableArray<string> Types,
+    ImmutableArray<string> Subtypes, ImmutableArray<string> Colors, int? Power, int? Toughness, ImmutableArray<string> Keywords,
+    string? AdventureId, string Text);
+
+/// <summary>What a player program holds (ruling f6653ff item 1): one seat's view, that seat's pending request, a submit that
+/// answers only for that seat, and the facts of cards that seat may know. Made by <see cref="GameEngine.Seat"/>.</summary>
+public sealed class PlayerSeat
+{
+    private readonly GameEngine _engine;
+    internal PlayerSeat(GameEngine engine, int seat) { _engine = engine; Seat = seat; }
+
+    /// <summary>The seat this handle plays.</summary>
+    public int Seat { get; }
+
+    /// <summary>Everything this seat may know now.</summary>
+    public PlayerView View() => _engine.ViewFor(Seat);
+
+    /// <summary>The pending request if it is addressed to this seat, else null.</summary>
+    public DecisionRequest? Pending() => _engine.PendingFor(Seat);
+
+    /// <summary>Answer this seat's pending request. A response whose PlayerIndex is not this seat is rejected, whatever it says.</summary>
+    public SubmitResult Submit(DecisionResponse response)
+    {
+        if (response.PlayerIndex != Seat)
+            return SubmitResult.Fail($"This handle plays seat {Seat}; the response is for seat {response.PlayerIndex}.");
+        if (_engine.PendingFor(Seat) == null)
+            return SubmitResult.Fail($"No decision is pending for seat {Seat}.");
+        return _engine.SubmitDecision(response);
+    }
+
+    /// <summary>The printed facts of <paramref name="definitionId"/> if this seat may know that card (it is in this seat's own
+    /// decklist, or appears in its current view or pending request), else null (the same null for an unknown id).</summary>
+    public CardFactsView? CardFacts(string definitionId) => _engine.CardFactsFor(Seat, definitionId);
+}
+
+public sealed partial class GameEngine
+{
+    /// <summary>A handle for seat <paramref name="seat"/>: the only object a player program is given (PLAYER_API.md §0).</summary>
+    public PlayerSeat Seat(int seat)
+    {
+        if (seat < 0 || seat >= State.Players.Length) throw new ArgumentOutOfRangeException(nameof(seat));
+        return new PlayerSeat(this, seat);
+    }
+
+    /// <summary>Runner-only: the pending request if it is addressed to <paramref name="seat"/>, else null (finding A-1).</summary>
+    public DecisionRequest? PendingFor(int seat) => Pending != null && Pending.PlayerIndex == seat ? Pending : null;
+
+    /// <summary>Runner-only: the game's status.</summary>
+    public GameStatusView Status
+    {
+        get
+        {
+            string? why = null;
+            if (State.IsGameOver)
+                for (int i = _log.Count - 1; i >= 0; i--)
+                {
+                    if (_log[i] is PlayerLostEvent pl) { why = pl.Reason; break; }
+                    if (_log[i] is PlayerLeftEvent) { why = "left"; break; }
+                }
+            return new GameStatusView(State.TurnNumber, State.ActivePlayer, State.Step, State.Status == GameStatus.PreGameMulligan,
+                State.IsGameOver, State.Winner, why);
+        }
+    }
+
+    /// <summary>Runner-only: rebuild the state from the log and compare it with the current state (read-only).</summary>
+    public ReplayResult VerifyReplay()
+    {
+        var rebuilt = RebuildFromLog(_log);
+        if (GameSerialization.StatesEqual(State, rebuilt)) return new ReplayResult(true, _log.Count, null);
+        string? first = null;
+        using (var a = JsonDocument.Parse(GameSerialization.SnapshotToJson(State)))
+        using (var b = JsonDocument.Parse(GameSerialization.SnapshotToJson(rebuilt)))
+        {
+            var bp = b.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetRawText());
+            foreach (var p in a.RootElement.EnumerateObject())
+                if (!bp.TryGetValue(p.Name, out var bv) || bv != p.Value.GetRawText()) { first = p.Name; break; }
+            first ??= bp.Keys.FirstOrDefault(k => !a.RootElement.TryGetProperty(k, out _));
+        }
+        return new ReplayResult(false, _log.Count, first);
+    }
+
+    /// <summary>Runner-only: everything <paramref name="seat"/> may know now (§2).</summary>
+    public PlayerView ViewFor(int seat)
+    {
+        if (seat < 0 || seat >= State.Players.Length) throw new ArgumentOutOfRangeException(nameof(seat));
+        var s = State;
+        var me = s.Players[seat];
+        CardView Card(int id) => new(id, s.Objects.TryGetValue(id, out var o) ? o.DefinitionId : "");
+        var self = new SelfView(me.Hand.Select(Card).ToImmutableArray(), me.Mana, me.Library.Length, me.MulligansTaken, me.HasKeptMulligan);
+
+        var seats = s.Players.Select(p => new SeatView(p.Index, p.Name, p.Life, p.Hand.Length, p.Library.Length, p.HasLost, p.HasLeft,
+            p.PoisonCounters,
+            p.Graveyard.Select(Card).ToImmutableArray(),
+            s.Command.Where(id => s.Objects.TryGetValue(id, out var co) && co.OwnerIndex == p.Index).Select(Card).ToImmutableArray(),
+            (p.CommanderDamage ?? ImmutableList<CommanderDamageTaken>.Empty).OrderBy(c => c.Key)
+                .Select(c => new CommanderDamageView(c.Key, CommanderDefId(c.Key), c.Amount)).ToImmutableArray(),
+            (p.CommanderCasts ?? ImmutableList<CommanderCount>.Empty).OrderBy(c => c.Key)
+                .Select(c => new CommanderCastView(c.Key, CommanderDefId(c.Key), c.Casts)).ToImmutableArray())).ToImmutableArray();
+
+        if ((TestViewAblation & ViewAblation.LeakOpponentHandDef) != 0)
+        {
+            // TEST-ONLY (the non-interference test's ablation): one opponent hand card's definition id enters the view.
+            var opp = s.Players.FirstOrDefault(p => p.Index != seat && p.Hand.Length > 0);
+            if (opp != null) seats = seats.SetItem(opp.Index, seats[opp.Index] with { Name = seats[opp.Index].Name + "|" + s.Objects[opp.Hand[0]].DefinitionId });
+        }
+
+        var bf = s.Battlefield.Where(id => s.Objects.ContainsKey(id)).Select(id => PermanentViewOf(s.Objects[id])).ToImmutableArray();
+        var stack = s.Stack.Select(it => new StackItemView(it.StackId, it.Kind, it.DefinitionId, it.ControllerIndex,
+            IsPublicObject(it.SourceObjectId) ? it.SourceObjectId : null, it.Targets,
+            it.Kind == StackItemKind.Spell && s.Objects.TryGetValue(it.SourceObjectId, out var so) && so.IsCopy,
+            it.Kind == StackItemKind.Spell && s.Objects.TryGetValue(it.SourceObjectId, out var sa) && sa.AsAdventure,
+            StackDescription(it))).ToImmutableArray();
+        var exile = s.Exile.Select(Card).ToImmutableArray(); // no face-down cards exist yet (ARCHITECTURE.md: the face-down obligation)
+        return new PlayerView(seat, s.TurnNumber, s.ActivePlayer, s.Step, s.PriorityPlayer, Status, self, seats, bf, stack, exile);
+    }
+
+    /// <summary>TEST-ONLY: a copy of this engine (its own log list; every other engine-memory field is immutable or shared, so a
+    /// fork is used only at a top-level request and only by tests), with <paramref name="state"/> in place of the state when given.
+    /// The non-interference test forks with hidden cards permuted; the affordability test follows plans on a fork.</summary>
+    internal GameEngine TestFork(GameState? state = null)
+    {
+        var e = (GameEngine)MemberwiseClone();
+        e._log = new List<GameEvent>(_log);
+        if (state != null) e.State = state;
+        return e;
+    }
+
+    /// <summary>TEST-ONLY ablations of the player surface (each shown failing in PlayerSurfaceTests). Never set by engine code.</summary>
+    [Flags] internal enum ViewAblation { None = 0, LeakOpponentHandDef = 1, NamedHiddenRejection = 2, CardFactsForAnyLoaded = 4, PlanDropsStep = 8 }
+    internal static ViewAblation TestViewAblation { get; set; }
+
+    /// <summary>A commander card's definition id by its key (903.3: which cards are commanders is public), or "" if none is found.</summary>
+    private string CommanderDefId(int key)
+        => State.Objects.Values.Where(o => o.CommanderKey == key).OrderBy(o => o.Id).Select(o => o.DefinitionId).FirstOrDefault() ?? "";
+
+    /// <summary>Whether object <paramref name="id"/> is in a public zone (battlefield, stack, a graveyard, exile, the command zone).</summary>
+    private bool IsPublicObject(int id)
+        => State.Objects.TryGetValue(id, out var o) && o.Zone is Zone.Battlefield or Zone.Stack or Zone.Graveyard or Zone.Exile or Zone.Command;
+
+    /// <summary>Whether seat <paramref name="seat"/> may see object <paramref name="id"/>: it is in a public zone or in that seat's own
+    /// hand. Every other id (another seat's hand, any library, no such object) is hidden to it (ruling f6653ff item 2).</summary>
+    internal bool VisibleTo(int seat, int id)
+        => IsPublicObject(id) || (seat >= 0 && seat < State.Players.Length && State.Players[seat].Hand.Contains(id));
+
+    private string? StackDescription(StackItem it)
+    {
+        if (it.Kind == StackItemKind.TriggeredAbility) return it.TriggerName;
+        if (it.Kind == StackItemKind.ActivatedAbility)
+            return Cards.TryGet(it.DefinitionId, out var d) && d?.Activated is { } acts && it.AbilityIndex >= 0 && it.AbilityIndex < acts.Count
+                ? acts[it.AbilityIndex].Text : null;
+        return null;
+    }
+
+    private PermanentView PermanentViewOf(GameObject o)
+    {
+        var s = State;
+        var (types, subtypes) = EffectHooks.DerivedTypes(o, s, Cards);
+        bool creature = types.Contains("Creature");
+        int? p = null, t = null;
+        if (creature) { var pt = EffectHooks.LayeredPT(o, s, Cards); p = pt.power; t = pt.toughness; }
+        var host = EffectHooks.HostOf(o, s);
+        int? hostPlayer = null; // the engine attaches only to permanents (AttachObject); I20: AttachedTo is read only by HostOf
+        var here = s.Battlefield.Where(id => id != o.Id && s.Objects.TryGetValue(id, out var a) && EffectHooks.HostOf(a, s)?.Id == o.Id).ToImmutableArray();
+        int? attacking = null;
+        var blocking = ImmutableArray<int>.Empty;
+        if (s.Combat is { } c && !c.RemovedFromCombat.Contains(o.Id))
+        {
+            var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == o.Id && !a.RemovedFromCombat);
+            if (atk != null) attacking = atk.DefenderPlayerIndex;
+            blocking = c.Blockers.Where(b => b.BlockerId == o.Id).Select(b => b.AttackerId).ToImmutableArray();
+        }
+        bool sick = creature && IsSummoningSick(o);
+        return new PermanentView(o.Id, o.DefinitionId, o.OwnerIndex, EffectHooks.DerivedController(o, s, Cards), o.Tapped, sick,
+            o.Damage, o.IsToken, o.PlusOneCounters, host?.Id, hostPlayer, here,
+            types.ToImmutableArray(), subtypes.ToImmutableArray(), EffectHooks.EffectiveColors(o, s, Cards).ToImmutableArray(), p, t,
+            EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal).ToImmutableArray(),
+            EffectHooks.EffectiveWard(o, s, Cards), o.CommanderKey, attacking, blocking);
+    }
+
+    // ------------------------------------------------------------------ card facts (ruling f6653ff item 4)
+    /// <summary>The printed facts of a definition seat <paramref name="seat"/> may know, else null.</summary>
+    internal CardFactsView? CardFactsFor(int seat, string definitionId)
+    {
+        if (seat < 0 || seat >= State.Players.Length || string.IsNullOrEmpty(definitionId)) return null;
+        if (!Cards.TryGet(definitionId, out var def) || def == null) return null;
+        if ((TestViewAblation & ViewAblation.CardFactsForAnyLoaded) == 0 && !KnownDefinitions(seat).Contains(definitionId)) return null;
+        var types = (def.Types ?? new List<string> { def.Kind.ToString() }).ToImmutableArray();
+        return new CardFactsView(def.Id, def.Name, def.Cost, def.Cost?.Total ?? 0, types, (def.Subtypes ?? new List<string>()).ToImmutableArray(),
+            (def.Colors ?? new List<string>()).ToImmutableArray(), def.Power, def.Toughness,
+            (def.Keywords ?? new List<string>()).ToImmutableArray(), def.AdventureId, Describe.Card(def, Cards));
+    }
+
+    /// <summary>The definitions seat <paramref name="seat"/> may know: its own decklist and commanders, everything in its current view,
+    /// and everything its pending request names (with each named card's Adventure and an Adventure's card, 716.2c: one card).</summary>
+    private HashSet<string> KnownDefinitions(int seat)
+    {
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        if (_log.Count > 0 && _log[0] is GameCreatedEvent gc)
+        {
+            if (seat < gc.Decklists.Count) known.UnionWith(gc.Decklists[seat]);
+            if (gc.CommandZone is { } cz && seat < cz.Count) known.UnionWith(cz[seat]);
+            if (gc.Commanders is { } cm && seat < cm.Count && cm[seat] is string c1) known.Add(c1);
+            if (gc.Partners is { } pt && seat < pt.Count && pt[seat] is string p1) known.Add(p1);
+        }
+        var v = ViewFor(seat);
+        known.UnionWith(v.Self.Hand.Select(c => c.DefinitionId));
+        foreach (var sv in v.Seats)
+        {
+            known.UnionWith(sv.Graveyard.Select(c => c.DefinitionId));
+            known.UnionWith(sv.CommandZone.Select(c => c.DefinitionId));
+            known.UnionWith(sv.CommanderDamageTaken.Select(c => c.DefinitionId));
+            known.UnionWith(sv.CommanderCasts.Select(c => c.DefinitionId));
+        }
+        known.UnionWith(v.Battlefield.Select(p => p.DefinitionId));
+        known.UnionWith(v.Stack.Select(i => i.DefinitionId));
+        known.UnionWith(v.Exile.Select(c => c.DefinitionId));
+        if (PendingFor(seat) is { } req) known.UnionWith(RequestDefinitions(req));
+        foreach (var id in known.ToList())
+            if (Cards.TryGet(id, out var d) && d != null)
+            {
+                if (d.AdventureId != null) known.Add(d.AdventureId);
+                if (d.AdventureOf != null) known.Add(d.AdventureOf);
+            }
+        known.Remove("");
+        return known;
+    }
+
+    /// <summary>Definitions a request shows its seat: the ones it names, and those of the cards it lists by id (own hand, own search).</summary>
+    private IEnumerable<string> RequestDefinitions(DecisionRequest req)
+    {
+        IEnumerable<int> ids = req switch
+        {
+            MulliganRequest m => m.HandCardIds,
+            BottomCardsRequest b => b.HandCardIds,
+            DiscardRequest d => d.HandCardIds,
+            SearchLibraryRequest sl => sl.Cards,
+            ArrangeLibraryTopRequest al => al.Cards,
+            AssignFoundCardsRequest af => af.Cards,
+            CommanderZoneChoiceRequest cz => new[] { cz.ObjectId },
+            AbilityCostChoiceRequest ac => ac.Options.SelectMany(o => o),
+            _ => Array.Empty<int>(),
+        };
+        foreach (var id in ids) if (State.Objects.TryGetValue(id, out var o)) yield return o.DefinitionId;
+        switch (req)
+        {
+            case PriorityActionRequest pr: foreach (var a in pr.Available) yield return a.DefinitionId; break;
+            case TargetSelectionRequest ts: yield return ts.DefinitionId; break;
+            case ChooseCopyTargetsRequest cc: yield return cc.CopiedDefinitionId; break;
+            case ManaPaymentRequest mp: yield return mp.DefinitionId; break;
+        }
+    }
+}

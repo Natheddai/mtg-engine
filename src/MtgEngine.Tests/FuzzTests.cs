@@ -7,7 +7,7 @@ using System.Collections.Immutable;
 
 namespace MtgEngine.Tests;
 
-public static class FuzzTests
+public static partial class FuzzTests
 {
     /// <summary>True when an event with this Seq is in the log. Seq is strictly ascending by position (I16)
     /// but NOT contiguous: a replaced-away event consumes a Seq without a log entry, so Seq != index.</summary>
@@ -37,6 +37,10 @@ public static class FuzzTests
     }
 
     public const int LogCap = 20000;
+    /// <summary>0.3.32: called with each finished game (the `fuzz-digest` command). Null in the suite.</summary>
+    internal static Action<ulong, GameEngine>? OnGameEnd;
+    /// <summary>0.3.32: called at each decision of RunOneManaAwareSeed's loop, before the bot answers (PlayerSurfaceTests). Null in the suite.</summary>
+    internal static Action<ulong, GameEngine>? OnStep;
     /// <summary>Per-run reach: number of games that hit each commit-path feature the fuzz
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
@@ -665,13 +669,14 @@ public static class FuzzTests
         public override string ToString() => $"CZ-REACH games={Games} cmdCast={Cast} cmdTax={Tax} ret704_6d={Ret704_6d} ret903_9b={Ret903_9b} cmdDeclined={Declined} cmdDamage21={Damage21}";
     }
 
-    public static void RunOneManaAwareSeed(ulong seed, Reach? reach = null, CzReach? cz = null)
+    public static void RunOneManaAwareSeed(ulong seed, Reach? reach = null, CzReach? cz = null, int? players = null)
     {
             var pool = ExamplePool();
             var cardDb = pool?.db ?? TestHelpers.Cards();
             var rng = new Random((int)(seed & 0x7FFFFFFF) + 7919);
             int nPlayers = seed % 10 == 0 ? 2 + (int)(seed % 5) : (rng.NextDouble() < 0.5 ? 2 : 2 + rng.Next(1, 3));
             nPlayers = Math.Clamp(nPlayers, 2, 6);
+            if (players is int forced) nPlayers = forced; // 0.3.32: PlayerSurfaceTests' 4-player games (the random streams are unchanged)
             var lands = new[] { "forest", "island", "swamp", "mountain", "plains" };
             var spells = new[] { "grizzly", "rune_mare", "sage_owl", "divination", "murder", "cancel", "twin_seer",
                 "sky_drake", "giant_spider", "first_blade", "twin_axe", "venom_snake", "trample_beast",
@@ -759,10 +764,12 @@ public static class FuzzTests
                         && EffectHooks.DerivedController(so, eng.State, eng.Cards) != so.ControllerIndex);
                 var pend = eng.Pending;
                 if (pend == null) break;
+                OnStep?.Invoke(seed, eng); // 0.3.32: PlayerSurfaceTests' checks, before the decision (null in the suite's fuzz)
                 RandomDecision(eng, pend, rng, seed, seen);
                 if (steps % 200 == 0) ValidateState(eng);
             }
             ValidateState(eng);
+            OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
                 var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
@@ -865,6 +872,9 @@ public static class FuzzTests
                     var payable = new List<AvailableAction> { pr.Available[0] }; // pass always
                     foreach (var a in pr.Available.Skip(1))
                     {
+                        // 0.3.32 (ruling f6653ff item 3): an activation offered only because a mana plan pays it is skipped, so the
+                        // list the bot draws from (and every game) is what it was before.
+                        if (a.Type == PriorityActionType.ActivateAbility && !a.Payable) continue;
                         if (a.Type == PriorityActionType.CastSpell)
                         {
                             if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
@@ -1115,4 +1125,29 @@ public static class FuzzTests
         if (zero.Count > 0) throw new Exception("command-zone fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
     internal const ulong CzSeedBase = 20000;
+}
+
+public static partial class FuzzTests
+{
+    /// <summary>0.3.32: the digest the reports quote, as a command. One line per seed 0-999, `seed events sha256(LogToJson)`, then
+    /// the total events and the sha256 of those lines (each ending in \n). With a path, the lines are written there too. With
+    /// hideNewOffers, the activations 0.3.32 offers only with a mana plan are not offered (the switch that shows the old digest).</summary>
+    internal static int RunDigest(string? path, bool hideNewOffers = false)
+    {
+        GameEngine.TestHideAffordableOffers = hideNewOffers; // the digest proof: the priority request as before 0.3.32
+        var lines = new System.Text.StringBuilder();
+        long events = 0;
+        OnGameEnd = (seed, eng) =>
+        {
+            var hex = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(GameSerialization.LogToJson(eng.Log.ToList()))));
+            events += eng.Log.Count;
+            lines.Append($"{seed} {eng.Log.Count} {hex}\n");
+        };
+        try { for (ulong seed = 0; seed < 1000; seed++) RunOneManaAwareSeed(seed); }
+        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; }
+        var text = lines.ToString();
+        if (path != null) System.IO.File.WriteAllText(path, text);
+        Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");
+        return 0;
+    }
 }

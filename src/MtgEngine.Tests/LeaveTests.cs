@@ -149,6 +149,7 @@ public static class LeaveTests
         var ok = new List<AvailableAction> { pr.Available[0] };
         foreach (var a in pr.Available.Skip(1))
         {
+            if (a.Type == PriorityActionType.ActivateAbility && !a.Payable) continue; // 0.3.32: offered only with a mana plan (as FuzzTests)
             if (a.Type == PriorityActionType.CastSpell)
             {
                 if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
