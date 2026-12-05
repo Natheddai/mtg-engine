@@ -1,0 +1,347 @@
+# Player surface (`PlayerApi` 1.0.0)
+
+Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
+and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
+ruling f6653ff, written in below; the surface stays 1.0.0 because nothing had shipped.
+
+**Who it is for:** a *player program* (a bot in `mtg-play`, or later a UI) that plays one seat, and the *runner* that
+hosts a game and hands each seat its handle. The engine cannot stop code in the same process from using reflection, so
+"hidden" here means that **a player program that uses only this surface cannot see what its seat may not know**. It is
+protection against accidental cheating, not against hostile code.
+
+## 0. Trust model in one paragraph
+The **runner** owns the `GameEngine`. It gives each player program only a **`PlayerSeat`** (`GameEngine.Seat(int)`): that
+seat's view, the pending request when (and only when) it is addressed to that seat, a submit that answers only for that
+seat, and the facts of cards that seat may know. Everything else on `GameEngine` is **runner-only**: `ViewFor`,
+`PendingFor` and `SubmitDecision` take any seat number (so a program holding the engine with a wrong number would see
+another seat's hand), `Log` carries hidden information (I8), and `Pending` may be addressed to another seat (finding A-1).
+The seed is runner-only too (section 8).
+
+## 1. What is the surface
+`PlayerApi.Version` (`public static class PlayerApi { public const string Version = "1.0.0"; }`) is in the DLL. Semantic
+versioning: removing or changing a member listed here is a **major** bump, adding one is **minor**, and a fix that leaves
+every listed member's shape and meaning unchanged is a **patch**. Only the members listed below are on the surface.
+
+**Setting up a game (runner)**
+| Member | Meaning | Why |
+|---|---|---|
+| `CardDatabase.FromJson(string)`, `DslLoader.LoadFromJson(string)` | Load card definitions (same result; the first calls the second). | Every game needs a database. |
+| `NewGameOptions` (`PlayerCount`, `Decklists`, `Seed`, `PlayerNames`, `CommandZone`, `StartingLife`, `Cards`; `CommanderDefIds`/`PartnerDefIds` **deprecated**, name mode, O-24) | The game's inputs. Decklists are definition ids, library order before the opening shuffle. | One shape for every game. |
+| `GameEngine.NewGame(NewGameOptions)` | Creates the game and runs it to the first decision. | |
+| `GameEngine.Seat(int seat) → PlayerSeat` | The handle a player program is given. | The only thing a program holds (§0). |
+| `GameEngine.LeavePlayer(int seat)` | A player concedes or leaves (104.3a, 800.4a). | The runner needs a timeout/concede path. |
+
+**Playing a seat (player program, through `PlayerSeat`)**
+| Member | Meaning | Why |
+|---|---|---|
+| `PlayerSeat.Seat` | The seat number this handle plays. | |
+| `PlayerSeat.View() → PlayerView` | Everything this seat may know now (section 2). | Replaces reading `State`. |
+| `PlayerSeat.Pending() → DecisionRequest?` | The pending request if it is for this seat, else `null`. | Fix for A-1. |
+| `PlayerSeat.Submit(DecisionResponse) → SubmitResult` | Answer this seat's request. A response whose `PlayerIndex` is not this seat is rejected, whatever it says; so is any response while no request is pending for this seat. | `SubmitDecision` checks only the seat the response claims. |
+| `PlayerSeat.CardFacts(string definitionId) → CardFactsView?` | A card's printed facts, only for cards this seat may know (section 2a). | Bots need costs, types and P/T of what they see. |
+| every `DecisionRequest` / `DecisionResponse` record in `Decisions.cs`, and the records they carry (`AvailableAction`, `ManaStep`, `TargetOption`, `Target`, `ManaAllocation`, `AttackerOption`, `AttackerInfo`, `BlockerOption`, `AttackAssignment`, `BlockAssignment`) | The decision protocol: each request lists every legal answer; the program picks one. | Already shaped for this. |
+| `AvailableAction.Payable`, `.Affordable`, `.ManaPlan`; `ManaStep` | Section 4. | So no program re-derives costs. |
+| `PlayerView` and the records it carries; `CardFactsView`; `GameStatusView` | Sections 2, 2a, 5. | |
+| `SubmitResult`, `Rejection` | The answer's outcome (I15: rejected, never thrown). | |
+| the value types those records use: `TurnStep`, `PriorityActionType`, `TargetType`, `Zone`, `StackItemKind`, `ManaColor`, `ManaCost`, `ManaPool` (fields, `Total`, `CanPay`, `ForColor`) | | |
+| JSON: the `$type` discriminators on requests and responses | A program in another language can use the same protocol over JSON. | |
+
+**JSON and the new fields:** `Payable`, `Affordable` and `ManaPlan` are `[JsonIgnore]`, so a program that uses the JSON
+protocol from another language does not see them (a later minor version can add a JSON form). A request read back from a
+log has the defaults (`true`, `true`, empty).
+
+**Runner-only (on the surface, never given to a player program)**
+| Member | Meaning | Why runner-only |
+|---|---|---|
+| `GameEngine.ViewFor(int seat) → PlayerView` | Seat `seat`'s view (what `PlayerSeat.View` returns). | Takes any seat number. |
+| `GameEngine.PendingFor(int seat) → DecisionRequest?` | The pending request if it is for `seat`, else `null`. | Takes any seat number. |
+| `GameEngine.SubmitDecision(DecisionResponse) → SubmitResult` | Answer the pending request, whoever it is for. | Checks only the seat the response claims. |
+| `GameEngine.Status → GameStatusView` | Section 5. | (Every seat also gets it in its view.) |
+| `GameEngine.VerifyReplay() → ReplayResult` | Section 5. | Rebuilds from the log. |
+| `GameEngine.Log` | Every event (I8): every card drawn, every shuffle's result, the RNG state. | Hidden information. |
+| `GameEngine.Pending` | The pending request whoever it is for. | Finding A-1. |
+
+**Slated for removal (on the surface in 1.x, removed in 2.0.0):** `OrderBlockersRequest`/`OrderBlockersResponse`. They
+model the damage-assignment order that the current CR 510.1c–d removed (O-2). A program must answer it (any order is legal)
+but should not build anything on it. When O-2 is done, a divided-damage request replaces it: a major version.
+
+**Everything else that is public is engine-internal** and may change without a version bump: all `GameEvent` records,
+`GameState` and its records (`PlayerState`, `GameObject`, `StackItem`, …), `CardDefinition` and the DSL types, `Costs`,
+`EffectHooks`, `GameSerialization`, `ReplacementEngine`, `Selectors`, `Describe`, the checkers, `GameEngine.Cards`, and
+`GameEngine.RebuildFromLog`. Section 6 lists what was made internal. `DecisionRequest.Kind` (a string) is engine-internal;
+use the record type or `$type`.
+
+## 2. `PlayerView`
+An immutable snapshot built on demand from current state by one function, `GameEngine.ViewFor` (never stored in state,
+never logged: I2, I8 unaffected). It reads characteristics only through the layer functions (I10, I21): derived types,
+colours, keywords, P/T, controller (I23). All lists are in a fixed order (zone order; battlefield, exile and the stack in
+state order; commander entries by key), so the same state always gives the same view.
+
+```csharp
+public sealed record PlayerView(
+    int Seat, int TurnNumber, int ActivePlayer, TurnStep Step,
+    int PriorityPlayer,                 // -1 when no one holds priority (during resolution, pre-game)
+    GameStatusView Status,              // section 5
+    SelfView Self,
+    ImmutableArray<SeatView> Seats,     // every seat in seating order, this one included (public facts only)
+    ImmutableArray<PermanentView> Battlefield,
+    ImmutableArray<StackItemView> Stack,          // index 0 = bottom, last = top (as GameState)
+    ImmutableArray<CardView> Exile);              // see "Exile" below
+
+public sealed record SelfView(
+    ImmutableArray<CardView> Hand,      // own hand: object id + definition id of each card, hand order
+    ManaPool ManaPool, int LibrarySize, int MulligansTaken, bool HasKeptHand);
+
+public sealed record SeatView(
+    int Seat, string Name, int Life, int HandSize, int LibrarySize, bool HasLost, bool HasLeft,
+    int PoisonCounters,
+    ImmutableArray<CardView> Graveyard,           // graveyard order, index 0 = bottom
+    ImmutableArray<CardView> CommandZone,         // objects in the command zone this seat owns
+    ImmutableArray<CommanderDamageView> CommanderDamageTaken,   // 903.10a: combat damage dealt to this seat by each commander
+    ImmutableArray<CommanderCastView> CommanderCasts);          // 903.8: casts from the command zone (the tax is 2 per cast)
+
+public sealed record CardView(int ObjectId, string DefinitionId);
+public sealed record CommanderDamageView(int CommanderKey, string DefinitionId, int Amount);
+public sealed record CommanderCastView(int CommanderKey, string DefinitionId, int Casts);
+
+public sealed record PermanentView(
+    int ObjectId, string DefinitionId, int Owner,
+    int Controller,                      // the derived controller (I23)
+    bool Tapped, bool SummoningSick,     // SummoningSick: 302.6, as the engine decides it for attacks and {T} costs (creatures only)
+    int Damage, bool IsToken, int PlusOneCounters,
+    int? AttachedToObjectId, int? AttachedToPlayer,    // 301.5c / 701.3; null when not attached (stale hosts read as null);
+                                         // AttachedToPlayer is always null in 1.0: the engine attaches only to permanents
+    ImmutableArray<int> AttachedHere,                   // objects attached to this one
+    // derived characteristics, from the layer pass (613):
+    ImmutableArray<string> Types, ImmutableArray<string> Subtypes, ImmutableArray<string> Colors,
+    int? Power, int? Toughness,          // null unless it is a creature now
+    ImmutableArray<string> Keywords,     // effective keywords after layer 6 (abilities removed → empty), ordinal order
+    ManaCost? WardCost,                  // 702.21: the ward cost a spell or ability of an opponent must pay; null = no ward
+    int? CommanderKey,                   // set on a commander card (903.3), command-zone mode
+    int? AttackingPlayer,                // the player it is attacking (508.1); null if it is not attacking
+    ImmutableArray<int> BlockingAttackers); // the attackers it blocks (509.1); empty if it is not blocking
+
+public sealed record StackItemView(
+    int StackId, StackItemKind Kind, string DefinitionId, int Controller,
+    int? SourceObjectId,                 // the source if it is still a public object; null if it left to a hidden zone
+    ImmutableArray<Target> Targets, bool IsCopy, bool AsAdventure,
+    string? Description);                // a triggered ability's name / the activated ability's sentence; null for a spell
+```
+
+Field notes, in Magic terms:
+- **Own seat**: the hand is the only place a view shows cards in a hidden zone. Library size, not contents. "Counters"
+  on a player: the engine has poison counters only (always 0 today, no producers); other player counters are later
+  vocabulary.
+- **Other seats**: hand size and library size only. Never an id.
+- **Command zone** (903.1, a public zone): per owner. **Commander damage and casts**: shown for every seat (public,
+  903.10a, 903.8); the definition id is the commander card's (which cards are commanders is public, 903.3).
+- **Battlefield**: every permanent, every seat. `Keywords` carries keyword names; v1 carries one keyword parameter,
+  `WardCost`, because that is the one a program needs to judge a cast (section 4). Other parameters are a later minor.
+  **Combat**: `AttackingPlayer` and `BlockingAttackers` come from the declarations; a creature removed from combat shows
+  neither.
+- **Stack**: every item. `SourceObjectId` is null if the object with that id is no longer in a public zone. Today a
+  stack item keeps its source's old id (a new object gets a new id, 400.7), so the id never names a hidden card; the null
+  rule is a guard for future changes.
+- **Graveyards**: public, ordered. **Exile**: the engine has no face-down cards, so every exiled card is face up and
+  listed. The first slice that adds a face-down card must filter it here (the obligation in `ARCHITECTURE.md`), and the
+  non-interference test then needs a face-down case.
+- **Revealed information** (a card revealed by a search with `reveal`, `CardsRevealedEvent`): **not in v1's view.** A
+  later minor version adds it (with `EventsFor`, section 3).
+- **Not in v1**: queued triggers (not yet on the stack), continuous and replacement effects as entries, play permissions
+  from exile (they show up as `CastSpell` actions in the priority request, which is what a program needs).
+
+**The invariant:** no object id of a card in a hidden zone (any library; another seat's hand) appears anywhere in
+`ViewFor(seat)`, and the view does not change when the identities of the cards in those zones change. The
+non-interference test is the proof (section 10).
+
+## 2a. `CardFactsView CardFacts(string definitionId)`
+```csharp
+public sealed record CardFactsView(string DefinitionId, string Name, ManaCost? ManaCost, int ManaValue,
+    ImmutableArray<string> Types, ImmutableArray<string> Subtypes, ImmutableArray<string> Colors, int? Power, int? Toughness,
+    ImmutableArray<string> Keywords, string? AdventureId, string Text);
+```
+The **printed** facts of a definition (`Text` = the engine's own sentence, from `Describe`; not promised word for word).
+It answers **only** for definitions in that seat's own decklist (and commanders), or that appear in its current view or
+its pending request (a named definition, or the card behind an id the request lists: its own hand, its own search), with
+each such card's Adventure and an Adventure's card (716.2c: one card). For everything else, an unknown id included, it
+gives the same `null`. Why: answering for any loaded definition would tell a bot whether a card is in someone's deck (the
+runner loads exactly the decks in play), which breaks the section 2 invariant. Read-only, never logged.
+
+## 3. `ViewEvent`s: deferred to a later minor version
+v1 does **not** ship `EventsFor(int seat, int sinceIndex)`. Reasons: classifying the engine's ~70 event types by who may
+see what (draws, searches, reveals, shuffles, 616.1 facts) is its own audited slice, and a bot can play from `PlayerView`
+plus its own requests. When it comes it is additive (1.x). Until then, a program that wants history keeps its own views.
+
+## 4. `Payable`, `Affordable`, `ManaPlan`
+```csharp
+public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, string DefinitionId, int AbilityIndex = 0)
+{
+    [JsonIgnore] public bool Payable { get; init; } = true;
+    [JsonIgnore] public bool Affordable { get; init; } = true;
+    [JsonIgnore] public ImmutableArray<ManaStep> ManaPlan { get; init; } = ImmutableArray<ManaStep>.Empty;
+}
+public sealed record ManaStep(PriorityActionType Type, int ObjectId, int AbilityIndex, ManaColor? Choice);
+```
+None of them is serialized: requests are logged inside `DecisionLoggedEvent`, and these fields never reach the log.
+
+**`Payable`**, against the seat's **current mana pool** (`ManaPool.CanPay`), with the engine's own totals (`Costs`):
+| Action | `Payable` = |
+|---|---|
+| `Pass`, `PlayLand`, `ActivateManaAbility` | true (plain mana abilities have no mana cost) |
+| `CastSpell` | `Costs.CastTotal(…)` is payable: printed cost, cost modifiers, the commander tax from the command zone (903.8). **Untargeted.** |
+| `CastAdventure` | `Costs.SpellTotal(…, the Adventure's definition, no targets)` is payable. |
+| `ActivateAbility` | its untargeted total (`Costs.AbilityTotal`), or for a targeted ability some target's total (ward included), is payable. |
+
+**`Affordable`** (ruling f6653ff item 3): the total `Payable` uses can be paid by the pool plus a plan of the seat's mana
+sources:
+- **Which sources count:** every mana ability the engine offers that seat in this request (605.1a), of **both kinds**:
+  `ActivateManaAbility` (plain lands, intrinsic land mana) and `ActivateAbility` whose ability is a mana ability (Sol
+  Ring, Arcane Signet, Command Tower, Commander's Sphere, Hedron Archive, Clifftop Retreat, The Autonomous Furnace, The
+  Hunter Maze in the four decks). **Only abilities whose cost is exactly {T}** (total cost zero after modifiers; no
+  sacrifice, life, discard, counters or mana) and whose every effect adds mana (not optional), with at most one colour
+  choice. So Mossfire Valley ({1}, {T}) is never in a plan, and a source with no commander identity makes nothing. A
+  source that makes two mana counts as two. Each object is used at most once (one {T}), with any one of its abilities
+  and any colour choice it allows.
+- **The plan rule:** sources are ordered single-colour sources first (every way of using it makes the same one colour),
+  then the rest, ascending object id within each. Start from every source; going from the last source back to the first,
+  leave a source out when the rest still pays. Then, in that order, give each kept source its first usable way (ability
+  index order, then colours in the order the ability lists them; WUBRG for an identity) that still lets the rest pay.
+  The test of "pays" is exact (the coloured part is a matching, decided by Hall's condition; generic needs only the count).
+- `ManaPlan` is that plan when `Affordable && !Payable`; otherwise it is empty. A program submits each step in order
+  (an `ActivateManaAbility` or `ActivateAbility` priority action naming `ObjectId`/`AbilityIndex`; when the ability asks
+  a `ManaChoiceRequest`, it answers with the option equal to `Choice`), then the action.
+- **Activations that need mana first** are offered too, the way casts are: in the priority request with `Payable = false`,
+  `Affordable = true` and a `ManaPlan`. An untargeted one qualifies when a plan pays its total; a targeted one when a plan
+  pays the total for at least one legal target, and its plan is the one for the first such target in option order. The
+  plan never uses the ability's own source if the ability taps, untaps or sacrifices it. One that no plan pays is not
+  offered. Submitting one before its plan is paid is rejected for mana (`Insufficient mana …`, or `no legal target that
+  you could pay for`), as with a cast.
+
+What none of this promises:
+- **A plan staying valid after another action changes the board** (a step can trigger something, a land can leave).
+- **Ward and other target-dependent costs on casts.** A payable or affordable *targeted* cast can still meet a ward cost
+  after its targets are chosen (702.21a); if the pool cannot pay the new total, the engine rejects the payment. That is
+  the program's risk; the information to judge it is on the view (`PermanentView.WardCost`) and on the target request
+  (`TargetOption.WardCost`). An activation's target options already exclude unpayable ones.
+- Non-mana costs and timing are already conditions of being offered.
+
+## 5. Runner checks without `State`
+```csharp
+public sealed record GameStatusView(
+    int TurnNumber, int ActivePlayer, TurnStep Step,
+    bool IsPreGame,                 // mulligans still being taken
+    bool IsGameOver, int? Winner,   // Winner: seat, or null for a draw / no winner
+    string? EndReason);             // once over: the last PlayerLostEvent.Reason, or "left" for a PlayerLeftEvent; else null
+public GameStatusView Status { get; }
+
+public sealed record ReplayResult(bool Equal, int Events, string? FirstDifference);
+public ReplayResult VerifyReplay();   // RebuildFromLog(Log) compared with the current state by GameSerialization.StatesEqual
+```
+(The ruling's name `GameStatus` clashes with the existing `GameStatus` enum in state, so the record is `GameStatusView`;
+the property is still `Status`.) `FirstDifference` names the first differing top-level state field, for a bug report; it
+is a hint, not part of the contract. `VerifyReplay` is read-only.
+
+## 6. The back doors (made internal in 0.3.32)
+`InternalsVisibleTo("MtgEngine.Tests")` lets the tests keep using them; the single-assembly gate compiles both projects as
+one assembly, so both gates are unaffected.
+- `GameEngine.State`.
+- the hooks `TestSetLife`, `TestMarkDamage`, `TestMoveObject`, `TestSetCounters`, `TestRollDice`.
+- `AddExtraTurn`, `SkipStep`, `FlipCoin` (tests or engine only).
+- the test accessors `StagedReplacement`, `StagedCopyChoice`, `SbaBatchDeparted`, and also `StagedActivation`,
+  `StagedTriggerTarget`, `StagedActivationRemainderStackId`, `StagedManaChoice`, `StagedOptional`, `StagedSearch` (the
+  same kind of test accessor, missed by the step 1 list).
+
+**Stay public, not on the surface:** `Costs` (its helpers take a `GameState`, which a program can no longer get from the
+engine; `CheckCard` uses them), `GameEngine.RebuildFromLog` and `GameSerialization` (the runner path is `VerifyReplay`;
+anyone holding `Log` already holds the hidden information), and `GameEngine.Cards`.
+
+## 7. Hidden-information audit of `Decisions.cs`
+Every request kind, what it shows the seat it is sent to, whether that seat may know it, and (ruling f6653ff item 2) what
+its submit path says about an object id the caller sends that the seat may not see.
+
+| Request | Shows its seat | Allowed? | Submit path, hidden id from the caller |
+|---|---|---|---|
+| `MulliganRequest` | own hand ids, mulligans taken | yes (own hand) | no ids taken |
+| `BottomCardsRequest` | own hand ids, count | yes | "Card object N is not in your hand." (id only) |
+| `PriorityActionRequest` | step; each action's object id and definition id: own hand cards, own permanents, own command-zone cards, exiled cards it may play | yes (own or public) | **fixed:** an action not on offer naming an object the seat may not see gets one generic message, `Illegal action <action> for card <id>: not available now (wrong step, tapped, or already used).`, built without looking the object up. Before 0.3.32 `WhyCannotActivate` (`"<Name> #id is not in your hand."`, or whether the card has ability #i) and the cast branch (`"<Name> cannot be cast now…"`, `"…needs a legal target…"`) read the hidden card's definition. |
+| `TargetSelectionRequest` | the card being cast (id, definition), legal targets: permanents, players, stack items, each with ward cost | yes: the spell is announced (601.2a) and every option is public | `ValidateTarget` checks the battlefield (or the stack) first: "Target permanent N is no longer on the battlefield." (id only) |
+| `ChooseCopyTargetsRequest` | the copied spell, public options | yes | as `TargetSelectionRequest` |
+| `ManaPaymentRequest` | the spell's total cost, own pool, the card being cast | yes | no ids taken |
+| `AbilityTargetsRequest` | source, description, public options (only payable ones) | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
+| `AbilityCostChoiceRequest` | sets of own hand ids (a "discard N" cost) | yes | an option index |
+| `AbilityManaPaymentRequest` | cost, own pool, allocations | yes | an option index |
+| `ManaChoiceRequest` | colors | yes | an option index |
+| `TriggerOrderRequest` | ids of own queued triggers, a fixed sentence | yes (opaque ids, no card information) | "Trigger N is not yours to order." (id only) |
+| `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card) | yes today; see A-3 | "Replacement N is not a candidate…" (id only) |
+| `DiscardRequest` | own hand ids | yes | "Card N is not in hand." (id only) |
+| `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |
+| `OrderBlockersRequest` | public creatures | yes (slated for removal) | the current blockers' ids only |
+| `SearchLibraryRequest` | every card of the searched library in order, which are eligible | yes: the searcher looks at the whole library (701.23b); `library` accepts `you` only today (O-21) | checked against `Eligible`: "Card #N doesn't match the search (701.23a)." (id only) |
+| `ArrangeLibraryTopRequest` / `AssignFoundCardsRequest` | the cards it found | yes (own search) | checked against the found cards (no names) |
+| `CommanderZoneChoiceRequest` | own commander's id and name, including at 903.9b as it would be drawn or put into its library | yes: the rule gives the owner this choice, so the owner learns it | no ids taken |
+| `OptionalEffectRequest` | the resolving item and the effect's sentence | yes (public) | no ids taken |
+
+**Findings:**
+- **A-1 (leak, fixed): `Pending` is one public property.** A program that reads it while another seat is deciding sees
+  that seat's request: its hand ids in a mulligan or discard, its whole library in a search. Fix: `PlayerSeat.Pending()`
+  (and the runner's `PendingFor`), `Pending` runner-only.
+- **A-2 (runner rule, not a code leak): the seed.** The engine's one RNG, seeded from `NewGameOptions.Seed`, decides
+  every shuffle, die and coin. A program that knows the seed can work out every library. The seed is not in any view or
+  request; the runner must not give it to a player program (section 8). The `Log` carries RNG states too (runner-only).
+- **A-3 (latent, open item O-37): self-entry replacement ids encode an object id.** `CandidateReplacementIds` for a
+  card's own entry replacements (and `CommanderReturnId`) are computed from the moving object's id, which can be a hidden
+  card's id. Today the request goes only to that card's owner, who may know it, so nothing leaks. It becomes a leak if a
+  seat other than the owner ever orders replacements for a card moving out of a hidden zone (O-21). The ids are opaque.
+- **A-4 (limit, not a leak):** `TriggerOrderRequest` and `ReplacementOrderRequest` give opaque ids without per-id
+  descriptions, so a program cannot tell which trigger is which. Answering in the presented order is always legal. A
+  later minor version can add per-id sentences.
+- **A-5 (leak, fixed in 0.3.32, ruling f6653ff item 2): rejections named hidden cards.** See the `PriorityActionRequest`
+  row. Every other submit path that takes an object id from the caller says only the id (column 4).
+- **A-6 (leak, fixed, ruling f6653ff item 1): any seat number.** `ViewFor`/`PendingFor` take any seat and
+  `SubmitDecision` checks only the seat the response claims. Fix: the `PlayerSeat` handle; those three are runner-only.
+
+## 8. Determinism
+What the engine promises to a player program and a runner:
+- **Same inputs, same game.** The same `NewGameOptions` (decklists, seed, seats, mode, the same card database) and the
+  same sequence of answers give the same log, byte for byte, and the same `PlayerView` for each seat at each point. The
+  engine reads no clock, network, file or unseeded randomness (I1); every random result comes from its own RNG
+  (`RngState`, seeded with `Seed`) and is logged (I8).
+- **The seed.** One seed decides the opening shuffle of every library and every later shuffle, die roll and coin flip,
+  in log order. Two games with the same seed and decklists start with the same libraries. Players' own randomness (a bot
+  choosing at random) must come from the player's own RNG, never the engine's: then a game record is (options, answers).
+  The runner keeps the seed from player programs (A-2).
+- **Across platforms.** The 1,000-game digest is pinned and is the same on every run (no per-process string hashing
+  reaches the log). This repo's CI runs on Linux only. `mtg-play`'s CI already runs 1,000 four-deck games on Windows and
+  Linux and compares the records byte for byte; the one difference it found was the log text's line ending
+  (`GameSerialization.LogToJson` wrote the OS newline, `\r\n` on Windows). Since 0.3.32 the log text always uses `\n`
+  (the bytes on Linux are unchanged). A difference across platforms is an engine bug.
+
+## 9. Versioning and delivery
+- `PlayerApi.Version` is in `MtgEngine.dll`. This file states what each version promises.
+- Delivered as `dist/engine-player-<engine version>/` (`MtgEngine.dll`, its `.deps.json`, this file, `README.md`,
+  `SHA256SUMS` covering every file including `README.md`), built from the same commit as the checker folder. The reviewer
+  relays it to `mtg-play`.
+- **Promised:** the members in section 1, their meaning, the hidden-information invariant (section 2), the card-facts
+  rule (2a) and determinism (section 8), within a major version.
+- **Not promised:** anything named engine-internal; the text of `Rejection.Reason`, `Description` strings, `CardFactsView.Text`
+  and target labels (for humans and logs); the numeric values of object, stack, trigger and replacement ids (opaque, compare
+  for equality only); which game state a given seed produces across engine versions (a rules fix can change a game).
+- A surface change that is **not additive** requires a ruling. An additive one is a minor bump noted in `CHANGELOG.md`.
+
+## 10. Tests (`PlayerSurfaceTests`)
+- **Non-interference** (fuzz games seeds 0–49 with 4 players, four-deck games seeds 0–9; every 25th decision; every seat):
+  the view serialized canonically equals the view of the same state with that seat's hidden cards permuted (commander
+  cards keep theirs, 903.3), and no hidden id appears in it. At the same points: `PendingFor`/`PlayerSeat.Pending`
+  routing, the handle rejecting a response for another seat (both ways, nothing logged), rejection probes naming hidden
+  ids on every submit path the pending request has (byte-identical reasons after the permutation), and every 10th point
+  `CardFacts` for every definition in the game (same answer after the permutation; own deck always; opponent-only hidden
+  never). Ablations: an opponent hand card's definition id in the view; the named rejections; facts for any loaded card.
+- **Payable/Affordable agreement** (the same games, every 40th decision): payable actions complete without a mana
+  rejection; not-payable casts are rejected for mana; affordable plans followed on a fork then the action succeeds;
+  not-affordable casts stay unpayable after activating every {T}-only source in every colour combination. Ablation: a
+  plan one step short.
+- The new offers' log change, bounded (fuzz seeds 0–49, each run with the offers hidden and shown): the same events, except
+  logged priority requests that list extra `ActivateAbility` entries (each offered with a plan); without them the request
+  and its response are byte-identical.
+- `VerifyReplay` and `Status` on fuzz games (and a changed life total found as `players`); the log text without `\r`
+  (ablation: the OS newline kept); the version and the handle.
