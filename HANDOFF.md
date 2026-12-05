@@ -4,11 +4,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 ## State
 - **Version:** engine 0.3.32, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0.
-- **Current ruling:** `f6653ff` — player surface step 1 approved with additions; **step 2 pushed** (0.3.32): `PlayerApi.cs`
-  (views, the `PlayerSeat` handle, `Status`, `VerifyReplay`, card facts), `EngineAffordable.cs` (`Payable`/`Affordable`/`ManaPlan`,
-  activations offered with a plan), generic rejections for hidden ids, `State`/`Test*`/staged accessors internal, `LogToJson` with
-  `\n`. Both release folders: `dist/engine-checkcard-0.3.32/`, `dist/engine-player-0.3.32/`. Waiting for review. Earlier: `f6a4b8c`
-  (player surface step 1), `eb69afd` (slice 6, the four-deck game), `767b7d2` (0.3.31 prevention by origin).
+- **Current ruling:** `dc1d3cf` — 0.3.32 (player surface) approved; next, milestone 3's first piece: cards with more than one
+  card type. **Step 1 pushed on branch `claude/project-thread-u9vj6t` (pull request, the new process):** the written walkthrough
+  `docs/walkthroughs/2026-12-05-multi-type.md` (drop `CardKind` for the printed type set, manifest `cardTypeSets`, no schema cut
+  proposed, 301.5c/305.9/302.6 tests; questions R1-R3). **Waiting for the reviewer's go** before step 2 (code, 0.3.33). Play uses
+  `dist/engine-player-0.3.32/` through the relay. Earlier: `f6653ff`/`f6a4b8c` (player surface), `eb69afd` (slice 6).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
@@ -22,6 +22,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
   `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
+- **Finding (walkthrough 2026-12-05):** `ActivateMana` and its offers never check 302.6; unreachable until a land is a creature
+  (Land Creature, step 2 fixes it).
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 
 ## Open items
