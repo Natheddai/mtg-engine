@@ -11,8 +11,6 @@ using System.Text.Json.Serialization;
 
 namespace MtgEngine;
 
-public enum CardKind { Land, Creature, Instant, Sorcery, Artifact, Enchantment } // Artifact: slice AE; Enchantment: slice T1 of ruling 669541a (both single-type only)
-
 public enum CardEffect
 {
     None = 0,
@@ -290,7 +288,6 @@ public sealed record EntryCondition(string Kind, Selector? Selector = null, int 
 public sealed record CardDefinition(
     string Id,
     string Name,
-    CardKind Kind,
     string TypeLine,
     ManaCost? Cost,          // null = no cost (lands)
     int? Power,
@@ -338,11 +335,21 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder
 )
 {
-    public bool IsLand => Kind == CardKind.Land;
-    public bool IsCreature => Kind == CardKind.Creature;
-    public bool IsArtifact => Kind == CardKind.Artifact; // AE: a noncreature artifact permanent (301)
-    public bool IsEnchantment => Kind == CardKind.Enchantment; // T1: a plain (non-Aura) enchantment permanent (303.1, 303.2)
-    public bool IsSpell => Kind is CardKind.Instant or CardKind.Sorcery;
+    // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
+    // `Types` is the one source and is never empty after load. In-game checks read the derived view (EffectHooks.DerivedTypes).
+    private bool HasType(string t) => Types != null && ((TestMultiTypeAblation & MultiTypeAblation.PrintedFirstTypeOnly) != 0
+        ? Types.Count > 0 && Types[0].Equals(t, StringComparison.OrdinalIgnoreCase)
+        : Types.Contains(t, StringComparer.OrdinalIgnoreCase));
+    /// <summary>TEST-ONLY ablations (0.3.33): read only the first printed type (the old "one kind" shape), or match selector types
+    /// against an object's first type only. Never set by engine code; the runner's StaticGuard resets them.</summary>
+    [Flags] internal enum MultiTypeAblation { None = 0, PrintedFirstTypeOnly = 1, SelectorFirstTypeOnly = 2 }
+    internal static MultiTypeAblation TestMultiTypeAblation { get; set; }
+    public bool IsLand => HasType("Land");
+    public bool IsCreature => HasType("Creature");
+    public bool IsArtifact => HasType("Artifact"); // AE (301)
+    public bool IsEnchantment => HasType("Enchantment"); // T1: a non-Aura enchantment (303.1, 303.2)
+    public bool IsInstant => HasType("Instant");
+    public bool IsSpell => IsInstant || HasType("Sorcery");
     public bool NeedsTargets => TargetsRequired > 0;
 }
 

@@ -176,7 +176,7 @@ public static class Costs
     /// starts from; 105.2, 202.2a, 204).</summary>
     internal static CharView SpellView(CardDefinition def, int caster)
     {
-        var types = def.Types is { Count: > 0 } t ? (IReadOnlyList<string>)t : new[] { def.Kind.ToString() };
+        IReadOnlyList<string> types = def.Types ?? new List<string>(); // 0.3.33: no Kind fallback
         return new CharView(caster, types, def.Subtypes ?? new List<string>(), Name: def.Name,
             Colors: def.Colors ?? PrintedColors.Of(def.Cost, null));
     }

@@ -67,11 +67,12 @@ public sealed class V06Checker
         {
             if (typeNames.Count == 0) Fail(RejectionCauses.Structure, "types must not be empty");
             foreach (var t in typeNames)
-                if (!DslVocabulary.CardTypeKinds.Keys.Contains(t, StringComparer.Ordinal))
+                if (!DslVocabulary.CardTypeNames.Contains(t, StringComparer.Ordinal))
                     Fail(RejectionCauses.Vocabulary, $"type '{t}' unknown");
-            if (typeNames.Count > 0 && typeNames.All(t => DslVocabulary.CardTypeKinds.Keys.Contains(t, StringComparer.Ordinal))
-                && typeNames.Distinct(StringComparer.Ordinal).Count() != 1)
-                Fail(RejectionCauses.Unimplemented, "multi-type cards not implemented");
+            // 0.3.33 (ruling 5d9d7e3): the implemented type sets (DslVocabulary.TypeSetProblem, manifest v06.cardTypeSets).
+            if (typeNames.Count > 0 && typeNames.All(t => DslVocabulary.CardTypeNames.Contains(t, StringComparer.Ordinal))
+                && DslVocabulary.TypeSetProblem(typeNames, StringComparer.Ordinal, out bool structural) is string tsp)
+                Fail(structural ? RejectionCauses.Structure : RejectionCauses.Unimplemented, tsp);
         }
         if (typesOk && typeNames.Contains("Enchantment", StringComparer.Ordinal))
             foreach (var s in StrArray(c, "subtypes", false, out _))

@@ -63,7 +63,7 @@ public static class Program
         if (args[0] == "describe" && args.Length >= 2) return Describe.RunFile(args[1]);
         if (args[0] == "schema-diff" && args.Length >= 3) return SchemaDiff.RunFiles(args[1], args[2]);
         if (args[0] == "fuzz-digest") // 0.3.32: per-seed log digests; `fuzz-digest [path] [hide-new-offers]`
-            return FuzzTests.RunDigest(args.Length >= 2 && args[1] != "-" ? args[1] : null, args.Length >= 3 && args[2] == "hide-new-offers");
+            return FuzzTests.RunDigest(args.Length >= 2 && args[1] != "-" ? args[1] : null, args.Skip(2).Contains("hide-new-offers"), args.Skip(2).Contains("exclude-multitype"));
         if (args[0] == "verdicts-random") return RandomOracleCrossCheck.RunVerdicts();
         if (args[0] == "examples-v06" && args.Length >= 2) return ExamplesV06.Run(args[1]);
         Console.Error.WriteLine("usage: [capabilities | check-card <file> | describe <file> | schema-diff <old> <new>]");

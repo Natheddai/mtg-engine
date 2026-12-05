@@ -120,6 +120,8 @@ public static class Selectors
         }
         if (s.Self && (c.Kind == CandidateKind.Player || c.Id != ctx.SourceObjectId)) return false;
         if (s.Other && c.Kind != CandidateKind.Player && c.Id == ctx.SourceObjectId) return false;
+        if ((CardDefinition.TestMultiTypeAblation & CardDefinition.MultiTypeAblation.SelectorFirstTypeOnly) != 0 && c.View.Types is { Count: > 1 } vt)
+            c = c with { View = c.View with { Types = new[] { vt[0] } } }; // 0.3.33 TEST-ONLY ablation: the old single-type view
         if (!s.Types.IsEmpty && (c.Kind == CandidateKind.Player || !s.Types.All(t => c.View.Types.Contains(t)))) return false;
         if (!s.NotTypes.IsEmpty && c.Kind != CandidateKind.Player && s.NotTypes.Any(t => c.View.Types.Contains(t))) return false;
         if (!s.AnyTypes.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnyTypes.Any(t => c.View.Types.Contains(t)))) return false; // G1

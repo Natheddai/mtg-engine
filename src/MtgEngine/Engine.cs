@@ -1721,6 +1721,7 @@ public sealed partial class GameEngine
         if (Ctl(o, StoredCtl.Actions) != req.PlayerIndex) return SubmitResult.Fail($"You do not control permanent {cardObjectId}."); // I23 (605.3a)
         if (o.Tapped) return SubmitResult.Fail($"Permanent {cardObjectId} is already tapped.");
         var def = Cards.Get(o.DefinitionId);
+        if (ManaTapSick(o)) return SubmitResult.Fail($"{def.Name} has summoning sickness (302.6, 602.5a).");
         var abilities = ManaAbilitiesOf(o);
         if (abilities.Count == 0) return SubmitResult.Fail($"{def.Name} has no mana ability.");
         if (abilityIndex < 0 || abilityIndex >= abilities.Count)
@@ -2064,6 +2065,27 @@ public sealed partial class GameEngine
 
     // ============ combat decisions ============
 
+    /// <summary>0.3.33 (ruling 5d9d7e3, CR 302.6, 602.5a): a land's {T} mana ability can't be activated while the land is a creature
+    /// with summoning sickness (haste excepts, inside IsSummoningSick). Reads the DERIVED creature status, so a Land Creature and a
+    /// land animated by a layer-4 effect are both covered; the one check for ActivateMana and its offers (Affordable builds on them).</summary>
+    private bool ManaTapSick(GameObject o)
+    {
+        if ((TestManaSickAblation & ManaSickAblation.NoCheck) != 0) return false;
+        bool creature = (TestManaSickAblation & ManaSickAblation.PrintedCreature) != 0
+            ? Cards.TryGet(o.DefinitionId, out var pd) && pd != null && pd.IsCreature
+            : IsCreature(o);
+        return creature && IsSummoningSick(o);
+    }
+    internal enum ManaSickAblation { None = 0, NoCheck = 1, PrintedCreature = 2 }
+    /// <summary>TEST-ONLY (0.3.33): log a resolution-origin continuous effect as if a resolving spell had created it (its id and the
+    /// creating event's Seq, 613.7b, filled in here), for rules no card data can reach yet (O-20: a layer-4 change on a land or an
+    /// artifact). Goes through Append like every effect, so replay-from-log reproduces it (I3, I4).</summary>
+    internal void TestCreateEffect(Func<int, int, ContinuousEffectEntry> make)
+    {
+        int seq = _seq;
+        Append(new ContinuousCreatedEvent(0, make(State.NextContinuousId, seq)));
+    }
+    internal ManaSickAblation TestManaSickAblation { get; set; }
     private bool IsSick(GameObject o) => IsSummoningSick(o); // 0.3.1: 302.6 in full (controlled since the controller's most recent turn began)
 
     private List<AttackerOption> LegalAttackers(int player)
@@ -2601,7 +2623,7 @@ public sealed partial class GameEngine
 
     private bool CanCastNow(int player, CardDefinition def)
     {
-        if (def.Kind == CardKind.Instant) return true;
+        if (def.IsInstant) return true;
         if (def.Keywords != null && def.Keywords.Contains(Keywords.Flash)) return true;
         return CanPlaySorcerySpeed(player);
     }
@@ -3302,6 +3324,7 @@ public sealed partial class GameEngine
             if (Ctl(bo, StoredCtl.Actions) != pi || bo.Tapped) continue; // I23 (602.2)
             CardDefinition def;
             try { def = Cards.Get(bo.DefinitionId); } catch { continue; }
+            if (ManaTapSick(bo)) continue; // 0.3.33 (ruling 5d9d7e3): 302.6 for a land that is a creature (Dryad Arbor, an animated land)
             var mana = ManaAbilitiesOf(bo); // H1: one action per mana ability (305.6); index 0 serializes as before
             for (int mi = 0; mi < mana.Count; mi++) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id, mi));
         }

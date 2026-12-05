@@ -19,8 +19,9 @@ Verified = read in the code or CR at `origin/main` 5c56424; Suspected = expected
   `typeSet.Count == 1` and the one entry is in `DslVocabulary.CardTypeKinds` (`Dsl.cs:205-210`); anything else gets
   `bad = "type set [...] not implemented in Phase 2"`. The full list is still stored: `CardDefinition.Types`
   (`Dsl.cs:879`, `new List<string>(types)`).
-- The v0.6 checker blocks it a second time: `DslV06Tables.cs:339`, card field `types` has `ImplLen: 1`, so any longer
-  list fails with cause Unimplemented (`DslV06.cs:339`) before the loader sees it.
+- The v0.6 checker blocks it a second time: `DslV06.cs:72-74` fails any set with more than one distinct type ("multi-type
+  cards not implemented", Unimplemented) before the loader sees it. *(Corrected in step 2: the first version of this line named
+  `DslV06Tables.cs:339`, which is `createToken`'s `types` slot, not the card's.)*
 - The schema does **not** block it: `card-dsl.v0.24.json` card `types` is `minItems: 1` with no `maxItems`.
 
 **Change.** Remove `CardKind Kind` from `CardDefinition` and the `CardKind` enum. The single source is `Types` (always set
@@ -71,10 +72,11 @@ other 3 test uses (`EnchantmentTests`, `AeEquipmentTests`, `GTests`) are single-
 - **"Is no longer a creature"** (`removeTypes: [Creature]`) leaves Artifact, Enchantment, Land in place (205.1b form). It
   then has no P/T (208.3; 208.3a: P/T effects still exist but do nothing); 704.5f/g stop applying; an attached Equipment
   becomes unattached by 704.5n (already wired, `EngineAttach.cs:39`).
-- **"Becomes an artifact creature"** (addTypes) keeps the other types only when the card says so (205.1b). 205.1a's
+- **"Becomes an artifact creature"** (addTypes) keeps the object's other card types because 205.1b says so for that phrase
+  (and for "in addition to its other types" and "is still a [type]"). *(Wording corrected per ruling 5d9d7e3.)* 205.1a's
   set form ("becomes an X", replaces all card types) has no node today (`changeTypes` is add/remove only); the compiler can
-  write it as `removeTypes` of every other type in `cardTypes` plus `addTypes`, which is exact for our closed list. A real
-  set node is not in this slice (named gap, same as O-20's basic-land-type set form).
+  write it as `removeTypes` of every other type in `cardTypes` plus `addTypes`, which is exact for our closed list. *(Not
+  accepted by ruling 5d9d7e3: it breaks silently when more types arrive. 205.1a's set form stays a named gap, O-38.)*
 - **613.8 dependency** needs no change: applicability is decided on the types as they stand in the pass (O-7 caveat
   unchanged). Multi-type objects make 613.8a(b) dependencies reachable from printed cards, which is why §6 has both-orders
   tests.
