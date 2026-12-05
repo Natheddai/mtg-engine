@@ -3,22 +3,21 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.33, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0 (unchanged).
-- **Current ruling:** `5d9d7e3` — the multi-type walkthrough approved with two corrections; **step 2 built** (0.3.33) on branch
-  `claude/project-thread-u9vj6t`, pull request open, waiting for review. A card is the set of its printed types (300.2, D65):
-  `CardKind` removed, manifest `v06.cardTypeSets`, 302.6 on the land-mana path. `CLAUDE.md` moved to branch + pull request.
-  No `dist/` folders for 0.3.33 yet (the ruling names none; Play stays on `dist/engine-player-0.3.32/`, the compiler's checker on
-  `dist/engine-checkcard-0.3.32/`). Earlier: `dc1d3cf` (step 1), `f6653ff`/`f6a4b8c` (player surface).
+- **Version:** engine 0.3.33, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0 (unchanged). **Runtime: .NET 10
+  (`net10.0`, LTS)** since branch `claude/project-thread-edyl43` (user decision 2026-12-05, D66; no ruling, no version cut, no code
+  change). Pull request open, waiting for review.
+- **Current ruling:** `5d9d7e3` (multi-type step 2, built and merged as 0.3.33, PR 2). Next engine slice: the combat preview
+  walkthrough (PR 4, open, untouched by the .NET move). `dist/engine-player-0.3.32/` and `dist/engine-checkcard-0.3.32/` stay
+  .NET 8 builds; **any new `dist/` needs a .NET 10 host, so Play (and the compiler's checker runner) must move to .NET 10 before
+  taking the next engine DLL.**
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** `Cards.cs` (`CardKind` gone, predicates, test ablation), `Dsl.cs` (`CardTypeNames`, `TypeSetProblem`,
-  loader), `DslV06.cs` (checker rule), `DslV06Tables.cs` (`cardTypeSets`), `Engine.cs` (`ManaTapSick`, `TestCreateEffect`),
-  `EngineAttach.cs` (ablation seam), `Selectors.cs` (ablation seam), `Effects.cs`/`Costs.cs`/`PlayerApi.cs` (Kind fallbacks
-  removed); tests `MultiTypeTests.cs` (new), `CheckCard.cs` (smoke order, 302.6), `FuzzTests.cs` (pool, `exclude-multitype`).
+- **This slice touched:** the three `.csproj` files (`net10.0`), `ci.yml` (`setup-dotnet` 10.0.x), `CLAUDE.md` (setup line,
+  `dotnet-sdk-10.0`), `src/README.md`, `CHANGELOG.md`, `DECISIONS.md` (D66).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
   `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
