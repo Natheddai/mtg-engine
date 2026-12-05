@@ -3,6 +3,13 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.33, ruling 72600a6: release folders, the merge rule, player surface 1.1 walkthrough (no code change)
+- `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` built from `91fe4d6` (code tree of `3046746`); a second clean
+  publish was byte-identical; `SHA256SUMS` list every file, README included. The 0.3.32 folders are replaced (ruling 767b7d2).
+- `CLAUDE.md`/`CONTRIBUTING.md`: the review thread merges a pull request (merge commit) once its verdict approves and CI is green.
+- `docs/walkthroughs/2026-12-05-player-surface-1.1.md`: the combat preview (a redacted sandbox, I24 proposed, D66 at build) and
+  asks 1, 2, 4, 5; findings F1 (605.1a library clause misses search, O-39), F2 (704.5c not checked, O-40).
+
 ## [Unreleased] — 0.3.33: cards with more than one card type (ruling 5d9d7e3; schema unchanged, v0.24)
 - 300.2: a card is the set of its printed types. `CardKind`/`Kind` removed (D65); `Is*` read `Types` (never empty after load).
   Any non-empty set of Artifact/Creature/Enchantment/Land loads; Instant/Sorcery alone; Kindred still unknown. The list is read
