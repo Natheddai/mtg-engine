@@ -171,8 +171,8 @@ public sealed record V06Tables(
             ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, WithTgt(WithCost(WithSearch(allPos)))),
             ["self"] = new("bool", null, new[] { "attachment", "costObject", "target", "triggerSource", CostTargets }),
             ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target", "triggerSource" }), // E1: "whenever equipped creature dies"
-            ["types"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithTgt(WithCost(WithSearch(allPos)))),
-            ["notTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithCost(WithSearch(allPos))),
+            ["types"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithTgt(WithCost(WithSearch(allPos)))),
+            ["notTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithCost(WithSearch(allPos))),
             ["subtypes"] = new("enumlist", SubtypeTable.All, WithTgt(WithCost(WithSearch(allPos)))),
             ["notSubtypes"] = new("enumlist", SubtypeTable.All, WithCost(WithSearch(allPos))),
             ["supertypes"] = new("enumlist", DslVocabulary.Supertypes, WithSearch(allPos)),
@@ -184,7 +184,7 @@ public sealed record V06Tables(
             // the field (schema-diff: no bump); only the legal positions grow.
             ["token"] = new("bool", null, new[] { "triggerSource", "effectCount" }, Since: "0.9"),
             // G1 (schema v0.14): "artifact or creature": at least one of these types (types = all of them). Chosen targets only.
-            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search", CostAffected }, Since: "0.14"),
+            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search", CostAffected }, Since: "0.14"),
             // I (schema v0.15): "Mountain or Plains card" (at least one of these subtypes) and a card's name (201.2). Search only.
             ["anySubtypes"] = new("enumlist", SubtypeTable.All, new[] { "search", CostAffected }, Since: "0.15"),
             // 0.3.21 (v0.16): a spell's colours, read from its mana cost (105.2, 202.2a). Cost modifiers only.
@@ -318,7 +318,7 @@ public sealed record V06Tables(
             ["copyPermanent"] = new(new()
             {
                 ["target"] = tgt,
-                ["except"] = new("object", Fields: new() { ["keywords"] = new("strlist", Values: DslVocabulary.Keywords), ["types"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), LegacyFreeText: true) }),
+                ["except"] = new("object", Fields: new() { ["keywords"] = new("strlist", Values: DslVocabulary.Keywords), ["types"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), LegacyFreeText: true) }),
                 ["plusCounters"] = new("object", Fields: new() { ["kind"] = Enum(new[] { "p1p1" }, true), ["count"] = Int(true, 1) }),
             }),
             ["copySpell"] = new(new() { ["newTargets"] = Enum(DslVocabulary.CopyNewTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray()), ["target"] = tgt }),
@@ -336,7 +336,7 @@ public sealed record V06Tables(
                 ["subtypes"] = new("strlist", ValuesFrom: "subtypes"),
                 ["target"] = tgt,
                 ["toughness"] = Int(true) with { RequiredUnless = "predefined" },
-                ["types"] = new("strlist", true, DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1, RequiredUnless: "predefined"),
+                ["types"] = new("strlist", true, DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1, RequiredUnless: "predefined"),
             }),
             ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["destroy"] = new(new() { ["target"] = tgt }),
@@ -436,7 +436,7 @@ public sealed record V06Tables(
                 new()
                 {
                     ["addSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
-                    ["addTypes"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
+                    ["addTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["affected"] = Sel("staticAffected", true),
                     ["colors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }),
                     ["duration"] = Enum(DslVocabulary.DefinedDurations.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.Durations),
@@ -444,7 +444,7 @@ public sealed record V06Tables(
                     ["player"] = Enum(new[] { "opponent", "you" }),
                     ["power"] = Int(),
                     ["removeSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
-                    ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
+                    ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.StaticEffects),
                     ["toughness"] = Int(),
                     ["while"] = Cond("while"),
@@ -731,6 +731,15 @@ public sealed record V06Tables(
                 { ManaColor.White => "W", ManaColor.Blue => "U", ManaColor.Black => "B", ManaColor.Red => "R", _ => "G" }),
             ["abilitiesPerType"] = 1,
             ["foldsSpelledOut"] = true,
+        },
+        // 0.3.33 (ruling 5d9d7e3, CR 300.2): a card's `types` may be any non-empty set of `combinable` (Artifact
+        // Creature, Artifact Land, Land Creature, ...); each `alone` type only by itself. `since` is the ENGINE version (no schema
+        // change: `types` was already a list). Not covered: Kindred (308.1), createToken types (implLen 1), 205.1a's set form.
+        ["cardTypeSets"] = new Dictionary<string, object>
+        {
+            ["combinable"] = DslVocabulary.CombinableCardTypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
+            ["alone"] = DslVocabulary.AloneCardTypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
+            ["since"] = "0.3.33",
         },
     };
 

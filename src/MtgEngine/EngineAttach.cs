@@ -18,7 +18,8 @@ public sealed partial class GameEngine
         if (h.Zone != Zone.Battlefield || e.Zone != Zone.Battlefield || h.Id == e.Id) return false;
         var (ht, _) = EffectHooks.DerivedTypes(h, State, Cards);
         var (et, es) = EffectHooks.DerivedTypes(e, State, Cards);
-        return ht.Contains("Creature") && es.Contains("Equipment") && !et.Contains("Creature");
+        return ht.Contains("Creature") && es.Contains("Equipment")
+            && (!et.Contains("Creature") || (TestAttachAblation & AttachAblation.CreatureEquipmentEquips) != 0); // 301.5c (0.3.33 ablation seam)
     }
 
     /// <summary>701.3a: attach (a new timestamp, 613.7e, is set by the applier). Callers have checked legality and 701.3b.</summary>
@@ -50,6 +51,6 @@ public sealed partial class GameEngine
 
     /// <summary>Test seams (internal, like TestSbaAblation): each removes one load-bearing AE rule for its ablation.</summary>
     [System.Flags]
-    internal enum AttachAblation { None = 0, NoSba704_5n = 1, ReattachSameHost = 2, NoEquipTargetRecheck = 4 }
+    internal enum AttachAblation { None = 0, NoSba704_5n = 1, ReattachSameHost = 2, NoEquipTargetRecheck = 4, CreatureEquipmentEquips = 8 }
     internal AttachAblation TestAttachAblation { get; set; }
 }

@@ -50,7 +50,7 @@ public static class EnchantmentTests
         var before = EffectHooks.LayeredPT(eng.State.Objects[bear], eng.State, eng.Cards);
         int en = TestHelpers.SetupCreature(eng, 0, "en_anthem");
         Assert.True(eng.State.Battlefield.Contains(en), "303.2 / 608.3: the enchantment spell entered the battlefield");
-        Assert.Equal(CardKind.Enchantment, eng.Cards.Get("en_anthem").Kind, "single-type Enchantment");
+        Assert.Equal("Enchantment", string.Join(",", eng.Cards.Get("en_anthem").Types!), "single-type Enchantment");
         Assert.False(EffectHooks.IsCreatureDerived(eng.State.Objects[en], eng.State, eng.Cards), "a noncreature permanent");
         var after = EffectHooks.LayeredPT(eng.State.Objects[bear], eng.State, eng.Cards);
         Assert.Equal((before.power + 1, before.toughness + 1), after, "my creatures get +1/+1 from the anthem (layer 7c)");
@@ -74,7 +74,7 @@ public static class EnchantmentTests
         }
         // Enchantment Creature (multi-type) and a spell body on an enchantment.
         var mt = DslLoader.LoadFromJson(Doc("0.8", Ench("en_multi", "", Anthem, ",\"power\":1,\"toughness\":1", "[\"Enchantment\",\"Creature\"]"))).Get("en_multi");
-        Assert.True(!mt.Supported && mt.UnsupportedCause == RejectionCauses.Unimplemented && (mt.UnsupportedReason ?? "").Contains("multi-type"), "multi-type: " + mt.UnsupportedReason);
+        Assert.True(mt.Supported && mt.IsEnchantment && mt.IsCreature, "0.3.33 (ruling 5d9d7e3): an Enchantment Creature loads: " + mt.UnsupportedReason);
         string body = Ench("en_body", "", Anthem).Replace("\"abilities\":", "\"spell\":{\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]},\"abilities\":");
         var sb = DslLoader.LoadFromJson(Doc("0.8", body)).Get("en_body");
         Assert.True(!sb.Supported && sb.UnsupportedCause == RejectionCauses.Constraint && (sb.UnsupportedReason ?? "").Contains("spellBodyNotOnEnchantment"), "spell body: " + sb.UnsupportedReason);

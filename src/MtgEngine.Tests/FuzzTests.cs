@@ -77,6 +77,7 @@ public static partial class FuzzTests
         foreach (var d in CommandZoneTests.Load()) merged[d.Id] = d; // 0.3.23: command-zone arm (its own seeds; the 1000 never draw these)
         foreach (var d in OptionalEffectTests.FuzzLoad()) merged[d.Id] = d; // 0.3.29: "you may" (a triggered and an activated one)
         foreach (var d in DiceTests.FuzzLoad()) merged[d.Id] = d; // 0.3.30: dice (a die, a Vrondiss, a watcher, a roller)
+        foreach (var d in MultiTypeTests.FuzzLoad()) merged[d.Id] = d; // 0.3.33: one card of each multi-type combination
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -732,6 +733,11 @@ public static partial class FuzzTests
                 // Vrondiss (roll -> may deal 1 to itself -> enrage) and a "whenever a player rolls" watcher in seed % 8 == 6 (disjoint from
                 // the "you may" seeds), added without drawing from any random stream, so the other seeds keep their games.
                 if (seed % 8 == 6) d.AddRange(new[] { "dx_die", "dx_die", "dx_roller", "dx_roller", "dx_vrondiss", "dx_vrondiss", "dx_watcher" });
+                // 0.3.33 (multi-type cards, ruling 5d9d7e3): one of each new combination (Artifact Creature, Enchantment Creature, Artifact
+                // Land, Artifact Enchantment, Land Creature, a creature Equipment) in seed % 8 is 1 or 2, added without drawing from any
+                // random stream, so the other seeds keep their games. TestExcludeMultiType (fuzz-digest exclude-multitype) leaves them
+                // out: the old digest is reproduced (the report's proof).
+                if (seed % 8 is 1 or 2 && !TestExcludeMultiType) d.AddRange(MultiTypeTests.FuzzIds);
                 decks.Add(d);
             }
             GameEngine eng;
@@ -1132,8 +1138,11 @@ public static partial class FuzzTests
     /// <summary>0.3.32: the digest the reports quote, as a command. One line per seed 0-999, `seed events sha256(LogToJson)`, then
     /// the total events and the sha256 of those lines (each ending in \n). With a path, the lines are written there too. With
     /// hideNewOffers, the activations 0.3.32 offers only with a mana plan are not offered (the switch that shows the old digest).</summary>
-    internal static int RunDigest(string? path, bool hideNewOffers = false)
+    /// <summary>0.3.33: leave the multi-type cards out of the 1000 games (the digest proof). Test-only; false in the suite.</summary>
+    internal static bool TestExcludeMultiType;
+    internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false)
     {
+        TestExcludeMultiType = excludeMultiType;
         GameEngine.TestHideAffordableOffers = hideNewOffers; // the digest proof: the priority request as before 0.3.32
         var lines = new System.Text.StringBuilder();
         long events = 0;
@@ -1144,7 +1153,7 @@ public static partial class FuzzTests
             lines.Append($"{seed} {eng.Log.Count} {hex}\n");
         };
         try { for (ulong seed = 0; seed < 1000; seed++) RunOneManaAwareSeed(seed); }
-        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; }
+        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
         Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");

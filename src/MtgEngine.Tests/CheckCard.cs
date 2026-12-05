@@ -110,21 +110,22 @@ public static class CheckCard
         try
         {
             string detail;
-            switch (def.Kind)
+            // 0.3.33 (ruling 5d9d7e3): an ordered check on the printed type set, no main type. Land first (305.9: an Artifact Land
+            // or a Land Creature is played, never cast), then Creature (an Artifact/Enchantment Creature is cast as a creature), then
+            // the spells, then the other permanents.
+            if (def.IsLand)
             {
-                case CardKind.Land:
-                    if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
-                    detail = "smoke scenario completed; state valid" + SmokeLand(db, def);
-                    break;
-                case CardKind.Creature: detail = SmokeCreature(db, def, expectRaw); break;
-                case CardKind.Instant:
-                case CardKind.Sorcery: detail = SmokeSpell(db, def, expectRaw); break;
-                case CardKind.Artifact:
-                case CardKind.Enchantment:
-                    if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
-                    detail = SmokeArtifact(db, def); break;
-                default: return new CheckResult(def.Id, "fail", $"kind {def.Kind} has no smoke driver");
+                if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
+                detail = "smoke scenario completed; state valid" + SmokeLand(db, def);
             }
+            else if (def.IsCreature) detail = SmokeCreature(db, def, expectRaw);
+            else if (def.IsSpell) detail = SmokeSpell(db, def, expectRaw);
+            else if (def.IsArtifact || def.IsEnchantment)
+            {
+                if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
+                detail = SmokeArtifact(db, def);
+            }
+            else return new CheckResult(def.Id, "fail", $"types [{string.Join(", ", def.Types ?? new List<string>())}] have no smoke driver");
             return new CheckResult(def.Id, "pass", detail);
         }
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
@@ -328,6 +329,14 @@ public static class CheckCard
             return "";
         }
         var letters = new List<string>();
+        // 0.3.33 (ruling 5d9d7e3, 302.6): a land that is a creature (Dryad Arbor) can't tap the turn it entered: not offered now.
+        if (EffectHooks.IsCreatureDerived(eng.State.Objects[me], eng.State, eng.Cards))
+        {
+            if (eng.Pending is PriorityActionRequest ps && ps.Available.Any(a => a.Type == PriorityActionType.ActivateManaAbility && a.CardObjectId == me))
+                throw new Exception($"302.6: {def.Name} is a creature that entered this turn, yet its mana ability is offered");
+            letters.Add("302.6 sick on entry");
+            ActivatedAbilityTests.NextMain(eng, 0);
+        }
         for (int i = 0; i < abilities.Count; i++)
         {
             if (eng.State.Objects[me].Tapped || !(eng.Pending is PriorityActionRequest p0 && p0.PlayerIndex == 0 && p0.Step is TurnStep.Main1 or TurnStep.Main2))
@@ -344,7 +353,7 @@ public static class CheckCard
             Validate(eng);
             letters.Add("{" + abilities[i].Color switch { ManaColor.White => "W", ManaColor.Blue => "U", ManaColor.Black => "B", ManaColor.Red => "R", ManaColor.Green => "G", _ => "C" } + "}");
         }
-        return "; mana: " + string.Join(", ", letters);
+        return "; mana: " + string.Join(", ", letters.Where(l => l.StartsWith("{"))) + (letters.Contains("302.6 sick on entry") ? "; 302.6: not offered the turn it entered" : "");
     }
 
     /// <summary>TEST-ONLY ablation (ruling 19f32e5 D0.1): skip the entry check on non-creature permanents (the pre-D0 gap).</summary>

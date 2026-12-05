@@ -85,9 +85,7 @@ public static class EffectHooks
     {
         if (TryEffectiveDef(obj, state, cards, out var def) && def != null && def.Types != null && def.Types.Count > 0)
             return new List<string>(def.Types);
-        if (def != null && def.IsCreature) return new List<string> { "Creature" };
-        if (def != null && def.IsLand) return new List<string> { "Land" };
-        return new List<string>();
+        return new List<string>(); // 0.3.33: no Kind fallback (Types is never empty after load)
     }
 
     private static List<string> PrintedSubtypes(GameObject obj, GameState state, CardDatabase cards)

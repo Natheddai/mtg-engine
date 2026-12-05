@@ -260,7 +260,7 @@ public sealed partial class GameEngine
         if (seat < 0 || seat >= State.Players.Length || string.IsNullOrEmpty(definitionId)) return null;
         if (!Cards.TryGet(definitionId, out var def) || def == null) return null;
         if ((TestViewAblation & ViewAblation.CardFactsForAnyLoaded) == 0 && !KnownDefinitions(seat).Contains(definitionId)) return null;
-        var types = (def.Types ?? new List<string> { def.Kind.ToString() }).ToImmutableArray();
+        var types = (def.Types ?? new List<string>()).ToImmutableArray(); // 0.3.33: no Kind fallback
         return new CardFactsView(def.Id, def.Name, def.Cost, def.Cost?.Total ?? 0, types, (def.Subtypes ?? new List<string>()).ToImmutableArray(),
             (def.Colors ?? new List<string>()).ToImmutableArray(), def.Power, def.Toughness,
             (def.Keywords ?? new List<string>()).ToImmutableArray(), def.AdventureId, Describe.Card(def, Cards));

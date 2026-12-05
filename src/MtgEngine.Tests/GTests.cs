@@ -121,7 +121,7 @@ public static class GTests
         var b = db.Get(BofurId); var g = db.Get(GloinId);
         Assert.True(b.Supported && g.Supported, $"both load: {b.UnsupportedReason} / {g.UnsupportedReason}");
         var care = db.Get(b.AdventureId!); var pick = db.Get(g.AdventureId!);
-        Assert.True(care.Effect == CardEffect.GrantKeyword && care.GrantedKeywords!.SequenceEqual(new[] { "hexproof", "indestructible" }) && care.Kind == CardKind.Instant, "Concerted Care");
+        Assert.True(care.Effect == CardEffect.GrantKeyword && care.GrantedKeywords!.SequenceEqual(new[] { "hexproof", "indestructible" }) && care.IsInstant, "Concerted Care");
         Assert.True(pick.Effect == CardEffect.DamageAny && pick.EffectValue == 1 && pick.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl && !pick.NeedsTargets, "Easy Pickings: a set, not a target");
         var tr = g.Triggers!.Single();
         Assert.True(tr.Event == TriggerEvent.FirstMainPhase && tr.Effect == CardEffect.AddMana && tr.EffectValue == 2 && tr.ManaColor == ManaColor.Red, "Glóin's trigger");
