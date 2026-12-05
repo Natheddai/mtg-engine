@@ -32,7 +32,7 @@ public static partial class PerchanceTriggerTests
         ["Broodcaller Warden"] = (false, RejectionCauses.Unimplemented, "effect node 'createToken' not implemented in a triggered"), // 0.3.7 E1: next blocker (v0.9 re-encode)
         ["Broodcount Spider"] = (false, RejectionCauses.Unimplemented, "effect node 'createToken' not implemented in a triggered"), // 0.3.7 E1: next blocker (v0.9 re-encode)
         ["Copper Token"] = (true, null, null), // 0.3.5 AE: a vanilla single-type artifact loads (was type 'Artifact' unknown)
-        ["Copperpin Assembler"] = (false, RejectionCauses.Unimplemented, "multi-type cards not implemented"), // 0.3.7 E1: next blocker (was selfScopedTriggerNeedsSelfSource; 0.3.5: type 'Artifact' unknown)
+        ["Copperpin Assembler"] = (false, RejectionCauses.Unimplemented, "controls condition shape not implemented (definition selector, atLeast 1 only)"), // 0.3.33: next blocker (multi-type loads now; 0.3.7 E1: was selfScopedTriggerNeedsSelfSource; 0.3.5: type 'Artifact' unknown)
         ["Copperpin Chronicler"] = (false, RejectionCauses.Vocabulary, "effect node 'discard' unknown"),
         ["Culling Rebirth"] = (false, RejectionCauses.Constraint, "spell takes at most 1 effects"),
         ["Duskfield Ox"] = (true, null, null),

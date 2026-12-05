@@ -3,30 +3,37 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.32, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0.
-- **Current ruling:** `dc1d3cf` — 0.3.32 (player surface) approved; next, milestone 3's first piece: cards with more than one
-  card type. **Step 1 pushed on branch `claude/project-thread-u9vj6t` (pull request, the new process):** the written walkthrough
-  `docs/walkthroughs/2026-12-05-multi-type.md` (drop `CardKind` for the printed type set, manifest `cardTypeSets`, no schema cut
-  proposed, 301.5c/305.9/302.6 tests; questions R1-R3). **Waiting for the reviewer's go** before step 2 (code, 0.3.33). Play uses
-  `dist/engine-player-0.3.32/` through the relay. Earlier: `f6653ff`/`f6a4b8c` (player surface), `eb69afd` (slice 6).
+- **Version:** engine 0.3.33, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0 (unchanged).
+- **Current ruling:** `5d9d7e3` — the multi-type walkthrough approved with two corrections; **step 2 built** (0.3.33) on branch
+  `claude/project-thread-u9vj6t`, pull request open, waiting for review. A card is the set of its printed types (300.2, D65):
+  `CardKind` removed, manifest `v06.cardTypeSets`, 302.6 on the land-mana path. `CLAUDE.md` moved to branch + pull request.
+  No `dist/` folders for 0.3.33 yet (the ruling names none; Play stays on `dist/engine-player-0.3.32/`, the compiler's checker on
+  `dist/engine-checkcard-0.3.32/`). Earlier: `dc1d3cf` (step 1), `f6653ff`/`f6a4b8c` (player surface).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** `PlayerApi.cs`, `EngineAffordable.cs` (new); `Decisions.cs` (`AvailableAction` fields, `ManaStep`);
-  `Engine.cs` (priority request priced, `HiddenRejection`, internals); `EngineActivated.cs` (`AvailableAbilities` with needs-mana
-  offers); `Serialization.cs` (`\n`); tests `PlayerSurfaceTests.cs`, `FuzzTests.cs` (`OnStep`/`OnGameEnd` seams, the `fuzz-digest`
-  command, the bot skips not-payable activations). Docs: `PLAYER_API.md`, `ARCHITECTURE.md` (+ the face-down obligation), D64.
+- **This slice touched:** `Cards.cs` (`CardKind` gone, predicates, test ablation), `Dsl.cs` (`CardTypeNames`, `TypeSetProblem`,
+  loader), `DslV06.cs` (checker rule), `DslV06Tables.cs` (`cardTypeSets`), `Engine.cs` (`ManaTapSick`, `TestCreateEffect`),
+  `EngineAttach.cs` (ablation seam), `Selectors.cs` (ablation seam), `Effects.cs`/`Costs.cs`/`PlayerApi.cs` (Kind fallbacks
+  removed); tests `MultiTypeTests.cs` (new), `CheckCard.cs` (smoke order, 302.6), `FuzzTests.cs` (pool, `exclude-multitype`).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
   `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
-- **Finding (walkthrough 2026-12-05):** `ActivateMana` and its offers never check 302.6; unreachable until a land is a creature
-  (Land Creature, step 2 fixes it).
+- **Fixed (0.3.33):** `ActivateMana` and its offers never checked 302.6. Step 1 called it "unreachable until a land is a creature";
+  the ruling's correction said an animate-lands static reaches it today. Checked in step 2: no card data reaches it in 0.3.32 (a
+  static's `affected` must be a creature team, "selector 'affected' has no engine shape yet"; O-20), but the engine path was open;
+  a Land Creature now reaches it. Both cases are tested (the animated one through `TestCreateEffect`).
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 
 ## Open items
+- **O-38** — Ruling 5d9d7e3: 205.1a's set form ("becomes a [type]" without "in addition to its other types" / "still a"): every
+  card type is replaced (Instant/Sorcery kept). No node; the general form is a `setTypes` node (schema change, I13). Until then
+  the compiler leaves such cards Unimplemented (never `removeTypes` of every other type). Also open by name: Kindred (308.1,
+  205.3m), multi-type tokens (`createToken` `types` `implLen: 1`), reconfigure (702.151; `LegalEquipHost` refuses every creature
+  Equipment, recheck when it lands), a per-type subtype check (205.3d).
 - **O-37** — Ruling f6a4b8c audit A-3 (`docs/PLAYER_API.md` §7): self-entry replacement ids (and `CommanderReturnId`) encode the
   moving object's id, which can be a hidden card's. Safe while only the owner orders them; a leak if a non-owner ever orders
   replacements for a card leaving a hidden zone (e.g. from another player's library, O-21). Record only.
@@ -107,7 +114,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-30** — 0.3.28 (ruling 55a36c4; ruling 348cdd9 adds: `TriggerTargetMatches` is a second target-legality path to unify): a triggered ability's chosen target exists only as a triggered `attach`'s `attachment`
   (yours, a permanent). Not yet: targets in other triggered effects or other controllers; living weapon's "attach this to it"
   (Unimplemented); an Equipment that is also a creature can't be written (multi-type cards), so 301.5c for a triggered attach is
-  untested for a triggered attach (the walkthrough §B3 case; `ResolveAttach` defers to `LegalEquipHost`).
+  untested for a triggered attach (the walkthrough §B3 case; `ResolveAttach` defers to `LegalEquipHost`). 0.3.33: that test exists
+  (`MultiTypeTests.Test_MT_O30_TriggeredAttach_CreatureEquipment_DoesNothing`).
 - **O-29** — 0.3.27 (ruling 708cf4d): `sacrifice` is a triggered ability's own source only. Not yet: a chosen sacrifice
   ("sacrifice a creature", 701.21a with a choice), in spells or activated abilities; `createToken` in activated abilities.
 - **O-28** — 0.3.26 (ruling 684f7ce): not yet: a creature that blocks several attackers (a blocker is assigned once; 509.3a's

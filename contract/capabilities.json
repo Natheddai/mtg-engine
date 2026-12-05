@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.32",
+  "engine": "0.3.33",
   "dsl": "0.24",
   "dslAccepted": [
     "0.1",
@@ -5797,6 +5797,19 @@
       },
       "abilitiesPerType": 1,
       "foldsSpelledOut": true
+    },
+    "cardTypeSets": {
+      "combinable": [
+        "Artifact",
+        "Creature",
+        "Enchantment",
+        "Land"
+      ],
+      "alone": [
+        "Instant",
+        "Sorcery"
+      ],
+      "since": "0.3.33"
     }
   }
 }

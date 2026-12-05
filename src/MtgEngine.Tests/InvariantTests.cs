@@ -645,7 +645,7 @@ public static class InvariantTests
             string.Join(",", root.GetProperty("ward").GetProperty("costKinds").EnumerateArray().Select(e => e.GetString())) + "|" + root.GetProperty("ward").GetProperty("maxPerCard").GetInt32());
         Assert.Equal(string.Join(",", DslVocabulary.UnsupportedCardKeys),
             string.Join(",", root.GetProperty("unsupportedCardKeys").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal(string.Join(",", DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal)),
+        Assert.Equal(string.Join(",", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal)),
             string.Join(",", root.GetProperty("cardTypes").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.Supertypes),
             string.Join(",", root.GetProperty("supertypes").EnumerateArray().Select(e => e.GetString())));

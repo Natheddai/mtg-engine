@@ -72,6 +72,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D62 | 0.3.30, rolling dice | A roll is one logged `DiceRolledEvent` (results + new RNG state, I8); "one or more dice" triggers once per instruction; a triggered roll rides the stack item's `Pump` slot as an `AbilityEffect`; version-gated shapes via `TriggerShapesSince`. |
 | D63 | 0.3.31, prevention by origin | Whether a prevention wears out depends on where it came from: a resolved spell's entry (explicit controller) is a 615.7 shield, a permanent's is per event (615.10), "all" is never counted; the `turn` gate lives on the replacement entry and is read through the derived controller at the event. |
 | D64 | 0.3.32, the player surface | Hidden information is enforced at the surface, not in state: a player program holds a `PlayerSeat` (its view, its request, a submit for its seat only, card facts it may know); views and `Payable`/`Affordable`/`ManaPlan` are computed on demand, never stored or logged; a rejection naming an id the seat may not see is one generic message; `State` and the test hooks are internal; the log text uses `\n` everywhere. |
+| D65 | 0.3.33, multi-type cards | A card is the set of its printed types (300.2): `CardKind` is removed, `CardDefinition.Types` is the one source, the `Is*` predicates mean "has this printed type" and every in-game check reads the derived view; the implemented sets are one table (`DslVocabulary.TypeSetProblem`, manifest `v06.cardTypeSets`) |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -712,3 +713,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   only for definitions the seat may know (own decklist and commanders, its view, its request), so they cannot tell a bot what is
   in an opponent's deck. (6) *Internal back doors* (`State`, `Test*`, staged accessors): `InternalsVisibleTo` keeps the tests;
   `Costs`, `RebuildFromLog`, `GameSerialization` stay public, not on the surface. (7) *Line endings:* `LogToJson` writes `\n`.
+- 2026-12-05 (0.3.33, multi-type cards, ruling 5d9d7e3, walkthrough 2026-12-05-multi-type) — **D65.** (1) *No main type.* CR 300.2
+  gives an object every aspect of each of its types, so the engine keeps no "kind": `CardKind` and `CardDefinition.Kind` are removed
+  (engine-internal, PLAYER_API.md §1) and `IsLand`/`IsCreature`/`IsArtifact`/`IsEnchantment`/`IsInstant`/`IsSpell` read the printed
+  `Types` list, which the loader always fills. Printed predicates are for loading, casting and playing a card (305.9 reads "has
+  Land"); everything about a permanent reads `EffectHooks.DerivedTypes` (I10, I21), as before. (2) *One table for what loads.* Any
+  non-empty set of Artifact, Creature, Enchantment, Land (a type written twice counts once); Instant and Sorcery alone. The pre-0.6 loader, the v0.6
+  checker and the manifest key all read `DslVocabulary` (I12). No schema cut: `types` was already a list (I13; ruling R1). (3) *302.6
+  on the mana path.* A land's {T} mana ability checks the derived creature status and summoning sickness in one place
+  (`ManaTapSick`, used by `ActivateMana` and the priority offers; `Affordable` builds on the offers). Gaps kept by name: Kindred,
+  multi-type tokens, 205.1a's set form (O-38), reconfigure.

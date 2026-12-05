@@ -3,6 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.33: cards with more than one card type (ruling 5d9d7e3; schema unchanged, v0.24)
+- 300.2: a card is the set of its printed types. `CardKind`/`Kind` removed (D65); `Is*` read `Types` (never empty after load).
+  Any non-empty set of Artifact/Creature/Enchantment/Land loads; Instant/Sorcery alone; Kindred still unknown. The list is read
+  as a set (a type written twice counts once, as before). Manifest `v06.cardTypeSets` (the only addition).
+- 302.6 on the land-mana path (`ManaTapSick`, derived creature status): a Land Creature or animated land that came under your
+  control this turn is not offered, is rejected on submit, and is never in a `ManaPlan`. Haste excepts. Finding from step 1.
+- `check-card` smoke order: Land, Creature, spell, other permanent; a land that is a creature is checked sick on entry.
+- Tests: `MultiTypeTests` (19: loader, manifest, 301.5c and O-30's triggered attach, 704.5n, 305.9, selectors, 302.6 x3 with
+  PlayerView, 613.8a both orders; 7 ablations). Fuzz: one card of each combination in seeds % 8 in {1, 2}.
+- Process: `CLAUDE.md`/`CONTRIBUTING.md` move to branch + pull request (ruling 5d9d7e3 step 3).
+
 ## [Unreleased] — 0.3.32: the player surface 1.0.0 (rulings f6a4b8c step 2, f6653ff; schema unchanged)
 - `PlayerApi.Version` 1.0.0, `docs/PLAYER_API.md`: `PlayerSeat` (View, Pending, Submit for its seat only, CardFacts), runner-only
   `ViewFor`/`PendingFor`/`Status`/`VerifyReplay`; `PermanentView` with combat (`AttackingPlayer`, `BlockingAttackers`). D64.

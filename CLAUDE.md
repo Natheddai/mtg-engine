@@ -15,13 +15,15 @@ see "Hard rules" below.)
    anchor is the last commit that touched `HANDOFF.md`:
    `git log -1 --format=%H origin/main -- HANDOFF.md`. Every commit after it
    must be docs-only (every file in `git diff --name-only <anchor>..origin/main`
-   is a `*.md` file or under `reports/` or `rulings/`). If the anchor has no
+   is a `*.md` file or under `reports/`, `rulings/` or `dist/`; release folders
+   under `dist/` are built from the code commit before them). If the anchor has no
    parent in the clone (`git rev-parse <anchor>^` fails), fetch deeper before
    you judge: in a shallow clone the boundary commit looks like it touched
    every file. Anything else → say State is stale.
-3. **Push check.** A dry-run push to the branch you'll actually push to:
-   `git push --dry-run origin HEAD:main`.
-4. **CI.** Check-runs on the full hash of the latest commit that touched code.
+3. **Push check.** A dry-run push to the branch you'll actually push to (your
+   working branch, never `main`): `git push --dry-run origin HEAD:<branch>`.
+4. **CI.** Check-runs on the full hash of the latest commit of `main` that
+   touched code, **and** on the head of any open pull request of yours.
    Check-runs exist only on a push's **last** commit, so earlier commits in a
    batched push show none (normal: judge them by the last one, after checking
    that its code tree matches). `ci.yml` skips only `reports/**` and
@@ -37,7 +39,7 @@ see "Hard rules" below.)
    `git diff <local commit> origin/main` is empty.
 6. **First line of the first reply: the evidence, not "ok".** E.g.
    `access: anchor <sha> (last HANDOFF.md commit), N docs-only commits since,
-   head <sha>, push dry-run ok to main, CI success on <sha> (M runs), plugin
+   head <sha>, push dry-run ok to <branch>, CI success on <sha> (M runs), plugin
    not needed`.
 
 ## Hard rules (exact `docs/INVARIANTS.md` headings — full text and tests are there)
@@ -109,14 +111,15 @@ python3 tools/docs-lint.py                                  # docs lint: run it 
 No NuGet packages, no xUnit. The test runner is a console app (`[MtgTest]` attribute). Keep it that way: the single-assembly gate compiles all `**/*.cs` of both projects as one assembly (build only). (The zip-era browser Roslyn harness is retired as a gate; see DECISIONS guardrails entries, ID index.)
 
 ## How work is done here
-- **One slice per change set, then stop for external review.** The reviewer is a separate chat and reads GitHub: commits, CI check-runs, `reports/`.
+- **One slice per change set, then stop for external review.** Work runs as threads in one claude.ai project: its coordinator starts your thread with a ruling and starts a separate review thread when you open a pull request. The reviewer reads GitHub only: pull requests, commits, CI check-runs, `reports/`. The user relays nothing: ask them only Magic or direction questions.
+- **Branch and pull request:** work on a branch from `origin/main` (the one your session is given), push it, and open a pull request against `main`. Never push to `main` and never merge your own pull request: the reviewer reviews the pull request's head, and the user merges it after the verdict. Fixes asked in review go on the same branch. Never force-push; never rewrite pushed history. The last commit of a slice adds its report and replaces `HANDOFF.md`. After a slice tell the user: `PR <link>, CI green at <SHA>, report in reports/`.
 - **Written walkthrough before code** for anything touching `AppendReplaced`, `ReplacementEngine`/`ReplacementOrder`, pause/resume staging, layers (`LayerOf`/`DependencyOrder`), copy effects, instead emissions, or decision types. Write it, stop, and wait for go-ahead.
-- Rulings live in `Natheddai/mtg-reviewer` under `rulings/engine/` (read-only for builders; never write to it). When the user says "new ruling `<file>`", attach that repo read-only, fetch the file from `main`, and commit it verbatim to `rulings/` as the slice's first commit. The report starts with `git log -3 --oneline` + `git status --short`.
+- Rulings live in `Natheddai/mtg-reviewer` under `rulings/engine/` (read-only for builders; never write to it). When your thread is started with a ruling ("new ruling `<file>`"; that is how the coordinator starts it, not a user message), attach that repo read-only, fetch the file from `main`, and commit it verbatim to `rulings/` as the slice's first commit. The report starts with `git log -3 --oneline` + `git status --short`.
 - Each slice ends with: gate 1 (suite + 1000 fuzz) green and gate 2 builds, `capabilities` diff stated, `CHANGELOG.md` entry, `DECISIONS.md` entry if architectural (give it the next ID in the index), `ARCHITECTURE.md` if structure changed, and the contract pack refreshed where it changed (see below). CHANGELOG entries ≤10 lines; DECISIONS only for architecture. Report: `reports/<date>-<short-head>.md` in the template the latest ruling gives. Keep narration ≤2 KB; **evidence lines are never cut** (per-commit ablation, gates line, deviations, findings). Don't spend commits trimming a report.
 - Every new scenario test calls `FuzzTests.ValidateState` and asserts replay-from-log equality. Any 616.1-relevant change gets a both-orders test.
 - If a CR question is uncertain, say so and cite the rule number. Do not guess.
 - Report bugs found in your own work during verification. Don't silently fold them in.
-- Commit messages: `<version>: <slice>`, e.g. `<version>: I19 token-sink invariant + stale docs` (the actual `<version>` is whatever `CHANGELOG.md`'s top entry names — never hard-code one here, see "Hard rules" above). Releases are identified by commit SHA (tag pushes are blocked in this environment); never force-push or rewrite pushed history. **CI must be green on the pushed SHA before review** (`.github/workflows/ci.yml`: both shapes + fuzz + contract freshness; a SKIP fails it).
+- Commit messages: `<version>: <slice>`, e.g. `<version>: I19 token-sink invariant + stale docs` (the actual `<version>` is whatever `CHANGELOG.md`'s top entry names — never hard-code one here, see "Hard rules" above). Releases are identified by commit SHA (tag pushes are blocked in this environment); never force-push or rewrite pushed history. **CI must be green on the pull request's head before review** (`.github/workflows/ci.yml`: both shapes + fuzz + contract freshness; a SKIP fails it).
 
 ## Output discipline
 - Redirect every build/test run to a file; show only `tail -n 5` plus `grep -E "FAIL|SKIP|RESULT"`. Use `-nologo -v q` where supported.

@@ -17,7 +17,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.32"; // 0.3.32: the player surface 1.0.0 (PlayerApi, views, seat handle, Payable/Affordable/ManaPlan, internal back doors; schema unchanged; rulings f6a4b8c, f6653ff). 0.3.31: prevention by origin (615.7 shield vs 615.10 each event), amount "all", replacement gate `turn` (Frodo; schema v0.24; ruling 767b7d2). 0.3.30: dice (706: rollDice, rollsDice, a triggered "damage to itself"; schema v0.23; ruling 348cdd9). 0.3.29: "you may" (optional effects, 603.5/608.2d; schema v0.22; ruling 55a36c4). 0.3.28: triggered targets + attach (603.3d; schema v0.21; ruling 55a36c4). 0.3.27: 0.3.27: tokens from triggers (createToken, token abilities, sacrifice; schema v0.20; ruling 708cf4d). 0.3.26: 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.33"; // 0.3.33: cards with more than one card type (CardKind removed, manifest v06.cardTypeSets, 302.6 for a land that is a creature; schema unchanged; ruling 5d9d7e3). 0.3.32: the player surface 1.0.0 (PlayerApi, views, seat handle, Payable/Affordable/ManaPlan, internal back doors; schema unchanged; rulings f6a4b8c, f6653ff). 0.3.31: prevention by origin (615.7 shield vs 615.10 each event), amount "all", replacement gate `turn` (Frodo; schema v0.24; ruling 767b7d2). 0.3.30: dice (706: rollDice, rollsDice, a triggered "damage to itself"; schema v0.23; ruling 348cdd9). 0.3.29: "you may" (optional effects, 603.5/608.2d; schema v0.22; ruling 55a36c4). 0.3.28: triggered targets + attach (603.3d; schema v0.21; ruling 55a36c4). 0.3.27: 0.3.27: tokens from triggers (createToken, token abilities, sacrifice; schema v0.20; ruling 708cf4d). 0.3.26: 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
@@ -200,15 +200,26 @@ public static class DslVocabulary
     public static string[] ManaCostUnimplementedSymbols => new[] { "X" };         // W5 (107.3a): ManaCost has no X
     // Top-level card keys that make a card unsupported when present; read by the loader (reason text is the loader's).
     public static readonly string[] UnsupportedCardKeys = { "faces", "modes" };
-    // Card types the loader accepts, each as a single-type card (multi-type sets are unsupported).
-    // The loader reads this table, and the manifest "cardTypes" key is this table (I12).
-    public static readonly Dictionary<string, CardKind> CardTypeKinds = new(StringComparer.OrdinalIgnoreCase)
+    // Card types the loader accepts. The loader and the v0.6 checker read this table, and the manifest "cardTypes" key is this
+    // table (I12). Enchantment (T1, ruling 669541a): Aura and the rule-carrying subtypes are rejected by name (UnimplementedSubtypes).
+    public static readonly string[] CardTypeNames = { "Creature", "Land", "Instant", "Sorcery", "Enchantment", "Artifact" };
+    // 0.3.33 (ruling 5d9d7e3, CR 300.2, 110.4): a card is the set of its types, no main type. Any non-empty set (a type written twice counts once) of
+    // the combinable types loads (Artifact Creature, Artifact Land, Land Creature, ...); Instant and Sorcery stand alone (every
+    // printed card combining them with another type is Kindred, 308.1, not implemented). Manifest `v06.cardTypeSets` (I12).
+    public static readonly string[] CombinableCardTypes = { "Artifact", "Creature", "Enchantment", "Land" };
+    public static readonly string[] AloneCardTypes = { "Instant", "Sorcery" };
+    /// <summary>0.3.33: why a card's type list is not an implemented type set (null = it is). Unknown names are the caller's
+    /// (Vocabulary). The list is read as a set: a type written twice names it once (as before 0.3.33, when ["Sorcery","Sorcery"]
+    /// loaded as a sorcery; rejecting it would move verdicts the compiler has pinned). <paramref name="structural"/> is kept for
+    /// callers and is always false.</summary>
+    public static string? TypeSetProblem(IReadOnlyList<string> types, StringComparer cmp, out bool structural)
     {
-        ["Creature"] = CardKind.Creature, ["Land"] = CardKind.Land,
-        ["Instant"] = CardKind.Instant, ["Sorcery"] = CardKind.Sorcery,
-        ["Enchantment"] = CardKind.Enchantment, // T1 (ruling 669541a): plain enchantments; Aura and the rule-carrying subtypes are rejected by name (UnimplementedSubtypes)
-        ["Artifact"] = CardKind.Artifact, // AE (ruling f6ebf39): single-type artifacts; Artifact Creature/Land stay multi-type rejections
-    };
+        structural = false;
+        types = types.Distinct(cmp).ToList();
+        if (types.Count > 1 && types.Any(t => AloneCardTypes.Contains(t, cmp)))
+            return $"type set [{string.Join(", ", types)}] not implemented: Instant and Sorcery stand alone (Kindred, 308.1, is not implemented)";
+        return null;
+    }
     // Supertypes the loader accepts (read by the loader; manifest "supertypes").
     public static readonly string[] Supertypes = { "Basic", "Legendary" };
 
@@ -460,7 +471,7 @@ public static class DslCapabilities
     };
     public static readonly object[] SpellTriples = DslVocabulary.SpellTriples
         .Select(t => (object)new Dictionary<string, string> { ["node"] = t.Node, ["target"] = t.Target, ["targets"] = t.Targets }).ToArray();
-    public static readonly string[] CardTypes = DslVocabulary.CardTypeKinds.Keys.OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    public static readonly string[] CardTypes = DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray();
     public static readonly string[] Supertypes = DslVocabulary.Supertypes;
     /// <summary>node → event → modes, in InsteadNodes / ReplacesEvents order.</summary>
     public static readonly Dictionary<string, Dictionary<string, string[]>> InsteadPairings =
@@ -665,16 +676,19 @@ public static partial class DslLoader
         if (!c.TryGetProperty("types", out var typesEl) || typesEl.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException($"Card '{id}': missing required 'types' array.");
         var types = typesEl.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String)
-            .Select(e => e.GetString()!.Trim()).Where(s => s.Length > 0).ToList();
+            .Select(e => e.GetString()!.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); // 0.3.33: a set (D65)
         // I9 (0.2.18): an enum-valued field holding a non-string never loads
         // silently and never crashes a later GetString(). Checked first, so it
         // is the card's reason and nothing below reads the bad value.
         // 0.3.0: a v0.6 card the checker rejected arrives with its reason and cause (the abilities are then not parsed).
         string? bad = forcedBad ?? NonStringEnumField(c); // first unsupported reason wins; card still loads
-        CardKind kind = CardKind.Creature;
-        var typeSet = new HashSet<string>(types, StringComparer.OrdinalIgnoreCase);
-        if (typeSet.Count == 1 && DslVocabulary.CardTypeKinds.TryGetValue(typeSet.First(), out var tk)) kind = tk;
-        else bad ??= $"type set [{string.Join(", ", types)}] not implemented in Phase 2";
+        // 0.3.33 (ruling 5d9d7e3): the printed type list is the card's only type data (CardKind removed, D65).
+        foreach (var t in types)
+            if (!DslVocabulary.CardTypeNames.Contains(t, StringComparer.OrdinalIgnoreCase)) bad ??= $"card type '{t}' not implemented";
+        if (types.Count == 0) bad ??= "types must not be empty";
+        bad ??= DslVocabulary.TypeSetProblem(types, StringComparer.OrdinalIgnoreCase, out _);
+        bool isCreature = types.Contains("Creature", StringComparer.OrdinalIgnoreCase);
+        bool isSpellCard = types.Any(t => DslVocabulary.AloneCardTypes.Contains(t, StringComparer.OrdinalIgnoreCase));
 
         var supertypes = StrList(c, "supertypes");
         bool legendary = false, basic = false;
@@ -706,7 +720,7 @@ public static partial class DslLoader
         }
 
         int? power = IntProp(c, "power"), toughness = IntProp(c, "toughness");
-        if (bad == null && kind == CardKind.Creature && (power == null || toughness == null))
+        if (bad == null && isCreature && (power == null || toughness == null))
             throw new InvalidDataException($"Card '{id}': creature needs power and toughness.");
 
         List<string>? keywords = null;
@@ -782,7 +796,7 @@ public static partial class DslLoader
                         else { cmods ??= new List<CostModifierDef>(); cmods.Add(cmd!); }
                         break;
                     case "replacement":
-                        if (!TryReplacement(a, id, oracleId, kind is CardKind.Instant or CardKind.Sorcery, extra, out ReplacementDef? rd, out string rwhy, dslMinor)) bad = rwhy;
+                        if (!TryReplacement(a, id, oracleId, isSpellCard, extra, out ReplacementDef? rd, out string rwhy, dslMinor)) bad = rwhy;
                         else
                         {
                             rdefs ??= new List<ReplacementDef>(); rdefs.Add(rd);
@@ -810,7 +824,7 @@ public static partial class DslLoader
         ComputedAmount? effectAmount = null; // 0.3.25 (v0.18): a computed amount
         if (c.TryGetProperty("spell", out var spEl) && spEl.ValueKind == JsonValueKind.Object)
         {
-            if (bad == null && kind != CardKind.Instant && kind != CardKind.Sorcery && !IsCloneShape(kind, spEl))
+            if (bad == null && !isSpellCard && !IsCloneShape(types, spEl))
                 bad = "spell body on a non-spell card";
             if (bad == null)
             {
@@ -830,7 +844,7 @@ public static partial class DslLoader
                     else if (!TrySearchSpec(eEl[0], out var ssp, out var sw)) bad = sw;
                     else { effect = CardEffect.Search; search = ssp; }
                 }
-                else if (!TrySpellEffect(eEl[0], tgt, kind, id, oracleId, extra, out CardEffect ef, out int ev,
+                else if (!TrySpellEffect(eEl[0], tgt, isSpellCard, id, oracleId, extra, out CardEffect ef, out int ev,
                     out int tr, out string tt, out string? tp, out string? tok, out string? ck,
                     out Zone? md, out bool mtt, out string? cnt, out List<string>? cek, out List<string>? cet, out int cpl, out string? ew)) bad = ew;
                 else { effect = ef; effectValue = ev; targetsRequired = tr; targetType = tt; effectTargetPlayer = tp; tokenId = tok; counterKind = ck; moveDestination = md; moveToLibraryTop = mtt; copyNewTargets = cnt; copyExceptKw = cek; copyExceptTy = cet; copyPlus = cpl;
@@ -872,7 +886,7 @@ public static partial class DslLoader
         bool producesIsIntrinsic = produces is ManaColor pc && types.Contains("Land")
             && subtypes.Any(st => EffectHooks.BasicLandTypeColor(st) == pc)
             && (EffectHooks.TestHAblation & EffectHooks.HAblation.NoFold) == 0;
-        return new CardDefinition(id, name, kind, typeLine, cost, power, toughness, text,
+        return new CardDefinition(id, name, typeLine, cost, power, toughness, text,
             basic, produces, entersTapped, effect, effectValue, targetsRequired, targetType,
             legendary, trigs, statics, keywords, ward, oracleId,
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
@@ -951,9 +965,10 @@ public static partial class DslLoader
     /// <summary>Clone shape: a creature carrying a spell body is only legal
     /// when the single effect is copyPermanent targeting a creature (CR 707:
     /// it enters as a copy). Every other off-spell spell body stays rejected.</summary>
-    private static bool IsCloneShape(CardKind kind, JsonElement spEl)
+    private static bool IsCloneShape(IReadOnlyList<string> types, JsonElement spEl)
     {
-        if (kind != CardKind.Creature) return false;
+        // 0.3.33: exactly [Creature]; spellBodyNotOnArtifact/Enchantment/Land keep a spell body off every other set.
+        if (types.Count != 1 || !types[0].Equals("Creature", StringComparison.OrdinalIgnoreCase)) return false;
         if (!spEl.TryGetProperty("targets", out var tEl) || tEl.ValueKind != JsonValueKind.String
             || tEl.GetString() != "targetCreature") return false;
         if (!spEl.TryGetProperty("effects", out var eEl) || eEl.ValueKind != JsonValueKind.Array
@@ -1119,7 +1134,7 @@ public static partial class DslLoader
             case "gainControl":
                 return new AbilityEffect(CardEffect.GainControl, 0, targeted ? 1 : 0, ttype, null, null, word, Duration: Str("duration") ?? "untilEndOfTurn");
         }
-        if (!TrySpellEffect(e, DslVocabulary.ActivatedSpellTargets(node, word), CardKind.Instant, cardId, oracleId, extra,
+        if (!TrySpellEffect(e, DslVocabulary.ActivatedSpellTargets(node, word), true, cardId, oracleId, extra,
             out CardEffect eff, out int val, out int treq, out string sttype, out string? tplayer, out _, out string? ckind,
             out _, out _, out _, out _, out _, out _, out string? ewhy)) { why = ewhy; return null; }
         return new AbilityEffect(eff, val, treq, sttype, tplayer, ckind, word);
@@ -1478,7 +1493,7 @@ public static partial class DslLoader
         return true;
     }
 
-    private static bool TrySpellEffect(JsonElement e, string targets, CardKind kind, string cardId, string oracleId,
+    private static bool TrySpellEffect(JsonElement e, string targets, bool isSpellCard, string cardId, string oracleId,
         List<CardDefinition> extra, out CardEffect effect, out int value,
         out int targetsRequired, out string targetType, out string? targetPlayer, out string? tokenId,
         out string? counterKind, out Zone? moveDest, out bool moveToTop,
@@ -1605,7 +1620,7 @@ public static partial class DslLoader
                     effect = CardEffect.CopyPermanent; targetsRequired = 1; targetType = "creature";
                     copyExceptKw = ekw; copyExceptTy = ety; copyPlus = plus; return true;
                 }
-            case "grantKeyword" when kind is CardKind.Instant or CardKind.Sorcery:
+            case "grantKeyword" when isSpellCard:
                 {
                     // G1 (Concerted Care): one target, one or more keywords, until end of turn (611.2c; layer 6). Only keywords the
                     // engine grants (the activated grantKeyword vocabulary).
@@ -1695,7 +1710,7 @@ public static partial class DslLoader
         string tid = $"{cardId}::token::{tokN}";
         if (e.TryGetProperty("abilities", out var tabEl)) return TryTokenWithAbilities(e, tabEl, name, power.Value, toughness.Value, types, subtypes, keywords, tid, oracleId + "::token::" + tokN, extra, out tokenId, out why);
         string typeLine = "Creature" + (subtypes.Count > 0 ? " — " + string.Join(" ", subtypes) : "");
-        var def = new CardDefinition(tid, name, CardKind.Creature, typeLine, null, power, toughness,
+        var def = new CardDefinition(tid, name, typeLine, null, power, toughness,
             $"Token — {name} {power}/{toughness}.", false, null, false,
             CardEffect.None, 0, 0, "", false, null, null, keywords, null,
             oracleId + "::token::" + tokN, true, null, null, null, null, null, false, null,
@@ -2215,7 +2230,7 @@ public static partial class DslLoader
                 string of = sel.TryGetProperty("of", out var ofEl) && ofEl.ValueKind == JsonValueKind.String ? ofEl.GetString()! : "";
                 if (!DslVocabulary.EntryUnlessSelectorOf.Contains(of, StringComparer.Ordinal))
                 { why = $"Card '{cardId}': unless controls selector needs of 'permanent' (not '{of}')"; return null; }
-                foreach (var (f, values) in new[] { ("types", DslVocabulary.CardTypeKinds.Keys.ToArray()), ("notTypes", DslVocabulary.CardTypeKinds.Keys.ToArray()),
+                foreach (var (f, values) in new[] { ("types", DslVocabulary.CardTypeNames.ToArray()), ("notTypes", DslVocabulary.CardTypeNames.ToArray()),
                     ("subtypes", SubtypeTable.All), ("notSubtypes", SubtypeTable.All), ("supertypes", DslVocabulary.Supertypes) })
                 {
                     if (!sel.TryGetProperty(f, out var lEl)) continue;

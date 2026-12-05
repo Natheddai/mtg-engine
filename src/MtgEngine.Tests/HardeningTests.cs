@@ -812,13 +812,15 @@ public static class HardeningTests
             var c = DslLoader.LoadFromJson(Doc(Mini(id, "\"" + t + "\"", ",\"power\":1,\"toughness\":1"))).Get(id);
             Assert.True(c.UnsupportedReason == null || !c.UnsupportedReason.Contains("type set"), t + " accepted: " + c.UnsupportedReason);
         }
-        // Outside the table, and any multi-type set, is a named rejection.
-        foreach (var kinds in new[] { "\"Planeswalker\"", "\"Creature\",\"Land\"" }) // 0.3.5: Artifact, 0.3.6: Enchantment are in the table now
+        // Outside the table is a named rejection, and so is a type set that isn't implemented. 0.3.33 (ruling 5d9d7e3): a set of
+        // combinable types loads (Creature + Land is Dryad Arbor's Land Creature), so the unimplemented set is now Instant + Sorcery.
+        foreach (var (kinds, part) in new[] { ("\"Planeswalker\"", "card type 'Planeswalker'"), ("\"Instant\",\"Sorcery\"", "type set") })
         {
             var c = DslLoader.LoadFromJson(Doc(Mini("ct_bad", kinds, ",\"power\":1,\"toughness\":1"))).Get("ct_bad");
             Assert.False(c.Supported);
-            Assert.True(c.UnsupportedReason!.Contains("type set"), c.UnsupportedReason);
+            Assert.True(c.UnsupportedReason!.Contains(part), c.UnsupportedReason);
         }
+        Assert.True(DslLoader.LoadFromJson(Doc(Mini("ct_arbor", "\"Land\",\"Creature\"", ",\"power\":1,\"toughness\":1"))).Get("ct_arbor").Supported, "Land Creature loads (0.3.33)");
         foreach (var st in DslCapabilities.Supertypes)
         {
             var c = DslLoader.LoadFromJson(Doc(Mini("st_ok", "\"Creature\"", ",\"power\":1,\"toughness\":1,\"supertypes\":[\"" + st + "\"]"))).Get("st_ok");
