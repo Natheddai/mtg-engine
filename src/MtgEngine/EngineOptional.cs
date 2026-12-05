@@ -15,7 +15,7 @@ public sealed partial class GameEngine
     private int? _optionalAccepted;      // the stack item whose "you may" was just answered yes (consumed by ResolveTop's re-entry)
 
     /// <summary>Test/ValidateState accessor: the optional effect being asked about (stack id, effect index, player), if any.</summary>
-    public (int StackId, int EffectIndex, int Player)? StagedOptional => _optional == null ? null : (_optional.StackId, _optional.EffectIndex, _optional.Player);
+    internal (int StackId, int EffectIndex, int Player)? StagedOptional => _optional == null ? null : (_optional.StackId, _optional.EffectIndex, _optional.Player);
 
     /// <summary>TEST-ONLY ablations (OptionalEffectTests): never ask and always perform; ignore `ifYouDid`.</summary>
     [Flags] internal enum OptionalAblation { None = 0, NeverAsk = 1, IgnoreIfYouDid = 2 }

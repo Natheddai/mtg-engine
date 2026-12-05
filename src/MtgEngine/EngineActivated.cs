@@ -44,14 +44,14 @@ public sealed partial class GameEngine
     private PendingActivation? _activation; // non-null iff Pending is an Ability* request
 
     /// <summary>Test/ValidateState accessor: the activation whose choices are being made, if any.</summary>
-    public (int SourceObjectId, int AbilityIndex, int Player)? StagedActivation
+    internal (int SourceObjectId, int AbilityIndex, int Player)? StagedActivation
         => _activation == null ? null : (_activation.SourceObjectId, _activation.AbilityIndex, _activation.Player);
 
     /// <summary>Test/ValidateState accessor (0.3.28): the trigger whose target is being chosen (603.3d), if any.</summary>
-    public int? StagedTriggerTarget => _triggerTargets?.TriggerId;
+    internal int? StagedTriggerTarget => _triggerTargets?.TriggerId;
 
     /// <summary>Test/ValidateState accessor: the stack id an ActivationRemainder is paying for, if a 616.1 pause staged one.</summary>
-    public int? StagedActivationRemainderStackId
+    internal int? StagedActivationRemainderStackId
     {
         get
         {
@@ -70,7 +70,7 @@ public sealed partial class GameEngine
     private PendingManaChoice? _manaChoice; // non-null iff Pending is a ManaChoiceRequest
 
     /// <summary>Test/ValidateState accessor: the source of the mana ability whose color choice is pending, if any.</summary>
-    public (int SourceObjectId, int AbilityIndex, int Player)? StagedManaChoice
+    internal (int SourceObjectId, int AbilityIndex, int Player)? StagedManaChoice
         => _manaChoice == null ? null : (_manaChoice.Run.SourceId, _manaChoice.Run.AbilityIndex, _manaChoice.Run.Controller);
 
     // ------------------------------------------------------------------ lookup
@@ -129,7 +129,7 @@ public sealed partial class GameEngine
 
     // ------------------------------------------------------------------ legality (offer and submit)
     /// <summary>Null when the ability can be activated now (targets and ward aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
-    private string? WhyCannotActivate(int player, int objId, int idx)
+    private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false)
     {
         if (!TryAbility(objId, idx, out var o, out var def, out var ab)) return $"Object {objId} has no activated ability #{idx}.";
         if (!def.Supported) return $"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.";
@@ -163,7 +163,7 @@ public sealed partial class GameEngine
         // D53. 0.3.22 (ruling 11dcff7, 601.2c then 601.2f via 602.2b): a targeted ability is priced per target (a modifier may
         // depend on the target, and ward is per target), so its affordability is AbilityTargetOptions' (some legal target makes it
         // payable), which every caller checks. An untargeted ability is priced here.
-        if (ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m))
+        if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m))
             return $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
     }
@@ -183,8 +183,10 @@ public sealed partial class GameEngine
             .ToImmutableArray();
     }
 
-    /// <summary>Activated abilities the priority holder can start now (each one can also be completed).</summary>
-    private IEnumerable<AvailableAction> AvailableAbilities(int pi)
+    /// <summary>Activated abilities the priority holder can start now (each one can also be completed): NeedsMana false. 0.3.32
+    /// (ruling f6653ff item 3): with NeedsMana true, also those that only mana stands in the way of (an untargeted total the pool
+    /// can't pay, or a target whose total it can't pay); PriceActions keeps them only when a plan of {T}-only sources pays.</summary>
+    private IEnumerable<(AvailableAction Action, bool NeedsMana)> AvailableAbilities(int pi)
     {
         var pl = State.Players[pi];
         foreach (var id in State.Battlefield.Concat(pl.Hand))
@@ -192,9 +194,15 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
             foreach (var ab in def.Activated)
             {
-                if (WhyCannotActivate(pi, id, ab.Index) != null) continue;
-                if (ab.TargetsRequired > 0 && AbilityTargetOptions(id, def, ab, pi).IsEmpty) continue;
-                yield return new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index);
+                var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index);
+                if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && AbilityTargetOptions(id, def, ab, pi).IsEmpty))
+                {
+                    yield return (act, false);
+                    continue;
+                }
+                if (TestHideAffordableOffers || WhyCannotActivate(pi, id, ab.Index, ignoreMana: true) != null) continue;
+                if (ab.TargetsRequired > 0 && LegalTargetOptions(AbilityAsSpell(def, ab), pi).IsEmpty) continue;
+                yield return (act, true);
             }
         }
     }

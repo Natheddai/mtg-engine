@@ -17,7 +17,8 @@
   activated stack items; 302.6 summoning sickness from `TurnMarks`; 0.3.2: the effect list
   runs as a chain of `AbilityEffectsTail`s, mana abilities (605.1a, derived) run without a
   stack item, `ManaChoiceRequest`, resolution-created continuous effects), `ReplacementOrder` (616.1 propose/commit staging + resumes/tails),
-  `Serialization` (snapshot/log JSON, equality, hashing), `Formats` (external
+  `Serialization` (snapshot/log JSON, equality, hashing), `PlayerApi` and `EngineAffordable` (0.3.32: the player
+  surface, below), `Formats` (external
   format/legality data loader), `RulesVersion` (Comprehensive Rules pin).
   v0.6 loading (0.3.0): `DslV06Tables` (the `v06` manifest tables: selector
   fields per position, shorthands, amount/cost/condition/ability kinds, effect
@@ -72,6 +73,29 @@ Unlike `_sbaBatch`, the batch is data in the staged remainder, so nothing about 
 A player leaving (D52, 0.3.19) may happen at any waiting point. `LeavePlayer` keeps staged work that doesn't belong to the
 leaver and re-raises its request; a 616.1 resume is rebuilt from live state (I18), so a subject that left rebuilds as
 nothing and is skipped. Tails tolerate a stack item that left with its controller. The turn is never ended early.
+
+## The player surface (0.3.32, `docs/PLAYER_API.md`, D64)
+
+`PlayerApi.cs`: `PlayerApi.Version` (1.0.0), the read-only views (`PlayerView` and its records, `GameStatusView`,
+`ReplayResult`, `CardFactsView`), the seat handle `PlayerSeat` (the only object a player program holds: its seat's view,
+its seat's pending request, a submit that answers only for that seat, card facts it may know), and the runner's members
+on `GameEngine` (`Seat`, `ViewFor`, `PendingFor`, `Status`, `VerifyReplay`). `EngineAffordable.cs`: `Payable`,
+`Affordable` and `ManaPlan` on each priority action (the plan uses only offered {T}-only mana abilities), and the
+activations offered only with a plan. Both read state and return new records; nothing is stored in state or logged
+(the new `AvailableAction` fields are `[JsonIgnore]`). `GameEngine.State`, the `Test*` hooks and the staged-state
+accessors are `internal`. A rejection for an action not on offer that names an id the seat may not see is one generic
+message (`VisibleTo`, `HiddenRejection`). `GameSerialization.LogToJson` writes `\n` line endings on every platform.
+
+**Face-down obligation (ruling f6653ff item 6).** The engine has no face-down objects yet. The first slice that adds one
+(a face-down exiled card, a face-down spell or permanent, or a card revealed to only some players) must filter it in
+`ViewFor`, the requests and the rejection paths: the identity is shown only to the controller and to any player an
+effect allows; every other seat sees only the face-down characteristics; and the non-interference test gets a face-down
+case. The rules, quoted from the CR the engine pins (`docs/cr/MagicCompRules_20261106.txt`): 708.2 "Face-down spells and
+face-down permanents have no characteristics other than those listed by the ability or rules that allowed the spell or
+permanent to be face down." 708.5 "At any time, you may look at a face-down spell you control on the stack or a
+face-down permanent you control (even if it’s phased out). You can’t look at face-down cards in any other zone or
+face-down spells or permanents controlled by another player." So a face-down card in exile is shown to its controller
+only when the effect that exiled it says so (708.5's second sentence); on the stack and the battlefield, always.
 
 ## The decision-request protocol
 

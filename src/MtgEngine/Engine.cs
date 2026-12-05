@@ -40,12 +40,12 @@ internal sealed record PendingCast(int HandCardId, string DefinitionId, Immutabl
 
 public sealed partial class GameEngine
 {
-    public GameState State { get; private set; } = null!;
+    internal GameState State { get; private set; } = null!; // 0.3.32: internal (PLAYER_API.md §6); players read ViewFor / PlayerSeat
     public IReadOnlyList<GameEvent> Log => _log;
     public DecisionRequest? Pending { get; private set; }
     public CardDatabase Cards { get; }
 
-    private readonly List<GameEvent> _log = new();
+    private List<GameEvent> _log = new(); // not readonly: TestFork copies it
     private int _seq;
     private PendingCast? _cast;
     private PendingReplacementSlot? _pendingReplacement; // 616.1 staging; non-null iff Paused() (a ReplacementOrderRequest or a 903.9b CommanderZoneChoiceRequest)
@@ -77,7 +77,7 @@ public sealed partial class GameEngine
     /// <summary>Test/ValidateState accessor (D1 Part C): the batch members that already left the battlefield while their batch is
     /// paused on a 616.1 choice. Their source retirements are deferred to the batch end (INT-3), so only they may have live
     /// replacement/copy entries without a battlefield object. Empty outside a batch.</summary>
-    public IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
+    internal IReadOnlySet<int> SbaBatchDeparted => _sbaBatch == null ? ImmutableHashSet<int>.Empty : _sbaBatch.Departed.Select(d => d.Id).ToImmutableHashSet();
 
     /// <summary>TEST-ONLY ablation seams for D1 Part C (each shown failing in D1SbaBatchTests). None in production.</summary>
     [Flags] internal enum SbaAblation { None = 0, OnePerPass = 1, NoReplacementLookBack = 2, NoTriggerLookBack = 4, NoMarkRequestUpdate = 8, StoredControllerLegend = 16, NoTokenCease = 32 }
@@ -334,12 +334,12 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test/ValidateState accessor: the staged choice, if any.</summary>
-    public (int RequestId, int PlayerIndex, ImmutableArray<int> CandidateIds)? StagedReplacement
+    internal (int RequestId, int PlayerIndex, ImmutableArray<int> CandidateIds)? StagedReplacement
         => _pendingReplacement == null ? null
             : (_pendingReplacement.Resume.RequestId, _pendingReplacement.Resume.AffectedPlayer, _pendingReplacement.Resume.CandidateIds);
 
     /// <summary>Test/ValidateState accessor: the staged copy-target choice, if any.</summary>
-    public (int RequestId, int PlayerIndex, int TwincastStackId, int CopiedStackId)? StagedCopyChoice
+    internal (int RequestId, int PlayerIndex, int TwincastStackId, int CopiedStackId)? StagedCopyChoice
         => _pendingCopyChoice == null ? null
             : (_pendingCopyChoice.RequestId, _pendingCopyChoice.PlayerIndex, _pendingCopyChoice.TwincastStackId, _pendingCopyChoice.CopiedStackId);
 
@@ -1197,20 +1197,20 @@ public sealed partial class GameEngine
         AutoAdvance();
     }
 
-    public void AddExtraTurn(int playerIndex)
+    internal void AddExtraTurn(int playerIndex)
     {
         if (State.IsGameOver) return;
         Append(new ExtraTurnAddedEvent(0, playerIndex));
     }
 
-    public void SkipStep(TurnStep step)
+    internal void SkipStep(TurnStep step)
     {
         if (State.IsGameOver) return;
         Append(new StepSkippedEvent(0, step));
     }
 
     /// <summary>Coin flip (RNG owned by state; outcome + new state both stated in the event).</summary>
-    public bool FlipCoin(int playerIndex)
+    internal bool FlipCoin(int playerIndex)
     {
         var (v, nr) = State.Rng.NextBool();
         Append(new CoinFlippedEvent(0, playerIndex, v, nr.S));
@@ -1218,7 +1218,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test hook: set life directly (triggers SBA 704.5a via AutoAdvance).</summary>
-    public void TestSetLife(int playerIndex, int life)
+    internal void TestSetLife(int playerIndex, int life)
     {
         if (State.IsGameOver) return;
         Append(new LifeChangedEvent(0, playerIndex, life));
@@ -1227,7 +1227,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test hook: mark damage on a permanent (triggers SBA 704.5g lethal).</summary>
-    public void TestMarkDamage(int objectId, int damage)
+    internal void TestMarkDamage(int objectId, int damage)
     {
         if (State.IsGameOver) return;
         Append(new DamageMarkedEvent(0, objectId, damage));
@@ -1236,7 +1236,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test hook (slice F): move an object as "another effect" would (no shipped effect moves a card out of exile).</summary>
-    public void TestMoveObject(int objectId, Zone to)
+    internal void TestMoveObject(int objectId, Zone to)
     {
         if (State.IsGameOver) return;
         MoveZone(objectId, to, null, "test hook");
@@ -1246,7 +1246,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test hook: set +1/+1 counters (absolute).</summary>
-    public void TestSetCounters(int objectId, int count)
+    internal void TestSetCounters(int objectId, int count)
     {
         if (State.IsGameOver) return;
         Append(new CounterChangedEvent(0, objectId, count));
@@ -1635,6 +1635,11 @@ public sealed partial class GameEngine
             var avail = req.Available.FirstOrDefault(a => a.Type == resp.Action && a.CardObjectId == resp.CardObjectId && a.AbilityIndex == resp.AbilityIndex);
             if (avail == null)
             {
+                // 0.3.32 (ruling f6653ff item 2): an action not on offer, naming an object the seat may not see (another seat's hand,
+                // any library, no such object), gets one generic message, built without looking the object up: the reasons below
+                // name the card or read its definition, and stepping through ids would read hidden cards.
+                if (!VisibleTo(req.PlayerIndex, resp.CardObjectId) && (TestViewAblation & ViewAblation.NamedHiddenRejection) == 0)
+                    return SubmitResult.Fail(HiddenRejection(resp.Action, resp.CardObjectId));
                 if (resp.Action == PriorityActionType.ActivateAbility)
                     return SubmitResult.Fail(WhyCannotActivate(req.PlayerIndex, resp.CardObjectId, resp.AbilityIndex)
                         ?? $"Ability #{resp.AbilityIndex} of {resp.CardObjectId}: no legal target you could pay for (602.2).");
@@ -1658,7 +1663,7 @@ public sealed partial class GameEngine
                         catch { }
                     }
                 }
-                return SubmitResult.Fail($"Illegal action {resp.Action} for card {resp.CardObjectId}: not available now (wrong step, tapped, or already used).");
+                return SubmitResult.Fail(HiddenRejection(resp.Action, resp.CardObjectId));
             }
         }
         switch (resp.Action)
@@ -1682,6 +1687,11 @@ public sealed partial class GameEngine
                 return SubmitResult.Fail($"Unknown action {resp.Action}.");
         }
     }
+
+    /// <summary>The one generic rejection for an action not on offer (0.3.32: also every hidden id's, ruling f6653ff item 2). It
+    /// depends only on the action and the id the caller sent.</summary>
+    private static string HiddenRejection(PriorityActionType action, int id)
+        => $"Illegal action {action} for card {id}: not available now (wrong step, tapped, or already used).";
 
     private SubmitResult PlayLand(PriorityActionRequest req, int cardObjectId)
     {
@@ -3295,9 +3305,14 @@ public sealed partial class GameEngine
             var mana = ManaAbilitiesOf(bo); // H1: one action per mana ability (305.6); index 0 serializes as before
             for (int mi = 0; mi < mana.Count; mi++) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id, mi));
         }
-        avail.AddRange(AvailableAbilities(pi)); // 0.3.1 (slice B1)
+        var needsMana = new HashSet<AvailableAction>(ReferenceEqualityComparer.Instance);
+        foreach (var (act, nm) in AvailableAbilities(pi)) // 0.3.1 (slice B1)
+        {
+            avail.Add(act);
+            if (nm) needsMana.Add(act); // 0.3.32: offered only if a plan of {T}-only mana sources pays it (ruling f6653ff item 3)
+        }
         bool canSorcery = CanPlaySorcerySpeed(pi);
-        Pending = new PriorityActionRequest(NextReq(), pi, State.Step, canSorcery, avail.ToImmutable());
+        Pending = new PriorityActionRequest(NextReq(), pi, State.Step, canSorcery, PriceActions(pi, avail.ToList(), needsMana)); // 0.3.32: Payable/Affordable/ManaPlan
     }
 
     private void AdvanceTurn()

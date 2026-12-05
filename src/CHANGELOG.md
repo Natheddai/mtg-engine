@@ -3,6 +3,18 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.32: the player surface 1.0.0 (rulings f6a4b8c step 2, f6653ff; schema unchanged)
+- `PlayerApi.Version` 1.0.0, `docs/PLAYER_API.md`: `PlayerSeat` (View, Pending, Submit for its seat only, CardFacts), runner-only
+  `ViewFor`/`PendingFor`/`Status`/`VerifyReplay`; `PermanentView` with combat (`AttackingPlayer`, `BlockingAttackers`). D64.
+- `AvailableAction.Payable`/`Affordable`/`ManaPlan` (`[JsonIgnore]`, `ManaStep`); activations that need mana first offered with a
+  plan of {T}-only sources (logged request lists grow; the fuzz bot skips them, games unchanged).
+- Rejections for an action not on offer naming a hidden id: one generic message. `State`, `Test*`, staged accessors internal.
+- `LogToJson` writes `\n` on every platform. `fuzz-digest` command (the reports' per-seed digest). Capabilities: `engine` only.
+- Tests: `PlayerSurfaceTests` (non-interference, routing, probes, facts, agreement, new offers only grow logged requests,
+  status/replay, line endings; 4 ablations). Bots (fuzz, leave) skip not-payable activations. `DeckGameTests`: the engine stamp
+  is compared with the vendored relay's (0.3.31; DSL stamp still strict).
+- `dist/` keeps `engine-checkcard-0.3.32` (SHA256SUMS now lists README.md) and the new `engine-player-0.3.32`.
+
 ## [Unreleased] — 0.3.31 + slice 6: the four-deck game (ruling eb69afd; tests only, no engine code, no version cut)
 - The compiler's four decks (relay `compiler-decks-cb453d1`) vendored byte-for-byte in `src/MtgEngine.Tests/decks/`; the first test
   checks the relay's SHA256SUMS.

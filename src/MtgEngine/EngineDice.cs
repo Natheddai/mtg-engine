@@ -32,7 +32,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test and check-card hook: `player` rolls `count` dice of `sides` sides as one instruction (as an ability would).</summary>
-    public void TestRollDice(int player, int sides, int count = 1)
+    internal void TestRollDice(int player, int sides, int count = 1)
     {
         if (State.IsGameOver) return;
         RollDiceNow(player, sides, count);
