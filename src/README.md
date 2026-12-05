@@ -1,4 +1,4 @@
-# MTG rules engine (C# / .NET 8)
+# MTG rules engine (C# / .NET 10)
 
 Deterministic, event-sourced Magic: The Gathering rules engine. Cards are DSL
 data only (schema `src/schema/`, current v0.5).

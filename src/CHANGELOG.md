@@ -3,7 +3,11 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.33: cards with more than one card type (ruling 5d9d7e3; schema unchanged, v0.24)
+## [Unreleased] — .NET 10 (no version cut: engine stays 0.3.33, manifest unchanged; user decision 2026-12-05)
+- All three projects and CI target `net10.0` (LTS; .NET 8 is out of support). D66. No code change; suite, fuzz and manifest
+  unchanged. `dist/` folders for 0.3.32 stay .NET 8. The next `dist/` needs Play on .NET 10 first.
+
+## 0.3.33: cards with more than one card type (ruling 5d9d7e3; schema unchanged, v0.24)
 - 300.2: a card is the set of its printed types. `CardKind`/`Kind` removed (D65); `Is*` read `Types` (never empty after load).
   Any non-empty set of Artifact/Creature/Enchantment/Land loads; Instant/Sorcery alone; Kindred still unknown. The list is read
   as a set (a type written twice counts once, as before). Manifest `v06.cardTypeSets` (the only addition).

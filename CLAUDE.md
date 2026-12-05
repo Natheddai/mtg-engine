@@ -1,6 +1,6 @@
 # MTG rules engine — Claude Code project memory (Start)
 
-C# / .NET 8 deterministic Magic: The Gathering rules engine. Event-sourced,
+C# / .NET 10 deterministic Magic: The Gathering rules engine. Event-sourced,
 immutable state, cards as DSL data only. This file is Start: it never names a
 version, a head commit, or a ruling — those live in `HANDOFF.md` (State),
 checked fresh every session by the checklist below. (Enforced: `docs-lint`,
@@ -95,7 +95,7 @@ the Claude Code specifics.
 
 ## Commands
 **Setup, before the first `dotnet` call in a fresh container:**
-`apt-get update -qq && apt-get install -y -qq dotnet-sdk-8.0 >/dev/null`.
+`apt-get update -qq && apt-get install -y -qq dotnet-sdk-10.0 >/dev/null`.
 If package restore is blocked, run `dotnet restore --source <empty dir>`.
 
 Run from the repo root. Gate 1 (the two-project suite + fuzz) must pass; gate 2 (single-assembly) must **build** (CONTRIBUTING step 2):
