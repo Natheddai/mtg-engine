@@ -4,12 +4,16 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 ## State
 - **Version:** engine 0.3.33, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0 (unchanged). **Runtime: .NET 10
-  (`net10.0`, LTS)** since branch `claude/project-thread-edyl43` (user decision 2026-12-05, D66; no ruling, no version cut, no code
-  change). Pull request open, waiting for review.
-- **Current ruling:** `5d9d7e3` (multi-type step 2, built and merged as 0.3.33, PR 2). Next engine slice: the combat preview
-  walkthrough (PR 4, open, untouched by the .NET move). `dist/engine-player-0.3.32/` and `dist/engine-checkcard-0.3.32/` stay
-  .NET 8 builds; **any new `dist/` needs a .NET 10 host, so Play (and the compiler's checker runner) must move to .NET 10 before
-  taking the next engine DLL.**
+  (`net10.0`, LTS)** since engine PR 5 (user decision 2026-12-05, D66; no ruling, no version cut, no code change).
+  `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (from engine PR 4) are .NET 8 builds made before this move;
+  **0.3.34 is the first .NET 10 `dist/`**, so Play (and the compiler's checker runner) must be on .NET 10 before taking it.
+- **Current ruling:** `72600a6` — multi-type build (engine PR 2) approved; this slice (no engine code): rulings committed
+  verbatim, the merge rule in `CLAUDE.md`/`CONTRIBUTING.md` (the review thread merges after an approving verdict and green CI),
+  `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (built from `91fe4d6`, code tree of `3046746`; 0.3.32 folders
+  replaced, the reviewer's relay keeps them), and the **written walkthrough for `PlayerApi` 1.1.0**
+  (`docs/walkthroughs/2026-12-05-player-surface-1.1.md`): the combat preview (asks 3/3b) and asks 1, 2, 4, 5. **Waiting for
+  review; no build before its go-ahead.** Proposed: 1.1.0 = asks 1-4 (preview first), 1.2.0 = ask 5; invariant I24 and D67 at
+  build (D66 is .NET 10). Earlier: `5d9d7e3` (multi-type build), `dc1d3cf`, `f6653ff`/`f6a4b8c` (player surface).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
@@ -18,16 +22,24 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
 - **This slice touched:** the three `.csproj` files (`net10.0`), `ci.yml` (`setup-dotnet` 10.0.x), `CLAUDE.md` (setup line,
   `dotnet-sdk-10.0`), `src/README.md`, `CHANGELOG.md`, `DECISIONS.md` (D66).
+  Earlier (engine PR 4): docs only (`CLAUDE.md`, `CONTRIBUTING.md`, the walkthrough, this file, `src/CHANGELOG.md`), `rulings/`,
+  `dist/`. Next slice (the build, after review) touches a new `EnginePreview.cs`, `PlayerApi.cs`, `Decisions.cs`, `Engine.cs`
+  (one `CanBlock` predicate, sandbox priority without offers, `PlaceOneTrigger` drop), `Dsl.cs`/`DslVocabulary` (two
+  classification tables), `docs/PLAYER_API.md`, `docs/INVARIANTS.md` (I24 if adopted).
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
   `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
-- **Fixed (0.3.33):** `ActivateMana` and its offers never checked 302.6. Step 1 called it "unreachable until a land is a creature";
-  the ruling's correction said an animate-lands static reaches it today. Checked in step 2: no card data reaches it in 0.3.32 (a
-  static's `affected` must be a creature team, "selector 'affected' has no engine shape yet"; O-20), but the engine path was open;
-  a Land Creature now reaches it. Both cases are tested (the animated one through `TestCreateEffect`).
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 
 ## Open items
+- **O-41** — Ruling 72600a6 finding 2 (pre-existing): `DealAbilityDamage` (`EngineActivated.cs:626`) gives a gone source's
+  deathtouch and lifelink only if its printed card is a creature; 702.2b/702.15b apply to any source. Unreachable today (only
+  creatures carry them); fix when a noncreature source with either keyword can be written.
+- **O-40** — Walkthrough 1.1 F2: 704.5c (ten poison counters) is not checked in `RunSbaOnce`; unreachable today (no poison
+  producer: `addCounters` kind `poison` not implemented). Must land with the first poison producer.
+- **O-39** — Walkthrough 1.1 F1: 605.1a's library clause (`Dsl.cs:1220`) checks `DrawCards` only, so an `[addMana, search]`
+  activated ability would count as a mana ability. Reachability to be pinned by a test in the 1.1 build, which fixes it with a
+  classification table.
 - **O-38** — Ruling 5d9d7e3: 205.1a's set form ("becomes a [type]" without "in addition to its other types" / "still a"): every
   card type is replaced (Instant/Sorcery kept). No node; the general form is a `setTypes` node (schema change, I13). Until then
   the compiler leaves such cards Unimplemented (never `removeTypes` of every other type). Also open by name: Kindred (308.1,
@@ -159,7 +171,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   (separate chat; reads GitHub: commits, CI check-runs, `reports/`).
 
 ## Process (full text: `CLAUDE.md`, `CONTRIBUTING.md`)
-- One slice, then stop. Push to `origin/main`; CI green on the pushed SHA;
-  report in `reports/<date>-<short-head>.md`.
+- One slice, then stop. Branch + pull request against `main`; CI green on its head; report in
+  `reports/<date>-<short-head>.md`. The review thread merges after an approving verdict (ruling 72600a6).
 - Releases are identified by commit SHA (tag pushes are blocked in this
   environment). Never force-push.

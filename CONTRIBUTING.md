@@ -16,7 +16,7 @@
    CI (`.github/workflows/ci.yml`) runs gate 1 + the fuzz, builds gate 2, and checks
    `contract/` on every push (`tools/check-contract.sh`: every file byte-checked against
    its source or the live tool output; an unlisted new file fails).
-   **CI must be green on the pull request's head before review** (work goes on a branch and a pull request; the user merges after the review verdict). Its result-line check
+   **CI must be green on the pull request's head before review** (work goes on a branch and a pull request; the review thread merges it (a merge commit) once its verdict approves and CI is green on the head; the user decides direction and Magic rules, not merges. Never merge your own pull request). Its result-line check
    is exact (`^RESULT: ALL PASS$`), so a SKIP fails CI until a human rules on it.
 3. Append to `docs/DECISIONS.md` for any architectural choice (reason included).
 4. Update `docs/ARCHITECTURE.md` whenever the structure changes.
