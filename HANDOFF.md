@@ -20,6 +20,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
+- **Report:** `reports/2026-12-10-2c3e612.md`.
 - **This slice touched:** `Dsl.cs` (spell triples, spell pump, trigger attach to a chosen `to`), `DslV06.cs` (checker and
   reducer: `implementsAlso` slot), `DslV06Tables.cs` (manifest `implementsAlso`, `supertypes`, spell `pump`), `Cards.cs`
   (`AttachSourceTo`, `SpellPumpPower/Toughness`), `Engine.cs` (resolution, spell targets, trigger-target view supertypes),
