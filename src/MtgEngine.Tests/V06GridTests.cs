@@ -91,19 +91,24 @@ public static class V06GridTests
                     bool sup = V06Grid.Loader(card).Item1;
                     // G1 (0.3.14): this grid's files are stamped 0.6, so a cell needing a later MINOR (a `valuesSince` value, a selector
                     // field with `since`) is rejected; those triples load at their own version (GTests).
-                    bool later = LaterThan06(m, tg, w.Value.GetString()!);
+                    bool later = LaterThan06(m, tg, w.Value.GetString()!) || NodeLaterThan06(m, node);
                     Assert.Equal(triples.Contains((node, w.Name, tg)) && !later, sup, $"supported <=> spellTriples for ({node},{w.Name},{tg})");
                     if (sup) checkedValid++;
                     if (later && triples.Contains((node, w.Name, tg))) laterListed++;
                 }
         Assert.Equal(triples.Count, checkedValid + laterListed, "every manifest triple loads supported through v0.6 (at its own version)");
-        Assert.Equal(1, laterListed, "only Concerted Care's triple needs 0.14 (Easy Pickings' set is v0.6 selector vocabulary)");
+        Assert.Equal(3, laterListed, "Concerted Care's triple needs 0.14 (Easy Pickings' set is v0.6 selector vocabulary); 0.3.35's grantKeyword/pump on targetCreature need their nodes (0.7)");
         Console.WriteLine($"  v06 triple grid: {t.Cells} cells, {checkedValid} supported");
         Expect(t, "spell triple grid");
     }
 
     /// <summary>G1: whether a spell `targets` value or a target selector needs a schema MINOR above 0.6 (manifest `valuesSince` /
     /// selector field `since`).</summary>
+    /// <summary>0.3.35: an effect node that exists from a later MINOR (manifest v06.effects[node].since: pump and grantKeyword are 0.7).</summary>
+    private static bool NodeLaterThan06(JsonElement m, string node)
+        => m.GetProperty("v06").GetProperty("effects").GetProperty(node).TryGetProperty("since", out var s) && s.ValueKind == JsonValueKind.String
+           && int.Parse(s.GetString()!.Split('.')[1]) > 6;
+
     private static bool LaterThan06(JsonElement m, string targets, string selectorJson)
     {
         static bool After06(string v) => int.Parse(v.Split('.')[1]) > 6;
@@ -386,7 +391,7 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.34", m.GetProperty("engine").GetString());
+        Assert.Equal("0.3.35", m.GetProperty("engine").GetString());
         Assert.Equal("0.24", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));

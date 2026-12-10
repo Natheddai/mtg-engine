@@ -383,7 +383,7 @@ public sealed record V06Tables(
             n.Slots["ifYouDid"] = new("bool", Since: DslVocabulary.OptionalSince);
         }
 
-        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "rollDice", "search", "unattach" };
+        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
         string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "rollDice", "sacrifice", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "search", "unattach" };
 
@@ -716,7 +716,12 @@ public sealed record V06Tables(
         ["triggerTarget"] = new Dictionary<string, object> { ["positions"] = new[] { "attachment" }, ["kinds"] = new[] { "triggered" }, ["of"] = "permanent",
             ["mode"] = "target", ["controller"] = "you", ["fields"] = TriggerTargetFields, ["since"] = DslVocabulary.TriggerTargetSince,
             // In those kinds, these nodes are implemented only when the named slot holds such a chosen target (else Unimplemented).
-            ["implements"] = TriggerTargetImplements },
+            ["implements"] = TriggerTargetImplements,
+            // 0.3.35 (ruling deb93ed-card-pool, 301.5b, 701.3a): or when this other slot holds the chosen target and the named slot
+            // holds the given selector ("attach this Equipment to target creature you control": attachment {self: true}, `to` the target).
+            // `since` is the ENGINE version (no schema change: `to` was already a selector).
+            ["implementsAlso"] = TriggerTargetImplementsAlso.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object>
+                { ["slot"] = k.Value.Slot, ["with"] = new Dictionary<string, object> { [k.Value.WithSlot] = new Dictionary<string, object> { ["self"] = true } }, ["since"] = "0.3.35" }) },
         // 0.3.29 (v0.22): "you may" / "if you do" effect flags: the kinds implementing each, and the ordering constraint's name
         // (an `ifYouDid` effect needs an earlier `optional` effect in the same ability's `effects`).
         ["optionalEffects"] = new Dictionary<string, object> { ["flags"] = new[] { "ifYouDid", "optional" }, ["since"] = DslVocabulary.OptionalSince,
@@ -757,10 +762,39 @@ public sealed record V06Tables(
     public static readonly Dictionary<string, string[]> OptionalKinds = new(StringComparer.Ordinal)
     { ["ifYouDid"] = new[] { "activated" }, ["optional"] = new[] { "activated", "triggered" } };
     public const string IfYouDidConstraint = "ifYouDidNeedsEarlierOptional";
-    public static readonly string[] TriggerTargetFields = { "anyTypes", "controller", "mode", "notSubtypes", "notTypes", "of", "stats", "subtypes", "token", "types" };
+    public static readonly string[] TriggerTargetFields = { "anyTypes", "controller", "mode", "notSubtypes", "notTypes", "of", "stats", "subtypes", "supertypes", "token", "types" }; // 0.3.35: + supertypes ("target legendary creature you control")
     /// <summary>0.3.28: node -> the slot that must hold a chosen target for the node to be implemented in a triggered ability
     /// (manifest `triggerTarget.implements`): "attach target Equipment ... to it" is; living weapon's "attach this to it" is not yet.</summary>
     public static readonly Dictionary<string, string> TriggerTargetImplements = new(StringComparer.Ordinal) { ["attach"] = "attachment" };
+    /// <summary>0.3.35 (ruling deb93ed-card-pool): node -> (the slot holding the chosen target, the slot that must be {self: true})
+    /// for the other direction (manifest `triggerTarget.implementsAlso`): "attach this Equipment to target creature you control".</summary>
+    public static readonly Dictionary<string, (string Slot, string WithSlot)> TriggerTargetImplementsAlso = new(StringComparer.Ordinal) { ["attach"] = ("to", "attachment") };
+    /// <summary>0.3.35: whether effect <paramref name="e"/> (node <paramref name="node"/>, a triggered ability) holds its chosen target in a
+    /// slot the manifest names (`implements`, or `implementsAlso` with the other slot {self: true}). Null: the node needs none.</summary>
+    public static bool? TriggerTargetSlotOk(string node, System.Text.Json.JsonElement e)
+    {
+        bool any = false;
+        if (TriggerTargetImplements.TryGetValue(node, out var slot))
+        {
+            any = true;
+            if (e.TryGetProperty(slot, out var v) && IsTriggerTargetShape(v)) return true;
+        }
+        if (TriggerTargetImplementsAlso.TryGetValue(node, out var also))
+        {
+            any = true;
+            if (e.TryGetProperty(also.Slot, out var v) && IsTriggerTargetShape(v) && e.TryGetProperty(also.WithSlot, out var w) && IsSelfSelector(w)) return true;
+        }
+        return any ? false : null;
+    }
+    /// <summary>0.3.35: slot <paramref name="name"/> of effect <paramref name="e"/> is `implementsAlso`'s chosen-target slot, with the other
+    /// slot {self: true}: the selector there is a chosen target (no word, ridden whole), whatever word it might reduce to.</summary>
+    public static bool IsAlsoTargetSlot(System.Text.Json.JsonElement e, string name)
+        => e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty("node", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.String
+           && TriggerTargetImplementsAlso.TryGetValue(n.GetString()!, out var also) && also.Slot == name
+           && e.TryGetProperty(also.WithSlot, out var w) && IsSelfSelector(w);
+    public static bool IsSelfSelector(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.TryGetProperty("self", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.True
+           && s.EnumerateObject().Count() == 1;
     public static bool IsTriggerTargetShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"

@@ -1473,6 +1473,24 @@ public static class CheckCard
             Validate(eng2);
             eng = eng2;
         }
+        else if (def.Effect == CardEffect.Pump)
+        {
+            // 0.3.35 (ruling deb93ed-card-pool): "target creature gets +N/+M until end of turn" on a creature you control.
+            var eng2 = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 3003, CommandersFor(def));
+            TestHelpers.KeepAllMulligans(eng2);
+            TestHelpers.AdvanceRamping(eng2, 7);
+            int mine = TestHelpers.SetupCreature(eng2, 0, EquipHelper);
+            int p0 = EffectHooks.FullPower(eng2.State.Objects[mine], eng2.State, db), t0 = EffectHooks.FullToughness(eng2.State.Objects[mine], eng2.State, db);
+            TestHelpers.DrawUntilHas(eng2, 0, def.Id, 1);
+            EnsureMana(eng2, 0, def.Cost ?? ManaCost.Zero);
+            TestHelpers.Cast(eng2, 0, TestHelpers.HandCardOf(eng2, 0, def.Id), mine);
+            TestHelpers.ResolveAll(eng2);
+            if (eng2.State.Objects.TryGetValue(mine, out var mo) && mo.Zone == Zone.Battlefield
+                && (EffectHooks.FullPower(mo, eng2.State, db) != p0 + def.SpellPumpPower || EffectHooks.FullToughness(mo, eng2.State, db) != t0 + def.SpellPumpToughness))
+                throw new Exception("the target did not get the pump");
+            Validate(eng2);
+            eng = eng2;
+        }
         else if (def.Effect == CardEffect.DestroyTargetCreature)
         {
             int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");

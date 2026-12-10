@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.35, ruling deb93ed-card-pool: Equipment attaches itself by a trigger; spells on target creature (schema unchanged)
+- 301.5b/701.3a: a triggered `attach` with `attachment` {self: true} and `to` a chosen target (manifest
+  `triggerTarget.implementsAlso`): new `CardEffect.AttachSourceTo`, resolved through `ResolveAttach` (I20); 603.3d, 608.2b,
+  301.5c as for the 0.3.28 direction. `supertypes` joins `triggerTarget.fields` (Mithril Coat); the view now carries them.
+- 611.2c/613.4c: spellTriples {grantKeyword, targetCreature} and {pump, targetCreature} (fixed integers, until end of turn).
+- `AttachToTargetTests` (6 scenarios, ablations IgnoreSupertypes / NoResolutionRecheck); check-card drives a pump spell; the
+  reference oracle reads `implementsAlso`. `Test_TG_Loader...`: a `supertypes` attachment now loads (was Unimplemented).
+- Contract: `verdicts-random-2000.jsonl` line 251 (schema-invalid) now names `Structure` first (was `Position`; O-8).
+
 ## [Unreleased] — 0.3.34, ruling 84d2701: mana abilities while paying (`PlayerApi` 1.1.0, D68; schema unchanged)
 - 601.2c/601.2g/605.3a: an activation offers the targets the pool plus the payer's {T}-only mana sources pay for (was: the pool
   alone; Dwarven Mauler hid Dáin from Basilisk Collar's equip). When the pool can't pay the locked total, the new

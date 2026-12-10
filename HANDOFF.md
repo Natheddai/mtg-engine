@@ -3,33 +3,31 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.34, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` **1.1.0** (additive minor:
-  `ManaSourcesRequest`). Runtime .NET 10 (`net10.0`, D66). `dist/engine-player-0.3.34/` and `dist/engine-checkcard-0.3.34/`
-  are the first .NET 10 `dist/` (built from `2f9a9ab`; the 0.3.33 folders were removed, the reviewer's relay keeps them).
-- **This slice (ruling `84d2701`, user request 2026-12-10): mana abilities while paying** (601.2c, 601.2g, 605.3a; D68).
-  An activation's targets are those the pool plus untapped `{T}`-only mana sources can pay for (Basilisk Collar can now
-  target Dáin with Dwarven Mauler out). When the pool is short after the total is locked, the engine asks
-  `ManaSourcesRequest` (which sources to tap); the chosen sources are committed after the announcement and before payment,
-  with the same events their own priority actions append. Casts get the same step. Declared approximations (D68): targets no
-  source can pay for stay out until cancel exists (O-15); mana abilities with other costs (`{1},{T}`) are not offered while
-  paying (float first); a leave that removes a source re-asks or reverses the action (734.1).
-- **Current ruling:** `84d2701` (build of the mana-during-payment walkthrough, engine PR 8, verdict in reviewer PR 22).
-  Earlier: `72600a6` (dist 0.3.33 + PlayerApi walkthrough), `5d9d7e3`, `dc1d3cf`.
-- **Next:** Play re-pin to 0.3.34 needs .NET 10 and a handler for `ManaSourcesRequest` (answer with `Suggested` is enough).
-  The combat preview build is now **PlayerApi 1.2.0** (D67 reserved), ask 5 is 1.3.0.
+- **Version:** engine 0.3.35, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.1.0 (unchanged). Runtime .NET 10
+  (`net10.0`, D66). `dist/engine-player-0.3.35/` and `dist/engine-checkcard-0.3.35/` (the 0.3.34 folders were removed; the
+  reviewer's relay keeps them).
+- **This slice (ruling `deb93ed-card-pool`, user request 2026-12-10 "continue building our card pool"):** an Equipment's trigger
+  attaches it to a chosen creature (manifest `triggerTarget.implementsAlso`, `CardEffect.AttachSourceTo`; 301.5b-c, 603.3d,
+  608.2b, 701.3a-c): Embercleave, Maul of the Skyclaves, Mithril Coat (`supertypes` joined `triggerTarget.fields`), Forebear's
+  Blade's shape (check-card smoke only). Spells give target creature a keyword or +N/+M until end of turn (spellTriples
+  {grantKeyword|pump, targetCreature}; 611.2c): Withstand Death, Giant Growth-type. No schema change; no DECISIONS entry.
+- **Current ruling:** `deb93ed-card-pool`. Earlier: `84d2701` (approved and merged as PR 9, `9907b3c-review`), `72600a6`.
+- **Next:** compiler re-pin to 0.3.35 reads the two shapes (one ruling with the pending 0.3.34 re-pin). Then the combat
+  preview build, **PlayerApi 1.2.0** (D67 reserved), plus findings F1–F4 of `9907b3c-review`; ask 5 is 1.3.0.
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** new `EngineManaPayment.cs`; `Engine.cs` (cast payment, leave recheck), `EngineActivated.cs`
-  (targets, sources step, commit), `EngineAffordable.cs`, `Decisions.cs`, `PlayerApi.cs`, `Dsl.cs` (0.3.34); tests: new
-  `ManaDuringPaymentTests.cs`, `FuzzTests`, `LeaveTests`/`LeaveForced`, `ActivatedAbilityTests`, `PlayerSurfaceTests`,
-  `CostModifierPart2Tests`, engine-stamp asserts; docs `PLAYER_API.md` (§4a, §7), `DECISIONS.md` (D68), `ARCHITECTURE.md`,
-  `CHANGELOG.md`; `contract/capabilities.json` (stamp only), `contract/COMPILER_README.md`; `dist/`.
-- **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
-  with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
+- **Report:** `reports/2026-12-10-2c3e612.md`.
+- **This slice touched:** `Dsl.cs` (spell triples, spell pump, trigger attach to a chosen `to`), `DslV06.cs` (checker and
+  reducer: `implementsAlso` slot), `DslV06Tables.cs` (manifest `implementsAlso`, `supertypes`, spell `pump`), `Cards.cs`
+  (`AttachSourceTo`, `SpellPumpPower/Toughness`), `Engine.cs` (resolution, spell targets, trigger-target view supertypes),
+  `Describe.cs`; tests: new `AttachToTargetTests.cs`, `CheckCard.cs` (pump driver), `ManifestOracle.cs` (+ contract copy),
+  `TriggeredTargetTests.cs`, engine-stamp asserts; `contract/` (capabilities, COMPILER_README, verdicts-random line 251); `dist/`.
+- **Queued (no work now):** a spell `pump`/`grantKeyword` on a group ("creatures you control get +N/+M until end of turn",
+  Heroic Intervention's two keywords: needs 2 spell effects), with the mass pumps (ruling 2d60a72); computed amounts in a spell pump; a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
   `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
 - **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
 

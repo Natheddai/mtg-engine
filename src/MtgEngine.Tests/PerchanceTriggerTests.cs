@@ -52,7 +52,7 @@ public static partial class PerchanceTriggerTests
         ["Quillwick Warden"] = (true, null, null), // 0.3.7 E1: a watcher source loads
         ["Rotjaw Swarm"] = (true, null, null), // 0.3.7 E1: a watcher source loads
         ["Shatterglass Spray"] = (false, RejectionCauses.Unimplemented, "selector 'target' has no engine shape yet"), // 0.3.5 AE: was selector 'types' value 'Artifact' unknown
-        ["Shriveling Mist"] = (false, RejectionCauses.Slot, "effect node 'pump' not legal in a spell"),
+        ["Shriveling Mist"] = (false, RejectionCauses.Constraint, "effect 'pump' with target 'eachCreature' is not an implemented shape"), // 0.3.35: pump is a spell node now (target creature only); a group pump is still not a shape
         ["Snarlfang Drummer"] = (true, null, null), // 0.3.7 E1: a watcher source loads
         ["Sparkspine Archer"] = (false, RejectionCauses.Unimplemented, "selector 'target' has no engine shape yet"), // 0.3.7 E1: next blocker (603.3d)
         ["Starveling Sprite"] = (true, null, null),

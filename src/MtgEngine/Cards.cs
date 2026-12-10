@@ -62,6 +62,9 @@ public enum CardEffect
     /// <summary>0.3.30 (v0.23, ruling 348cdd9, CR 706): "roll N dS" — the controller rolls `Value` dice of `Sides` sides in one
     /// instruction; the results come from the game's seeded random stream and are logged as one fact (I8).</summary>
     RollDice,
+    /// <summary>0.3.35 (ruling deb93ed-card-pool; 301.5b, 701.3a): a triggered ability attaches its own source (an Equipment) to
+    /// its chosen target ("When this Equipment enters, attach it to target creature you control").</summary>
+    AttachSourceTo,
 }
 
 public enum TriggerEvent
@@ -332,7 +335,9 @@ public sealed record CardDefinition(
     List<CostModifierDef>? CostModifiers = null, // 0.3.21 (v0.16): static cost modifiers this permanent has (read through EffectHooks.EffectiveCostModifiers)
     CostModifierDef? SelfCostModifier = null, // 0.3.21 (v0.16): "this spell costs ... less/more" (read by Costs while the card is being cast)
     List<string>? ColorIdentity = null, // 0.3.22 (ruling 11dcff7 P1): `colorIdentity` data (903.4); commander identity and deck legality only, never colour
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null, // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpPower = 0, // 0.3.35: a pump spell's +N (Effect = Pump)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpToughness = 0 // 0.3.35: a pump spell's +M
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
