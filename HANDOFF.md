@@ -7,6 +7,11 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   (`net10.0`, LTS)** since engine PR 5 (user decision 2026-12-05, D66; no ruling, no version cut, no code change).
   `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (from engine PR 4) are .NET 8 builds made before this move;
   **0.3.34 is the first .NET 10 `dist/`**, so Play (and the compiler's checker runner) must be on .NET 10 before taking it.
+- **This slice (no ruling; user request via the coordinator, 2026-12-10):** the first player's first-turn draw is skipped only
+  in two-player games (103.8a); in three- or more-player games nobody skips it (103.8c). Before, every game skipped it.
+  Touched `Engine.cs` (draw step), `RuleTests_Turns.cs` (two tests), two seeded tests (`ComputedAmountTests` seed,
+  `LeaveForced` one forced setup), `src/CHANGELOG.md`. No version cut, manifest unchanged; Play's 4-player records change
+  from turn 1 at its next re-pin. No decision ID used (D67 stays reserved for the combat preview build).
 - **Current ruling:** `72600a6` — multi-type build (engine PR 2) approved; this slice (no engine code): rulings committed
   verbatim, the merge rule in `CLAUDE.md`/`CONTRIBUTING.md` (the review thread merges after an approving verdict and green CI),
   `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (built from `91fe4d6`, code tree of `3046746`; 0.3.32 folders
