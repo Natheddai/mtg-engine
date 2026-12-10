@@ -151,6 +151,20 @@ internal static class LeaveForced
             CastAt(eng, 0, "murder", On(eng, 1, "grizzly"), TargetType.Permanent, stopAtTargets: true);
             return eng;
         }),
+        // 0.3.34 (601.2g): murder announced with an empty pool and untapped swamps; the seats leave while the sources are asked.
+        ("ManaSourcesRequest", () =>
+        {
+            var eng = Game4(Mono("swamp", ("murder", 10)), Filler, Filler, Filler);
+            TestHelpers.SetupCreature(eng, 1, "grizzly");
+            TestHelpers.DrawUntilHas(eng, 0, "murder");
+            Until(eng, e => PriorityFor(e, 0, true) && e.State.TurnNumber > 8 && e.State.Step == TurnStep.Main1 && e.State.Players[0].Mana.Total == 0);
+            var pr = (PriorityActionRequest)eng.Pending!;
+            Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, "murder"))));
+            var tr = (TargetSelectionRequest)eng.Pending!;
+            Ok(eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, On(eng, 1, "grizzly"))))));
+            if (eng.Pending is not ManaSourcesRequest) throw new Exception("scripted setup: no mana-source request (" + eng.Pending?.GetType().Name + ")");
+            return eng;
+        }),
         ("ChooseCopyTargetsRequest", () =>
         {
             var eng = Game4(Mono("island", ("twincast_choose", 10)), Mono("swamp", ("murder", 10)), Filler, Filler);

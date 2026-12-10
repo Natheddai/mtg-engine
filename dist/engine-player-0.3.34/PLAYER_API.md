@@ -1,8 +1,9 @@
-# Player surface (`PlayerApi` 1.0.0)
+# Player surface (`PlayerApi` 1.1.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
-ruling f6653ff, written in below; the surface stays 1.0.0 because nothing had shipped.
+ruling f6653ff, written in below; the surface stays 1.0.0 because nothing had shipped. **1.1.0 (engine 0.3.34, ruling 84d2701,
+D68):** mana abilities while paying, `ManaSourcesRequest`/`ManaSourcesResponse` (§4a); additive.
 
 **Who it is for:** a *player program* (a bot in `mtg-play`, or later a UI) that plays one seat, and the *runner* that
 hosts a game and hands each seat its handle. The engine cannot stop code in the same process from using reflection, so
@@ -225,6 +226,37 @@ What none of this promises:
   (`TargetOption.WardCost`). An activation's target options already exclude unpayable ones.
 - Non-mana costs and timing are already conditions of being offered.
 
+## 4a. Mana abilities while paying (1.1.0: `ManaSourcesRequest`, CR 601.2c, 601.2g, 605.3a)
+```csharp
+public sealed record ManaSourceOption(int ObjectId, PriorityActionType Type, int AbilityIndex, ManaColor? Choice, ManaPool Produced);
+public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost Cost, ManaPool Pool, ImmutableArray<ManaSourceOption> Options,
+    ImmutableArray<int> Suggested, int? HandCardId, int? SourceObjectId, int? AbilityIndex);
+public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen);
+```
+- **An activation's target options** (`AbilityTargetsRequest`) are the legal targets whose total (ward included) the pool
+  **plus the seat's {T}-only mana sources** (the sources of §4) pays, not the pool alone. `Payable`, `Affordable` and
+  `ManaPlan` on the priority action keep their §4 meaning (pool alone for `Payable`). Declared approximation D68: the full
+  rule offers every legal target (601.2c) and reverses an unpayable announcement (734); without a cancel (O-15) a target
+  no source can pay for is left out, and a mana ability with any other cost (Mossfire Valley's {1}) is never used while
+  paying: float its mana first.
+- **When it is asked:** after targets and cost choices, once the total is locked (601.2f), **only when the pool cannot pay
+  it** and some choice of sources can (601.2g). A cast (`HandCardId` set) or an activation (`SourceObjectId`,
+  `AbilityIndex` set). **No request is asked when the pool already pays**, so a program that floats mana first (every
+  `ManaPlan` follower) never sees one. A cast whose shortfall no source covers gets the `ManaPaymentRequest` as before,
+  which rejects the payment.
+- **Options:** every way of using each source the seat could activate at priority now (same legality: untapped,
+  controlled, 302.6, 602.5b), in §4's source order, then ability index, then colour; `Choice` is the colour picked for
+  an ability that asks one (so no `ManaChoiceRequest` follows). An activation's own source is never an option when the
+  ability taps, untaps or sacrifices it. `Suggested`: the §4 plan rule's plan for `Cost`, as option indices.
+- **Answer:** option indices, at most one per object; `Pool` plus what they make must pay `Cost` (extra mana is allowed and
+  stays in the pool, 106.4). Otherwise a rejection, nothing logged, the request stays. Then the allocation step
+  (`ManaPaymentRequest`/`AbilityManaPaymentRequest`, its pool the projected one) as before.
+- **Log order at commit:** the announcement (an activation's item on the stack, 602.2a), then each chosen source's own
+  facts in option order (`ObjectTappedEvent` + `ManaAddedEvent`; an activated mana ability also logs
+  `ManaAbilityActivatedEvent` first), then the payment (`ManaPoolSetEvent`). A cast logs the sources before its payment and
+  move to the stack, as its existing order is. No new event type.
+- **Hidden information:** the options are the seat's own permanents; no ids are taken from the caller except option indices.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -267,9 +299,10 @@ its submit path says about an object id the caller sends that the seat may not s
 | `TargetSelectionRequest` | the card being cast (id, definition), legal targets: permanents, players, stack items, each with ward cost | yes: the spell is announced (601.2a) and every option is public | `ValidateTarget` checks the battlefield (or the stack) first: "Target permanent N is no longer on the battlefield." (id only) |
 | `ChooseCopyTargetsRequest` | the copied spell, public options | yes | as `TargetSelectionRequest` |
 | `ManaPaymentRequest` | the spell's total cost, own pool, the card being cast | yes | no ids taken |
-| `AbilityTargetsRequest` | source, description, public options (only payable ones) | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
+| `AbilityTargetsRequest` | source, description, public options (only affordable ones, 1.1.0) | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
 | `AbilityCostChoiceRequest` | sets of own hand ids (a "discard N" cost) | yes | an option index |
 | `AbilityManaPaymentRequest` | cost, own pool, allocations | yes | an option index |
+| `ManaSourcesRequest` (1.1.0) | the locked total, own pool, own {T}-only mana sources with what each makes, a suggestion | yes (own permanents) | option indices only |
 | `ManaChoiceRequest` | colors | yes | an option index |
 | `TriggerOrderRequest` | ids of own queued triggers, a fixed sentence | yes (opaque ids, no card information) | "Trigger N is not yours to order." (id only) |
 | `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card) | yes today; see A-3 | "Replacement N is not a candidate…" (id only) |

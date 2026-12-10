@@ -225,8 +225,8 @@ public static class CostModifierPart2Tests
             TargetFilterHolds(eng, Mine(eng, 0, "t_sword").Single(), Mine(eng, 0, "t_greatsword").Single(), Mine(eng, 0, "t_bear").Single());
         }, "NoTargetFilter");
 
-    /// <summary>601.2c then 601.2f (602.2b): with 2 mana, Equip {3} is offered, only Mauler is an offered target (the bear would cost
-    /// {3}), and the activation pays {1}. Before 0.3.22 the offer priced the ability with no target and refused it.</summary>
+    /// <summary>601.2c then 601.2f (602.2b): with 2 mana, Equip {3} is offered, Mauler is an offered target (the bear, {3}, only if an
+    /// untapped land tops up the pool: 0.3.34), and the activation pays {1}. Before 0.3.22 the offer priced the ability with no target and refused it.</summary>
     [MtgTest]
     public static void Test_CM2_TargetBeforePrice_TwoMana_EquipThreeOffered()
     {
@@ -242,7 +242,11 @@ public static class CostModifierPart2Tests
         Assert.True(pr.Available.Any(a => a.Type == PriorityActionType.ActivateAbility && a.CardObjectId == great), "Equip {3} is offered with 2 mana (some target makes it payable)");
         LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.ActivateAbility, great, 0)));
         var tr = (AbilityTargetsRequest)eng.Pending!;
-        Assert.Equal(mauler.ToString(), string.Join(",", tr.Options.Select(o => o.Id)), "only Mauler is a payable target");
+        // 0.3.34 (ruling 84d2701, D68): a target is offered when the pool plus the untapped {T}-only sources pay it (601.2c, 601.2g).
+        int bear = Mine(eng, 0, "t_bear").Single();
+        bool landLeft = eng.State.Battlefield.Any(x => eng.State.Objects[x].DefinitionId == "mountain" && eng.State.Objects[x].ControllerIndex == 0 && !eng.State.Objects[x].Tapped);
+        Assert.True(tr.Options.Any(o => o.Id == mauler), "Mauler is offered (pool pays {1})");
+        Assert.Equal(landLeft, tr.Options.Any(o => o.Id == bear), "the bear ({3}) is offered exactly when an untapped land tops up the pool");
         LeaveForced.Ok(eng.SubmitDecision(new AbilityTargetsResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, mauler)))));
         if (eng.Pending is AbilityManaPaymentRequest mp)
         {

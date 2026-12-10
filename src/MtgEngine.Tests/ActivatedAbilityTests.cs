@@ -73,6 +73,7 @@ public static class ActivatedAbilityTests
                     rr = eng.SubmitDecision(new AbilityTargetsResponse(t.RequestId, p, ImmutableArray.Create(new Target(o.Type, o.Id)))); break;
                 case AbilityCostChoiceRequest c: rr = eng.SubmitDecision(new AbilityCostChoiceResponse(c.RequestId, p, costOption)); break;
                 case AbilityManaPaymentRequest m: rr = eng.SubmitDecision(new AbilityManaPaymentResponse(m.RequestId, p, manaOption)); break;
+                case ManaSourcesRequest ms: rr = eng.SubmitDecision(ManaSourcesBot.Respond(ms, null)); break; // 0.3.34: the suggestion
                 default: return r;
             }
             if (!rr.Ok) throw new Exception("activation answer rejected: " + rr.Rejection);

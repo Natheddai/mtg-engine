@@ -31,6 +31,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(AssignFoundCardsRequest), "assignFoundCards")]
 [JsonDerivedType(typeof(CommanderZoneChoiceRequest), "commanderZoneChoice")]
 [JsonDerivedType(typeof(OptionalEffectRequest), "optionalEffect")]
+[JsonDerivedType(typeof(ManaSourcesRequest), "manaSources")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind);
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
@@ -104,6 +105,20 @@ public sealed record AbilityCostChoiceRequest(int RequestId, int PlayerIndex, in
 public sealed record AbilityManaPaymentRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ManaCost Cost, ManaPool Available,
     ImmutableArray<ManaAllocation> Options)
     : DecisionRequest(RequestId, PlayerIndex, "AbilityMana");
+
+/// <summary>0.3.34 (ruling 84d2701, CR 601.2g, 605.3a): one way to use one of the payer's {T}-only mana sources while paying:
+/// the priority action it would be (ActivateManaAbility or ActivateAbility, AbilityIndex), the colour chosen for it (null when
+/// it asks none) and the mana it makes.</summary>
+public sealed record ManaSourceOption(int ObjectId, PriorityActionType Type, int AbilityIndex, ManaColor? Choice, ManaPool Produced);
+
+/// <summary>0.3.34 (ruling 84d2701, CR 601.2g, 605.3a): after targets are chosen and the total is locked (601.2f), the pool
+/// can't pay it, so the payer chooses which mana sources to activate before paying (601.2h). Asked only then. Options: every
+/// way of using each {T}-only mana source the payer could activate at priority (PLAYER_API.md §4's sources, same order);
+/// Suggested: the ManaPlan rule's plan for Cost, as option indices. HandCardId names a cast; SourceObjectId/AbilityIndex an
+/// activation. The answer names at most one option per object, and Pool plus what they make must pay Cost.</summary>
+public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost Cost, ManaPool Pool, ImmutableArray<ManaSourceOption> Options,
+    ImmutableArray<int> Suggested, int? HandCardId, int? SourceObjectId, int? AbilityIndex)
+    : DecisionRequest(RequestId, PlayerIndex, "ManaSources");
 
 /// <summary>0.3.2: choose the color of mana an ability adds ("add one mana of any color", "add {R} or {W}"), asked as the ability
 /// resolves (605.3b), after its costs. Options are every color it can add; Amount is how many of that color.</summary>
@@ -193,6 +208,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
 [JsonDerivedType(typeof(CommanderZoneChoiceResponse), "commanderZoneChoice")]
 [JsonDerivedType(typeof(OptionalEffectResponse), "optionalEffect")]
+[JsonDerivedType(typeof(ManaSourcesResponse), "manaSources")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -202,6 +218,7 @@ public sealed record PriorityActionResponse(int RequestId, int PlayerIndex, Prio
 public sealed record AbilityTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityCostChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityManaPaymentResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
+public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex); // 0.3.34
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Found) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>Order: the found cards, top first.</summary>
