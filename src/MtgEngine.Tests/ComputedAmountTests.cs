@@ -135,7 +135,7 @@ public static class ComputedAmountTests
     [MtgTest]
     public static void Test_CA_Dain_EachOpponentTakesTheDwarfCount()
     {
-        var eng = Setup(3, 9101, new[] { (0, new[] { "ca_dain", "ca_dwarf", "ca_dwarf", "ca_dwarf", "ca_ogre" }) });
+        var eng = Setup(3, 9111, new[] { (0, new[] { "ca_dain", "ca_dwarf", "ca_dwarf", "ca_dwarf", "ca_ogre" }) });
         Assert.Equal(3, Mine(eng, 0, "ca_dwarf").Length, "setup: three other Dwarves");
         int l1 = Life(eng, 1), l2 = Life(eng, 2);
         AttackAndResolve(eng, 0, 1, Mine(eng, 0, "ca_dain"));
