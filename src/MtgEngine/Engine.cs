@@ -2891,7 +2891,10 @@ public sealed partial class GameEngine
             {
                 if (State.Step == TurnStep.Draw)
                 {
-                    bool skipFirstDraw = State.TurnNumber == 1 && State.ActivePlayer == FirstPlayerIndex();
+                    // 103.8a: only a two-player game skips the first player's first draw; 103.8c: in other
+                    // multiplayer games nobody skips it. Players never leaves State, so its length is the starting count.
+                    bool skipFirstDraw = State.Players.Length == 2
+                        && State.TurnNumber == 1 && State.ActivePlayer == FirstPlayerIndex();
                     if (!skipFirstDraw)
                     {
                         var ap = State.Players[State.ActivePlayer];

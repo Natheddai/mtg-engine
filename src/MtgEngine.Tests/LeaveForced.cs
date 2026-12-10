@@ -24,6 +24,8 @@ internal static class LeaveForced
         new("AssignFoundCardsRequest", _ => D(("forest", 16), ("cultivate", 10), ("grizzly", 8), ("murder", 2)), e => e.Pending is AssignFoundCardsRequest),
         new("OrderBlockersRequest", _ => D(("forest", 16), ("grizzly", 16), ("giant_spider", 4)), e => e.Pending is OrderBlockersRequest),
         new("DeclareBlockersRequest", _ => D(("forest", 16), ("grizzly", 16)), e => e.Pending is DeclareBlockersRequest),
+        // 2026-12-10: random games stopped reaching this once multiplayer first turns draw (103.8c); two colours and a {1} ability.
+        new("AbilityManaPaymentRequest", _ => D(("forest", 12), ("mountain", 12), ("zorvax_harp", 12)), e => e.Pending is AbilityManaPaymentRequest),
         new("AbilityCostChoiceRequest", _ => D(("forest", 14), ("mountain", 4)).Concat(BCards.Ids.SelectMany(id => Enumerable.Repeat(id, 2))).ToList(), e => e.Pending is AbilityCostChoiceRequest),
     };
 

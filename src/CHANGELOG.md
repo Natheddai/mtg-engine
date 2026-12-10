@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — first-turn draw in multiplayer (no ruling; user request 2026-12-10; no version cut, manifest unchanged)
+- 103.8a/103.8c: only a two-player game skips the first player's first draw; with three or more players nobody skips it
+  (`Engine.cs`, the draw step). Before, the first player skipped it in every game, so four-player games gave player 0 one
+  card fewer. Tests `Test_103_8a_TwoPlayer_FirstPlayerSkipsFirstDraw`, `Test_103_8c_FourPlayer_NoPlayerSkipsFirstDraw`.
+  Two-Headed Giant (103.8b) is not supported. Game logs of 3+ player games change from turn 1 (one more draw event).
+- Seeded tests moved by the extra draw: `Test_CA_Dain_EachOpponentTakesTheDwarfCount` seed 9101 -> 9111 (its setup fetches Dain
+  from the library; with the new draw order he was in hand); the leave test gets a forced `AbilityManaPaymentRequest` setup
+  (random games reached that kind once before, none now).
+
 ## [Unreleased] — .NET 10 (no version cut: engine stays 0.3.33, manifest unchanged; user decision 2026-12-05)
 - All three projects and CI target `net10.0` (LTS; .NET 8 is out of support). D66. No code change; suite, fuzz and manifest
   unchanged. The 0.3.33 `dist/` folders stay .NET 8; 0.3.34 is the first .NET 10 one.

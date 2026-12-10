@@ -87,6 +87,39 @@ public static class RuleTests_Turns
     }
 
     [MtgTest]
+    public static void Test_103_8a_TwoPlayer_FirstPlayerSkipsFirstDraw()
+    {
+        var eng = TestHelpers.New2P(seed: 31);
+        TestHelpers.KeepAllMulligans(eng);
+        int lib0 = eng.State.Players[0].Library.Length, hand0 = eng.State.Players[0].Hand.Length;
+        TestHelpers.GoToMain1(eng);
+        Assert.Equal(1, eng.State.TurnNumber);
+        Assert.Equal(lib0, eng.State.Players[0].Library.Length);
+        Assert.Equal(hand0, eng.State.Players[0].Hand.Length);
+        FuzzTests.ValidateState(eng);
+        var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
+        Assert.True(GameSerialization.StatesEqual(eng.State, rebuilt), "replay-from-log must equal live state");
+    }
+
+    [MtgTest]
+    public static void Test_103_8c_FourPlayer_NoPlayerSkipsFirstDraw()
+    {
+        var decks = Enumerable.Range(0, 4).Select(_ => TestHelpers.StandardDeck("forest")).ToList();
+        var eng = TestHelpers.NewGame(decks, seed: 31);
+        Assert.Equal(4, eng.State.Players.Length);
+        TestHelpers.KeepAllMulligans(eng);
+        int lib0 = eng.State.Players[0].Library.Length, hand0 = eng.State.Players[0].Hand.Length;
+        TestHelpers.GoToMain1(eng);
+        Assert.Equal(1, eng.State.TurnNumber);
+        Assert.Equal(0, eng.State.ActivePlayer);
+        Assert.Equal(lib0 - 1, eng.State.Players[0].Library.Length);
+        Assert.Equal(hand0 + 1, eng.State.Players[0].Hand.Length);
+        FuzzTests.ValidateState(eng);
+        var rebuilt = GameEngine.RebuildFromLog(eng.Log.ToList());
+        Assert.True(GameSerialization.StatesEqual(eng.State, rebuilt), "replay-from-log must equal live state");
+    }
+
+    [MtgTest]
     public static void Test_514_Cleanup_DiscardDownToSeven()
     {
         // 40-card decks, never play lands; hands grow 1/turn, cleanup must discard (514.2).
