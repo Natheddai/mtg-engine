@@ -281,6 +281,8 @@ public static class DslVocabulary
     public static readonly string[] SpellTargets = { "none", "targetCreature", "targetSpell", "targetAny", "targetPlayer", "targetOpponent", "targetArtifactOrCreatureYouControl" };
     /// <summary>G1 (0.3.14): the two new spell words (v06 shorthands; the selectors are in V06Tables).</summary>
     public const string EachCreatureOpponentsControl = "eachCreatureOpponentsControl", TargetArtifactOrCreatureYouControl = "targetArtifactOrCreatureYouControl";
+    /// <summary>0.3.35: spell effect nodes that exist only in v0.6+ files (v06.effects[node].since 0.7).</summary>
+    internal static readonly HashSet<string> V06OnlySpellNodes = new(StringComparer.Ordinal) { "grantKeyword", "pump" };
     internal static readonly HashSet<string> G1SpellWords = new(StringComparer.Ordinal) { EachCreatureOpponentsControl, TargetArtifactOrCreatureYouControl };
     // Hook slice: instead-nodes implemented in replacement position (skip /
     // moveZone / preventDamage + draw / gainLife same-kind + cross-kind
@@ -841,6 +843,10 @@ public static partial class DslLoader
                 // G1: the two new spell words exist only for v0.6+ input (V06OnlyShorthands), like AE's equip target.
                 else if (!v06Words && (DslVocabulary.G1SpellWords.Contains(tgt) || DslVocabulary.G1SpellWords.Contains(etgt0)))
                     bad = $"spell word '{(DslVocabulary.G1SpellWords.Contains(tgt) ? tgt : etgt0)}' needs a v0.6+ file (schemaVersion 0.14 or later)";
+                // 0.3.35: pump and grantKeyword are v0.7+ effect nodes (manifest v06.effects[node].since); a pre-0.6 spell never carries them.
+                else if (!v06Words && eEl[0].ValueKind == JsonValueKind.Object && eEl[0].TryGetProperty("node", out var vn0) && vn0.ValueKind == JsonValueKind.String
+                         && DslVocabulary.V06OnlySpellNodes.Contains(vn0.GetString()!) && DslVocabulary.SpellTripleSet.Contains((vn0.GetString()!, etgt0, tgt)))
+                    bad = $"spell effect node '{vn0.GetString()}' needs a v0.6+ file (schemaVersion 0.7 or later)";
                 else if (eEl[0].ValueKind == JsonValueKind.Object && eEl[0].TryGetProperty("node", out var sn0) && sn0.ValueKind == JsonValueKind.String && sn0.GetString() == "search")
                 { // I (0.3.16, v0.15): a search spell (Cultivate, Rampant Growth, Sylvan Tutor, ...); the node exists only in v0.15+ files
                     if (!v06Words || tgt != "none") bad = "spell effect node 'search' needs a v0.15 file and no spell targets";
