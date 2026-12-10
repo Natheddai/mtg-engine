@@ -3,21 +3,26 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.33, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0 (unchanged).
+- **Version:** engine 0.3.33, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0 (unchanged). **Runtime: .NET 10
+  (`net10.0`, LTS)** since engine PR 5 (user decision 2026-12-05, D66; no ruling, no version cut, no code change).
+  `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (from engine PR 4) are .NET 8 builds made before this move;
+  **0.3.34 is the first .NET 10 `dist/`**, so Play (and the compiler's checker runner) must be on .NET 10 before taking it.
 - **Current ruling:** `72600a6` — multi-type build (engine PR 2) approved; this slice (no engine code): rulings committed
   verbatim, the merge rule in `CLAUDE.md`/`CONTRIBUTING.md` (the review thread merges after an approving verdict and green CI),
   `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (built from `91fe4d6`, code tree of `3046746`; 0.3.32 folders
   replaced, the reviewer's relay keeps them), and the **written walkthrough for `PlayerApi` 1.1.0**
   (`docs/walkthroughs/2026-12-05-player-surface-1.1.md`): the combat preview (asks 3/3b) and asks 1, 2, 4, 5. **Waiting for
-  review; no build before its go-ahead.** Proposed: 1.1.0 = asks 1-4 (preview first), 1.2.0 = ask 5; invariant I24 and D66 at
-  build. Earlier: `5d9d7e3` (multi-type build), `dc1d3cf`, `f6653ff`/`f6a4b8c` (player surface).
+  review; no build before its go-ahead.** Proposed: 1.1.0 = asks 1-4 (preview first), 1.2.0 = ask 5; invariant I24 and D67 at
+  build (D66 is .NET 10). Earlier: `5d9d7e3` (multi-type build), `dc1d3cf`, `f6653ff`/`f6a4b8c` (player surface).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** docs only (`CLAUDE.md`, `CONTRIBUTING.md`, the walkthrough, this file, `src/CHANGELOG.md`), `rulings/`,
+- **This slice touched:** the three `.csproj` files (`net10.0`), `ci.yml` (`setup-dotnet` 10.0.x), `CLAUDE.md` (setup line,
+  `dotnet-sdk-10.0`), `src/README.md`, `CHANGELOG.md`, `DECISIONS.md` (D66).
+  Earlier (engine PR 4): docs only (`CLAUDE.md`, `CONTRIBUTING.md`, the walkthrough, this file, `src/CHANGELOG.md`), `rulings/`,
   `dist/`. Next slice (the build, after review) touches a new `EnginePreview.cs`, `PlayerApi.cs`, `Decisions.cs`, `Engine.cs`
   (one `CanBlock` predicate, sandbox priority without offers, `PlaceOneTrigger` drop), `Dsl.cs`/`DslVocabulary` (two
   classification tables), `docs/PLAYER_API.md`, `docs/INVARIANTS.md` (I24 if adopted).

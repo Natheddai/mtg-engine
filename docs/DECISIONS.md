@@ -73,6 +73,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D63 | 0.3.31, prevention by origin | Whether a prevention wears out depends on where it came from: a resolved spell's entry (explicit controller) is a 615.7 shield, a permanent's is per event (615.10), "all" is never counted; the `turn` gate lives on the replacement entry and is read through the derived controller at the event. |
 | D64 | 0.3.32, the player surface | Hidden information is enforced at the surface, not in state: a player program holds a `PlayerSeat` (its view, its request, a submit for its seat only, card facts it may know); views and `Payable`/`Affordable`/`ManaPlan` are computed on demand, never stored or logged; a rejection naming an id the seat may not see is one generic message; `State` and the test hooks are internal; the log text uses `\n` everywhere. |
 | D65 | 0.3.33, multi-type cards | A card is the set of its printed types (300.2): `CardKind` is removed, `CardDefinition.Types` is the one source, the `Is*` predicates mean "has this printed type" and every in-game check reads the derived view; the implemented sets are one table (`DslVocabulary.TypeSetProblem`, manifest `v06.cardTypeSets`) |
+| D66 | 0.3.33, .NET 10 (no version cut) | The engine, its tests and the single-assembly gate target `net10.0` (LTS); .NET 8 is out of support. Behaviour, logs and the manifest are unchanged; frozen `dist/` folders keep their .NET 8 builds |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -723,3 +724,9 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   on the mana path.* A land's {T} mana ability checks the derived creature status and summoning sickness in one place
   (`ManaTapSick`, used by `ActivateMana` and the priority offers; `Affordable` builds on the offers). Gaps kept by name: Kindred,
   multi-type tokens, 205.1a's set form (O-38), reconfigure.
+- 2026-12-05 (0.3.33, .NET 10, no version cut, user decision in the project thread) — **D66.** .NET 8 reached end of support, so every project
+  (`src/MtgEngine`, `src/MtgEngine.Tests`, `tools/single-assembly`) and CI (`setup-dotnet` 10.0.x) move to `net10.0`, the
+  current LTS; .NET 11 is not LTS. No code change: gate 1, the 1000-game fuzz, the replay checks and `capabilities` are the
+  evidence that behaviour is identical (I1, I8, I12). `LangVersion latest` now means C# 14; nothing in the code needed it.
+  Released `dist/` folders are not rebuilt (they stay .NET 8 binaries). Any `dist/` built from now on needs a .NET 10 host,
+  so Play must move to .NET 10 before it takes the next engine DLL.
