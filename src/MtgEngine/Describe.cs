@@ -364,9 +364,11 @@ public static class Describe
         using var d = System.Text.Json.JsonDocument.Parse(spec);
         var r = d.RootElement;
         var words = new List<string>();
+        if (r.TryGetProperty("supertypes", out var sup) && sup.ValueKind == System.Text.Json.JsonValueKind.Array) // 0.3.35: "legendary creature"
+            words.AddRange(sup.EnumerateArray().Select(x => (x.GetString() ?? "").ToLowerInvariant()));
         foreach (var f in new[] { "subtypes", "types" })
             if (r.TryGetProperty(f, out var a) && a.ValueKind == System.Text.Json.JsonValueKind.Array)
-                words.AddRange(a.EnumerateArray().Select(x => x.GetString() ?? ""));
+                words.AddRange(a.EnumerateArray().Select(x => f == "types" ? (x.GetString() ?? "").ToLowerInvariant() : x.GetString() ?? "")); // 0.3.35: card types lower-case (205.2a words)
         string noun = words.Count == 0 ? "permanent" : string.Join(" ", words);
         if (r.TryGetProperty("controller", out var c) && c.GetString() == "you") noun += " you control";
         if (r.TryGetProperty("stats", out var st) && st.ValueKind == System.Text.Json.JsonValueKind.Array)
@@ -426,6 +428,7 @@ public static class Describe
             CardEffect.CreateToken when t.TokenId != null => t.EffectValue == 1 ? "create a token (described below)" : $"create {t.EffectValue} tokens (described below)", // 0.3.27
             CardEffect.Sacrifice => "sacrifice it", // 0.3.27 (701.21a)
             CardEffect.Attach when t.TargetSpec != null => $"attach target {TargetNoun(t.TargetSpec)} to it", // 0.3.28 (603.3d)
+            CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to target {TargetNoun(t.TargetSpec)}", // 0.3.35 (301.5b)
             CardEffect.Pump when t.Pump is { } pe => $"it gets {(pe.Power >= 0 ? "+" : "")}{pe.Power}/{(pe.Toughness >= 0 ? "+" : "")}{pe.Toughness}"
                 + (pe.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.26 (bushido 702.45a)
             _ => t.Effect.ToString(),

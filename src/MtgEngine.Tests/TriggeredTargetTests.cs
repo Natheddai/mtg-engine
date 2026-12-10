@@ -208,7 +208,7 @@ public static class TriggeredTargetTests
         Ok(T("{\"of\":\"permanent\",\"mode\":\"target\",\"controller\":\"you\",\"types\":[\"Artifact\"]}"));
         Rej(T("{\"self\":true}"), RejectionCauses.Unimplemented, "without a chosen target as its attachment"); // "attach this to it" (living weapon's form): not yet
         Rej(T("{\"of\":\"permanent\",\"mode\":\"target\",\"controller\":\"opponent\",\"subtypes\":[\"Equipment\"]}"), RejectionCauses.Unimplemented, "selector 'attachment' has no engine shape yet");
-        Rej(T("{\"of\":\"permanent\",\"mode\":\"target\",\"controller\":\"you\",\"supertypes\":[\"Legendary\"]}"), RejectionCauses.Unimplemented, "selector 'attachment' has no engine shape yet");
+        Ok(T("{\"of\":\"permanent\",\"mode\":\"target\",\"controller\":\"you\",\"supertypes\":[\"Legendary\"]}")); // 0.3.35: supertypes joined triggerTarget.fields (was Unimplemented)
         Rej(T(FrodoTarget, "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}"), RejectionCauses.Constraint, "not an implemented shape");
         // The oracle agrees on a grid of attachment selectors x versions.
         var sels = new[] { FrodoTarget, "{\"self\":true}", "{\"of\":\"permanent\",\"mode\":\"target\",\"controller\":\"you\"}", "{\"of\":\"permanent\",\"mode\":\"each\",\"controller\":\"you\"}",

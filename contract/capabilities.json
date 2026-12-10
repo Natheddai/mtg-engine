@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.34",
+  "engine": "0.3.35",
   "dsl": "0.24",
   "dslAccepted": [
     "0.1",
@@ -406,6 +406,11 @@
       "targets": "targetArtifactOrCreatureYouControl"
     },
     {
+      "node": "grantKeyword",
+      "target": "targetCreature",
+      "targets": "targetCreature"
+    },
+    {
       "node": "loseLife",
       "target": "eachOpponent",
       "targets": "none"
@@ -432,6 +437,11 @@
     },
     {
       "node": "moveZone",
+      "target": "targetCreature",
+      "targets": "targetCreature"
+    },
+    {
+      "node": "pump",
       "target": "targetCreature",
       "targets": "targetCreature"
     }
@@ -2934,6 +2944,7 @@
           "grantKeyword",
           "loseLife",
           "moveZone",
+          "pump",
           "rollDice",
           "search",
           "unattach"
@@ -2952,6 +2963,7 @@
           "grantKeyword",
           "loseLife",
           "moveZone",
+          "pump",
           "search"
         ],
         "maxEffects": 1,
@@ -5761,12 +5773,24 @@
         "of",
         "stats",
         "subtypes",
+        "supertypes",
         "token",
         "types"
       ],
       "since": "0.21",
       "implements": {
         "attach": "attachment"
+      },
+      "implementsAlso": {
+        "attach": {
+          "slot": "to",
+          "with": {
+            "attachment": {
+              "self": true
+            }
+          },
+          "since": "0.3.35"
+        }
       }
     },
     "optionalEffects": {

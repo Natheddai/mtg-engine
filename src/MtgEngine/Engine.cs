@@ -1997,15 +1997,18 @@ public sealed partial class GameEngine
         if (o.Zone != Zone.Battlefield) return false;
         var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
         bool creature = types.Contains("Creature");
+        bool leg = false, basic = false; // 0.3.35: supertypes ("target legendary creature you control"), as LiveCandidate reads them
+        if (EffectHooks.TryEffectiveDef(o, State, Cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
+        if ((TestTriggerTargetAblation & TriggerTargetAblation.IgnoreSupertypes) != 0) sel = sel with { Supertypes = ImmutableArray<string>.Empty };
         var view = new CharView(EffectHooks.DerivedController(o, State, Cards), types, subs.Select(SubtypeTable.Normalize).ToList(),
-            IsToken: o.IsToken, ManaValue: Amounts.ManaValue(o, State, Cards),
+            Supertypes: Supers(leg, basic), IsToken: o.IsToken, ManaValue: Amounts.ManaValue(o, State, Cards),
             Power: creature ? EffectHooks.FullPower(o, State, Cards) : null, Toughness: creature ? EffectHooks.FullToughness(o, State, Cards) : null);
         if ((TestTriggerTargetAblation & TriggerTargetAblation.IgnoreStats) != 0) sel = sel with { Stats = ImmutableArray<StatTest>.Empty };
         return Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, o.Id, view), new SelectorContext(sourceId, controller));
     }
 
     /// <summary>TEST-ONLY ablations (TriggeredTargetTests).</summary>
-    [Flags] internal enum TriggerTargetAblation { None = 0, IgnoreStats = 1, NoResolutionRecheck = 2 }
+    [Flags] internal enum TriggerTargetAblation { None = 0, IgnoreStats = 1, NoResolutionRecheck = 2, IgnoreSupertypes = 4 }
     internal TriggerTargetAblation TestTriggerTargetAblation { get; set; }
 
     /// <summary>Place one queued trigger on the stack (intervening-if rechecked at placement). 0.3.28 (603.3d): a trigger with a
@@ -2648,9 +2651,14 @@ public sealed partial class GameEngine
         CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.AddCounters or CardEffect.MoveZoneTo => "targetCreature",
         CardEffect.CounterTargetSpell or CardEffect.CopySpell => "targetSpell",
         CardEffect.Attach => "targetCreatureYouControl", // AE: equip (702.6a), the controller read through the derived view (301.5b)
-        CardEffect.GrantKeyword => DslVocabulary.TargetArtifactOrCreatureYouControl, // G1: Concerted Care
+        CardEffect.GrantKeyword => def.TargetType == "creature" ? "targetCreature" : DslVocabulary.TargetArtifactOrCreatureYouControl, // G1: Concerted Care; 0.3.35: target creature
+        CardEffect.Pump => "targetCreature", // 0.3.35 (ruling deb93ed-card-pool): "target creature gets +N/+M until end of turn"
         _ => null,
     });
+
+    /// <summary>0.3.35: the spell's target word as a resolution entry names it (the entry's `Target` is a label; AffectedIds decide).</summary>
+    private static string SpellTargetWord(CardDefinition def)
+        => def.Effect == CardEffect.GrantKeyword && def.TargetType != "creature" ? DslVocabulary.TargetArtifactOrCreatureYouControl : "targetCreature";
 
     // I21: the engine computes the characteristics view; Selectors only reads it.
     private Candidate PermanentCandidate(GameObject o)
@@ -2671,6 +2679,7 @@ public sealed partial class GameEngine
         if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo
                 or CardEffect.Attach // AE: equip targets a creature you control (the selector carries "you control")
                 or CardEffect.GrantKeyword // G1: an artifact or creature you control (the selector decides)
+                or CardEffect.Pump // 0.3.35: target creature
             || (def.Effect == CardEffect.LoseLife && def.TargetsRequired > 0))
         {
             // One-shot targeted effects (destroy, damage, counters, zone change) all
@@ -2726,14 +2735,15 @@ public sealed partial class GameEngine
             case CardEffect.AddCounters:
             case CardEffect.MoveZoneTo:
             case CardEffect.Attach: // AE: equip, a creature you control (702.6a)
-            case CardEffect.GrantKeyword: // G1: an artifact or creature you control
+            case CardEffect.GrantKeyword: // G1: an artifact or creature you control (0.3.35: or any creature)
+            case CardEffect.Pump: // 0.3.35: target creature
                 if (t.Type != TargetType.Permanent) return $"{def.Name} targets permanents (got {t.Type}).";
                 if (!State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield)
                     return $"Target permanent {t.Id} is no longer on the battlefield.";
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
                 if (!TargetMatches(sel, PermanentCandidate(o), caster))
-                    return def.Effect == CardEffect.GrantKeyword ? $"Target {t.Id} ({od.Name}) is not an artifact or creature you control."
+                    return def.Effect == CardEffect.GrantKeyword && def.TargetType != "creature" ? $"Target {t.Id} ({od.Name}) is not an artifact or creature you control."
                         : $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
                 if (Ctl(o, StoredCtl.Protection) != caster && HasKeyword(o, Keywords.Hexproof)) // I23
                     return $"Target {od.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
@@ -3468,6 +3478,17 @@ public sealed partial class GameEngine
                 }
             }
             if (AskTriggerOptional(top, def)) return; // 0.3.29 (603.5, 608.2d): "you may", asked on resolution after the 608.2b recheck
+            if (top.Effect == CardEffect.AttachSourceTo && top.TargetSpec != null)
+            {
+                // 0.3.35 (ruling deb93ed-card-pool; 301.5b, 701.3a-c, 301.5c): attach the ability's source (an Equipment) to the target.
+                // The source must still be that permanent (400.7: gone, or back as a new object: nothing); ResolveAttach does nothing for
+                // a pairing 301.5c forbids or one already made (701.3b): the Equipment stays where it is (card rulings, Mithril Coat).
+                if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.Targets[0].Id, out var newHost) && newHost.Zone == Zone.Battlefield
+                    && State.Objects.TryGetValue(top.SourceObjectId, out var eq) && eq.Zone == Zone.Battlefield)
+                    ResolveAttach(eq.Id, newHost, top.StackId);
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
             if (top.Effect == CardEffect.Attach && top.TargetSpec != null)
             {
                 // 0.3.28 (701.3a-c, 301.5c): attach the target (an Equipment) to the ability's source. The source must still be that
@@ -3816,11 +3837,28 @@ public sealed partial class GameEngine
                     {
                         int seq = _seq; // 613.7b: the creating event's own Seq
                         Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, top.SourceObjectId, def.Id, "grantKeyword",
-                            0, 0, DslVocabulary.TargetArtifactOrCreatureYouControl, "untilEndOfTurn", null, false, seq, Keyword: kw,
+                            0, 0, SpellTargetWord(def), "untilEndOfTurn", null, false, seq, Keyword: kw,
                             Origin: "resolution", AffectedIds: ImmutableArray.Create(tgt.Id), CreatedTurn: State.TurnNumber)));
                     }
                     var gktail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.None, tgt.Id, null);
                     MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", gktail);
+                    if (Paused()) return;
+                    break;
+                }
+            case CardEffect.Pump:
+                {
+                    // 0.3.35 (ruling deb93ed-card-pool; 611.2c, 613.4c, 514.2): the target gets +P/+T until end of turn: one
+                    // resolution-created layer-7c effect whose affected set (the target) is locked now. Illegal target: no resolution (608.2b).
+                    Target? tgt = null;
+                    foreach (var t in top.Targets)
+                        if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+                    if (tgt == null) { FizzleSpell(top); if (Paused()) return; break; }
+                    int pseq = _seq; // 613.7b: the creating event's own Seq
+                    Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, top.SourceObjectId, def.Id, "modifyPT",
+                        def.SpellPumpPower, def.SpellPumpToughness, "targetCreature", "untilEndOfTurn", null, false, pseq,
+                        Origin: "resolution", AffectedIds: ImmutableArray.Create(tgt.Id), CreatedTurn: State.TurnNumber)));
+                    var ptail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.None, tgt.Id, null);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved", ptail);
                     if (Paused()) return;
                     break;
                 }

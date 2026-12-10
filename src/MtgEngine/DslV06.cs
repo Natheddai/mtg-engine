@@ -354,6 +354,10 @@ public sealed class V06Checker
                     // 0.3.28 (v0.21): a triggered ability's chosen target (manifest `triggerTarget`) needs no word.
                     else if (ok && word == null && spec.Position == "attachment" && ctx.Kind == "triggered" && InVersion(DslVocabulary.TriggerTargetSince)
                              && V06Tables.IsTriggerTargetShape(v)) { }
+                    // 0.3.35 (ruling deb93ed-card-pool): or in the other slot of `triggerTarget.implementsAlso` ("attach this to target ..."),
+                    // the attachment {self: true}: a chosen target, word or not (it sets no target word: the pairing is the shape).
+                    else if (ok && ctx.Kind == "triggered" && InVersion(DslVocabulary.TriggerTargetSince) && V06Tables.IsTriggerTargetShape(v)
+                             && ctx.Owner is System.Text.Json.JsonElement ce && V06Tables.IsAlsoTargetSlot(ce, name)) { break; }
                     else if (ok && word == null && spec.Position == "damageRecipient" && v.TryGetProperty("of", out var rof) && rof.ValueKind == JsonValueKind.String && rof.GetString() == "permanent")
                         Fail(RejectionCauses.Unimplemented, "damage recipient 'permanent' not implemented"); // E2 (ruling b40c0c9 ask 4)
                     else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient")
@@ -624,9 +628,9 @@ public sealed class V06Checker
                 || (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
             // 0.3.28 (manifest triggerTarget.implements): implemented in a triggered ability only with a chosen target in that slot.
-            if (kind == "triggered" && V06Tables.TriggerTargetImplements.TryGetValue(node, out var ttSlot)
-                && !(e.TryGetProperty(ttSlot, out var ttv) && V06Tables.IsTriggerTargetShape(ttv)))
-            { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind} without a chosen target as its {ttSlot}"); continue; }
+            // 0.3.35: or as the other slot of `triggerTarget.implementsAlso` (`to`, with attachment {self: true}).
+            if (kind == "triggered" && V06Tables.TriggerTargetSlotOk(node, e) == false)
+            { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind} without a chosen target as its {V06Tables.TriggerTargetImplements.GetValueOrDefault(node, "target")}"); continue; }
             if (F.Count != before || _lastTarget == null) continue;
             string w = _lastTarget;
             if (w.StartsWith("target", StringComparison.Ordinal) && ak.MaxTargetedEffects is int mt && ++targeted > mt)
@@ -713,7 +717,7 @@ public sealed class V06Checker
             tr.Remove("source");
         }
         if (a["interveningIf"] is JsonObject ii) a["interveningIf"] = ReduceCondition(ii);
-        chk.ReduceEffects(a);
+        chk.ReduceEffects(a, triggered: true);
     }
 
     public static JsonObject Reduce(JsonElement card, V06Tables? tables = null)
@@ -775,17 +779,25 @@ public sealed class V06Checker
         return _wordByCanon[position][Canon(d.RootElement)];
     }
 
-    private void ReduceEffects(JsonObject owner)
+    private static bool IsAlsoSlotNode(JsonObject e, string slot)
+    {
+        using var d = JsonDocument.Parse(e.ToJsonString());
+        return V06Tables.IsAlsoTargetSlot(d.RootElement, slot) && d.RootElement.TryGetProperty(slot, out var v) && V06Tables.IsTriggerTargetShape(v);
+    }
+
+    private void ReduceEffects(JsonObject owner, bool triggered = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;
+            string? alsoSlot = triggered && V06Tables.TriggerTargetImplementsAlso.TryGetValue((string)e["node"]!, out var ia) && IsAlsoSlotNode(e, ia.Slot) ? ia.Slot : null; // read before any slot is reduced
             foreach (var (slot, spec) in T.EffectNodes[(string)e["node"]!].Slots)
             {
                 if (e[slot] is not JsonNode v) continue;
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
+                else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {
