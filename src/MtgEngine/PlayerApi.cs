@@ -13,7 +13,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0"; // 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any

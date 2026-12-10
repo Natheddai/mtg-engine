@@ -276,7 +276,7 @@ public static class DeckGameTests
     private static CardDatabase? _sdb;
     /// <summary>The scenario set (CostModifierTests: Plateau, the fetch, Test Bolt) overlaid with the four decks' compiled cards: the
     /// commander and the Equipment under test are the compiler's, not hand-written fixtures.</summary>
-    private static CardDatabase ScenarioDb() => _sdb ??= Overlay();
+    internal static CardDatabase ScenarioDb() => _sdb ??= Overlay();
     private static CardDatabase Overlay()
     {
         var merged = CostModifierTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);

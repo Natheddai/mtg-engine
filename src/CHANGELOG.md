@@ -3,6 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.34, ruling 84d2701: mana abilities while paying (`PlayerApi` 1.1.0, D68; schema unchanged)
+- 601.2c/601.2g/605.3a: an activation offers the targets the pool plus the payer's {T}-only mana sources pay for (was: the pool
+  alone; Dwarven Mauler hid Dáin from Basilisk Collar's equip). When the pool can't pay the locked total, the new
+  `ManaSourcesRequest` asks which sources to tap (with a suggestion); the choice is committed first, with the sources' usual
+  events. Casts get the same step. Never asked when the pool already pays. `EngineManaPayment.cs`; `PLAYER_API.md` §4a.
+- Declared approximations (D68): unaffordable targets are left out until cancel exists (O-15); mana abilities with other costs
+  are not used while paying. A leave that removes a source re-asks, or reverses the action (734.1).
+- `Test_CM2_TargetBeforePrice_TwoMana_EquipThreeOffered`: the bear is now offered when an untapped land tops up the pool.
+  Test drivers answer the new request (fuzz agents: a seeded pick); the leave test has a scripted `ManaSourcesRequest` setup.
+
 ## [Unreleased] — first-turn draw in multiplayer (no ruling; user request 2026-12-10; no version cut, manifest unchanged)
 - 103.8a/103.8c: only a two-player game skips the first player's first draw; with three or more players nobody skips it
   (`Engine.cs`, the draw step). Before, the first player skipped it in every game, so four-player games gave player 0 one

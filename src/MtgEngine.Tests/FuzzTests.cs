@@ -390,6 +390,7 @@ public static partial class FuzzTests
             AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             AbilityCostChoiceRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             AbilityManaPaymentRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            ManaSourcesRequest { SourceObjectId: int mso, AbilityIndex: int mai } a => (mso, mai, a.PlayerIndex), // 0.3.34 (601.2g)
             _ => ((int, int, int)?)null,
         };
         // 0.3.29: an OptionalEffectRequest <=> its answer is staged, for a stack item that is still there (or an ability mid-list).
@@ -614,6 +615,12 @@ public static partial class FuzzTests
                     {
                         var r = eng.SubmitDecision(new AbilityManaPaymentResponse(amr.RequestId, amr.PlayerIndex, rng.Next(amr.Options.Length)));
                         if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
+                        break;
+                    }
+                case ManaSourcesRequest msq: // 0.3.34 (601.2g): a seeded choice of sources
+                    {
+                        var r = eng.SubmitDecision(ManaSourcesBot.Respond(msq, rng));
+                        if (!r.Ok) throw new Exception($"seed {seed}: mana sources rejected: {r.Rejection}");
                         break;
                     }
                 case ManaChoiceRequest mcq:
@@ -966,6 +973,12 @@ public static partial class FuzzTests
                 {
                     var r = eng.SubmitDecision(new AbilityManaPaymentResponse(amr.RequestId, amr.PlayerIndex, rng.Next(amr.Options.Length)));
                     if (!r.Ok) throw new Exception($"seed {seed}: ability mana rejected: {r.Rejection}");
+                    break;
+                }
+            case ManaSourcesRequest msq: // 0.3.34 (601.2g): a seeded choice of sources
+                {
+                    var r = eng.SubmitDecision(ManaSourcesBot.Respond(msq, rng));
+                    if (!r.Ok) throw new Exception($"seed {seed}: mana sources: {r.Rejection}");
                     break;
                 }
             case ManaChoiceRequest mcq:

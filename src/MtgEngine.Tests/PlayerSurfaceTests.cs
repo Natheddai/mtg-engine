@@ -356,15 +356,24 @@ public static class PlayerSurfaceTests
                 if (a.Type is PriorityActionType.CastSpell or PriorityActionType.CastAdventure)
                 {
                     r.NotPayableChecked++;
-                    var why = Complete(eng.TestFork(), pr, a, out _);
-                    if (why == null) r.Bad($"{at}: {a.Type} {a.DefinitionId} marked not payable was cast with the pool");
-                    else if (!why.Contains("Insufficient mana") && !why.StartsWith("ward:")) r.Bad($"{at}: not payable {a.DefinitionId} rejected, but not for mana: {why}");
+                    // 0.3.34 (601.2g, D68): a cast the pool can't pay asks for mana sources while paying when they cover it.
+                    var nf = eng.TestFork();
+                    int nm = nf.Log.Count;
+                    var why = Complete(nf, pr, a, out _);
+                    bool tapped = nf.Log.Skip(nm).OfType<DecisionLoggedEvent>().Any(e => e.Request is ManaSourcesRequest);
+                    if (why == null && !tapped) r.Bad($"{at}: {a.Type} {a.DefinitionId} marked not payable was cast with the pool");
+                    else if (why == null && !a.Affordable) r.Bad($"{at}: {a.Type} {a.DefinitionId} marked not affordable was paid by tapping while paying");
+                    else if (why != null && !why.Contains("Insufficient mana") && !why.StartsWith("ward:")) r.Bad($"{at}: not payable {a.DefinitionId} rejected, but not for mana: {why}");
+                    else if (why != null && a.Affordable && !why.StartsWith("ward:")) r.Bad($"{at}: affordable {a.DefinitionId} not paid by tapping while paying: {why}");
                 }
                 else
                 {
                     // An activation offered only with a plan: submitted before its plan is paid, it is rejected for mana.
-                    var rej = eng.TestFork().SubmitDecision(new PriorityActionResponse(pr.RequestId, pi, a.Type, a.CardObjectId, a.AbilityIndex));
-                    if (rej.Ok || !(rej.Rejection!.Reason.Contains("Insufficient mana") || rej.Rejection.Reason.Contains("could pay for")))
+                    // 0.3.34 (601.2c, D68): a targeted one goes on to its targets (the sources are asked while paying).
+                    var af = eng.TestFork();
+                    var rej = af.SubmitDecision(new PriorityActionResponse(pr.RequestId, pi, a.Type, a.CardObjectId, a.AbilityIndex));
+                    if (rej.Ok && af.Pending is AbilityTargetsRequest) { }
+                    else if (rej.Ok || !(rej.Rejection!.Reason.Contains("Insufficient mana") || rej.Rejection.Reason.Contains("could pay for")))
                         r.Bad($"{at}: unpaid activation {a.DefinitionId}#{a.AbilityIndex}: {(rej.Ok ? "accepted" : rej.Rejection!.Reason)}");
                 }
                 if (a.Affordable)
@@ -489,6 +498,9 @@ public static class PlayerSurfaceTests
                 case AbilityManaPaymentRequest am:
                     res = f.SubmitDecision(new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, 0));
                     if (res.Ok) return null;
+                    break;
+                case ManaSourcesRequest ms: // 0.3.34 (601.2g): the engine's suggestion
+                    res = f.SubmitDecision(ManaSourcesBot.Respond(ms, null));
                     break;
                 default:
                     return null; // the action went through and something else is asked (a mana choice, a trigger): done
@@ -619,7 +631,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.0.0", PlayerApi.Version);
+        Assert.Equal("1.1.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

@@ -74,6 +74,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D64 | 0.3.32, the player surface | Hidden information is enforced at the surface, not in state: a player program holds a `PlayerSeat` (its view, its request, a submit for its seat only, card facts it may know); views and `Payable`/`Affordable`/`ManaPlan` are computed on demand, never stored or logged; a rejection naming an id the seat may not see is one generic message; `State` and the test hooks are internal; the log text uses `\n` everywhere. |
 | D65 | 0.3.33, multi-type cards | A card is the set of its printed types (300.2): `CardKind` is removed, `CardDefinition.Types` is the one source, the `Is*` predicates mean "has this printed type" and every in-game check reads the derived view; the implemented sets are one table (`DslVocabulary.TypeSetProblem`, manifest `v06.cardTypeSets`) |
 | D66 | 0.3.33, .NET 10 (no version cut) | The engine, its tests and the single-assembly gate target `net10.0` (LTS); .NET 8 is out of support. Behaviour, logs and the manifest are unchanged; frozen `dist/` folders keep their .NET 8 builds |
+| D68 | 0.3.34, mana abilities while paying | Targets are chosen before paying (601.2c) and a short pool is topped up by the payer's {T}-only mana sources at 601.2g (`ManaSourcesRequest`, staged, committed first); an activation offers the targets those sources can pay for (declared approximation until cancel exists); other mana abilities stay "float first" (D67 is reserved for the combat preview) |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -730,3 +731,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   evidence that behaviour is identical (I1, I8, I12). `LangVersion latest` now means C# 14; nothing in the code needed it.
   Released `dist/` folders are not rebuilt (they stay .NET 8 binaries). Any `dist/` built from now on needs a .NET 10 host,
   so Play must move to .NET 10 before it takes the next engine DLL.
+- 2026-12-10 (0.3.34, mana abilities while paying, ruling 84d2701, walkthrough 2026-12-10-mana-during-payment) — **D68.** (1) *Order.*
+  601.2c targets, 601.2f the locked total, 601.2g mana abilities, 601.2h payment (602.2b for activations). The engine used to need
+  the mana floating before the announcement, and an activation offered only targets the pool already paid for: Dwarven Mauler made
+  Basilisk Collar's equip "already paid", so Dáin was never offered (user playtest 2026-12-10). (2) *The request.* When the pool
+  can't pay the locked total, `ManaSourcesRequest` lists every way of using each of the payer's {T}-only mana sources (the
+  `Affordable` sources: the priority offer's legality, 302.6, 602.5b; colour pre-chosen) with the plan rule's suggestion; the
+  answer is staged with the cast/activation (state stays frozen between requests) and its facts are committed first in the
+  commit, with the events each source's own priority action appends (no new event type, I3–I5). (3) *Declared approximations.*
+  An activation offers the legal targets the pool plus those sources pay (general form: every legal target, with 734 reversal,
+  once cancel exists, O-15); a mana ability with any other cost is not used while paying (float it first; general form under
+  R-7 with convoke/improvise/delve). (4) *Leave.* A leave that takes away an offered or staged source re-asks from live state;
+  if nothing pays any more, the cast or activation is reversed (734.1), as when its last target leaves. `Payable`/`Affordable`/
+  `ManaPlan` keep their meaning. No triggered mana abilities exist in the engine (605.1b, 605.4a), so none fire here.

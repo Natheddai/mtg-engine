@@ -15,7 +15,7 @@ namespace MtgEngine;
 
 /// <summary>Choices made so far for the activation in progress (engine memory, like PendingCast; nothing is logged until commit).</summary>
 internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, int Player, ImmutableArray<Target> Targets, bool TargetsChosen,
-    ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null); // 0.3.21: LockedCost
+    ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null, ImmutableArray<ManaSourceOption>? ManaSources = null); // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
 
 /// <summary>A routed (pausable) cost still to pay: intent only. No proposed event, no Seq, no precomputed life total.</summary>
 internal abstract record CostStep;
@@ -174,8 +174,22 @@ public sealed partial class GameEngine
     private ManaCost TotalAbilityCost(int sourceId, ActivatedDef ab, ImmutableArray<Target> targets, int player)
         => Costs.AbilityTotal(State, Cards, player, sourceId, ab, targets); // D53: one function
 
-    /// <summary>Every legal target for which the activation can still be completed (its total cost, ward included, is payable).</summary>
+    /// <summary>Every legal target for which the activation can still be completed (its total cost, ward included, is payable).
+    /// 0.3.34 (ruling 84d2701, 601.2c, D68): payable with the pool plus the payer's {T}-only mana sources (asked for at 601.2g),
+    /// not the pool alone; the pool-only list is PoolPayableTargetOptions (the offer and Payable keep it).</summary>
     private ImmutableArray<TargetOption> AbilityTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
+    {
+        if ((TestMpAblation & MpAblation.PoolOnlyTargets) != 0) return PoolPayableTargetOptions(sourceId, def, ab, player);
+        var pool = State.Players[player].Mana;
+        var src = PaymentSources(player, PaymentExclude(sourceId, ab));
+        return LegalTargetOptions(AbilityAsSpell(def, ab), player)
+            .Where(opt => Feasible(pool, TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player), src))
+            .ToImmutableArray();
+    }
+
+    /// <summary>The targets whose total the current pool alone pays (before 0.3.34 the only list): what the priority offer and
+    /// `Payable` read (PLAYER_API.md §4, unchanged).</summary>
+    private ImmutableArray<TargetOption> PoolPayableTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
     {
         var pool = State.Players[player].Mana;
         return LegalTargetOptions(AbilityAsSpell(def, ab), player)
@@ -195,7 +209,7 @@ public sealed partial class GameEngine
             foreach (var ab in def.Activated)
             {
                 var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index);
-                if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && AbilityTargetOptions(id, def, ab, pi).IsEmpty))
+                if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && PoolPayableTargetOptions(id, def, ab, pi).IsEmpty))
                 {
                     yield return (act, false);
                     continue;
@@ -244,10 +258,18 @@ public sealed partial class GameEngine
         {
             var cost = TotalAbilityCost(o.Id, ab, a.Targets, a.Player);
             a = _activation = a with { LockedCost = cost }; // 601.2f via 602.2b: locked in here (walkthrough §4)
-            var allocs = ManaAllocations(State.Players[a.Player].Mana, cost);
+            // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged until the commit).
+            if (!State.Players[a.Player].Mana.CanPay(cost) && a.ManaSources == null
+                && SourcesRequest(a.Player, cost, PaymentExclude(o.Id, ab), null, o.Id, ab.Index) is { } sr)
+            {
+                Pending = sr;
+                return SubmitResult.Success();
+            }
+            var pool = Projected(State.Players[a.Player].Mana, a.ManaSources);
+            var allocs = ManaAllocations(pool, cost);
             if (allocs.Length > 1)
             {
-                Pending = new AbilityManaPaymentRequest(NextReq(), a.Player, o.Id, ab.Index, cost, State.Players[a.Player].Mana, allocs);
+                Pending = new AbilityManaPaymentRequest(NextReq(), a.Player, o.Id, ab.Index, cost, pool, allocs);
                 return SubmitResult.Success();
             }
             a = _activation = a with { ManaChosen = true, GenericFrom = allocs.Length == 1 ? allocs[0].ToGenericFrom() : null };
@@ -347,6 +369,7 @@ public sealed partial class GameEngine
             tail = new ActivationTail(sid, a.Player);
         }
         var cost = (Costs.LockIn ? a.LockedCost : null) ?? TotalAbilityCost(o.Id, ab, a.Targets, a.Player);
+        AppendManaSources(a.Player, a.ManaSources); // 0.3.34 (601.2g): after the announcement (602.2a), before any cost (601.2h)
         if (!cost.IsZero)
         {
             var after = State.Players[a.Player].Mana.TryPay(cost, a.GenericFrom)

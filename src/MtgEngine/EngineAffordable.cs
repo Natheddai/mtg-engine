@@ -180,7 +180,7 @@ public sealed partial class GameEngine
                             // Offered as before: payable now (an untargeted total, or some target's). Computed for the agreement test.
                             bool pay = ab.TargetsRequired == 0
                                 ? pool.CanPay(TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi))
-                                : !AbilityTargetOptions(a.CardObjectId, def, ab, pi).IsEmpty;
+                                : !PoolPayableTargetOptions(a.CardObjectId, def, ab, pi).IsEmpty;
                             res.Add(a with { Payable = pay, Affordable = pay });
                             break;
                         }

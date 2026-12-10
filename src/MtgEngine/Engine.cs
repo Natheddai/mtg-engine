@@ -36,7 +36,8 @@ public sealed record SubmitResult(bool Ok, Rejection? Rejection = null)
     public static SubmitResult Fail(string reason) => new(false, new Rejection(reason));
 }
 
-internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets, ManaCost? LockedCost = null); // 0.3.21: LockedCost (601.2f)
+internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets, ManaCost? LockedCost = null,
+    ImmutableArray<ManaSourceOption>? ManaSources = null); // 0.3.21: LockedCost (601.2f); 0.3.34: ManaSources (601.2g)
 
 public sealed partial class GameEngine
 {
@@ -939,6 +940,7 @@ public sealed partial class GameEngine
             (AssignFoundCardsRequest afr, AssignFoundCardsResponse afresp) => SubmitAssignFoundCards(afr, afresp),
             (CommanderZoneChoiceRequest czr, CommanderZoneChoiceResponse czresp) => SubmitCommanderZoneChoice(czr, czresp),
             (OptionalEffectRequest oer, OptionalEffectResponse oeresp) => SubmitOptionalEffect(oer, oeresp), // 0.3.29
+            (ManaSourcesRequest msr, ManaSourcesResponse msresp) => SubmitManaSources(msr, msresp), // 0.3.34 (601.2g)
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
@@ -998,12 +1000,12 @@ public sealed partial class GameEngine
         if (_cast != null)
         {
             if (asksL) _cast = null; // the spell never became cast; its card left the game
-            else Pending = RecheckTargets(asked!, () => _cast = null);
+            else { Pending = RecheckTargets(asked!, () => _cast = null); RecheckPaymentAfterLeave(); }
         }
         else if (_activation != null)
         {
             if (asksL) _activation = null; // nothing was logged (800.4a)
-            else Pending = RecheckTargets(asked!, () => _activation = null);
+            else { Pending = RecheckTargets(asked!, () => _activation = null); RecheckPaymentAfterLeave(); }
         }
         else if (_manaChoice != null)
         {
@@ -1864,7 +1866,13 @@ public sealed partial class GameEngine
         var cost = TotalCastCost(def, targets, playerIndex, handCardId);
         var pool = State.Players[playerIndex].Mana;
         if (_cast != null) _cast = _cast with { LockedCost = cost }; // 601.2f: the total is locked in here (walkthrough §4)
-        Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, pool, handCardId, def.Id);
+        // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged with the cast).
+        if (!pool.CanPay(cost) && _cast is { ManaSources: null } && SourcesRequest(playerIndex, cost, null, handCardId, null, null) is { } sr)
+        {
+            Pending = sr;
+            return SubmitResult.Success();
+        }
+        Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, Projected(pool, _cast?.ManaSources), handCardId, def.Id);
         return SubmitResult.Success();
     }
 
@@ -1874,7 +1882,7 @@ public sealed partial class GameEngine
             return SubmitResult.Fail("No matching cast in progress (stale mana request).");
         var def = Cards.Get(req.DefinitionId);
         var cost = (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex, req.HandCardId); // 601.2f: pay the locked-in total
-        var pool = State.Players[req.PlayerIndex].Mana;
+        var pool = Projected(State.Players[req.PlayerIndex].Mana, _cast.ManaSources); // 0.3.34: with the staged sources (601.2g)
         ManaPool? after;
         if (cost.IsZero) after = pool;
         else
@@ -1886,6 +1894,7 @@ public sealed partial class GameEngine
                 return SubmitResult.Fail($"Invalid generic mana allocation for {cost} (pool {FormatPool(pool)}).");
         }
         var targets = _cast.Targets;
+        AppendManaSources(req.PlayerIndex, _cast.ManaSources); // 601.2g: the mana abilities, before the cost is paid (601.2h)
         Append(new ManaPoolSetEvent(0, req.PlayerIndex, after));
         // Hand -> Stack is its own first-class fact; cast references the new stack object.
         // A replacement may skip the move (cast never reaches the stack) or
