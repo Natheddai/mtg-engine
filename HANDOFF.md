@@ -7,7 +7,10 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   (`net10.0`, LTS)** since engine PR 5 (user decision 2026-12-05, D66; no ruling, no version cut, no code change).
   `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (from engine PR 4) are .NET 8 builds made before this move;
   **0.3.34 is the first .NET 10 `dist/`**, so Play (and the compiler's checker runner) must be on .NET 10 before taking it.
-- **This slice (no ruling; user request via the coordinator, 2026-12-10):** the first player's first-turn draw is skipped only
+- **Open walkthrough (no ruling; user request, 2026-12-10):** `docs/walkthroughs/2026-12-10-mana-during-payment.md`:
+  tap mana sources while paying (601.2g, 605.3a) and offer every affordable target (601.2c). Fixes the playtest bug where
+  Dwarven Mauler hid Dáin from Basilisk Collar's equip targets. **Waiting for review; no code before its go-ahead.**
+- **Previous slice (no ruling; user request via the coordinator, 2026-12-10):** the first player's first-turn draw is skipped only
   in two-player games (103.8a); in three- or more-player games nobody skips it (103.8c). Before, every game skipped it.
   Touched `Engine.cs` (draw step), `RuleTests_Turns.cs` (two tests), two seeded tests (`ComputedAmountTests` seed,
   `LeaveForced` one forced setup), `src/CHANGELOG.md`. No version cut, manifest unchanged; Play's 4-player records change
