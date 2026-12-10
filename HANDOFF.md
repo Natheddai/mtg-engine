@@ -3,37 +3,31 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.33, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.0.0 (unchanged). **Runtime: .NET 10
-  (`net10.0`, LTS)** since engine PR 5 (user decision 2026-12-05, D66; no ruling, no version cut, no code change).
-  `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (from engine PR 4) are .NET 8 builds made before this move;
-  **0.3.34 is the first .NET 10 `dist/`**, so Play (and the compiler's checker runner) must be on .NET 10 before taking it.
-- **Open walkthrough (no ruling; user request, 2026-12-10):** `docs/walkthroughs/2026-12-10-mana-during-payment.md`:
-  tap mana sources while paying (601.2g, 605.3a) and offer every affordable target (601.2c). Fixes the playtest bug where
-  Dwarven Mauler hid Dáin from Basilisk Collar's equip targets. **Waiting for review; no code before its go-ahead.**
-- **Previous slice (no ruling; user request via the coordinator, 2026-12-10):** the first player's first-turn draw is skipped only
-  in two-player games (103.8a); in three- or more-player games nobody skips it (103.8c). Before, every game skipped it.
-  Touched `Engine.cs` (draw step), `RuleTests_Turns.cs` (two tests), two seeded tests (`ComputedAmountTests` seed,
-  `LeaveForced` one forced setup), `src/CHANGELOG.md`. No version cut, manifest unchanged; Play's 4-player records change
-  from turn 1 at its next re-pin. No decision ID used (D67 stays reserved for the combat preview build).
-- **Current ruling:** `72600a6` — multi-type build (engine PR 2) approved; this slice (no engine code): rulings committed
-  verbatim, the merge rule in `CLAUDE.md`/`CONTRIBUTING.md` (the review thread merges after an approving verdict and green CI),
-  `dist/engine-player-0.3.33/` and `dist/engine-checkcard-0.3.33/` (built from `91fe4d6`, code tree of `3046746`; 0.3.32 folders
-  replaced, the reviewer's relay keeps them), and the **written walkthrough for `PlayerApi` 1.1.0**
-  (`docs/walkthroughs/2026-12-05-player-surface-1.1.md`): the combat preview (asks 3/3b) and asks 1, 2, 4, 5. **Waiting for
-  review; no build before its go-ahead.** Proposed: 1.1.0 = asks 1-4 (preview first), 1.2.0 = ask 5; invariant I24 and D67 at
-  build (D66 is .NET 10). Earlier: `5d9d7e3` (multi-type build), `dc1d3cf`, `f6653ff`/`f6a4b8c` (player surface).
+- **Version:** engine 0.3.34, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` **1.1.0** (additive minor:
+  `ManaSourcesRequest`). Runtime .NET 10 (`net10.0`, D66). `dist/engine-player-0.3.34/` and `dist/engine-checkcard-0.3.34/`
+  are the first .NET 10 `dist/` (built from `2f9a9ab`; the 0.3.33 folders were removed, the reviewer's relay keeps them).
+- **This slice (ruling `84d2701`, user request 2026-12-10): mana abilities while paying** (601.2c, 601.2g, 605.3a; D68).
+  An activation's targets are those the pool plus untapped `{T}`-only mana sources can pay for (Basilisk Collar can now
+  target Dáin with Dwarven Mauler out). When the pool is short after the total is locked, the engine asks
+  `ManaSourcesRequest` (which sources to tap); the chosen sources are committed after the announcement and before payment,
+  with the same events their own priority actions append. Casts get the same step. Declared approximations (D68): targets no
+  source can pay for stay out until cancel exists (O-15); mana abilities with other costs (`{1},{T}`) are not offered while
+  paying (float first); a leave that removes a source re-asks or reverses the action (734.1).
+- **Current ruling:** `84d2701` (build of the mana-during-payment walkthrough, engine PR 8, verdict in reviewer PR 22).
+  Earlier: `72600a6` (dist 0.3.33 + PlayerApi walkthrough), `5d9d7e3`, `dc1d3cf`.
+- **Next:** Play re-pin to 0.3.34 needs .NET 10 and a handler for `ManaSourcesRequest` (answer with `Suggested` is enough).
+  The combat preview build is now **PlayerApi 1.2.0** (D67 reserved), ask 5 is 1.3.0.
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
   vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
 - **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
 - **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
   (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
   Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **This slice touched:** the three `.csproj` files (`net10.0`), `ci.yml` (`setup-dotnet` 10.0.x), `CLAUDE.md` (setup line,
-  `dotnet-sdk-10.0`), `src/README.md`, `CHANGELOG.md`, `DECISIONS.md` (D66).
-  Earlier (engine PR 4): docs only (`CLAUDE.md`, `CONTRIBUTING.md`, the walkthrough, this file, `src/CHANGELOG.md`), `rulings/`,
-  `dist/`. Next slice (the build, after review) touches a new `EnginePreview.cs`, `PlayerApi.cs`, `Decisions.cs`, `Engine.cs`
-  (one `CanBlock` predicate, sandbox priority without offers, `PlaceOneTrigger` drop), `Dsl.cs`/`DslVocabulary` (two
-  classification tables), `docs/PLAYER_API.md`, `docs/INVARIANTS.md` (I24 if adopted).
+- **This slice touched:** new `EngineManaPayment.cs`; `Engine.cs` (cast payment, leave recheck), `EngineActivated.cs`
+  (targets, sources step, commit), `EngineAffordable.cs`, `Decisions.cs`, `PlayerApi.cs`, `Dsl.cs` (0.3.34); tests: new
+  `ManaDuringPaymentTests.cs`, `FuzzTests`, `LeaveTests`/`LeaveForced`, `ActivatedAbilityTests`, `PlayerSurfaceTests`,
+  `CostModifierPart2Tests`, engine-stamp asserts; docs `PLAYER_API.md` (§4a, §7), `DECISIONS.md` (D68), `ARCHITECTURE.md`,
+  `CHANGELOG.md`; `contract/capabilities.json` (stamp only), `contract/COMPILER_README.md`; `dist/`.
 - **Queued (no work now):** a spell carrying `pump`/`grantKeyword` ("creatures you control get +N/+M until end of turn"),
   with the mass pumps (ruling 2d60a72); a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
   `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
