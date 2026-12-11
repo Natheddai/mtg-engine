@@ -215,15 +215,16 @@ sources:
   `Affordable = true` and a `ManaPlan`. An untargeted one qualifies when a plan pays its total; a targeted one when a plan
   pays the total for at least one legal target, and its plan is the one for the first such target in option order. The
   plan never uses the ability's own source if the ability taps, untaps or sacrifices it. One that no plan pays is not
-  offered. Submitting one before its plan is paid is rejected for mana (`Insufficient mana …`, or `no legal target that
-  you could pay for`), as with a cast.
+  offered. One submitted before its plan is paid is paid while paying (§4a): the engine asks a `ManaSourcesRequest` after
+  its targets (0.3.36: untargeted activations too, finding F3); it is rejected for mana (`Insufficient mana …`, or `no legal
+  target that you could pay for`) only when no choice of those sources pays.
 
 What none of this promises:
 - **A plan staying valid after another action changes the board** (a step can trigger something, a land can leave).
 - **Ward and other target-dependent costs on casts.** A payable or affordable *targeted* cast can still meet a ward cost
   after its targets are chosen (702.21a); if the pool cannot pay the new total, the engine rejects the payment. That is
   the program's risk; the information to judge it is on the view (`PermanentView.WardCost`) and on the target request
-  (`TargetOption.WardCost`). An activation's target options already exclude unpayable ones.
+  (`TargetOption.WardCost`). An activation's target options are those the pool plus the seat's sources pay for (§4a).
 - Non-mana costs and timing are already conditions of being offered.
 
 ## 4a. Mana abilities while paying (1.1.0: `ManaSourcesRequest`, CR 601.2c, 601.2g, 605.3a)
