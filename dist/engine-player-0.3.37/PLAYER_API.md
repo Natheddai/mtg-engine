@@ -1,9 +1,12 @@
-# Player surface (`PlayerApi` 1.1.0)
+# Player surface (`PlayerApi` 1.1.1)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
 ruling f6653ff, written in below; the surface stays 1.0.0 because nothing had shipped. **1.1.0 (engine 0.3.34, ruling 84d2701,
-D68):** mana abilities while paying, `ManaSourcesRequest`/`ManaSourcesResponse` (§4a); additive.
+D68):** mana abilities while paying, `ManaSourcesRequest`/`ManaSourcesResponse` (§4a); additive. **1.1.1 (engine 0.3.37, ruling
+6233943 §9 Q3, D70):** an untargeted activation may tap mana sources while paying (F3, 601.2g; engine 0.3.36), and a triggered
+ability's `AbilityTargetsRequest` may offer a player or a permanent of any controller; a warded option carries its `WardCost`,
+paid from the pool as the trigger is put on the stack (an unaffordable one is not offered); additive.
 
 **Who it is for:** a *player program* (a bot in `mtg-play`, or later a UI) that plays one seat, and the *runner* that
 hosts a game and hands each seat its handle. The engine cannot stop code in the same process from using reflection, so
