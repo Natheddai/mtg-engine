@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -80,7 +81,7 @@ public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
-    public static readonly string[] TriggerEffectNodes = { "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "rollDice", "sacrifice" }; // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
+    public static readonly string[] TriggerEffectNodes = { "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice" }; // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "tap" }; // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25)
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
@@ -152,7 +153,8 @@ public static class DslVocabulary
     { ["becomesBlocked"] = "0.19", ["blocks"] = "0.19", ["firstMainPhase"] = "0.14", ["isDealtDamage"] = "0.19", ["rollsDice"] = "0.23" };
     /// <summary>0.3.30: a trigger effect (node, target word) that exists from a later schema MINOR only: older files keep the verdict they
     /// had (Constraint, "not an implemented shape"). Manifest `triggerShapesSince`.</summary>
-    public static readonly Dictionary<string, string> TriggerShapesSince = new(StringComparer.Ordinal) { ["damage.self"] = "0.23" };
+    public static readonly Dictionary<string, string> TriggerShapesSince = new(StringComparer.Ordinal)
+        { ["damage.self"] = "0.23", ["destroy.triggerObject"] = Batch1Since, ["grantKeyword.triggerObject"] = Batch1Since, ["grantKeyword.chosenTarget"] = Batch1Since }; // 0.3.36
     public const string TriggerOrOnSince = "0.19";      // 0.3.26: trigger.orOn
     public const string TriggeredPumpSince = "0.19";    // 0.3.26: pump in a triggered ability
     public const string BushidoSince = "0.19";          // 0.3.26: keyword ability bushido N (702.45)
@@ -1049,6 +1051,8 @@ public static partial class DslLoader
             {
                 if (p.Name == "expect") continue;
                 if (p.Name == "abilities" && el.TryGetProperty("node", out _)) continue; // 0.3.27: a token's own v0.6 abilities, checked when the token parses
+                if (p.Name == "target" && p.Value.ValueKind == JsonValueKind.Object && el.TryGetProperty("node", out var gpn) && gpn.ValueKind == JsonValueKind.String
+                    && gpn.GetString() == "pump" && V06Tables.IsGroupPumpShape(p.Value)) continue; // 0.3.36: a triggered group pump rides whole (Nagao)
                 var v = p.Value;
                 if (DslVocabulary.EnumStringFieldSet.Contains(p.Name))
                 {
@@ -1398,7 +1402,20 @@ public static partial class DslLoader
             { why = $"delay until '{d}' not implemented in Phase 2"; return null; }
             delayed = d == "upkeep" ? TurnStep.Upkeep : TurnStep.End;
         }
-        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() != DslVocabulary.EffectsFor("trigger"))
+        // 0.3.36 (v0.25, §8.2, INT-23): blocks / becomesBlocked with a partner quality ("a creature with deathtouch").
+        Selector? partner = null;
+        if (tr.TryGetProperty("partner", out var ptEl))
+        {
+            if (!v06Words || ptEl.ValueKind != JsonValueKind.Object) { why = "trigger partner needs a v0.25 file"; return null; }
+            if (!(ev is TriggerEvent.Blocks or TriggerEvent.BecomesBlocked) || watch != null || (orOn != null && orOn.Any(x => x is not (TriggerEvent.Blocks or TriggerEvent.BecomesBlocked))))
+            { why = "trigger partner needs a self 'blocks' or 'becomesBlocked' trigger"; return null; }
+            partner = Selectors.Parse(ptEl);
+        }
+        // 0.3.36 (v0.25, §8.3): Celestial Armor's attach-then-grant is the one two-effect triggered shape.
+        bool attachThenGrant = v06Words && a.TryGetProperty("effects", out var ef2) && ef2.ValueKind == JsonValueKind.Array && ef2.GetArrayLength() == 2
+            && ef2[0].TryGetProperty("node", out var n0) && n0.GetString() == "attach" && ef2[0].TryGetProperty("attachment", out var at0) && at0.ValueKind == JsonValueKind.String && at0.GetString() == "self"
+            && ef2[1].TryGetProperty("node", out var n1) && n1.GetString() == "grantKeyword" && ef2[1].TryGetProperty("target", out var t1) && t1.ValueKind == JsonValueKind.String && t1.GetString() == "chosenTarget"; // reduced shape of V06Tables.IsAttachThenGrantShape
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || (ef.GetArrayLength() != DslVocabulary.EffectsFor("trigger") && !attachThenGrant))
         { why = "trigger needs exactly 1 effect in Phase 2"; return null; }
         var e = ef[0];
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
@@ -1409,7 +1426,35 @@ public static partial class DslLoader
         if (td0 != null && delayed != null && EffectFlag(e, "optional") && (TestDelayedAblation & DelayedAblation.AcceptOptional) == 0)
         { why = "delayed trigger optional (\"you may\") not implemented"; return null; }
         if (td0 != null && EffectFlag(e, "optional")) td0 = td0 with { Optional = true }; // 0.3.29 (v0.22): "you may" (603.5)
+        if (td0 != null && attachThenGrant)
+        {
+            if (td0.Effect != CardEffect.AttachSourceTo || delayed != null) { why = "trigger attach-then-grant not implemented in this shape"; return null; }
+            var g = ef[1];
+            if (EffectFlag(g, "optional") || EffectFlag(g, "ifYouDid")) { why = "an optional second effect not implemented"; return null; }
+            var kws = TriggerKeywords(g, out string? kwhy);
+            if (kws == null) { why = kwhy; return null; }
+            td0 = td0 with { Pump = new AbilityEffect(CardEffect.GrantKeyword, 0, 0, "", null, null, "chosenTarget", Keyword: kws.Value[0], Keywords: kws,
+                Duration: g.TryGetProperty("duration", out var gdu) && gdu.ValueKind == JsonValueKind.String ? gdu.GetString() : "untilEndOfTurn") };
+        }
+        if (td0 != null && partner != null) td0 = td0 with { Partner = partner };
+        // 0.3.36: a trigger object exists only for a watcher of attacks or a partnered block trigger.
+        if (td0?.Pump?.Word == "triggerObject" && !(partner != null || (watch != null && ev == TriggerEvent.Attacks)))
+        { why = "an effect on the trigger object needs a watcher of 'attacks' or a 'partner'"; return null; }
         return td0 == null ? null : orOn == null ? td0 : td0 with { OrOn = orOn };
+    }
+
+    /// <summary>0.3.36: a grantKeyword effect's keywords (`keyword` or `keywords`), known keywords only.</summary>
+    private static ImmutableArray<string>? TriggerKeywords(JsonElement g, out string? why)
+    {
+        why = null;
+        var list = new List<string>();
+        if (g.TryGetProperty("keyword", out var k1) && k1.ValueKind == JsonValueKind.String) list.Add(k1.GetString()!);
+        if (g.TryGetProperty("keywords", out var ks) && ks.ValueKind == JsonValueKind.Array)
+            foreach (var x in ks.EnumerateArray()) if (x.ValueKind == JsonValueKind.String) list.Add(x.GetString()!);
+        list = list.Select(k => k.Trim().ToLowerInvariant().Replace("-", "_")).Distinct().ToList();
+        if (list.Count == 0) { why = "grantKeyword needs a keyword"; return null; }
+        foreach (var k in list) if (!DslVocabulary.KeywordSet.Contains(k)) { why = $"grantKeyword keyword '{k}' unknown"; return null; }
+        return list.ToImmutableArray();
     }
 
     /// <summary>0.3.29 (v0.22): an effect's `optional` / `ifYouDid` flag (absent = false).</summary>
@@ -1458,6 +1503,15 @@ public static partial class DslLoader
             if (delayed != null) { why = "delayed trigger sacrifice not implemented"; return null; }
             return new TriggerDef(ev, CardEffect.Sacrifice, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         }
+        if (node == "pump" && v06Words && e.TryGetProperty("target", out var gEl) && gEl.ValueKind == JsonValueKind.Object && V06Tables.IsGroupPumpShape(gEl))
+        {
+            if (delayed != null) { why = "delayed trigger pump not implemented"; return null; }
+            string dur = e.TryGetProperty("duration", out var duEl) && duEl.ValueKind == JsonValueKind.String ? duEl.GetString()! : "untilEndOfTurn";
+            int GInt(string f) => e.TryGetProperty(f, out var v) && v.TryGetInt32(out int n) ? n : 0;
+            if (ComputedOf(e, "power") != null || ComputedOf(e, "toughness") != null) { why = "a group pump with a computed amount not implemented"; return null; }
+            var ge = new AbilityEffect(CardEffect.Pump, 0, 0, "", null, null, "group", Power: GInt("power"), Toughness: GInt("toughness"), Duration: dur, GroupSelector: gEl.GetRawText());
+            return new TriggerDef(ev, CardEffect.Pump, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Pump: ge);
+        }
         if (node == "pump") // 0.3.26 (v0.19): "it gets +N/+N until end of turn"; the activated pump effect on the ability's source
         {
             if (!v06Words) { why = "trigger effect 'pump' needs a v0.19 file"; return null; }
@@ -1468,6 +1522,22 @@ public static partial class DslLoader
             var pe = new AbilityEffect(CardEffect.Pump, 0, 0, "", null, null, "self", Power: PInt("power"), Toughness: PInt("toughness"), Duration: dur,
                 PowerAmount: ComputedOf(e, "power"), ToughnessAmount: ComputedOf(e, "toughness"));
             return new TriggerDef(ev, CardEffect.Pump, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Pump: pe);
+        }
+        // 0.3.36 (v0.25, §8.2-8.4): effects on the trigger object (Mirror Shield, Atarka) and a group pump (Nagao); carried in the
+        // Pump slot to resolution (the trigger object's id is stamped on it when the trigger is queued).
+        if (node is "destroy" or "grantKeyword" && v06Words && tgt == "triggerObject")
+        {
+            if (delayed != null) { why = $"delayed trigger {node} not implemented"; return null; }
+            string gdur = e.TryGetProperty("duration", out var gdEl) && gdEl.ValueKind == JsonValueKind.String ? gdEl.GetString()! : "untilEndOfTurn";
+            AbilityEffect se;
+            if (node == "destroy") se = new AbilityEffect(CardEffect.DestroyTargetCreature, 0, 0, "", null, null, "triggerObject");
+            else
+            {
+                var kws = TriggerKeywords(e, out string? kwhy);
+                if (kws == null) { why = kwhy; return null; }
+                se = new AbilityEffect(CardEffect.GrantKeyword, 0, 0, "", null, null, "triggerObject", Keyword: kws.Value[0], Keywords: kws, Duration: gdur);
+            }
+            return new TriggerDef(ev, se.Effect, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Pump: se);
         }
         if (node == "rollDice") // 0.3.30 (v0.23, 706): "roll a d20"; the activated roll effect, carried in the Pump slot to resolution
         {

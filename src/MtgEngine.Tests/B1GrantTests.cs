@@ -19,7 +19,21 @@ public static class B1GrantTests
     internal const string TapAbility = "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"},{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"tap\",\"target\":" + TargetCreature + "}]}";
     private const string SacDraw = "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[{\"node\":\"draw\",\"count\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}";
     internal static readonly string Wrench = B1ProtectionTests.EquipmentCard("b1_wrench", Grant(TapAbility) + "," + SacDraw + "," + B1ProtectionTests.EquipAbility("{0}"));
-    internal static readonly string[] All = { Wrench };
+    private const string Deathtouch = "{\"of\":\"permanent\",\"keywords\":[\"deathtouch\"]}";
+    internal static readonly string Shield = B1ProtectionTests.EquipmentCard("b1_shield", "{\"kind\":\"static\",\"static\":\"grantKeyword\",\"keyword\":\"hexproof\",\"affected\":" + Host + ",\"duration\":\"whileSourceRemains\"},"
+        + Grant("{\"kind\":\"triggered\",\"trigger\":{\"on\":\"blocks\",\"orOn\":[\"becomesBlocked\"],\"source\":{\"self\":true},\"partner\":" + Deathtouch + "},"
+            + "\"effects\":[{\"node\":\"destroy\",\"target\":{\"of\":\"permanent\",\"ref\":\"triggerObject\"}}]}") + "," + B1ProtectionTests.EquipAbility("{0}"));
+    internal static readonly string Viper = B1ProtectionTests.CreatureCard("b1_viper", 1, 1, "", "B", "\"deathtouch\"", "\"Snake\"");
+    internal static readonly string Atarka = B1ProtectionTests.CreatureCard("b1_atarka", 6, 4, "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"controller\":\"you\",\"of\":\"permanent\",\"subtypes\":[\"Dragon\"]}},"
+        + "\"effects\":[{\"node\":\"grantKeyword\",\"keyword\":\"double_strike\",\"duration\":\"untilEndOfTurn\",\"target\":{\"of\":\"permanent\",\"ref\":\"triggerObject\"}}]}", "R", "\"flying\"", "\"Dragon\"");
+    internal static readonly string Whelp = B1ProtectionTests.CreatureCard("b1_whelp", 2, 2, "", "R", "", "\"Dragon\"");
+    internal static readonly string Armor = B1ProtectionTests.EquipmentCard("b1_armor", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":["
+        + "{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}},"
+        + "{\"node\":\"grantKeyword\",\"keywords\":[\"hexproof\",\"indestructible\"],\"duration\":\"untilEndOfTurn\",\"target\":{\"of\":\"permanent\",\"ref\":\"chosenTarget\"}}]},"
+        + B1ProtectionTests.EquipAbility("{0}")).Replace("\"types\":[\"Artifact\"],", "\"types\":[\"Artifact\"],\"keywords\":[\"flash\"],");
+    internal static readonly string Nagao = B1ProtectionTests.CreatureCard("b1_nagao", 3, 3, "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},"
+        + "\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":1,\"duration\":\"untilEndOfTurn\",\"target\":{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"subtypes\":[\"Samurai\"]}}]}", "W", "", "\"Human\",\"Samurai\"");
+    internal static readonly string[] All = { Wrench, Shield, Viper, Atarka, Whelp, Armor, Nagao };
 
     private static CardDatabase? _db;
     internal static CardDatabase Db() => _db ??= Build();
@@ -135,4 +149,114 @@ public static class B1GrantTests
         Assert.False(m.Supported, "granted mana ability: not implemented");
         Assert.True(m.UnsupportedReason!.Contains("granted mana ability"), "named: " + m.UnsupportedReason);
     }
+
+    // ---------------------------------------------------------------- §8.2-8.4 trigger subjects
+    private static DeclareBlockersRequest Attack(GameEngine eng, params int[] attackers)
+    {
+        var dar = TestHelpers.PassToDeclare(eng, 0);
+        ActivatedAbilityTests.Must(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, attackers.Select(a => new AttackAssignment(a, 1)).ToImmutableArray())), "attack");
+        for (int i = 0; i < 200; i++)
+        {
+            if (eng.Pending is DeclareBlockersRequest db) return db;
+            if (eng.Pending is PriorityActionRequest p) LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(p.RequestId, p.PlayerIndex, PriorityActionType.Pass)));
+            else TestHelpers.AutoHandleNonPriority(eng);
+        }
+        throw new Exception("no blocker declaration reached");
+    }
+
+    /// <summary>Mirror Shield (INT-23): the equipped creature attacks; a deathtouch creature blocks it: the granted trigger destroys
+    /// the blocker before damage. A plain blocker doesn't trigger it. Ablation (partner ignored) fails the plain-blocker half.</summary>
+    [MtgTest]
+    public static void Test_B1_MirrorShield_DeathtouchBlocker()
+    {
+        void Run(string blocker, bool destroyed)
+        {
+            var eng = Setup(36205, new[] { (0, new[] { "b1_bear", "b1_shield" }), (1, new[] { blocker }) });
+            int bear = One(eng, "b1_bear"), shield = One(eng, "b1_shield"), b = One(eng, blocker, 1);
+            TestHelpers.PlayLandThenTapAll(eng, 0);
+            ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, shield, 0, bear), "equip");
+            TestHelpers.ResolveAll(eng);
+            var req = Attack(eng, bear);
+            ActivatedAbilityTests.Must(eng.SubmitDecision(new DeclareBlockersResponse(req.RequestId, 1, ImmutableArray.Create(new BlockAssignment(b, bear)))), "block");
+            TestHelpers.ResolveAll(eng);
+            Assert.Equal(destroyed, !eng.State.Battlefield.Contains(b), destroyed ? "the deathtouch blocker is destroyed" : "a plain blocker is not");
+            TestHelpers.FinishCombat(eng);
+            if (destroyed) Assert.True(eng.State.Battlefield.Contains(bear), "no deathtouch damage reached the Bear");
+            CostModifierTests.Finish(eng);
+        }
+        Run("b1_viper", true);
+        Run("b1_blackbear", false);
+        EngineWatchersAccess.SetPartnerIgnored(true);
+        try { B1ProtectionTests.Fails(() => Run("b1_blackbear", false), "ablation: partner quality ignored"); }
+        finally { EngineWatchersAccess.SetPartnerIgnored(false); }
+    }
+
+    /// <summary>Atarka's shape: a Dragon you control attacks: that Dragon gains double strike until end of turn (the trigger object).</summary>
+    [MtgTest]
+    public static void Test_B1_Atarka_TriggerObjectGainsDoubleStrike()
+    {
+        var eng = Setup(36206, new[] { (0, new[] { "b1_atarka", "b1_whelp" }), (0, new[] { "b1_bear" }), (1, new[] { "b1_blackbear" }) });
+        int atarka = One(eng, "b1_atarka"), whelp = One(eng, "b1_whelp"), bear = One(eng, "b1_bear");
+        var req = Attack(eng, whelp, bear);
+        ActivatedAbilityTests.Must(eng.SubmitDecision(new DeclareBlockersResponse(req.RequestId, 1, ImmutableArray<BlockAssignment>.Empty)), "no blocks");
+        Assert.True(B1ProtectionTests.Has(eng, whelp, "double_strike"), "the attacking Dragon gains double strike");
+        Assert.False(B1ProtectionTests.Has(eng, bear, "double_strike"), "the Bear is not a Dragon");
+        Assert.False(B1ProtectionTests.Has(eng, atarka, "double_strike"), "Atarka didn't attack");
+        TestHelpers.FinishCombat(eng);
+        CostModifierTests.Finish(eng);
+    }
+
+    /// <summary>Celestial Armor's shape (ruling change 3): flash; enters: attach to target creature you control; that creature gains
+    /// hexproof and indestructible. (a) Normal. (b) The Equipment is gone before resolution: no attach, the grant still happens.
+    /// (c) The target is gone: nothing happens.</summary>
+    [MtgTest]
+    public static void Test_B1_CelestialArmor_AttachThenGrant()
+    {
+        foreach (var mode in new[] { "normal", "equipmentGone", "targetGone" })
+        {
+            var eng = Setup(36207, new[] { (0, new[] { "b1_bear" }) }, later: new[] { "b1_armor" });
+            int bear = One(eng, "b1_bear");
+            AttachToTargetTestsAccess.FetchStoppingAtTrigger(eng, "b1_armor");
+            // The Armor is on the battlefield; its trigger is on the stack, targeting the Bear (the only creature p0 controls).
+            int armor = One(eng, "b1_armor");
+            if (mode == "equipmentGone")
+            {
+                // The Armor leaves in response (the test hook moves it as an opponent's removal would).
+                eng.TestMoveObject(armor, Zone.Graveyard);
+            }
+            if (mode == "targetGone") eng.TestMoveObject(bear, Zone.Graveyard);
+            TestHelpers.ResolveAll(eng);
+            bool bearHere = eng.State.Battlefield.Contains(bear);
+            if (mode == "normal")
+            {
+                Assert.Equal(bear, EffectHooks.HostOf(eng.State.Objects[armor], eng.State)?.Id, "attached");
+                Assert.True(B1ProtectionTests.Has(eng, bear, "hexproof") && B1ProtectionTests.Has(eng, bear, "indestructible"), "hexproof and indestructible");
+            }
+            else if (mode == "equipmentGone")
+                Assert.True(bearHere && B1ProtectionTests.Has(eng, bear, "hexproof") && B1ProtectionTests.Has(eng, bear, "indestructible"), "701.3b: no attach, but the creature still gains them");
+            else Assert.False(bearHere, "608.2b: the target is gone, nothing happens");
+            CostModifierTests.Finish(eng);
+        }
+    }
+
+    /// <summary>Nagao's shape (611.2c): whenever it attacks, Samurai creatures you control get +1/+1 until end of turn; a Samurai
+    /// that enters later doesn't (the set is locked at resolution); a non-Samurai doesn't.</summary>
+    [MtgTest]
+    public static void Test_B1_Nagao_GroupPump_LockedSet()
+    {
+        var eng = Setup(36208, new[] { (0, new[] { "b1_nagao", "b1_ronin" }), (0, new[] { "b1_bear" }), (1, new[] { "b1_blackbear" }) });
+        int nagao = One(eng, "b1_nagao"), ronin = One(eng, "b1_ronin"), bear = One(eng, "b1_bear");
+        var req = Attack(eng, nagao);
+        ActivatedAbilityTests.Must(eng.SubmitDecision(new DeclareBlockersResponse(req.RequestId, 1, ImmutableArray<BlockAssignment>.Empty)), "no blocks");
+        Assert.Equal(4, EffectHooks.FullPower(eng.State.Objects[nagao], eng.State, eng.Cards), "Nagao is a Samurai: +1/+1");
+        Assert.Equal(3, EffectHooks.FullPower(eng.State.Objects[ronin], eng.State, eng.Cards), "the Ronin: +1/+1");
+        Assert.Equal(2, EffectHooks.FullPower(eng.State.Objects[bear], eng.State, eng.Cards), "the Bear: no");
+        TestHelpers.FinishCombat(eng);
+        CostModifierTests.Finish(eng);
+    }
+}
+
+internal static class EngineWatchersAccess
+{
+    internal static void SetPartnerIgnored(bool on) => GameEngine.TestPartnerIgnored = on;
 }

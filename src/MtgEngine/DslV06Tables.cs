@@ -99,7 +99,8 @@ public sealed record V06Tables(
         { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject",
           "damageRecipient", // E2 (v0.10): trigger.recipient
           "landwalk", // 0.3.36 (v0.25): a landwalk's land (702.14a)
-          "equipTarget" }; // 0.3.36 (v0.25): an equip ability's quality (702.6c), ANDed with "creature you control"
+          "equipTarget", // 0.3.36 (v0.25): an equip ability's quality (702.6c), ANDed with "creature you control"
+          "triggerPartner" }; // 0.3.36 (v0.25): blocks / becomesBlocked: the other creature ("a creature with deathtouch", INT-23)
 
     public static V06Tables Default { get; } = Build();
 
@@ -171,7 +172,7 @@ public sealed record V06Tables(
     private static V06Tables Build()
     {
         string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
-        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
+        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
         string[] WithSearch(string[] p) => p.Concat(new[] { "search" }).ToArray(); // I (v0.15): library-card fields only (DslLoader.SearchFilterFields)
         string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
         // 0.3.21 (v0.16, walkthrough 2026-11-28 §6 W2): costAffected = the spell being paid for. It joins only the fields listed
@@ -218,7 +219,8 @@ public sealed record V06Tables(
                 PositionsSince: new() { ["attachment"] = DslVocabulary.TriggerTargetSince }),
             ["quantity"] = new("quantity", null, new[] { "resolutionAffected", "target" },
                 new() { ["kind"] = new[] { "all", "exactly", "one", "upTo" } }),
-            ["ref"] = new("enum", new[] { "createdByPreviousEffect", "movedByPreviousEffect" }, new[] { "target" }),
+            ["ref"] = new("enum", new[] { "chosenTarget", "createdByPreviousEffect", "movedByPreviousEffect", "triggerObject" }, new[] { "target" }), // 0.3.36: chosenTarget, triggerObject (v0.6-only words)
+            ["keywords"] = new("enumlist", DslVocabulary.Keywords, new[] { "triggerPartner" }, Since: DslVocabulary.Batch1Since), // 0.3.36: "with deathtouch"
             ["definition"] = new("string", null, new[] { "conditionObject" }),
             // 0.3.36 (v0.25): "nonbasic landwalk" (702.14c, without a supertype); "Equip commander" (702.6c, 903.3).
             ["notSupertypes"] = new("enumlist", DslVocabulary.Supertypes, new[] { "landwalk", "conditionObject", "target" }, Since: DslVocabulary.Batch1Since),
@@ -229,6 +231,9 @@ public sealed record V06Tables(
             sel[f] = sel[f] with { Positions = sel[f].Positions.Append("landwalk").ToArray(),
                 PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { ["landwalk"] = DslVocabulary.Batch1Since } };
         // 0.3.36 (702.6c): an equip quality: "Equip legendary creature", "Equip Human", "Equip commander" (903.3).
+        foreach (var f in new[] { "of", "types", "subtypes", "supertypes" })
+            sel[f] = sel[f] with { Positions = sel[f].Positions.Append("triggerPartner").ToArray(),
+                PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { ["triggerPartner"] = DslVocabulary.Batch1Since } };
         foreach (var f in new[] { "of", "subtypes", "supertypes", "commander" })
             sel[f] = sel[f] with { Positions = sel[f].Positions.Append("equipTarget").ToArray(),
                 PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { ["equipTarget"] = DslVocabulary.Batch1Since } };
@@ -239,6 +244,8 @@ public sealed record V06Tables(
             ["target"] = new()
             {
                 ["targetCreature"] = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                ["triggerObject"] = "{\"of\":\"permanent\",\"ref\":\"triggerObject\"}", // 0.3.36 (v0.6-only): the object the trigger saw
+                ["chosenTarget"] = "{\"of\":\"permanent\",\"ref\":\"chosenTarget\"}",   // 0.3.36 (v0.6-only): the trigger's chosen target ("that creature")
                 ["targetSpell"] = "{\"mode\":\"target\",\"of\":\"spell\"}",
                 ["targetAny"] = "{\"mode\":\"target\",\"of\":\"any\"}",
                 ["targetPlayer"] = "{\"mode\":\"target\",\"of\":\"player\"}",
@@ -415,7 +422,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "rollDice", "sacrifice", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice", "search", "unattach" }; // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.36: tap
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -442,11 +449,13 @@ public sealed record V06Tables(
                         ["oneOrMore"] = new("bool", Since: "0.9"), // E1: 603.2c, once per event (INT-4)
                         ["combat"] = new("bool", Since: "0.10"),   // E2: combat damage only (510)
                         ["recipient"] = new("selector", Position: "damageRecipient", Since: "0.10"), // E2: "...to a player" (INT-5: once per matching recipient)
+                        ["partner"] = new("selector", Position: "triggerPartner", Since: DslVocabulary.Batch1Since), // 0.3.36: blocks / becomesBlocked only
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
                 EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince },
-                EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince }),
+                EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
+                    ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since }),
             ["activated"] = new(true, false,
                 new()
                 {
@@ -533,7 +542,7 @@ public sealed record V06Tables(
         var trigShapes = DslVocabulary.TriggerShapes.ToDictionary(k => k.Key, k => k.Value);
         // 0.3.30: a v0.6+ word of an existing node that exists from a later MINOR (the checker reads TriggerShapesSince); not in the pre-0.6 table.
         foreach (var k in DslVocabulary.TriggerShapesSince.Keys)
-        { var (kn, kw) = (k.Split('.')[0], k.Split('.')[1]); trigShapes[kn] = trigShapes[kn].Append(kw).OrderBy(x => x, StringComparer.Ordinal).ToArray(); }
+        { var (kn, kw) = (k.Split('.')[0], k.Split('.')[1]); trigShapes[kn] = trigShapes.GetValueOrDefault(kn, Array.Empty<string>()).Append(kw).OrderBy(x => x, StringComparer.Ordinal).ToArray(); }
 
         // Keyword expansions (walkthrough 3.6, amended 12.6). $costs is the keyword ability's own cost list.
         // A1 ships these as data and proves they pass the same oracle as hand-written abilities. AE implements equip; the others
@@ -840,6 +849,27 @@ public sealed record V06Tables(
     public static bool IsSelfSelector(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.TryGetProperty("self", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.True
            && s.EnumerateObject().Count() == 1;
+    /// <summary>0.3.36 (v0.25, §8.4): a triggered pump's group ("Samurai creatures you control get +1/+1 until end of turn"): each
+    /// permanent of the listed types/subtypes, optionally under a controller; the set is locked at resolution (611.2c).</summary>
+    public static bool IsGroupPumpShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
+           && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
+           && s.EnumerateObject().All(p => p.Name is "of" or "mode" or "controller" or "types" or "subtypes" or "other");
+
+    /// <summary>0.3.36 (v0.25, §8.3): Celestial Armor's two effects: attach this to the chosen target, then that creature gains keywords.</summary>
+    public static bool IsAttachThenGrantShape(System.Text.Json.JsonElement effects)
+    {
+        if (effects.ValueKind != System.Text.Json.JsonValueKind.Array || effects.GetArrayLength() != 2) return false;
+        var a = effects[0]; var g = effects[1];
+        static string? Node(System.Text.Json.JsonElement e) => e.TryGetProperty("node", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.String ? n.GetString() : null;
+        return Node(a) == "attach" && a.TryGetProperty("attachment", out var at) && at.ValueKind == System.Text.Json.JsonValueKind.Object
+               && at.TryGetProperty("self", out var sf) && sf.ValueKind == System.Text.Json.JsonValueKind.True
+               && a.TryGetProperty("to", out var to) && IsTriggerTargetShape(to)
+               && Node(g) == "grantKeyword" && g.TryGetProperty("target", out var gt) && gt.ValueKind == System.Text.Json.JsonValueKind.Object
+               && gt.TryGetProperty("ref", out var rf) && rf.ValueKind == System.Text.Json.JsonValueKind.String && rf.GetString() == "chosenTarget";
+    }
+
     public static bool IsTriggerTargetShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
@@ -861,7 +891,7 @@ public sealed record V06Tables(
     /// v0.1-v0.5 file using one of these words stays rejected both ways (the lowering cross-check stays equal).</summary>
     public static readonly (string Position, string Word)[] V06OnlyShorthands =
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
-          ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
+          ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "triggerObject"), ("target", "chosenTarget"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
           ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl") };   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";

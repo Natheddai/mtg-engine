@@ -130,7 +130,13 @@ public sealed record AbilityEffect(
     // 0.3.30 (v0.23, CR 706): RollDice — the die's number of sides (Value is the number of dice).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sides = 0,
     // 0.3.36 (v0.25, 702.6c): an equip quality, a selector (JSON) the target must also match ("Equip legendary creature").
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null,
+    // 0.3.36 (v0.25, walkthrough §8.2-8.4): a triggered effect's subject. Word "triggerObject": the object the trigger saw (set at queue
+    // time in TriggerObject: Mirror Shield's blocker, Atarka's attacking Dragon); "group": the permanents matching GroupSelector at
+    // resolution (611.2c, Nagao); "chosenTarget": the trigger's chosen target (Celestial Armor's "that creature").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TriggerObject = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupSelector = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Keywords = null); // 0.3.36: "gains A and B" (one entry each)
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -206,7 +212,10 @@ public sealed record TriggerDef(
     // is put on the stack (603.3d) and checked again on resolution (608.2b). Today: a triggered attach's attachment (Frodo).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null,
     // 0.3.29 (v0.22, ruling 55a36c4 slice 4b): "you may" — the controller chooses on resolution (603.5, 608.2d).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false,
+    // 0.3.36 (v0.25, §8.2, INT-23): blocks / becomesBlocked: the other creature must match this when the block is declared; one
+    // trigger per matching partner, which is the trigger object.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Partner = null
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>

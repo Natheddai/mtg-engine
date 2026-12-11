@@ -404,6 +404,10 @@ public sealed class V06Checker
                              && ctx.Owner is System.Text.Json.JsonElement ce && V06Tables.IsAlsoTargetSlot(ce, name)) { break; }
                     else if (ok && word == null && spec.Position == "damageRecipient" && v.TryGetProperty("of", out var rof) && rof.ValueKind == JsonValueKind.String && rof.GetString() == "permanent")
                         Fail(RejectionCauses.Unimplemented, "damage recipient 'permanent' not implemented"); // E2 (ruling b40c0c9 ask 4)
+                    // 0.3.36 (v0.25, §8.4): a triggered pump's group (Nagao) rides whole; locked at resolution (611.2c).
+                    else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch1Since)
+                             && ctx.Owner is System.Text.Json.JsonElement pe && pe.TryGetProperty("node", out var pn) && pn.ValueKind == JsonValueKind.String
+                             && pn.GetString() == "pump" && V06Tables.IsGroupPumpShape(v)) { }
                     else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
                     // AE: an effect's chosen-target slot is the one at position "target" (attach names it `to`).
@@ -654,7 +658,9 @@ public sealed class V06Checker
         int count = v.GetArrayLength();
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
-        else if (ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects) Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
+        else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
+                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v))) // 0.3.36 (§8.3)
+            Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
         int targeted = 0; bool hasTarget = false, sawOptional = false;
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         string? costKind = null;
@@ -895,6 +901,7 @@ public sealed class V06Checker
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
+                else if (spec.Type == "selector" && triggered && slot == "target" && (string)e["node"]! == "pump" && TryWordNode(spec.Position!, v) == null) e[slot] = v.DeepClone(); // 0.3.36: a group
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {

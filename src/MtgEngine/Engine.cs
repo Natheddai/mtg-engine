@@ -1459,6 +1459,20 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
+    /// <summary>0.3.36 (611.2c, 613.1f): a trigger's "it gains ..." on one object: one resolution-created layer-6 entry per keyword (or
+    /// one layer-7c entry for a pump), locked to that object.</summary>
+    private void GrantToObject(StackItem top, CardDefinition def, AbilityEffect e, int objectId)
+    {
+        var kws = e.Effect == CardEffect.GrantKeyword ? (e.Keywords is { } ks ? ks : ImmutableArray.Create(e.Keyword!)) : ImmutableArray.Create<string>("");
+        foreach (var kw in kws)
+        {
+            int seq = _seq; // 613.7b
+            Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, top.SourceObjectId, def.Id,
+                e.Effect == CardEffect.GrantKeyword ? "grantKeyword" : "modifyPT", e.Power, e.Toughness, e.Word, e.Duration ?? "untilEndOfTurn", null, false, seq,
+                Keyword: e.Effect == CardEffect.GrantKeyword ? kw : null, Origin: "resolution", AffectedIds: ImmutableArray.Create(objectId), CreatedTurn: State.TurnNumber)));
+        }
+    }
+
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
         CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false)
     {
@@ -3543,6 +3557,10 @@ public sealed partial class GameEngine
                 if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.Targets[0].Id, out var newHost) && newHost.Zone == Zone.Battlefield
                     && State.Objects.TryGetValue(top.SourceObjectId, out var eq) && eq.Zone == Zone.Battlefield)
                     ResolveAttach(eq.Id, newHost, top.StackId);
+                // 0.3.36 (§8.3; ruling 3e2c7b6 change 3): "That creature gains ..." happens whether or not the attach did (the Equipment
+                // may be gone, 701.3b); the target was rechecked above (608.2b: an illegal target means nothing happens).
+                if (top.Pump is { Word: "chosenTarget" } ce && !top.Targets.IsEmpty && State.Objects.TryGetValue(top.Targets[0].Id, out var ct) && ct.Zone == Zone.Battlefield)
+                    GrantToObject(top, def, ce, ct.Id);
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }
@@ -3643,6 +3661,38 @@ public sealed partial class GameEngine
                     if (Paused()) return;
                 }
                 else if (!RunTail(stail, null)) return;
+            }
+            else if (top.Pump is { Word: "triggerObject" } toe)
+            {
+                // 0.3.36 (§8.2-8.3): the trigger object, if it is still that permanent (400.7: a new object is not it).
+                var totail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects);
+                if (toe.TriggerObject is int oid && State.Objects.TryGetValue(oid, out var tobj) && tobj.Zone == Zone.Battlefield)
+                {
+                    if (toe.Effect == CardEffect.DestroyTargetCreature)
+                    {
+                        if (!HasKeyword(tobj, Keywords.Indestructible)) // 702.12b
+                        {
+                            MoveZone(oid, Zone.Graveyard, top.StackId, "destroyed", tail: totail);
+                            if (Paused()) return;
+                            return;
+                        }
+                    }
+                    else GrantToObject(top, def, toe, oid);
+                }
+                if (!RunTail(totail, null)) return;
+            }
+            else if (top.Pump is { Word: "group" } ge)
+            {
+                // 0.3.36 (§8.4, 611.2c): the permanents matching the group now get +P/+T until end of turn; the set is locked.
+                var gsel = EffectHooks.ParseSelectorCached(ge.GroupSelector!);
+                var ctx = new SelectorContext(top.SourceObjectId, top.ControllerIndex);
+                var ids = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var go) && Selectors.Matches(gsel, Amounts.PermanentCandidate(go, State, Cards), ctx)).ToImmutableArray();
+                int gseq = _seq; // 613.7b
+                if (!ids.IsEmpty)
+                    Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, top.SourceObjectId, def.Id, "modifyPT",
+                        ge.Power, ge.Toughness, "group", ge.Duration ?? "untilEndOfTurn", null, false, gseq,
+                        Origin: "resolution", AffectedIds: ids, CreatedTurn: State.TurnNumber)));
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
             }
             else if (top.Effect == CardEffect.RollDice && top.Pump is AbilityEffect re)
             {

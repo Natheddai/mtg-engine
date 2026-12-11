@@ -163,15 +163,24 @@ public sealed partial class GameEngine
 
     /// <summary>603.2c / INT-4: one trigger per matching member, or one per event for "one or more". The triggered ability's
     /// source is the watcher (113.7a: it resolves without it), its controller the watcher's (603.3a).</summary>
-    private void QueueWatcher(TriggerDef tr, CardDefinition wdef, int wid, int wctl, List<int> hits, LastKnownInfo wlki, string what)
+    private void QueueWatcher(TriggerDef tr, CardDefinition wdef, int wid, int wctl, List<int> hits, LastKnownInfo wlki, string what, List<int>? objects = null)
     {
         if (hits.Count == 0) return;
         bool once = tr.OneOrMore && (TestWatcherAblation & WatcherAblation.PerMemberOneOrMore) == 0;
+        int n = 0;
         foreach (var seq in once ? hits.Take(1) : hits)
+        {
+            // 0.3.36 (§8.3): an effect on the trigger object (Atarka's "it gains double strike") is stamped with the object it saw.
+            var pump = tr.Pump is { Word: "triggerObject" } tp && objects != null && n < objects.Count ? tp with { TriggerObject = objects[n] } : tr.Pump;
+            n++;
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+        }
     }
+
+    /// <summary>TEST-ONLY ablation (0.3.36 §8.2): a partner quality is ignored (every blocker / blocked creature triggers).</summary>
+    internal static bool TestPartnerIgnored;
 
     // ================================================================== E2: attacks, damage (ruling b40c0c9; addendum 2026-11-21)
 
@@ -335,6 +344,25 @@ public sealed partial class GameEngine
                 foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
                 {
                     if (tr.Source != null || !tr.On(ev)) continue;
+                    if (tr.Partner != null)
+                    {
+                        // 0.3.36 (§8.2, INT-23): one trigger per other creature of this block that matches the partner quality as the
+                        // block is declared (509.3f); that creature is the trigger object.
+                        var partners = ev == TriggerEvent.Blocks
+                            ? dev.Assignments.Where(x => x.BlockerId == id).Select(x => x.AttackerId)
+                            : dev.Assignments.Where(x => x.AttackerId == id).Select(x => x.BlockerId);
+                        foreach (var pid in partners.Distinct())
+                        {
+                            if (!State.Objects.TryGetValue(pid, out var po) || po.Zone != Zone.Battlefield) continue;
+                            var pc = LiveCandidate(po);
+                            pc = pc with { View = pc.View with { Keywords = EffectHooks.EffectiveKeywords(po, State, Cards) } };
+                            if (!TestPartnerIgnored && !Selectors.Matches(tr.Partner, pc, new SelectorContext(id, Ctl(o, StoredCtl.Triggers)))) continue;
+                            QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
+                                EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer,
+                                requiresCommander: tr.RequiresCommander, pump: tr.Pump is { } ppe ? ppe with { TriggerObject = pid } : null, optional: tr.Optional);
+                        }
+                        continue;
+                    }
                     QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
                         EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
                         targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
@@ -380,9 +408,9 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
                 if (tr.Source == null || !tr.On(TriggerEvent.Attacks)) continue;
-                var hits = attackers.Where(a => State.Objects.TryGetValue(a, out var ao) && ao.Zone == Zone.Battlefield
-                    && Selectors.Matches(tr.Source, LiveCandidate(ao), new SelectorContext(wid, wctl, host))).Select(_ => declSeq).ToList();
-                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "attacks");
+                var matched = attackers.Where(a => State.Objects.TryGetValue(a, out var ao) && ao.Zone == Zone.Battlefield
+                    && Selectors.Matches(tr.Source, LiveCandidate(ao), new SelectorContext(wid, wctl, host))).ToList();
+                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), matched.Select(_ => declSeq).ToList(), EffectHooks.LastKnownOf(w, State, Cards), "attacks", matched);
             }
         }
     }
