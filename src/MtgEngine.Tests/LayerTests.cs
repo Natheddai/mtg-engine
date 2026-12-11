@@ -247,15 +247,15 @@ public static class LayerTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.35", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.36", root.GetProperty("engine").GetString());
         var statics = root.GetProperty("staticEffects").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         // 0.2.9 rename-with-compat: modifyPT is the only 7c dispatch name. The old
         // "pump" spelling is a loader parsing alias, not a capability — it must
         // appear in NEITHER manifest list (not next to modifyPT, not as
         // defined-but-unimplemented).
-        Assert.True(statics.SetEquals(new[] { "setController", "changeTypes", "changeColors", "grantKeyword",
+        Assert.True(statics.SetEquals(new[] { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility",
             "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" }),
-            "static set must be exactly the 9 live nodes, got: " + string.Join(",", statics));
+            "static set must be exactly the 10 live nodes (0.3.36: grantAbility), got: " + string.Join(",", statics));
         Assert.False(statics.Contains("pump"), "manifest must not list the pump alias");
         Assert.Equal(0, root.GetProperty("staticEffectsDefinedNotImplemented").EnumerateArray().Count());
         var targets = root.GetProperty("staticTargets").EnumerateArray().Select(e => e.GetString()).ToList();

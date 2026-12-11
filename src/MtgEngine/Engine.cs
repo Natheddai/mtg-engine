@@ -2025,6 +2025,9 @@ public sealed partial class GameEngine
         return null;
     }
 
+    /// <summary>TEST-ONLY (0.3.36, ruling 3e2c7b6 change 4): the targeting reason for a colourless source.</summary>
+    internal string? TestWhyUntargetable(int objectId, int controller) => WhyUntargetable(State.Objects[objectId], controller, null);
+
     /// <summary>0.3.36 TEST-ONLY ablations (walkthrough §3.5): each removes one part of protection.</summary>
     [Flags] internal enum ProtectionAblation { None = 0, IgnoreTargeting = 1, IgnoreAttach = 2, IgnoreBlocking = 4, IgnoreDamage = 8 }
     internal static ProtectionAblation TestProtectionAblation { get; set; }

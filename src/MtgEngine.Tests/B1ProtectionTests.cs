@@ -60,7 +60,9 @@ public static class B1ProtectionTests
     internal static readonly string Plate = Equipment("b1_plate", "{\"kind\":\"static\",\"static\":\"modifyPT\",\"power\":3,\"toughness\":3,\"affected\":" + Host + ",\"duration\":\"whileSourceRemains\"},"
         + Grant("protection", Host, ",\"from\":{\"quality\":\"colorsOutsideCommanderIdentity\"}") + "," + Equip("{0}"));
     internal static readonly string Boros = Creature("b1_boros", 3, 3, "", "W", subtypes: "\"Human\"").Replace("\"types\"", "\"colorIdentity\":[\"R\",\"W\"],\"supertypes\":[\"Legendary\"],\"types\"");
-    internal static readonly string[] All = { Hoh, BlackKill, RedKill, Pinger, RedSelf, RedMend, RedShield, BlackMaul, BlackBlade, Memorial, Bear, BlackBear, Greaves, Regalia, Boots, Humble, Plate, Boros };
+    internal static readonly string Golem = Creature("b1_golem", 3, 3).Replace("\"types\"", "\"colorIdentity\":[],\"supertypes\":[\"Legendary\"],\"types\"");
+    internal static readonly string Sage = Creature("b1_sage", 1, 1, "", "U").Replace("\"types\"", "\"colorIdentity\":[\"U\"],\"supertypes\":[\"Legendary\"],\"types\"");
+    internal static readonly string[] All = { Hoh, BlackKill, RedKill, Pinger, RedSelf, RedMend, RedShield, BlackMaul, BlackBlade, Memorial, Bear, BlackBear, Greaves, Regalia, Boots, Humble, Plate, Boros, Golem, Sage };
     internal static string Doc(params string[] cards) => "{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",", cards) + "]}";
 
     private static CardDatabase? _db;
@@ -422,23 +424,26 @@ public static class B1ProtectionTests
 
     // ---------------------------------------------------------------- Commander's Plate (INT-21)
     /// <summary>INT-21 (Wizards rulings 2020-11-10): protection from each colour outside the controller's commander identity: a R/W
-    /// commander gives protection from U, B, G; no commander, none (the +3/+3 still applies, 903.4f).</summary>
+    /// commander gives protection from U, B, G; a colourless commander, from all five; two commanders (R/W and U), from the colours
+    /// outside their combined identity (B, G); no commander, none (the +3/+3 still applies, 903.4f).</summary>
     [MtgTest]
     public static void Test_B1_CommandersPlate_IdentityAndNoCommander()
     {
-        foreach (var commander in new string?[] { "b1_boros", null })
+        foreach (var (commanders, expected) in new (string[]?, string)[] { (new[] { "b1_boros" }, "B,G,U"), (new[] { "b1_golem" }, "B,G,R,U,W"),
+                     (new[] { "b1_boros", "b1_sage" }, "B,G"), (null, "") })
         {
             var decks = new List<List<string>>();
             for (int p = 0; p < 2; p++) decks.Add(TestHelpers.Deck(("plateau", 20), ("c_fetch", 8), ("b1_bear", 4), ("b1_plate", 4)));
             var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Seed = 36012, Cards = Db(), Decklists = decks,
-                CommanderDefIds = commander == null ? null : new List<string> { commander, null! } });
+                CommandZone = commanders == null ? null : new() { commanders.ToList(), new() } });
             TestHelpers.KeepAllMulligans(eng);
             CostModifierTests.FetchOnto(eng, 0, new[] { "b1_bear", "b1_plate" });
             LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true) && e.State.Step == TurnStep.Main1);
             int bear = One(eng, "b1_bear"), plate = One(eng, "b1_plate");
             Equip(eng, plate, bear);
             var prot = EffectHooks.ProtectionsOf(eng.State.Objects[bear], eng.State, eng.Cards).OrderBy(x => x, StringComparer.Ordinal);
-            Assert.Equal(commander == null ? "" : "B,G,U", string.Join(",", prot), commander == null ? "no commander: no protection" : "R/W identity: protection from U, B, G");
+            string what = commanders == null ? "no commander" : string.Join("+", commanders);
+            Assert.Equal(expected, string.Join(",", prot), what + ": protection from each colour outside the identity");
             Assert.Equal(5, EffectHooks.FullPower(eng.State.Objects[bear], eng.State, eng.Cards), "+3/+3 either way");
             CostModifierTests.Finish(eng);
         }

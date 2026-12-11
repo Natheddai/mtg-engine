@@ -3,6 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.36, ruling 3e2c7b6: card batch 1, Equipment and keyword grants (schema v0.25, D69)
+- Keywords: protection from colours / outside the commander's identity (702.16; targeting, attaching + 704.5n, blocking, damage),
+  shroud, landwalk, granted ward with a cost, `cant_be_blocked`; one `WhyUntargetable`, one `WhyCantBlock` (O-30 partly).
+- Statics: `while` host / turn / controls a selector (layers 5-7), `affected` self, `zone` graveyard (Anger), `grantAbility`
+  (layer 6; granted {T} obeys the host's 302.6), `changeTypes` on the equipped creature; equip qualities (702.6c); activated `tap`.
+- Triggers: blocks/becomesBlocked `partner`, effects on the trigger object, attach-then-grant (chosen target), group pump (611.2c).
+- Fixes: a static's `while` read "you" as the affected object's controller (109.5: the source's); F3 untargeted activations pay
+  while paying (601.2g); version gates for `turn` in `while`, triggered `destroy`/`grantKeyword`, host `changeTypes`.
+- Tests: `B1ProtectionTests`, `B1ConditionTests`, `B1GrantTests`, `ManaDuringPaymentTests` F2-F4; INT-21..23; O-42; fuzz seed % 8 == 4.
+
 ## [Unreleased] — 0.3.35, ruling deb93ed-card-pool: Equipment attaches itself by a trigger; spells on target creature (schema unchanged)
 - 301.5b/701.3a: a triggered `attach` with `attachment` {self: true} and `to` a chosen target (manifest
   `triggerTarget.implementsAlso`): new `CardEffect.AttachSourceTo`, resolved through `ResolveAttach` (I20); 603.3d, 608.2b,

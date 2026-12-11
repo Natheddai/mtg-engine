@@ -1,7 +1,7 @@
 # Block map: the reviewer's universal build order vs the engine's vocabulary
 
 J item 7 (rulings d311b70, a47c668). For each block name in the reviewer's `notes/universal-build-order.md` (mtg-reviewer),
-the engine's own vocabulary at engine 0.3.29 / Card DSL v0.22, read from `contract/capabilities.json` and the open items in
+the engine's own vocabulary at engine 0.3.36 / Card DSL v0.25, read from `contract/capabilities.json` and the open items in
 `HANDOFF.md`. Built **from the block names only**, never from any Forge file. **supported** = the block's ordinary form loads
 and runs; **partial** = some forms; **missing** = no vocabulary yet. Like the note's counts, "supported" is an upper bound:
 amounts are fixed numbers or (0.3.25, v0.18) computed amounts in effect slots — `count`, `greatest`, `total`, `statOf`
@@ -13,7 +13,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | # | Block | Status | Engine vocabulary (or what's missing) |
 |---:|---|---|---|
 | 1 | `effect:Pump` | supported | effect `pump` (±N/±N or a computed amount, until end of turn or indefinite), `grantKeyword`; targeted, or the ability's own source (activated; triggered since 0.3.26) |
-| 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams and the equipped creature. Missing: land-wide statics (O-20), the enchanted creature (O-10) |
+| 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams, the equipped creature and (0.3.36) the source itself; (0.3.36) `grantAbility` (an activated or triggered ability, layer 6), `while` conditions `host`, `turn` and `controls` a selector, statics that work from the graveyard (`zone`). Missing: land-wide statics (O-20), the enchanted creature (O-10) |
 | 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount |
 | 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6) |
 | 5 | `effect:Destroy` | supported | effect `destroy` (target) |
@@ -28,7 +28,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 14 | `effect:Discard` | missing | discard exists as a cost only (and cleanup's rule discard) |
 | 15 | `trigger:SpellCast` | missing | no cast trigger event |
 | 16 | `effect:LoseLife` | supported | effect `loseLife` (target or fixed player set) |
-| 17 | `effect:PumpAll` | missing | a resolution-created effect over a non-targeted set has no hosting slot (`resolutionAffected`, O-5) |
+| 17 | `effect:PumpAll` | partial | (0.3.36) a triggered `pump` over a group ("Samurai creatures you control get +1/+1", the set locked at resolution, 611.2c). Missing: in spells and activated abilities (`resolutionAffected`, O-5) |
 | 18 | `trigger:Attacks` | supported | `attacks` (self and watchers), also in a list ("whenever ~ enters or attacks", `orOn`, 0.3.26) |
 | 19 | `effect:Effect` | missing | no temporary rules effects or emblems |
 | 20 | `effect:Dig` | missing | `search` looks at the whole library; no "look at the top N" |
@@ -38,7 +38,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 24 | `keyword:Trample` | supported | keyword `trample` |
 | 25 | `effect:Sacrifice` | partial | a cost; and (0.3.27) a triggered ability's "sacrifice it" (self). Missing: a chosen sacrifice ("sacrifice a creature", O-29), in spells and activated abilities |
 | 26 | `effect:ChangeZone[Graveyard->Battlefield]` | missing | no graveyard card targets |
-| 27 | `effect:Tap` | missing | tapping exists as a cost only |
+| 27 | `effect:Tap` | partial | (0.3.36) activated `tap` (target creature, 701.26a). Missing: in spells and triggered abilities, "tap all" |
 | 28 | `replace:Moved` | partial | `zoneChange`/`dies` with `skip` or `moveZone`; self entry replacements (`enterTapped`, `enterUntapped`, `enterWithCounters`, `unless`). Missing: other-scope entry replacements (O-15) |
 | 29 | `effect:Charm` | missing | no modal spells |
 | 30 | `effect:Counter` | supported | effect `counter` (target spell) |
@@ -55,7 +55,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 41 | `effect:Untap` | missing | untapping exists as a cost only |
 | 42 | `effect:ChangeZone[Library->Hand]` | supported | `search` to `hand`; own library only (O-21) |
 | 43 | `keyword:Etbcounter` | supported | self entry `enterWithCounters` (p1p1) |
-| 44 | `static:CantBlockBy` | missing | keywords `cant_block`, `cant_attack`, `menace` exist; "can't be blocked by [selector]" doesn't |
+| 44 | `static:CantBlockBy` | partial | keywords `cant_block`, `cant_attack`, `menace`; (0.3.36) `cant_be_blocked`, protection from a colour (blocking, 702.16e), landwalk (702.14). Missing: "can't be blocked by [selector]" in general |
 | 45 | `effect:DamageAll` | partial | `damage` to fixed sets (each player, each opponent, each creature, each creature opponents control); no general selector |
 | 46 | `keyword:Reach` | supported | keyword `reach` |
 | 47 | `effect:Regenerate` | missing | — |
@@ -71,11 +71,16 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 57 | `keyword:Menace` | supported | keyword `menace` |
 | 58 | `effect:ChangeZone[Graveyard->Exile]` | missing | no graveyard card targets |
 | 59 | `effect:CopyPermanent` | supported | `copyPermanent` (Clone, token copy; layer 1) |
-| 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure); (0.3.28) a triggered "attach target Equipment you control to it" (603.3d target). Missing: Auras (O-10) |
+| 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure); (0.3.28) a triggered "attach target Equipment you control to it" (603.3d target); (0.3.36) "attach it to target creature you control; that creature gains ..." (Celestial Armor). Missing: Auras (O-10) |
 
-**Totals:** supported 30, partial 10, missing 20 (0.3.27: #25 Sacrifice missing → partial). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
-reviewed), #14 Discard, #15 SpellCast, #17 PumpAll (O-5), #19 Effect, #20 Dig, #22 Graveyard→Hand.
+**Totals:** supported 30, partial 13, missing 17 (0.3.27: #25 Sacrifice missing → partial; 0.3.36: #17 PumpAll, #27 Tap, #44 CantBlockBy missing → partial). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
+reviewed), #14 Discard, #15 SpellCast, #19 Effect, #20 Dig, #22 Graveyard→Hand.
 
 **Outside the 60 blocks** (milestone 1, 0.3.26): trigger events `blocks` and `becomesBlocked` (509.3a/c, self and watchers) and
 keyword `bushido` N (702.45). "Becomes tapped", "becomes the target", "beginning of combat" and "put into a graveyard from the
 battlefield" are milestone 3.
+
+**Outside the 60 blocks** (card batch 1, 0.3.36): keywords `protection` from colours or from each colour outside the commander's
+identity (702.16, all four parts: targeting, attaching, blocking, damage), `shroud` (702.18), landwalk (702.14), a granted ward with
+its cost (702.21), equip with a quality (Equip legendary / Human / commander, 702.6c), triggers on the trigger object ("that Dragon gains
+double strike", "destroy that creature") and a blocks/becomesBlocked partner ("a creature with deathtouch").

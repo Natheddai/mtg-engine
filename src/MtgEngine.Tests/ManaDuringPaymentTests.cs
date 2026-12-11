@@ -39,7 +39,7 @@ internal static class ManaSourcesBot
 /// ValidateState and replay-from-log equality (CostModifierTests.Finish).</summary>
 public static class ManaDuringPaymentTests
 {
-    private const string TapperId = "t_mp_tapper", FilterId = "t_mp_filter";
+    private const string TapperId = "t_mp_tapper", FilterId = "t_mp_filter", ArborId = "t_mp_arbor";
     private static CardDatabase? _db;
     private static CardDatabase Db() => _db ??= Build();
     private static CardDatabase Build()
@@ -53,6 +53,11 @@ public static class ManaDuringPaymentTests
         var filter = "{\"id\":\"" + FilterId + "\",\"oracleId\":\"" + FilterId + "\",\"name\":\"Test Filter\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],\"abilities\":["
             + BCards.Act(BCards.Mana("{1}") + "," + BCards.Tap, BCards.AddMana("C", ",\"amount\":2")) + "]}";
         foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.7\",\"cards\":[" + tapper + "," + filter + "]}").All)
+        { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; }
+        // 0.3.36 (F4): a land creature with a {T} mana ability (Dryad Arbor's shape; 302.6 applies to it like any creature).
+        var arbor = "{\"id\":\"" + ArborId + "\",\"oracleId\":\"" + ArborId + "\",\"name\":\"Test Arbor\",\"manaCost\":\"\",\"types\":[\"Land\",\"Creature\"],"
+            + "\"power\":1,\"toughness\":1,\"abilities\":[" + BCards.Act(BCards.Tap, BCards.AddMana("G")) + "]}";
+        foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"0.25\",\"cards\":[" + arbor + "]}").All)
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; }
         return new CardDatabase(merged.Values);
     }
@@ -327,5 +332,107 @@ public static class ManaDuringPaymentTests
         TestHelpers.ResolveAll(eng);
         Assert.Equal(dain, EffectHooks.HostOf(eng.State.Objects[collar], eng.State)?.Id, "the Collar is on Dáin");
         CostModifierTests.Finish(eng);
+    }
+
+    // ---------------------------------------------------------------- 9. 0.3.36: F2-F4 of ENGINE-2026-12-10-9907b3c-review
+    /// <summary>F2: a cast whose total depends on its target (ward {2} on the target, D29) taps sources while paying for the whole
+    /// locked total (601.2f-g): Bolt {W} at Ward Mage asks for {2}{W}.</summary>
+    [MtgTest]
+    public static void Test_MP_Cast_WardOnTarget_TapsWhilePaying()
+    {
+        var eng = CostModifierTests.SetupWith(Db(), "plateau", 2, 8409, new[] { (1, new[] { "ward_mage" }) }, Array.Empty<(int, string)>(), "c_bolt");
+        TestHelpers.DrawUntilHas(eng, 0, "c_bolt");
+        int Lands() => eng.State.Battlefield.Count(x => eng.State.Objects[x].DefinitionId == "plateau" && eng.State.Objects[x].ControllerIndex == 0);
+        for (int turn = 0; turn < 8 && Lands() < 3; turn++)
+        {
+            int tl = eng.State.TurnNumber;
+            LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true) && e.State.TurnNumber > tl && e.State.Step == TurnStep.Main1);
+            if (TestHelpers.HandCardOf(eng, 0, "plateau") is int pl && pl >= 0) TestHelpers.PlayLand(eng, 0, pl);
+        }
+        int t0 = eng.State.TurnNumber;
+        LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true) && e.State.TurnNumber > t0 && e.State.Step == TurnStep.Main1 && e.State.Players[0].Mana.Total == 0);
+        int mage = eng.State.Battlefield.First(x => eng.State.Objects[x].DefinitionId == "ward_mage"), hid = TestHelpers.HandCardOf(eng, 0, "c_bolt");
+        int untapped = eng.State.Battlefield.Count(x => eng.State.Objects[x].DefinitionId == "plateau" && eng.State.Objects[x].ControllerIndex == 0 && !eng.State.Objects[x].Tapped);
+        Assert.True(untapped >= 3, $"setup: three untapped lands ({untapped})");
+        var pr = Prio(eng);
+        Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, hid)));
+        var tr = (TargetSelectionRequest)eng.Pending!;
+        Ok(eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, mage)))));
+        var ms = (ManaSourcesRequest)eng.Pending!;
+        Assert.Equal(ManaCost.Parse("{2}{W}"), ms.Cost, "the locked total includes the target's ward (D29, 601.2f)");
+        Assert.Equal(3, ms.Suggested.Length, "three lands");
+        Ok(eng.SubmitDecision(ManaSourcesBot.Respond(ms, null)));
+        PayRest(eng);
+        TestHelpers.ResolveAll(eng);
+        Assert.True(eng.Log.OfType<DamageDealtEvent>().Any(d => d.RecipientObjectId == mage), "the bolt resolved and hit Ward Mage");
+        CostModifierTests.Finish(eng);
+    }
+
+    /// <summary>F3: an untargeted activated ability the pool can't pay ({1}: draw a card) is activated and paid by tapping a
+    /// land while paying (601.2g via 602.2b), like a targeted one.</summary>
+    private static void UntargetedWhilePaying()
+    {
+        var eng = Board(8410, new[] { "zorvax_harp" });
+        int harp = Mine(eng, "zorvax_harp");
+        var pr = Prio(eng);
+        var a = pr.Available.Single(x => x.Type == PriorityActionType.ActivateAbility && x.CardObjectId == harp);
+        Assert.True(!a.Payable && a.Affordable, "offered: the pool can't pay, the lands can");
+        int hand = eng.State.Players[0].Hand.Length;
+        Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, a.Type, harp, a.AbilityIndex)));
+        var ms = (ManaSourcesRequest)eng.Pending!;
+        Assert.Equal(ManaCost.Parse("{1}"), ms.Cost, "the locked total");
+        Ok(eng.SubmitDecision(ManaSourcesBot.Respond(ms, null)));
+        PayRest(eng);
+        TestHelpers.ResolveAll(eng);
+        Assert.Equal(hand + 1, eng.State.Players[0].Hand.Length, "drew a card");
+        CostModifierTests.Finish(eng);
+    }
+
+    [MtgTest] public static void Test_MP_Untargeted_TapsWhilePaying() => UntargetedWhilePaying();
+
+    [MtgTest]
+    public static void Test_MP_Ablation_PoolOnlyUntargeted_Fails()
+    {
+        GameEngine.TestMpAblation = GameEngine.MpAblation.PoolOnlyUntargeted;
+        string? line = null;
+        try { UntargetedWhilePaying(); } catch (Exception ex) { line = ex.Message.Split('\n')[0]; }
+        finally { GameEngine.TestMpAblation = GameEngine.MpAblation.None; }
+        Assert.True(line != null, "ablation PoolOnlyUntargeted: the untargeted test passed");
+        Console.WriteLine("  MP-ABLATION PoolOnlyUntargeted: " + line);
+    }
+
+    /// <summary>F4 (302.6): a land creature that came under its controller's control this turn is not a mana source, at priority
+    /// or while paying. Ablation (no 302.6 check for mana) fails it.</summary>
+    private static void SickLandCreature(bool ablate = false)
+    {
+        var eng = Board(8411, new[] { "dain_of_the_ancient_halls", "basilisk_collar" }, new[] { (0, ArborId) });
+        if (ablate) eng.TestManaSickAblation = GameEngine.ManaSickAblation.NoCheck;
+        int dain = Mine(eng, "dain_of_the_ancient_halls"), collar = Mine(eng, "basilisk_collar");
+        TestHelpers.DrawUntilHas(eng, 0, ArborId);
+        LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true) && e.State.Step == TurnStep.Main1 && e.State.Players[0].Mana.Total == 0
+            && e.State.ActivePlayer == 0);
+        TestHelpers.PlayLand(eng, 0, TestHelpers.HandCardOf(eng, 0, ArborId));
+        int arbor = Mine(eng, ArborId);
+        Assert.False(Prio(eng).Available.Any(x => x.CardObjectId == arbor && x.Type is PriorityActionType.ActivateManaAbility or PriorityActionType.ActivateAbility),
+            "302.6: not offered at priority");
+        Target(eng, StartEquip(eng, collar), dain);
+        var ms = (ManaSourcesRequest)eng.Pending!;
+        Assert.False(ms.Options.Any(o => o.ObjectId == arbor), "302.6: a summoning-sick land creature is not a source while paying");
+        Ok(eng.SubmitDecision(ManaSourcesBot.Respond(ms, null)));
+        PayRest(eng);
+        TestHelpers.ResolveAll(eng);
+        Assert.Equal(dain, EffectHooks.HostOf(eng.State.Objects[collar], eng.State)?.Id, "the Collar is on Dáin");
+        CostModifierTests.Finish(eng);
+    }
+
+    [MtgTest] public static void Test_MP_SickLandCreature_NotASource() => SickLandCreature();
+
+    [MtgTest]
+    public static void Test_MP_Ablation_SickLandCreature_Fails()
+    {
+        string? line = null;
+        try { SickLandCreature(ablate: true); } catch (Exception ex) { line = ex.Message.Split('\n')[0]; }
+        Assert.True(line != null, "ablation NoCheck: the land-creature test passed");
+        Console.WriteLine("  MP-ABLATION ManaSick NoCheck: " + line);
     }
 }

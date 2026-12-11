@@ -268,7 +268,8 @@ public sealed class V06Checker
             && ControlsDefinition(whs) == null && s.GetString() is "setController" or "changeTypes")
             Fail(RejectionCauses.Unimplemented, $"'controls' with a selector on a layer-2/4 static ('{s.GetString()}') not implemented (613.8)");
         // AE (walkthrough §2.4/§6.2): "equipped creature" only where the 613.8a argument holds (StaticNode.HostAffected).
-        if (a.TryGetProperty("affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _) && node.HostAffected != true)
+        if (a.TryGetProperty("affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _)
+            && (node.HostAffected != true || (node.HostAffectedSince is { } hs && !InVersion(hs)))) // 0.3.36: HostAffectedSince (changeTypes from v0.25)
             Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' affecting the equipped creature not implemented");
     }
 
@@ -625,7 +626,8 @@ public sealed class V06Checker
         if (!v.TryGetProperty("condition", out var ck) || ck.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "condition needs a string 'condition'"); return; }
         string cn = ck.GetString()!;
         if (!T.ConditionKinds.TryGetValue(cn, out var kind) || !InVersion(kind.Since)) { Fail(RejectionCauses.Vocabulary, $"condition '{cn}' unknown"); return; }
-        if (pos != null && !kind.Positions.Contains(pos)) { Fail(RejectionCauses.Position, $"condition '{cn}' not legal in {pos}"); return; }
+        if (pos != null && (!kind.Positions.Contains(pos) || (kind.PositionsSince != null && kind.PositionsSince.TryGetValue(pos, out var psn) && !InVersion(psn))))
+        { Fail(RejectionCauses.Position, $"condition '{cn}' not legal in {pos}"); return; }
         int before = F.Count;
         Fields(v, kind.Params, new Ctx("condition", pos, null), skip: "condition");
         bool supportedHere = kind.Supported || (pos != null && kind.SupportedSince != null && kind.SupportedSince.TryGetValue(pos, out var ss) && InVersion(ss));
@@ -635,7 +637,8 @@ public sealed class V06Checker
             bool atLeastOk = !v.TryGetProperty("atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1);
             // 0.3.36 (v0.25, §5.3): a static's `while` takes any selector ("as long as you control a Mountain"); StaticParams limits
             // it to layer 5-7 nodes.
-            bool shape = v.TryGetProperty("selector", out var sel) && (ControlsDefinition(sel) != null || (pos == "while" && InVersion(DslVocabulary.Batch1Since)));
+            bool shape = v.TryGetProperty("selector", out var sel) && (ControlsDefinition(sel) != null
+                || (pos != null && kind.AnySelectorSince != null && kind.AnySelectorSince.TryGetValue(pos, out var asn) && InVersion(asn)));
             if (!atLeastOk || !shape) Fail(RejectionCauses.Unimplemented, "controls condition shape not implemented (definition selector, atLeast 1 only)");
         }
     }

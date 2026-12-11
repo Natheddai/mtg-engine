@@ -258,7 +258,11 @@ public static class EffectHooks
                     bool leg = false, basic = false;
                     if (TryEffectiveDef(h, state, cards, out var hd) && hd != null) { leg = hd.IsLegendary; basic = hd.IsBasicLand; }
                     var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
-                    var view = new CharView(h.ControllerIndex, PrintedTypes(h, state, cards), PrintedSubtypes(h, state, cards).Select(SubtypeTable.Normalize).ToList(),
+                    // I23: the host's derived controller, read only when the selector names one (a layer-2/4 pass never reads it).
+                    int hc = c.Sel!.Controller == null ? -1
+                        : inPass ? throw new InvalidOperationException("a host condition naming a controller inside the layer-2/4 pass (613.8)")
+                        : Ctl(h, state, cards, StoredCtl.Conditions);
+                    var view = new CharView(hc, PrintedTypes(h, state, cards), PrintedSubtypes(h, state, cards).Select(SubtypeTable.Normalize).ToList(),
                         supers, h.IsToken, IsCommander: IsCommander(h));
                     return Selectors.Matches(c.Sel!, new Candidate(CandidateKind.Permanent, h.Id, view), ctx);
                 }

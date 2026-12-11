@@ -33,7 +33,11 @@ public static class B1GrantTests
         + B1ProtectionTests.EquipAbility("{0}")).Replace("\"types\":[\"Artifact\"],", "\"types\":[\"Artifact\"],\"keywords\":[\"flash\"],");
     internal static readonly string Nagao = B1ProtectionTests.CreatureCard("b1_nagao", 3, 3, "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},"
         + "\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":1,\"duration\":\"untilEndOfTurn\",\"target\":{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"subtypes\":[\"Samurai\"]}}]}", "W", "", "\"Human\",\"Samurai\"");
-    internal static readonly string[] All = { Wrench, Shield, Viper, Atarka, Whelp, Armor, Nagao };
+    // G1 (d22ad47-review): Forebear's Blade's shape: whenever equipped creature dies, attach this to target creature you control.
+    internal static readonly string Forebear = B1ProtectionTests.EquipmentCard("b1_forebear", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":" + Host + "},"
+        + "\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}}]},"
+        + B1ProtectionTests.EquipAbility("{0}"));
+    internal static readonly string[] All = { Wrench, Shield, Viper, Atarka, Whelp, Armor, Nagao, Forebear };
 
     private static CardDatabase? _db;
     internal static CardDatabase Db() => _db ??= Build();
@@ -252,6 +256,43 @@ public static class B1GrantTests
         Assert.Equal(3, EffectHooks.FullPower(eng.State.Objects[ronin], eng.State, eng.Cards), "the Ronin: +1/+1");
         Assert.Equal(2, EffectHooks.FullPower(eng.State.Objects[bear], eng.State, eng.Cards), "the Bear: no");
         TestHelpers.FinishCombat(eng);
+        CostModifierTests.Finish(eng);
+    }
+
+    /// <summary>Ruling change 4 (702.11b; Champion's Helm ruling 2011-09-22): granted hexproof reads the host's controller, not the
+    /// Equipment's. The host changes control (a resolved setController, as a Threaten would make): its new controller may target it,
+    /// the Equipment's controller (now an opponent) may not.</summary>
+    [MtgTest]
+    public static void Test_B1_Hexproof_ReadsHostController()
+    {
+        var eng = Setup(36209, new[] { (0, new[] { "b1_bear", "b1_shield" }), (1, new[] { "b1_blackbear" }) });
+        int bear = One(eng, "b1_bear"), shield = One(eng, "b1_shield");
+        B1ProtectionTests.Equip(eng, shield, bear);
+        Assert.Equal(bear, B1ProtectionTests.HostOf(eng, shield), "equipped");
+        Assert.True(eng.TestWhyUntargetable(bear, 0) == null && eng.TestWhyUntargetable(bear, 1) != null, "before: p0 (controller) may target, p1 may not");
+        eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, bear, "b1_bear", "setController", 0, 0, "", "indefinite", null, false, seq,
+            Origin: "resolution", AffectedIds: ImmutableArray.Create(bear), ControllerPlayer: 1, CreatedTurn: eng.State.TurnNumber));
+        Assert.Equal(1, EffectHooks.DerivedController(eng.State.Objects[bear], eng.State, eng.Cards), "p1 controls the Bear now");
+        Assert.Equal(bear, B1ProtectionTests.HostOf(eng, shield), "still equipped (the Equipment's controller doesn't matter, 301.5c)");
+        Assert.True(eng.TestWhyUntargetable(bear, 1) == null, "its new controller may target it");
+        Assert.True(eng.TestWhyUntargetable(bear, 0) != null, "the Equipment's controller is now an opponent of the host's: hexproof stops it");
+        CostModifierTests.Finish(eng);
+    }
+
+    /// <summary>G1 (d22ad47-review): Forebear's Blade's shape together: the host dies (603.10a, last-known information), the trigger
+    /// targets a creature you control, and the Equipment is attached to it (701.3a).</summary>
+    [MtgTest]
+    public static void Test_B1_ForebearsBlade_HostDies_AttachesToTarget()
+    {
+        var eng = Setup(36210, new[] { (0, new[] { "b1_bear", "b1_forebear" }), (0, new[] { "b1_ronin" }), (1, new[] { "b1_blackbear" }) });
+        int bear = One(eng, "b1_bear"), blade = One(eng, "b1_forebear"), ronin = One(eng, "b1_ronin");
+        B1ProtectionTests.Equip(eng, blade, bear);
+        Assert.Equal(bear, B1ProtectionTests.HostOf(eng, blade), "equipped");
+        eng.TestMoveObject(bear, Zone.Graveyard);
+        TestHelpers.ResolveAll(eng);
+        Assert.False(eng.State.Battlefield.Contains(bear), "the Bear died");
+        Assert.True(eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == blade && a.NewHost?.Id == ronin && a.CauseStackId != null), "attached by the trigger");
+        Assert.Equal(ronin, B1ProtectionTests.HostOf(eng, blade), "the Blade moved onto the Ronin (the only creature p0 controls)");
         CostModifierTests.Finish(eng);
     }
 }

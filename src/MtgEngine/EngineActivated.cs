@@ -133,7 +133,7 @@ public sealed partial class GameEngine
 
     // ------------------------------------------------------------------ legality (offer and submit)
     /// <summary>Null when the ability can be activated now (targets and ward aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
-    private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false)
+    private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false, bool withSources = false)
     {
         if (!TryAbility(objId, idx, out var o, out var def, out var ab)) return $"Object {objId} has no activated ability #{idx}.";
         if (!def.Supported) return $"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.";
@@ -167,7 +167,12 @@ public sealed partial class GameEngine
         // D53. 0.3.22 (ruling 11dcff7, 601.2c then 601.2f via 602.2b): a targeted ability is priced per target (a modifier may
         // depend on the target, and ward is per target), so its affordability is AbilityTargetOptions' (some legal target makes it
         // payable), which every caller checks. An untargeted ability is priced here.
-        if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m))
+        // 0.3.36 (F3 of 9907b3c-review, 601.2g via 602.2b): at activation (withSources) an untargeted non-mana ability is refused only
+        // when the pool plus the payer's {T}-only sources can't pay it, like a targeted one (AbilityTargetOptions); the priority offer
+        // keeps the pool-only check (its NeedsMana pricing adds the plan).
+        if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m)
+            && !(withSources && !ab.IsManaAbility && (TestMpAblation & MpAblation.PoolOnlyUntargeted) == 0
+                 && Feasible(State.Players[player].Mana, m, PaymentSources(player, PaymentExclude(objId, ab)))))
             return $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
     }
@@ -228,7 +233,7 @@ public sealed partial class GameEngine
     // ------------------------------------------------------------------ choose phase
     private SubmitResult BeginActivation(PriorityActionRequest req, int objId, int idx)
     {
-        string? why = WhyCannotActivate(req.PlayerIndex, objId, idx);
+        string? why = WhyCannotActivate(req.PlayerIndex, objId, idx, withSources: true);
         if (why != null) return SubmitResult.Fail(why);
         TryAbility(objId, idx, out _, out var def, out var ab);
         if (ab.TargetsRequired > 0 && AbilityTargetOptions(objId, def, ab, req.PlayerIndex).IsEmpty)
