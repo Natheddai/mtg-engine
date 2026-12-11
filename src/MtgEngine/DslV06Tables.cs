@@ -93,7 +93,8 @@ public sealed record V06Tables(
 {
     public static readonly string[] AllPositions =
         { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject",
-          "damageRecipient" }; // E2 (v0.10): trigger.recipient
+          "damageRecipient", // E2 (v0.10): trigger.recipient
+          "landwalk" }; // 0.3.36 (v0.25): a landwalk's land (702.14a)
 
     public static V06Tables Default { get; } = Build();
 
@@ -154,6 +155,13 @@ public sealed record V06Tables(
     private static FieldSpec PumpAmt => new("amount", true, Position: "effect", AmountObjectSince: "0.18");
     private static FieldSpec Str(bool req = false) => new("string", req);
     private static FieldSpec Cond(string pos) => new("condition", false, Position: pos);
+    /// <summary>0.3.36 (v0.25, 702.16a): protection's quality: `colors` (one protection per colour, 702.16g) or `quality`
+    /// colorsOutsideCommanderIdentity (702.16h; Commander's Plate). Exactly one (checked by the checker).</summary>
+    private static FieldSpec ProtectionFrom => new("object", Fields: new()
+    {
+        ["colors"] = new("strlist", Values: new[] { "B", "G", "R", "U", "W" }, NonEmpty: true),
+        ["quality"] = new("enum", Values: DslVocabulary.ProtectionQualities),
+    });
 
     private static V06Tables Build()
     {
@@ -206,7 +214,14 @@ public sealed record V06Tables(
                 new() { ["kind"] = new[] { "all", "exactly", "one", "upTo" } }),
             ["ref"] = new("enum", new[] { "createdByPreviousEffect", "movedByPreviousEffect" }, new[] { "target" }),
             ["definition"] = new("string", null, new[] { "conditionObject" }),
+            // 0.3.36 (v0.25): "nonbasic landwalk" (702.14c, without a supertype); "Equip commander" (702.6c, 903.3).
+            ["notSupertypes"] = new("enumlist", DslVocabulary.Supertypes, new[] { "landwalk", "conditionObject", "target" }, Since: DslVocabulary.Batch1Since),
+            ["commander"] = new("bool", null, new[] { "target", "conditionObject" }, Since: DslVocabulary.Batch1Since),
         };
+        // 0.3.36: a landwalk's land: of permanent with types, subtypes and supertypes (and their negations).
+        foreach (var f in new[] { "of", "types", "notTypes", "subtypes", "notSubtypes", "supertypes" })
+            sel[f] = sel[f] with { Positions = sel[f].Positions.Append("landwalk").ToArray(),
+                PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { ["landwalk"] = DslVocabulary.Batch1Since } };
 
         // v0.5 target words, as selectors. The word -> selector map is the whole of the shorthand lowering.
         var shorthands = new Dictionary<string, Dictionary<string, string>>
@@ -440,7 +455,12 @@ public sealed record V06Tables(
                     ["affected"] = Sel("staticAffected", true),
                     ["colors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }),
                     ["duration"] = Enum(DslVocabulary.DefinedDurations.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.Durations),
-                    ["keyword"] = new("enum", Values: DslVocabulary.Keywords),
+                    ["keyword"] = new("enum", Values: DslVocabulary.Keywords.Concat(DslVocabulary.ParamKeywords).OrderBy(k => k, StringComparer.Ordinal).ToArray(),
+                        ValuesSince: DslVocabulary.ParamKeywords.ToDictionary(k => k, _ => DslVocabulary.Batch1Since)),
+                    // 0.3.36 (v0.25): a granted keyword's parameter: protection's `from`, landwalk's `walk`, ward's `cost` (702.16a, 702.14a, 702.21a).
+                    ["from"] = ProtectionFrom with { Since = DslVocabulary.Batch1Since },
+                    ["walk"] = Sel("landwalk") with { Since = DslVocabulary.Batch1Since },
+                    ["cost"] = new("mana", Since: DslVocabulary.Batch1Since),
                     ["player"] = Enum(new[] { "opponent", "you" }),
                     ["power"] = Int(),
                     ["removeSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
@@ -463,8 +483,10 @@ public sealed record V06Tables(
                 {
                     ["costs"] = new("costs"),
                     // 0.3.26 (v0.19): bushido N (702.45a); its expansion is the triggered ability (blocks or becomes blocked, pump).
-                    ["keyword"] = Enum(new[] { "bushido", "enchant", "equip", "livingWeapon", "reconfigure" }, true, new[] { "bushido", "equip" })
-                        with { ValuesSince = new() { ["bushido"] = DslVocabulary.BushidoSince } },
+                    ["keyword"] = Enum(new[] { "bushido", "enchant", "equip", "landwalk", "livingWeapon", "protection", "reconfigure" }, true, new[] { "bushido", "equip", "landwalk", "protection" })
+                        with { ValuesSince = new() { ["bushido"] = DslVocabulary.BushidoSince, ["landwalk"] = DslVocabulary.Batch1Since, ["protection"] = DslVocabulary.Batch1Since } },
+                    ["from"] = ProtectionFrom with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.16a)
+                    ["walk"] = Sel("landwalk") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.14a)
                     ["n"] = Int(false, 1) with { Since = DslVocabulary.BushidoSince }, // 0.3.26: a keyword's number (bushido N)
                 },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0,
@@ -476,7 +498,7 @@ public sealed record V06Tables(
             ["changeColors"] = new(new[] { "colors" }, new[] { "colors" }, false),
             ["changeTypes"] = new(new[] { "addSubtypes", "addTypes", "removeSubtypes", "removeTypes" }, Array.Empty<string>(), true),
             ["definePT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
-            ["grantKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false, true), // AE: equipped creature (layer 6)
+            ["grantKeyword"] = new(new[] { "cost", "from", "keyword", "walk" }, new[] { "keyword" }, false, true), // AE: equipped creature (layer 6); 0.3.36: from/walk/cost
             ["modifyPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false, true),  // AE: equipped creature (layer 7c)
             ["removeAllAbilities"] = new(Array.Empty<string>(), Array.Empty<string>(), false),
             ["removeKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false),

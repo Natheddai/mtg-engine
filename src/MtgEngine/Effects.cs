@@ -508,10 +508,12 @@ public static class EffectHooks
     public static HashSet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards)
     {
         var acc = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (TryEffectiveDef(obj, state, cards, out var def0) && def0?.Keywords != null)
-            foreach (var k in def0.Keywords) acc[k] = "printed";
         var (types, _) = DerivedTypes(obj, state, cards);
         int controller = DerivedController(obj, state, cards);
+        if (TryEffectiveDef(obj, state, cards, out var def0) && def0?.Keywords != null)
+            foreach (var k in def0.Keywords)
+                if (k == Keywords.ProtectionOutsideCommanderIdentity) { foreach (var x in ProtectionOutsideIdentity(controller, state, cards)) acc[x] = "printed"; }
+                else acc[k] = "printed";
         var ops = LayerEntriesFor(obj, 6, controller, types, state, cards);
         // Same-application ties: grants before that application's own removals.
         var grantsFirst = ops.OrderBy(e => EffectiveTimestamp(e, state))
@@ -519,7 +521,13 @@ public static class EffectHooks
         foreach (var e in grantsFirst)
         {
             string g = AbilityGroup(e);
-            if (e.Node == "grantKeyword" && e.Keyword != null) acc[e.Keyword] = g;
+            if (e.Node == "grantKeyword" && e.Keyword == Keywords.ProtectionOutsideCommanderIdentity)
+            {
+                // 0.3.36 (702.16h-i, 903.4f, INT-21): expanded at read time against the grant's source controller's commanders ("your", 109.5).
+                int who = state.Objects.TryGetValue(e.SourceObjectId, out var gsrc) ? Ctl(gsrc, state, cards, StoredCtl.Layers) : controller;
+                foreach (var k in ProtectionOutsideIdentity(who, state, cards)) acc[k] = g;
+            }
+            else if (e.Node == "grantKeyword" && e.Keyword != null) acc[e.Keyword] = g;
             else if (e.Node == "removeKeyword" && e.Keyword != null)
             {
                 if (acc.TryGetValue(e.Keyword, out var eg) && eg != g) acc.Remove(e.Keyword);
@@ -532,6 +540,45 @@ public static class EffectHooks
         }
         return new HashSet<string>(acc.Keys, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>0.3.36 (Commander's Plate, INT-21): "protection from each colour that's not in your commander's color identity":
+    /// one protection per colour outside the player's commanders' combined identity (903.4, 702.16h); none without a commander
+    /// (903.4f); all five for a colourless identity.</summary>
+    public static IEnumerable<string> ProtectionOutsideIdentity(int player, GameState state, CardDatabase cards)
+    {
+        if (player < 0 || player >= state.Players.Length || CommanderIdentity(player, state, cards) is not { } id) yield break;
+        foreach (var (l, c) in new[] { ("W", ManaColor.White), ("U", ManaColor.Blue), ("B", ManaColor.Black), ("R", ManaColor.Red), ("G", ManaColor.Green) })
+            if (!id.Contains(c)) yield return Keywords.ProtectionPrefix + l;
+    }
+
+    /// <summary>0.3.36 (702.16a): the colours (W/U/B/R/G) this object has protection from now (layer 6, after expansion).</summary>
+    public static HashSet<string> ProtectionsOf(GameObject obj, GameState state, CardDatabase cards)
+        => new(EffectiveKeywords(obj, state, cards).Where(k => k.StartsWith(Keywords.ProtectionPrefix, StringComparison.Ordinal))
+            .Select(k => k.Substring(Keywords.ProtectionPrefix.Length)), StringComparer.Ordinal);
+
+    /// <summary>0.3.36 (702.16b-f): whether an object with these protections is protected from a source with these colours.</summary>
+    public static bool ProtectedFrom(HashSet<string> protections, IEnumerable<string>? sourceColors)
+        => protections.Count > 0 && sourceColors != null && sourceColors.Any(protections.Contains);
+
+    /// <summary>0.3.36 (702.14a-c): the landwalk selectors (canonical JSON) this object has now.</summary>
+    public static List<string> LandwalksOf(GameObject obj, GameState state, CardDatabase cards)
+        => EffectiveKeywords(obj, state, cards).Where(k => k.StartsWith(Keywords.LandwalkPrefix, StringComparison.Ordinal))
+            .Select(k => k.Substring(Keywords.LandwalkPrefix.Length)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+
+    /// <summary>0.3.36: colours of a damage or ability source: as it is now while it is on the battlefield or the stack, else its printed
+    /// colours (declared approximation O-42: LKI records no colours).</summary>
+    public static IReadOnlyList<string> SourceColors(int objectId, GameState state, CardDatabase cards)
+    {
+        if (!state.Objects.TryGetValue(objectId, out var o)) return Array.Empty<string>();
+        if (o.Zone == Zone.Battlefield) return EffectiveColors(o, state, cards);
+        return PrintedColors(o, state, cards);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Selector> SelectorParseCache = new(StringComparer.Ordinal);
+    /// <summary>0.3.36: a selector stored as canonical JSON (landwalk keywords, static conditions), parsed once per distinct text.
+    /// A parse cache only (deterministic; never state, I10).</summary>
+    public static Selector ParseSelectorCached(string json)
+        => SelectorParseCache.GetOrAdd(json, j => { using var d = System.Text.Json.JsonDocument.Parse(j); return Selectors.Parse(d.RootElement); });
 
     /// <summary>Does this object have a keyword? Reads the layer-6 effective set.</summary>
     public static bool HasKeyword(GameObject obj, string keyword, GameState state, CardDatabase cards)
@@ -624,8 +671,16 @@ public static class EffectHooks
     /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>
     public static ManaCost? EffectiveWard(GameObject obj, GameState state, CardDatabase cards)
     {
-        if (!TryEffectiveDef(obj, state, cards, out var def) || def?.WardCost == null) return null;
-        return AbilityWiped(obj, state, cards) ? null : def.WardCost;
+        ManaCost? total = null;
+        if (TryEffectiveDef(obj, state, cards, out var def) && def?.WardCost != null && !AbilityWiped(obj, state, cards)) total = def.WardCost;
+        // 0.3.36: granted ward (Brotherhood Regalia), canonical "ward:{cost}" in layer 6. Several instances: summed into one cost,
+        // a declared approximation of 702.21a's separate triggers (D29, D69: it differs only for a player who can pay one but not all).
+        foreach (var k in EffectiveKeywords(obj, state, cards).Where(k => k.StartsWith(Keywords.WardPrefix, StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
+        {
+            var w = ManaCost.Parse(k.Substring(Keywords.WardPrefix.Length));
+            total = total == null ? w : Costs.Add(total, w);
+        }
+        return total;
     }
 
     /// <summary>Effective P/T after layers 7a/7b/7c + 7d counters: definePT
@@ -829,6 +884,12 @@ public static class ReplacementEngine
             if (!ControllerOf(e, es, cards, out int controller)) continue;
             TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
         }
+        if (ev is DamageDealtEvent add) // 0.3.36 (702.16e): protection's rules-made prevention (the fast path has at most one candidate)
+            foreach (var e in ProtectionEntries(add, state, cards))
+            {
+                if (cur == null || excluded?.Contains(e.Id) == true) continue;
+                TryApplyOne(e, e.ControllerIndex, ref cur, state, cards, applied, excluded, depth, ref emission);
+            }
         ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission);
         // CZ part B (903.9b): with 0 or 1 candidates the rules-made one has no place in an order, so it is first offered here.
         var czp = new CommanderPass();
@@ -971,6 +1032,28 @@ public static class ReplacementEngine
     public const int LoweredFlagIndex = 63;
 
     /// <summary>The (old object id, ability index) a synthesised self entry's negative id encodes; null for a stored entry.</summary>
+    /// <summary>0.3.36 (702.16e, D69): protection's prevention uses the self-entry id encoding with index 61: -(RecipientObjectId*64 + 62).
+    /// Never stored: computed from the event and live state wherever candidates are listed. No reservation at load is needed: it
+    /// is only ever a candidate for a damage event, a self entry only for a move to the battlefield, so the two never share a list
+    /// (and an exclusion set carried down an emission chain names the recipient, never the new object that enters).</summary>
+    public const int ProtectionIndex = 61;
+    public const string ProtectionKind = "protection";
+    public static int ProtectionId(int recipientObjectId) => -(recipientObjectId * 64 + ProtectionIndex + 1);
+
+    /// <summary>0.3.36 (702.16e): the rules-made prevention for a damage event: one entry when the recipient permanent has protection from
+    /// a colour of the damage source (`SourceColors`: live on the battlefield or stack, else printed, O-42). It prevents all of that event's
+    /// damage and never counts down (615.6, like "all"); its controller is the recipient's (616.1 orders it with the others).</summary>
+    internal static List<ReplacementEntry> ProtectionEntries(DamageDealtEvent dd, GameState state, CardDatabase cards)
+    {
+        var list = new List<ReplacementEntry>();
+        if ((GameEngine.TestProtectionAblation & GameEngine.ProtectionAblation.IgnoreDamage) != 0) return list;
+        if (dd.Amount <= 0 || dd.RecipientObjectId is not int rid || !state.Objects.TryGetValue(rid, out var r) || r.Zone != Zone.Battlefield) return list;
+        if (!EffectHooks.ProtectedFrom(EffectHooks.ProtectionsOf(r, state, cards), EffectHooks.SourceColors(dd.SourceObjectId, state, cards))) return list;
+        list.Add(new ReplacementEntry(ProtectionId(rid), rid, r.DefinitionId, "damage", "self", null, null, "preventDamage", 0, false, "self", null,
+            "indefinite", null, false, int.MaxValue, 0, EffectHooks.Ctl(r, state, cards, StoredCtl.Replacement), PreventAll: true));
+        return list;
+    }
+
     public static (int OldObjectId, int AbilityIndex)? DecodeSelfEntryId(int id)
         => id >= 0 ? null : ((-id - 1) / 64, (-id - 1) % 64);
 
@@ -1079,6 +1162,10 @@ public static class ReplacementEngine
         if (proposed is ObjectMovedZoneEvent pm && pm.NewObject.Zone == Zone.Battlefield)
             foreach (var e in SelfEntries(pm, entry, state, cards))
                 if (excluded?.Contains(e.Id) != true) list.Add(e);
+        // 0.3.36 (702.16e, walkthrough 2026-12-11 §3.4): protection's prevention, a rules-made candidate in the 616.1 set.
+        if (proposed is DamageDealtEvent pdd)
+            foreach (var e in ProtectionEntries(pdd, state, cards))
+                if (excluded?.Contains(e.Id) != true) list.Add(e);
         // CZ part B (903.9b): the rules-made candidate, presented last; never excluded (an exception to 614.5). A self entry needs a
         // battlefield destination and 903.9b a hand or library, so the two never meet in one list.
         if (CommanderReturnApplies(proposed, state, cz, out int coid, out int cowner))
@@ -1098,6 +1185,7 @@ public static class ReplacementEngine
         bool defaultOrder = entry != null && (entry.TestAblation & EntryContext.AblateResumeDefaultOrder) != 0;
         if (ev is ObjectMovedZoneEvent emv && !defaultOrder)
             foreach (var e in SelfEntries(emv, entry, state, cards)) byId[e.Id] = e;
+        if (ev is DamageDealtEvent odd) foreach (var e in ProtectionEntries(odd, state, cards)) byId[e.Id] = e; // 0.3.36 (702.16e), recomputed at resume (I18)
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
         GameEvent? cur = ev;

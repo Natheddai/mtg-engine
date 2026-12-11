@@ -20,7 +20,8 @@ public readonly record struct CharView(int Controller, IReadOnlyList<string> Typ
     IReadOnlyList<string>? Subtypes = null, IReadOnlyList<string>? Supertypes = null, bool IsToken = false, string? Name = null, // I: Name (search "name")
     IReadOnlyList<string>? Colors = null, // 0.3.21: a spell's colours (costAffected only; Costs builds them from its mana cost, 202.2a)
     bool IsAttacking = false, // 0.3.22: an attacking creature (506.4); only Costs' counted amounts fill it
-    int? ManaValue = null, int? Power = null, int? Toughness = null); // 0.3.28: `stats` (202.3, 208); only a triggered ability's target view fills them
+    int? ManaValue = null, int? Power = null, int? Toughness = null, // 0.3.28
+    bool IsCommander = false); // 0.3.36: a commander object (903.3; CommanderKey); Amounts.PermanentCandidate and equip targets fill it. 0.3.28: `stats` (202.3, 208); only a triggered ability's target view fills them
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -41,7 +42,11 @@ public sealed record Selector(
     ImmutableArray<string> AnyColors = default, // 0.3.21 (v0.16): has at least one of these colours ("red or green")
     bool? Attacking = null, // 0.3.22 (v0.17): true = attacking creatures only (506.4; counted cost amounts, "for each attacking creature you control")
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    ImmutableArray<StatTest> Stats = default); // 0.3.28 (v0.21): every test holds ("mana value 2 or 3" = >= 2 and <= 3)
+    ImmutableArray<StatTest> Stats = default, // 0.3.28 (v0.21): every test holds ("mana value 2 or 3" = >= 2 and <= 3)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<string> NotSupertypes = default, // 0.3.36 (v0.25): has none of these supertypes ("nonbasic landwalk", 702.14c)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Commander = null); // 0.3.36 (v0.25): true = a commander (903.3; "Equip commander", 702.6c)
 
 /// <summary>0.3.28: one `stats` entry: the candidate's stat compared with Value by Op ("&lt;=", "=", "&gt;=").</summary>
 public sealed record StatTest(string Stat, string Op, int Value);
@@ -50,7 +55,7 @@ public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats", "notSupertypes", "commander" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -74,7 +79,9 @@ public static class Selectors
                 ? st.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(x => new StatTest(
                     x.TryGetProperty("stat", out var a) ? a.GetString() ?? "" : "", x.TryGetProperty("op", out var b) ? b.GetString() ?? "" : "",
                     x.TryGetProperty("value", out var c) && c.TryGetInt32(out int cv) ? cv : 0)).ToImmutableArray()
-                : default); // absent: default, omitted from logs (old logs keep their bytes)
+                : default, // absent: default, omitted from logs (old logs keep their bytes)
+            e.TryGetProperty("notSupertypes", out _) ? List("notSupertypes") : default,
+            e.TryGetProperty("commander", out var cm) && cm.ValueKind is JsonValueKind.True or JsonValueKind.False ? cm.GetBoolean() : null);
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -136,6 +143,8 @@ public static class Selectors
         if (!s.AnyColors.IsDefaultOrEmpty && (c.Kind == CandidateKind.Player || !s.AnyColors.Any(x => cols.Contains(x)))) return false;
         var sups = c.View.Supertypes ?? Array.Empty<string>();
         if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
+        if (!s.NotSupertypes.IsDefaultOrEmpty && c.Kind != CandidateKind.Player && s.NotSupertypes.Any(t => sups.Contains(t))) return false; // 0.3.36
+        if (s.Commander is bool cmd && (c.Kind != CandidateKind.Permanent || c.View.IsCommander != cmd)) return false; // 0.3.36 (903.3)
         if (s.Token is bool tok && (c.Kind != CandidateKind.Permanent || c.View.IsToken != tok)) return false;
         if (s.Attacking is bool atk && (c.Kind != CandidateKind.Permanent || c.View.IsAttacking != atk)) return false; // 0.3.22
         // 0.3.28 (v0.21): stats read the caller's view (I21); a view without the stat (a player, or a caller that doesn't fill it) fails.

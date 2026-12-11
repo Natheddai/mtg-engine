@@ -190,7 +190,7 @@ public sealed partial class GameEngine
                         ImmutableArray<ManaStep>? plan = null;
                         if (ab.TargetsRequired == 0) plan = PlanFor(pool, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
                         else
-                            foreach (var opt in LegalTargetOptions(AbilityAsSpell(def, ab), pi)) // the first target (option order) a plan pays
+                            foreach (var opt in LegalTargetOptions(AbilityAsSpell(def, ab, a.CardObjectId), pi)) // the first target (option order) a plan pays
                             {
                                 plan = PlanFor(pool, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), pi), src);
                                 if (plan != null) break;

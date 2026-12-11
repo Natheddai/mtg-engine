@@ -19,7 +19,10 @@ public sealed partial class GameEngine
         var (ht, _) = EffectHooks.DerivedTypes(h, State, Cards);
         var (et, es) = EffectHooks.DerivedTypes(e, State, Cards);
         return ht.Contains("Creature") && es.Contains("Equipment")
-            && (!et.Contains("Creature") || (TestAttachAblation & AttachAblation.CreatureEquipmentEquips) != 0); // 301.5c (0.3.33 ablation seam)
+            && (!et.Contains("Creature") || (TestAttachAblation & AttachAblation.CreatureEquipmentEquips) != 0) // 301.5c (0.3.33 ablation seam)
+            // 0.3.36 (702.16d): a permanent with protection can't be equipped by Equipment with the stated quality (704.5n unattaches).
+            && ((TestProtectionAblation & ProtectionAblation.IgnoreAttach) != 0
+                || !EffectHooks.ProtectedFrom(EffectHooks.ProtectionsOf(h, State, Cards), EffectHooks.EffectiveColors(e, State, Cards)));
     }
 
     /// <summary>701.3a: attach (a new timestamp, 613.7e, is set by the applier). Callers have checked legality and 701.3b.</summary>

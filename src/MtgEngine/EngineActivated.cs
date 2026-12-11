@@ -98,14 +98,17 @@ public sealed partial class GameEngine
     /// <summary>The ability seen as the one-effect spell with the same effect: target legality and resolution reuse the spell code.</summary>
     /// <summary>The ability's targeted (or first) effect seen as the one-effect spell with the same effect: target legality reuses
     /// the spell code. The layer effects target "target creature" exactly like addCounters, so they borrow its legality.</summary>
-    private static CardDefinition AbilityAsSpell(CardDefinition def, ActivatedDef ab)
+    private CardDefinition AbilityAsSpell(CardDefinition def, ActivatedDef ab, int sourceId)
     {
         var p = ab.Primary;
+        // 0.3.36 (702.16b): an ability's "spell view" carries its SOURCE's colours (layer 5; printed when the source is gone, O-42),
+        // which the target check reads for protection.
+        var cols = EffectHooks.SourceColors(sourceId, State, Cards).ToList();
         var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl ? CardEffect.AddCounters : p.Effect;
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
-            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind,
+            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols,
         };
     }
 
@@ -182,7 +185,7 @@ public sealed partial class GameEngine
         if ((TestMpAblation & MpAblation.PoolOnlyTargets) != 0) return PoolPayableTargetOptions(sourceId, def, ab, player);
         var pool = State.Players[player].Mana;
         var src = PaymentSources(player, PaymentExclude(sourceId, ab));
-        return LegalTargetOptions(AbilityAsSpell(def, ab), player)
+        return LegalTargetOptions(AbilityAsSpell(def, ab, sourceId), player)
             .Where(opt => Feasible(pool, TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player), src))
             .ToImmutableArray();
     }
@@ -192,7 +195,7 @@ public sealed partial class GameEngine
     private ImmutableArray<TargetOption> PoolPayableTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
     {
         var pool = State.Players[player].Mana;
-        return LegalTargetOptions(AbilityAsSpell(def, ab), player)
+        return LegalTargetOptions(AbilityAsSpell(def, ab, sourceId), player)
             .Where(opt => pool.CanPay(TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player)))
             .ToImmutableArray();
     }
@@ -215,7 +218,7 @@ public sealed partial class GameEngine
                     continue;
                 }
                 if (TestHideAffordableOffers || WhyCannotActivate(pi, id, ab.Index, ignoreMana: true) != null) continue;
-                if (ab.TargetsRequired > 0 && LegalTargetOptions(AbilityAsSpell(def, ab), pi).IsEmpty) continue;
+                if (ab.TargetsRequired > 0 && LegalTargetOptions(AbilityAsSpell(def, ab, id), pi).IsEmpty) continue;
                 yield return (act, true);
             }
         }
@@ -434,7 +437,7 @@ public sealed partial class GameEngine
         if (def.Activated == null || top.AbilityIndex >= def.Activated.Count)
             throw new InvalidOperationException($"activated ability #{top.AbilityIndex} of {def.Id} missing at resolution");
         var ab = def.Activated[top.AbilityIndex];
-        var sdef = AbilityAsSpell(def, ab);
+        var sdef = AbilityAsSpell(def, ab, top.SourceObjectId);
         Target? tgt = null;
         if (ab.TargetsRequired > 0)
         {

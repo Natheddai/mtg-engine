@@ -24,7 +24,7 @@ public static class EngineVersion
 public static class DslVersion
 {
     public const int SupportedMajor = 0;
-    public const int SupportedMinor = 24; // 0.3.31: v0.24 = v0.23 + preventDamage amount "all", condition turn in a replacement while; 0.3.30: v0.23 = v0.22 + effect node rollDice (activated, triggered), trigger event rollsDice, triggered damage to self; 0.3.29: v0.22 = v0.21 + effect flags optional / ifYouDid; 0.3.28: v0.21 = v0.20 + triggered attach with a chosen target (mode/stats at attachment); 0.3.27: 0.3.27: v0.20 = v0.19 + triggered createToken, createToken `abilities`, effect node sacrifice; 0.3.26: 0.3.26: v0.19 = v0.18 + trigger events blocks/becomesBlocked/isDealtDamage, trigger.orOn, pump in triggered abilities, keyword bushido with n; 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
+    public const int SupportedMinor = 25; // 0.3.36: v0.25 = v0.24 + keyword abilities protection (from) and landwalk (walk), grantKeyword from/walk/cost, selector notSupertypes/commander (card batch 1); 0.3.31: v0.24 = v0.23 + preventDamage amount "all", condition turn in a replacement while; 0.3.30: v0.23 = v0.22 + effect node rollDice (activated, triggered), trigger event rollsDice, triggered damage to self; 0.3.29: v0.22 = v0.21 + effect flags optional / ifYouDid; 0.3.28: v0.21 = v0.20 + triggered attach with a chosen target (mode/stats at attachment); 0.3.27: 0.3.27: v0.20 = v0.19 + triggered createToken, createToken `abilities`, effect node sacrifice; 0.3.26: 0.3.26: v0.19 = v0.18 + trigger events blocks/becomesBlocked/isDealtDamage, trigger.orOn, pump in triggered abilities, keyword bushido with n; 0.3.25: v0.18 = v0.17 + amount kinds count/statOf implemented, new kinds greatest/total, pump power/toughness take an amount (computed amounts); 0.3.22: v0.17 = v0.16 + card field colors (204), counted cost amounts per/totalManaValue, appliesTo activated with keywordAbility/targeting, the ability-level self costModifier (W4), selector of ability, state attacking; 0.3.21: v0.16 = v0.15 + ability kind costModifier, card field costModifier, selector position costAffected with colors/anyColors (cost modifiers part 1); 0.3.16: v0.15 = v0.14 + effect node search, selector anySubtypes/name at position search (slice I); 0.3.14: v0.14 = v0.13 + selector anyTypes, trigger on firstMainPhase, spell targets targetArtifactOrCreatureYouControl, grantKeyword keywords (G1); 0.3.13: v0.13 = v0.12 + card field adventure, layout adventure implemented (F); 0.3.11: v0.12 = v0.11 + effect addManaIdentity (D1), createToken predefined + colors (D2); 0.3.10: v0.11 = v0.10 + replacement event entersBattlefield (self), instead enterTapped/enterUntapped/enterWithCounters, unless (C1); 0.3.8: v0.10 = v0.9 + trigger.combat, trigger.recipient (E2); 0.3.7: v0.9 = v0.8 + selector.token, trigger.oneOrMore (E1); 0.3.3: v0.8 = v0.7 with $defs/ability an anyOf (F1); 0.3.2: v0.7 = v0.6 + activated-ability effects (pump, grantKeyword, gainControl, addMana amount/orColors)
     public static string Supported => $"{SupportedMajor}.{SupportedMinor}";
 
     /// <summary>Every DSL version (MAJOR.MINOR) the loader accepts: exactly the
@@ -32,7 +32,7 @@ public static class DslVersion
     /// A file's PATCH is tolerated and ignored. The last entry is Supported.
     /// Cutting a new schema version = one entry here (I13). Manifest key
     /// `dslAccepted`.</summary>
-    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24" };
+    public static readonly string[] Accepted = { "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16", "0.17", "0.18", "0.19", "0.20", "0.21", "0.22", "0.23", "0.24", "0.25" };
     internal static readonly HashSet<string> AcceptedSet = new(Accepted, StringComparer.Ordinal);
 
     public static bool IsCompatible(string version, out string reason)
@@ -158,6 +158,21 @@ public static class DslVocabulary
     public const string TokenAbilitiesSince = "0.20";   // 0.3.27: createToken `abilities` (111.3), triggered createToken, effect sacrifice
     public const string DiceSince = "0.23";             // 0.3.30: rollDice (706), rollsDice, a triggered damage to itself
     public const string OptionalSince = "0.22";         // 0.3.29: effect flags optional ("you may") and ifYouDid ("if you do")
+    public const string Batch1Since = "0.25";           // 0.3.36: card batch 1 (protection, landwalk, granted ward, static conditions, equip qualities, granted abilities)
+    public static readonly string[] ParamKeywords = { "landwalk", "protection" }; // 0.3.36: keyword abilities with a parameter (from / walk)
+    public static readonly string[] ProtectionQualities = { "colorsOutsideCommanderIdentity" }; // 0.3.36 (702.16h): `from.quality`
+    /// <summary>0.3.36: a keyword the card/static layer accepts: a plain name, or (v0.6+ only) a canonical parameterised form made by the
+    /// reducer: protection:&lt;W|U|B|R|G&gt;, protection:outsideCommanderIdentity, landwalk:&lt;selector JSON&gt;, ward:&lt;mana&gt;.</summary>
+    public static bool IsKeyword(string kw, bool v06Words)
+    {
+        if (KeywordSet.Contains(kw)) return true;
+        if (!v06Words) return false;
+        if (kw == MtgEngine.Keywords.ProtectionOutsideCommanderIdentity) return true;
+        if (kw.StartsWith(MtgEngine.Keywords.ProtectionPrefix, StringComparison.Ordinal)) return kw.Length == MtgEngine.Keywords.ProtectionPrefix.Length + 1 && "WUBRG".Contains(kw[^1]);
+        if (kw.StartsWith(MtgEngine.Keywords.LandwalkPrefix, StringComparison.Ordinal)) return kw.Length > MtgEngine.Keywords.LandwalkPrefix.Length + 1;
+        if (kw.StartsWith(MtgEngine.Keywords.WardPrefix, StringComparison.Ordinal)) { try { ManaCost.Parse(kw.Substring(MtgEngine.Keywords.WardPrefix.Length)); return true; } catch { return false; } }
+        return false;
+    }
     public const string TriggerTargetSince = "0.21";    // 0.3.28: a triggered ability's chosen target (603.3d): triggered attach, mode/stats at attachment
     /// <summary>0.3.31 (v0.24, ruling 767b7d2): a replacement's preventDamage `amount` word "all" (615.1a: the whole event, never
     /// counted) and the condition `turn` in a replacement's `while` (the gate, read at the event; 615.1, I23). Older files keep their
@@ -734,8 +749,9 @@ public static partial class DslLoader
             foreach (var k in kwEl.EnumerateArray())
             {
                 if (k.ValueKind != JsonValueKind.String) continue;
-                string kw = k.GetString()!.Trim().ToLowerInvariant().Replace("-", "_");
-                if (!DslVocabulary.KeywordSet.Contains(kw))
+                string kw0 = k.GetString()!.Trim();
+                string kw = v06Words && kw0.Contains(':') ? kw0 : kw0.ToLowerInvariant().Replace("-", "_"); // 0.3.36: canonical forms keep their case
+                if (!DslVocabulary.IsKeyword(kw, v06Words))
                 { bad ??= $"keyword '{kw}' not implemented in Phase 2"; continue; }
                 keywords.Add(kw);
             }
@@ -1900,7 +1916,7 @@ public static partial class DslLoader
         string? player = a.TryGetProperty("player", out var plEl) && plEl.ValueKind == JsonValueKind.String ? plEl.GetString() : null;
         List<string>? colors = StrListOpt(a, "colors");
         string? keyword = a.TryGetProperty("keyword", out var kEl) && kEl.ValueKind == JsonValueKind.String ? kEl.GetString() : null;
-        if (keyword != null) keyword = keyword.Trim().ToLowerInvariant().Replace("-", "_");
+        if (keyword != null) keyword = v06Words && keyword.Contains(':') ? keyword.Trim() : keyword.Trim().ToLowerInvariant().Replace("-", "_"); // 0.3.36: canonical forms
         List<string>? addT = StrListOpt(a, "addTypes"), remT = StrListOpt(a, "removeTypes");
         List<string>? addS = StrListOpt(a, "addSubtypes")?.Select(SubtypeTable.Normalize).ToList(), remS = StrListOpt(a, "removeSubtypes")?.Select(SubtypeTable.Normalize).ToList();
         switch (st)
@@ -1929,7 +1945,7 @@ public static partial class DslLoader
             case "grantKeyword":
             case "removeKeyword":
                 if (string.IsNullOrWhiteSpace(keyword)) { why = $"static effect '{st}' needs a 'keyword'"; return false; }
-                if (!DslVocabulary.KeywordSet.Contains(keyword!))
+                if (!DslVocabulary.IsKeyword(keyword!, v06Words && st == "grantKeyword"))
                 { why = $"static {st} keyword '{keyword}' unknown (keywords: {string.Join(", ", DslVocabulary.Keywords)})"; return false; }
                 if (Has("power") || Has("toughness") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
                 { why = $"static effect '{st}' takes no power/toughness/colors/player/type params"; return false; }

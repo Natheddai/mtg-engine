@@ -194,6 +194,7 @@ public sealed class V06Checker
         if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
+        if (kind == "keyword") KeywordParams(a, true); // 0.3.36
         if (kind == "keyword" && depth == 0) Expand(a);
     }
 
@@ -257,9 +258,44 @@ public sealed class V06Checker
         }
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
+        KeywordParams(a, s.GetString() == "grantKeyword");
         // AE (walkthrough §2.4/§6.2): "equipped creature" only where the 613.8a argument holds (StaticNode.HostAffected).
         if (a.TryGetProperty("affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _) && node.HostAffected != true)
             Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' affecting the equipped creature not implemented");
+    }
+
+    /// <summary>0.3.36 (v0.25): a keyword's parameter matches the keyword: protection needs `from` (exactly one of colors/quality),
+    /// landwalk needs `walk`, a granted ward needs `cost`; any other keyword takes none of them.</summary>
+    private void KeywordParams(JsonElement a, bool applies)
+    {
+        string? k = a.TryGetProperty("keyword", out var kv) && kv.ValueKind == JsonValueKind.String ? kv.GetString() : null;
+        bool hasFrom = a.TryGetProperty("from", out var from), hasWalk = a.TryGetProperty("walk", out _), hasCost = a.TryGetProperty("cost", out _);
+        if (!applies || k == null) { if (hasFrom || hasWalk || hasCost) Fail(RejectionCauses.Slot, "from/walk/cost belong to grantKeyword and keyword abilities only"); return; }
+        if (k == "protection" ? !hasFrom : hasFrom) Fail(RejectionCauses.Slot, k == "protection" ? "protection needs 'from'" : $"keyword '{k}' takes no 'from'");
+        if (k == "landwalk" ? !hasWalk : hasWalk) Fail(RejectionCauses.Slot, k == "landwalk" ? "landwalk needs 'walk'" : $"keyword '{k}' takes no 'walk'");
+        if (hasCost && k != "ward") Fail(RejectionCauses.Slot, $"keyword '{k}' takes no 'cost'");
+        if (k == "ward" && a.TryGetProperty("static", out _) && !hasCost) Fail(RejectionCauses.Slot, "a granted ward needs 'cost'");
+        if (hasFrom && from.ValueKind == JsonValueKind.Object && (from.TryGetProperty("colors", out _) == from.TryGetProperty("quality", out _)))
+            Fail(RejectionCauses.Parameter, "protection 'from' needs exactly one of colors/quality");
+    }
+
+    /// <summary>0.3.36: the canonical keyword strings a protection/landwalk/ward (with its parameter) stands for (Keywords.*Prefix).</summary>
+    internal static List<string> CanonicalKeywords(JsonNode a)
+    {
+        var k = (string?)a["keyword"];
+        var l = new List<string>();
+        if (k == "protection" && a["from"] is JsonObject f)
+        {
+            if ((string?)f["quality"] == "colorsOutsideCommanderIdentity") l.Add(MtgEngine.Keywords.ProtectionOutsideCommanderIdentity);
+            else if (f["colors"] is JsonArray cs) foreach (var c in "WUBRG".Select(x => x.ToString())) if (cs.Any(n => (string?)n == c)) l.Add(MtgEngine.Keywords.ProtectionPrefix + c);
+        }
+        else if (k == "landwalk" && a["walk"] is JsonNode w)
+        {
+            using var d = JsonDocument.Parse(w.ToJsonString());
+            l.Add(MtgEngine.Keywords.LandwalkPrefix + Canon(d.RootElement));
+        }
+        else if (k == "ward" && (string?)a["cost"] is string wc) l.Add(MtgEngine.Keywords.WardPrefix + ManaCost.Parse(wc));
+        return l;
     }
 
     private void Expand(JsonElement kw)
@@ -725,6 +761,34 @@ public sealed class V06Checker
         var t = tables ?? V06Tables.Default;
         var chk = new V06Checker(t);
         var o = JsonNode.Parse(card.GetRawText())!.AsObject();
+        if (o["abilities"] is JsonArray abs0)
+        {
+            // 0.3.36 (v0.25): protection and landwalk abilities are keywords with a parameter: they become canonical card keywords
+            // (Keywords.*Prefix), and a grantKeyword with a parameter becomes one static per canonical keyword (layer 6 unchanged).
+            var outList = new JsonArray();
+            foreach (var an in abs0.ToList())
+            {
+                abs0.Remove(an);
+                if (an is JsonObject ka && (string?)ka["kind"] == "keyword" && DslVocabulary.ParamKeywords.Contains((string?)ka["keyword"]))
+                {
+                    if (o["keywords"] is not JsonArray kws) o["keywords"] = kws = new JsonArray();
+                    foreach (var ck in CanonicalKeywords(ka)) kws.Add(ck);
+                    continue;
+                }
+                if (an is JsonObject sa && (string?)sa["kind"] == "static" && (string?)sa["static"] == "grantKeyword" && (sa["from"] != null || sa["walk"] != null || sa["cost"] != null))
+                {
+                    foreach (var ck in CanonicalKeywords(sa))
+                    {
+                        var copy = sa.DeepClone().AsObject();
+                        copy.Remove("from"); copy.Remove("walk"); copy.Remove("cost"); copy["keyword"] = ck;
+                        outList.Add(copy);
+                    }
+                    continue;
+                }
+                outList.Add(an);
+            }
+            o["abilities"] = outList;
+        }
         if (o["abilities"] is JsonArray abs)
             foreach (var an in abs)
             {
