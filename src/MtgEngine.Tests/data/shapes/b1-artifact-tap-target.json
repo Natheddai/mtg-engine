@@ -1,0 +1,41 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_noose",
+   "oracleId": "shape_noose",
+   "name": "Shape Trip Noose",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Trip Noose-shaped",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{2}"
+      },
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "tap",
+       "target": {
+        "mode": "target",
+        "of": "permanent",
+        "types": [
+         "Creature"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

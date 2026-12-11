@@ -768,6 +768,17 @@ public sealed record V06Tables(
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
         ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields },
+        // 0.3.37 (batch 2 ruling 6233943, B1): the static fields every static node takes (they are not node parameters, so they are
+        // never in `staticNodes.<node>.allowed`): `zone` (v0.25, Anger) works with every node.
+        ["staticCommonFields"] = StaticCommonFields,
+        // 0.3.37 (B1): the only multi-effect triggered shapes (abilityKinds.triggered.implementedEffects stays 1 for everything else):
+        // each sequence of nodes, from its schema MINOR. attach,grantKeyword = Celestial Armor's "attach it to target creature you
+        // control; that creature gains ..." (the attach's `to` is a triggerTarget chosen target, the grant's target `ref` chosenTarget).
+        ["triggerEffectSequences"] = TriggerEffectSequences,
+        // 0.3.37 (B1): a triggered effect whose target is a group ("Samurai creatures you control get +1/+1 until end of turn"): a
+        // selector with `of` and `mode` as given and only the listed fields, implemented for the listed nodes from their MINOR; the
+        // set is locked at resolution (611.2c).
+        ["triggerGroups"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "each", ["fields"] = TriggerGroupFields, ["nodes"] = TriggerGroupNodes },
         // 0.3.28 (v0.21, 603.3d): a triggered ability's chosen target needs no word: at these positions, in these ability kinds, a
         // selector with `of` and `mode` as given, `controller` "you", and only the listed fields (walkthrough 2026-12-03 §B).
         ["triggerTarget"] = new Dictionary<string, object> { ["positions"] = new[] { "attachment" }, ["kinds"] = new[] { "triggered" }, ["of"] = "permanent",
@@ -809,6 +820,14 @@ public sealed record V06Tables(
     /// ability's own source (manifest `watcherSource.events`). At position triggerSource a selector with `of: "permanent"` and only
     /// these fields is implemented even though it reduces to no shorthand word (manifest `watcherSource.fields`).</summary>
     public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
+    /// <summary>0.3.37 (B1): static fields that are not node parameters (manifest `staticCommonFields`).</summary>
+    public static readonly string[] StaticCommonFields = { "affected", "duration", "while", "zone" };
+    /// <summary>0.3.37 (B1): multi-effect triggered shapes, node sequence -> first MINOR (manifest `triggerEffectSequences`).</summary>
+    public static readonly Dictionary<string, object>[] TriggerEffectSequences =
+        { new() { ["effects"] = new[] { "attach", "grantKeyword" }, ["since"] = DslVocabulary.Batch1Since } };
+    /// <summary>0.3.37 (B1): a triggered group target's fields (IsGroupPumpShape) and the nodes taking one (manifest `triggerGroups`).</summary>
+    public static readonly string[] TriggerGroupFields = { "controller", "mode", "of", "other", "subtypes", "types" };
+    public static readonly Dictionary<string, string> TriggerGroupNodes = new(StringComparer.Ordinal) { ["pump"] = DslVocabulary.Batch1Since };
     public static readonly string[] WatcherSourceFields =
         { "controller", "notSubtypes", "notTypes", "of", "other", "relation", "subtypes", "supertypes", "token", "types" };
     /// <summary>0.3.28: the fields a triggered ability's chosen target may use (manifest `triggerTarget.fields`); the engine builds the
@@ -858,7 +877,7 @@ public sealed record V06Tables(
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
            && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
-           && s.EnumerateObject().All(p => p.Name is "of" or "mode" or "controller" or "types" or "subtypes" or "other");
+           && s.EnumerateObject().All(p => TriggerGroupFields.Contains(p.Name, StringComparer.Ordinal));
 
     /// <summary>0.3.36 (v0.25, §8.3): Celestial Armor's two effects: attach this to the chosen target, then that creature gains keywords.</summary>
     public static bool IsAttachThenGrantShape(System.Text.Json.JsonElement effects)

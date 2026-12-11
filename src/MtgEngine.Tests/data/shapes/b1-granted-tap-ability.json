@@ -1,0 +1,84 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_wrench",
+   "oracleId": "shape_wrench",
+   "name": "Shape Wrench",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Wrench-shaped",
+   "subtypes": [
+    "Equipment"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "modifyPT",
+     "power": 1,
+     "toughness": 1,
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "vigilance",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "static",
+     "static": "grantAbility",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "ability": {
+      "kind": "activated",
+      "costs": [
+       {
+        "cost": "mana",
+        "amount": "{3}"
+       },
+       {
+        "cost": "tap"
+       }
+      ],
+      "effects": [
+       {
+        "node": "tap",
+        "target": {
+         "mode": "target",
+         "of": "permanent",
+         "types": [
+          "Creature"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{2}"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

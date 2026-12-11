@@ -1,0 +1,67 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_regalia",
+   "oracleId": "shape_regalia",
+   "name": "Shape Regalia",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Equip legendary {1}; Equip {3}",
+   "subtypes": [
+    "Equipment"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "ward",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "cost": "{2}"
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "cant_be_blocked",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{1}"
+      }
+     ],
+     "target": {
+      "of": "permanent",
+      "supertypes": [
+       "Legendary"
+      ]
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{3}"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

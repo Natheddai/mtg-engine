@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace MtgEngine.Tests;
+
+/// <summary>0.3.37 (batch 2 ruling 6233943, must-fix A1/A2, walkthrough §7.1): check-card's synthesized helper cards. The smoke
+/// game used to equip a fixed helper (Fleeing Scout) with the first equip ability and to meet only `controls`-a-definition gates,
+/// so an equip quality (702.6c) or a v0.25 `while` with a selector failed the smoke on a card the engine runs. The helpers are
+/// built from the card's own data (no per-card code): an equip host that meets every equip quality on the card, and one gate
+/// permanent per `controls` selector of a `while`. All colourless {2} 2/2 creatures (a basic land when the selector names a
+/// basic land type), so any stocked land pays for them.</summary>
+internal static class CheckCardHelpers
+{
+    private static readonly Dictionary<string, string> BasicOf = new(StringComparer.Ordinal)
+    { ["Plains"] = "plains", ["Island"] = "island", ["Swamp"] = "swamp", ["Mountain"] = "mountain", ["Forest"] = "forest" };
+
+    internal static string HostId(CardDefinition def) => "smoke_host__" + def.Id;
+    internal static string GateId(CardDefinition def, int i) => "smoke_gate__" + def.Id + "__" + i;
+
+    /// <summary>The equip qualities on the card (every equip ability's TargetQuality, parsed).</summary>
+    internal static List<JsonElement> EquipQualities(CardDefinition def)
+        => (def.Activated ?? new List<ActivatedDef>())
+            .Where(a => a.Keyword == "equip" && a.Primary.TargetQuality != null)
+            .Select(a => JsonDocument.Parse(a.Primary.TargetQuality!).RootElement.Clone()).ToList();
+
+    /// <summary>The `while` selectors of the card's statics that read "you control …" (v0.25 WhileCond), in static order.</summary>
+    internal static List<(StaticDef Static, JsonElement Selector)> GateSelectors(CardDefinition def)
+    {
+        var list = new List<(StaticDef, JsonElement)>();
+        foreach (var s in def.Statics ?? new List<StaticDef>())
+        {
+            if (s.WhileCond == null) continue;
+            var w = JsonDocument.Parse(s.WhileCond).RootElement;
+            if (w.TryGetProperty("condition", out var c) && c.GetString() == "controls" && w.TryGetProperty("selector", out var sel))
+                list.Add((s, sel.Clone()));
+        }
+        return list;
+    }
+
+    /// <summary>The basic land that meets a gate selector (types Land or none, subtypes a basic land type), else null.</summary>
+    internal static string? BasicFor(JsonElement sel)
+    {
+        var subs = Strs(sel, "subtypes");
+        var types = Strs(sel, "types");
+        if (subs.Count == 1 && BasicOf.TryGetValue(subs[0], out var b) && (types.Count == 0 || types.SequenceEqual(new[] { "Land" }))) return b;
+        return null;
+    }
+
+    /// <summary>Whether the equip host must be a commander (some equip quality says `commander: true`).</summary>
+    internal static bool HostIsCommander(CardDefinition def)
+        => EquipQualities(def).Any(q => q.TryGetProperty("commander", out var c) && c.ValueKind == JsonValueKind.True);
+
+    /// <summary>The helper card definitions for every card in <paramref name="defs"/> (loaded through the DSL loader, schema 0.25).</summary>
+    internal static IEnumerable<CardDefinition> Build(IEnumerable<CardDefinition> defs)
+    {
+        var cards = new JsonArray();
+        foreach (var def in defs)
+        {
+            var quals = EquipQualities(def);
+            if (quals.Count > 0)
+            {
+                var sup = quals.SelectMany(q => Strs(q, "supertypes")).Distinct().ToList();
+                var subs = quals.SelectMany(q => Strs(q, "subtypes")).Distinct().ToList();
+                cards.Add(Creature(HostId(def), sup, subs.Count > 0 ? subs : new List<string> { "Scout" }, new List<string>()));
+            }
+            int i = 0;
+            foreach (var (_, sel) in GateSelectors(def))
+            {
+                if (BasicFor(sel) == null)
+                {
+                    var types = Strs(sel, "types").Where(t => t != "Creature").ToList();
+                    cards.Add(Creature(GateId(def, i), Strs(sel, "supertypes"), Strs(sel, "subtypes") is { Count: > 0 } s ? s : new List<string> { "Scout" }, types));
+                }
+                i++;
+            }
+        }
+        if (cards.Count == 0) return Enumerable.Empty<CardDefinition>();
+        var doc = new JsonObject { ["schemaVersion"] = "0.25", ["cards"] = cards };
+        return DslLoader.LoadFromJson(doc.ToJsonString()).All;
+    }
+
+    private static JsonObject Creature(string id, List<string> supertypes, List<string> subtypes, List<string> moreTypes)
+    {
+        var types = new JsonArray(moreTypes.Select(t => (JsonNode)JsonValue.Create(t)!).Append(JsonValue.Create("Creature")!).ToArray());
+        var c = new JsonObject
+        {
+            ["id"] = id, ["oracleId"] = id, ["name"] = id, ["manaCost"] = "{2}", ["types"] = types,
+            ["subtypes"] = new JsonArray(subtypes.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray()),
+            ["power"] = 2, ["toughness"] = 2, ["text"] = "check-card helper",
+        };
+        if (supertypes.Count > 0) c["supertypes"] = new JsonArray(supertypes.Select(s => (JsonNode)JsonValue.Create(s)!).ToArray());
+        return c;
+    }
+
+    private static List<string> Strs(JsonElement e, string prop)
+        => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(prop, out var a) && a.ValueKind == JsonValueKind.Array
+            ? a.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : new List<string>();
+}

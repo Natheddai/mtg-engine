@@ -279,7 +279,9 @@ public sealed class ManifestOracle
         var allowed = rule.GetProperty("allowed"); var required = rule.GetProperty("required");
         foreach (var f in V.GetProperty("abilityKinds").GetProperty("static").GetProperty("fields").EnumerateObject().Select(p => p.Name))
         {
-            if (f is "static" or "affected" or "duration" or "while") continue;
+            if (f == "static") continue;
+            // 0.3.37 (manifest v06.staticCommonFields, B1): fields every node takes (`zone` among them) are not node parameters.
+            if (V.TryGetProperty("staticCommonFields", out var common) ? Has(common, f) : f is "affected" or "duration" or "while") continue;
             if (Prop(a, f, out _) && !Has(allowed, f)) Bad("Slot");
         }
         foreach (var r in required.EnumerateArray())
@@ -401,6 +403,8 @@ public sealed class ManifestOracle
                     bool alsoTarget = kind != null && Has(tt.GetProperty("kinds"), kind) && int.Parse(tt.GetProperty("since").GetString()!.Split('.')[1]) <= minor
                         && TriggerTargetShape(v, tt) && AlsoSlot(owner, name, tt);
                     if (ok && alsoTarget) break;
+                    // 0.3.37 (manifest v06.triggerGroups, B1): a triggered effect's group target needs no word (of, mode, fields, nodes' MINOR).
+                    if (ok && pos == "target" && kind == "triggered" && GroupTarget(v, owner)) break;
                     if (ok && w == null && !watcher && !trigTarget && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient") Bad("Unimplemented");
                     if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`)
                     break;
@@ -417,8 +421,30 @@ public sealed class ManifestOracle
                 if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
                 { var keep = lastWord; foreach (var ab in v.EnumerateArray()) Ability(ab, 0); lastWord = keep; }
                 break;
+            case "ability": // 0.3.37 (C1; manifest field type "ability", 0.3.36 grantAbility): a granted ability, activated or triggered, judged as a card's
+                if (v.ValueKind != JsonValueKind.Object) { Bad("Structure"); break; }
+                if (Str(v, "kind") is not ("activated" or "triggered")) { Bad("Unimplemented"); break; }
+                { var keep = lastWord; Ability(v, 1); lastWord = keep; }
+                break;
             default: Bad("Structure"); break;
         }
+    }
+
+    /// <summary>0.3.37 (manifest v06.triggerEffectSequences): the effects' nodes, in order, are a declared sequence from this MINOR on.</summary>
+    private bool DeclaredSequence(JsonElement effects)
+    {
+        if (!V.TryGetProperty("triggerEffectSequences", out var seqs)) return false;
+        var nodes = effects.EnumerateArray().Select(e => Str(e, "node")).ToList();
+        return seqs.EnumerateArray().Any(q => int.Parse(q.GetProperty("since").GetString()!.Split('.')[1]) <= minor
+            && q.GetProperty("effects").EnumerateArray().Select(x => x.GetString()).SequenceEqual(nodes));
+    }
+
+    /// <summary>0.3.37 (manifest v06.triggerGroups): <paramref name="v"/> is a group target of <paramref name="owner"/>'s node.</summary>
+    private bool GroupTarget(JsonElement v, JsonElement owner)
+    {
+        if (!V.TryGetProperty("triggerGroups", out var g) || Str(owner, "node") is not string node) return false;
+        if (!Prop(g.GetProperty("nodes"), node, out var since) || int.Parse(since.GetString()!.Split('.')[1]) > minor) return false;
+        return Str(v, "of") == Str(g, "of") && Str(v, "mode") == Str(g, "mode") && v.EnumerateObject().All(x => Has(g.GetProperty("fields"), x.Name));
     }
 
     // 0.3.35: slot `name` of effect `e` is triggerTarget.implementsAlso[node].slot and every slot named in its `with` holds that selector.
@@ -634,7 +660,8 @@ public sealed class ManifestOracle
         int count = v.GetArrayLength();
         if (count == 0) { Bad("Structure"); return; }
         if (count > ak.GetProperty("maxEffects").GetInt32()) Bad("Constraint");
-        else if (Prop(ak, "implementedEffectsMax", out var emx) ? count > emx.GetInt32() : count != ak.GetProperty("implementedEffects").GetInt32()) Bad("Unimplemented");
+        else if ((Prop(ak, "implementedEffectsMax", out var emx) ? count > emx.GetInt32() : count != ak.GetProperty("implementedEffects").GetInt32())
+                 && !(kind == "triggered" && DeclaredSequence(v))) Bad("Unimplemented"); // 0.3.37: v06.triggerEffectSequences
         int targeted = 0; bool hasTarget = false, sawOptional = false;
         string? spellTargets = Str(owner, "targets");
         string? costKind = null;

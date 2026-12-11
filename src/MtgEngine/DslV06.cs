@@ -250,7 +250,7 @@ public sealed class V06Checker
     private void StaticParams(JsonElement a)
     {
         if (!a.TryGetProperty("static", out var s) || s.ValueKind != JsonValueKind.String || !T.StaticNodes.TryGetValue(s.GetString()!, out var node)) return;
-        var paramFields = T.AbilityKinds["static"].Fields.Where(f => f.Key is not ("static" or "affected" or "duration" or "while" or "zone")).Select(f => f.Key);
+        var paramFields = T.AbilityKinds["static"].Fields.Where(f => f.Key != "static" && !V06Tables.StaticCommonFields.Contains(f.Key)).Select(f => f.Key);
         foreach (var f in paramFields)
             if (a.TryGetProperty(f, out _) && !node.Allowed.Contains(f)) Fail(RejectionCauses.Slot, $"static '{s.GetString()}' takes no '{f}'");
         foreach (var f in node.Required)

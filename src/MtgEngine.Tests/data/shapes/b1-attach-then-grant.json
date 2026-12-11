@@ -1,0 +1,91 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_celestial",
+   "oracleId": "shape_celestial",
+   "name": "Shape Celestial Armor",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Celestial-shaped",
+   "subtypes": [
+    "Equipment"
+   ],
+   "keywords": [
+    "flash"
+   ],
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "entersBattlefield",
+      "source": {
+       "self": true
+      }
+     },
+     "effects": [
+      {
+       "node": "attach",
+       "attachment": {
+        "self": true
+       },
+       "to": {
+        "of": "permanent",
+        "mode": "target",
+        "controller": "you",
+        "types": [
+         "Creature"
+        ]
+       }
+      },
+      {
+       "node": "grantKeyword",
+       "keywords": [
+        "hexproof",
+        "indestructible"
+       ],
+       "duration": "untilEndOfTurn",
+       "target": {
+        "of": "permanent",
+        "ref": "chosenTarget"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "static",
+     "static": "modifyPT",
+     "power": 2,
+     "toughness": 0,
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "flying",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{3}"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

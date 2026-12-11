@@ -1,0 +1,68 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_plate",
+   "oracleId": "shape_plate",
+   "name": "Shape Plate",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Equip commander {3}; Equip {5}",
+   "subtypes": [
+    "Equipment"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "modifyPT",
+     "power": 3,
+     "toughness": 3,
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "protection",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "from": {
+      "quality": "colorsOutsideCommanderIdentity"
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{3}"
+      }
+     ],
+     "target": {
+      "of": "permanent",
+      "commander": true
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{5}"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

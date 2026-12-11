@@ -51,6 +51,7 @@ public static class CheckCard
             // Overlay onto the stage set (lands, grizzly, murder): candidate ids win.
             var merged = TestHelpers.Cards().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
             foreach (var d in overlay.All) merged[d.Id] = d;
+            foreach (var h in CheckCardHelpers.Build(overlay.All.Where(d => d.Supported))) merged[h.Id] = h; // 0.3.37 (A1/A2): helpers
             var db = new CardDatabase(merged.Values);
             foreach (var def in overlay.All)
             {
@@ -153,7 +154,8 @@ public static class CheckCard
         return "forest";
     }
 
-    private static GameEngine NewGame(CardDatabase db, List<string> myDeck, ulong seed, List<string>? commanders = null, List<string>? oppDeck = null)
+    private static GameEngine NewGame(CardDatabase db, List<string> myDeck, ulong seed, List<string>? commanders = null, List<string>? oppDeck = null,
+        string? commandZoneCommander = null)
         => GameEngine.NewGame(new NewGameOptions
         {
             PlayerCount = 2,
@@ -161,7 +163,27 @@ public static class CheckCard
             Seed = seed,
             Cards = db,
             CommanderDefIds = commanders,
+            // 0.3.37 (A1): command-zone mode (903.6) when an equip quality names a commander, so the host is a commander object.
+            CommandZone = commandZoneCommander == null ? null : new() { new() { commandZoneCommander }, new() },
         });
+
+    /// <summary>0.3.37 (A1): cast player 0's commander from the command zone (903.8) and return it on the battlefield.</summary>
+    private static int SetupCommanderFromCommandZone(GameEngine eng, string defId)
+    {
+        int t0 = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > t0 && e.State.Step == TurnStep.Main1
+            && e.State.ActivePlayer == 0 && e.Pending is PriorityActionRequest);
+        EnsureMana(eng, 0, Total(eng, 0, eng.Cards.Get(defId)));
+        var cmd = eng.State.Objects.Values.FirstOrDefault(o => o.Zone == Zone.Command && o.OwnerIndex == 0 && o.DefinitionId == defId)
+            ?? throw new Exception("commander not in the command zone");
+        var pr = (PriorityActionRequest)eng.Pending!;
+        var r = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, cmd.Id));
+        if (!r.Ok) throw new Exception("casting the commander: " + r.Rejection?.Reason);
+        if (eng.Pending is ManaPaymentRequest mr) eng.SubmitDecision(new ManaPaymentResponse(mr.RequestId, 0, null));
+        TestHelpers.ResolveAll(eng);
+        return eng.State.Battlefield.FirstOrDefault(id => eng.State.Objects[id].DefinitionId == defId && eng.State.Objects[id].ControllerIndex == 0) is int id and > 0
+            ? id : throw new Exception("commander did not enter");
+    }
 
     private static List<string>? CommandersFor(CardDefinition def)
         => (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.RequiresCommander)
@@ -377,27 +399,42 @@ public static class CheckCard
     {
         // G2 (compiler finding O-9): the equip target is a colorless helper (Fleeing Scout, {2}), so the stocked lands (chosen by the
         // card's own colors) always pay for it; the verdict no longer depends on the card's colors.
-        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 2101, CommandersFor(def));
+        // 0.3.37 (A1, 702.6c): a card with an equip quality gets a synthesized host that meets every quality (CheckCardHelpers), named
+        // as a commander when a quality asks for one; every equip ability is activated on it, whatever their order on the card.
+        var acts = def.Activated ?? new List<ActivatedDef>();
+        bool quality = CheckCardHelpers.EquipQualities(def).Count > 0;
+        string helper = quality ? CheckCardHelpers.HostId(def) : EquipHelper;
+        bool cz = quality && CheckCardHelpers.HostIsCommander(def);
+        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4))).ToList(), 2101,
+            cz ? null : CommandersFor(def), commandZoneCommander: cz ? helper : null);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
         string entry = EntryCheck(eng, def, me); // D0: the same entry check as creatures
-        var acts = def.Activated ?? new List<ActivatedDef>();
         if (acts.Count == 0) return "smoke scenario completed (cast); state valid" + entry;
+        var equips = acts.Where(a => a.Effects.Count > 0 && a.Effects[0].Effect == CardEffect.Attach).Select(a => a.Index).ToList();
         bool equip = acts[0].Effects.Count > 0 && acts[0].Effects[0].Effect == CardEffect.Attach;
-        int bear = equip ? TestHelpers.SetupCreature(eng, 0, EquipHelper) : -1;
-        ActivatedAbilityTests.NextMain(eng, 0);
-        if (acts[0].Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am); // ruling 8e30398: ramp to the ability's own cost, colours included
-        else ActivatedAbilityTests.Mana(eng, 0);
-        var r = ActivatedAbilityTests.Act(eng, 0, me, 0, target: equip ? bear : null);
-        if (!r.Ok) throw new Exception("activation: " + r.Rejection?.Reason);
-        TestHelpers.ResolveAll(eng);
-        if (equip && !eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == me && a.NewHost?.Id == bear))
-            throw new Exception("equip resolved without attaching");
-        Validate(eng);
-        return (equip ? "smoke scenario completed (cast, equip); state valid" : "smoke scenario completed (cast, activate); state valid") + entry;
+        // 0.3.37 (A1): a targeted non-equip ability ("{2}, {T}: tap target creature") gets a creature to target.
+        bool creatureTarget = !equip && acts[0].TargetsRequired > 0 && acts[0].Primary.TargetType is "creature" or "any";
+        int bear = cz && equip ? SetupCommanderFromCommandZone(eng, helper) : equip || creatureTarget ? TestHelpers.SetupCreature(eng, 0, helper) : -1;
+        var order = equip ? equips : new List<int> { 0 };
+        foreach (int idx in order)
+        {
+            ActivatedAbilityTests.NextMain(eng, 0);
+            if (acts[idx].Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am); // ruling 8e30398: ramp to the ability's own cost, colours included
+            else ActivatedAbilityTests.Mana(eng, 0);
+            var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
+            if (!r.Ok) throw new Exception((equips.Count > 1 ? $"equip ability {idx}: " : "") + "activation: " + r.Rejection?.Reason);
+            TestHelpers.ResolveAll(eng);
+            if (equip && !eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == me && a.NewHost?.Id == bear))
+                throw new Exception("equip resolved without attaching");
+            Validate(eng);
+        }
+        string what = !equip ? "smoke scenario completed (cast, activate); state valid"
+            : equips.Count > 1 ? $"smoke scenario completed (cast, equip x{equips.Count}); state valid" : "smoke scenario completed (cast, equip); state valid";
+        return what + entry;
     }
 
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
@@ -410,6 +447,8 @@ public static class CheckCard
         need.AddRange((def.Replacements ?? Enumerable.Empty<ReplacementDef>())
             .Where(r => r.Duration == "asLongAs" && r.WhileControlsDef != null)
             .Select(r => r.WhileControlsDef!).Where(id => !need.Contains(id)));
+        // 0.3.37 (A2): the synthesized helpers that meet v0.25 controls-selector gates (CheckCardHelpers).
+        { int gi = 0; foreach (var (_, sel) in CheckCardHelpers.GateSelectors(def)) { if (CheckCardHelpers.BasicFor(sel) == null) need.Add(CheckCardHelpers.GateId(def, gi)); gi++; } }
         if (statics.Count > 0 || (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0)
         {
             // Duration/static/replacement cards stock the complement basic (colored
@@ -419,16 +458,27 @@ public static class CheckCard
             // permanent when it is a bear).
             string other = land == "forest" ? "plains" : "forest";
             int lands = 16 - 2 * need.Count;
-            int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : def.IsLegendary && statics.Count > 0 ? 2 : 0; // 0.3.31: a legendary card's buddy
+            int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : (def.IsLegendary || statics.Any(s => s.Zone == "graveyard")) && statics.Count > 0 ? 2 : 0; // 0.3.31: a legendary card's buddy; 0.3.37: a graveyard static's
             deck.AddRange(LandDeck(def.Cost, lands - bears)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
         }
         else { deck.AddRange(LandDeck(def.Cost, 20)); deck.AddRange(TestHelpers.Deck((def.Id, 4))); }
+        // 0.3.37 (B1, Nagao): two combats after its own attack: both decks are longer so nobody is decked first.
+        var selfT0 = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Where(t => t.Source == null).ToList();
+        bool bothCombats = selfT0.Any(t => t.On(TriggerEvent.Blocks)) && selfT0.Any(t => t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage));
+        if (bothCombats) deck.AddRange(LandDeck(def.Cost, 12));
         // 0.3.28: a flier whose own trigger needs it blocked (becomes blocked, is dealt damage) meets a reach blocker.
         bool flierBlocked = def.Keywords != null && def.Keywords.Contains(Keywords.Flying)
             && (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage)));
-        var eng = NewGame(db, deck, seed, CommandersFor(def), flierBlocked ? OppDeck.Concat(TestHelpers.Deck(("giant_spider", 3))).ToList() : null);
+        var opp = flierBlocked ? OppDeck.Concat(TestHelpers.Deck(("giant_spider", 3))).ToList() : null;
+        // 0.3.37 (A2): a gate the smoke closes by Murdering its helper needs a longer opposing deck with more Murders.
+        if (CheckCardHelpers.GateSelectors(def).Count > 0) opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("murder", 3))).ToList();
+        // 0.3.37 (B1, Nagao): a card that both blocks and is blocked (bushido) meets two grizzlies in two combats, after its own
+        // attack: the opposing deck is longer, with more grizzlies, so it isn't decked before the second combat.
+        if (bothCombats)
+            opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("grizzly", 3))).ToList();
+        var eng = NewGame(db, deck, seed, CommandersFor(def), opp);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         return eng;
@@ -553,7 +603,7 @@ public static class CheckCard
             else if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id) && !(t.TargetSpec != null && DroppedForNoTarget(eng, def.Id)))
                 throw new Exception($"trigger ({t.Event}) never placed on the stack");
         }
-        string staticNote = (def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) : "";
+        string staticNote = (def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) + ValidateGraveyardStatics(db, eng, def, me) : "";
         string replNote = (def.Replacements != null && def.Replacements.Count > 0) ? ValidateReplacements(db, eng, def, me) : "";
         Validate(eng);
         string watchNote = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source != null) ? SmokeWatchers(db, def) : "";
@@ -1220,7 +1270,10 @@ public static class CheckCard
     /// spot check is meaningful.</summary>
     private static string ValidateStaticPump(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId)
     {
-        var statics = def.Statics ?? Enumerable.Empty<StaticDef>().ToList();
+        var all = def.Statics ?? Enumerable.Empty<StaticDef>().ToList();
+        // 0.3.37 (A2): a graveyard static (113.6b, Anger) makes no entry while its card is on the battlefield; it is checked
+        // after the source dies (ValidateGraveyardStatics).
+        var statics = all.Where(s => s.Zone != "graveyard").ToList();
         // Satisfy asLongAs-controls clauses first (data-driven, like intervening-if).
         foreach (var s in statics)
         {
@@ -1229,12 +1282,16 @@ public static class CheckCard
                     && oo.DefinitionId == s.WhileControlsDef && oo.ControllerIndex == 0))
                 SetupNamed(eng, db, 0, s.WhileControlsDef);
         }
+        var gateIds = SatisfyGateSelectors(eng, db, def); // 0.3.37 (A2): v0.25 `while` controls-a-selector gates
         bool sourceAlive = eng.State.Battlefield.Contains(sourceId);
+        // 0.3.37 (A2, Konda): count the statics that made an entry, not the creation events (a gated entry is created once per
+        // static; a recreated or duplicate event must not inflate the count, and a keyword ability is never a static).
         var created = eng.Log.OfType<ContinuousCreatedEvent>()
             .Where(e => e.Effect.SourceObjectId == sourceId).ToList();
-        if (sourceAlive && created.Count != statics.Count)
-            throw new Exception($"continuous effects created {created.Count} != {statics.Count}");
-        if (!sourceAlive && created.Count == 0)
+        int madeEntries = statics.Count(st => created.Any(c => c.Effect.Node == st.Node && c.Effect.Duration == st.Duration));
+        if (sourceAlive && madeEntries != statics.Count)
+            throw new Exception($"continuous effects created for {madeEntries} of {statics.Count} statics ({created.Count} events)");
+        if (!sourceAlive && created.Count == 0 && statics.Count > 0)
             throw new Exception("source died but no continuous effect was ever created");
         string note = $"; statics ok ({created.Count} created)";
         if (statics.Any(s => s.Duration == "untilEndOfTurn"))
@@ -1255,7 +1312,7 @@ public static class CheckCard
         bool legendary = def.IsLegendary;
         int buddy = SetupPaid(eng, 0, legendary ? "grizzly" : def.Id);
         if (legendary) note += "; buddy: a grizzly (legendary)";
-        AssertStaticsLive(db, eng, def, statics, buddy, "live");
+        AssertStaticsLive(db, eng, def, statics, buddy, "live", sourceId);
         note += $"; live ok";
         if (statics.Any(s => s.Duration == "whileSourceRemains"))
         {
@@ -1277,7 +1334,7 @@ public static class CheckCard
                     throw new Exception($"effect #{c.Effect.Id} never retired when its source left");
             if (!eng.State.Battlefield.Contains(buddy))
                 throw new Exception("buddy died with the source (should survive its own Murder)");
-            AssertStaticsLive(db, eng, def, statics.Where(s => s.Duration != "whileSourceRemains").ToList(), buddy, "retired");
+            AssertStaticsLive(db, eng, def, statics.Where(s => s.Duration != "whileSourceRemains").ToList(), buddy, "retired", sourceId);
             note += "; whileSourceRemains retired";
         }
         var gate = statics.FirstOrDefault(s => s.Duration == "asLongAs" && s.WhileControlsDef != null);
@@ -1294,18 +1351,134 @@ public static class CheckCard
             if (m < 0) throw new Exception("opponent never drew Murder");
             TestHelpers.Cast(eng, 1, m, victim);
             TestHelpers.ResolveAll(eng);
-            AssertStaticsLive(db, eng, def, statics.Where(s => s != gate).ToList(), buddy, "gate-closed");
+            AssertStaticsLive(db, eng, def, statics.Where(s => s != gate).ToList(), buddy, "gate-closed", sourceId);
             note += "; asLongAs gate closed";
         }
+        // 0.3.37 (A2, Spider-Girl): a v0.25 gate (`while` controls-a-selector, or turn) closes, and its statics stop applying.
+        note += CloseSelectorGates(db, eng, def, statics, buddy, sourceId, gateIds);
         return note;
+    }
+
+    /// <summary>0.3.37 (A2): put a helper permanent that meets each `while` controls-selector gate onto the battlefield (a
+    /// basic land the deck stocks, or a synthesized helper creature, CheckCardHelpers). Returns the helper ids by static.</summary>
+    private static Dictionary<StaticDef, int> SatisfyGateSelectors(GameEngine eng, CardDatabase db, CardDefinition def)
+    {
+        var ids = new Dictionary<StaticDef, int>(ReferenceEqualityComparer.Instance);
+        var bySelector = new Dictionary<string, int>(StringComparer.Ordinal); // one helper per distinct selector
+        int i = 0;
+        foreach (var (st, sel) in CheckCardHelpers.GateSelectors(def))
+        {
+            int idx = i++;
+            if (st.Zone == "graveyard" || CheckCardHelpers.BasicFor(sel) != null) continue; // a basic land: the deck's lands meet it
+            string key = sel.GetRawText();
+            if (!bySelector.TryGetValue(key, out int helper))
+            {
+                string hid = CheckCardHelpers.GateId(def, idx);
+                helper = SetupNamed(eng, db, 0, hid);
+                bySelector[key] = helper;
+            }
+            ids[st] = helper;
+        }
+        return ids;
+    }
+
+    /// <summary>0.3.37 (A2): close each v0.25 gate and check its statics stop applying: a helper-met gate by Murdering the helper,
+    /// a `turn: you` gate by passing to the opponent's turn. Other statics keep their live reads.</summary>
+    private static string CloseSelectorGates(CardDatabase db, GameEngine eng, CardDefinition def, List<StaticDef> statics, int buddy, int sourceId,
+        Dictionary<StaticDef, int> gateIds)
+    {
+        string note = "";
+        foreach (var helper in gateIds.Values.Distinct().ToList())
+        {
+            if (!eng.State.Battlefield.Contains(helper)) continue;
+            OpponentMurders(eng, helper);
+            if (eng.State.Battlefield.Contains(helper)) throw new Exception("gate helper survived Murder");
+            foreach (var st in gateIds.Where(kv => kv.Value == helper).Select(kv => kv.Key))
+                AssertStaticNotLive(db, eng, def, st, buddy, sourceId, "gate-closed");
+            note += "; while gate closed";
+        }
+        var turnGated = statics.Where(s => s.WhileCond != null && s.WhileCond.Contains("\"turn\"") && s.WhileCond.Contains("\"you\"")).ToList();
+        if (turnGated.Count > 0 && eng.State.Battlefield.Contains(buddy))
+        {
+            TestHelpers.GoToMainFor(eng, 1);
+            foreach (var st in turnGated) AssertStaticNotLive(db, eng, def, st, buddy, sourceId, "opponent's turn");
+            note += "; turn gate closed";
+        }
+        return note;
+    }
+
+    private static void AssertStaticNotLive(CardDatabase db, GameEngine eng, CardDefinition def, StaticDef s, int buddy, int sourceId, string phase)
+    {
+        int subject = s.Target == "self" ? sourceId : buddy;
+        if (!eng.State.Objects.TryGetValue(subject, out var so) || so.Zone != Zone.Battlefield) return;
+        foreach (var e in eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && e.Node == s.Node && e.Duration == s.Duration))
+            if (EffectHooks.EntryAppliesTo(e, so, eng.State, db))
+                throw new Exception($"{phase}: entry #{e.Id} ({s.Node}) still applies with its gate closed");
+    }
+
+    /// <summary>0.3.37 (A2, Anger): a graveyard static, after its card is put into its owner's graveyard: it applies to the buddy
+    /// while its gate holds (113.6b, INT-22).</summary>
+    private static string ValidateGraveyardStatics(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId)
+    {
+        var gy = (def.Statics ?? new List<StaticDef>()).Where(s => s.Zone == "graveyard").ToList();
+        if (gy.Count == 0) return "";
+        if (eng.State.Battlefield.Contains(sourceId)) OpponentMurders(eng, sourceId);
+        if (!eng.State.Players[0].Graveyard.Any(g => eng.State.Objects[g].DefinitionId == def.Id)) throw new Exception("card never reached its owner's graveyard");
+        int buddy = SetupPaid(eng, 0, "grizzly");
+        var bo = eng.State.Objects[buddy];
+        var card = eng.State.Objects[eng.State.Players[0].Graveyard.First(g => eng.State.Objects[g].DefinitionId == def.Id)];
+        foreach (var s in gy)
+        {
+            bool holds = s.WhileCond == null || EffectHooks.StaticConditionHolds(s.WhileCond, card, 0, eng.State, db, inPass: false);
+            var entries = eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && e.Node == s.Node).ToList();
+            if (entries.Count == 0) throw new Exception($"graveyard: no entry for static {s.Node}");
+            bool applies = entries.Any(e => EffectHooks.EntryAppliesTo(e, bo, eng.State, db));
+            if (applies != holds) throw new Exception($"graveyard: static {s.Node} applies={applies} but its gate holds={holds}");
+            if (holds && s.Node == "grantKeyword" && !EffectHooks.EffectiveKeywords(bo, eng.State, db).Contains(s.Keyword!))
+                throw new Exception($"graveyard: grantKeyword {s.Keyword} missing on a creature you control");
+        }
+        return "; graveyard statics ok";
+    }
+
+    /// <summary>0.3.37 (A2): self statics apply to their own source (each live entry from it applies to it; granted keywords
+    /// show). P/T is checked by the source's 7c sum.</summary>
+    private static void AssertSelfStaticsLive(CardDatabase db, GameEngine eng, CardDefinition def, List<StaticDef> statics, int sourceId, string phase)
+    {
+        var so = eng.State.Objects[sourceId];
+        foreach (var s in statics)
+        {
+            var entries = eng.State.ContinuousEffects.Where(e => e.SourceObjectId == sourceId && e.Node == s.Node && e.Duration == s.Duration).ToList();
+            if (entries.Count == 0) throw new Exception($"{phase}: no live entry for self static {s.Node}/{s.Duration}");
+            if (!entries.Any(e => EffectHooks.EntryAppliesTo(e, so, eng.State, db)))
+                throw new Exception($"{phase}: self static {s.Node} does not apply to its own source");
+            if (s.Node == "grantKeyword" && !EffectHooks.EffectiveKeywords(so, eng.State, db).Contains(s.Keyword!))
+                throw new Exception($"{phase}: self grantKeyword {s.Keyword} missing on the source");
+        }
+        if (statics.Any(s => s.Node is "modifyPT") && !(def.Statics ?? new List<StaticDef>()).Any(s => s.Node is "definePT" or "setPT"))
+        {
+            int expP = 0, expT = 0;
+            foreach (var e in eng.State.ContinuousEffects.Where(e => e.Node is "pump" or "modifyPT"))
+                if (EffectHooks.EntryAppliesTo(e, so, eng.State, db)) { expP += e.Power; expT += e.Toughness; }
+            int counters = so.PlusOneCounters;
+            if (EffectHooks.FullPower(so, eng.State, db) != (def.Power ?? 0) + expP + counters
+                || EffectHooks.FullToughness(so, eng.State, db) != (def.Toughness ?? 0) + expT + counters)
+                throw new Exception($"{phase}: 7c delta +{expP}/+{expT} not reflected on the source");
+        }
     }
 
     /// <summary>Per-node live assertions on the buddy copy: every static's real
     /// entry must currently apply to the buddy, and the derived read must show
     /// the node's effect. Called on the full set, after retirement (retired
     /// durations excluded), and after gate-close (gated static excluded).</summary>
-    private static void AssertStaticsLive(CardDatabase db, GameEngine eng, CardDefinition def, List<StaticDef> statics, int buddy, string phase)
+    private static void AssertStaticsLive(CardDatabase db, GameEngine eng, CardDefinition def, List<StaticDef> statics, int buddy, string phase, int sourceId = -1)
     {
+        // 0.3.37 (A2): a static that affects only its own object (`affected` self, Konda) is checked on its source while the
+        // source is on the battlefield; the buddy keeps every other static's checks.
+        var selfStatics = statics.Where(s => s.Target == "self").ToList();
+        statics = statics.Where(s => s.Target != "self").ToList();
+        if (selfStatics.Count > 0 && sourceId > 0 && eng.State.Battlefield.Contains(sourceId))
+            AssertSelfStaticsLive(db, eng, def, selfStatics, sourceId, phase);
+        if (statics.Count == 0) return;
         var bo = eng.State.Objects[buddy];
         var bdef = db.Get(bo.DefinitionId); // the buddy's printed P/T (a copy of the card, or a grizzly for a legendary card)
         foreach (var s in statics)
