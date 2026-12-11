@@ -3,33 +3,38 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.36, Card DSL schema **v0.25** (additive; `contract/schema-diff-v024-v025.json`). Player surface `PlayerApi`
-  1.1.0 (unchanged; F3 makes untargeted activations keep §4a's promise, see the report). Runtime .NET 10 (D66).
-  `dist/engine-player-0.3.36/` and `dist/engine-checkcard-0.3.36/` (the 0.3.35 folders were removed; the relay keeps them).
-- **This slice (ruling `ENGINE-2026-12-11-3e2c7b6`, card batch 1: Equipment and keyword grants, PR 11):** protection (702.16, all
-  four parts), shroud, landwalk, granted ward, `cant_be_blocked`; static `while` host/turn/controls-a-selector, `affected` self,
-  graveyard statics (Anger), `grantAbility`, `changeTypes` on the equipped creature; equip qualities; activated `tap`; trigger
-  `partner`, trigger object, attach-then-grant, group pump. F1–F4 (`9907b3c-review`) and G1 (`d22ad47-review`) done. D69,
-  INT-21..23. 19 of the 21 batch cards have their shapes; Blade of Selves (myriad) and The Reaver Cleaver (O-27) deferred.
-- **Current ruling:** `ENGINE-2026-12-11-3e2c7b6`. Earlier: `deb93ed-card-pool`, `84d2701`.
-- **Next:** the one batch review of PR 11. Then the reviewer relays `contract-0.3.36` and `engine-checkcard-0.3.36` so the
-  compiler can re-pin and write the batch 1 patterns (`notes/card-push-plan.md`); then batch 2 (triggers: new events, tokens,
-  counters). The combat preview build (**PlayerApi 1.2.0**, D67 reserved) is still queued.
+- **Version:** engine 0.3.37, Card DSL schema **v0.26** (additive; `contract/schema-diff-v025-v026.json`). Player surface `PlayerApi`
+  **1.1.1** (F3 untargeted activations; triggered abilities may target any controller's objects). Runtime .NET 10 (D66).
+  `dist/engine-player-0.3.37/` and `dist/engine-checkcard-0.3.37/` (the 0.3.36 folders were removed; the relay keeps them).
+- **This slice (ruling `ENGINE-2026-12-11-6233943`, card batch 2: triggers, counters, trigger targets, PR 12):** batch 1 must-fix
+  A1/A2/B1/C1 (check-card smoke) + the `data/shapes/` CI gate (33 files); H1 (PlayerApi 1.1.1), H3 (keyword `valuesSince`), H4
+  (`attachedBy` limited to its positions; printed host read left open, O-43). Triggers `castSpell`, `becomesTapped`,
+  `becomesTarget` `by`, attacks `alone`, `entered`, `triggerPlayer`, `interveningIf` any selector / `controls atLeast`; selectors
+  `attachedBy`, `anyOf`; triggered `addCounters` (p1p1, hone) incl. chosen targets of any controller (ward at placement); damage
+  `source` triggerObject and `eventAmount`. D70, INT-24..26. Thorin, Mountain-king moved to batch 5 (ruling).
+- **Current ruling:** `ENGINE-2026-12-11-6233943`. Earlier: `3e2c7b6`, `deb93ed-card-pool`.
+- **Next:** the one batch review of PR 12. Then the reviewer relays `contract-0.3.37` and `engine-checkcard-0.3.37` so the
+  compiler re-pins, writes the batch 2 patterns and drops its 4 KNOWN_ENGINE_DISAGREEMENTS entries; then batch 3
+  (`notes/card-push-plan.md`). The combat preview build (**PlayerApi 1.2.0**, D67 reserved) is still queued.
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards (`DeckGameTests`, seeds 0-9; vendored relay
   `compiler-decks-cb453d1`, DSL stamp 0.24, `DeckGameTests.VendoredDslStamp`).
 - **Command zone:** parts A and B done. **Cost modifiers:** parts 1 and 2 done; not yet: coloured reductions, {X}, alternative
   costs, "costs N", "historic".
-- **Report:** `reports/2026-12-11-36388e9.md` (the slice's last commit).
-- **This slice touched:** `Cards.cs`, `Dsl.cs`, `DslV06.cs`, `DslV06Tables.cs` (vocabulary, version gates), `Effects.cs`
-  (keywords, protection entries, static conditions, granted abilities), `Engine.cs`, `EngineActivated.cs`, `EngineAttach.cs`,
-  `EngineWatchers.cs`, `EngineManaPayment.cs` (F3), `Selectors.cs`, `Objects.cs`, `Describe.cs`; schema v0.25; tests
-  `B1ProtectionTests`, `B1ConditionTests`, `B1GrantTests`, `ManaDuringPaymentTests` (F2–F4), `ManifestOracle.cs` (+ contract copy),
-  fuzz pool (seed % 8 == 4), version pins; `contract/` (capabilities, COMPILER_README, schema, schema-diff, examples-v06 stamps).
+- **Report:** `reports/2026-12-11-bb00132.md` (the slice's last commit).
+- **This slice touched:** `Dsl.cs`, `DslV06.cs`, `DslV06Tables.cs`, `Engine.cs`, `EngineWatchers.cs`, `CheckCard.cs`,
+  `PlayerApi.cs`; schema v0.26; tests `B2TriggerTests`, `BatchShapeCheckCardTests` + `data/shapes/`, `ManifestOracle.cs` (+ contract
+  copy), fuzz pool (seed % 8 == 0, `exclude-batch2` digest flag), version pins; `contract/` (capabilities, COMPILER_README, schema,
+  schema-diff, examples-v06 stamps); docs DECISIONS, INTERPRETATIONS, BLOCK_MAP, PLAYER_API.
 - **Queued (no work now):** a spell `pump`/`grantKeyword` on a group; computed amounts in a spell pump; a `stats` field in
-  `watcherSource`. Player surface later minors: `EventsFor` (§3), revealed cards in the view, per-id sentences (A-4), a JSON
-  form of `Payable`.
+  `watcherSource`; becomesTarget from copies and retargeting (O-44). Player surface later minors: `EventsFor` (§3), revealed cards
+  in the view, per-id sentences (A-4), a JSON form of `Payable`.
 
 ## Open items
+- **O-44** — Ruling 6233943 §9 Q5 (D70): `becomesTarget` fires when a spell or ability is cast, activated or put on the stack
+  (601.2i, 602.2b, 603.3d). Not yet: a copy's targets (707.10c) and a changed target (115.7); both refused at the loader, not
+  approximated. Needs a sourced ruling before it is built.
+- **O-43** — Ruling 6233943 H4 (D70): `attachedBy`/host conditions read an attachment's printed types (an Equipment animated or
+  turned into a creature keeps its printed host read). `attachedBy` is limited to its manifest positions; the printed read stays.
 - **O-42** — Ruling 3e2c7b6 answer 3 (declared approximation, D69): protection reads a source's current colours; a source that has
   left its zone is judged by its printed colours (same class as O-41). A resolving spell is still on the stack (608.2), so the
   common cases read current colours.
@@ -101,6 +106,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   a creature with "when this enters, if you control a Frail Mite, draw" and a Frail Mite (0 toughness) onto the
   battlefield together; the trigger is queued, SBAs put the Mite into the graveyard, then `TriggerDroppedEvent
   "intervening-if failed at placement"` instead of `TriggerPlacedEvent` (it should go on the stack and draw nothing).
+  0.3.37: the same three-point check applies to the new `interveningIf` selectors and `controls atLeast` (unchanged policy).
 - **O-20** — No card data reaches a land with a layer-4 type change or a layer-6 `removeAllAbilities` (static targets are
   creature teams; a v0.6 `affected` selector has no engine shape), so H1's 305.7 and 613.1f tests drive the characteristics
   view with resolution-origin entries. A land-wide static (or "becomes a [basic land type]", 305.7's set form) needs its own
@@ -124,7 +130,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-31** — 0.3.29 (ruling 55a36c4 change 3): "if you don't" is not covered (no flag); "you may" in spells, and more than one
   effect in a triggered ability (so `ifYouDid` there), are not built. 0.3.36 (D69): the one two-effect trigger shape built is
   attach-then-grant (Celestial Armor).
-- **O-30** — 0.3.28 (ruling 55a36c4; ruling 348cdd9 adds: `TriggerTargetMatches` is a second target-legality path to unify): a triggered ability's chosen target exists only as a triggered `attach`'s `attachment`
+- **O-30** — 0.3.37: targets in triggered `addCounters`/`damage` of any controller are built (ward paid at placement, D70);
+  living weapon still Unimplemented. 0.3.28 (ruling 55a36c4; ruling 348cdd9 adds: `TriggerTargetMatches` is a second target-legality path to unify): a triggered ability's chosen target exists only as a triggered `attach`'s `attachment`
   (yours, a permanent). Not yet: targets in other triggered effects or other controllers; living weapon's "attach this to it"
   (Unimplemented); an Equipment that is also a creature can't be written (multi-type cards), so 301.5c for a triggered attach is
   untested for a triggered attach (the walkthrough §B3 case; `ResolveAttach` defers to `LegalEquipHost`). 0.3.33: that test exists
@@ -132,8 +139,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-29** — 0.3.27 (ruling 708cf4d): `sacrifice` is a triggered ability's own source only. Not yet: a chosen sacrifice
   ("sacrifice a creature", 701.21a with a choice), in spells or activated abilities; `createToken` in activated abilities.
 - **O-28** — 0.3.26 (ruling 684f7ce): not yet: a creature that blocks several attackers (a blocker is assigned once; 509.3a's
-  "even if it blocks several" is unreachable), "becomes tapped", "becomes the target", "cast", "beginning of combat", "put into a
-  graveyard from the battlefield" (milestone 3); `orOn` with `combat`/`recipient`; `dealsDamage` with `isDealtDamage` in one
+  "even if it blocks several" is unreachable), "beginning of combat", "put into a
+  graveyard from the battlefield" (milestone 3) ("becomes tapped", "becomes the target", "cast" built in 0.3.37); `orOn` with `combat`/`recipient`; `dealsDamage` with `isDealtDamage` in one
   ability. (0.3.36: a triggered pump on a group, locked at resolution, is built.)
 
 ## Deferred slices (written walkthrough + go-ahead before any code)

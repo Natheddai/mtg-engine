@@ -1,0 +1,53 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "electrostatic_infantry",
+   "oracleId": "Electrostatic Infantry",
+   "name": "Electrostatic Infantry",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "castSpell",
+      "source": {
+       "of": "spell",
+       "controller": "you",
+       "anyTypes": [
+        "Instant",
+        "Sorcery"
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "addCounters",
+       "kind": "p1p1",
+       "count": {
+        "kind": "fixed",
+        "n": 1
+       },
+       "target": {
+        "self": true
+       }
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Dwarf",
+    "Wizard"
+   ],
+   "power": 1,
+   "toughness": 2,
+   "keywords": [
+    "trample"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_tapland",
+   "oracleId": "shape_tapland",
+   "name": "Shape Tapping Land",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "land with tap target creature",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{1}"
+      },
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "tap",
+       "target": {
+        "mode": "target",
+        "of": "permanent",
+        "types": [
+         "Creature"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -47,7 +47,8 @@ public sealed record FieldSpec(
     string? AmountObjectSince = null); // 0.3.25 (v0.18): an amount slot that took integers only before this MINOR (pump power/toughness)
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null, // Since: E1 (0.9)
-    Dictionary<string, string>? PositionsSince = null); // 0.3.28: a position this field joined at a later MINOR (Position before it)
+    Dictionary<string, string>? PositionsSince = null, // 0.3.28: a position this field joined at a later MINOR (Position before it)
+    Dictionary<string, string>? ValuesSince = null); // 0.3.37: an enum value from a later MINOR (Vocabulary before it); type "selector"/"selectors": Sub["position"] = the nested selectors' position // 0.3.28: a position this field joined at a later MINOR (Position before it)
 /// <summary>An amount kind (walkthrough 3.2). 0.3.25 (v0.18): Since = first MINOR that has the kind; SupportedSince = the MINOR from which a
 /// defined kind is implemented (earlier files keep their verdict); ImplementedPositions = the amount classes it is implemented in (null =
 /// all of Positions); CountFields/CountOf = the selector `of` and fields a counted kind implements (the same set a counted cost amount
@@ -61,7 +62,8 @@ public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] Obj
 /// <param name="PositionsSince">0.3.36: a position legal only from a schema version (static `while` `turn`, v0.25).</param>
 /// <param name="AnySelectorSince">0.3.36: `controls` takes any selector (not only a definition) in these positions from that version.</param>
 public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported, string? Since = null,
-    Dictionary<string, string>? SupportedSince = null, Dictionary<string, string>? PositionsSince = null, Dictionary<string, string>? AnySelectorSince = null);
+    Dictionary<string, string>? SupportedSince = null, Dictionary<string, string>? PositionsSince = null, Dictionary<string, string>? AnySelectorSince = null,
+    Dictionary<string, string>? AtLeastSince = null); // 0.3.37: `controls` takes `atLeast` > 1 in these positions from that version
 /// <param name="HostAffected">AE: true when the node is implemented with `affected: {relation:"host"}` ("equipped creature");
 /// null otherwise (manifest: written only when true). Walkthrough 2026-11-20 AE §2.4/§6.2: layer 6 and 7c only.</param>
 public sealed record StaticNode(string[] Allowed, string[] Required, bool AnyOf, bool? HostAffected = null, string? HostAffectedSince = null); // 0.3.36: HostAffectedSince = the MINOR from which HostAffected holds
@@ -102,7 +104,8 @@ public sealed record V06Tables(
           "damageRecipient", // E2 (v0.10): trigger.recipient
           "landwalk", // 0.3.36 (v0.25): a landwalk's land (702.14a)
           "equipTarget", // 0.3.36 (v0.25): an equip ability's quality (702.6c), ANDed with "creature you control"
-          "triggerPartner" }; // 0.3.36 (v0.25): blocks / becomesBlocked: the other creature ("a creature with deathtouch", INT-23)
+          "triggerPartner", // 0.3.36 (v0.25): blocks / becomesBlocked: the other creature ("a creature with deathtouch", INT-23)
+          "triggerBy", "effectSource", "attachedBy", "anyOfMember" }; // 0.3.37 (v0.26): becomesTarget's `by`; damage `source`; attachedBy's and anyOf's nested selectors
 
     public static V06Tables Default { get; } = Build();
 
@@ -174,7 +177,7 @@ public sealed record V06Tables(
     private static V06Tables Build()
     {
         string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
-        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
+        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner", "triggerBy", "effectSource", "attachedBy", "anyOfMember" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
         string[] WithSearch(string[] p) => p.Concat(new[] { "search" }).ToArray(); // I (v0.15): library-card fields only (DslLoader.SearchFilterFields)
         string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
         // 0.3.21 (v0.16, walkthrough 2026-11-28 §6 W2): costAffected = the spell being paid for. It joins only the fields listed
@@ -221,8 +224,12 @@ public sealed record V06Tables(
                 PositionsSince: new() { ["attachment"] = DslVocabulary.TriggerTargetSince }),
             ["quantity"] = new("quantity", null, new[] { "resolutionAffected", "target" },
                 new() { ["kind"] = new[] { "all", "exactly", "one", "upTo" } }),
-            ["ref"] = new("enum", new[] { "chosenTarget", "createdByPreviousEffect", "movedByPreviousEffect", "triggerObject" }, new[] { "target" }), // 0.3.36: chosenTarget, triggerObject (v0.6-only words)
-            ["keywords"] = new("enumlist", DslVocabulary.Keywords, new[] { "triggerPartner" }, Since: DslVocabulary.Batch1Since), // 0.3.36: "with deathtouch"
+            ["ref"] = new("enum", new[] { "chosenTarget", "createdByPreviousEffect", "movedByPreviousEffect", "triggerObject", "triggerPlayer" }, new[] { "effectSource", "target" }, // 0.3.36: chosenTarget, triggerObject (v0.6-only words)
+                PositionsSince: new() { ["effectSource"] = DslVocabulary.Batch2Since }, ValuesSince: new() { ["triggerPlayer"] = DslVocabulary.Batch2Since }), // 0.3.37: "that player"; damage `source`
+            // 0.3.37 (v0.26, §3.2-3.3): "enchanted or equipped" (a permanent attached to it matches) and "creature or Vehicle" (any one).
+            ["attachedBy"] = new("selector", null, new[] { "conditionObject", "target", "triggerSource" }, new() { ["position"] = new[] { "attachedBy" } }, Since: DslVocabulary.Batch2Since),
+            ["anyOf"] = new("selectors", null, new[] { "conditionObject", "target", "triggerSource" }, new() { ["position"] = new[] { "anyOfMember" } }, Since: DslVocabulary.Batch2Since),
+            ["keywords"] = new("enumlist", DslVocabulary.Keywords, new[] { "triggerPartner" }, Since: DslVocabulary.Batch1Since, ValuesSince: new(DslVocabulary.KeywordsSince)), // 0.3.36: "with deathtouch"
             ["definition"] = new("string", null, new[] { "conditionObject" }),
             // 0.3.36 (v0.25): "nonbasic landwalk" (702.14c, without a supertype); "Equip commander" (702.6c, 903.3).
             ["notSupertypes"] = new("enumlist", DslVocabulary.Supertypes, new[] { "landwalk", "conditionObject", "target" }, Since: DslVocabulary.Batch1Since),
@@ -239,6 +246,19 @@ public sealed record V06Tables(
         foreach (var f in new[] { "of", "subtypes", "supertypes", "commander" })
             sel[f] = sel[f] with { Positions = sel[f].Positions.Append("equipTarget").ToArray(),
                 PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { ["equipTarget"] = DslVocabulary.Batch1Since } };
+        // 0.3.37 (v0.26, walkthrough 2026-12-11-batch2): new positions and the fields each takes, all from v0.26.
+        void Join(string pos, params string[] fields)
+        {
+            foreach (var f in fields)
+                sel[f] = sel[f] with { Positions = sel[f].Positions.Append(pos).ToArray(),
+                    PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { [pos] = DslVocabulary.Batch2Since } };
+        }
+        Join("triggerBy", "of", "controller");                                          // becomesTarget `by`: the spell or ability's controller
+        Join("effectSource", "of");                                                     // damage `source` {of: permanent, ref: triggerObject}
+        Join("attachedBy", "types", "anyTypes", "subtypes", "anySubtypes");             // the attachment's characteristics
+        Join("anyOfMember", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes"); // characteristic fields only
+        Join("triggerSource", "anyTypes", "anySubtypes", "stats");                      // §3.1 (stats: LKI for leaves, live otherwise)
+        Join("target", "anySubtypes");                                                   // a chosen target "Aura or Equipment" 
 
         // v0.5 target words, as selectors. The word -> selector map is the whole of the shorthand lowering.
         var shorthands = new Dictionary<string, Dictionary<string, string>>
@@ -248,6 +268,8 @@ public sealed record V06Tables(
                 ["targetCreature"] = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 ["triggerObject"] = "{\"of\":\"permanent\",\"ref\":\"triggerObject\"}", // 0.3.36 (v0.6-only): the object the trigger saw
                 ["chosenTarget"] = "{\"of\":\"permanent\",\"ref\":\"chosenTarget\"}",   // 0.3.36 (v0.6-only): the trigger's chosen target ("that creature")
+                ["triggerPlayer"] = "{\"of\":\"player\",\"ref\":\"triggerPlayer\"}",   // 0.3.37 (v0.6-only, v0.26): the trigger event's player ("that player")
+                ["equippedCreature"] = "{\"of\":\"permanent\",\"relation\":\"host\"}", // 0.3.37 (v0.6-only, v0.26): a triggered addCounters on "equipped creature" 
                 ["targetSpell"] = "{\"mode\":\"target\",\"of\":\"spell\"}",
                 ["targetAny"] = "{\"mode\":\"target\",\"of\":\"any\"}",
                 ["targetPlayer"] = "{\"mode\":\"target\",\"of\":\"player\"}",
@@ -268,6 +290,10 @@ public sealed record V06Tables(
             ["attachment"] = new()
             {
                 ["self"] = "{\"self\":true}", // AE (v0.6-only): equip attaches its own source
+            },
+            ["effectSource"] = new()
+            {
+                ["triggerObject"] = "{\"of\":\"permanent\",\"ref\":\"triggerObject\"}", // 0.3.37 (v0.26): "that creature deals ..." (Wrathful Red Dragon)
             },
             ["staticAffected"] = new()
             {
@@ -307,6 +333,9 @@ public sealed record V06Tables(
             ["statOf"] = new("resolve", new[] { "effect", "trigger" }, false,
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Enum(new[] { "source", "target", "triggerObject" }, true, new[] { "source", "target" }) },
                 SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }),
+            // 0.3.37 (v0.26, 603.2g, 120.3): "that much": the damage the trigger event dealt (after prevention and replacement), stamped
+            // when the trigger is queued. Triggered `damage.amount` on dealsDamage / isDealtDamage only (constraints eventAmount*).
+            ["eventAmount"] = new("event", new[] { "effect" }, false, Since: DslVocabulary.Batch2Since, SupportedSince: DslVocabulary.Batch2Since, ImplementedPositions: new[] { "effect" }),
             ["total"] = new("resolve", new[] { "effect" }, false,
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
                 Since: "0.18", SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
@@ -327,7 +356,8 @@ public sealed record V06Tables(
         var conds = new Dictionary<string, ConditionKind>
         {
             ["controls"] = new(new() { ["selector"] = Sel("conditionObject", true), ["atLeast"] = Int(false, 1) }, allCond, true,
-                AnySelectorSince: new() { ["while"] = DslVocabulary.Batch1Since }), // 0.3.36 (§5.3): "as long as you control a Mountain"
+                AnySelectorSince: new() { ["while"] = DslVocabulary.Batch1Since, ["interveningIf"] = DslVocabulary.Batch2Since }, // 0.3.36 (§5.3): "as long as you control a Mountain"; 0.3.37: "if you control a creature with power 4 or greater"
+                AtLeastSince: new() { ["interveningIf"] = DslVocabulary.Batch2Since }), // 0.3.37: "if you control six or more lands"
             ["controlsCommander"] = new(new(), allCond, true),
             ["opponents"] = new(new() { ["atLeast"] = Int(true, 1) }, allCond, false),
             ["selfState"] = new(new() { ["state"] = Enum(new[] { "attached", "tapped", "unattached", "untapped" }, true) }, new[] { "activateIf", "interveningIf", "while" }, false),
@@ -336,6 +366,8 @@ public sealed record V06Tables(
             // 0.3.36 (v0.25, walkthrough 2026-12-11 §5.1): "as long as equipped creature is <quality>": the static's source is attached
             // and its host matches (printed/copied characteristics: no layer changes supertypes here, I21).
             ["host"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "while" }, true, Since: DslVocabulary.Batch1Since),
+            // 0.3.37 (v0.26, §6): "if it's enchanted or equipped": the ability's source is on the battlefield and matches (603.4).
+            ["is"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "interveningIf" }, true, Since: DslVocabulary.Batch2Since),
             ["not"] = new(new() { ["of"] = Cond("nested") with { Required = true } }, allCond, false),
             ["all"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
             ["any"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
@@ -346,7 +378,8 @@ public sealed record V06Tables(
         var tgt = Sel("target", true);
         var nodes = new Dictionary<string, EffectNode>(StringComparer.Ordinal)
         {
-            ["addCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "p1p1", "poison" }, true, new[] { "p1p1" }), ["target"] = tgt }),
+            ["addCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "hone", "p1p1", "poison" }, true, new[] { "p1p1", "hone" })
+                with { ValuesSince = new() { ["hone"] = DslVocabulary.Batch2Since } }, ["target"] = tgt }), // 0.3.37: hone (122.1j), triggered only (counterKindsImplemented)
             ["addMana"] = new(new()
             {
                 ["color"] = Enum(new[] { "B", "C", "G", "R", "U", "W" }, true), ["target"] = tgt,
@@ -358,7 +391,7 @@ public sealed record V06Tables(
             ["copyPermanent"] = new(new()
             {
                 ["target"] = tgt,
-                ["except"] = new("object", Fields: new() { ["keywords"] = new("strlist", Values: DslVocabulary.Keywords), ["types"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), LegacyFreeText: true) }),
+                ["except"] = new("object", Fields: new() { ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, ValuesSince: new(DslVocabulary.KeywordsSince)), ["types"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), LegacyFreeText: true) }),
                 ["plusCounters"] = new("object", Fields: new() { ["kind"] = Enum(new[] { "p1p1" }, true), ["count"] = Int(true, 1) }),
             }),
             ["copySpell"] = new(new() { ["newTargets"] = Enum(DslVocabulary.CopyNewTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray()), ["target"] = tgt }),
@@ -369,7 +402,7 @@ public sealed record V06Tables(
                 ["abilities"] = new("abilities", Since: DslVocabulary.TokenAbilitiesSince),
                 ["colors"] = new("strlist", Values: new[] { "B", "G", "R", "U", "W" }, Since: "0.12"),  // D2 (R-2): [] = colorless
                 ["count"] = Amt("effect", false),
-                ["keywords"] = new("strlist", Values: DslVocabulary.Keywords),
+                ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, ValuesSince: new(DslVocabulary.KeywordsSince)),
                 ["name"] = Str(true) with { RequiredUnless = "predefined" },
                 ["power"] = Int(true) with { RequiredUnless = "predefined" },
                 ["predefined"] = Enum(new[] { "Treasure" }) with { Since = "0.12" },                           // D2: CR 111.10a
@@ -378,7 +411,8 @@ public sealed record V06Tables(
                 ["toughness"] = Int(true) with { RequiredUnless = "predefined" },
                 ["types"] = new("strlist", true, DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1, RequiredUnless: "predefined"),
             }),
-            ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
+            ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt,
+                ["source"] = Sel("effectSource") with { Since = DslVocabulary.Batch2Since } }), // 0.3.37: "that creature deals" (triggered only)
             ["destroy"] = new(new() { ["target"] = tgt }),
             ["sacrifice"] = new(new() { ["target"] = tgt }, DslVocabulary.TokenAbilitiesSince), // 0.3.27 (701.21a): "sacrifice it"; triggered, self only
             ["destroyAll"] = new(new() { ["target"] = tgt }),
@@ -395,8 +429,8 @@ public sealed record V06Tables(
             // 0.3.2 (schema v0.7): resolution-created continuous effects of activated abilities (611.2c locked set, 613.7b).
             ["gainControl"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["target"] = tgt }, "0.7"),
             ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }),
-                ["keyword"] = Enum(DslVocabulary.Keywords, true) with { RequiredUnless = "keywords" },
-                ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, NonEmpty: true, Since: "0.14"), // G1: "gains hexproof and indestructible"
+                ["keyword"] = Enum(DslVocabulary.Keywords, true) with { RequiredUnless = "keywords", ValuesSince = new(DslVocabulary.KeywordsSince) },
+                ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, NonEmpty: true, Since: "0.14", ValuesSince: new(DslVocabulary.KeywordsSince)), // G1: "gains hexproof and indestructible"
                 ["target"] = tgt }, "0.7"),
             ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = PumpAmt, ["target"] = tgt, ["toughness"] = PumpAmt }, "0.7"),
             ["unattach"] = new(new() { ["attachment"] = Sel("attachment", true) }),
@@ -453,12 +487,15 @@ public sealed record V06Tables(
                         ["combat"] = new("bool", Since: "0.10"),   // E2: combat damage only (510)
                         ["recipient"] = new("selector", Position: "damageRecipient", Since: "0.10"), // E2: "...to a player" (INT-5: once per matching recipient)
                         ["partner"] = new("selector", Position: "triggerPartner", Since: DslVocabulary.Batch1Since), // 0.3.36: blocks / becomesBlocked only
+                        ["alone"] = new("bool", Since: DslVocabulary.Batch2Since),                       // 0.3.37: attacks alone (506.5)
+                        ["by"] = new("selector", Position: "triggerBy", Since: DslVocabulary.Batch2Since), // 0.3.37: becomesTarget: whose spell or ability
+                        ["entered"] = Enum(new[] { "tapped", "untapped" }) with { Since = DslVocabulary.Batch2Since }, // 0.3.37: "if it entered untapped" (self entersBattlefield)
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
                 EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since }, // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
-                    ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since }),
+                    ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since }),
             ["activated"] = new(true, false,
                 new()
                 {
@@ -484,7 +521,7 @@ public sealed record V06Tables(
                     ["colors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }),
                     ["duration"] = Enum(DslVocabulary.DefinedDurations.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.Durations),
                     ["keyword"] = new("enum", Values: DslVocabulary.Keywords.Concat(DslVocabulary.ParamKeywords).OrderBy(k => k, StringComparer.Ordinal).ToArray(),
-                        ValuesSince: DslVocabulary.ParamKeywords.ToDictionary(k => k, _ => DslVocabulary.Batch1Since)),
+                        ValuesSince: DslVocabulary.ParamKeywords.ToDictionary(k => k, _ => DslVocabulary.Batch1Since).Concat(DslVocabulary.KeywordsSince).ToDictionary(k => k.Key, k => k.Value)),
                     // 0.3.36 (v0.25): a granted keyword's parameter: protection's `from`, landwalk's `walk`, ward's `cost` (702.16a, 702.14a, 702.21a).
                     ["from"] = ProtectionFrom with { Since = DslVocabulary.Batch1Since },
                     ["walk"] = Sel("landwalk") with { Since = DslVocabulary.Batch1Since },
@@ -560,7 +597,7 @@ public sealed record V06Tables(
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
 
-        return new V06Tables(WithTgt(WithCost(WithSearch(allPos))), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
+        return new V06Tables(WithTgt(WithCost(WithSearch(allPos))).Append("effectSource").ToArray(), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
     }
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -591,7 +628,7 @@ public sealed record V06Tables(
             new("recipientNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.recipient", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
             // E1: a dies/enters/leaves trigger is self-sourced or watches permanents (603.6a, 603.6c).
             new("watcherEventSourceIsPermanent", "ability", "forbids",
-                new[] { M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"blocks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"isDealtDamage\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
+                new[] { M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"becomesTarget\",\"blocks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"isDealtDamage\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
                 Array.Empty<Match>()),
             // 0.3.26 (v0.19, ruling 684f7ce item 3): `orOn` lists further OBJECT events of one ability (603.2c).
             new("orOnNeedsObjectEvent", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, Array.Empty<Match>()),
@@ -604,6 +641,25 @@ public sealed record V06Tables(
             new("dealsAndIsDealtDamage", "ability", "forbids", new[] { M("trigger.on", "eq", "\"dealsDamage\""), M("trigger.orOn[*]", "eq", "\"isDealtDamage\"") }, Array.Empty<Match>()),
             new("isDealtAndDealsDamage", "ability", "forbids", new[] { M("trigger.on", "eq", "\"isDealtDamage\""), M("trigger.orOn[*]", "eq", "\"dealsDamage\"") }, Array.Empty<Match>()),
             new("orOnDealsAndIsDealtDamage", "ability", "forbids", new[] { M("trigger.orOn[*]", "eq", "\"dealsDamage\""), M("trigger.orOn[*]", "eq", "\"isDealtDamage\"") }, Array.Empty<Match>()),
+            // 0.3.37 (v0.26): castSpell watches spells, and only it does; alone/by/entered belong to one event each; "that much" is the
+            // damage of a damage event; hone counters only from triggered abilities; "that player" on events that name one.
+            new("castSpellSourceIsSpell", "ability", "implies", new[] { M("trigger.on", "eq", "\"castSpell\"") }, new[] { M("trigger.source.of", "eq", "\"spell\"") }),
+            new("castSpellNotInOrOn", "ability", "forbids", new[] { M("trigger.on", "eq", "\"castSpell\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
+            new("aloneNeedsAttacks", "ability", "forbids", new[] { M("trigger.alone", "present"), M("trigger.on", "ne", "\"attacks\"") }, Array.Empty<Match>()),
+            new("aloneNotWithOrOn", "ability", "forbids", new[] { M("trigger.alone", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
+            new("byNeedsBecomesTarget", "ability", "forbids", new[] { M("trigger.by", "present"), M("trigger.on", "ne", "\"becomesTarget\"") }, Array.Empty<Match>()),
+            new("byNotWithOrOn", "ability", "forbids", new[] { M("trigger.by", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
+            new("enteredNeedsSelfEnters", "ability", "forbids", new[] { M("trigger.entered", "present"), M("trigger.on", "ne", "\"entersBattlefield\"") }, Array.Empty<Match>()),
+            new("enteredNeedsSelfSource", "ability", "implies", new[] { M("trigger.entered", "present") }, new[] { M("trigger.source.self", "eq", "true") }),
+            new("enteredNotWithOrOn", "ability", "forbids", new[] { M("trigger.entered", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
+            new("eventAmountNeedsDamageEvent", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("trigger.on", "ne", "\"isDealtDamage\""), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
+            new("eventAmountNeedsTrigger", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
+            new("eventAmountIsDamage", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("effects[*].node", "ne", "\"damage\"") }, Array.Empty<Match>()),
+            new("eventAmountNotWithOrOn", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
+            new("triggerPlayerNeedsPlayerEvent", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""),
+                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"isDealtDamage\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
+            new("triggerPlayerNotWithOrOn", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
+            new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
             // 0.3.26 (702.45a): bushido has a number and no cost; only bushido takes a number.
             new("bushidoNeedsN", "ability", "implies", new[] { M("kind", "eq", "\"keyword\""), M("keyword", "eq", "\"bushido\"") }, new[] { M("n", "present") }),
             new("nNeedsBushido", "ability", "forbids", new[] { M("n", "present"), M("keyword", "ne", "\"bushido\"") }, Array.Empty<Match>()),
@@ -747,7 +803,11 @@ public sealed record V06Tables(
              .Concat(k.Value.PositionsSince != null // 0.3.28: a position this field joined later (Position before it)
                  ? new[] { new KeyValuePair<string, object?>("positionsSince", k.Value.PositionsSince.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value)) }
                  : Array.Empty<KeyValuePair<string, object?>>())
+             .Concat(k.Value.ValuesSince != null // 0.3.37: an enum value from a later MINOR (Vocabulary before it)
+                 ? new[] { new KeyValuePair<string, object?>("valuesSince", k.Value.ValuesSince.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value)) }
+                 : Array.Empty<KeyValuePair<string, object?>>())
              .ToDictionary(x => x.Key, x => x.Value)),
+            ["nestedPositions"] = NestedSelectorPositions, // 0.3.37 (v0.26): positions whose selectors need no `of`/`self` (attachedBy, anyOf members, trigger `by`)
             ["shorthands"] = Shorthands,
             // AE: shorthand rows a v0.1-v0.5 file can't use (lowering skips them); position -> words.
             ["v06OnlyShorthands"] = V06OnlyShorthands.GroupBy(x => x.Position).OrderBy(g => g.Key, StringComparer.Ordinal)
@@ -767,7 +827,29 @@ public sealed record V06Tables(
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
-        ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields },
+        ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields,
+            ["fieldsSince"] = WatcherSourceFieldsSince }, // 0.3.37: fields from a later MINOR
+        // 0.3.37 (v0.26, §2.1, 601.2i): castSpell's source needs no word: `of` spell and only these fields, read from the spell as cast.
+        ["castSource"] = new Dictionary<string, object> { ["event"] = "castSpell", ["of"] = "spell", ["fields"] = CastSourceFields, ["since"] = DslVocabulary.Batch2Since },
+        // 0.3.37 (v0.26, §5.1, closes O-30): in a triggered ability, these nodes' `target` may be a chosen target of any controller, or a
+        // player (`of` any = "any target", 115.4), with `mode` target and only these fields; chosen as the trigger is put on the stack
+        // (603.3d; ward is paid then from the controller's pool, D70) and checked again on resolution (608.2b).
+        ["triggerTargetAny"] = new Dictionary<string, object> { ["nodes"] = TriggerTargetAnyNodes, ["of"] = new[] { "any", "permanent", "player" }, ["mode"] = "target",
+            ["fields"] = TriggerTargetAnyFields, ["since"] = DslVocabulary.Batch2Since },
+        // 0.3.37 (v0.26): a counter kind implemented only in these ability kinds (hone: triggered, 122.1j); others take every kind implemented.
+        ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
+        ["counterKindsImplemented"] = CounterKindKinds.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object> { ["kinds"] = k.Value, ["since"] = DslVocabulary.Batch2Since }),
+        // 0.3.37 (batch 2 ruling 6233943, B1): the static fields every static node takes (they are not node parameters, so they are
+        // never in `staticNodes.<node>.allowed`): `zone` (v0.25, Anger) works with every node.
+        ["staticCommonFields"] = StaticCommonFields,
+        // 0.3.37 (B1): the only multi-effect triggered shapes (abilityKinds.triggered.implementedEffects stays 1 for everything else):
+        // each sequence of nodes, from its schema MINOR. attach,grantKeyword = Celestial Armor's "attach it to target creature you
+        // control; that creature gains ..." (the attach's `to` is a triggerTarget chosen target, the grant's target `ref` chosenTarget).
+        ["triggerEffectSequences"] = TriggerEffectSequences,
+        // 0.3.37 (B1): a triggered effect whose target is a group ("Samurai creatures you control get +1/+1 until end of turn"): a
+        // selector with `of` and `mode` as given and only the listed fields, implemented for the listed nodes from their MINOR; the
+        // set is locked at resolution (611.2c).
+        ["triggerGroups"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "each", ["fields"] = TriggerGroupFields, ["nodes"] = TriggerGroupNodes },
         // 0.3.28 (v0.21, 603.3d): a triggered ability's chosen target needs no word: at these positions, in these ability kinds, a
         // selector with `of` and `mode` as given, `controller` "you", and only the listed fields (walkthrough 2026-12-03 §B).
         ["triggerTarget"] = new Dictionary<string, object> { ["positions"] = new[] { "attachment" }, ["kinds"] = new[] { "triggered" }, ["of"] = "permanent",
@@ -808,7 +890,41 @@ public sealed record V06Tables(
     /// <summary>E1 (walkthrough 2026-11-20-e §3.4): trigger events whose source may be a selector over permanents other than the
     /// ability's own source (manifest `watcherSource.events`). At position triggerSource a selector with `of: "permanent"` and only
     /// these fields is implemented even though it reduces to no shorthand word (manifest `watcherSource.fields`).</summary>
-    public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
+    public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "castSpell", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // 0.3.37: + becomesTapped, becomesTarget, castSpell (v0.26 files: TriggerEventsSince) // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
+    /// <summary>0.3.37 (B1): static fields that are not node parameters (manifest `staticCommonFields`).</summary>
+    public static readonly string[] StaticCommonFields = { "affected", "duration", "while", "zone" };
+    /// <summary>0.3.37 (B1): multi-effect triggered shapes, node sequence -> first MINOR (manifest `triggerEffectSequences`).</summary>
+    public static readonly Dictionary<string, object>[] TriggerEffectSequences =
+        { new() { ["effects"] = new[] { "attach", "grantKeyword" }, ["since"] = DslVocabulary.Batch1Since } };
+    /// <summary>0.3.37 (B1): a triggered group target's fields (IsGroupPumpShape) and the nodes taking one (manifest `triggerGroups`).</summary>
+    public static readonly string[] TriggerGroupFields = { "controller", "mode", "of", "other", "subtypes", "types" };
+    public static readonly Dictionary<string, string> TriggerGroupNodes = new(StringComparer.Ordinal) { ["addCounters"] = DslVocabulary.Batch2Since, ["pump"] = DslVocabulary.Batch1Since };
+    /// <summary>0.3.37 (v0.26): watcher source fields from a later MINOR (manifest `watcherSource.fieldsSince`).</summary>
+    public static readonly Dictionary<string, string> WatcherSourceFieldsSince = new(StringComparer.Ordinal)
+        { ["anySubtypes"] = DslVocabulary.Batch2Since, ["anyTypes"] = DslVocabulary.Batch2Since, ["attachedBy"] = DslVocabulary.Batch2Since, ["stats"] = DslVocabulary.Batch2Since };
+    /// <summary>0.3.37 (v0.26, §2.1): castSpell's source: a selector over the spell as cast (manifest `castSource`).</summary>
+    public static readonly string[] CastSourceFields = { "anySubtypes", "anyTypes", "colors", "controller", "notTypes", "of", "subtypes", "supertypes", "types" };
+    /// <summary>0.3.37 (v0.26, §5.1, O-30): a chosen target for these triggered nodes' `target` slot: `of` any/permanent/player, `mode`
+    /// target, any controller, only these fields (manifest `triggerTargetAny`).</summary>
+    public static readonly string[] TriggerTargetAnyFields = { "anyOf", "anySubtypes", "anyTypes", "attachedBy", "controller", "mode", "notSubtypes", "notTypes", "of", "other", "stats", "subtypes", "supertypes", "types" };
+    public static readonly string[] TriggerTargetAnyNodes = { "addCounters", "damage" };
+    /// <summary>0.3.37 (v0.26): positions of nested selectors: they read the outer selector's object (anyOf), its attachments
+    /// (attachedBy) or the spell or ability's controller (trigger `by`), so they carry no `of`/`self` (manifest selector.nestedPositions).</summary>
+    public static readonly string[] NestedSelectorPositions = { "anyOfMember", "attachedBy", "triggerBy" };
+    /// <summary>0.3.37: counter kinds implemented only in some ability kinds (manifest `counterKindsImplemented`).</summary>
+    /// <summary>0.3.37: effect slots implemented only in some ability kinds (manifest `effectSlotKinds`): damage `source` (triggered).</summary>
+    public static readonly Dictionary<string, Dictionary<string, string[]>> EffectSlotKinds = new(StringComparer.Ordinal)
+        { ["damage"] = new(StringComparer.Ordinal) { ["source"] = new[] { "triggered" } } };
+    public static readonly Dictionary<string, string[]> CounterKindKinds = new(StringComparer.Ordinal) { ["hone"] = new[] { "triggered" } };
+    public static bool IsCastSourceShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "spell"
+           && s.EnumerateObject().All(p => CastSourceFields.Contains(p.Name, StringComparer.Ordinal));
+    public static bool IsTriggerTargetAnyShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() is "any" or "permanent" or "player"
+           && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "target"
+           && s.EnumerateObject().All(p => TriggerTargetAnyFields.Contains(p.Name, StringComparer.Ordinal));
     public static readonly string[] WatcherSourceFields =
         { "controller", "notSubtypes", "notTypes", "of", "other", "relation", "subtypes", "supertypes", "token", "types" };
     /// <summary>0.3.28: the fields a triggered ability's chosen target may use (manifest `triggerTarget.fields`); the engine builds the
@@ -858,7 +974,7 @@ public sealed record V06Tables(
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
            && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
-           && s.EnumerateObject().All(p => p.Name is "of" or "mode" or "controller" or "types" or "subtypes" or "other");
+           && s.EnumerateObject().All(p => TriggerGroupFields.Contains(p.Name, StringComparer.Ordinal));
 
     /// <summary>0.3.36 (v0.25, §8.3): Celestial Armor's two effects: attach this to the chosen target, then that creature gains keywords.</summary>
     public static bool IsAttachThenGrantShape(System.Text.Json.JsonElement effects)
@@ -879,10 +995,10 @@ public sealed record V06Tables(
            && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "target"
            && s.TryGetProperty("controller", out var ct) && ct.ValueKind == System.Text.Json.JsonValueKind.String && ct.GetString() == "you"
            && s.EnumerateObject().All(p => TriggerTargetFields.Contains(p.Name, StringComparer.Ordinal));
-    public static bool IsWatcherShape(System.Text.Json.JsonElement s)
+    public static bool IsWatcherShape(System.Text.Json.JsonElement s, bool b2 = false)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
-           && s.EnumerateObject().All(p => WatcherSourceFields.Contains(p.Name, StringComparer.Ordinal));
+           && s.EnumerateObject().All(p => WatcherSourceFields.Contains(p.Name, StringComparer.Ordinal) || (b2 && WatcherSourceFieldsSince.ContainsKey(p.Name)));
 
     /// <summary>T1 (ruling 669541a, walkthrough §2.3): Enchantment subtypes that carry rules of their own (Aura: 303.4; Saga 714;
     /// Class 716; Room 709; Case 719; Role 303.7; Background 702.124) would otherwise load as plain enchantments and silently lack
@@ -895,7 +1011,8 @@ public sealed record V06Tables(
     public static readonly (string Position, string Word)[] V06OnlyShorthands =
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
           ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "triggerObject"), ("target", "chosenTarget"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
-          ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl") };   // Concerted Care's target
+          ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl"),
+          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject") }; // 0.3.37   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
 

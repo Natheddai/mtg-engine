@@ -3,6 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.37, ruling 6233943: card batch 2, triggers, counters, trigger targets (schema v0.26, D70)
+- Triggers: `castSpell` (reads the spell as cast; a copy never triggers), `becomesTapped`, `becomesTarget` `by` (601.2i/602.2b/
+  603.3d; copies and retargeting refused, O-44), attacks `alone`, `entered` tapped/untapped, `triggerPlayer`, `interveningIf` any
+  selector, `controls` `atLeast` (rechecked at resolution), selectors `attachedBy` and `anyOf`.
+- Effects: triggered `addCounters` (p1p1 and hone, 122.1j) on self, the trigger object, the equipped creature, a group or a chosen
+  target of any controller (closes O-30's target half; ward paid at placement, unaffordable targets not offered, 603.3d); damage
+  `source` triggerObject and `eventAmount` (damage after prevention).
+- Fixes: batch 1 check-card smoke A1/A2/B1/C1; group pump with a word rode whole in the oracle but not the checker (verdict change).
+- PlayerApi 1.1.1 (F3 untargeted activations; trigger targets of any controller). Keyword `valuesSince` (shroud, cant_be_blocked 0.25).
+- Tests: `B2TriggerTests` (15), 20 shape files, fuzz seed % 8 == 0; INT-24..26; O-43, O-44.
+
 ## [Unreleased] — 0.3.36, ruling 3e2c7b6: card batch 1, Equipment and keyword grants (schema v0.25, D69)
 - Keywords: protection from colours / outside the commander's identity (702.16; targeting, attaching + 704.5n, blocking, damage),
   shroud, landwalk, granted ward with a cost, `cant_be_blocked`; one `WhyUntargetable`, one `WhyCantBlock` (O-30 partly).

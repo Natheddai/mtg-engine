@@ -1,0 +1,50 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "eiganjo_exemplar",
+   "oracleId": "Eiganjo Exemplar",
+   "name": "Eiganjo Exemplar",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "attacks",
+      "source": {
+       "of": "permanent",
+       "controller": "you",
+       "anySubtypes": [
+        "Samurai",
+        "Warrior"
+       ]
+      },
+      "alone": true
+     },
+     "effects": [
+      {
+       "node": "pump",
+       "target": {
+        "of": "permanent",
+        "ref": "triggerObject"
+       },
+       "power": 1,
+       "toughness": 1,
+       "duration": "untilEndOfTurn"
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Human",
+    "Samurai"
+   ],
+   "power": 2,
+   "toughness": 2
+  }
+ ]
+}

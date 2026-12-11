@@ -1,0 +1,60 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_helm",
+   "oracleId": "shape_helm",
+   "name": "Shape Helm",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Helm-shaped",
+   "subtypes": [
+    "Equipment"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "modifyPT",
+     "power": 2,
+     "toughness": 2,
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "hexproof",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "host",
+      "selector": {
+       "of": "permanent",
+       "supertypes": [
+        "Legendary"
+       ]
+      }
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{1}"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

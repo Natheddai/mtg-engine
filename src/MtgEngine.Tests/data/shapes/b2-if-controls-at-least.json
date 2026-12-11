@@ -1,0 +1,67 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "dragonmaster_outcast",
+   "oracleId": "Dragonmaster Outcast",
+   "name": "Dragonmaster Outcast",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "upkeep",
+      "source": {
+       "controller": "you",
+       "of": "any"
+      }
+     },
+     "effects": [
+      {
+       "node": "createToken",
+       "name": "Dragon",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Dragon"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 5,
+       "toughness": 5,
+       "keywords": [
+        "flying"
+       ],
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ],
+     "interveningIf": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "types": [
+        "Land"
+       ]
+      },
+      "atLeast": 6
+     }
+    }
+   ],
+   "subtypes": [
+    "Human",
+    "Shaman"
+   ],
+   "power": 1,
+   "toughness": 1
+  }
+ ]
+}

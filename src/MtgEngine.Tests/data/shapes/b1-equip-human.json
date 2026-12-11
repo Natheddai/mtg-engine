@@ -1,0 +1,57 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_dunedain",
+   "oracleId": "shape_dunedain",
+   "name": "Shape Dunedain Blade",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Equip Human {1}; Equip {2}",
+   "subtypes": [
+    "Equipment"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "modifyPT",
+     "power": 2,
+     "toughness": 1,
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains"
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{1}"
+      }
+     ],
+     "target": {
+      "of": "permanent",
+      "subtypes": [
+       "Human"
+      ]
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{2}"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

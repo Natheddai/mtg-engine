@@ -1,0 +1,56 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "reyav_master_smith",
+   "oracleId": "Reyav Master Smith",
+   "name": "Reyav Master Smith",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "attacks",
+      "source": {
+       "of": "permanent",
+       "controller": "you",
+       "types": [
+        "Creature"
+       ],
+       "attachedBy": {
+        "anySubtypes": [
+         "Aura",
+         "Equipment"
+        ]
+       }
+      }
+     },
+     "effects": [
+      {
+       "node": "grantKeyword",
+       "keyword": "double_strike",
+       "target": {
+        "of": "permanent",
+        "ref": "triggerObject"
+       },
+       "duration": "untilEndOfTurn"
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Human",
+    "Artificer"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "power": 2,
+   "toughness": 2
+  }
+ ]
+}

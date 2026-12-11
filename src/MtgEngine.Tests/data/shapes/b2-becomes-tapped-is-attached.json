@@ -1,0 +1,66 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "warchanter_skald",
+   "oracleId": "Warchanter Skald",
+   "name": "Warchanter Skald",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "becomesTapped",
+      "source": {
+       "self": true
+      }
+     },
+     "effects": [
+      {
+       "node": "createToken",
+       "name": "Dwarf Berserker",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Dwarf",
+        "Berserker"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 2,
+       "toughness": 1,
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ],
+     "interveningIf": {
+      "condition": "is",
+      "selector": {
+       "of": "permanent",
+       "attachedBy": {
+        "anySubtypes": [
+         "Aura",
+         "Equipment"
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "subtypes": [
+    "Dwarf",
+    "Bard"
+   ],
+   "power": 2,
+   "toughness": 2
+  }
+ ]
+}

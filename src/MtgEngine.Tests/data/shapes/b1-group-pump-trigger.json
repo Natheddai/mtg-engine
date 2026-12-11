@@ -1,0 +1,62 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_nagao",
+   "oracleId": "shape_nagao",
+   "name": "Shape Nagao",
+   "manaCost": "{3}{W}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Nagao-shaped",
+   "subtypes": [
+    "Human",
+    "Samurai"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "power": 3,
+   "toughness": 3,
+   "colors": [
+    "W"
+   ],
+   "abilities": [
+    {
+     "kind": "keyword",
+     "keyword": "bushido",
+     "n": 1
+    },
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "attacks",
+      "source": {
+       "self": true
+      }
+     },
+     "effects": [
+      {
+       "node": "pump",
+       "power": 1,
+       "toughness": 1,
+       "duration": "untilEndOfTurn",
+       "target": {
+        "controller": "you",
+        "mode": "each",
+        "of": "permanent",
+        "types": [
+         "Creature"
+        ],
+        "subtypes": [
+         "Samurai"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

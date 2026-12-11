@@ -1,0 +1,59 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_katana",
+   "oracleId": "shape_katana",
+   "name": "Shape Katana",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Katana-shaped",
+   "subtypes": [
+    "Equipment"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "modifyPT",
+     "power": 2,
+     "toughness": 0,
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "turn",
+      "whose": "you"
+     }
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "first_strike",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "turn",
+      "whose": "you"
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{2}"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -423,3 +423,43 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling 3e2c7b6, 2026-12-11 (change 5); coded in 0.3.36.
 - **Level.** 2.
 - **Tests.** `B1GrantTests.Test_B1_MirrorShield_DeathtouchBlocker` (ablation `TestPartnerIgnored`).
+
+## INT-24 — Cast and becomes-the-target triggers resolve before the spell or ability that caused them
+- **Question.** When do "whenever you cast" and "whenever ... becomes the target of a spell or ability" trigger, and do they
+  resolve before that spell or ability?
+- **Ruling.** "Thunderbreak Regent's ability will resolve before the spell or ability that caused it to trigger." (Wizards ruling
+  2015-02-25, oracle_id bb04f927-0348-4a14-9e74-381f18083f6a.) "Electrostatic Infantry's triggered ability resolves before the spell
+  that caused it to trigger. The ability will resolve even if that spell is countered." (Wizards ruling 2022-09-09, oracle_id
+  ba8883fc-db24-4c3d-ae36-05085089c9cc; Scryfall rulings bulk via mtg-reviewer `tools/card_rulings.py`.) Cast triggers and
+  becomes-the-target triggers of a spell trigger when it becomes cast (601.2i); of an activated ability, at the same point of
+  activation (602.2b); of a triggered ability's target, when the target is chosen as it is put on the stack (603.3d). A copy is not
+  cast (707.10) and its targets don't trigger `becomesTarget` here (declared, D70, O-44).
+- **Sources.** Level 2: the rulings above. Level 1: CR 601.2i, 602.2b, 603.3d, 707.10.
+- **Date.** Ruling 6233943, 2026-12-11 (§9 Q5); coded in 0.3.37.
+- **Level.** 2.
+- **Tests.** `B2TriggerTests.Test_B2_CastSpell_AsCast_CostReduced_TypeFilter_CopyNeverTriggers` (ablation `CopyIsCast`),
+  `Test_B2_Thunderbreak_OpponentRemoval_ThreeDamageFirst_OwnSpellNoTrigger`.
+
+## INT-25 — Hone counters are a rule of the counter, not an ability
+- **Question.** Dwalin puts hone counters on Equipment. What does a hone counter do, and does it survive "lose all abilities"?
+- **Ruling.** "A creature equipped by an Equipment with hone counters on it gets +1/+0 for each hone counter on that Equipment.
+  This effect is from the counter itself rather than an ability on the Equipment, so even if the Equipment loses some of its
+  abilities, each hone counter will still grant +1/+0 to the creature." "The power boost applies only while the Equipment with
+  hone counters is attached to a creature. If an Equipment with hone counters on it becomes unattached from a creature, leaves the
+  battlefield, or has its hone counters removed, the power of the creature changes immediately." "Hone counters can be put on any
+  Equipment ..." (Wizards rulings 2026-06-29, Dwalin, Weaponmaster, oracle_id cee583b7-7cc3-40ea-a227-b760839ec291.)
+- **Sources.** Level 2: the rulings above. Level 1: CR 122.1j.
+- **Date.** Ruling 6233943, 2026-12-11 (change 3); coded in 0.3.37.
+- **Level.** 2.
+- **Tests.** `B2TriggerTests.Test_B2_Hone_PlusOnePerCounter_MovesWithEquipment_EndsOnRemovalAndLeaving` (ablation `TestHoneIgnored`).
+
+## INT-26 — Gimli dying with the creatures: it triggers for each
+- **Question.** "Whenever a creature an opponent controls dies, Gimli deals 1 damage to that creature's controller." If Gimli dies
+  at the same time, does it trigger?
+- **Ruling.** "If Gimli, Counter of Kills dies at the same time as one or more creatures an opponent controls, the last ability will
+  trigger for each of those other creatures." (Wizards ruling 2023-06-16, oracle_id 96ebcd8b-ae3c-47b0-b895-bfc9848713e5.) Leave
+  watchers look back (603.10a); "that creature's controller" is its last-known controller.
+- **Sources.** Level 2: the ruling above. Level 1: CR 603.10a.
+- **Date.** Ruling 6233943, 2026-12-11; coded in 0.3.37.
+- **Level.** 2.
+- **Tests.** `B2TriggerTests.Test_B2_Gimli_DiesWithThem_TriggersForEach`, `Test_B2_Dies_TriggerPlayer_IsTheDeadCreaturesController`.

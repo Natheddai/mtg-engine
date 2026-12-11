@@ -1,0 +1,49 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_anger",
+   "oracleId": "shape_anger",
+   "name": "Shape Anger",
+   "manaCost": "{3}{R}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Anger-shaped",
+   "subtypes": [
+    "Incarnation"
+   ],
+   "power": 2,
+   "toughness": 2,
+   "colors": [
+    "R"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "haste",
+     "affected": {
+      "controller": "you",
+      "mode": "each",
+      "of": "permanent",
+      "types": [
+       "Creature"
+      ]
+     },
+     "duration": "asLongAs",
+     "zone": "graveyard",
+     "while": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "subtypes": [
+        "Mountain"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_konda",
+   "oracleId": "shape_konda",
+   "name": "Shape Konda",
+   "manaCost": "{1}{W}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Konda-shaped",
+   "subtypes": [
+    "Human",
+    "Samurai"
+   ],
+   "power": 0,
+   "toughness": 1,
+   "colors": [
+    "W"
+   ],
+   "abilities": [
+    {
+     "kind": "keyword",
+     "keyword": "bushido",
+     "n": 1
+    },
+    {
+     "kind": "static",
+     "static": "modifyPT",
+     "power": 1,
+     "toughness": 2,
+     "affected": {
+      "self": true
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "supertypes": [
+        "Legendary"
+       ],
+       "subtypes": [
+        "Samurai"
+       ]
+      }
+     }
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "vigilance",
+     "affected": {
+      "self": true
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "supertypes": [
+        "Legendary"
+       ],
+       "subtypes": [
+        "Samurai"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

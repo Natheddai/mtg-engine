@@ -1,0 +1,52 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "gimli_counter_of_kills",
+   "oracleId": "Gimli Counter of Kills",
+   "name": "Gimli Counter of Kills",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "dies",
+      "source": {
+       "of": "permanent",
+       "controller": "opponent",
+       "types": [
+        "Creature"
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "damage",
+       "amount": {
+        "kind": "fixed",
+        "n": 1
+       },
+       "target": {
+        "of": "player",
+        "ref": "triggerPlayer"
+       }
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Dwarf",
+    "Warrior"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "power": 3,
+   "toughness": 3
+  }
+ ]
+}

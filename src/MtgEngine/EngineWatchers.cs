@@ -107,7 +107,7 @@ public sealed partial class GameEngine
                 foreach (var tr in EffectHooks.EffectiveTriggers(w, view, Cards))
                 {
                     if (tr.Source == null || !(tr.On(TriggerEvent.Dies) || tr.On(TriggerEvent.LeavesBattlefield))) continue;
-                    var hits = new List<int>();
+                    var hits = new List<int>(); var hitObjs = new List<int>(); var hitPlayers = new List<int?>();
                     foreach (var m in left)
                     {
                         if (!tr.On(TriggerEvent.LeavesBattlefield) && m.NewObject.Zone != Zone.Graveyard) continue; // 700.4 (T11: exiled instead)
@@ -120,21 +120,30 @@ public sealed partial class GameEngine
                             : l.ControllerIndex; // LKI: derived at construction (I23)
                         var cand = new Candidate(CandidateKind.Permanent, m.OldObjectId, new CharView(ctl,
                             (IReadOnlyList<string>?)l.Types ?? Array.Empty<string>(), (IReadOnlyList<string>?)l.Subtypes ?? Array.Empty<string>(),
-                            Supers(l.IsLegendary, basic), l.IsToken));
+                            Supers(l.IsLegendary, basic), l.IsToken,
+                            Power: l.Types?.Contains("Creature") == true ? l.Power : null, Toughness: l.Types?.Contains("Creature") == true ? l.Toughness : null, // 0.3.37: stats from LKI (603.10a)
+                            Attached: l.Attachments is { } la ? la.Select(LkiAttachmentView).ToList() : null));
                         int? host = l.Attachments is { } at && at.Any(a => a.Id == wid) ? m.OldObjectId : null; // never HostOf on a departed host
-                        if (Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host))) hits.Add(m.Seq);
+                        if (Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host))) { hits.Add(m.Seq); hitObjs.Add(m.OldObjectId); hitPlayers.Add(ctl); }
                     }
                     QueueWatcher(tr, wdef, wid, wctl, hits, EffectHooks.LastKnownOf(w, view, Cards),
-                        tr.On(TriggerEvent.LeavesBattlefield) ? "leaves" : "dies");
+                        tr.On(TriggerEvent.LeavesBattlefield) ? "leaves" : "dies", hitObjs, hitPlayers); // 0.3.37: "that player" = the mover's controller (603.10a)
                 }
             }
         }
 
     }
 
+    /// <summary>0.3.37 (§3.2): an attachment of a departed permanent, from its logged id and definition (printed types, I21).</summary>
+    private CharView LkiAttachmentView(AttachmentInfo a)
+        => Cards.TryGet(a.DefinitionId, out var ad) && ad != null
+            ? new CharView(-1, (IReadOnlyList<string>?)ad.Types ?? Array.Empty<string>(), (ad.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList())
+            : new CharView(-1, Array.Empty<string>());
+
     /// <summary>Enters watchers, looking forward (603.6a): the state after the whole event, newcomers included.</summary>
     private void DetectEnterWatchers(List<(int Id, int Seq)> entered)
     {
+        var views = new Dictionary<int, Candidate>();
         foreach (var wid in State.Battlefield.ToArray())
         {
             if (!State.Objects.TryGetValue(wid, out var w)) continue;
@@ -145,25 +154,22 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
                 if (tr.Source == null || !tr.On(TriggerEvent.EntersBattlefield)) continue;
-                var hits = new List<int>();
+                var hits = new List<int>(); var hobj = new List<int>();
                 foreach (var (id, seq) in entered)
                 {
                     if (!State.Objects.TryGetValue(id, out var o) || o.Zone != Zone.Battlefield) continue;
-                    var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
-                    bool leg = false, basic = false;
-                    if (EffectHooks.TryEffectiveDef(o, State, Cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
-                    var cand = new Candidate(CandidateKind.Permanent, id, new CharView(EffectHooks.DerivedController(o, State, Cards),
-                        types, subs.Select(SubtypeTable.Normalize).ToList(), Supers(leg, basic), o.IsToken));
-                    if (Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host))) hits.Add(seq);
+                    if (!views.TryGetValue(id, out var cand)) views[id] = cand = LiveCandidate(o); // 0.3.37: full view (stats, attachedBy), once per entrant
+                    if (Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host))) { hits.Add(seq); hobj.Add(id); }
                 }
-                QueueWatcher(tr, wdef, wid, wctl, hits, EffectHooks.LastKnownOf(w, State, Cards), "ETB");
+                QueueWatcher(tr, wdef, wid, wctl, hits, EffectHooks.LastKnownOf(w, State, Cards), "ETB", hobj);
             }
         }
     }
 
     /// <summary>603.2c / INT-4: one trigger per matching member, or one per event for "one or more". The triggered ability's
     /// source is the watcher (113.7a: it resolves without it), its controller the watcher's (603.3a).</summary>
-    private void QueueWatcher(TriggerDef tr, CardDefinition wdef, int wid, int wctl, List<int> hits, LastKnownInfo wlki, string what, List<int>? objects = null)
+    private void QueueWatcher(TriggerDef tr, CardDefinition wdef, int wid, int wctl, List<int> hits, LastKnownInfo wlki, string what, List<int>? objects = null,
+        List<int?>? players = null, List<int?>? amounts = null) // 0.3.37: per hit, the trigger object, the event's player and amount (§5.2-5.3)
     {
         if (hits.Count == 0) return;
         bool once = tr.OneOrMore && (TestWatcherAblation & WatcherAblation.PerMemberOneOrMore) == 0;
@@ -172,10 +178,12 @@ public sealed partial class GameEngine
         {
             // 0.3.36 (§8.3): an effect on the trigger object (Atarka's "it gains double strike") is stamped with the object it saw.
             var pump = tr.Pump is { Word: "triggerObject" } tp && objects != null && n < objects.Count ? tp with { TriggerObject = objects[n] } : tr.Pump;
+            if (pump is { DamageSource: "triggerObject" } && objects != null && n < objects.Count) pump = pump with { TriggerObject = objects[n] };
+            int? ep = players != null && n < players.Count ? players[n] : null, ea = amounts != null && n < amounts.Count ? amounts[n] : null;
             n++;
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea);
         }
     }
 
@@ -213,14 +221,8 @@ public sealed partial class GameEngine
         DetectDamage(new List<DamageDealtEvent> { d });
     }
 
-    private Candidate LiveCandidate(GameObject o)
-    {
-        var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
-        bool leg = false, basic = false;
-        if (EffectHooks.TryEffectiveDef(o, State, Cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
-        return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, State, Cards),
-            types, subs.Select(SubtypeTable.Normalize).ToList(), Supers(leg, basic), o.IsToken));
-    }
+    /// <summary>0.3.37: the full characteristics view (stats, attachments, keywords: v0.26 watcher sources), I21.</summary>
+    private Candidate LiveCandidate(GameObject o) => Amounts.FullCandidate(o, State, Cards);
 
     /// <summary>Recipient filter: a player recipient matching the selector, relative to the trigger's controller.</summary>
     private static bool RecipientOk(Selector? r, DamageDealtEvent d, int ctl)
@@ -251,7 +253,7 @@ public sealed partial class GameEngine
                 foreach (var d in hits)
                     QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
                         EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
             }
         }
         // ---- watchers (combat damage only, damageWatcherNeedsCombat)
@@ -289,10 +291,11 @@ public sealed partial class GameEngine
     {
         bool perMember = (TestWatcherAblation & WatcherAblation.PerMemberIsDealtDamage) != 0;
         var recips = members.Where(d => d.RecipientObjectId != null).GroupBy(d => d.RecipientObjectId!.Value)
-            .Select(g => (Id: g.Key, Seqs: perMember ? g.Select(d => d.Seq).ToList() : new List<int> { g.First().Seq })).ToList();
+            .Select(g => (Id: g.Key, Seqs: perMember ? g.Select(d => d.Seq).ToList() : new List<int> { g.First().Seq },
+                Amounts: perMember ? g.Select(d => d.Amount).ToList() : new List<int> { g.Sum(d => d.Amount) })).ToList(); // 0.3.37: the damage dealt (603.2g)
         if (recips.Count == 0) return;
         // ---- self: the recipient's own abilities
-        foreach (var (rid, seqs) in recips)
+        foreach (var (rid, seqs, amts) in recips)
         {
             if (!State.Objects.TryGetValue(rid, out var ro) || ro.Zone != Zone.Battlefield) continue;
             if (!EffectHooks.TryEffectiveDef(ro, State, Cards, out var rdef) || rdef == null) continue;
@@ -300,10 +303,8 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(ro, State, Cards))
             {
                 if (tr.Source != null || !tr.On(TriggerEvent.IsDealtDamage)) continue;
-                foreach (var seq in seqs)
-                    QueueTrigger(ctl, rdef.Id, rid, $"{rdef.Name} is dealt damage", tr.Effect, tr.EffectValue, seq,
-                        EffectHooks.LastKnownOf(ro, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                for (int k = 0; k < seqs.Count; k++)
+                    QueueOne(tr, rdef, rid, ctl, seqs[k], EffectHooks.LastKnownOf(ro, State, Cards), "is dealt damage", rid, null, amts[k]);
             }
         }
         // ---- watchers: one trigger per matching recipient (a selector over permanents)
@@ -316,11 +317,12 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
                 if (tr.Source == null || !tr.On(TriggerEvent.IsDealtDamage)) continue;
-                var hits = new List<int>();
-                foreach (var (rid, seqs) in recips)
+                var hits = new List<int>(); var hobj = new List<int>(); var hamt = new List<int?>();
+                foreach (var (rid, seqs, amts) in recips)
                     if (State.Objects.TryGetValue(rid, out var ro) && ro.Zone == Zone.Battlefield
-                        && Selectors.Matches(tr.Source, LiveCandidate(ro), new SelectorContext(wid, wctl, host))) hits.AddRange(seqs);
-                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "is dealt damage");
+                        && Selectors.Matches(tr.Source, LiveCandidate(ro), new SelectorContext(wid, wctl, host)))
+                    { hits.AddRange(seqs); hobj.AddRange(seqs.Select(_ => rid)); hamt.AddRange(amts.Select(a => (int?)a)); }
+                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "is dealt damage", hobj, amounts: hamt);
             }
         }
     }
@@ -359,13 +361,13 @@ public sealed partial class GameEngine
                             if (!TestPartnerIgnored && !Selectors.Matches(tr.Partner, pc, new SelectorContext(id, Ctl(o, StoredCtl.Triggers)))) continue;
                             QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
                                 EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer,
-                                requiresCommander: tr.RequiresCommander, pump: tr.Pump is { } ppe ? ppe with { TriggerObject = pid } : null, optional: tr.Optional);
+                                requiresCommander: tr.RequiresCommander, pump: tr.Pump is { } ppe ? ppe with { TriggerObject = pid } : null, optional: tr.Optional, condition: tr.Condition);
                         }
                         continue;
                     }
                     QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
                         EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
                 }
             }
         // ---- watchers
@@ -408,10 +410,116 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
                 if (tr.Source == null || !tr.On(TriggerEvent.Attacks)) continue;
+                if (tr.Alone && attackers.Count != 1 && (TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5: the only creature declared)
                 var matched = attackers.Where(a => State.Objects.TryGetValue(a, out var ao) && ao.Zone == Zone.Battlefield
                     && Selectors.Matches(tr.Source, LiveCandidate(ao), new SelectorContext(wid, wctl, host))).ToList();
                 QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), matched.Select(_ => declSeq).ToList(), EffectHooks.LastKnownOf(w, State, Cards), "attacks", matched);
             }
         }
     }
+
+    // ================================================================== 0.3.37 (v0.26): cast, tapped, target triggers (walkthrough 2026-12-11-batch2 §2)
+
+    /// <summary>TEST-ONLY ablations (0.3.37, ruling 6233943's list): a spell copy triggers castSpell (707.10 ignored); entering tapped
+    /// triggers becomesTapped (603.2e ignored).</summary>
+    [Flags] internal enum B2Ablation { None = 0, CopyIsCast = 1, EnterTappedTriggers = 2, AloneIgnored = 4, EnteredIgnored = 8 }
+    internal static B2Ablation TestB2Ablation { get; set; }
+
+    /// <summary>One trigger of `tr` on watcher/source `wid`, with its trigger object and the event's player and amount stamped (§5.2-5.3).</summary>
+    private void QueueOne(TriggerDef tr, CardDefinition wdef, int wid, int wctl, int seq, LastKnownInfo wlki, string what, int? triggerObject, int? eventPlayer, int? eventAmount = null)
+    {
+        var pump = tr.Pump is { } tp && (tp.Word == "triggerObject" || tp.DamageSource == "triggerObject") && triggerObject is int to ? tp with { TriggerObject = to } : tr.Pump;
+        QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what}", tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
+            targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId,
+            targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: eventPlayer, eventAmount: eventAmount);
+    }
+
+    /// <summary>The spell as it became cast (601.2i): its definition's characteristics (the Adventure's when cast as one, 716.3), its
+    /// caster, its printed mana value (a cost reduction changes what was paid, not the mana value, 202.3).</summary>
+    private Candidate CastSpellCandidate(SpellCastEvent sc)
+    {
+        if (!Cards.TryGet(sc.DefinitionId, out var def) || def == null) return new Candidate(CandidateKind.Spell, sc.StackObjectId, new CharView(sc.Controller, Array.Empty<string>()));
+        var v = Costs.SpellView(def, sc.Controller);
+        return new Candidate(CandidateKind.Spell, sc.StackObjectId, v with { Subtypes = (v.Subtypes ?? Array.Empty<string>()).Select(SubtypeTable.Normalize).ToList(),
+            Supertypes = Supers(def.IsLegendary, def.IsBasicLand), ManaValue = def.Cost?.Total ?? 0 });
+    }
+
+    /// <summary>castSpell (601.2i): every battlefield watcher whose source selector matches the spell, once per spell (603.2c). The
+    /// trigger player is the caster. A copy is not cast (707.10): SpellCopiedEvent never reaches here (ablation CopyIsCast).</summary>
+    private void DetectCastTriggers(int seq, int caster, Candidate spell)
+    {
+        foreach (var wid in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(wid, out var w)) continue;
+            if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
+            int wctl = EffectHooks.DerivedController(w, State, Cards);
+            int? host = EffectHooks.HostOf(w, State)?.Id;
+            foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
+            {
+                if (tr.Source == null || !tr.On(TriggerEvent.CastSpell)) continue;
+                if (!Selectors.Matches(tr.Source, spell, new SelectorContext(wid, wctl, host))) continue;
+                QueueOne(tr, wdef, wid, WatcherController(w, wctl, host), seq, EffectHooks.LastKnownOf(w, State, Cards), "cast trigger", spell.Id, caster);
+            }
+        }
+    }
+
+    /// <summary>becomesTapped (603.2e, 701.26a): a permanent that was untapped on the battlefield became tapped (an object entering
+    /// tapped never was untapped there; a tap of a tapped permanent logs nothing). Self abilities and watchers, read live.</summary>
+    private void DetectTapTriggers(int seq, int objectId)
+    {
+        if (!State.Objects.TryGetValue(objectId, out var o) || o.Zone != Zone.Battlefield) return;
+        if (EffectHooks.TryEffectiveDef(o, State, Cards, out var def) && def != null)
+            foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
+                if (tr.Source == null && tr.On(TriggerEvent.BecomesTapped))
+                    QueueOne(tr, def, objectId, Ctl(o, StoredCtl.Triggers), seq, EffectHooks.LastKnownOf(o, State, Cards), "becomes tapped", objectId, null);
+        var cand = Amounts.FullCandidate(o, State, Cards);
+        foreach (var wid in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(wid, out var w)) continue;
+            if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
+            int wctl = EffectHooks.DerivedController(w, State, Cards);
+            int? host = EffectHooks.HostOf(w, State)?.Id;
+            foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
+                if (tr.Source != null && tr.On(TriggerEvent.BecomesTapped) && Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host)))
+                    QueueOne(tr, wdef, wid, WatcherController(w, wctl, host), seq, EffectHooks.LastKnownOf(w, State, Cards), "becomes tapped (watcher)", objectId, null);
+        }
+    }
+
+    /// <summary>becomesTarget (601.2i spells, 602.2b activated, 603.3d triggered; INT-24): once per targeted permanent per spell or
+    /// ability (603.2c), if the spell or ability's controller matches `by` (relative to the trigger's controller). The trigger player is
+    /// that controller. A copy given targets and a changed target never fire it (D70: no source yet; SpellCopiedEvent is not watched).</summary>
+    private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets)
+    {
+        if (targets.IsDefaultOrEmpty) return;
+        var ids = targets.Where(t => t.Type == TargetType.Permanent).Select(t => t.Id).Distinct().ToList();
+        foreach (var tid in ids)
+        {
+            if (!State.Objects.TryGetValue(tid, out var o) || o.Zone != Zone.Battlefield) continue;
+            if (EffectHooks.TryEffectiveDef(o, State, Cards, out var def) && def != null)
+            {
+                int ctl = Ctl(o, StoredCtl.Triggers);
+                foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
+                    if (tr.Source == null && tr.On(TriggerEvent.BecomesTarget) && ByOk(tr.By, byPlayer, ctl))
+                        QueueOne(tr, def, tid, ctl, seq, EffectHooks.LastKnownOf(o, State, Cards), "becomes the target", tid, byPlayer);
+            }
+        }
+        foreach (var wid in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(wid, out var w)) continue;
+            if (!EffectHooks.TryEffectiveDef(w, State, Cards, out var wdef) || wdef == null) continue;
+            int wctl = EffectHooks.DerivedController(w, State, Cards);
+            int? host = EffectHooks.HostOf(w, State)?.Id;
+            foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
+            {
+                if (tr.Source == null || !tr.On(TriggerEvent.BecomesTarget) || !ByOk(tr.By, byPlayer, WatcherController(w, wctl, host))) continue;
+                foreach (var tid in ids)
+                    if (State.Objects.TryGetValue(tid, out var o) && o.Zone == Zone.Battlefield
+                        && Selectors.Matches(tr.Source, Amounts.FullCandidate(o, State, Cards), new SelectorContext(wid, wctl, host)))
+                        QueueOne(tr, wdef, wid, WatcherController(w, wctl, host), seq, EffectHooks.LastKnownOf(w, State, Cards), "becomes the target (watcher)", tid, byPlayer);
+            }
+        }
+    }
+
+    private static bool ByOk(Selector? by, int byPlayer, int ctl)
+        => by == null || Selectors.Matches(by, new Candidate(CandidateKind.Player, byPlayer, new CharView(byPlayer, Array.Empty<string>())), new SelectorContext(-1, ctl));
 }

@@ -190,11 +190,39 @@ public sealed partial class GameEngine
     }
     private (int Seq, GameState S0) _preMove;
 
+    /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §2): the events that trigger castSpell (SpellCastEvent, 601.2i),
+    /// becomesTapped (an untapped permanent tapped, 603.2e) and becomesTarget (a spell cast, an ability activated or a triggered
+    /// ability put on the stack with targets: 601.2i, 602.2b, 603.3d).</summary>
+    private void DetectB2Triggers(GameEvent e, GameState before)
+    {
+        switch (e)
+        {
+            case ObjectTappedEvent { Tapped: true } te when before.Objects.TryGetValue(te.ObjectId, out var b) && b.Zone == Zone.Battlefield && !b.Tapped:
+                DetectTapTriggers(te.Seq, te.ObjectId);
+                break;
+            case SpellCastEvent sc:
+                DetectCastTriggers(sc.Seq, sc.Controller, CastSpellCandidate(sc));
+                DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets);
+                break;
+            case SpellCopiedEvent cp when (TestB2Ablation & B2Ablation.CopyIsCast) != 0:
+                DetectCastTriggers(cp.Seq, cp.Controller, CastSpellCandidate(new SpellCastEvent(cp.Seq, cp.CopyStackId, cp.Controller, cp.Copy.DefinitionId, cp.Copy.Id, cp.Targets)));
+                break;
+            case AbilityActivatedEvent ae:
+                DetectTargetTriggers(ae.Seq, ae.Item.ControllerIndex, ae.Item.Targets);
+                break;
+            case TriggerPlacedEvent tp:
+                DetectTargetTriggers(tp.Seq, tp.Controller, tp.Targets);
+                break;
+        }
+    }
+
     private GameEvent Append(GameEvent ev)
     {
         var proposed = EffectHooks.Propose(ev, State);
         var withSeq = proposed with { Seq = _seq++ };
+        var before = State;
         CommitLogged(withSeq);
+        DetectB2Triggers(withSeq, before); // 0.3.37 (v0.26): cast / tapped / target triggers (never in replay: I7)
         if (withSeq is TurnStartedEvent ts) Append(new PlayerTurnBeganEvent(0, ts.ActivePlayer, ts.TurnNumber)); // 0.3.1: 302.6 marks
         return withSeq;
     }
@@ -1250,11 +1278,11 @@ public sealed partial class GameEngine
         AutoAdvance();
     }
 
-    /// <summary>Test hook: set +1/+1 counters (absolute).</summary>
-    internal void TestSetCounters(int objectId, int count)
+    /// <summary>Test hook: set +1/+1 counters (absolute). 0.3.37: or hone counters (`kind` "hone"), as another effect removing them would.</summary>
+    internal void TestSetCounters(int objectId, int count, string? kind = null)
     {
         if (State.IsGameOver) return;
-        Append(new CounterChangedEvent(0, objectId, count));
+        Append(new CounterChangedEvent(0, objectId, count, kind));
         Pending = null;
         AutoAdvance();
     }
@@ -1474,14 +1502,103 @@ public sealed partial class GameEngine
     }
 
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
-        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false)
+        CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false,
+        string? condition = null, int? eventPlayer = null, int? eventAmount = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
+        if (condition != null && !TriggerConditionHolds(condition, controller, sourceObjectId)) return; // 0.3.37 (603.4): when it triggers
+        // 0.3.37 (v0.26, §5.2-5.3): "that player" / "that much" are stamped on the effect now (in state, I7).
+        if (pump != null && (eventPlayer != null || eventAmount != null)) pump = pump with { EventPlayer = eventPlayer, EventAmount = eventAmount };
         int tid = State.NextTriggerId;
         Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition }));
     }
+
+    /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §6, 603.4): a v0.6 intervening-if. `controls`: the controller controls at least
+    /// `atLeast` (default 1) permanents matching the selector; `is`: the ability's source is still on the battlefield and matches it. Read
+    /// through the full characteristics view (I21; never inside the layer pass). The same reader at trigger time, placement and resolution.</summary>
+    private bool TriggerConditionHolds(string json, int controller, int sourceId)
+    {
+        if (TestTriggerConditionIgnored) return true;
+        using var d = System.Text.Json.JsonDocument.Parse(json);
+        var r = d.RootElement;
+        string k = r.GetProperty("condition").GetString()!;
+        var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
+        int? host = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.HostOf(so, State)?.Id : null;
+        var ctx = new SelectorContext(sourceId, controller, host);
+        switch (k)
+        {
+            case "controls":
+                int need = r.TryGetProperty("atLeast", out var al) && al.TryGetInt32(out int n) ? n : 1, have = 0;
+                foreach (var id in State.Battlefield)
+                    if (State.Objects.TryGetValue(id, out var o) && Ctl(o, StoredCtl.Conditions) == controller
+                        && Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx) && ++have >= need) return true;
+                return false;
+            case "is":
+                return so != null && so.Zone == Zone.Battlefield && Selectors.Matches(sel, Amounts.FullCandidate(so, State, Cards), ctx);
+            default: throw new InvalidOperationException($"trigger condition '{k}' has no evaluator (the loader should have rejected it)");
+        }
+    }
+    /// <summary>0.3.37 (v0.26): a triggered effect resolved by ResolveB2Effect: counters (any subject), and damage to "that player", to a
+    /// chosen target, or dealt by the trigger object.</summary>
+    private static bool IsB2Effect(AbilityEffect e)
+        => e.Effect == CardEffect.AddCounters
+           || (e.Effect == CardEffect.DamageAny && (e.Word is "triggerPlayer" or "chosenTarget" || e.DamageSource != null || e.AmountFromEvent));
+
+    /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §4-§5): one triggered effect on its subject, read now (608.2h):
+    /// self (the source, if it is still that permanent, 400.7), host (the permanent the source is attached to now), triggerObject (if
+    /// still that permanent), group (the permanents matching now, 611.2c-style lock at resolution), chosenTarget (rechecked above,
+    /// 608.2b), triggerPlayer (the event's player). Counters: +1/+1 or hone (122.1j). Damage: the stated amount or the event's
+    /// (603.2g), from the source or the trigger object (its last-known information if it left, 608.2h, 113.7a). False when it paused.</summary>
+    private bool ResolveB2Effect(StackItem top, CardDefinition def, AbilityEffect e)
+    {
+        var tail = new ResolveTriggerTail(top.StackId, e.Effect == CardEffect.AddCounters ? SpellOutcome.Counters : SpellOutcome.AbilityDamage);
+        bool OnBf(int id, out GameObject o) => State.Objects.TryGetValue(id, out o!) && o.Zone == Zone.Battlefield;
+        Target? chosen = top.Targets.IsDefaultOrEmpty ? null : top.Targets[0];
+        if (e.Effect == CardEffect.AddCounters)
+        {
+            var ids = new List<int>();
+            switch (e.Word)
+            {
+                case "self": if (OnBf(top.SourceObjectId, out _)) ids.Add(top.SourceObjectId); break;
+                case "host": if (OnBf(top.SourceObjectId, out var hs) && EffectHooks.HostOf(hs, State) is { } h) ids.Add(h.Id); break;
+                case "triggerObject": if (e.TriggerObject is int to && OnBf(to, out _)) ids.Add(to); break;
+                case "chosenTarget": if (chosen is { Type: TargetType.Permanent } ct && OnBf(ct.Id, out _)) ids.Add(ct.Id); break;
+                case "group":
+                    {
+                        var gsel = EffectHooks.ParseSelectorCached(e.GroupSelector!);
+                        int? gh = State.Objects.TryGetValue(top.SourceObjectId, out var gso) ? EffectHooks.HostOf(gso, State)?.Id : null;
+                        var ctx = new SelectorContext(top.SourceObjectId, top.ControllerIndex, gh);
+                        ids.AddRange(State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var go) && Selectors.Matches(gsel, Amounts.FullCandidate(go, State, Cards), ctx)));
+                        break;
+                    }
+            }
+            int n = e.Amount is ComputedAmount ca ? AmountNow(ca, top.ControllerIndex, top.SourceObjectId, null, null) : e.Value;
+            if (n > 0)
+                foreach (var id in ids)
+                {
+                    var o = State.Objects[id];
+                    Append(e.CounterKind == "hone" ? new CounterChangedEvent(0, id, o.HoneCounters + n, "hone") : new CounterChangedEvent(0, id, o.PlusOneCounters + n));
+                }
+            return RunTail(tail, null);
+        }
+        // Damage.
+        int amount = e.AmountFromEvent ? e.EventAmount ?? 0 : e.Amount is ComputedAmount da ? AmountNow(da, top.ControllerIndex, top.SourceObjectId, null, null) : e.Value;
+        int src = e.DamageSource == "triggerObject" && e.TriggerObject is int dso ? dso : top.SourceObjectId;
+        LastKnownInfo? lki = OnBf(src, out _) ? null : (LastKnownFromLog(src) ?? (src == top.SourceObjectId ? FallbackLKI(def.Id, top.ControllerIndex) : null));
+        if (lki == null && !OnBf(src, out _)) return RunTail(tail, null);
+        int? rp = null, ro = null;
+        if (e.Word == "triggerPlayer") rp = e.EventPlayer;
+        else if (chosen is { } c) { if (c.Type == TargetType.Player) rp = c.Id; else ro = c.Id; }
+        if ((rp == null && ro == null) || (rp is int p && !State.Players[p].IsAlive) || (ro is int r && !OnBf(r, out _)) || amount <= 0) return RunTail(tail, null);
+        return DealAbilityDamage(src, top.ControllerIndex, amount, rp, ro, top.StackId, lki, tail);
+    }
+
+    /// <summary>TEST-ONLY ablation (0.3.37): v0.6 intervening-if conditions always hold.</summary>
+    internal static bool TestTriggerConditionIgnored;
+    /// <summary>TEST-ONLY ablation (0.3.37, ruling 6233943 ablation list): the condition is not rechecked on resolution.</summary>
+    internal static bool TestTriggerConditionNoRecheck;
 
     /// <summary>Zone-change trigger detection, read from the LOGGED move event (replay never runs this).
     /// Ability view is the layer-6 effective list (Humility silences dies-triggers):
@@ -1530,6 +1647,9 @@ public sealed partial class GameEngine
             if (hit is not TriggerEvent fired) continue;
             bool isEnter = fired == TriggerEvent.EntersBattlefield;
             if (isEnter ? mode == EnterMode.SkipEnter : mode == EnterMode.EnterOnly) continue; // J A2: a batch queues enters at its end
+            // 0.3.37 (v0.26, §2.5; 603.6a): "if it entered untapped": read on the entered permanent after the event (an entry
+            // replacement that tapped it is applied). Ablation EnterTappedTriggers is separate (becomesTapped).
+            if (isEnter && tr.EnterState is string es && (TestB2Ablation & B2Ablation.EnteredIgnored) == 0 && !(State.Objects.TryGetValue(mv.NewObject.Id, out var eso) && eso.Zone == Zone.Battlefield && eso.Tapped == (es == "tapped"))) continue;
             int controller = isEnter ? (State.Objects.TryGetValue(mv.NewObject.Id, out var nob) ? Ctl(nob, StoredCtl.Triggers) : mv.LastKnown.ControllerIndex) : LeaverController(mv); // I23
             var named = isEnter ? selfDef : def;
             string what = fired == TriggerEvent.EntersBattlefield ? "ETB"
@@ -1540,7 +1660,7 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
         }
     }
 
@@ -1567,9 +1687,10 @@ public sealed partial class GameEngine
         {
             if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
             if (!tr.On(TriggerEvent.EntersBattlefield)) continue;
+            if (tr.EnterState is string es && (TestB2Ablation & B2Ablation.EnteredIgnored) == 0 && entered.Tapped != (es == "tapped")) continue; // 0.3.37 (§2.5)
             QueueTrigger(Ctl(entered, StoredCtl.Triggers), edef.Id, entered.Id, $"{edef.Name} ETB", // I23
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
-                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
         }
     }
 
@@ -1588,7 +1709,7 @@ public sealed partial class GameEngine
                 bool hit = (TestCAblation & CAblation.DropStepScope) != 0 ? ctl == player : tr.Scope == "each" || ctl == player;
                 if (!hit) continue;
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} draw",
-                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
             }
         }
     }
@@ -1991,18 +2112,31 @@ public sealed partial class GameEngine
         return SubmitResult.Success();
     }
 
-    /// <summary>0.3.28 (walkthrough 2026-12-03 §B, I21): the permanents a triggered ability's chosen target may be, read from the
-    /// characteristics view the engine builds (types, subtypes, controller, mana value, power, toughness), relative to the trigger's
-    /// controller and source. Only `controller: you` selectors load (so hexproof and ward never apply: 702.11b, 702.21a).</summary>
+    /// <summary>0.3.28; 0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §5.1, closes O-30): the permanents and players a triggered ability's
+    /// chosen target may be, any controller, through the one legality function (TriggerTargetLegal). A permanent with ward under another
+    /// player is offered only if the trigger's controller can pay its ward from their mana pool now (D70: ward on a trigger's target is
+    /// paid at placement; no mana abilities are activated while a trigger is put on the stack, so an unaffordable target isn't offered).</summary>
     private ImmutableArray<TargetOption> TriggerTargetOptions(string spec, int controller, int sourceId)
     {
         var sel = ParseTargetSpec(spec);
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         foreach (var id in State.Battlefield)
-            if (State.Objects.TryGetValue(id, out var o) && TriggerTargetMatches(sel, o, controller, sourceId))
-                b.Add(new TargetOption(TargetType.Permanent, id, $"{(Cards.TryGet(o.DefinitionId, out var od) && od != null ? od.Name : o.DefinitionId)} #{id}"));
+            if (State.Objects.TryGetValue(id, out var o) && TriggerTargetLegal(sel, new Target(TargetType.Permanent, id), controller, sourceId))
+            {
+                var ward = TriggerWard(o, controller);
+                if (ward != null && !State.Players[controller].Mana.CanPay(ward) && (TestTriggerTargetAblation & TriggerTargetAblation.IgnoreWard) == 0) continue;
+                b.Add(new TargetOption(TargetType.Permanent, id, $"{(Cards.TryGet(o.DefinitionId, out var od) && od != null ? od.Name : o.DefinitionId)} #{id}", ward));
+            }
+        if (sel.Of is "player" or "any")
+            foreach (var p in State.Players)
+                if (p.IsAlive && TriggerTargetLegal(sel, new Target(TargetType.Player, p.Index), controller, sourceId))
+                    b.Add(new TargetOption(TargetType.Player, p.Index, $"player {p.Name}"));
         return b.ToImmutable();
     }
+
+    /// <summary>0.3.37 (702.21a, D29/D69/D70): the ward cost a trigger's controller pays to target this permanent (none for their own).</summary>
+    private ManaCost? TriggerWard(GameObject o, int controller)
+        => (TestTriggerTargetAblation & TriggerTargetAblation.IgnoreWard) != 0 || Ctl(o, StoredCtl.Protection) == controller ? null : WardOf(o);
 
     private static Selector ParseTargetSpec(string spec)
     {
@@ -2032,24 +2166,24 @@ public sealed partial class GameEngine
     [Flags] internal enum ProtectionAblation { None = 0, IgnoreTargeting = 1, IgnoreAttach = 2, IgnoreBlocking = 4, IgnoreDamage = 8 }
     internal static ProtectionAblation TestProtectionAblation { get; set; }
 
-    private bool TriggerTargetMatches(Selector sel, GameObject o, int controller, int sourceId)
+    /// <summary>0.3.37 (§5.1): the one legality test for a triggered ability's chosen target, at placement (603.3d) and on resolution
+    /// (608.2b). A permanent: on the battlefield, targetable by this controller and source (WhyUntargetable: shroud, hexproof,
+    /// protection), and matching the selector through the full characteristics view (I21). A player: alive and matching.</summary>
+    private bool TriggerTargetLegal(Selector sel, Target t, int controller, int sourceId)
     {
-        if (o.Zone != Zone.Battlefield) return false;
-        if (WhyUntargetable(o, controller, EffectHooks.SourceColors(sourceId, State, Cards)) != null) return false; // 0.3.36 (702.18a, 702.16b)
-        var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
-        bool creature = types.Contains("Creature");
-        bool leg = false, basic = false; // 0.3.35: supertypes ("target legendary creature you control"), as LiveCandidate reads them
-        if (EffectHooks.TryEffectiveDef(o, State, Cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
         if ((TestTriggerTargetAblation & TriggerTargetAblation.IgnoreSupertypes) != 0) sel = sel with { Supertypes = ImmutableArray<string>.Empty };
-        var view = new CharView(EffectHooks.DerivedController(o, State, Cards), types, subs.Select(SubtypeTable.Normalize).ToList(),
-            Supertypes: Supers(leg, basic), IsToken: o.IsToken, ManaValue: Amounts.ManaValue(o, State, Cards),
-            Power: creature ? EffectHooks.FullPower(o, State, Cards) : null, Toughness: creature ? EffectHooks.FullToughness(o, State, Cards) : null);
         if ((TestTriggerTargetAblation & TriggerTargetAblation.IgnoreStats) != 0) sel = sel with { Stats = ImmutableArray<StatTest>.Empty };
-        return Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, o.Id, view), new SelectorContext(sourceId, controller));
+        var ctx = new SelectorContext(sourceId, controller);
+        if (t.Type == TargetType.Player)
+            return t.Id >= 0 && t.Id < State.Players.Length && State.Players[t.Id].IsAlive && Selectors.Matches(sel, PlayerCandidate(t.Id), ctx);
+        if (t.Type != TargetType.Permanent || !State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield) return false;
+        if ((TestTriggerTargetAblation & TriggerTargetAblation.SkipUntargetable) == 0
+            && WhyUntargetable(o, controller, EffectHooks.SourceColors(sourceId, State, Cards)) != null) return false; // 702.18a, 702.11b, 702.16b
+        return Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx);
     }
 
     /// <summary>TEST-ONLY ablations (TriggeredTargetTests).</summary>
-    [Flags] internal enum TriggerTargetAblation { None = 0, IgnoreStats = 1, NoResolutionRecheck = 2, IgnoreSupertypes = 4 }
+    [Flags] internal enum TriggerTargetAblation { None = 0, IgnoreStats = 1, NoResolutionRecheck = 2, IgnoreSupertypes = 4, SkipUntargetable = 8, IgnoreWard = 16 }
     internal TriggerTargetAblation TestTriggerTargetAblation { get; set; }
 
     /// <summary>Place one queued trigger on the stack (intervening-if rechecked at placement). 0.3.28 (603.3d): a trigger with a
@@ -2068,6 +2202,11 @@ public sealed partial class GameEngine
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"controlsCommander failed at placement: {q.TriggerName}"));
             return true;
         }
+        if (q.Condition != null && !TriggerConditionHolds(q.Condition, q.Controller, q.SourceObjectId))
+        {
+            Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
+            return true;
+        }
         var targets = chosen ?? ImmutableArray<Target>.Empty;
         if (q.TargetSpec != null && chosen == null)
         {
@@ -2084,10 +2223,14 @@ public sealed partial class GameEngine
             }
             targets = ImmutableArray.Create(new Target(opts[0].Type, opts[0].Id));
         }
+        // 0.3.37 (702.21a, D70): ward on the chosen target is paid now, by the trigger's controller, from their pool (offered only if payable).
+        if (q.TargetSpec != null && targets.Length == 1 && targets[0].Type == TargetType.Permanent && State.Objects.TryGetValue(targets[0].Id, out var wo)
+            && TriggerWard(wo, q.Controller) is ManaCost wc && State.Players[q.Controller].Mana.TryPay(wc) is ManaPool after)
+            Append(new ManaPoolSetEvent(0, q.Controller, after));
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
-            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec, q.Optional));
+            q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec, q.Optional, q.Condition));
         return true;
     }
 
@@ -2329,8 +2472,9 @@ public sealed partial class GameEngine
             {
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (!tr.On(TriggerEvent.Attacks)) continue;
+                if (tr.Alone && resp.Assignments.Length != 1 && (GameEngine.TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5)
                 QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
             }
         }
         DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
@@ -3087,7 +3231,7 @@ public sealed partial class GameEngine
                 int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
                 if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
-                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional);
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
             }
         }
     }
@@ -3521,6 +3665,11 @@ public sealed partial class GameEngine
                 Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
                 return;
             }
+            if (top.Condition != null && !TestTriggerConditionNoRecheck && !TriggerConditionHolds(top.Condition, top.ControllerIndex, top.SourceObjectId))
+            {
+                Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null)); // 0.3.37 (603.4)
+                return;
+            }
             // The effect to execute is stated on the stack item (carried from queue time);
             // the definition is consulted only for names/LKI fallback, never for what to do.
             // This matters for cards with several triggers (each resolves its own effect).
@@ -3544,8 +3693,7 @@ public sealed partial class GameEngine
             if (top.TargetSpec != null && !top.Targets.IsEmpty && (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0)
             {
                 var tsel = ParseTargetSpec(top.TargetSpec);
-                if (!top.Targets.Any(t => t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var tob)
-                        && TriggerTargetMatches(tsel, tob, top.ControllerIndex, top.SourceObjectId)))
+                if (!top.Targets.Any(t => TriggerTargetLegal(tsel, t, top.ControllerIndex, top.SourceObjectId)))
                 {
                     Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
                     return;
@@ -3578,7 +3726,11 @@ public sealed partial class GameEngine
             }
             // 0.3.25 (v0.18, 608.2h): a computed amount is read now, once, as the ability resolves; else the value stated at queue time.
             int tv = top.Amount is ComputedAmount tca ? AmountNow(tca, top.ControllerIndex, top.SourceObjectId, null, null) : top.EffectValue;
-            if (top.Effect == CardEffect.DrawCards)
+            if (top.Pump is AbilityEffect b2 && IsB2Effect(b2)) // 0.3.37: before the fixed-player damage branch below
+            {
+                if (!ResolveB2Effect(top, def, b2)) return;
+            }
+            else if (top.Effect == CardEffect.DrawCards)
             {
                 DrawN(top.ControllerIndex, top.Amount != null ? tv : top.EffectValue <= 0 ? 1 : top.EffectValue,
                     new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityDraw));

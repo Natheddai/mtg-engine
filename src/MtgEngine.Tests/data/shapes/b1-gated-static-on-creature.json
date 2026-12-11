@@ -1,0 +1,38 @@
+{
+ "schemaVersion": "0.25",
+ "cards": [
+  {
+   "id": "shape_spidergirl",
+   "oracleId": "shape_spidergirl",
+   "name": "Shape Gated Creature",
+   "manaCost": "{1}{G}",
+   "types": [
+    "Creature"
+   ],
+   "text": "self flying during your turn",
+   "subtypes": [
+    "Human"
+   ],
+   "power": 2,
+   "toughness": 2,
+   "colors": [
+    "G"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "flying",
+     "affected": {
+      "self": true
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "turn",
+      "whose": "you"
+     }
+    }
+   ]
+  }
+ ]
+}

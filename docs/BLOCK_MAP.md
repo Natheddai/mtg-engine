@@ -1,7 +1,7 @@
 # Block map: the reviewer's universal build order vs the engine's vocabulary
 
 J item 7 (rulings d311b70, a47c668). For each block name in the reviewer's `notes/universal-build-order.md` (mtg-reviewer),
-the engine's own vocabulary at engine 0.3.36 / Card DSL v0.25, read from `contract/capabilities.json` and the open items in
+the engine's own vocabulary at engine 0.3.37 / Card DSL v0.26, read from `contract/capabilities.json` and the open items in
 `HANDOFF.md`. Built **from the block names only**, never from any Forge file. **supported** = the block's ordinary form loads
 and runs; **partial** = some forms; **missing** = no vocabulary yet. Like the note's counts, "supported" is an upper bound:
 amounts are fixed numbers or (0.3.25, v0.18) computed amounts in effect slots — `count`, `greatest`, `total`, `statOf`
@@ -14,19 +14,19 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 |---:|---|---|---|
 | 1 | `effect:Pump` | supported | effect `pump` (±N/±N or a computed amount, until end of turn or indefinite), `grantKeyword`; targeted, or the ability's own source (activated; triggered since 0.3.26) |
 | 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams, the equipped creature and (0.3.36) the source itself; (0.3.36) `grantAbility` (an activated or triggered ability, layer 6), `while` conditions `host`, `turn` and `controls` a selector, statics that work from the graveyard (`zone`). Missing: land-wide statics (O-20), the enchanted creature (O-10) |
-| 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount |
+| 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount; (0.3.37) triggered: "that player" (`triggerPlayer`), a chosen target of any controller, "that much" (`eventAmount`), dealt by the trigger object (`source`) |
 | 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6) |
 | 5 | `effect:Destroy` | supported | effect `destroy` (target) |
 | 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords, their own abilities since 0.3.27), predefined Treasure, living weapon's Germ; from spells and (0.3.27) triggered abilities. Missing: token supertypes such as legendary (O-3), from activated abilities |
 | 7 | `trigger:ChangesZone` | supported | `entersBattlefield`, `dies`, `leavesBattlefield`; self and watcher sources, "one or more" (I22); "enters or attacks" and other lists (`orOn`, 0.3.26) |
 | 8 | `effect:Draw` | supported | effect `draw` |
 | 9 | `keyword:Flying` | supported | keyword `flying` |
-| 10 | `effect:PutCounter` | partial | `addCounters` with `p1p1` (`poison` defined, not implemented) |
+| 10 | `effect:PutCounter` | partial | `addCounters` with `p1p1` (spells, activated; 0.3.37 triggered: itself, the trigger object, the equipped creature, a group, a chosen target of any controller) and (0.3.37) `hone` (122.1j, triggered only); `poison` defined, not implemented |
 | 11 | `effect:GainLife` | supported | effect `gainLife` |
 | 12 | `keyword:Enchant` | missing | Auras deferred (O-10; walkthrough reviewed); the `enchant` expansion is empty |
 | 13 | `trigger:Phase` | partial | `upkeep`, `endStep`, `firstMainPhase`, scopes each/self/you. Missing: other steps and phases |
 | 14 | `effect:Discard` | missing | discard exists as a cost only (and cleanup's rule discard) |
-| 15 | `trigger:SpellCast` | missing | no cast trigger event |
+| 15 | `trigger:SpellCast` | supported | (0.3.37) `castSpell` (601.2i): source {of: spell} over the spell as cast (types, subtypes, supertypes, colours, controller); a copy is not cast (707.10) |
 | 16 | `effect:LoseLife` | supported | effect `loseLife` (target or fixed player set) |
 | 17 | `effect:PumpAll` | partial | (0.3.36) a triggered `pump` over a group ("Samurai creatures you control get +1/+1", the set locked at resolution, 611.2c). Missing: in spells and activated abilities (`resolutionAffected`, O-5) |
 | 18 | `trigger:Attacks` | supported | `attacks` (self and watchers), also in a list ("whenever ~ enters or attacks", `orOn`, 0.3.26) |
@@ -73,8 +73,8 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 59 | `effect:CopyPermanent` | supported | `copyPermanent` (Clone, token copy; layer 1) |
 | 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure); (0.3.28) a triggered "attach target Equipment you control to it" (603.3d target); (0.3.36) "attach it to target creature you control; that creature gains ..." (Celestial Armor). Missing: Auras (O-10) |
 
-**Totals:** supported 30, partial 13, missing 17 (0.3.27: #25 Sacrifice missing → partial; 0.3.36: #17 PumpAll, #27 Tap, #44 CantBlockBy missing → partial). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
-reviewed), #14 Discard, #15 SpellCast, #19 Effect, #20 Dig, #22 Graveyard→Hand.
+**Totals:** supported 31, partial 13, missing 16 (0.3.27: #25 Sacrifice missing → partial; 0.3.36: #17 PumpAll, #27 Tap, #44 CantBlockBy missing → partial; 0.3.37: #15 SpellCast missing → supported). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
+reviewed), #14 Discard, #19 Effect, #20 Dig, #22 Graveyard→Hand.
 
 **Outside the 60 blocks** (milestone 1, 0.3.26): trigger events `blocks` and `becomesBlocked` (509.3a/c, self and watchers) and
 keyword `bushido` N (702.45). "Becomes tapped", "becomes the target", "beginning of combat" and "put into a graveyard from the
@@ -84,3 +84,8 @@ battlefield" are milestone 3.
 identity (702.16, all four parts: targeting, attaching, blocking, damage), `shroud` (702.18), landwalk (702.14), a granted ward with
 its cost (702.21), equip with a quality (Equip legendary / Human / commander, 702.6c), triggers on the trigger object ("that Dragon gains
 double strike", "destroy that creature") and a blocks/becomesBlocked partner ("a creature with deathtouch").
+
+**Outside the 60 blocks** (card batch 2, 0.3.37): trigger events `becomesTapped` (701.26a) and `becomesTarget` (601.2i, 602.2b,
+603.3d; `by` an opponent or you), `attacks` `alone` (506.5), "if it entered untapped" (`entered`), selector fields `attachedBy`
+("enchanted or equipped") and `anyOf` ("creature or Vehicle"), intervening-if `controls` with any selector and `atLeast`, and `is`
+(this object matches). Not yet: "beginning of combat"; `becomesTarget` from a copy or a changed target (O-44).

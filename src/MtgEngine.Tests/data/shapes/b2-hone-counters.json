@@ -1,0 +1,56 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "dwalin_weaponmaster",
+   "oracleId": "Dwalin Weaponmaster",
+   "name": "Dwalin Weaponmaster",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "entersBattlefield",
+      "source": {
+       "self": true
+      },
+      "orOn": [
+       "attacks"
+      ]
+     },
+     "effects": [
+      {
+       "node": "addCounters",
+       "kind": "hone",
+       "count": {
+        "kind": "fixed",
+        "n": 1
+       },
+       "target": {
+        "of": "permanent",
+        "controller": "you",
+        "subtypes": [
+         "Equipment"
+        ],
+        "mode": "each"
+       }
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Dwarf",
+    "Warrior"
+   ],
+   "supertypes": [
+    "Legendary"
+   ],
+   "power": 3,
+   "toughness": 3
+  }
+ ]
+}
