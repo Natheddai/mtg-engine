@@ -248,7 +248,7 @@ public sealed class V06Checker
     private void StaticParams(JsonElement a)
     {
         if (!a.TryGetProperty("static", out var s) || s.ValueKind != JsonValueKind.String || !T.StaticNodes.TryGetValue(s.GetString()!, out var node)) return;
-        var paramFields = T.AbilityKinds["static"].Fields.Where(f => f.Key is not ("static" or "affected" or "duration" or "while")).Select(f => f.Key);
+        var paramFields = T.AbilityKinds["static"].Fields.Where(f => f.Key is not ("static" or "affected" or "duration" or "while" or "zone")).Select(f => f.Key);
         foreach (var f in paramFields)
             if (a.TryGetProperty(f, out _) && !node.Allowed.Contains(f)) Fail(RejectionCauses.Slot, $"static '{s.GetString()}' takes no '{f}'");
         foreach (var f in node.Required)
@@ -259,6 +259,12 @@ public sealed class V06Checker
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
         KeywordParams(a, s.GetString() == "grantKeyword");
+        // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
+        // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
+        if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
+            && whc.ValueKind == JsonValueKind.String && whc.GetString() == "controls" && wh.TryGetProperty("selector", out var whs)
+            && ControlsDefinition(whs) == null && s.GetString() is "setController" or "changeTypes")
+            Fail(RejectionCauses.Unimplemented, $"'controls' with a selector on a layer-2/4 static ('{s.GetString()}') not implemented (613.8)");
         // AE (walkthrough §2.4/§6.2): "equipped creature" only where the 613.8a argument holds (StaticNode.HostAffected).
         if (a.TryGetProperty("affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _) && node.HostAffected != true)
             Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' affecting the equipped creature not implemented");
@@ -606,15 +612,18 @@ public sealed class V06Checker
         if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be a condition object"); return; }
         if (!v.TryGetProperty("condition", out var ck) || ck.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "condition needs a string 'condition'"); return; }
         string cn = ck.GetString()!;
-        if (!T.ConditionKinds.TryGetValue(cn, out var kind)) { Fail(RejectionCauses.Vocabulary, $"condition '{cn}' unknown"); return; }
+        if (!T.ConditionKinds.TryGetValue(cn, out var kind) || !InVersion(kind.Since)) { Fail(RejectionCauses.Vocabulary, $"condition '{cn}' unknown"); return; }
         if (pos != null && !kind.Positions.Contains(pos)) { Fail(RejectionCauses.Position, $"condition '{cn}' not legal in {pos}"); return; }
         int before = F.Count;
         Fields(v, kind.Params, new Ctx("condition", pos, null), skip: "condition");
-        if (!kind.Supported) { Fail(RejectionCauses.Unimplemented, $"condition '{cn}' not implemented"); return; }
+        bool supportedHere = kind.Supported || (pos != null && kind.SupportedSince != null && kind.SupportedSince.TryGetValue(pos, out var ss) && InVersion(ss));
+        if (!supportedHere) { Fail(RejectionCauses.Unimplemented, $"condition '{cn}' not implemented"); return; }
         if (cn == "controls" && F.Count == before)
         {
             bool atLeastOk = !v.TryGetProperty("atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1);
-            bool shape = v.TryGetProperty("selector", out var sel) && ControlsDefinition(sel) != null;
+            // 0.3.36 (v0.25, §5.3): a static's `while` takes any selector ("as long as you control a Mountain"); StaticParams limits
+            // it to layer 5-7 nodes.
+            bool shape = v.TryGetProperty("selector", out var sel) && (ControlsDefinition(sel) != null || (pos == "while" && InVersion(DslVocabulary.Batch1Since)));
             if (!atLeastOk || !shape) Fail(RejectionCauses.Unimplemented, "controls condition shape not implemented (definition selector, atLeast 1 only)");
         }
     }
@@ -819,7 +828,16 @@ public sealed class V06Checker
                         }
                     case "static":
                         if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
-                        if (a["while"] is JsonObject w) a["while"] = ReduceCondition(w);
+                        if (a["while"] is JsonObject w)
+                        {
+                            // 0.3.36 (v0.25, §5): host, turn and controls-with-a-selector ride whole (`whileV06`); the static's entry
+                            // carries them and EffectHooks.StaticConditionHolds reads them at each application (611.3a).
+                            string? wc = (string?)w["condition"];
+                            bool whole = wc is "host" or "turn";
+                            if (wc == "controls" && w["selector"] is JsonNode wsel) { using var wd = JsonDocument.Parse(wsel.ToJsonString()); whole = ControlsDefinition(wd.RootElement) == null; }
+                            if (whole) { a["whileV06"] = w.ToJsonString(); a.Remove("while"); }
+                            else a["while"] = ReduceCondition(w);
+                        }
                         break;
                 }
             }

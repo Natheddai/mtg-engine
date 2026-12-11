@@ -236,7 +236,9 @@ public sealed record StaticDef(
     List<string>? AddTypes = null, // changeTypes additions (card types)
     List<string>? RemoveTypes = null, // changeTypes removals (card types)
     List<string>? AddSubtypes = null, // changeTypes additions (subtypes)
-    List<string>? RemoveSubtypes = null // changeTypes removals (subtypes)
+    List<string>? RemoveSubtypes = null, // changeTypes removals (subtypes)
+    string? WhileCond = null, // 0.3.36 (v0.25): asLongAs host | turn | controls-with-a-selector condition, v0.6 JSON (EffectHooks.StaticConditionHolds)
+    string? Zone = null // 0.3.36 (v0.25): "graveyard" = functions from its owner's graveyard (113.6b); null = battlefield
 );
 
 /// <summary>One structured replacement ability (CR 614-616; hook slice wires

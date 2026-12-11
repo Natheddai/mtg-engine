@@ -650,6 +650,9 @@ public sealed partial class GameEngine
             DetectStaticEntry(ev.NewObject, ev.Seq);
             DetectReplacementEntry(ev.NewObject, ev.Seq);
         }
+        // 0.3.36 (113.6b, §6): a graveyard static ends when its card leaves the graveyard and starts when one is put there.
+        if (ev.FromZone == Zone.Graveyard) RetireSourceEffects(ev.OldObjectId, $"source left the graveyard ({ev.Reason})");
+        if (ev.NewObject.Zone == Zone.Graveyard) DetectStaticEntry(ev.NewObject, ev.Seq, "graveyard");
         WatchMove(ev); // E1: watchers (member of the open group, or a group of one)
     }
 
@@ -1326,17 +1329,18 @@ public sealed partial class GameEngine
     /// <summary>CR 611: a permanent's static abilities generate continuous
     /// effects as it enters (timestamp = the entry event's Seq). Logged facts;
     /// replay folds them without reading card definitions.</summary>
-    private void DetectStaticEntry(GameObject entered, int enterSeq)
+    private void DetectStaticEntry(GameObject entered, int enterSeq, string? zone = null)
     {
         if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Statics == null) return;
         foreach (var st in def.Statics)
         {
+            if (st.Zone != zone) continue; // 0.3.36 (113.6b): a graveyard static starts when its card is put into a graveyard (INT-22)
             int id = State.NextContinuousId;
             Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(
                 id, entered.Id, def.Id, st.Node, st.Power, st.Toughness,
                 st.Target, st.Duration, st.WhileControlsDef, st.WhileRequiresCommander, enterSeq,
                 st.Player, st.Colors.ToImmutableOrNull(), st.Keyword, st.AddTypes.ToImmutableOrNull(), st.RemoveTypes.ToImmutableOrNull(),
-                st.AddSubtypes.ToImmutableOrNull(), st.RemoveSubtypes.ToImmutableOrNull())));
+                st.AddSubtypes.ToImmutableOrNull(), st.RemoveSubtypes.ToImmutableOrNull(), WhileCond: st.WhileCond, SourceZone: st.Zone)));
         }
     }
 

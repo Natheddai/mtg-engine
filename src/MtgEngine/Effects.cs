@@ -173,8 +173,19 @@ public static class EffectHooks
         // I23: a static's "you" is its source's derived controller (a stolen anthem pumps the thief's team); retires the
         // D1 approximation "layers 5-7 read the stored controller".
         return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
-            new SelectorContext(src.Id, Ctl(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
+            new SelectorContext(src.Id, SourceYou(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
     }
+
+    /// <summary>0.3.36 (109.5, INT-22): a static's "you": its source's derived controller on the battlefield, its owner in a graveyard
+    /// (an object there has no controller; Anger).</summary>
+    internal static int SourceYou(GameObject src, GameState state, CardDatabase cards, StoredCtl group)
+        => src.Zone == Zone.Battlefield ? Ctl(src, state, cards, group) : src.OwnerIndex;
+
+    /// <summary>0.3.36 (113.6b, §6): the zone a static entry's source functions from (battlefield unless the entry says graveyard).</summary>
+    internal static bool InFunctioningZone(ContinuousEffectEntry e, GameObject src)
+        => src.Zone == (e.SourceZone == "graveyard" && !TestGraveyardStaticsOff ? Zone.Graveyard : Zone.Battlefield);
+    /// <summary>TEST-ONLY ablation (0.3.36 §6): graveyard statics read as battlefield statics (their source "must be on the battlefield").</summary>
+    internal static bool TestGraveyardStaticsOff;
 
     /// <summary>AE (I20, 701.3d, v06 §12.10): the permanent this object is attached to, or null. The only reader of
     /// `AttachedTo`: a stale id (host left the battlefield) reads as unattached. Ids and zones only (no Derived*, I21).</summary>
@@ -201,9 +212,66 @@ public static class EffectHooks
     {
         if (obj.Zone != Zone.Battlefield) return false;
         if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set; no source, no team match
-        if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
-        if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state, o => Ctl(o, state, cards, StoredCtl.Conditions))) return false;
+        if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || !InFunctioningZone(e, src)) return false;
+        if (e.Duration == "asLongAs")
+        {
+            // 0.3.36 (finding, 109.5): the while clause's "you" is the source's controller (it was the affected object's).
+            int you = TestWhileReadsAffected ? controller : SourceYou(src, state, cards, StoredCtl.Conditions);
+            if (!WhileHolds(e, you, state, o => Ctl(o, state, cards, StoredCtl.Conditions))) return false;
+            if (e.WhileCond != null && !StaticConditionHolds(e.WhileCond, src, you, state, cards, inPass: false)) return false;
+        }
         return TeamMatches(e.Target, obj, controller, types, src, state, cards);
+    }
+
+    /// <summary>TEST-ONLY ablation (0.3.36 finding): the while clause reads the affected object's controller (the pre-0.3.36 bug).</summary>
+    internal static bool TestWhileReadsAffected;
+    /// <summary>TEST-ONLY ablation (0.3.36 §5): StaticConditionHolds always answers true (the condition is ignored).</summary>
+    internal static bool TestIgnoreStaticCondition;
+
+    private sealed record StaticCond(string Kind, Selector? Sel, string? Whose);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, StaticCond> _staticConds = new(StringComparer.Ordinal);
+
+    /// <summary>0.3.36 (v0.25, walkthrough 2026-12-11 §5): the one evaluator of a static's host / turn / controls-with-a-selector
+    /// condition, read fresh at each application (611.3a, I10). <paramref name="you"/> is the source's controller (109.5).
+    /// host: the source is attached and its host matches, read from the host's printed/copied characteristics (no layer in this
+    /// engine changes supertypes; I21). turn: TurnHolds. controls: a permanent <paramref name="you"/> control matches, read through
+    /// the characteristics view without colours (the loader allows it on layer 5-7 statics only, so the layer-2/4 pass never asks).</summary>
+    internal static bool StaticConditionHolds(string json, GameObject src, int you, GameState state, CardDatabase cards, bool inPass)
+    {
+        if (TestIgnoreStaticCondition) return true;
+        var c = _staticConds.GetOrAdd(json, j =>
+        {
+            using var d = System.Text.Json.JsonDocument.Parse(j);
+            var r = d.RootElement;
+            string k = r.GetProperty("condition").GetString()!;
+            return new StaticCond(k, r.TryGetProperty("selector", out var s) ? Selectors.Parse(s) : null,
+                r.TryGetProperty("whose", out var w) ? w.GetString() : null);
+        });
+        var ctx = new SelectorContext(src.Id, you, HostOf(src, state)?.Id);
+        switch (c.Kind)
+        {
+            case "turn": return TurnHolds(c.Whose!, you, state);
+            case "host":
+                {
+                    var h = HostOf(src, state);
+                    if (h == null) return false;
+                    bool leg = false, basic = false;
+                    if (TryEffectiveDef(h, state, cards, out var hd) && hd != null) { leg = hd.IsLegendary; basic = hd.IsBasicLand; }
+                    var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
+                    var view = new CharView(h.ControllerIndex, PrintedTypes(h, state, cards), PrintedSubtypes(h, state, cards).Select(SubtypeTable.Normalize).ToList(),
+                        supers, h.IsToken, IsCommander: IsCommander(h));
+                    return Selectors.Matches(c.Sel!, new Candidate(CandidateKind.Permanent, h.Id, view), ctx);
+                }
+            case "controls":
+                if (inPass) throw new InvalidOperationException("'controls' with a selector inside the layer-2/4 pass (the loader rejects it there, 613.8)");
+                foreach (var id in state.Battlefield)
+                {
+                    if (!state.Objects.TryGetValue(id, out var o) || Ctl(o, state, cards, StoredCtl.Conditions) != you) continue;
+                    if (Selectors.Matches(c.Sel!, Amounts.PermanentCandidate(o, state, cards, colors: false), ctx)) return true;
+                }
+                return false;
+            default: throw new InvalidOperationException($"static condition '{c.Kind}' has no evaluator");
+        }
     }
 
     /// <summary>Layer-appropriate applicability, read as one call. Layers 2 and 4 (D1 Part B): membership in the entries the
@@ -270,13 +338,16 @@ public static class EffectHooks
 
     /// <summary>Whether a layer-2/4 entry applies to the object, given the object's running controller and types and the
     /// source's running controller (INT-2). Candidacy (611.2a/c, the selector's self/other) and the match in one place.</summary>
-    private static bool AppliesInPass(ContinuousEffectEntry e, GameObject obj, int controller, IReadOnlyList<string> types, int? sourceController, GameState state)
+    private static bool AppliesInPass(ContinuousEffectEntry e, GameObject obj, int controller, IReadOnlyList<string> types, int? sourceController, GameState state, CardDatabase cards)
     {
         if (obj.Zone != Zone.Battlefield) return false;
         if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set
-        if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
+        if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || !InFunctioningZone(e, src)) return false;
         // Inside the layer-2/4 derivation: the running pass, not DerivedController (that is what is being computed). I23 allowlist.
-        if (e.Duration == "asLongAs" && !WhileHolds(e, controller, state, o => o.ControllerIndex)) return false;
+        // 0.3.36 (finding, 109.5): "you" in the while clause is the source's controller, not the affected object's.
+        int you = TestWhileReadsAffected ? controller : sourceController ?? src.ControllerIndex;
+        if (e.Duration == "asLongAs" && !WhileHolds(e, you, state, o => o.ControllerIndex)) return false;
+        if (e.WhileCond != null && !StaticConditionHolds(e.WhileCond, src, you, state, cards, inPass: true)) return false;
         var sel = Selectors.Shorthand("staticAffected", e.Target);
         return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
             new SelectorContext(src.Id, sourceController ?? src.ControllerIndex, HostOf(src, state)?.Id));
@@ -304,7 +375,7 @@ public static class EffectHooks
         foreach (var x in objs) r.Applied2[x] = new List<ContinuousEffectEntry>();
         int? SrcCtl(ContinuousEffectEntry e, Dictionary<int, int> rr) => e.Origin != "resolution" && rr.TryGetValue(e.SourceObjectId, out var c) ? c : null;
         bool A2(ContinuousEffectEntry e, int x, Dictionary<int, int> rr)
-            => GivesController(e, SrcCtl(e, rr), state) != null && AppliesInPass(e, state.Objects[x], rr[x], printed[x], SrcCtl(e, rr), state);
+            => GivesController(e, SrcCtl(e, rr), state) != null && AppliesInPass(e, state.Objects[x], rr[x], printed[x], SrcCtl(e, rr), state, cards);
         Dictionary<int, int> After2(ContinuousEffectEntry f, Dictionary<int, int> rr)
         {
             var to = GivesController(f, SrcCtl(f, rr), state);
@@ -344,7 +415,7 @@ public static class EffectHooks
         foreach (var x in objs) r.Applied4[x] = new List<ContinuousEffectEntry>();
         int? Src4(ContinuousEffectEntry e) => e.Origin != "resolution" && R.TryGetValue(e.SourceObjectId, out var c) ? c : null;
         bool A4(ContinuousEffectEntry e, int x, Dictionary<int, List<string>> tt)
-            => e.Node == "changeTypes" && AppliesInPass(e, state.Objects[x], R[x], tt[x], Src4(e), state);
+            => e.Node == "changeTypes" && AppliesInPass(e, state.Objects[x], R[x], tt[x], Src4(e), state, cards);
         Dictionary<int, List<string>> After4(ContinuousEffectEntry f, Dictionary<int, List<string>> tt)
         {
             var n = new Dictionary<int, List<string>>(tt);
@@ -438,9 +509,9 @@ public static class EffectHooks
         int c = obj.ControllerIndex; var ty = PrintedTypes(obj, state, cards); var sub = PrintedSubtypes(obj, state, cards);
         var a2 = new List<ContinuousEffectEntry>(); var a4 = new List<ContinuousEffectEntry>();
         foreach (var st in pass.Order2)
-            if (st.ToPlayer is int to && AppliesInPass(st.Entry, obj, c, ty, st.SourceController, state)) { c = to; a2.Add(st.Entry); }
+            if (st.ToPlayer is int to && AppliesInPass(st.Entry, obj, c, ty, st.SourceController, state, cards)) { c = to; a2.Add(st.Entry); }
         foreach (var st in pass.Order4)
-            if (st.Entry.Node == "changeTypes" && AppliesInPass(st.Entry, obj, c, ty, st.SourceController, state))
+            if (st.Entry.Node == "changeTypes" && AppliesInPass(st.Entry, obj, c, ty, st.SourceController, state, cards))
             { ty = ChangeTypes(ty, st.Entry.RemoveTypes, st.Entry.AddTypes); sub = ChangeTypes(sub, st.Entry.RemoveSubtypes, st.Entry.AddSubtypes); a4.Add(st.Entry); }
         return (c, a2, ty, sub, a4);
     }

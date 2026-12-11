@@ -21,9 +21,12 @@ public static class B1ProtectionTests
     private static string Prot(params string[] cs) => "{\"kind\":\"keyword\",\"keyword\":\"protection\",\"from\":{\"colors\":[" + string.Join(",", cs.Select(c => "\"" + c + "\"")) + "]}}";
     private static string Grant(string kw, string affected, string extra = "")
         => "{\"kind\":\"static\",\"static\":\"grantKeyword\",\"keyword\":\"" + kw + "\"" + extra + ",\"affected\":" + affected + ",\"duration\":\"whileSourceRemains\"}";
+    internal static string EquipAbility(string cost) => Equip(cost);
     private static string Equip(string cost) => "{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"" + cost + "\"}]}";
     private static string Card(string id, string types, string body)
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{1}\",\"types\":[" + types + "]," + body + "}";
+    internal static string CreatureCard(string id, int p, int t, string abilities = "", string colors = "", string keywords = "", string subtypes = "\"Bear\"") => Creature(id, p, t, abilities, colors, keywords, subtypes);
+    internal static string EquipmentCard(string id, string abilities, string colors = "") => Equipment(id, abilities, colors);
     private static string Creature(string id, int p, int t, string abilities = "", string colors = "", string keywords = "", string subtypes = "\"Bear\"")
         => Card(id, "\"Creature\"", "\"subtypes\":[" + subtypes + "],\"power\":" + p + ",\"toughness\":" + t
             + (colors != "" ? ",\"colors\":[\"" + colors + "\"]" : "") + (keywords != "" ? ",\"keywords\":[" + keywords + "]" : "")
@@ -70,38 +73,38 @@ public static class B1ProtectionTests
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; }
         return new CardDatabase(merged.Values);
     }
-    private static GameEngine Setup(ulong seed, (int P, string[] Perms)[] boards, string[]? later = null, string land = "plateau", params string[] spells)
+    internal static GameEngine Setup(ulong seed, (int P, string[] Perms)[] boards, string[]? later = null, string land = "plateau", params string[] spells)
         => CostModifierTests.SetupWith(Db(), land, 2, seed, boards, (later ?? Array.Empty<string>()).Select(l => (0, l)).ToArray(), spells);
-    private static int One(GameEngine eng, string id, int p = 0) => eng.State.Battlefield.First(x => eng.State.Objects[x].DefinitionId == id && eng.State.Objects[x].ControllerIndex == p);
-    private static bool Has(GameEngine eng, int id, string kw) => EffectHooks.HasKeyword(eng.State.Objects[id], kw, eng.State, eng.Cards);
-    private static int? HostOf(GameEngine eng, int id) => EffectHooks.HostOf(eng.State.Objects[id], eng.State)?.Id;
-    private static void Fails(Action run, string what)
+    internal static int One(GameEngine eng, string id, int p = 0) => eng.State.Battlefield.First(x => eng.State.Objects[x].DefinitionId == id && eng.State.Objects[x].ControllerIndex == p);
+    internal static bool Has(GameEngine eng, int id, string kw) => EffectHooks.HasKeyword(eng.State.Objects[id], kw, eng.State, eng.Cards);
+    internal static int? HostOf(GameEngine eng, int id) => EffectHooks.HostOf(eng.State.Objects[id], eng.State)?.Id;
+    internal static void Fails(Action run, string what)
     {
         try { run(); }
         catch (Exception ex) { Console.WriteLine($"  {what}: {ex.Message.Split('\n')[0]}"); return; }
         Assert.Fail(what + ": the ablated run passed");
     }
-    private static void Ablated(GameEngine.ProtectionAblation a, Action body)
+    internal static void Ablated(GameEngine.ProtectionAblation a, Action body)
     {
         GameEngine.TestProtectionAblation = a;
         try { body(); } finally { GameEngine.TestProtectionAblation = GameEngine.ProtectionAblation.None; }
     }
     /// <summary>Activate an ability and return the target options it offers (the request is then cancelled by answering the first).</summary>
-    private static ImmutableArray<TargetOption> AbilityOptions(GameEngine eng, int p, int obj, int idx = 0)
+    internal static ImmutableArray<TargetOption> AbilityOptions(GameEngine eng, int p, int obj, int idx = 0)
     {
         var pr = ActivatedAbilityTests.Prio(eng, p);
         ActivatedAbilityTests.Must(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, p, PriorityActionType.ActivateAbility, obj, idx)), "activate");
         var t = (AbilityTargetsRequest)eng.Pending!;
         return t.Options;
     }
-    private static void Equip(GameEngine eng, int equipment, int target)
+    internal static void Equip(GameEngine eng, int equipment, int target)
     {
         TestHelpers.PlayLandThenTapAll(eng, 0);
         ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, equipment, 0, target), "equip");
         TestHelpers.ResolveAll(eng);
     }
     /// <summary>p0 attacks player 1 with <paramref name="attacker"/>; returns player 1's blocker request (null when none is asked).</summary>
-    private static DeclareBlockersRequest? AttackAndGetBlockers(GameEngine eng, int attacker)
+    internal static DeclareBlockersRequest? AttackAndGetBlockers(GameEngine eng, int attacker)
     {
         var dar = TestHelpers.PassToDeclare(eng, 0);
         ActivatedAbilityTests.Must(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray.Create(new AttackAssignment(attacker, 1)))), "attack");

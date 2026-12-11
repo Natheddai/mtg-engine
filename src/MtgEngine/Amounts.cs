@@ -125,7 +125,7 @@ public static class Amounts
     /// <summary>A permanent as a selector reads it (I21: computed here, through the characteristics view): derived controller,
     /// types and subtypes (layers 2, 4), colours (layer 5), printed supertypes, token-ness, and whether it is an attacking creature (506.4: declared
     /// as an attacker this combat and not removed from combat).</summary>
-    internal static Candidate PermanentCandidate(GameObject o, GameState state, CardDatabase cards)
+    internal static Candidate PermanentCandidate(GameObject o, GameState state, CardDatabase cards, bool colors = true)
     {
         var (types, subs) = EffectHooks.DerivedTypes(o, state, cards);
         bool leg = false, basic = false;
@@ -134,7 +134,7 @@ public static class Amounts
         var c = state.Combat;
         bool attacking = c != null && c.Attackers.Any(a => a.AttackerId == o.Id && !a.RemovedFromCombat) && !c.RemovedFromCombat.Contains(o.Id);
         return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, state, cards), types,
-            subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: EffectHooks.EffectiveColors(o, state, cards), IsAttacking: attacking,
+            subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: colors ? EffectHooks.EffectiveColors(o, state, cards) : null, IsAttacking: attacking,
             IsCommander: EffectHooks.IsCommander(o)));
     }
 }

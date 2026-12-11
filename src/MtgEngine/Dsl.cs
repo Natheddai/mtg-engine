@@ -1871,9 +1871,11 @@ public static partial class DslLoader
         }
         string tgt = a.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
         // AE: "equippedCreature" (relation host) is a v0.6-only word, for grantKeyword and modifyPT only (walkthrough §2.4).
-        bool hostWord = tgt == "equippedCreature" && v06Words;
-        if (hostWord && st is not ("grantKeyword" or "modifyPT"))
-        { why = $"static '{st}' affecting the equipped creature not implemented"; return false; }
+        // 0.3.36 (v0.25): also changeTypes (Brotherhood Regalia's "is an Assassin in addition", layer 4 reads HostOf: ids only, I20/I21),
+        // and "self" (Konda's Hatamoto) for the same nodes.
+        bool hostWord = (tgt == "equippedCreature" || tgt == "self") && v06Words;
+        if (hostWord && st is not ("grantKeyword" or "modifyPT" or "changeTypes"))
+        { why = tgt == "self" ? $"static '{st}' affecting its own source not implemented" : $"static '{st}' affecting the equipped creature not implemented"; return false; }
         if (!hostWord && !DslVocabulary.StaticTargetSet.Contains(tgt))
         {
             why = (tgt == "you" || tgt == "enchantedCreature")
@@ -1887,6 +1889,9 @@ public static partial class DslLoader
         // while clause (asLongAs only; same shapes as intervening-if).
         string? whileControls = null;
         bool whileCommander = false, hasWhile = false;
+        // 0.3.36 (v0.25): a reduced v0.6 static's host/turn/controls-selector condition (DslV06 Reduce), read by StaticConditionHolds.
+        string? whileV06 = v06Words && a.TryGetProperty("whileV06", out var wvEl) && wvEl.ValueKind == JsonValueKind.String ? wvEl.GetString() : null;
+        if (whileV06 != null) hasWhile = true;
         if (a.TryGetProperty("while", out var wEl) && wEl.ValueKind == JsonValueKind.Object)
         {
             hasWhile = true;
@@ -1983,8 +1988,10 @@ public static partial class DslLoader
                 why = $"static effect '{st}' unknown (statics: {string.Join(", ", DslVocabulary.StaticEffects)})";
                 return false;
         }
+        // 0.3.36 (v0.25, 113.6b): `zone: graveyard` (Anger); the battlefield is the default.
+        string? zone = v06Words && a.TryGetProperty("zone", out var zEl) && zEl.ValueKind == JsonValueKind.String && zEl.GetString() == "graveyard" ? "graveyard" : null;
         sdef = new StaticDef(legacyPump ? "modifyPT" : st, tgt, power, tough, dur, whileControls, whileCommander,
-            player, colors, keyword, addT, remT, addS, remS);
+            player, colors, keyword, addT, remT, addS, remS, whileV06, zone);
         return true;
     }
 

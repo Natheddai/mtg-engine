@@ -55,7 +55,11 @@ public sealed record SelField(string Type, string[]? Values, string[] Positions,
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null,
     string? Since = null, string? SupportedSince = null, string[]? ImplementedPositions = null, string[]? CountFields = null, string? CountOf = null);
 public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
-public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported);
+/// <param name="Since">0.3.36: first schema version with the kind (null = always).</param>
+/// <param name="SupportedSince">0.3.36: positions where the kind is implemented although `Supported` is false, with the first schema
+/// version (static `while` `turn`, v0.25).</param>
+public sealed record ConditionKind(Dictionary<string, FieldSpec> Params, string[] Positions, bool Supported, string? Since = null,
+    Dictionary<string, string>? SupportedSince = null);
 /// <param name="HostAffected">AE: true when the node is implemented with `affected: {relation:"host"}` ("equipped creature");
 /// null otherwise (manifest: written only when true). Walkthrough 2026-11-20 AE §2.4/§6.2: layer 6 and 7c only.</param>
 public sealed record StaticNode(string[] Allowed, string[] Required, bool AnyOf, bool? HostAffected = null);
@@ -177,7 +181,8 @@ public sealed record V06Tables(
         var sel = new Dictionary<string, SelField>(StringComparer.Ordinal)
         {
             ["of"] = new("enum", new[] { "any", "card", "permanent", "player", "spell" }, WithTgt(WithCost(WithSearch(allPos)))),
-            ["self"] = new("bool", null, new[] { "attachment", "costObject", "target", "triggerSource", CostTargets }),
+            ["self"] = new("bool", null, new[] { "attachment", "costObject", "staticAffected", "target", "triggerSource", CostTargets },
+                PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch1Since }), // 0.3.36: Konda's Hatamoto ("~ gets ... as long as")
             ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target", "triggerSource" }), // E1: "whenever equipped creature dies"
             ["types"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithTgt(WithCost(WithSearch(allPos)))),
             ["notTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithCost(WithSearch(allPos))),
@@ -253,6 +258,7 @@ public sealed record V06Tables(
             ["staticAffected"] = new()
             {
                 ["equippedCreature"] = "{\"of\":\"permanent\",\"relation\":\"host\"}", // AE (v0.6-only): 301.5a; only for StaticNodes with HostAffected
+                ["self"] = "{\"self\":true}", // 0.3.36 (v0.6-only): the static's own source (Konda's Hatamoto)
                 ["eachCreature"] = "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 ["otherCreaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"other\":true,\"types\":[\"Creature\"]}",
@@ -310,7 +316,11 @@ public sealed record V06Tables(
             ["controlsCommander"] = new(new(), allCond, true),
             ["opponents"] = new(new() { ["atLeast"] = Int(true, 1) }, allCond, false),
             ["selfState"] = new(new() { ["state"] = Enum(new[] { "attached", "tapped", "unattached", "untapped" }, true) }, new[] { "activateIf", "interveningIf", "while" }, false),
-            ["turn"] = new(new() { ["whose"] = Enum(new[] { "opponent", "you" }, true) }, new[] { "activateIf", "interveningIf" }, false),
+            ["turn"] = new(new() { ["whose"] = Enum(new[] { "opponent", "you" }, true) }, new[] { "activateIf", "interveningIf", "while" }, false,
+                SupportedSince: new() { ["while"] = DslVocabulary.Batch1Since }), // 0.3.36: statics' "during your turn" (O-33 static half)
+            // 0.3.36 (v0.25, walkthrough 2026-12-11 §5.1): "as long as equipped creature is <quality>": the static's source is attached
+            // and its host matches (printed/copied characteristics: no layer changes supertypes here, I21).
+            ["host"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "while" }, true, Since: DslVocabulary.Batch1Since),
             ["not"] = new(new() { ["of"] = Cond("nested") with { Required = true } }, allCond, false),
             ["all"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
             ["any"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
@@ -468,6 +478,8 @@ public sealed record V06Tables(
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.StaticEffects),
                     ["toughness"] = Int(),
                     ["while"] = Cond("while"),
+                    // 0.3.36 (v0.25, 113.6b): the zone the static functions from (Anger: graveyard).
+                    ["zone"] = Enum(new[] { "battlefield", "graveyard" }) with { Since = DslVocabulary.Batch1Since },
                 },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0, Array.Empty<string>(), Array.Empty<string>(), 0),
             // 0.3.21 (v0.16, walkthrough 2026-11-28 §6): a static cost modifier (601.2f). Part 1: spells, fixed mana amounts.
@@ -496,7 +508,7 @@ public sealed record V06Tables(
         var statics = new Dictionary<string, StaticNode>
         {
             ["changeColors"] = new(new[] { "colors" }, new[] { "colors" }, false),
-            ["changeTypes"] = new(new[] { "addSubtypes", "addTypes", "removeSubtypes", "removeTypes" }, Array.Empty<string>(), true),
+            ["changeTypes"] = new(new[] { "addSubtypes", "addTypes", "removeSubtypes", "removeTypes" }, Array.Empty<string>(), true, true), // 0.3.36: equipped creature (layer 4, HostOf ids only)
             ["definePT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
             ["grantKeyword"] = new(new[] { "cost", "from", "keyword", "walk" }, new[] { "keyword" }, false, true), // AE: equipped creature (layer 6); 0.3.36: from/walk/cost
             ["modifyPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false, true),  // AE: equipped creature (layer 7c)
@@ -838,7 +850,7 @@ public sealed record V06Tables(
     /// v0.1-v0.5 file using one of these words stays rejected both ways (the lowering cross-check stays equal).</summary>
     public static readonly (string Position, string Word)[] V06OnlyShorthands =
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
-          ("staticAffected", "equippedCreature"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
+          ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
           ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl") };   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";

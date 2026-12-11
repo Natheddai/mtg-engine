@@ -190,7 +190,9 @@ public sealed record ContinuousEffectEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,          // "resolution"; null = static ability
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? AffectedIds = null,  // 611.2c: locked set (object ids)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ControllerPlayer = null,  // setController: the resolved "you" (113.7a)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatedTurn = null        // turn created (302.6 after gain control)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatedTurn = null,       // turn created (302.6 after gain control)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileCond = null,       // 0.3.36: asLongAs v0.6 condition (StaticConditionHolds)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceZone = null       // 0.3.36: "graveyard" (113.6b, Anger); null = battlefield
 );
 
 /// <summary>One active replacement effect (CR 614-616; hook slice carries the
