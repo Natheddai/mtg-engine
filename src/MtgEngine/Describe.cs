@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Collections.Immutable;
 using System.Text.Json;
 // Deterministic plain-English renderer for Card DSL v0.1 documents.
 // The card compiler diffs this output against oracle text: every supported
@@ -127,19 +128,25 @@ public static class Describe
             "creaturesYouControl" => "Creatures you control",
             "eachCreature" => "All creatures",
             "equippedCreature" => "Equipped creature", // AE (301.5a)
+            "self" => def.Name, // 0.3.36 (Konda's Hatamoto)
             _ => "Creatures",
         };
+        bool one = s.Target is "equippedCreature" or "self";
         string tail = s.Duration switch
         {
             "untilEndOfTurn" => " until end of turn",
             "whileSourceRemains" => $" for as long as {def.Name} remains on the battlefield",
             "asLongAs" when s.WhileRequiresCommander => " as long as you control your commander",
             "asLongAs" when s.WhileControlsDef != null => $" as long as you control {Article(s.WhileControlsDef)} {s.WhileControlsDef}",
+            "asLongAs" when s.WhileCond != null => " " + WhilePhrase(s.WhileCond), // 0.3.36
             "asLongAs" => "",
             _ => "",
         };
-        return s.Node switch
+        string sentence = s.Node switch
         {
+            "grantKeyword" when (s.Keyword ?? "").Contains(':') || s.Target == "self" => $"{who} {(one ? "has" : "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.", // 0.3.36: parameterised keywords
+            "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
+                $"{who} {(one ? "has" : "have")} \"{GrantedText(ga[gi])}\"{tail}.", // 0.3.36 (113.10)
             "pump" or "modifyPT" => $"{who} get {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
             "definePT" => $"{who} have base power and toughness {s.Power}/{s.Toughness}{tail}.",
             "setPT" => $"{who} become {s.Power}/{s.Toughness}{tail}.",
@@ -151,6 +158,52 @@ public static class Describe
             "setController" => $"{who} are controlled by {s.Player}{tail}.",
             _ => $"{who} get {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
         };
+        return s.Zone == "graveyard" ? $"As long as {def.Name} is in your graveyard, " + char.ToLowerInvariant(sentence[0]) + sentence[1..] : sentence; // 0.3.36 (113.6b)
+    }
+
+    /// <summary>0.3.36: a static's v0.6 `while` (host, turn, controls a selector) in words.</summary>
+    private static string WhilePhrase(string json)
+    {
+        using var d = JsonDocument.Parse(json);
+        var r = d.RootElement;
+        string kind = r.GetProperty("condition").GetString()!;
+        Selector? sel = r.TryGetProperty("selector", out var se) ? Selectors.Parse(se) : null;
+        return kind switch
+        {
+            "turn" => r.TryGetProperty("whose", out var w) && w.GetString() == "opponent" ? "during an opponent's turn" : "during your turn",
+            "host" when sel != null => "as long as equipped creature is " + (sel.Commander == true ? "a commander" : Article(SelectorNoun(sel, false)) + " " + SelectorNoun(sel, false)),
+            "controls" when sel != null => $"as long as you control {Article(SelectorNoun(sel, false))} {SelectorNoun(sel, false)}",
+            _ => "as long as a condition holds",
+        };
+    }
+
+    private static string GrantedText(GrantedAbility g)
+        => g.Trigger != null ? TriggerSentence(new CardDefinition("", "this creature", "", null, null, null, ""), g.Trigger)
+            : g.Activated is { } a && a.Text != "" ? a.Text : "an activated ability";
+
+    /// <summary>0.3.36: a keyword in running text: "protection from black", "nonbasic landwalk", "ward {2}".</summary>
+    internal static string KeywordPhrase(string kw)
+    {
+        if (kw.StartsWith("protection:", StringComparison.Ordinal))
+        {
+            string q = kw["protection:".Length..];
+            return q == "outsideCommanderIdentity" ? "protection from each color that's not in your commander's color identity"
+                : "protection from " + q switch { "W" => "white", "U" => "blue", "B" => "black", "R" => "red", "G" => "green", _ => q };
+        }
+        if (kw.StartsWith("landwalk:", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var d = JsonDocument.Parse(kw["landwalk:".Length..]);
+                var sel = Selectors.Parse(d.RootElement);
+                string pre = sel.NotSupertypes.IsDefaultOrEmpty ? "" : string.Join(" ", sel.NotSupertypes.Select(x => "non" + x.ToLowerInvariant())) + " ";
+                string sub = sel.Subtypes.IsEmpty ? "land" : string.Join(" ", sel.Subtypes).ToLowerInvariant();
+                return pre + sub + "walk";
+            }
+            catch (JsonException) { return "landwalk"; }
+        }
+        if (kw.StartsWith("ward:", StringComparison.Ordinal)) return "ward " + kw["ward:".Length..];
+        return kw switch { Keywords.CantBeBlocked => "\"can't be blocked\"", _ => kw.Replace('_', ' ') };
     }
 
     private static string Signed(int n) => n >= 0 ? $"+{n}" : $"{n}";
@@ -325,8 +378,18 @@ public static class Describe
         Keywords.CantAttack => $"{def.Name} can't attack.",
         Keywords.CantBlock => $"{def.Name} can't block.",
         Keywords.Ward => def.WardCost != null ? $"Ward {def.WardCost}." : "Ward.",
+        Keywords.Shroud => "Shroud.", // 0.3.36
+        Keywords.CantBeBlocked => $"{def.Name} can't be blocked.", // 0.3.36
+        _ when kw.Contains(':') => char.ToUpperInvariant(KeywordPhrase(kw)[0]) + KeywordPhrase(kw)[1..] + ".", // 0.3.36: protection, landwalk
         _ => kw + ".",
     };
+
+    private static string GroupNoun(string json)
+    {
+        using var d = JsonDocument.Parse(json);
+        var sel = Selectors.Parse(d.RootElement);
+        return SelectorNoun(sel, true) + (sel.Controller == "you" ? " you control" : sel.Controller == "opponent" ? " your opponents control" : "");
+    }
 
     /// <summary>E1: "Whenever another nontoken Goblin creature you control dies".</summary>
     private static string WatcherWhen(TriggerDef t)
@@ -410,6 +473,7 @@ public static class Describe
             _ => $"When {def.Name} triggers",
         };
         if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(t); // E1 (G1: a step trigger's source is "you")
+        if (t.Partner != null) when += " by a creature" + (t.Partner.Keywords.IsDefaultOrEmpty ? "" : " with " + string.Join(" and ", t.Partner.Keywords.Select(k => k.Replace('_', ' ')))); // 0.3.36 (INT-23)
         if (t.IfControls != null) when += $", if you control {Article(t.IfControls)} {t.IfControls}";
         if (t.RequiresCommander) when += ", if you control your commander";
         string what = t.Effect switch
@@ -428,7 +492,14 @@ public static class Describe
             CardEffect.CreateToken when t.TokenId != null => t.EffectValue == 1 ? "create a token (described below)" : $"create {t.EffectValue} tokens (described below)", // 0.3.27
             CardEffect.Sacrifice => "sacrifice it", // 0.3.27 (701.21a)
             CardEffect.Attach when t.TargetSpec != null => $"attach target {TargetNoun(t.TargetSpec)} to it", // 0.3.28 (603.3d)
-            CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to target {TargetNoun(t.TargetSpec)}", // 0.3.35 (301.5b)
+            CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to target {TargetNoun(t.TargetSpec)}"
+                + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
+                    + (cg.Duration == "indefinite" ? "" : " until end of turn") : ""), // 0.3.35 (301.5b); 0.3.36 attach-then-grant
+            CardEffect.DestroyTargetCreature when t.Pump is { Word: "triggerObject" } => "destroy that creature", // 0.3.36
+            CardEffect.GrantKeyword when t.Pump is { Word: "triggerObject" } tg => $"that creature gains {AndList((tg.Keywords ?? ImmutableArray.Create(tg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
+                + (tg.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.36
+            CardEffect.Pump when t.Pump is { Word: "group", GroupSelector: { } gs } gp => $"{GroupNoun(gs)} get {(gp.Power >= 0 ? "+" : "")}{gp.Power}/{(gp.Toughness >= 0 ? "+" : "")}{gp.Toughness}"
+                + (gp.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.36 (611.2c)
             CardEffect.Pump when t.Pump is { } pe => $"it gets {(pe.Power >= 0 ? "+" : "")}{pe.Power}/{(pe.Toughness >= 0 ? "+" : "")}{pe.Toughness}"
                 + (pe.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.26 (bushido 702.45a)
             _ => t.Effect.ToString(),

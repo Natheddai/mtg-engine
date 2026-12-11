@@ -65,6 +65,8 @@ public enum CardEffect
     /// <summary>0.3.35 (ruling deb93ed-card-pool; 301.5b, 701.3a): a triggered ability attaches its own source (an Equipment) to
     /// its chosen target ("When this Equipment enters, attach it to target creature you control").</summary>
     AttachSourceTo,
+    /// <summary>0.3.36 (v0.25, 701.26a): an activated ability's "tap target creature" (Wrench's granted ability).</summary>
+    TapTarget,
 }
 
 public enum TriggerEvent
@@ -126,7 +128,15 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IfYouDid = false,
     // 0.3.30 (v0.23, CR 706): RollDice — the die's number of sides (Value is the number of dice).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sides = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sides = 0,
+    // 0.3.36 (v0.25, 702.6c): an equip quality, a selector (JSON) the target must also match ("Equip legendary creature").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null,
+    // 0.3.36 (v0.25, walkthrough §8.2-8.4): a triggered effect's subject. Word "triggerObject": the object the trigger saw (set at queue
+    // time in TriggerObject: Mirror Shield's blocker, Atarka's attacking Dragon); "group": the permanents matching GroupSelector at
+    // resolution (611.2c, Nagao); "chosenTarget": the trigger's chosen target (Celestial Armor's "that creature").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TriggerObject = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupSelector = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Keywords = null); // 0.3.36: "gains A and B" (one entry each)
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -142,7 +152,9 @@ public sealed record ActivatedDef(
     bool IfControlsCommander = false,    // activateIf controlsCommander
     string Text = "",
     string? Keyword = null,                  // 0.3.22: "equip" when this ability is the expansion of the equip keyword (702.6)
-    CostModifierDef? SelfCostModifier = null) // 0.3.22 (v0.17, W4): "this ability costs ... less" (abilities[i].costModifier)
+    CostModifierDef? SelfCostModifier = null, // 0.3.22 (v0.17, W4): "this ability costs ... less" (abilities[i].costModifier)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null, // 0.3.36: a granted ability's source definition (113.10)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0) // 0.3.36: its index in that definition's GrantedAbilities
 {
     /// <summary>The effect that targets (at most one), else the first: target legality reads it.</summary>
     [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];
@@ -200,7 +212,10 @@ public sealed record TriggerDef(
     // is put on the stack (603.3d) and checked again on resolution (608.2b). Today: a triggered attach's attachment (Frodo).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null,
     // 0.3.29 (v0.22, ruling 55a36c4 slice 4b): "you may" — the controller chooses on resolution (603.5, 608.2d).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false,
+    // 0.3.36 (v0.25, §8.2, INT-23): blocks / becomesBlocked: the other creature must match this when the block is declared; one
+    // trigger per matching partner, which is the trigger object.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Partner = null
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
@@ -236,8 +251,15 @@ public sealed record StaticDef(
     List<string>? AddTypes = null, // changeTypes additions (card types)
     List<string>? RemoveTypes = null, // changeTypes removals (card types)
     List<string>? AddSubtypes = null, // changeTypes additions (subtypes)
-    List<string>? RemoveSubtypes = null // changeTypes removals (subtypes)
+    List<string>? RemoveSubtypes = null, // changeTypes removals (subtypes)
+    string? WhileCond = null, // 0.3.36 (v0.25): asLongAs host | turn | controls-with-a-selector condition, v0.6 JSON (EffectHooks.StaticConditionHolds)
+    string? Zone = null, // 0.3.36 (v0.25): "graveyard" = functions from its owner's graveyard (113.6b); null = battlefield
+    int? GrantIndex = null // 0.3.36 (v0.25): grantAbility: index into the source definition's GrantedAbilities
 );
+
+/// <summary>0.3.36 (v0.25, 113.10, 613.1f): one ability a grantAbility static gives ("equipped creature has '...'"): exactly one of an
+/// activated or a triggered ability, stored on the granting card's definition.</summary>
+public sealed record GrantedAbility(ActivatedDef? Activated, TriggerDef? Trigger);
 
 /// <summary>One structured replacement ability (CR 614-616; hook slice wires
 /// permanents' replacement abilities). ReplacesEvent: draw | damage | dies |
@@ -337,7 +359,9 @@ public sealed record CardDefinition(
     List<string>? ColorIdentity = null, // 0.3.22 (ruling 11dcff7 P1): `colorIdentity` data (903.4); commander identity and deck legality only, never colour
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null, // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpPower = 0, // 0.3.35: a pump spell's +N (Effect = Pump)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpToughness = 0 // 0.3.35: a pump spell's +M
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpToughness = 0, // 0.3.35: a pump spell's +M
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null, // 0.3.36: an ability's spell view: its equip quality (702.6c)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null // 0.3.36: abilities its grantAbility statics give (113.10)
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
@@ -399,6 +423,13 @@ public static class Keywords
     public const string Flash = "flash";
     public const string CantAttack = "cant_attack";
     public const string CantBlock = "cant_block";
+    public const string Shroud = "shroud"; // 0.3.36 (702.18)
+    public const string CantBeBlocked = "cant_be_blocked"; // 0.3.36: "can't be blocked" (509.1b), a declared non-CR keyword like cant_block
+    // 0.3.36: parameterised keywords live in the same set as canonical strings (walkthrough 2026-12-11 §2); not listed as names.
+    internal const string ProtectionPrefix = "protection:"; // + colour letter (702.16a)
+    internal const string ProtectionOutsideCommanderIdentity = "protection:outsideCommanderIdentity"; // expanded at read time (702.16h)
+    internal const string LandwalkPrefix = "landwalk:"; // + canonical selector JSON (702.14a)
+    internal const string WardPrefix = "ward:"; // + mana cost (702.21a, granted ward)
 }
 
 public sealed class CardDatabase

@@ -80,7 +80,8 @@ public sealed partial class GameEngine
     {
         d = null!;
         if (!EffectHooks.TryEffectiveDef(o, State, Cards, out var e) || e == null) return false;
-        d = e;
+        var acts = EffectHooks.EffectiveActivated(o, e, State, Cards); // 0.3.36: granted abilities follow the printed ones (113.10)
+        d = ReferenceEquals(acts, e.Activated) ? e : e with { Activated = acts };
         return true;
     }
 
@@ -90,7 +91,7 @@ public sealed partial class GameEngine
         if (!State.Objects.TryGetValue(objId, out var o)) return false;
         if (!AbilityDefOf(o, out var d) || d.Activated == null) return false;
         if (idx < 0 || idx >= d.Activated.Count) return false;
-        if (o.Zone == Zone.Battlefield && EffectHooks.AbilitiesRemoved(o, State, Cards)) return false; // 613.1f: layer 6 removed them
+        if (o.Zone == Zone.Battlefield && d.Activated[idx].GrantedFrom == null && EffectHooks.AbilitiesRemoved(o, State, Cards)) return false; // 613.1f: layer 6 removed them (a later grant stays, GrantedAbilitiesOf)
         obj = o; def = d; ab = d.Activated[idx];
         return true;
     }
@@ -98,14 +99,17 @@ public sealed partial class GameEngine
     /// <summary>The ability seen as the one-effect spell with the same effect: target legality and resolution reuse the spell code.</summary>
     /// <summary>The ability's targeted (or first) effect seen as the one-effect spell with the same effect: target legality reuses
     /// the spell code. The layer effects target "target creature" exactly like addCounters, so they borrow its legality.</summary>
-    private static CardDefinition AbilityAsSpell(CardDefinition def, ActivatedDef ab)
+    private CardDefinition AbilityAsSpell(CardDefinition def, ActivatedDef ab, int sourceId)
     {
         var p = ab.Primary;
-        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl ? CardEffect.AddCounters : p.Effect;
+        // 0.3.36 (702.16b): an ability's "spell view" carries its SOURCE's colours (layer 5; printed when the source is gone, O-42),
+        // which the target check reads for protection.
+        var cols = EffectHooks.SourceColors(sourceId, State, Cards).ToList();
+        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl or CardEffect.TapTarget ? CardEffect.AddCounters : p.Effect;
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
-            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind,
+            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality,
         };
     }
 
@@ -129,7 +133,7 @@ public sealed partial class GameEngine
 
     // ------------------------------------------------------------------ legality (offer and submit)
     /// <summary>Null when the ability can be activated now (targets and ward aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
-    private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false)
+    private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false, bool withSources = false)
     {
         if (!TryAbility(objId, idx, out var o, out var def, out var ab)) return $"Object {objId} has no activated ability #{idx}.";
         if (!def.Supported) return $"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.";
@@ -163,7 +167,12 @@ public sealed partial class GameEngine
         // D53. 0.3.22 (ruling 11dcff7, 601.2c then 601.2f via 602.2b): a targeted ability is priced per target (a modifier may
         // depend on the target, and ward is per target), so its affordability is AbilityTargetOptions' (some legal target makes it
         // payable), which every caller checks. An untargeted ability is priced here.
-        if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m))
+        // 0.3.36 (F3 of 9907b3c-review, 601.2g via 602.2b): at activation (withSources) an untargeted non-mana ability is refused only
+        // when the pool plus the payer's {T}-only sources can't pay it, like a targeted one (AbilityTargetOptions); the priority offer
+        // keeps the pool-only check (its NeedsMana pricing adds the plan).
+        if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m)
+            && !(withSources && !ab.IsManaAbility && (TestMpAblation & MpAblation.PoolOnlyUntargeted) == 0
+                 && Feasible(State.Players[player].Mana, m, PaymentSources(player, PaymentExclude(objId, ab)))))
             return $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
     }
@@ -182,7 +191,7 @@ public sealed partial class GameEngine
         if ((TestMpAblation & MpAblation.PoolOnlyTargets) != 0) return PoolPayableTargetOptions(sourceId, def, ab, player);
         var pool = State.Players[player].Mana;
         var src = PaymentSources(player, PaymentExclude(sourceId, ab));
-        return LegalTargetOptions(AbilityAsSpell(def, ab), player)
+        return LegalTargetOptions(AbilityAsSpell(def, ab, sourceId), player)
             .Where(opt => Feasible(pool, TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player), src))
             .ToImmutableArray();
     }
@@ -192,7 +201,7 @@ public sealed partial class GameEngine
     private ImmutableArray<TargetOption> PoolPayableTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
     {
         var pool = State.Players[player].Mana;
-        return LegalTargetOptions(AbilityAsSpell(def, ab), player)
+        return LegalTargetOptions(AbilityAsSpell(def, ab, sourceId), player)
             .Where(opt => pool.CanPay(TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player)))
             .ToImmutableArray();
     }
@@ -215,7 +224,7 @@ public sealed partial class GameEngine
                     continue;
                 }
                 if (TestHideAffordableOffers || WhyCannotActivate(pi, id, ab.Index, ignoreMana: true) != null) continue;
-                if (ab.TargetsRequired > 0 && LegalTargetOptions(AbilityAsSpell(def, ab), pi).IsEmpty) continue;
+                if (ab.TargetsRequired > 0 && LegalTargetOptions(AbilityAsSpell(def, ab, id), pi).IsEmpty) continue;
                 yield return (act, true);
             }
         }
@@ -224,7 +233,7 @@ public sealed partial class GameEngine
     // ------------------------------------------------------------------ choose phase
     private SubmitResult BeginActivation(PriorityActionRequest req, int objId, int idx)
     {
-        string? why = WhyCannotActivate(req.PlayerIndex, objId, idx);
+        string? why = WhyCannotActivate(req.PlayerIndex, objId, idx, withSources: true);
         if (why != null) return SubmitResult.Fail(why);
         TryAbility(objId, idx, out _, out var def, out var ab);
         if (ab.TargetsRequired > 0 && AbilityTargetOptions(objId, def, ab, req.PlayerIndex).IsEmpty)
@@ -364,7 +373,7 @@ public sealed partial class GameEngine
             var p = ab.Primary;
             var item = new StackItem(sid, StackItemKind.ActivatedAbility, def.Id, a.Player, o.Id, a.Targets,
                 TriggerName: $"{def.Name}: {ab.Text}", Effect: p.Effect, EffectValue: p.Value, EffectTargetPlayer: p.TargetPlayer,
-                AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull());
+                AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull(), GrantedFrom: ab.GrantedFrom, GrantedIndex: ab.GrantedIndex);
             Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
@@ -424,6 +433,16 @@ public sealed partial class GameEngine
         return RunTail(tail, null);
     }
 
+    /// <summary>0.3.36 (113.7a): the activated ability a stack item is: a granted one is read from its granting definition (the grant
+    /// may have ended), a printed one from the source's definition.</summary>
+    internal ActivatedDef? AbilityOfItem(StackItem top, CardDefinition def)
+    {
+        if (top.GrantedFrom != null)
+            return Cards.TryGet(top.GrantedFrom, out var g) && g?.GrantedAbilities is { } gl && top.GrantedIndex < gl.Count && gl[top.GrantedIndex].Activated is { } ga
+                ? ga with { Index = top.AbilityIndex, GrantedFrom = top.GrantedFrom, GrantedIndex = top.GrantedIndex } : null;
+        return def.Activated != null && top.AbilityIndex < def.Activated.Count ? def.Activated[top.AbilityIndex] : null;
+    }
+
     // ------------------------------------------------------------------ resolution
     /// <summary>608.2b: recheck the target with the ability's own legality (the controller is the ability's, 113.7a); all illegal
     /// means the ability does nothing and leaves the stack. The source leaving is not a fizzle. Then the effect list runs in
@@ -431,10 +450,8 @@ public sealed partial class GameEngine
     private void ResolveActivated(StackItem top, CardDefinition def)
     {
         int ctl = top.ControllerIndex;
-        if (def.Activated == null || top.AbilityIndex >= def.Activated.Count)
-            throw new InvalidOperationException($"activated ability #{top.AbilityIndex} of {def.Id} missing at resolution");
-        var ab = def.Activated[top.AbilityIndex];
-        var sdef = AbilityAsSpell(def, ab);
+        var ab = AbilityOfItem(top, def) ?? throw new InvalidOperationException($"activated ability #{top.AbilityIndex} of {def.Id} missing at resolution");
+        var sdef = AbilityAsSpell(def, ab, top.SourceObjectId);
         Target? tgt = null;
         if (ab.TargetsRequired > 0)
         {
@@ -574,6 +591,11 @@ public sealed partial class GameEngine
             case CardEffect.GrantKeyword:
             case CardEffect.GainControl:
                 CreateResolutionEffect(run, e, tgt);
+                return RunTail(next, null);
+            case CardEffect.TapTarget:
+                // 0.3.36 (701.26a): tap it; an already-tapped permanent stays tapped (nothing happens).
+                if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var tt) && tt.Zone == Zone.Battlefield && !tt.Tapped)
+                    Append(new ObjectTappedEvent(0, tt.Id, true));
                 return RunTail(next, null);
             case CardEffect.Attach:
                 // AE (702.6a): the target was rechecked above (608.2b); the source and 701.3b are checked by ResolveAttach.

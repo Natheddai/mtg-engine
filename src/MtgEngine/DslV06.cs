@@ -194,6 +194,9 @@ public sealed class V06Checker
         if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
+        if (kind == "keyword") KeywordParams(a, true); // 0.3.36
+        if (kind == "keyword" && a.TryGetProperty("target", out _) && !(a.TryGetProperty("keyword", out var tk) && tk.ValueKind == JsonValueKind.String && tk.GetString() == "equip"))
+            Fail(RejectionCauses.Slot, "'target' belongs to equip only (702.6c)");
         if (kind == "keyword" && depth == 0) Expand(a);
     }
 
@@ -247,7 +250,7 @@ public sealed class V06Checker
     private void StaticParams(JsonElement a)
     {
         if (!a.TryGetProperty("static", out var s) || s.ValueKind != JsonValueKind.String || !T.StaticNodes.TryGetValue(s.GetString()!, out var node)) return;
-        var paramFields = T.AbilityKinds["static"].Fields.Where(f => f.Key is not ("static" or "affected" or "duration" or "while")).Select(f => f.Key);
+        var paramFields = T.AbilityKinds["static"].Fields.Where(f => f.Key is not ("static" or "affected" or "duration" or "while" or "zone")).Select(f => f.Key);
         foreach (var f in paramFields)
             if (a.TryGetProperty(f, out _) && !node.Allowed.Contains(f)) Fail(RejectionCauses.Slot, $"static '{s.GetString()}' takes no '{f}'");
         foreach (var f in node.Required)
@@ -257,9 +260,51 @@ public sealed class V06Checker
         }
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
+        KeywordParams(a, s.GetString() == "grantKeyword");
+        // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
+        // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
+        if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
+            && whc.ValueKind == JsonValueKind.String && whc.GetString() == "controls" && wh.TryGetProperty("selector", out var whs)
+            && ControlsDefinition(whs) == null && s.GetString() is "setController" or "changeTypes")
+            Fail(RejectionCauses.Unimplemented, $"'controls' with a selector on a layer-2/4 static ('{s.GetString()}') not implemented (613.8)");
         // AE (walkthrough §2.4/§6.2): "equipped creature" only where the 613.8a argument holds (StaticNode.HostAffected).
-        if (a.TryGetProperty("affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _) && node.HostAffected != true)
+        if (a.TryGetProperty("affected", out var af) && af.ValueKind == JsonValueKind.Object && af.TryGetProperty("relation", out _)
+            && (node.HostAffected != true || (node.HostAffectedSince is { } hs && !InVersion(hs)))) // 0.3.36: HostAffectedSince (changeTypes from v0.25)
             Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' affecting the equipped creature not implemented");
+    }
+
+    /// <summary>0.3.36 (v0.25): a keyword's parameter matches the keyword: protection needs `from` (exactly one of colors/quality),
+    /// landwalk needs `walk`, a granted ward needs `cost`; any other keyword takes none of them.</summary>
+    private void KeywordParams(JsonElement a, bool applies)
+    {
+        string? k = a.TryGetProperty("keyword", out var kv) && kv.ValueKind == JsonValueKind.String ? kv.GetString() : null;
+        bool hasFrom = a.TryGetProperty("from", out var from), hasWalk = a.TryGetProperty("walk", out _), hasCost = a.TryGetProperty("cost", out _);
+        if (!applies || k == null) { if (hasFrom || hasWalk || hasCost) Fail(RejectionCauses.Slot, "from/walk/cost belong to grantKeyword and keyword abilities only"); return; }
+        if (k == "protection" ? !hasFrom : hasFrom) Fail(RejectionCauses.Slot, k == "protection" ? "protection needs 'from'" : $"keyword '{k}' takes no 'from'");
+        if (k == "landwalk" ? !hasWalk : hasWalk) Fail(RejectionCauses.Slot, k == "landwalk" ? "landwalk needs 'walk'" : $"keyword '{k}' takes no 'walk'");
+        if (hasCost && k != "ward") Fail(RejectionCauses.Slot, $"keyword '{k}' takes no 'cost'");
+        if (k == "ward" && a.TryGetProperty("static", out _) && !hasCost) Fail(RejectionCauses.Slot, "a granted ward needs 'cost'");
+        if (hasFrom && from.ValueKind == JsonValueKind.Object && (from.TryGetProperty("colors", out _) == from.TryGetProperty("quality", out _)))
+            Fail(RejectionCauses.Parameter, "protection 'from' needs exactly one of colors/quality");
+    }
+
+    /// <summary>0.3.36: the canonical keyword strings a protection/landwalk/ward (with its parameter) stands for (Keywords.*Prefix).</summary>
+    internal static List<string> CanonicalKeywords(JsonNode a)
+    {
+        var k = (string?)a["keyword"];
+        var l = new List<string>();
+        if (k == "protection" && a["from"] is JsonObject f)
+        {
+            if ((string?)f["quality"] == "colorsOutsideCommanderIdentity") l.Add(MtgEngine.Keywords.ProtectionOutsideCommanderIdentity);
+            else if (f["colors"] is JsonArray cs) foreach (var c in "WUBRG".Select(x => x.ToString())) if (cs.Any(n => (string?)n == c)) l.Add(MtgEngine.Keywords.ProtectionPrefix + c);
+        }
+        else if (k == "landwalk" && a["walk"] is JsonNode w)
+        {
+            using var d = JsonDocument.Parse(w.ToJsonString());
+            l.Add(MtgEngine.Keywords.LandwalkPrefix + Canon(d.RootElement));
+        }
+        else if (k == "ward" && (string?)a["cost"] is string wc) l.Add(MtgEngine.Keywords.WardPrefix + ManaCost.Parse(wc));
+        return l;
     }
 
     private void Expand(JsonElement kw)
@@ -360,6 +405,10 @@ public sealed class V06Checker
                              && ctx.Owner is System.Text.Json.JsonElement ce && V06Tables.IsAlsoTargetSlot(ce, name)) { break; }
                     else if (ok && word == null && spec.Position == "damageRecipient" && v.TryGetProperty("of", out var rof) && rof.ValueKind == JsonValueKind.String && rof.GetString() == "permanent")
                         Fail(RejectionCauses.Unimplemented, "damage recipient 'permanent' not implemented"); // E2 (ruling b40c0c9 ask 4)
+                    // 0.3.36 (v0.25, §8.4): a triggered pump's group (Nagao) rides whole; locked at resolution (611.2c).
+                    else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch1Since)
+                             && ctx.Owner is System.Text.Json.JsonElement pe && pe.TryGetProperty("node", out var pn) && pn.ValueKind == JsonValueKind.String
+                             && pn.GetString() == "pump" && V06Tables.IsGroupPumpShape(v)) { }
                     else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
                     // AE: an effect's chosen-target slot is the one at position "target" (attach names it `to`).
@@ -373,6 +422,12 @@ public sealed class V06Checker
                 else foreach (var e in v.EnumerateArray()) Condition(name, e, ctx.CondPos);
                 break;
             case "costs": Costs(v, ctx.Kind); break;
+            case "ability": // 0.3.36 (v0.25, 113.10): a granted ability: activated or triggered, judged as a card's
+                if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an ability object"); break; }
+                if (!(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
+                { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated or triggered not implemented"); break; }
+                { var keep = _lastTarget; Ability(v, 1); _lastTarget = keep; }
+                break;
             case "abilities": // 0.3.27 (v0.20, 111.3): a token's own abilities, judged as a card's (one ability vocabulary)
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array"); break; }
                 { var keep = _lastTarget; foreach (var ab in v.EnumerateArray()) Ability(ab, 0); _lastTarget = keep; } // the outer effect's target stays
@@ -570,15 +625,20 @@ public sealed class V06Checker
         if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be a condition object"); return; }
         if (!v.TryGetProperty("condition", out var ck) || ck.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "condition needs a string 'condition'"); return; }
         string cn = ck.GetString()!;
-        if (!T.ConditionKinds.TryGetValue(cn, out var kind)) { Fail(RejectionCauses.Vocabulary, $"condition '{cn}' unknown"); return; }
-        if (pos != null && !kind.Positions.Contains(pos)) { Fail(RejectionCauses.Position, $"condition '{cn}' not legal in {pos}"); return; }
+        if (!T.ConditionKinds.TryGetValue(cn, out var kind) || !InVersion(kind.Since)) { Fail(RejectionCauses.Vocabulary, $"condition '{cn}' unknown"); return; }
+        if (pos != null && (!kind.Positions.Contains(pos) || (kind.PositionsSince != null && kind.PositionsSince.TryGetValue(pos, out var psn) && !InVersion(psn))))
+        { Fail(RejectionCauses.Position, $"condition '{cn}' not legal in {pos}"); return; }
         int before = F.Count;
         Fields(v, kind.Params, new Ctx("condition", pos, null), skip: "condition");
-        if (!kind.Supported) { Fail(RejectionCauses.Unimplemented, $"condition '{cn}' not implemented"); return; }
+        bool supportedHere = kind.Supported || (pos != null && kind.SupportedSince != null && kind.SupportedSince.TryGetValue(pos, out var ss) && InVersion(ss));
+        if (!supportedHere) { Fail(RejectionCauses.Unimplemented, $"condition '{cn}' not implemented"); return; }
         if (cn == "controls" && F.Count == before)
         {
             bool atLeastOk = !v.TryGetProperty("atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1);
-            bool shape = v.TryGetProperty("selector", out var sel) && ControlsDefinition(sel) != null;
+            // 0.3.36 (v0.25, §5.3): a static's `while` takes any selector ("as long as you control a Mountain"); StaticParams limits
+            // it to layer 5-7 nodes.
+            bool shape = v.TryGetProperty("selector", out var sel) && (ControlsDefinition(sel) != null
+                || (pos != null && kind.AnySelectorSince != null && kind.AnySelectorSince.TryGetValue(pos, out var asn) && InVersion(asn)));
             if (!atLeastOk || !shape) Fail(RejectionCauses.Unimplemented, "controls condition shape not implemented (definition selector, atLeast 1 only)");
         }
     }
@@ -601,7 +661,9 @@ public sealed class V06Checker
         int count = v.GetArrayLength();
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
-        else if (ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects) Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
+        else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
+                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v))) // 0.3.36 (§8.3)
+            Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
         int targeted = 0; bool hasTarget = false, sawOptional = false;
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         string? costKind = null;
@@ -725,6 +787,34 @@ public sealed class V06Checker
         var t = tables ?? V06Tables.Default;
         var chk = new V06Checker(t);
         var o = JsonNode.Parse(card.GetRawText())!.AsObject();
+        if (o["abilities"] is JsonArray abs0)
+        {
+            // 0.3.36 (v0.25): protection and landwalk abilities are keywords with a parameter: they become canonical card keywords
+            // (Keywords.*Prefix), and a grantKeyword with a parameter becomes one static per canonical keyword (layer 6 unchanged).
+            var outList = new JsonArray();
+            foreach (var an in abs0.ToList())
+            {
+                abs0.Remove(an);
+                if (an is JsonObject ka && (string?)ka["kind"] == "keyword" && DslVocabulary.ParamKeywords.Contains((string?)ka["keyword"]))
+                {
+                    if (o["keywords"] is not JsonArray kws) o["keywords"] = kws = new JsonArray();
+                    foreach (var ck in CanonicalKeywords(ka)) kws.Add(ck);
+                    continue;
+                }
+                if (an is JsonObject sa && (string?)sa["kind"] == "static" && (string?)sa["static"] == "grantKeyword" && (sa["from"] != null || sa["walk"] != null || sa["cost"] != null))
+                {
+                    foreach (var ck in CanonicalKeywords(sa))
+                    {
+                        var copy = sa.DeepClone().AsObject();
+                        copy.Remove("from"); copy.Remove("walk"); copy.Remove("cost"); copy["keyword"] = ck;
+                        outList.Add(copy);
+                    }
+                    continue;
+                }
+                outList.Add(an);
+            }
+            o["abilities"] = outList;
+        }
         if (o["abilities"] is JsonArray abs)
             foreach (var an in abs)
             {
@@ -745,6 +835,8 @@ public sealed class V06Checker
                             var kwName = (string?)a["keyword"];
                             if (kwName == null || !t.KeywordExpansions.TryGetValue(kwName, out var tmpl)) break;
                             var exp = JsonNode.Parse(ExpandTemplate(tmpl, a["costs"]?.ToJsonString() ?? "[]", a["n"]?.ToJsonString()))!.AsArray();
+                            // 0.3.36 (702.6c): an equip quality rides the attach effect whole (`targetQuality`), ANDed with its target word.
+                            if (kwName == "equip" && a["target"] is JsonObject q && exp[0]?["effects"]?[0] is JsonObject qe) qe["targetQuality"] = q.ToJsonString();
                             if (exp.Count != 1 || exp[0] is not JsonObject ea) throw new InvalidOperationException($"keyword '{kwName}' expansion is not one ability (not implemented)");
                             a.Clear();
                             foreach (var (k, v) in ea.ToList()) { ea.Remove(k); a[k] = v; }
@@ -754,8 +846,22 @@ public sealed class V06Checker
                             break;
                         }
                     case "static":
+                        if (a["ability"] is JsonObject ga) // 0.3.36: a granted ability is reduced like a card's own
+                        {
+                            if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
+                            else { if (ga["activateIf"] is JsonObject gai) ga["activateIf"] = ReduceCondition(gai); chk.ReduceEffects(ga); }
+                        }
                         if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
-                        if (a["while"] is JsonObject w) a["while"] = ReduceCondition(w);
+                        if (a["while"] is JsonObject w)
+                        {
+                            // 0.3.36 (v0.25, §5): host, turn and controls-with-a-selector ride whole (`whileV06`); the static's entry
+                            // carries them and EffectHooks.StaticConditionHolds reads them at each application (611.3a).
+                            string? wc = (string?)w["condition"];
+                            bool whole = wc is "host" or "turn";
+                            if (wc == "controls" && w["selector"] is JsonNode wsel) { using var wd = JsonDocument.Parse(wsel.ToJsonString()); whole = ControlsDefinition(wd.RootElement) == null; }
+                            if (whole) { a["whileV06"] = w.ToJsonString(); a.Remove("while"); }
+                            else a["while"] = ReduceCondition(w);
+                        }
                         break;
                 }
             }
@@ -798,6 +904,7 @@ public sealed class V06Checker
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
+                else if (spec.Type == "selector" && triggered && slot == "target" && (string)e["node"]! == "pump" && TryWordNode(spec.Position!, v) == null) e[slot] = v.DeepClone(); // 0.3.36: a group
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {

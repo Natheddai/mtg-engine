@@ -650,6 +650,9 @@ public sealed partial class GameEngine
             DetectStaticEntry(ev.NewObject, ev.Seq);
             DetectReplacementEntry(ev.NewObject, ev.Seq);
         }
+        // 0.3.36 (113.6b, §6): a graveyard static ends when its card leaves the graveyard and starts when one is put there.
+        if (ev.FromZone == Zone.Graveyard) RetireSourceEffects(ev.OldObjectId, $"source left the graveyard ({ev.Reason})");
+        if (ev.NewObject.Zone == Zone.Graveyard) DetectStaticEntry(ev.NewObject, ev.Seq, "graveyard");
         WatchMove(ev); // E1: watchers (member of the open group, or a group of one)
     }
 
@@ -1326,17 +1329,18 @@ public sealed partial class GameEngine
     /// <summary>CR 611: a permanent's static abilities generate continuous
     /// effects as it enters (timestamp = the entry event's Seq). Logged facts;
     /// replay folds them without reading card definitions.</summary>
-    private void DetectStaticEntry(GameObject entered, int enterSeq)
+    private void DetectStaticEntry(GameObject entered, int enterSeq, string? zone = null)
     {
         if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Statics == null) return;
         foreach (var st in def.Statics)
         {
+            if (st.Zone != zone) continue; // 0.3.36 (113.6b): a graveyard static starts when its card is put into a graveyard (INT-22)
             int id = State.NextContinuousId;
             Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(
                 id, entered.Id, def.Id, st.Node, st.Power, st.Toughness,
                 st.Target, st.Duration, st.WhileControlsDef, st.WhileRequiresCommander, enterSeq,
                 st.Player, st.Colors.ToImmutableOrNull(), st.Keyword, st.AddTypes.ToImmutableOrNull(), st.RemoveTypes.ToImmutableOrNull(),
-                st.AddSubtypes.ToImmutableOrNull(), st.RemoveSubtypes.ToImmutableOrNull())));
+                st.AddSubtypes.ToImmutableOrNull(), st.RemoveSubtypes.ToImmutableOrNull(), WhileCond: st.WhileCond, SourceZone: st.Zone, GrantIndex: st.GrantIndex)));
         }
     }
 
@@ -1455,6 +1459,20 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Queue a trigger (intervening-if checked at trigger time, 603.4).</summary>
+    /// <summary>0.3.36 (611.2c, 613.1f): a trigger's "it gains ..." on one object: one resolution-created layer-6 entry per keyword (or
+    /// one layer-7c entry for a pump), locked to that object.</summary>
+    private void GrantToObject(StackItem top, CardDefinition def, AbilityEffect e, int objectId)
+    {
+        var kws = e.Effect == CardEffect.GrantKeyword ? (e.Keywords is { } ks ? ks : ImmutableArray.Create(e.Keyword!)) : ImmutableArray.Create<string>("");
+        foreach (var kw in kws)
+        {
+            int seq = _seq; // 613.7b
+            Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, top.SourceObjectId, def.Id,
+                e.Effect == CardEffect.GrantKeyword ? "grantKeyword" : "modifyPT", e.Power, e.Toughness, e.Word, e.Duration ?? "untilEndOfTurn", null, false, seq,
+                Keyword: e.Effect == CardEffect.GrantKeyword ? kw : null, Origin: "resolution", AffectedIds: ImmutableArray.Create(objectId), CreatedTurn: State.TurnNumber)));
+        }
+    }
+
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
         CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false)
     {
@@ -1992,9 +2010,32 @@ public sealed partial class GameEngine
         return Selectors.Parse(doc.RootElement);
     }
 
+    /// <summary>0.3.36 (walkthrough 2026-12-11 §3.1): the one reason a permanent can't be the target of a spell or ability whose
+    /// controller is <paramref name="controller"/> and whose source has <paramref name="sourceColors"/>: shroud (702.18a, anyone),
+    /// hexproof (702.11b, opponents; the permanent's derived controller, I23), protection from a colour of the source (702.16b).
+    /// Null when targetable. Every target path calls it: spells, activated abilities (equip included), triggered abilities.</summary>
+    private string? WhyUntargetable(GameObject o, int controller, IEnumerable<string>? sourceColors)
+    {
+        if ((TestProtectionAblation & ProtectionAblation.IgnoreTargeting) != 0) sourceColors = null;
+        if (HasKeyword(o, Keywords.Shroud)) return "has shroud and cannot be the target of spells or abilities (702.18a).";
+        if (Ctl(o, StoredCtl.Protection) != controller && HasKeyword(o, Keywords.Hexproof)) // I23
+            return "has hexproof and cannot be targeted by opponents (702.11).";
+        if (EffectHooks.ProtectedFrom(EffectHooks.ProtectionsOf(o, State, Cards), sourceColors))
+            return "has protection from a colour of the source (702.16b).";
+        return null;
+    }
+
+    /// <summary>TEST-ONLY (0.3.36, ruling 3e2c7b6 change 4): the targeting reason for a colourless source.</summary>
+    internal string? TestWhyUntargetable(int objectId, int controller) => WhyUntargetable(State.Objects[objectId], controller, null);
+
+    /// <summary>0.3.36 TEST-ONLY ablations (walkthrough §3.5): each removes one part of protection.</summary>
+    [Flags] internal enum ProtectionAblation { None = 0, IgnoreTargeting = 1, IgnoreAttach = 2, IgnoreBlocking = 4, IgnoreDamage = 8 }
+    internal static ProtectionAblation TestProtectionAblation { get; set; }
+
     private bool TriggerTargetMatches(Selector sel, GameObject o, int controller, int sourceId)
     {
         if (o.Zone != Zone.Battlefield) return false;
+        if (WhyUntargetable(o, controller, EffectHooks.SourceColors(sourceId, State, Cards)) != null) return false; // 0.3.36 (702.18a, 702.16b)
         var (types, subs) = EffectHooks.DerivedTypes(o, State, Cards);
         bool creature = types.Contains("Creature");
         bool leg = false, basic = false; // 0.3.35: supertypes ("target legendary creature you control"), as LiveCandidate reads them
@@ -2167,8 +2208,7 @@ public sealed partial class GameEngine
             foreach (var a in attackers)
             {
                 if (!State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
-                if (HasKeyword(ao, Keywords.Flying) && !(HasKeyword(o, Keywords.Flying) || HasKeyword(o, Keywords.Reach)))
-                    continue; // 702.9 flying
+                if (WhyCantBlock(o, ao, defender) != null) continue; // 0.3.36: one block-legality function
                 can.Add(a.AttackerId);
             }
             if (can.Count > 0) list.Add(new BlockerOption(id, $"{def.Name} #{id}", can.ToImmutableArray()));
@@ -2187,8 +2227,7 @@ public sealed partial class GameEngine
             if (o.Tapped || assignedNow.Contains(id)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
             if (HasKeyword(o, Keywords.CantBlock)) continue;
-            if (HasKeyword(ao, Keywords.Flying) && !(HasKeyword(o, Keywords.Flying) || HasKeyword(o, Keywords.Reach)))
-                continue;
+            if (WhyCantBlock(o, ao, defender) != null) continue; // 0.3.36
             return true;
         }
         return false;
@@ -2210,9 +2249,39 @@ public sealed partial class GameEngine
         if (atk.RemovedFromCombat) return $"Attacker {attackerId} was removed from combat.";
         if (!State.Objects.TryGetValue(attackerId, out var ao) || ao.Zone != Zone.Battlefield)
             return $"Attacker {attackerId} is no longer on the battlefield.";
-        if (HasKeyword(ao, Keywords.Flying) && !(HasKeyword(o, Keywords.Flying) || HasKeyword(o, Keywords.Reach)))
-            return $"{def.Name} #{blockerId} cannot block flying attacker #{attackerId} (702.9).";
+        if (WhyCantBlock(o, ao, defender) is string why) return $"{def.Name} #{blockerId} cannot block attacker #{attackerId}: {why}";
         return null;
+    }
+
+    /// <summary>0.3.36 (walkthrough 2026-12-11 §3.3): why <paramref name="blocker"/> can't block <paramref name="attacker"/> (509.1b
+    /// restrictions from the attacker's evasion abilities), or null. The one block-legality reason for LegalBlockers, CanFixMenace
+    /// and ValidateBlock: flying (702.9), "can't be blocked", landwalk (702.14c), protection from a colour of the blocker (702.16f).
+    /// Checked only at declaration: a block already declared stays (509.1, 506.4).</summary>
+    private string? WhyCantBlock(GameObject blocker, GameObject attacker, int defender)
+    {
+        if (HasKeyword(attacker, Keywords.Flying) && !(HasKeyword(blocker, Keywords.Flying) || HasKeyword(blocker, Keywords.Reach)))
+            return "it has flying (702.9).";
+        if (HasKeyword(attacker, Keywords.CantBeBlocked)) return "it can't be blocked.";
+        foreach (var walk in EffectHooks.LandwalksOf(attacker, State, Cards))
+            if (DefenderControlsLandwalkLand(walk, defender)) return "it has landwalk and the defending player controls such a land (702.14c).";
+        if ((TestProtectionAblation & ProtectionAblation.IgnoreBlocking) == 0
+            && EffectHooks.ProtectedFrom(EffectHooks.ProtectionsOf(attacker, State, Cards), EffectHooks.EffectiveColors(blocker, State, Cards)))
+            return "it has protection from a colour of the blocker (702.16f).";
+        return null;
+    }
+
+    /// <summary>702.14c: the defending player controls at least one land matching the landwalk's selector (live view, 0.3.36).</summary>
+    private bool DefenderControlsLandwalkLand(string walkJson, int defender)
+    {
+        var sel = EffectHooks.ParseSelectorCached(walkJson);
+        foreach (var id in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(id, out var l) || Ctl(l) != defender) continue;
+            var cand = Amounts.PermanentCandidate(l, State, Cards);
+            if (!cand.View.Types.Contains("Land")) continue;
+            if (Selectors.Matches(sel, cand, new SelectorContext(-1, defender))) return true;
+        }
+        return false;
     }
 
     private bool StepDeclareAttackers()
@@ -2667,6 +2736,12 @@ public sealed partial class GameEngine
     private Candidate SpellCandidate(StackItem st)
         => new(CandidateKind.Spell, st.StackId, new CharView(st.ControllerIndex,
             Cards.TryGet(st.DefinitionId, out var sd) && sd?.Types != null ? sd.Types : (IReadOnlyList<string>)Array.Empty<string>()));
+    /// <summary>0.3.36 (702.6c): an equip quality, read through the full characteristics view (I21). True when there is none.</summary>
+    private bool QualityMatches(CardDefinition def, GameObject o, int caster)
+        => def.TargetQuality == null || TestIgnoreEquipQuality
+           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards), CasterContext(caster));
+    /// <summary>TEST-ONLY ablation (0.3.36 §7): equip qualities are ignored.</summary>
+    internal static bool TestIgnoreEquipQuality;
     // A chosen target's selector is relative to the caster; target words name no `self`/`other`, so no source object.
     private static SelectorContext CasterContext(int caster) => new(-1, caster);
     private static bool TargetMatches(Selector? sel, Candidate c, int caster) => sel != null && Selectors.Matches(sel, c, CasterContext(caster));
@@ -2693,10 +2768,10 @@ public sealed partial class GameEngine
             {
                 if (!State.Objects.TryGetValue(id, out var o)) continue;
                 if (!TargetMatches(sel, PermanentCandidate(o), caster)) continue;
+                if (!QualityMatches(def, o, caster)) continue; // 0.3.36 (702.6c): equip quality
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { continue; }
-                // Hexproof (702.11): cannot be targeted by opponents.
-                if (Ctl(o, StoredCtl.Protection) != caster && HasKeyword(o, Keywords.Hexproof)) continue; // I23 (702.11b)
+                if (WhyUntargetable(o, caster, def.Colors) != null) continue; // 0.3.36: shroud, hexproof (I23), protection
                 ManaCost? ward = (Ctl(o, StoredCtl.Protection) != caster) ? WardOf(o) : null; // I23 (702.21a)
                 b.Add(new TargetOption(TargetType.Permanent, id, $"{od.Name} #{id}", ward));
             }
@@ -2745,8 +2820,8 @@ public sealed partial class GameEngine
                 if (!TargetMatches(sel, PermanentCandidate(o), caster))
                     return def.Effect == CardEffect.GrantKeyword && def.TargetType != "creature" ? $"Target {t.Id} ({od.Name}) is not an artifact or creature you control."
                         : $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
-                if (Ctl(o, StoredCtl.Protection) != caster && HasKeyword(o, Keywords.Hexproof)) // I23
-                    return $"Target {od.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
+                if (!QualityMatches(def, o, caster)) return $"Target {t.Id} ({od.Name}) doesn't have this equip ability's quality (702.6c).";
+                if (WhyUntargetable(o, caster, def.Colors) is string why1) return $"Target {od.Name} #{t.Id} {why1}";
                 return null;
             case CardEffect.DamageAny when def.TargetType is "any":
                 if (t.Type == TargetType.Player)
@@ -2758,8 +2833,7 @@ public sealed partial class GameEngine
                 CardDefinition od2;
                 try { od2 = Cards.Get(o2.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
                 if (!TargetMatches(sel, PermanentCandidate(o2), caster)) return $"Target {t.Id} ({od2.Name}) is not a creature.";
-                if (Ctl(o2, StoredCtl.Protection) != caster && HasKeyword(o2, Keywords.Hexproof)) // I23
-                    return $"Target {od2.Name} #{t.Id} has hexproof and cannot be targeted by opponents (702.11).";
+                if (WhyUntargetable(o2, caster, def.Colors) is string why2) return $"Target {od2.Name} #{t.Id} {why2}";
                 return null;
             case CardEffect.DamageAny:
             case CardEffect.LoseLife:
@@ -3486,6 +3560,10 @@ public sealed partial class GameEngine
                 if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.Targets[0].Id, out var newHost) && newHost.Zone == Zone.Battlefield
                     && State.Objects.TryGetValue(top.SourceObjectId, out var eq) && eq.Zone == Zone.Battlefield)
                     ResolveAttach(eq.Id, newHost, top.StackId);
+                // 0.3.36 (§8.3; ruling 3e2c7b6 change 3): "That creature gains ..." happens whether or not the attach did (the Equipment
+                // may be gone, 701.3b); the target was rechecked above (608.2b: an illegal target means nothing happens).
+                if (top.Pump is { Word: "chosenTarget" } ce && !top.Targets.IsEmpty && State.Objects.TryGetValue(top.Targets[0].Id, out var ct) && ct.Zone == Zone.Battlefield)
+                    GrantToObject(top, def, ce, ct.Id);
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }
@@ -3586,6 +3664,38 @@ public sealed partial class GameEngine
                     if (Paused()) return;
                 }
                 else if (!RunTail(stail, null)) return;
+            }
+            else if (top.Pump is { Word: "triggerObject" } toe)
+            {
+                // 0.3.36 (§8.2-8.3): the trigger object, if it is still that permanent (400.7: a new object is not it).
+                var totail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects);
+                if (toe.TriggerObject is int oid && State.Objects.TryGetValue(oid, out var tobj) && tobj.Zone == Zone.Battlefield)
+                {
+                    if (toe.Effect == CardEffect.DestroyTargetCreature)
+                    {
+                        if (!HasKeyword(tobj, Keywords.Indestructible)) // 702.12b
+                        {
+                            MoveZone(oid, Zone.Graveyard, top.StackId, "destroyed", tail: totail);
+                            if (Paused()) return;
+                            return;
+                        }
+                    }
+                    else GrantToObject(top, def, toe, oid);
+                }
+                if (!RunTail(totail, null)) return;
+            }
+            else if (top.Pump is { Word: "group" } ge)
+            {
+                // 0.3.36 (§8.4, 611.2c): the permanents matching the group now get +P/+T until end of turn; the set is locked.
+                var gsel = EffectHooks.ParseSelectorCached(ge.GroupSelector!);
+                var ctx = new SelectorContext(top.SourceObjectId, top.ControllerIndex);
+                var ids = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var go) && Selectors.Matches(gsel, Amounts.PermanentCandidate(go, State, Cards), ctx)).ToImmutableArray();
+                int gseq = _seq; // 613.7b
+                if (!ids.IsEmpty)
+                    Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, top.SourceObjectId, def.Id, "modifyPT",
+                        ge.Power, ge.Toughness, "group", ge.Duration ?? "untilEndOfTurn", null, false, gseq,
+                        Origin: "resolution", AffectedIds: ids, CreatedTurn: State.TurnNumber)));
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
             }
             else if (top.Effect == CardEffect.RollDice && top.Pump is AbilityEffect re)
             {

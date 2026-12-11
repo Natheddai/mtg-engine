@@ -368,11 +368,13 @@ public static class PlayerSurfaceTests
                 }
                 else
                 {
-                    // An activation offered only with a plan: submitted before its plan is paid, it is rejected for mana.
-                    // 0.3.34 (601.2c, D68): a targeted one goes on to its targets (the sources are asked while paying).
+                    // An activation offered only with a plan: submitted before its plan is paid, it goes on (601.2g via 602.2b).
+                    // 0.3.34 (601.2c, D68): a targeted one goes on to its targets (the sources are asked while paying). 0.3.36 (F3):
+                    // an untargeted one goes on to the sources request (or a cost choice before it) when they pay.
                     var af = eng.TestFork();
                     var rej = af.SubmitDecision(new PriorityActionResponse(pr.RequestId, pi, a.Type, a.CardObjectId, a.AbilityIndex));
                     if (rej.Ok && af.Pending is AbilityTargetsRequest) { }
+                    else if (rej.Ok && a.Affordable && af.Pending is ManaSourcesRequest or AbilityCostChoiceRequest) { }
                     else if (rej.Ok || !(rej.Rejection!.Reason.Contains("Insufficient mana") || rej.Rejection.Reason.Contains("could pay for")))
                         r.Bad($"{at}: unpaid activation {a.DefinitionId}#{a.AbilityIndex}: {(rej.Ok ? "accepted" : rej.Rejection!.Reason)}");
                 }

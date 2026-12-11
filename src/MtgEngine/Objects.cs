@@ -86,6 +86,8 @@ public sealed record StackItem(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null, // 0.3.27: a triggered createToken's token definition
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null // 0.3.28: the chosen target's selector (603.3d, 608.2b)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false // 0.3.29: "you may" (603.5, 608.2d)
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null // 0.3.36: a granted activated ability's source definition (113.7a: resolves after the grant ends)
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0 // 0.3.36: its index in that definition's GrantedAbilities
 );
 
 /// <summary>
@@ -190,7 +192,10 @@ public sealed record ContinuousEffectEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,          // "resolution"; null = static ability
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? AffectedIds = null,  // 611.2c: locked set (object ids)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ControllerPlayer = null,  // setController: the resolved "you" (113.7a)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatedTurn = null        // turn created (302.6 after gain control)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatedTurn = null,       // turn created (302.6 after gain control)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileCond = null,       // 0.3.36: asLongAs v0.6 condition (StaticConditionHolds)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceZone = null,      // 0.3.36: "graveyard" (113.6b, Anger); null = battlefield
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GrantIndex = null          // 0.3.36: grantAbility: index into the source definition's GrantedAbilities
 );
 
 /// <summary>One active replacement effect (CR 614-616; hook slice carries the

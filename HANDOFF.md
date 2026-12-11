@@ -3,35 +3,36 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.35, Card DSL schema v0.24 (unchanged). Player surface `PlayerApi` 1.1.0 (unchanged). Runtime .NET 10
-  (`net10.0`, D66). `dist/engine-player-0.3.35/` and `dist/engine-checkcard-0.3.35/` (the 0.3.34 folders were removed; the
-  reviewer's relay keeps them).
-- **This slice (ruling `deb93ed-card-pool`, user request 2026-12-10 "continue building our card pool"):** an Equipment's trigger
-  attaches it to a chosen creature (manifest `triggerTarget.implementsAlso`, `CardEffect.AttachSourceTo`; 301.5b-c, 603.3d,
-  608.2b, 701.3a-c): Embercleave, Maul of the Skyclaves, Mithril Coat (`supertypes` joined `triggerTarget.fields`), Forebear's
-  Blade's shape (check-card smoke only). Spells give target creature a keyword or +N/+M until end of turn (spellTriples
-  {grantKeyword|pump, targetCreature}; 611.2c): Withstand Death, Giant Growth-type. No schema change; no DECISIONS entry.
-- **Current ruling:** `deb93ed-card-pool`. Earlier: `84d2701` (approved and merged as PR 9, `9907b3c-review`), `72600a6`.
-- **Next:** compiler re-pin to 0.3.35 reads the two shapes (one ruling with the pending 0.3.34 re-pin). Then the combat
-  preview build, **PlayerApi 1.2.0** (D67 reserved), plus findings F1–F4 of `9907b3c-review`; ask 5 is 1.3.0.
-- **Milestone 1:** all four commanders run in the engine from the compiler's cards. The decks (relay `compiler-decks-cb453d1`) are
-  vendored in `src/MtgEngine.Tests/decks/` and play a four-player game in CI (`DeckGameTests`, seeds 0-9).
-- **Command zone:** parts A and B done (903.6–903.10a, 704.6c/d).
-- **Cost modifiers:** parts 1 and 2 done (0.3.22). Not yet: coloured reductions (118.7b-d), {X} (W5), alternative costs
-  (Kíli, Buster Sword), "costs N" (W6), "historic" (Excalibur, not expressible). Embercleave's enters-attach trigger and The
-  Lonely Mountain's token (`createToken` in an activated ability) are separate vocabulary.
-- **Report:** `reports/2026-12-10-2c3e612.md`.
-- **This slice touched:** `Dsl.cs` (spell triples, spell pump, trigger attach to a chosen `to`), `DslV06.cs` (checker and
-  reducer: `implementsAlso` slot), `DslV06Tables.cs` (manifest `implementsAlso`, `supertypes`, spell `pump`), `Cards.cs`
-  (`AttachSourceTo`, `SpellPumpPower/Toughness`), `Engine.cs` (resolution, spell targets, trigger-target view supertypes),
-  `Describe.cs`; tests: new `AttachToTargetTests.cs`, `CheckCard.cs` (pump driver), `ManifestOracle.cs` (+ contract copy),
-  `TriggeredTargetTests.cs`, engine-stamp asserts; `contract/` (capabilities, COMPILER_README, verdicts-random line 251); `dist/`.
-- **Queued (no work now):** a spell `pump`/`grantKeyword` on a group ("creatures you control get +N/+M until end of turn",
-  Heroic Intervention's two keywords: needs 2 spell effects), with the mass pumps (ruling 2d60a72); computed amounts in a spell pump; a `stats` field in `watcherSource` (compiler `fb9e670`). Player surface later minors:
-  `EventsFor` (§3), revealed cards in the view, per-id sentences for trigger/replacement order (A-4), a JSON form of `Payable`.
-- **Finding:** protection (702.16) is not implemented (no keyword); queued with new keywords (ruling 9919ea8).
+- **Version:** engine 0.3.36, Card DSL schema **v0.25** (additive; `contract/schema-diff-v024-v025.json`). Player surface `PlayerApi`
+  1.1.0 (unchanged; F3 makes untargeted activations keep §4a's promise, see the report). Runtime .NET 10 (D66).
+  `dist/engine-player-0.3.36/` and `dist/engine-checkcard-0.3.36/` (the 0.3.35 folders were removed; the relay keeps them).
+- **This slice (ruling `ENGINE-2026-12-11-3e2c7b6`, card batch 1: Equipment and keyword grants, PR 11):** protection (702.16, all
+  four parts), shroud, landwalk, granted ward, `cant_be_blocked`; static `while` host/turn/controls-a-selector, `affected` self,
+  graveyard statics (Anger), `grantAbility`, `changeTypes` on the equipped creature; equip qualities; activated `tap`; trigger
+  `partner`, trigger object, attach-then-grant, group pump. F1–F4 (`9907b3c-review`) and G1 (`d22ad47-review`) done. D69,
+  INT-21..23. 19 of the 21 batch cards have their shapes; Blade of Selves (myriad) and The Reaver Cleaver (O-27) deferred.
+- **Current ruling:** `ENGINE-2026-12-11-3e2c7b6`. Earlier: `deb93ed-card-pool`, `84d2701`.
+- **Next:** the one batch review of PR 11. Then the reviewer relays `contract-0.3.36` and `engine-checkcard-0.3.36` so the
+  compiler can re-pin and write the batch 1 patterns (`notes/card-push-plan.md`); then batch 2 (triggers: new events, tokens,
+  counters). The combat preview build (**PlayerApi 1.2.0**, D67 reserved) is still queued.
+- **Milestone 1:** all four commanders run in the engine from the compiler's cards (`DeckGameTests`, seeds 0-9; vendored relay
+  `compiler-decks-cb453d1`, DSL stamp 0.24, `DeckGameTests.VendoredDslStamp`).
+- **Command zone:** parts A and B done. **Cost modifiers:** parts 1 and 2 done; not yet: coloured reductions, {X}, alternative
+  costs, "costs N", "historic".
+- **Report:** `reports/2026-12-11-36388e9.md` (the slice's last commit).
+- **This slice touched:** `Cards.cs`, `Dsl.cs`, `DslV06.cs`, `DslV06Tables.cs` (vocabulary, version gates), `Effects.cs`
+  (keywords, protection entries, static conditions, granted abilities), `Engine.cs`, `EngineActivated.cs`, `EngineAttach.cs`,
+  `EngineWatchers.cs`, `EngineManaPayment.cs` (F3), `Selectors.cs`, `Objects.cs`, `Describe.cs`; schema v0.25; tests
+  `B1ProtectionTests`, `B1ConditionTests`, `B1GrantTests`, `ManaDuringPaymentTests` (F2–F4), `ManifestOracle.cs` (+ contract copy),
+  fuzz pool (seed % 8 == 4), version pins; `contract/` (capabilities, COMPILER_README, schema, schema-diff, examples-v06 stamps).
+- **Queued (no work now):** a spell `pump`/`grantKeyword` on a group; computed amounts in a spell pump; a `stats` field in
+  `watcherSource`. Player surface later minors: `EventsFor` (§3), revealed cards in the view, per-id sentences (A-4), a JSON
+  form of `Payable`.
 
 ## Open items
+- **O-42** — Ruling 3e2c7b6 answer 3 (declared approximation, D69): protection reads a source's current colours; a source that has
+  left its zone is judged by its printed colours (same class as O-41). A resolving spell is still on the stack (608.2), so the
+  common cases read current colours.
 - **O-41** — Ruling 72600a6 finding 2 (pre-existing): `DealAbilityDamage` (`EngineActivated.cs:626`) gives a gone source's
   deathtouch and lifelink only if its printed card is a creature; 702.2b/702.15b apply to any source. Unreachable today (only
   creatures carry them); fix when a noncreature source with either keyword can be written.
@@ -48,8 +49,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-37** — Ruling f6a4b8c audit A-3 (`docs/PLAYER_API.md` §7): self-entry replacement ids (and `CommanderReturnId`) encode the
   moving object's id, which can be a hidden card's. Safe while only the owner orders them; a leak if a non-owner ever orders
   replacements for a card leaving a hidden zone (e.g. from another player's library, O-21). Record only.
-- **O-33** — Ruling 767b7d2 Q2: the shared condition gate for statics (`staticGate`); `turn` is built only in a damage
-  replacement's `while` (not statics, `activateIf`, `interveningIf`, or other replacement events).
+- **O-33** — Ruling 767b7d2 Q2: the shared condition gate for statics (`staticGate`); `turn` is built in a damage replacement's
+  `while` and (0.3.36) a static's `while`; not yet in `activateIf`, `interveningIf`, or other replacement events.
 - **O-34** — Ruling 767b7d2: 704.5h counts deathtouch damage dealt "since the last time state-based actions were checked", but
   `DeathtouchDamage` stays set until damage is removed at cleanup (SBA is commit path: walkthrough first). The logged SBA reason
   text still says "704.5g: deathtouch" (kept for log bytes; comments now cite 704.5h).
@@ -121,7 +122,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   are not built; a roll's result is the logged natural value. A triggered roll rides the stack item's `Pump` slot (D62); a second
   triggered effect kind that needs it should get its own slot.
 - **O-31** — 0.3.29 (ruling 55a36c4 change 3): "if you don't" is not covered (no flag); "you may" in spells, and more than one
-  effect in a triggered ability (so `ifYouDid` there), are not built.
+  effect in a triggered ability (so `ifYouDid` there), are not built. 0.3.36 (D69): the one two-effect trigger shape built is
+  attach-then-grant (Celestial Armor).
 - **O-30** — 0.3.28 (ruling 55a36c4; ruling 348cdd9 adds: `TriggerTargetMatches` is a second target-legality path to unify): a triggered ability's chosen target exists only as a triggered `attach`'s `attachment`
   (yours, a permanent). Not yet: targets in other triggered effects or other controllers; living weapon's "attach this to it"
   (Unimplemented); an Equipment that is also a creature can't be written (multi-type cards), so 301.5c for a triggered attach is
@@ -132,7 +134,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-28** — 0.3.26 (ruling 684f7ce): not yet: a creature that blocks several attackers (a blocker is assigned once; 509.3a's
   "even if it blocks several" is unreachable), "becomes tapped", "becomes the target", "cast", "beginning of combat", "put into a
   graveyard from the battlefield" (milestone 3); `orOn` with `combat`/`recipient`; `dealsDamage` with `isDealtDamage` in one
-  ability; a triggered pump on anything but its source.
+  ability. (0.3.36: a triggered pump on a group, locked at resolution, is built.)
 
 ## Deferred slices (written walkthrough + go-ahead before any code)
 - **O-9** — CR 704.5j legend rule: the controller chooses which legend to

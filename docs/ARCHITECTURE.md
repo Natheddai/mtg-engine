@@ -181,6 +181,17 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
 - Mana while paying (0.3.34, D68: 601.2g, 605.3a): `EngineManaPayment.cs` (`ManaSourceOffers`, `PaymentSources`, `SourcesRequest`,
   `AppendManaSources`, `SubmitManaSources`, `RecheckPaymentAfterLeave`); the request in `Decisions.cs`; asked from `ContinueActivationChoices`
   (`EngineActivated.cs`) and `RequestManaPayment` (`Engine.cs`); the staged choice rides `PendingActivation`/`PendingCast.ManaSources`.
+- Card batch 1 (0.3.36, D69): **legality in one place each**: `Engine.cs` `WhyUntargetable` (shroud, hexproof on the derived
+  controller, protection; every target path: spells, activated and triggered abilities, equip) and `WhyCantBlock` (protection,
+  landwalk, `cant_be_blocked`); `EngineAttach.cs` `LegalEquipHost` (protection, 704.5n); the equip quality `QualityMatches` (`Engine.cs`);
+  damage prevention by protection is a rules-made entry in `ReplacementEngine` (`ProtectionEntries`, `Effects.cs`).
+  `EffectHooks.EffectiveKeywords` expands the canonical keyword strings (`ProtectionsOf`, `LandwalksOf`, `EffectiveWard`).
+  Static conditions: `EffectHooks.StaticConditionHolds` (host, turn, controls a selector; "you" = `SourceYou`, owner in the
+  graveyard) and `InFunctioningZone` (`StaticDef.Zone`, entries created on entering that zone by `DetectStaticEntry`). Granted
+  abilities: `CardDefinition.GrantedAbilities`, reached through layer-6 `grantAbility` entries (`GrantIndex`) by
+  `EffectHooks.GrantedAbilitiesOf`/`EffectiveActivated`/`EffectiveTriggers`; the stack item records `GrantedFrom`/`GrantedIndex`
+  (`AbilityOfItem`). Trigger subjects: `TriggerDef.Partner` (`DetectBlockTriggers`), `AbilityEffect.TriggerObject` on the trigger's `Pump` slot,
+  stamped when it is queued (`EngineWatchers.cs`), resolved with `GrantToObject` in `Engine.cs`.
 - Dice (0.3.30, D62: 706): `EngineDice.cs` (`RollDiceNow`, `DetectRollTriggers`, `TestRollDice`); `DiceRolledEvent` in `Events.cs`; `CardEffect.RollDice` runs in `EngineActivated.cs` (`RunAbilityEffect`) and, for a trigger, from `Engine.cs` via the stack item's `Pump` slot.
 - Controller reads (0.3.9, I23): rules code asks `EffectHooks.DerivedController` (via `EffectHooks.Ctl(o, state, cards,
   StoredCtl group)`); the stored `GameObject.ControllerIndex` is the layer-2 base, read only by appliers, the derivation and

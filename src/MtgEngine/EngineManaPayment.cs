@@ -13,7 +13,7 @@ namespace MtgEngine;
 public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (each shown failing in the report). Never set by engine code.</summary>
-    [Flags] internal enum MpAblation { None = 0, PoolOnlyTargets = 1, NoSourcesStep = 2 }
+    [Flags] internal enum MpAblation { None = 0, PoolOnlyTargets = 1, NoSourcesStep = 2, PoolOnlyUntargeted = 4 }
     internal static MpAblation TestMpAblation { get; set; }
 
     /// <summary>The mana abilities the seat could activate at priority right now, with the priority offer's own legality

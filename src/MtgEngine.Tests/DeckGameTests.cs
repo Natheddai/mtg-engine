@@ -25,6 +25,9 @@ public static class DeckGameTests
     internal const int DecisionStreamBase = 5_000_000;
     /// <summary>0.3.32: the engine version the vendored relay (`compiler-decks-cb453d1`) was compiled for; DSL 0.24 since.</summary>
     internal const string VendoredEngineStamp = "0.3.31";
+    /// <summary>0.3.36: the vendored relay's DSL stamp. An additive schema bump (I13) leaves an older relay valid (its files keep
+    /// their verdicts); the stamp must be one this engine accepts, and a new relay is vendored with its own stamp.</summary>
+    internal const string VendoredDslStamp = "0.24";
     internal const ulong EngineSeedBase = 40_000;
 
     internal sealed record Line(string Name, int Count, string Status);
@@ -85,7 +88,7 @@ public static class DeckGameTests
 
     // ---------------------------------------------------------------- item 1: R-5(b), first piece
     /// <summary>Each compiled card loads (supported) and passes check-card; the list sums to 100; every supported line has its card;
-    /// the DSL stamp equals the engine's, the engine stamp the vendored relay's (0.3.32). A failure is a finding for the compiler (named
+    /// the DSL stamp is the vendored relay's and one the engine accepts (0.3.36), the engine stamp the vendored relay's (0.3.32). A failure is a finding for the compiler (named
     /// by card), not something to patch here.</summary>
     [MtgTest]
     public static void Test_DG_R5b_CardsLoadPassCheckCard_ListsSumTo100_Stamps()
@@ -95,7 +98,8 @@ public static class DeckGameTests
         foreach (var seat in Seats)
         {
             var d = Read(seat);
-            if (d.Dsl != DslVersion.Supported) findings.Add($"{d.File}: dsl stamp {d.Dsl} != engine {DslVersion.Supported}");
+            if (d.Dsl != VendoredDslStamp) findings.Add($"{d.File}: dsl stamp {d.Dsl} != the vendored relay's {VendoredDslStamp}");
+            if (!DslVersion.Accepted.Contains(d.Dsl)) findings.Add($"{d.File}: dsl stamp {d.Dsl} not accepted by engine DSL {DslVersion.Supported}");
             // 0.3.32: an engine cut without a DSL change leaves the vendored relay valid; its stamp is the engine it was compiled for
             // (VendoredEngineStamp), and the DSL stamp above stays strict. A new relay is vendored with its own stamp.
             if (d.Engine != VendoredEngineStamp) findings.Add($"{d.File}: engine stamp {d.Engine} != the vendored relay's {VendoredEngineStamp}");

@@ -75,6 +75,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D65 | 0.3.33, multi-type cards | A card is the set of its printed types (300.2): `CardKind` is removed, `CardDefinition.Types` is the one source, the `Is*` predicates mean "has this printed type" and every in-game check reads the derived view; the implemented sets are one table (`DslVocabulary.TypeSetProblem`, manifest `v06.cardTypeSets`) |
 | D66 | 0.3.33, .NET 10 (no version cut) | The engine, its tests and the single-assembly gate target `net10.0` (LTS); .NET 8 is out of support. Behaviour, logs and the manifest are unchanged; frozen `dist/` folders keep their .NET 8 builds |
 | D68 | 0.3.34, mana abilities while paying | Targets are chosen before paying (601.2c) and a short pool is topped up by the payer's {T}-only mana sources at 601.2g (`ManaSourcesRequest`, staged, committed first); an activation offers the targets those sources can pay for (declared approximation until cancel exists); other mana abilities stay "float first" (D67 is reserved for the combat preview) |
+| D69 | 0.3.36, card batch 1 (Equipment and keyword grants) | Protection, shroud, landwalk and granted ward are keywords (canonical `protection:<C>`, `landwalk:<selector>`, `ward:<mana>`), so layer 6 grants and "loses all abilities" handle them; every target path asks one `WhyUntargetable`, blocking one `WhyCantBlock`; a granted ability lives on its source's definition and reaches the host by a layer-6 entry; static `while` conditions read "you" as the source's controller (109.5) |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -744,3 +745,30 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   R-7 with convoke/improvise/delve). (4) *Leave.* A leave that takes away an offered or staged source re-asks from live state;
   if nothing pays any more, the cast or activation is reversed (734.1), as when its last target leaves. `Payable`/`Affordable`/
   `ManaPlan` keep their meaning. No triggered mana abilities exist in the engine (605.1b, 605.4a), so none fire here.
+- 2026-12-11 (0.3.36, card batch 1, ruling 3e2c7b6, walkthrough 2026-12-11-batch1-equipment-keyword-grants) — **D69.** (1) *Keywords with
+  a parameter.* Protection (702.16a), landwalk (702.14a) and a granted ward (702.21a) are reduced to canonical keyword strings at
+  read time and live on the keyword channel, so a layer-6 grant, `removeKeyword` and `removeAllAbilities` treat them like any keyword;
+  `cant_be_blocked` is a declared non-CR keyword name for the ability "can't be blocked" for the same reason (the manifest says so).
+  "Each colour outside your commander's identity" (Commander's Plate) is expanded where keywords are read, for the grant's source's
+  controller (INT-21). (2) *One place per part of protection.* Targeting: `WhyUntargetable` (spells, activated and triggered
+  abilities, equip; also shroud and hexproof, the latter on the permanent's derived controller, I23); attaching: `LegalEquipHost`
+  and 704.5n; blocking: `WhyCantBlock` (with `cant_be_blocked` and landwalk); damage: a rules-made prevention entry per protected
+  permanent in `ReplacementEngine` (I11; ids negative, never logged as created). A source's colours are its current colours; for a
+  source that has left its zone, its printed colours (declared approximation, **O-42**, same class as O-41). (3) *Ward instances.*
+  Granted and printed ward are summed into one cost at targeting (D29 keeps ward a cost). Declared approximation: in real Magic each
+  instance triggers (702.21a), so a player who can pay one ward cost but not the sum may still cast the spell (it is cast, then
+  countered by the unpaid trigger: cast triggers happen and the card goes to the graveyard); the engine refuses the target.
+  (4) *Static conditions.* `while` on a static takes `host` (the Equipment's host matches a selector, printed characteristics),
+  `turn` and `controls` with any selector (only on layer 5–7 nodes; a layer-2/4 static is rejected by name, 613.8); "you" is the
+  source's controller read at use (109.5), and the owner for a static that works from the graveyard (`zone`, 113.6b; timestamp =
+  the move into the graveyard, INT-22). (5) *Granted abilities* (113.10): `grantAbility` is a layer-6 static whose ability is
+  judged as a card's and stored on the source's definition (`GrantedAbilities`); the host's effective activated abilities and
+  triggers append the granted ones (a later "loses all abilities" removes them by timestamp); a granted {T} ability obeys the
+  host's summoning sickness (302.6); the stack item names the grant, so it resolves after the grant ends (113.7a). (6) *Trigger
+  subjects.* A blocks/becomesBlocked `partner` is matched at the block event (INT-23); the trigger object and a chosen target can
+  be an effect's subject; a triggered pump over a group locks its set at resolution (611.2c). Declared narrowing: a triggered
+  ability with two effects is implemented only for "attach it to target creature, that creature gains ..." (O-31 stays open
+  for the general form). (7) *Equip qualities* (702.6c): the equip ability's target is "creature you control" ANDed with the
+  quality (legendary, a subtype, commander). (8) *F3.* An untargeted activated ability is refused at activation only when the pool
+  plus the payer's {T}-only sources can't pay it (601.2g via 602.2b), as a targeted one already was (D68); the priority offer's
+  pool-only `Payable` is unchanged.

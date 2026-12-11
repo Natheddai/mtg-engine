@@ -379,3 +379,47 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   `Test_CT_Konda_BlockedByTwo_TriggersOnce` (ablation `BecomesBlockedPerBlocker`), `Test_CT_TwoBushidoInstances_EachTriggers`,
   `Test_CT_Vrondiss_DealtCombatDamageByTwo_TriggersOnce` (ablation `PerMemberIsDealtDamage`), `Test_CT_PreventedDamage_NoTrigger`,
   `Test_CT_Frodo_EntersOrAttacks_EachEventTriggers` (ablation `TestOrOnIgnored`).
+
+## INT-21 — Commander's Plate: "your commander" is read for the grant's controller, at the time it's used
+- **Question.** Commander's Plate gives "protection from each color that's not in your commander's color identity". Whose
+  commander, with no commander, a colourless one, or two?
+- **Ruling.** "Your" is the controller of the Equipment at the time the protection is read (109.5); the identity is the
+  combined identity of every commander that player has (903.4, 903.3c). "If your commander is a card that has no colors in its
+  color identity, Commander's Plate gives it protection from each color." "If you have no commander, Commander's Plate grants
+  no protection abilities. The equipped creature still gets +3/+3." "If you have two commanders and attach Commander's Plate
+  to one, it has protection from each color not in your two commanders' combined color identity." (Wizards rulings,
+  2020-11-10, Scryfall rulings bulk 2026-11-13, oracle_id cae166de-e681-40a0-83a8-3c17cf40e2fc.) Identity is fixed before the
+  game (903.4a), so no layer dependency arises.
+- **Sources.** Level 2: the three rulings above. Level 1: CR 109.5, 702.16a, 903.4, 903.4f.
+- **Date.** Ruling 3e2c7b6, 2026-12-11 (`rulings/ENGINE-2026-12-11-3e2c7b6.md`, change 5); coded in 0.3.36.
+- **Level.** 2.
+- **Tests.** `B1ProtectionTests.Test_B1_CommandersPlate_IdentityAndNoCommander` (R/W, colourless, two commanders, none),
+  `B1ConditionTests.Test_B1_While_YouIsTheSourcesController` (109.5 for statics; ablation `TestWhileReadsAffected`).
+
+## INT-22 — Anger: a graveyard static's timestamp is when the card goes to the graveyard
+- **Question.** Anger's "as long as this card is in your graveyard and you control a Mountain, creatures you control have
+  haste" works from the graveyard. What is its timestamp, and does it matter whether a Mountain was there when Anger arrived?
+- **Ruling.** "The timestamp for the "in your graveyard" ability is set at the time that this card goes to your graveyard,
+  regardless of whether you control a Mountain at that time." (Wizards ruling, 2004-10-04, Scryfall rulings bulk 2026-11-13,
+  oracle_id eaabd151-2160-4bff-82c0-3fa88659be98.) The ability functions only from the graveyard (113.6b); its condition is
+  read continuously; "you" is the card's owner there (109.5: no controller outside the battlefield and the stack).
+- **Sources.** Level 2: the ruling above. Level 1: CR 113.6b, 109.5, 613.7d.
+- **Date.** Ruling 3e2c7b6, 2026-12-11 (change 5); coded in 0.3.36.
+- **Level.** 2.
+- **Tests.** `B1ConditionTests.Test_B1_GraveyardStatic_Anger` (ablation `TestGraveyardStaticsOff`),
+  `Test_B1_GraveyardStatic_Anger_NoMountain` (ablation `TestIgnoreStaticCondition`).
+
+## INT-23 — Mirror Shield: the deathtouch partner is read when the block is declared
+- **Question.** Mirror Shield grants "whenever this creature blocks or becomes blocked by a creature with deathtouch, destroy
+  that creature". When is "with deathtouch" checked, and what happens to the block?
+- **Ruling.** "Once a creature without deathtouch has blocked or become blocked by the equipped creature, causing the other
+  creature to gain deathtouch won't cause the ability granted by Mirror Shield to trigger." "The ability Mirror Shield grants
+  triggers and resolves before combat damage is dealt. That creature won't deal combat damage to the equipped creature or be
+  dealt damage by it." "If a creature with deathtouch blocks the equipped creature and is then destroyed, the equipped creature
+  remains blocked." (Wizards rulings, 2020-01-24, Scryfall rulings bulk 2026-11-13, oracle_id
+  57f2858e-5793-41fc-9bbb-1fdd3b99fe79.) The partner selector is matched at the block event (509.3a/c), one trigger per
+  matching partner; the destroyed creature is the trigger object.
+- **Sources.** Level 2: the rulings above. Level 1: CR 509.1h, 509.3a, 509.3c, 603.2.
+- **Date.** Ruling 3e2c7b6, 2026-12-11 (change 5); coded in 0.3.36.
+- **Level.** 2.
+- **Tests.** `B1GrantTests.Test_B1_MirrorShield_DeathtouchBlocker` (ablation `TestPartnerIgnored`).
