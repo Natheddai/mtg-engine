@@ -6120,6 +6120,36 @@
         "types"
       ]
     },
+    "staticCommonFields": [
+      "affected",
+      "duration",
+      "while",
+      "zone"
+    ],
+    "triggerEffectSequences": [
+      {
+        "effects": [
+          "attach",
+          "grantKeyword"
+        ],
+        "since": "0.25"
+      }
+    ],
+    "triggerGroups": {
+      "of": "permanent",
+      "mode": "each",
+      "fields": [
+        "controller",
+        "mode",
+        "of",
+        "other",
+        "subtypes",
+        "types"
+      ],
+      "nodes": {
+        "pump": "0.25"
+      }
+    },
     "triggerTarget": {
       "positions": [
         "attachment"
