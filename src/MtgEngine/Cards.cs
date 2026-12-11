@@ -65,6 +65,8 @@ public enum CardEffect
     /// <summary>0.3.35 (ruling deb93ed-card-pool; 301.5b, 701.3a): a triggered ability attaches its own source (an Equipment) to
     /// its chosen target ("When this Equipment enters, attach it to target creature you control").</summary>
     AttachSourceTo,
+    /// <summary>0.3.36 (v0.25, 701.26a): an activated ability's "tap target creature" (Wrench's granted ability).</summary>
+    TapTarget,
 }
 
 public enum TriggerEvent
@@ -144,7 +146,9 @@ public sealed record ActivatedDef(
     bool IfControlsCommander = false,    // activateIf controlsCommander
     string Text = "",
     string? Keyword = null,                  // 0.3.22: "equip" when this ability is the expansion of the equip keyword (702.6)
-    CostModifierDef? SelfCostModifier = null) // 0.3.22 (v0.17, W4): "this ability costs ... less" (abilities[i].costModifier)
+    CostModifierDef? SelfCostModifier = null, // 0.3.22 (v0.17, W4): "this ability costs ... less" (abilities[i].costModifier)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null, // 0.3.36: a granted ability's source definition (113.10)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0) // 0.3.36: its index in that definition's GrantedAbilities
 {
     /// <summary>The effect that targets (at most one), else the first: target legality reads it.</summary>
     [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];
@@ -240,8 +244,13 @@ public sealed record StaticDef(
     List<string>? AddSubtypes = null, // changeTypes additions (subtypes)
     List<string>? RemoveSubtypes = null, // changeTypes removals (subtypes)
     string? WhileCond = null, // 0.3.36 (v0.25): asLongAs host | turn | controls-with-a-selector condition, v0.6 JSON (EffectHooks.StaticConditionHolds)
-    string? Zone = null // 0.3.36 (v0.25): "graveyard" = functions from its owner's graveyard (113.6b); null = battlefield
+    string? Zone = null, // 0.3.36 (v0.25): "graveyard" = functions from its owner's graveyard (113.6b); null = battlefield
+    int? GrantIndex = null // 0.3.36 (v0.25): grantAbility: index into the source definition's GrantedAbilities
 );
+
+/// <summary>0.3.36 (v0.25, 113.10, 613.1f): one ability a grantAbility static gives ("equipped creature has '...'"): exactly one of an
+/// activated or a triggered ability, stored on the granting card's definition.</summary>
+public sealed record GrantedAbility(ActivatedDef? Activated, TriggerDef? Trigger);
 
 /// <summary>One structured replacement ability (CR 614-616; hook slice wires
 /// permanents' replacement abilities). ReplacesEvent: draw | damage | dies |
@@ -342,7 +351,8 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null, // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpPower = 0, // 0.3.35: a pump spell's +N (Effect = Pump)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpToughness = 0, // 0.3.35: a pump spell's +M
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null // 0.3.36: an ability's spell view: its equip quality (702.6c)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null, // 0.3.36: an ability's spell view: its equip quality (702.6c)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null // 0.3.36: abilities its grantAbility statics give (113.10)
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;

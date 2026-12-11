@@ -390,6 +390,7 @@ public sealed record V06Tables(
                 ["target"] = tgt }, "0.7"),
             ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = PumpAmt, ["target"] = tgt, ["toughness"] = PumpAmt }, "0.7"),
             ["unattach"] = new(new() { ["attachment"] = Sel("attachment", true) }),
+            ["tap"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch1Since), // 0.3.36 (701.26a): activated, target creature
             // I (schema v0.15, CR 701.23/701.24): search your library. Exactly one of destination (every found card) or
             // destinations (one per card, in order: Cultivate). libraryTop goes with shuffle beforePlacing (701.24b).
             ["search"] = new(new()
@@ -415,7 +416,7 @@ public sealed record V06Tables(
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
         string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "rollDice", "sacrifice", "search", "unattach" }; // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
-        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "search", "unattach" };
+        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.36: tap
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
@@ -480,7 +481,10 @@ public sealed record V06Tables(
                     ["power"] = Int(),
                     ["removeSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
-                    ["static"] = Enum(DslVocabulary.DefinedStaticEffects.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.StaticEffects),
+                    ["static"] = Enum(DslVocabulary.DefinedStaticEffects.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.StaticEffects)
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since } },
+                    // 0.3.36 (v0.25, 113.10): grantAbility's ability, a triggered or activated ability judged as a card's.
+                    ["ability"] = new("ability", Since: DslVocabulary.Batch1Since),
                     ["toughness"] = Int(),
                     ["while"] = Cond("while"),
                     // 0.3.36 (v0.25, 113.6b): the zone the static functions from (Anger: graveyard).
@@ -521,6 +525,7 @@ public sealed record V06Tables(
             ["removeAllAbilities"] = new(Array.Empty<string>(), Array.Empty<string>(), false),
             ["removeKeyword"] = new(new[] { "keyword" }, new[] { "keyword" }, false),
             ["setController"] = new(new[] { "player" }, new[] { "player" }, false),
+            ["grantAbility"] = new(new[] { "ability" }, new[] { "ability" }, false, true), // 0.3.36: layer 6, equipped creature
             ["setPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
         };
 

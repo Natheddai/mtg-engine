@@ -1340,7 +1340,7 @@ public sealed partial class GameEngine
                 id, entered.Id, def.Id, st.Node, st.Power, st.Toughness,
                 st.Target, st.Duration, st.WhileControlsDef, st.WhileRequiresCommander, enterSeq,
                 st.Player, st.Colors.ToImmutableOrNull(), st.Keyword, st.AddTypes.ToImmutableOrNull(), st.RemoveTypes.ToImmutableOrNull(),
-                st.AddSubtypes.ToImmutableOrNull(), st.RemoveSubtypes.ToImmutableOrNull(), WhileCond: st.WhileCond, SourceZone: st.Zone)));
+                st.AddSubtypes.ToImmutableOrNull(), st.RemoveSubtypes.ToImmutableOrNull(), WhileCond: st.WhileCond, SourceZone: st.Zone, GrantIndex: st.GrantIndex)));
         }
     }
 

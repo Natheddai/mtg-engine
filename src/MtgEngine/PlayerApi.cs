@@ -222,8 +222,7 @@ public sealed partial class GameEngine
     {
         if (it.Kind == StackItemKind.TriggeredAbility) return it.TriggerName;
         if (it.Kind == StackItemKind.ActivatedAbility)
-            return Cards.TryGet(it.DefinitionId, out var d) && d?.Activated is { } acts && it.AbilityIndex >= 0 && it.AbilityIndex < acts.Count
-                ? acts[it.AbilityIndex].Text : null;
+            return Cards.TryGet(it.DefinitionId, out var d) && d != null ? AbilityOfItem(it, d)?.Text : null; // 0.3.36: granted ones too
         return null;
     }
 

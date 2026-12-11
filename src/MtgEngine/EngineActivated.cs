@@ -80,7 +80,8 @@ public sealed partial class GameEngine
     {
         d = null!;
         if (!EffectHooks.TryEffectiveDef(o, State, Cards, out var e) || e == null) return false;
-        d = e;
+        var acts = EffectHooks.EffectiveActivated(o, e, State, Cards); // 0.3.36: granted abilities follow the printed ones (113.10)
+        d = ReferenceEquals(acts, e.Activated) ? e : e with { Activated = acts };
         return true;
     }
 
@@ -90,7 +91,7 @@ public sealed partial class GameEngine
         if (!State.Objects.TryGetValue(objId, out var o)) return false;
         if (!AbilityDefOf(o, out var d) || d.Activated == null) return false;
         if (idx < 0 || idx >= d.Activated.Count) return false;
-        if (o.Zone == Zone.Battlefield && EffectHooks.AbilitiesRemoved(o, State, Cards)) return false; // 613.1f: layer 6 removed them
+        if (o.Zone == Zone.Battlefield && d.Activated[idx].GrantedFrom == null && EffectHooks.AbilitiesRemoved(o, State, Cards)) return false; // 613.1f: layer 6 removed them (a later grant stays, GrantedAbilitiesOf)
         obj = o; def = d; ab = d.Activated[idx];
         return true;
     }
@@ -104,7 +105,7 @@ public sealed partial class GameEngine
         // 0.3.36 (702.16b): an ability's "spell view" carries its SOURCE's colours (layer 5; printed when the source is gone, O-42),
         // which the target check reads for protection.
         var cols = EffectHooks.SourceColors(sourceId, State, Cards).ToList();
-        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl ? CardEffect.AddCounters : p.Effect;
+        var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl or CardEffect.TapTarget ? CardEffect.AddCounters : p.Effect;
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
@@ -367,7 +368,7 @@ public sealed partial class GameEngine
             var p = ab.Primary;
             var item = new StackItem(sid, StackItemKind.ActivatedAbility, def.Id, a.Player, o.Id, a.Targets,
                 TriggerName: $"{def.Name}: {ab.Text}", Effect: p.Effect, EffectValue: p.Value, EffectTargetPlayer: p.TargetPlayer,
-                AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull());
+                AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull(), GrantedFrom: ab.GrantedFrom, GrantedIndex: ab.GrantedIndex);
             Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
@@ -427,6 +428,16 @@ public sealed partial class GameEngine
         return RunTail(tail, null);
     }
 
+    /// <summary>0.3.36 (113.7a): the activated ability a stack item is: a granted one is read from its granting definition (the grant
+    /// may have ended), a printed one from the source's definition.</summary>
+    internal ActivatedDef? AbilityOfItem(StackItem top, CardDefinition def)
+    {
+        if (top.GrantedFrom != null)
+            return Cards.TryGet(top.GrantedFrom, out var g) && g?.GrantedAbilities is { } gl && top.GrantedIndex < gl.Count && gl[top.GrantedIndex].Activated is { } ga
+                ? ga with { Index = top.AbilityIndex, GrantedFrom = top.GrantedFrom, GrantedIndex = top.GrantedIndex } : null;
+        return def.Activated != null && top.AbilityIndex < def.Activated.Count ? def.Activated[top.AbilityIndex] : null;
+    }
+
     // ------------------------------------------------------------------ resolution
     /// <summary>608.2b: recheck the target with the ability's own legality (the controller is the ability's, 113.7a); all illegal
     /// means the ability does nothing and leaves the stack. The source leaving is not a fizzle. Then the effect list runs in
@@ -434,9 +445,7 @@ public sealed partial class GameEngine
     private void ResolveActivated(StackItem top, CardDefinition def)
     {
         int ctl = top.ControllerIndex;
-        if (def.Activated == null || top.AbilityIndex >= def.Activated.Count)
-            throw new InvalidOperationException($"activated ability #{top.AbilityIndex} of {def.Id} missing at resolution");
-        var ab = def.Activated[top.AbilityIndex];
+        var ab = AbilityOfItem(top, def) ?? throw new InvalidOperationException($"activated ability #{top.AbilityIndex} of {def.Id} missing at resolution");
         var sdef = AbilityAsSpell(def, ab, top.SourceObjectId);
         Target? tgt = null;
         if (ab.TargetsRequired > 0)
@@ -577,6 +586,11 @@ public sealed partial class GameEngine
             case CardEffect.GrantKeyword:
             case CardEffect.GainControl:
                 CreateResolutionEffect(run, e, tgt);
+                return RunTail(next, null);
+            case CardEffect.TapTarget:
+                // 0.3.36 (701.26a): tap it; an already-tapped permanent stays tapped (nothing happens).
+                if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var tt) && tt.Zone == Zone.Battlefield && !tt.Tapped)
+                    Append(new ObjectTappedEvent(0, tt.Id, true));
                 return RunTail(next, null);
             case CardEffect.Attach:
                 // AE (702.6a): the target was rechecked above (608.2b); the source and 701.3b are checked by ResolveAttach.

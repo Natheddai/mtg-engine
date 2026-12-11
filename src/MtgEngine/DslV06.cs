@@ -417,6 +417,12 @@ public sealed class V06Checker
                 else foreach (var e in v.EnumerateArray()) Condition(name, e, ctx.CondPos);
                 break;
             case "costs": Costs(v, ctx.Kind); break;
+            case "ability": // 0.3.36 (v0.25, 113.10): a granted ability: activated or triggered, judged as a card's
+                if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an ability object"); break; }
+                if (!(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
+                { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated or triggered not implemented"); break; }
+                { var keep = _lastTarget; Ability(v, 1); _lastTarget = keep; }
+                break;
             case "abilities": // 0.3.27 (v0.20, 111.3): a token's own abilities, judged as a card's (one ability vocabulary)
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array"); break; }
                 { var keep = _lastTarget; foreach (var ab in v.EnumerateArray()) Ability(ab, 0); _lastTarget = keep; } // the outer effect's target stays
@@ -831,6 +837,11 @@ public sealed class V06Checker
                             break;
                         }
                     case "static":
+                        if (a["ability"] is JsonObject ga) // 0.3.36: a granted ability is reduced like a card's own
+                        {
+                            if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
+                            else { if (ga["activateIf"] is JsonObject gai) ga["activateIf"] = ReduceCondition(gai); chk.ReduceEffects(ga); }
+                        }
                         if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
                         if (a["while"] is JsonObject w)
                         {

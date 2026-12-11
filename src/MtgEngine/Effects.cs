@@ -74,7 +74,7 @@ public static class EffectHooks
         "setController" => 2,
         "changeTypes" => 4,
         "changeColors" => 5,
-        "grantKeyword" or "removeKeyword" or "removeAllAbilities" => 6,
+        "grantKeyword" or "grantAbility" or "removeKeyword" or "removeAllAbilities" => 6,
         "definePT" => 71,
         "setPT" => 72,
         "pump" or "modifyPT" => 73,
@@ -672,9 +672,43 @@ public static class EffectHooks
     /// removeAllAbilities applies (no trigger-granting node exists in v0.2).</summary>
     public static List<TriggerDef> EffectiveTriggers(GameObject obj, GameState state, CardDatabase cards)
     {
-        if (!TryEffectiveDef(obj, state, cards, out var def) || def?.Triggers == null)
-            return new List<TriggerDef>();
-        return AbilityWiped(obj, state, cards) ? new List<TriggerDef>() : new List<TriggerDef>(def.Triggers);
+        var list = new List<TriggerDef>();
+        if (TryEffectiveDef(obj, state, cards, out var def) && def?.Triggers != null && !AbilityWiped(obj, state, cards)) list.AddRange(def.Triggers);
+        // 0.3.36 (113.10, 613.1f): granted triggers follow the printed ones, in grant timestamp order.
+        foreach (var (g, _, _) in GrantedAbilitiesOf(obj, state, cards)) if (g.Trigger != null) list.Add(g.Trigger);
+        return list;
+    }
+
+    /// <summary>0.3.36 (v0.25, 113.10, 613.1f): the abilities layer-6 grantAbility entries give this object, in timestamp order. A
+    /// removeAllAbilities applied after a grant (later timestamp) removes it; one applied before it doesn't (613.7). Each comes with
+    /// its source definition id and its index there (the stack item names them, so it resolves after the grant ends, 113.7a).</summary>
+    public static List<(GrantedAbility Ability, string SourceDefId, int Index)> GrantedAbilitiesOf(GameObject obj, GameState state, CardDatabase cards)
+    {
+        var res = new List<(GrantedAbility, string, int)>();
+        if (TestNoGrantedAbilities || obj.Zone != Zone.Battlefield || !state.ContinuousEffects.Any(e => e.Node == "grantAbility")) return res;
+        var (types, _) = DerivedTypes(obj, state, cards);
+        int controller = DerivedController(obj, state, cards);
+        foreach (var e in LayerEntriesFor(obj, 6, controller, types, state, cards))
+        {
+            if (e.Node == "removeAllAbilities") { res.Clear(); continue; }
+            if (e.Node != "grantAbility" || e.GrantIndex is not int gi || !cards.TryGet(e.SourceDefId, out var sdef)) continue;
+            if (sdef?.GrantedAbilities is { } gl && gi >= 0 && gi < gl.Count) res.Add((gl[gi], sdef.Id, gi));
+        }
+        return res;
+    }
+
+    /// <summary>TEST-ONLY ablation (0.3.36 §8.1): no object has granted abilities.</summary>
+    internal static bool TestNoGrantedAbilities;
+
+    /// <summary>0.3.36 (113.10): the object's activated abilities: printed ones (positions kept; 613.1f removal is checked by the
+    /// caller, TryAbility) followed by granted ones, numbered after them and marked with their source (GrantedFrom/GrantedIndex).</summary>
+    public static List<ActivatedDef>? EffectiveActivated(GameObject obj, CardDefinition def, GameState state, CardDatabase cards)
+    {
+        var granted = GrantedAbilitiesOf(obj, state, cards).Where(g => g.Ability.Activated != null).ToList();
+        if (granted.Count == 0) return def.Activated;
+        var list = new List<ActivatedDef>(def.Activated ?? new List<ActivatedDef>());
+        foreach (var (g, src, gi) in granted) list.Add(g.Activated! with { Index = list.Count, GrantedFrom = src, GrantedIndex = gi });
+        return list;
     }
 
     /// <summary>613.1f: whether a layer-6 removeAllAbilities applies, so the object has none of its printed activated abilities

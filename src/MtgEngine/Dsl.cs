@@ -81,7 +81,7 @@ public static class DslVocabulary
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
     public static readonly string[] TriggerEffectNodes = { "addMana", "attach", "createToken", "damage", "draw", "gainLife", "loseLife", "pump", "rollDice", "sacrifice" }; // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
-    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice" }; // 0.3.30: rollDice (v0.23)
+    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "tap" }; // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25)
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
     // 0.3.2: target words for the non-triple nodes (addMana: the activator; layer effects: the affected set).
@@ -92,6 +92,7 @@ public static class DslVocabulary
         ["addManaIdentity"] = new[] { "you" }, // D1 (0.12): one mana of any color in your commander's color identity (INT-7)
         ["attach"] = new[] { "targetCreatureYouControl" }, // AE: equip (702.6a), v0.6+ only
         ["gainControl"] = new[] { "targetCreature" },
+        ["tap"] = new[] { "targetCreature" }, // 0.3.36 (v0.25, 701.26a): Wrench's "tap target creature"
         ["grantKeyword"] = new[] { "creaturesYouControl", "self", "targetCreature" },
         ["pump"] = new[] { "creaturesYouControl", "self", "targetCreature" },
     };
@@ -252,12 +253,12 @@ public static class DslVocabulary
     // card-dsl.v0.2.json still lists "pump" so old files validate; pre-0.2.9
     // logs still carry Node="pump" entries, which the layer-7c read path folds
     // — see EffectHooks.LayeredPT.)
-    public static readonly string[] StaticEffects = { "setController", "changeTypes", "changeColors", "grantKeyword", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
+    public static readonly string[] StaticEffects = { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" }; // 0.3.36: grantAbility (layer 6, 613.1f)
     // v0.2 layer-mapped static nodes (spec §1a), implemented with the layer engine.
     // "pump" is intentionally absent here too (no "defined but unimplemented"
     // middle state): it is not a distinct node, just an old spelling of modifyPT.
     public static readonly string[] DefinedStaticEffects =
-        { "setController", "changeTypes", "changeColors", "grantKeyword", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
+        { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
     // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
     // consults this table before dispatching (parameter guards stay in the switch); the manifest
@@ -765,6 +766,7 @@ public static partial class DslLoader
         List<StaticDef>? sdefs = null;
         List<ReplacementDef>? rdefs = null;
         List<ActivatedDef>? acts = null;
+        List<GrantedAbility>? granted = null; // 0.3.36: abilities this card's grantAbility statics give
         List<CostModifierDef>? cmods = null; // 0.3.21
         CostModifierDef? selfCm = null;      // 0.3.21: card field costModifier (W4)
         if (bad == null && c.TryGetProperty("costModifier", out var scmEl))
@@ -803,7 +805,34 @@ public static partial class DslLoader
                         break;
                     case "static":
                         if (!TryStatic(a, out StaticDef? sd, out string swhy, v06Words)) bad = swhy;
-                        else { statics ??= new List<string>(); statics.Add(sd!.Node); sdefs ??= new List<StaticDef>(); sdefs.Add(sd); }
+                        else
+                        {
+                            if (sd!.Node == "grantAbility")
+                            {
+                                // 0.3.36 (113.10, 613.1f): the granted ability is stored on THIS (the source's) definition; the static
+                                // entry names it by index, and the object that has it reads it from here (EffectHooks.GrantedAbilitiesOf).
+                                var ga = a.GetProperty("ability");
+                                string gk = ga.TryGetProperty("kind", out var gkEl) && gkEl.ValueKind == JsonValueKind.String ? gkEl.GetString()! : "";
+                                granted ??= new List<GrantedAbility>();
+                                if (gk == "activated")
+                                {
+                                    var gad = TryActivated(ga, 0, id, oracleId, extra, out string? gwhy, v06Words);
+                                    if (gad == null) { bad = gwhy; break; }
+                                    if (gad.IsManaAbility || gad.Zone != "battlefield") { bad = "a granted mana ability or hand ability not implemented"; break; }
+                                    granted.Add(new GrantedAbility(gad, null));
+                                }
+                                else if (gk == "triggered")
+                                {
+                                    var gtd = TryTrigger(ga, out string? gwhy, v06Words, id, oracleId, extra);
+                                    if (gtd == null) { bad = gwhy; break; }
+                                    granted.Add(new GrantedAbility(null, ga.TryGetProperty("effects", out var gtes) && gtes.ValueKind == JsonValueKind.Array && gtes.GetArrayLength() == 1
+                                        ? gtd with { Amount = ComputedOfAny(gtes[0]) } : gtd));
+                                }
+                                else { bad = $"granted ability kind '{gk}' not implemented"; break; }
+                                sd = sd with { GrantIndex = granted.Count - 1 };
+                            }
+                            statics ??= new List<string>(); statics.Add(sd.Node); sdefs ??= new List<StaticDef>(); sdefs.Add(sd);
+                        }
                         break;
                     case "ward":
                         if (!TryWard(a, out ManaCost? wc, out string wwhy)) bad = wwhy;
@@ -918,7 +947,7 @@ public static partial class DslLoader
             bad == null, bad, effectTargetPlayer, tokenId, counterKind, moveDestination, moveToLibraryTop, sdefs,
             new List<string>(types), new List<string>(subtypes),
             (TestDLoaderAblation & DLoaderAblation.ColorsFromIdentity) != 0 ? StrList(c, "colorIdentity") : PrintedColors.Of(cost, indicator), rdefs,
-            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords,
+            copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords, GrantedAbilities: granted,
             Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, SelfCostModifier: selfCm,
             ColorIdentity: StrList(c, "colorIdentity"), EffectAmount: effectAmount,
             SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0);
@@ -1162,6 +1191,9 @@ public static partial class DslLoader
                 }
             case "gainControl":
                 return new AbilityEffect(CardEffect.GainControl, 0, targeted ? 1 : 0, ttype, null, null, word, Duration: Str("duration") ?? "untilEndOfTurn");
+            case "tap": // 0.3.36 (v0.25, 701.26a)
+                if (!v06Words) { why = "activated effect 'tap' needs a v0.25 file"; return null; }
+                return new AbilityEffect(CardEffect.TapTarget, 0, 1, "creature", null, null, word);
         }
         if (!TrySpellEffect(e, DslVocabulary.ActivatedSpellTargets(node, word), true, cardId, oracleId, extra,
             out CardEffect eff, out int val, out int treq, out string sttype, out string? tplayer, out _, out string? ckind,
@@ -1876,7 +1908,7 @@ public static partial class DslLoader
         // 0.3.36 (v0.25): also changeTypes (Brotherhood Regalia's "is an Assassin in addition", layer 4 reads HostOf: ids only, I20/I21),
         // and "self" (Konda's Hatamoto) for the same nodes.
         bool hostWord = (tgt == "equippedCreature" || tgt == "self") && v06Words;
-        if (hostWord && st is not ("grantKeyword" or "modifyPT" or "changeTypes"))
+        if (hostWord && st is not ("grantKeyword" or "grantAbility" or "modifyPT" or "changeTypes"))
         { why = tgt == "self" ? $"static '{st}' affecting its own source not implemented" : $"static '{st}' affecting the equipped creature not implemented"; return false; }
         if (!hostWord && !DslVocabulary.StaticTargetSet.Contains(tgt))
         {
@@ -1956,6 +1988,12 @@ public static partial class DslLoader
                 { why = $"static {st} keyword '{keyword}' unknown (keywords: {string.Join(", ", DslVocabulary.Keywords)})"; return false; }
                 if (Has("power") || Has("toughness") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
                 { why = $"static effect '{st}' takes no power/toughness/colors/player/type params"; return false; }
+                power = 0; tough = 0;
+                break;
+            case "grantAbility": // 0.3.36 (v0.25): the nested ability is parsed by the card loop (CardDefinition.GrantedAbilities)
+                if (!v06Words || !Has("ability")) { why = "static effect 'grantAbility' needs a v0.25 'ability'"; return false; }
+                if (Has("power") || Has("toughness") || Has("keyword") || Has("colors") || Has("player") || Has("addTypes") || Has("removeTypes") || Has("addSubtypes") || Has("removeSubtypes"))
+                { why = "static effect 'grantAbility' takes only 'ability'"; return false; }
                 power = 0; tough = 0;
                 break;
             case "removeAllAbilities":
