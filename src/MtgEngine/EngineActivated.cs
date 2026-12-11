@@ -108,7 +108,7 @@ public sealed partial class GameEngine
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
-            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols,
+            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality,
         };
     }
 

@@ -2719,6 +2719,12 @@ public sealed partial class GameEngine
     private Candidate SpellCandidate(StackItem st)
         => new(CandidateKind.Spell, st.StackId, new CharView(st.ControllerIndex,
             Cards.TryGet(st.DefinitionId, out var sd) && sd?.Types != null ? sd.Types : (IReadOnlyList<string>)Array.Empty<string>()));
+    /// <summary>0.3.36 (702.6c): an equip quality, read through the full characteristics view (I21). True when there is none.</summary>
+    private bool QualityMatches(CardDefinition def, GameObject o, int caster)
+        => def.TargetQuality == null || TestIgnoreEquipQuality
+           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards), CasterContext(caster));
+    /// <summary>TEST-ONLY ablation (0.3.36 §7): equip qualities are ignored.</summary>
+    internal static bool TestIgnoreEquipQuality;
     // A chosen target's selector is relative to the caster; target words name no `self`/`other`, so no source object.
     private static SelectorContext CasterContext(int caster) => new(-1, caster);
     private static bool TargetMatches(Selector? sel, Candidate c, int caster) => sel != null && Selectors.Matches(sel, c, CasterContext(caster));
@@ -2745,6 +2751,7 @@ public sealed partial class GameEngine
             {
                 if (!State.Objects.TryGetValue(id, out var o)) continue;
                 if (!TargetMatches(sel, PermanentCandidate(o), caster)) continue;
+                if (!QualityMatches(def, o, caster)) continue; // 0.3.36 (702.6c): equip quality
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { continue; }
                 if (WhyUntargetable(o, caster, def.Colors) != null) continue; // 0.3.36: shroud, hexproof (I23), protection
@@ -2796,6 +2803,7 @@ public sealed partial class GameEngine
                 if (!TargetMatches(sel, PermanentCandidate(o), caster))
                     return def.Effect == CardEffect.GrantKeyword && def.TargetType != "creature" ? $"Target {t.Id} ({od.Name}) is not an artifact or creature you control."
                         : $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
+                if (!QualityMatches(def, o, caster)) return $"Target {t.Id} ({od.Name}) doesn't have this equip ability's quality (702.6c).";
                 if (WhyUntargetable(o, caster, def.Colors) is string why1) return $"Target {od.Name} #{t.Id} {why1}";
                 return null;
             case CardEffect.DamageAny when def.TargetType is "any":

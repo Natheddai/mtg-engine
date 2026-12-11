@@ -195,6 +195,8 @@ public sealed class V06Checker
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
         if (kind == "keyword") KeywordParams(a, true); // 0.3.36
+        if (kind == "keyword" && a.TryGetProperty("target", out _) && !(a.TryGetProperty("keyword", out var tk) && tk.ValueKind == JsonValueKind.String && tk.GetString() == "equip"))
+            Fail(RejectionCauses.Slot, "'target' belongs to equip only (702.6c)");
         if (kind == "keyword" && depth == 0) Expand(a);
     }
 
@@ -818,6 +820,8 @@ public sealed class V06Checker
                             var kwName = (string?)a["keyword"];
                             if (kwName == null || !t.KeywordExpansions.TryGetValue(kwName, out var tmpl)) break;
                             var exp = JsonNode.Parse(ExpandTemplate(tmpl, a["costs"]?.ToJsonString() ?? "[]", a["n"]?.ToJsonString()))!.AsArray();
+                            // 0.3.36 (702.6c): an equip quality rides the attach effect whole (`targetQuality`), ANDed with its target word.
+                            if (kwName == "equip" && a["target"] is JsonObject q && exp[0]?["effects"]?[0] is JsonObject qe) qe["targetQuality"] = q.ToJsonString();
                             if (exp.Count != 1 || exp[0] is not JsonObject ea) throw new InvalidOperationException($"keyword '{kwName}' expansion is not one ability (not implemented)");
                             a.Clear();
                             foreach (var (k, v) in ea.ToList()) { ea.Remove(k); a[k] = v; }

@@ -1116,7 +1116,9 @@ public static partial class DslLoader
                 {
                     string att = e.TryGetProperty("attachment", out var atEl) && atEl.ValueKind == JsonValueKind.String ? atEl.GetString()! : "";
                     if (att != "self") { why = $"attach with attachment '{att}' not implemented"; return null; }
-                    return new AbilityEffect(CardEffect.Attach, 0, 1, "creature", null, null, word); // "you control": the selector (SpellTargetSelector)
+                    // 0.3.36 (702.6c): an equip quality (v0.25), ANDed with the word's selector by the target check.
+                    string? quality = v06Words && e.TryGetProperty("targetQuality", out var tqEl) && tqEl.ValueKind == JsonValueKind.String ? tqEl.GetString() : null;
+                    return new AbilityEffect(CardEffect.Attach, 0, 1, "creature", null, null, word, TargetQuality: quality); // "you control": the selector (SpellTargetSelector)
                 }
             case "addMana":
                 {

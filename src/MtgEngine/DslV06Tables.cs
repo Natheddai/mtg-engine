@@ -98,7 +98,8 @@ public sealed record V06Tables(
     public static readonly string[] AllPositions =
         { "target", "effectCount", "staticCount", "staticAffected", "resolutionAffected", "triggerSource", "costObject", "attachment", "conditionObject",
           "damageRecipient", // E2 (v0.10): trigger.recipient
-          "landwalk" }; // 0.3.36 (v0.25): a landwalk's land (702.14a)
+          "landwalk", // 0.3.36 (v0.25): a landwalk's land (702.14a)
+          "equipTarget" }; // 0.3.36 (v0.25): an equip ability's quality (702.6c), ANDed with "creature you control"
 
     public static V06Tables Default { get; } = Build();
 
@@ -170,7 +171,7 @@ public sealed record V06Tables(
     private static V06Tables Build()
     {
         string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
-        string[] allPos = AllPositions;
+        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
         string[] WithSearch(string[] p) => p.Concat(new[] { "search" }).ToArray(); // I (v0.15): library-card fields only (DslLoader.SearchFilterFields)
         string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
         // 0.3.21 (v0.16, walkthrough 2026-11-28 §6 W2): costAffected = the spell being paid for. It joins only the fields listed
@@ -227,6 +228,10 @@ public sealed record V06Tables(
         foreach (var f in new[] { "of", "types", "notTypes", "subtypes", "notSubtypes", "supertypes" })
             sel[f] = sel[f] with { Positions = sel[f].Positions.Append("landwalk").ToArray(),
                 PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { ["landwalk"] = DslVocabulary.Batch1Since } };
+        // 0.3.36 (702.6c): an equip quality: "Equip legendary creature", "Equip Human", "Equip commander" (903.3).
+        foreach (var f in new[] { "of", "subtypes", "supertypes", "commander" })
+            sel[f] = sel[f] with { Positions = sel[f].Positions.Append("equipTarget").ToArray(),
+                PositionsSince = new Dictionary<string, string>(sel[f].PositionsSince ?? new()) { ["equipTarget"] = DslVocabulary.Batch1Since } };
 
         // v0.5 target words, as selectors. The word -> selector map is the whole of the shorthand lowering.
         var shorthands = new Dictionary<string, Dictionary<string, string>>
@@ -500,6 +505,7 @@ public sealed record V06Tables(
                     ["from"] = ProtectionFrom with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.16a)
                     ["walk"] = Sel("landwalk") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.14a)
                     ["n"] = Int(false, 1) with { Since = DslVocabulary.BushidoSince }, // 0.3.26: a keyword's number (bushido N)
+                    ["target"] = Sel("equipTarget") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.6c): equip only
                 },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1, DslVocabulary.ActivatedCostKinds.Length),

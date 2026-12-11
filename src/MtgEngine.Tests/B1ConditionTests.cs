@@ -40,7 +40,11 @@ public static class B1ConditionTests
         subtypes: "\"Incarnation\"");
     internal static readonly string Banner = B1ProtectionTests.EquipmentCard("b1_banner", Static("modifyPT", "{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", Pt(1, 1), ABear))
         .Replace("\"subtypes\":[\"Equipment\"],", "");
-    internal static readonly string[] All = { Helm, Katana, Konda, Daimyo, Ronin, Anger, Banner };
+    private static string EquipQ(string cost, string quality) => "{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"" + cost + "\"}],\"target\":" + quality + "}";
+    internal static readonly string HumanBlade = B1ProtectionTests.EquipmentCard("b1_humanblade", Static("modifyPT", Host, Pt(1, 1)) + "," + EquipQ("{0}", "{\"of\":\"permanent\",\"subtypes\":[\"Human\"]}"));
+    internal static readonly string CmdBlade = B1ProtectionTests.EquipmentCard("b1_cmdblade", Static("modifyPT", Host, Pt(1, 1)) + "," + EquipQ("{0}", "{\"of\":\"permanent\",\"commander\":true}") + "," + Equip("{0}"));
+    internal static readonly string LegBlade = B1ProtectionTests.EquipmentCard("b1_legblade", Static("modifyPT", Host, Pt(1, 1)) + "," + EquipQ("{0}", "{\"of\":\"permanent\",\"supertypes\":[\"Legendary\"]}"));
+    internal static readonly string[] All = { Helm, Katana, Konda, Daimyo, Ronin, Anger, Banner, HumanBlade, CmdBlade, LegBlade };
 
     private static CardDatabase? _db;
     internal static CardDatabase Db() => _db ??= Build();
@@ -195,5 +199,70 @@ public static class B1ConditionTests
         Assert.True(DslLoader.LoadFromJson(B1ProtectionTests.Doc(ok)).All.Single().Supported, "Brotherhood Regalia's host type change loads");
         var old = DslLoader.LoadFromJson(B1ProtectionTests.Doc(Helm).Replace("\"0.25\"", "\"0.24\"")).All.Single();
         Assert.False(old.Supported, "v0.24 has no host condition");
+    }
+
+    // ---------------------------------------------------------------- §7 equip with a quality (702.6c)
+    private static ImmutableArray<TargetOption> EquipOptions(GameEngine eng, int equipment, int idx)
+    {
+        TestHelpers.PlayLandThenTapAll(eng, 0);
+        var opts = B1ProtectionTests.AbilityOptions(eng, 0, equipment, idx);
+        var req = (AbilityTargetsRequest)eng.Pending!;
+        LeaveForced.Ok(eng.SubmitDecision(new AbilityTargetsResponse(req.RequestId, 0, ImmutableArray.Create(new Target(opts[0].Type, opts[0].Id)))));
+        TestHelpers.ResolveAll(eng);
+        return opts;
+    }
+
+    /// <summary>Dúnedain Blade's shape ("Equip Human"): only Humans you control are offered; a Bear is refused by name. Brotherhood
+    /// Regalia's ("Equip legendary creature") likewise. Ablation (quality ignored) fails it.</summary>
+    [MtgTest]
+    public static void Test_B1_EquipQuality_HumanAndLegendary()
+    {
+        void Run()
+        {
+            var eng = Setup(36107, new[] { (0, new[] { "b1_bear", "b1_ronin" }), (0, new[] { "b1_humanblade", "b1_daimyo" }), (0, new[] { "b1_legblade" }) });
+            int bear = One(eng, "b1_bear"), ronin = One(eng, "b1_ronin"), daimyo = One(eng, "b1_daimyo");
+            var h = EquipOptions(eng, One(eng, "b1_humanblade"), 0);
+            Assert.False(h.Any(o => o.Id == bear), "702.6c: a Bear is not a Human");
+            Assert.True(h.Any(o => o.Id == ronin) && h.Any(o => o.Id == daimyo), "Humans are offered");
+            var l = EquipOptions(eng, One(eng, "b1_legblade"), 0);
+            Assert.Equal(1, l.Length, "only the legendary creature");
+            Assert.Equal(daimyo, l[0].Id, "the Daimyo");
+            B1ProtectionTests.AbilityOptions(eng, 0, One(eng, "b1_humanblade"), 0);
+            var req = (AbilityTargetsRequest)eng.Pending!;
+            var r = eng.SubmitDecision(new AbilityTargetsResponse(req.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, bear))));
+            Assert.False(r.Ok, "submitting the Bear is refused");
+            LeaveForced.Ok(eng.SubmitDecision(new AbilityTargetsResponse(req.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, ronin)))));
+            TestHelpers.ResolveAll(eng);
+            CostModifierTests.Finish(eng);
+        }
+        Run();
+        B1ProtectionTests.Fails(() => Ablate(() => GameEngine.TestIgnoreEquipQuality = true, () => GameEngine.TestIgnoreEquipQuality = false, Run), "ablation: equip quality ignored");
+    }
+
+    /// <summary>Commander's Plate's shape ("Equip commander {3}", "Equip {5}"; 702.6c-d, 903.3): ability 0 offers only your
+    /// commander; ability 1 any creature you control.</summary>
+    [MtgTest]
+    public static void Test_B1_EquipQuality_Commander()
+    {
+        var decks = new List<List<string>>();
+        for (int p = 0; p < 2; p++) decks.Add(TestHelpers.Deck(("plateau", 20), ("c_fetch", 8), ("b1_bear", 4), ("b1_cmdblade", 4)));
+        var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Seed = 36108, Cards = Db(), Decklists = decks, CommandZone = new() { new() { "b1_boros" }, new() } }); // 903.6: the commander starts in the command zone
+        TestHelpers.KeepAllMulligans(eng);
+        CostModifierTests.FetchOnto(eng, 0, new[] { "b1_bear", "b1_cmdblade" });
+        int t0 = eng.State.TurnNumber;
+        LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true) && e.State.TurnNumber > t0);
+        TestHelpers.PlayLandThenTapAll(eng, 0);
+        var cmd = eng.State.Objects.Values.First(o => o.Zone == Zone.Command && o.OwnerIndex == 0);
+        var pr = (PriorityActionRequest)eng.Pending!;
+        LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, cmd.Id)));
+        if (eng.Pending is ManaPaymentRequest mr) LeaveForced.Ok(eng.SubmitDecision(new ManaPaymentResponse(mr.RequestId, 0, null)));
+        TestHelpers.ResolveAll(eng);
+        int boros = One(eng, "b1_boros"), bear = One(eng, "b1_bear"), blade = One(eng, "b1_cmdblade");
+        var c = EquipOptions(eng, blade, 0);
+        Assert.Equal(1, c.Length, "equip commander: one option");
+        Assert.Equal(boros, c[0].Id, "the commander");
+        var any = EquipOptions(eng, blade, 1);
+        Assert.True(any.Any(o => o.Id == bear) && any.Any(o => o.Id == boros), "plain equip: any creature you control");
+        CostModifierTests.Finish(eng);
     }
 }
