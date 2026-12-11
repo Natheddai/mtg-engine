@@ -76,6 +76,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D66 | 0.3.33, .NET 10 (no version cut) | The engine, its tests and the single-assembly gate target `net10.0` (LTS); .NET 8 is out of support. Behaviour, logs and the manifest are unchanged; frozen `dist/` folders keep their .NET 8 builds |
 | D68 | 0.3.34, mana abilities while paying | Targets are chosen before paying (601.2c) and a short pool is topped up by the payer's {T}-only mana sources at 601.2g (`ManaSourcesRequest`, staged, committed first); an activation offers the targets those sources can pay for (declared approximation until cancel exists); other mana abilities stay "float first" (D67 is reserved for the combat preview) |
 | D69 | 0.3.36, card batch 1 (Equipment and keyword grants) | Protection, shroud, landwalk and granted ward are keywords (canonical `protection:<C>`, `landwalk:<selector>`, `ward:<mana>`), so layer 6 grants and "loses all abilities" handle them; every target path asks one `WhyUntargetable`, blocking one `WhyCantBlock`; a granted ability lives on its source's definition and reaches the host by a layer-6 entry; static `while` conditions read "you" as the source's controller (109.5) |
+| D70 | 0.3.37, card batch 2 (triggers, counters, conditions) | Cast, tapped and target triggers are detected from the logged event in `Append` (never in replay); "that player" / "that much" / the trigger object are stamped on the queued trigger (I7); a triggered chosen target of any controller (players too) goes through one legality path (`TriggerTargetLegal`) with ward paid from the pool at placement; hone counters are a rule of the counter read in `LayeredPT`; a v0.6 intervening-if rides whole and is read at trigger, placement and resolution; new keyword values carry `keywordsSince` |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -772,3 +773,31 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   quality (legendary, a subtype, commander). (8) *F3.* An untargeted activated ability is refused at activation only when the pool
   plus the payer's {T}-only sources can't pay it (601.2g via 602.2b), as a targeted one already was (D68); the priority offer's
   pool-only `Payable` is unchanged.
+- 2026-12-11 (0.3.37, card batch 2, ruling 6233943, walkthrough 2026-12-11-batch2-triggers-tokens-counters) — **D70.** (1) *Event
+  detection.* `castSpell` (601.2i: the spell as cast, read from `SpellCastEvent`; a copy is never cast, 707.10, so `SpellCopiedEvent`
+  triggers nothing), `becomesTapped` (an `ObjectTappedEvent` that taps an untapped permanent; entering tapped is not becoming tapped)
+  and `becomesTarget` (601.2i spells, 602.2b activated abilities, 603.3d a trigger's target at placement; `by` is the spell's or
+  ability's controller relative to the trigger's controller; each object once per spell or ability) are found in `Append` from the
+  event just logged and the state before it, like zone triggers, so replay never detects them. Declared narrowing (ruling §9 Q5):
+  a copy's targets and a changed target (retargeting) don't trigger `becomesTarget` (O-44). (2) *Event facts in state.* The event's
+  player ("that player": the mover's last-known controller for dies/leaves, 603.10a; the caster; the targeting spell's or ability's
+  controller) and amount ("that much": the damage dealt after prevention and replacement, 603.2g, 120.3) are stamped on the queued
+  trigger's effect, as the trigger object already was (I7). A damage `source` of `triggerObject` deals the damage with its
+  last-known information if it left (608.2h, 113.7a; O-41 unchanged). (3) *Chosen targets of any controller.* addCounters and damage
+  in a triggered ability may target a permanent of any controller or a player (`triggerTargetAny`); `TriggerTargetMatches` is
+  replaced by one `TriggerTargetLegal` (players and permanents, `WhyUntargetable` for shroud/hexproof/protection, the selector read
+  through the full characteristics view) used at placement and on resolution (O-30's second path unified). *Ward* (ruling §9 Q2):
+  a warded permanent under another player is offered only if its ward cost (D69 summing) can be paid from the trigger controller's
+  pool; it is paid as the trigger is put on the stack (D29 timing). If every legal target of a mandatory trigger is unaffordable,
+  the trigger is removed as with no legal target (603.3d). Declared approximation: no mana abilities can be activated during
+  placement, so mana not yet in the pool doesn't count (real Magic: the ward trigger would let the player pay later). (4) *Hone
+  counters* (122.1j, INT-25): a counter kind on the object (`HoneCounters`, `CounterChangedEvent.Kind`), not an ability: `LayeredPT`
+  adds +1/+0 per hone counter on each Equipment attached to the creature, so "lose all abilities" doesn't remove it and it ends when
+  the Equipment moves, leaves or loses the counters. (5) *Intervening-if* (603.4): `controls` with any selector and `atLeast`, and
+  the new `is` (this object matches), ride whole and are read when the trigger would be queued, at placement (O-22 unchanged) and
+  on resolution; one reader (`TriggerConditionHolds`) through the full characteristics view (I21). (6) *Attachment reads* (H4):
+  `attachedBy` reads the attachments' derived types and subtypes through `FullCandidate`, never inside the layer pass (layers 2/4
+  never call it); `host` keeps its printed read (O-43 open). (7) *Keyword versions* (ruling §9 Q4): `keywordsSince` gates keyword
+  values to a schema MINOR wherever a keyword is named; `shroud` and `cant_be_blocked` are retro-gated at 0.25. (8) *Entry state*:
+  "if it entered untapped" is the trigger field `entered` read on the entered permanent after the event (603.6a), not `state` on the
+  source (walkthrough §2.5 deviation, one field instead of a selector position).

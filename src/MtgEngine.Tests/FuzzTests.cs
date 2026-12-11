@@ -79,6 +79,7 @@ public static partial class FuzzTests
         foreach (var d in DiceTests.FuzzLoad()) merged[d.Id] = d; // 0.3.30: dice (a die, a Vrondiss, a watcher, a roller)
         foreach (var d in MultiTypeTests.FuzzLoad()) merged[d.Id] = d; // 0.3.33: one card of each multi-type combination
         foreach (var d in B1GrantTests.Db().All.Where(d => Batch1FuzzIds.Contains(d.Id))) merged[d.Id] = d; // 0.3.36: card batch 1
+        foreach (var d in B2TriggerTests.Db().All.Where(d => Batch2FuzzIds.Contains(d.Id))) merged[d.Id] = d; // 0.3.37: card batch 2
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -751,6 +752,12 @@ public static partial class FuzzTests
                 // partner) in seed % 8 == 4, added without drawing from any random stream, so the other seeds keep their games.
                 // TestExcludeBatch1 (fuzz-digest exclude-batch1) leaves them out: the old digest is reproduced (the report's proof).
                 if (seed % 8 == 4 && !TestExcludeBatch1) d.AddRange(Batch1FuzzIds);
+                // 0.3.37 (card batch 2, ruling 6233943): hone counters (Dwalin), a group counter trigger (Cathars), a cast trigger
+                // (Infantry), a tapped trigger with `is` (Skald), a becomesTarget watcher with `by` (Thunderbreak), attacks alone
+                // (Exemplar), triggerPlayer (Gimli), eventAmount + damage source + a chosen target of any controller (Wrathful), a dies
+                // watcher of artifacts (Soulcleaver), entered untapped (Mine) and a warded chosen target (PumpFoe) in seed % 8 == 0,
+                // added without drawing from any random stream. TestExcludeBatch2 (fuzz-digest exclude-batch2) leaves them out.
+                if (seed % 8 == 0 && !TestExcludeBatch2) d.AddRange(Batch2FuzzIds);
                 decks.Add(d);
             }
             GameEngine eng;
@@ -1159,12 +1166,14 @@ public static partial class FuzzTests
     /// hideNewOffers, the activations 0.3.32 offers only with a mana plan are not offered (the switch that shows the old digest).</summary>
     /// <summary>0.3.33: leave the multi-type cards out of the 1000 games (the digest proof). Test-only; false in the suite.</summary>
     internal static bool TestExcludeMultiType;
-    internal static bool TestExcludeBatch1;
+    internal static bool TestExcludeBatch1, TestExcludeBatch2;
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
-    internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false)
+    internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
+    internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false)
     {
         TestExcludeMultiType = excludeMultiType;
         TestExcludeBatch1 = excludeBatch1;
+        TestExcludeBatch2 = excludeBatch2;
         GameEngine.TestHideAffordableOffers = hideNewOffers; // the digest proof: the priority request as before 0.3.32
         var lines = new System.Text.StringBuilder();
         long events = 0;
@@ -1175,7 +1184,7 @@ public static partial class FuzzTests
             lines.Append($"{seed} {eng.Log.Count} {hex}\n");
         };
         try { for (ulong seed = 0; seed < 1000; seed++) RunOneManaAwareSeed(seed); }
-        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; }
+        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
         Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");

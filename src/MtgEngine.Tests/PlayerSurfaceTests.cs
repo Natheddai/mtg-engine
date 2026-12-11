@@ -216,6 +216,10 @@ public static class PlayerSurfaceTests
         // Up to three hidden ids: the top of each library and the first card of each other hand, in seat order.
         var ids = s.Players.SelectMany(p => p.Library.Take(1).Concat(p.Index != pend.PlayerIndex ? p.Hand.Take(1) : Enumerable.Empty<int>()))
             .Where(hidden.Contains).Distinct().Take(3).ToList();
+        // 0.3.37: a search shows the searcher every card of the searched library (701.23a, SearchLibraryRequest.Cards), so those are
+        // not hidden from this request. With them probed, the permuted fork (whose library identities differ from the request's)
+        // could legally find one (seen at 4-player fuzz seed 28 once batch 2 changed the permutation stream).
+        if (pend is SearchLibraryRequest seen) ids.RemoveAll(seen.Cards.Contains);
         if (ids.Count == 0) return;
         int q = pend.RequestId, pi = pend.PlayerIndex;
         var probes = new List<DecisionResponse>();
@@ -633,7 +637,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.1.0", PlayerApi.Version);
+        Assert.Equal("1.1.1", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

@@ -1,0 +1,46 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "b2_group_pump_word",
+   "oracleId": "b2_group_pump_word",
+   "name": "Rally Probe",
+   "manaCost": "{2}",
+   "types": [
+    "Enchantment"
+   ],
+   "text": "Whenever you cast a creature spell, creatures you control get +1/+1 until end of turn.",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "castSpell",
+      "source": {
+       "of": "spell",
+       "controller": "you",
+       "types": [
+        "Creature"
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "pump",
+       "target": {
+        "of": "permanent",
+        "controller": "you",
+        "types": [
+         "Creature"
+        ],
+        "mode": "each"
+       },
+       "power": 1,
+       "toughness": 1,
+       "duration": "untilEndOfTurn"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

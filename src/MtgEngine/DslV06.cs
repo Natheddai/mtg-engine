@@ -84,7 +84,9 @@ public sealed class V06Checker
         foreach (var s in StrArray(c, "subtypes", false, out _))
             if (_strictVocabulary && !subSet.Contains(SubtypeTable.Normalize(s))) Fail(RejectionCauses.Vocabulary, $"subtype '{s}' not in the CR 205.3 table");
         foreach (var k in StrArray(c, "keywords", false, out _))
-            if (!DslVocabulary.KeywordSet.Contains(k.ToLowerInvariant().Replace("-", "_"))) Fail(RejectionCauses.Vocabulary, $"keyword '{k}' unknown");
+            if (!DslVocabulary.KeywordSet.Contains(k.ToLowerInvariant().Replace("-", "_"))
+                || (_strictVocabulary && DslVocabulary.KeywordsSince.TryGetValue(k.ToLowerInvariant().Replace("-", "_"), out var ks) && !InVersion(ks))) // 0.3.37 (H3)
+                Fail(RejectionCauses.Vocabulary, $"keyword '{k}' unknown");
         if (c.TryGetProperty("layout", out var lay))
         {
             // 0.3.3: a v0.6+ file is matched exactly (the schema's enum is case-sensitive); lowered pre-0.6 cards keep the old
@@ -378,7 +380,8 @@ public sealed class V06Checker
                     if (e.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); allStr = false; continue; }
                     string s = spec.ValuesFrom == "subtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!;
                     var vals = ValuesOf(spec);
-                    if (vals != null && (_strictVocabulary || !spec.LegacyFreeText) && !vals.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown");
+                    if (vals != null && (_strictVocabulary || !spec.LegacyFreeText) && (!vals.Contains(s, StringComparer.Ordinal)
+                        || (spec.ValuesSince != null && spec.ValuesSince.TryGetValue(s, out var svs) && !InVersion(svs)))) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown"); // 0.3.37: valuesSince
                     else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
                 }
                 if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
@@ -395,7 +398,9 @@ public sealed class V06Checker
                     if (ok && spec.Implemented is { Length: 0 }) { Fail(RejectionCauses.Unimplemented, $"'{name}' not implemented"); break; }
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
                     // pair it with the watcher events.
-                    if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v)) { }
+                    if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v, InVersion(DslVocabulary.Batch2Since))) { }
+                    // 0.3.37 (v0.26, §2.1): castSpell's source is the spell as cast; the constraints pair `of: spell` with castSpell.
+                    else if (ok && word == null && spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch2Since) && V06Tables.IsCastSourceShape(v)) { }
                     // 0.3.28 (v0.21): a triggered ability's chosen target (manifest `triggerTarget`) needs no word.
                     else if (ok && word == null && spec.Position == "attachment" && ctx.Kind == "triggered" && InVersion(DslVocabulary.TriggerTargetSince)
                              && V06Tables.IsTriggerTargetShape(v)) { }
@@ -408,9 +413,19 @@ public sealed class V06Checker
                     // 0.3.36 (v0.25, §8.4): a triggered pump's group (Nagao) rides whole; locked at resolution (611.2c).
                     else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch1Since)
                              && ctx.Owner is System.Text.Json.JsonElement pe && pe.TryGetProperty("node", out var pn) && pn.ValueKind == JsonValueKind.String
-                             && pn.GetString() == "pump" && V06Tables.IsGroupPumpShape(v)) { }
-                    else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient")
+                             && V06Tables.TriggerGroupNodes.TryGetValue(pn.GetString()!, out var gns) && InVersion(gns) && V06Tables.IsGroupPumpShape(v)) { } // 0.3.37: + addCounters (Cathars' Crusade)
+                    // 0.3.37 (v0.26, §5.1, O-30): a chosen target of any controller, player or permanent, for addCounters/damage.
+                    else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch2Since)
+                             && ctx.Owner is System.Text.Json.JsonElement ae && ae.TryGetProperty("node", out var an) && an.ValueKind == JsonValueKind.String
+                             && V06Tables.TriggerTargetAnyNodes.Contains(an.GetString()!, StringComparer.Ordinal) && V06Tables.IsTriggerTargetAnyShape(v)) { }
+                    else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
+                    // 0.3.37 (v0.26): a group of a group node that happens to have a word ("creatures you control") rides whole too.
+                    // (Any group node from its MINOR, as the manifest's triggerGroups says: a pump of "creatures you control" was refused
+                    // by the checker at v0.25 while the oracle accepted it; fixed here, verdict change recorded in the 0.3.37 report.)
+                    if (ok && word != null && spec.Position == "target" && ctx.Kind == "triggered"
+                        && ctx.Owner is System.Text.Json.JsonElement we && we.TryGetProperty("node", out var wn) && wn.ValueKind == JsonValueKind.String
+                        && V06Tables.TriggerGroupNodes.TryGetValue(wn.GetString()!, out var wgs) && InVersion(wgs) && V06Tables.IsGroupPumpShape(v)) break;
                     // AE: an effect's chosen-target slot is the one at position "target" (attach names it `to`).
                     if (ok && word != null && spec.Position == "target" && ctx.Kind != null) _lastTarget = word;
                     break;
@@ -464,14 +479,24 @@ public sealed class V06Checker
                     break;
                 case "enum":
                     if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be a string");
-                    else if (!f.Values!.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{v.GetString()}' unknown");
+                    else if (!f.Values!.Contains(v.GetString()!, StringComparer.Ordinal)
+                             || (f.ValuesSince != null && f.ValuesSince.TryGetValue(v.GetString()!, out var fvs) && !InVersion(fvs))) // 0.3.37
+                        Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{v.GetString()}' unknown");
+                    break;
+                case "selector": // 0.3.37 (v0.26): attachedBy: a nested selector over the attachments (no of/self of its own)
+                    Nested(v, f.Sub!["position"][0], p.Name);
+                    break;
+                case "selectors": // 0.3.37 (v0.26): anyOf: alternatives, each a nested selector
+                    if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() < 2) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of at least two selectors"); break; }
+                    foreach (var e in v.EnumerateArray()) Nested(e, f.Sub!["position"][0], p.Name);
                     break;
                 case "enumlist":
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array"); break; }
                     if (v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, $"selector '{p.Name}' must not be empty");
                     foreach (var e in v.EnumerateArray())
                         if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
-                        else if (!f.Values!.Contains(p.Name is "subtypes" or "notSubtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown");
+                        else if (!f.Values!.Contains(p.Name is "subtypes" or "notSubtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!, StringComparer.Ordinal)
+                                 || (f.ValuesSince != null && f.ValuesSince.TryGetValue(e.GetString()!, out var evs) && !InVersion(evs))) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown"); // 0.3.37
                     break;
                 case "stats":
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "selector 'stats' must be an array"); break; }
@@ -496,12 +521,21 @@ public sealed class V06Checker
                     break;
             }
         }
-        if (!s.TryGetProperty("of", out _) && !s.TryGetProperty("self", out _)) Fail(RejectionCauses.Structure, "selector needs 'of' or 'self'");
+        if (!NestedPositions.Contains(position) && !s.TryGetProperty("of", out _) && !s.TryGetProperty("self", out _)) Fail(RejectionCauses.Structure, "selector needs 'of' or 'self'");
         if (F.Count != before) return null;
         ok = true;
         Constraints("selector", s);
         if (F.Count != before) { ok = false; return null; }
         return _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(s), out var w) ? w : null;
+    }
+
+    /// <summary>0.3.37 (v0.26): positions of nested selectors (attachedBy, anyOf members): no `of`/`self` of their own; they read the
+    /// object the outer selector matches (anyOf) or its attachments (attachedBy).</summary>
+    private static readonly string[] NestedPositions = V06Tables.NestedSelectorPositions;
+    private void Nested(JsonElement v, string position, string name)
+    {
+        if (v.ValueKind != JsonValueKind.Object || !v.EnumerateObject().Any()) { Fail(RejectionCauses.Structure, $"selector '{name}' needs a non-empty selector object"); return; }
+        Selector(v, position, out _);
     }
 
     private void SubEnum(JsonElement o, string name, string[] values)
@@ -634,7 +668,8 @@ public sealed class V06Checker
         if (!supportedHere) { Fail(RejectionCauses.Unimplemented, $"condition '{cn}' not implemented"); return; }
         if (cn == "controls" && F.Count == before)
         {
-            bool atLeastOk = !v.TryGetProperty("atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1);
+            bool atLeastOk = !v.TryGetProperty("atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1)
+                || (pos != null && kind.AtLeastSince != null && kind.AtLeastSince.TryGetValue(pos, out var als) && InVersion(als)); // 0.3.37: "six or more lands"
             // 0.3.36 (v0.25, §5.3): a static's `while` takes any selector ("as long as you control a Mountain"); StaticParams limits
             // it to layer 5-7 nodes.
             bool shape = v.TryGetProperty("selector", out var sel) && (ControlsDefinition(sel) != null
@@ -686,6 +721,13 @@ public sealed class V06Checker
             if (iyd && !sawOptional) Fail(RejectionCauses.Constraint, $"constraint {V06Tables.IfYouDidConstraint}: 'ifYouDid' needs an earlier 'optional' effect");
             else if (iyd && !V06Tables.OptionalKinds["ifYouDid"].Contains(kind)) Fail(RejectionCauses.Unimplemented, $"an 'ifYouDid' effect not implemented in a {kind}");
             if (opt) sawOptional = true;
+            // 0.3.37 (v0.26): a counter kind implemented only in some ability kinds (hone: triggered; manifest counterKindsImplemented),
+            // and a damage `source` other than the ability's (triggered only): legal Magic, not implemented elsewhere.
+            if (node == "addCounters" && e.TryGetProperty("kind", out var ckEl) && ckEl.ValueKind == JsonValueKind.String
+                && V06Tables.CounterKindKinds.TryGetValue(ckEl.GetString()!, out var ckk) && !ckk.Contains(kind))
+            { Fail(RejectionCauses.Unimplemented, $"addCounters kind '{ckEl.GetString()}' not implemented in a {kind}"); continue; }
+            if (V06Tables.EffectSlotKinds.TryGetValue(node, out var esk) && esk.FirstOrDefault(x => e.TryGetProperty(x.Key, out _) && !x.Value.Contains(kind)) is { Key: not null } bsk)
+            { Fail(RejectionCauses.Unimplemented, $"{node} '{bsk.Key}' not implemented in a {kind}"); continue; }
             if (!ak.EffectsImplemented.Contains(node)
                 || (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
@@ -778,7 +820,16 @@ public sealed class V06Checker
             else { tr["scope"] = "watcher"; tr["watcherSource"] = src.DeepClone(); }
             tr.Remove("source");
         }
-        if (a["interveningIf"] is JsonObject ii) a["interveningIf"] = ReduceCondition(ii);
+        if (a["interveningIf"] is JsonObject ii)
+        {
+            // 0.3.37 (v0.26, §6): `is`, controls with any selector, and atLeast > 1 ride whole (`interveningIfV06`); the engine reads
+            // them when the trigger would be queued, placed and resolved (603.4).
+            string? ic = (string?)ii["condition"];
+            bool whole = ic == "is" || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
+            if (ic == "controls" && !whole && ii["selector"] is JsonNode isel) { using var id = JsonDocument.Parse(isel.ToJsonString()); whole = ControlsDefinition(id.RootElement) == null; }
+            if (whole) { a["interveningIfV06"] = ii.ToJsonString(); a.Remove("interveningIf"); }
+            else a["interveningIf"] = ReduceCondition(ii);
+        }
         chk.ReduceEffects(a, triggered: true);
     }
 
@@ -885,6 +936,8 @@ public sealed class V06Checker
         return _wordByCanon[position][Canon(d.RootElement)];
     }
 
+    private static bool IsGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGroupPumpShape(d.RootElement); }
+
     private static bool IsAlsoSlotNode(JsonObject e, string slot)
     {
         using var d = JsonDocument.Parse(e.ToJsonString());
@@ -904,7 +957,7 @@ public sealed class V06Checker
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
-                else if (spec.Type == "selector" && triggered && slot == "target" && (string)e["node"]! == "pump" && TryWordNode(spec.Position!, v) == null) e[slot] = v.DeepClone(); // 0.3.36: a group
+                else if (spec.Type == "selector" && triggered && slot == "target" && (TryWordNode(spec.Position!, v) == null || (V06Tables.TriggerGroupNodes.ContainsKey((string)e["node"]!) && IsGroupNode(v)))) e[slot] = v.DeepClone(); // 0.3.36: a group; 0.3.37: or a chosen target of any controller
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {

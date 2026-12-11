@@ -811,6 +811,13 @@ public static class EffectHooks
         foreach (var e in ops.Where(e => e.Node == "setPT")) { p = e.Power; t = e.Toughness; }
         foreach (var e in ops.Where(e => e.Node is "pump" or "modifyPT")) { p += e.Power; t += e.Toughness; } // "pump": pre-0.2.9 log compat
         p += obj.PlusOneCounters; t += obj.PlusOneCounters; // 7d: counters
+        // 0.3.37 (v0.26, 122.1j, 613.4c, INT-25): +1/+0 per hone counter on each Equipment attached to it. Read from the counters, not from
+        // an ability (losing all abilities doesn't stop it); derived, never cached (I10): unattach, leaving, removal change it at once.
+        if (!TestHoneIgnored)
+            foreach (var id in state.Battlefield)
+                if (state.Objects.TryGetValue(id, out var eq) && eq.HoneCounters > 0 && HostOf(eq, state)?.Id == obj.Id
+                    && DerivedTypes(eq, state, cards).subtypes.Contains("Equipment"))
+                    p += eq.HoneCounters;
         return (p, t);
     }
 
@@ -818,6 +825,9 @@ public static class EffectHooks
     /// a named permanent, or controls the designated commander.</summary>
     public static bool WhileHolds(ContinuousEffectEntry e, int controller, GameState state, Func<GameObject, int> ctlOf)
         => WhileHolds(e.WhileControlsDef, e.WhileRequiresCommander, controller, state, ctlOf);
+
+    /// <summary>TEST-ONLY ablation (0.3.37, ruling 6233943 change 3): hone counters are not read.</summary>
+    internal static bool TestHoneIgnored;
 
     /// <summary>Full effective power including continuous effects (engine-side; needs state).</summary>
     public static int FullPower(GameObject obj, GameState state, CardDatabase cards)

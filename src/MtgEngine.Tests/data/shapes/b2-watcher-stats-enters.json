@@ -1,0 +1,102 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "garruks_uprising",
+   "oracleId": "Garruks Uprising",
+   "name": "Garruks Uprising",
+   "manaCost": "{2}",
+   "types": [
+    "Enchantment"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "entersBattlefield",
+      "source": {
+       "self": true
+      }
+     },
+     "effects": [
+      {
+       "node": "draw",
+       "count": {
+        "kind": "fixed",
+        "n": 1
+       },
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ],
+     "interveningIf": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "types": [
+        "Creature"
+       ],
+       "stats": [
+        {
+         "stat": "power",
+         "op": ">=",
+         "value": 4
+        }
+       ]
+      }
+     }
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "trample",
+     "affected": {
+      "of": "permanent",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ],
+      "mode": "each"
+     },
+     "duration": "indefinite"
+    },
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "entersBattlefield",
+      "source": {
+       "of": "permanent",
+       "controller": "you",
+       "types": [
+        "Creature"
+       ],
+       "stats": [
+        {
+         "stat": "power",
+         "op": ">=",
+         "value": 4
+        }
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "draw",
+       "count": {
+        "kind": "fixed",
+        "n": 1
+       },
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

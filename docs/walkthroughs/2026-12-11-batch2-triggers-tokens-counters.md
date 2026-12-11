@@ -72,7 +72,7 @@ costs, effects. Self and watcher forms (`source` as today); `orOn` accepts it.
 
 ### 2.3 `becomesTarget` (603.2e; 702.21a uses the same event)
 "Whenever [selector] becomes the target of a spell or ability [an opponent controls]". Fires when the spell becomes cast
-(601.2i), when an activated ability is activated (602.2i), and when a triggered ability's target is chosen at placement
+(601.2i), when an activated ability is activated (602.2b), and when a triggered ability's target is chosen at placement
 (603.3d), once per targeted object per spell/ability (603.2c: two Dragons targeted → two triggers; one Dragon targeted twice
 by one spell → once). New optional trigger field `by`: a selector `{controller: opponent|you|any}` over the spell or
 ability's controller. `triggerObject` = the targeted permanent; `triggerPlayer` = the controller of the spell or ability.
@@ -246,7 +246,7 @@ it creates a matching creature from the source selector (a token with those type
 3. **PlayerApi** 1.1.1 for the whole batch (H1), given §5.1 uses existing requests?
 4. **H3 policy**: retro-gate `shroud`/`cant_be_blocked` at 0.25 (refuses v0.24 files naming them), or record "plain keyword
    names are ungated" instead?
-5. **`becomesTarget` timing**: at 601.2i / 602.2i / 603.3d as above (Wizards rulings on Thunderbreak say its trigger resolves
+5. **`becomesTarget` timing**: at 601.2i / 602.2b / 603.3d as above (Wizards rulings on Thunderbreak say its trigger resolves
    first). The INT entry would cite those rulings (level 2); is that enough, or is a CR line wanted?
 
 ## 10. Deferred

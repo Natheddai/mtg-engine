@@ -70,7 +70,7 @@ public static class CheckCard
         }
         catch (Exception ex)
         {
-            results.Add(new CheckResult("?", "fail", "load: " + ex.Message));
+            results.Add(new CheckResult("?", "fail", "load: " + ex.Message + (Environment.GetEnvironmentVariable("MTG_TRACE") != null ? ex.StackTrace : "")));
         }
         var report = new Dictionary<string, object>
         {
@@ -600,7 +600,8 @@ public static class CheckCard
                 if (!eng.Log.OfType<DelayedTriggerCreatedEvent>().Any(e => e.Delayed.DefinitionId == def.Id))
                     throw new Exception($"delayed trigger ({t.Event}) never created");
             }
-            else if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id) && !(t.TargetSpec != null && DroppedForNoTarget(eng, def.Id)))
+            else if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id) && !(t.TargetSpec != null && DroppedForNoTarget(eng, def.Id))
+                     && t.Condition == null) // 0.3.37: a v0.6 intervening-if the smoke game may not meet (TriggerConditionTests pin both ways)
                 throw new Exception($"trigger ({t.Event}) never placed on the stack");
         }
         string staticNote = (def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) + ValidateGraveyardStatics(db, eng, def, me) : "";

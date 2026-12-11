@@ -48,7 +48,10 @@ public sealed record GameObject(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int? CommanderKey = null,
     // CZ (704.6d): the owner declined the command zone at a check while this object was in a graveyard or exile. A new object
     // (the next zone change) clears it. Set only by CommanderReturnDeclinedEvent. Serialized only when true.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CommanderReturnDeclined = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CommanderReturnDeclined = false,
+    // 0.3.37 (v0.26, 122.1j, INT-25): hone counters on this object. Read only by EffectHooks.LayeredPT (layer 7c, on the creature an
+    // Equipment carrying them is attached to). A new object (400.7) starts with none. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HoneCounters = 0
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has
@@ -88,6 +91,7 @@ public sealed record StackItem(
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false // 0.3.29: "you may" (603.5, 608.2d)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null // 0.3.36: a granted activated ability's source definition (113.7a: resolves after the grant ends)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0 // 0.3.36: its index in that definition's GrantedAbilities
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4), rechecked on resolution
 );
 
 /// <summary>
@@ -144,6 +148,7 @@ public sealed record QueuedTrigger(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null, // 0.3.27: a triggered createToken's token definition
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null // 0.3.28: the chosen target's selector (603.3d, 608.2b)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false // 0.3.29: "you may" (603.5, 608.2d)
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4)
 );
 
 /// <summary>A delayed triggered ability (CR 603.7) waiting for its step. Lives in state.</summary>

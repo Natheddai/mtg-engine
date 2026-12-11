@@ -125,8 +125,9 @@ public static class Amounts
     /// <summary>A permanent as a selector reads it (I21: computed here, through the characteristics view): derived controller,
     /// types and subtypes (layers 2, 4), colours (layer 5), printed supertypes, token-ness, and whether it is an attacking creature (506.4: declared
     /// as an attacker this combat and not removed from combat).</summary>
-    internal static Candidate PermanentCandidate(GameObject o, GameState state, CardDatabase cards, bool colors = true)
+    internal static Candidate PermanentCandidate(GameObject o, GameState state, CardDatabase cards, bool colors = true, bool full = false)
     {
+        if (full) return FullCandidate(o, state, cards);
         var (types, subs) = EffectHooks.DerivedTypes(o, state, cards);
         bool leg = false, basic = false;
         if (EffectHooks.TryEffectiveDef(o, state, cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
@@ -136,5 +137,24 @@ public static class Amounts
         return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, state, cards), types,
             subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: colors ? EffectHooks.EffectiveColors(o, state, cards) : null, IsAttacking: attacking,
             IsCommander: EffectHooks.IsCommander(o)));
+    }
+
+    /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11 §3, I21): a permanent as every selector position outside the layer pass reads it:
+    /// the PermanentCandidate view plus mana value, power and toughness (layer 7 output, creatures only), keywords, and the permanents
+    /// attached to it (their derived types and subtypes, for `attachedBy`). Never called inside the layer 2/4 pass (613.8; H4).</summary>
+    internal static Candidate FullCandidate(GameObject o, GameState state, CardDatabase cards)
+    {
+        var c = PermanentCandidate(o, state, cards);
+        bool creature = c.View.Types.Contains("Creature");
+        var att = new List<CharView>();
+        foreach (var id in state.Battlefield)
+            if (id != o.Id && state.Objects.TryGetValue(id, out var a) && EffectHooks.HostOf(a, state)?.Id == o.Id)
+            {
+                var (at, asubs) = EffectHooks.DerivedTypes(a, state, cards);
+                att.Add(new CharView(EffectHooks.DerivedController(a, state, cards), at, asubs.Select(SubtypeTable.Normalize).ToList()));
+            }
+        return c with { View = c.View with { ManaValue = ManaValue(o, state, cards),
+            Power = creature ? EffectHooks.FullPower(o, state, cards) : null, Toughness = creature ? EffectHooks.FullToughness(o, state, cards) : null,
+            Keywords = EffectHooks.EffectiveKeywords(o, state, cards), Attached = att } };
     }
 }

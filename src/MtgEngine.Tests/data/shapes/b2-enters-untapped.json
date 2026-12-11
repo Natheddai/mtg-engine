@@ -1,0 +1,51 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "dwarven_mine",
+   "oracleId": "Dwarven Mine",
+   "name": "Dwarven Mine",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "entersBattlefield",
+      "source": {
+       "self": true
+      },
+      "entered": "untapped"
+     },
+     "effects": [
+      {
+       "node": "createToken",
+       "name": "Dwarf",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        "Dwarf"
+       ],
+       "colors": [
+        "R"
+       ],
+       "power": 1,
+       "toughness": 1,
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Mountain"
+   ]
+  }
+ ]
+}

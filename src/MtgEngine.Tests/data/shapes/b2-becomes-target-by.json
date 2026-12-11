@@ -1,0 +1,54 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "thunderbreak_regent",
+   "oracleId": "Thunderbreak Regent",
+   "name": "Thunderbreak Regent",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "becomesTarget",
+      "source": {
+       "of": "permanent",
+       "controller": "you",
+       "subtypes": [
+        "Dragon"
+       ]
+      },
+      "by": {
+       "controller": "opponent"
+      }
+     },
+     "effects": [
+      {
+       "node": "damage",
+       "amount": {
+        "kind": "fixed",
+        "n": 3
+       },
+       "target": {
+        "of": "player",
+        "ref": "triggerPlayer"
+       }
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Dragon"
+   ],
+   "power": 4,
+   "toughness": 4,
+   "keywords": [
+    "flying"
+   ]
+  }
+ ]
+}

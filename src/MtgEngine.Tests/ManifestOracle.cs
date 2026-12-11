@@ -102,7 +102,9 @@ public sealed class ManifestOracle
             foreach (var s in Strings(c, "subtypes", false) ?? new()) if (Has(V.GetProperty("unimplementedSubtypes"), NormSub(s))) Bad("Unimplemented"); // 0.3.6 fix (ruling 4ff86d6): the key is under v06
         foreach (var s in Strings(c, "supertypes", false) ?? new()) if (!Has(M.GetProperty("supertypes"), s)) Bad("Vocabulary");
         foreach (var s in Strings(c, "subtypes", false) ?? new()) if (!Has(Subtypes, NormSub(s))) Bad("Vocabulary");
-        foreach (var k in Strings(c, "keywords", false) ?? new()) if (!Has(M.GetProperty("keywords"), k.ToLowerInvariant().Replace("-", "_"))) Bad("Vocabulary");
+        foreach (var k in Strings(c, "keywords", false) ?? new())
+            if (!Has(M.GetProperty("keywords"), k.ToLowerInvariant().Replace("-", "_"))
+                || (minor >= 6 && M.TryGetProperty("keywordsSince", out var kss) && Prop(kss, k.ToLowerInvariant().Replace("-", "_"), out var ksv) && int.Parse(ksv.GetString()!.Split('.')[1]) > minor)) Bad("Vocabulary"); // 0.3.37 (H3)
         if (Prop(c, "layout", out var lay))
         {
             // exact match (the schema enum is case-sensitive)
@@ -372,7 +374,8 @@ public sealed class ManifestOracle
                     {
                         len++;
                         if (e.ValueKind != JsonValueKind.String) { Bad("Structure"); all = false; continue; }
-                        if (set != null && !set.Contains(Str(spec, "valuesFrom") == "subtypes" ? NormSub(e.GetString()!) : e.GetString()!)) Bad("Vocabulary");
+                        if (set != null && (!set.Contains(Str(spec, "valuesFrom") == "subtypes" ? NormSub(e.GetString()!) : e.GetString()!)
+                            || (Prop(spec, "valuesSince", out var svs) && Prop(svs, e.GetString()!, out var svv) && int.Parse(svv.GetString()!.Split('.')[1]) > minor))) Bad("Vocabulary"); // 0.3.37
                         else if (impl.ValueKind == JsonValueKind.Array && !Has(impl, e.GetString()!)) Bad("Unimplemented");
                     }
                     if (all && Flag(spec, "nonEmpty") && len == 0) Bad("Parameter");
@@ -390,9 +393,14 @@ public sealed class ManifestOracle
                     // 0.3.21: a selector slot whose `implemented` list is empty is defined but not implemented (cost modifier amounts, part 2).
                     if (ok && spec.TryGetProperty("implemented", out var simp) && simp.ValueKind == JsonValueKind.Array && simp.GetArrayLength() == 0) { Bad("Unimplemented"); break; }
                     // E1: v06.watcherSource: at triggerSource, a selector with of "permanent" and only the listed fields needs no word.
+                    var wsrc = V.GetProperty("watcherSource");
                     bool watcher = pos == "triggerSource" && Prop(v, "of", out var wof) && wof.ValueKind == JsonValueKind.String
-                        && wof.GetString() == V.GetProperty("watcherSource").GetProperty("of").GetString()
-                        && v.EnumerateObject().All(x => Has(V.GetProperty("watcherSource").GetProperty("fields"), x.Name));
+                        && wof.GetString() == wsrc.GetProperty("of").GetString()
+                        && v.EnumerateObject().All(x => Has(wsrc.GetProperty("fields"), x.Name)
+                            || (Prop(wsrc, "fieldsSince", out var wfs) && Prop(wfs, x.Name, out var wfv) && int.Parse(wfv.GetString()!.Split('.')[1]) <= minor)); // 0.3.37
+                    // 0.3.37 (manifest v06.castSource): castSpell's source, a selector over the spell (of, fields, since).
+                    watcher |= pos == "triggerSource" && V.TryGetProperty("castSource", out var csr) && int.Parse(csr.GetProperty("since").GetString()!.Split('.')[1]) <= minor
+                        && Str(v, "of") == Str(csr, "of") && v.EnumerateObject().All(x => Has(csr.GetProperty("fields"), x.Name));
                     // 0.3.28: v06.triggerTarget: a triggered ability's chosen target needs no word (positions, kinds, of, mode, controller, fields, since).
                     var tt = V.GetProperty("triggerTarget");
                     bool trigTarget = kind != null && Has(tt.GetProperty("positions"), pos) && Has(tt.GetProperty("kinds"), kind)
@@ -405,7 +413,12 @@ public sealed class ManifestOracle
                     if (ok && alsoTarget) break;
                     // 0.3.37 (manifest v06.triggerGroups, B1): a triggered effect's group target needs no word (of, mode, fields, nodes' MINOR).
                     if (ok && pos == "target" && kind == "triggered" && GroupTarget(v, owner)) break;
-                    if (ok && w == null && !watcher && !trigTarget && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient") Bad("Unimplemented");
+                    // 0.3.37 (manifest v06.triggerTargetAny): a chosen target of any controller for these nodes (of, mode, fields, since).
+                    if (ok && w == null && pos == "target" && kind == "triggered" && V.TryGetProperty("triggerTargetAny", out var tta)
+                        && int.Parse(tta.GetProperty("since").GetString()!.Split('.')[1]) <= minor && Str(owner, "node") is string tan && Has(tta.GetProperty("nodes"), tan)
+                        && Str(v, "of") is string tao && Has(tta.GetProperty("of"), tao) && Str(v, "mode") == Str(tta, "mode")
+                        && v.EnumerateObject().All(x => Has(tta.GetProperty("fields"), x.Name))) break;
+                    if (ok && w == null && !watcher && !trigTarget && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource") Bad("Unimplemented");
                     if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`)
                     break;
                 }
@@ -490,13 +503,24 @@ public sealed class ManifestOracle
                     if (val.ValueKind != JsonValueKind.String) Bad("Structure"); else if (string.IsNullOrWhiteSpace(val.GetString())) Bad("Parameter");
                     break;
                 case "enum":
-                    if (val.ValueKind != JsonValueKind.String) Bad("Structure"); else if (!set!.Contains(val.GetString()!)) Bad("Vocabulary");
+                    if (val.ValueKind != JsonValueKind.String) Bad("Structure");
+                    else if (!set!.Contains(val.GetString()!)
+                             || (Prop(f, "valuesSince", out var fvs) && Prop(fvs, val.GetString()!, out var fvv) && int.Parse(fvv.GetString()!.Split('.')[1]) > minor)) Bad("Vocabulary"); // 0.3.37
+                    break;
+                case "selector": // 0.3.37 (selector.fields.<f>.sub.position): a nested selector
+                    NestedSel(val, f.GetProperty("sub").GetProperty("position")[0].GetString()!);
+                    break;
+                case "selectors":
+                    if (val.ValueKind != JsonValueKind.Array || val.GetArrayLength() < 2) { Bad("Structure"); break; }
+                    foreach (var e in val.EnumerateArray()) NestedSel(e, f.GetProperty("sub").GetProperty("position")[0].GetString()!);
                     break;
                 case "enumlist":
                     if (val.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
                     if (val.GetArrayLength() == 0) Bad("Parameter");
                     foreach (var e in val.EnumerateArray())
-                        if (e.ValueKind != JsonValueKind.String) Bad("Structure"); else if (!set!.Contains(Str(f, "valuesFrom") == "subtypes" ? NormSub(e.GetString()!) : e.GetString()!)) Bad("Vocabulary");
+                        if (e.ValueKind != JsonValueKind.String) Bad("Structure");
+                        else if (!set!.Contains(Str(f, "valuesFrom") == "subtypes" ? NormSub(e.GetString()!) : e.GetString()!)
+                                 || (Prop(f, "valuesSince", out var evs) && Prop(evs, e.GetString()!, out var evv) && int.Parse(evv.GetString()!.Split('.')[1]) > minor)) Bad("Vocabulary"); // 0.3.37
                     break;
                 case "stats":
                     if (val.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
@@ -517,12 +541,19 @@ public sealed class ManifestOracle
                     break;
             }
         }
-        if (!Prop(s, "of", out _) && !Prop(s, "self", out _)) Bad("Structure");
+        bool nested = V.GetProperty("selector").TryGetProperty("nestedPositions", out var np) && Has(np, position); // 0.3.37
+        if (!nested && !Prop(s, "of", out _) && !Prop(s, "self", out _)) Bad("Structure");
         if (bad.Count != before) return null;
         ok = true;
         Constraints("selector", s);
         if (bad.Count != before) { ok = false; return null; }
         return wordOf.TryGetValue(position, out var m) && m.TryGetValue(Canon(s), out var w) ? w : null;
+    }
+
+    private void NestedSel(JsonElement v, string position)
+    {
+        if (v.ValueKind != JsonValueKind.Object || !v.EnumerateObject().Any()) { Bad("Structure"); return; }
+        Selector(v, position, out _);
     }
 
     private void SubEnum(JsonElement o, string n, JsonElement set)
@@ -644,7 +675,7 @@ public sealed class ManifestOracle
         if (!Flag(kind, "supported") && !AtPos("supportedSince")) { Bad("Unimplemented"); return; }
         if (cn == "controls" && bad.Count == before)
         {
-            bool atLeast = !Prop(v, "atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1);
+            bool atLeast = !Prop(v, "atLeast", out var al) || (al.TryGetInt32(out int a1) && a1 == 1) || AtPos("atLeastSince"); // 0.3.37
             bool shape = Prop(v, "selector", out var sel) && sel.ValueKind == JsonValueKind.Object && sel.EnumerateObject().Count() == 2
                 && Str(sel, "of") == "permanent" && Str(sel, "definition") != null;
             shape |= sel.ValueKind == JsonValueKind.Object && AtPos("anySelectorSince");
@@ -687,6 +718,11 @@ public sealed class ManifestOracle
                 else if (iyd && !Has(oe.GetProperty("kinds").GetProperty("ifYouDid"), kind ?? "")) Bad("Unimplemented");
                 if (opt) sawOptional = true;
             }
+            // 0.3.37 (manifest v06.counterKindsImplemented, v06.effectSlotKinds): kinds a counter kind or an effect slot is implemented in.
+            if (node == "addCounters" && Str(e, "kind") is string ckn && V.TryGetProperty("counterKindsImplemented", out var cki) && Prop(cki, ckn, out var ckv)
+                && !Has(ckv.GetProperty("kinds"), kind ?? "")) { Bad("Unimplemented"); continue; }
+            if (V.TryGetProperty("effectSlotKinds", out var esk) && Prop(esk, node, out var eskn)
+                && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind ?? ""))) { Bad("Unimplemented"); continue; }
             // 0.3.27 (manifest abilityKinds.<kind>.effectsImplementedSince): a legal node implemented from a later MINOR is Unimplemented before it.
             if (!Has(ak.GetProperty("effectsImplemented"), node)
                 || (Prop(ak, "effectsImplementedSince", out var eis) && Prop(eis, node, out var eisv) && int.Parse(eisv.GetString()!.Split('.')[1]) > minor)) { Bad("Unimplemented"); continue; }

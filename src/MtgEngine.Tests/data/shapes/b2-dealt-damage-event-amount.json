@@ -1,0 +1,57 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "wrathful_red_dragon",
+   "oracleId": "Wrathful Red Dragon",
+   "name": "Wrathful Red Dragon",
+   "manaCost": "{2}",
+   "types": [
+    "Creature"
+   ],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "isDealtDamage",
+      "source": {
+       "of": "permanent",
+       "controller": "you",
+       "subtypes": [
+        "Dragon"
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "damage",
+       "amount": {
+        "kind": "eventAmount"
+       },
+       "source": {
+        "of": "permanent",
+        "ref": "triggerObject"
+       },
+       "target": {
+        "of": "any",
+        "mode": "target",
+        "notSubtypes": [
+         "Dragon"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Dragon"
+   ],
+   "power": 5,
+   "toughness": 5,
+   "keywords": [
+    "flying"
+   ]
+  }
+ ]
+}

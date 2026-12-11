@@ -85,6 +85,9 @@ public enum TriggerEvent
     BecomesBlocked,    // 0.3.26 (v0.19): "whenever ~ becomes blocked" (509.3c: once, however many creatures block it)
     IsDealtDamage,     // 0.3.26 (v0.19): "whenever ~ is dealt damage" (603.2c: once per damage event; prevented damage, none, 603.2g)
     RollsDice,         // 0.3.30 (v0.23): "whenever you roll one or more dice" (706; once per roll instruction, however many dice it rolls)
+    CastSpell,         // 0.3.37 (v0.26): "whenever you cast a ... spell" (601.2i: when it becomes cast; a copy is not cast, 707.10)
+    BecomesTapped,     // 0.3.37 (v0.26): "whenever ~ becomes tapped" (603.2e: not on entering tapped; a no-op tap is no event)
+    BecomesTarget,     // 0.3.37 (v0.26): "whenever ~ becomes the target of a spell or ability [an opponent controls]" (601.2i, 602.2b, 603.3d)
 }
 
 /// <summary>An activated ability's cost list (CR 602.1a, 118), slice B1. Each kind appears at most once (loader-enforced).
@@ -136,7 +139,14 @@ public sealed record AbilityEffect(
     // resolution (611.2c, Nagao); "chosenTarget": the trigger's chosen target (Celestial Armor's "that creature").
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TriggerObject = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupSelector = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Keywords = null); // 0.3.36: "gains A and B" (one entry each)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Keywords = null, // 0.3.36: "gains A and B" (one entry each)
+    // 0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §5.2-5.3): the trigger event's player ("that player", Word "triggerPlayer") and the
+    // damage it dealt ("that much", AmountFromEvent), stamped when the trigger is queued (in state, I7); DamageSource "triggerObject":
+    // the trigger object deals the damage (Wrathful Red Dragon), with its last-known information if it left (608.2h, 113.7a).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EventPlayer = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EventAmount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AmountFromEvent = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DamageSource = null);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -215,7 +225,15 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false,
     // 0.3.36 (v0.25, §8.2, INT-23): blocks / becomesBlocked: the other creature must match this when the block is declared; one
     // trigger per matching partner, which is the trigger object.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Partner = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Partner = null,
+    // 0.3.37 (v0.26, walkthrough 2026-12-11-batch2): attacks `alone` (506.5); becomesTarget's `by` (the spell or ability's controller,
+    // a player selector relative to the trigger's controller); an entering self source's state ("enters untapped", 603.6a);
+    // an intervening-if condition in its v0.6 JSON (controls with any selector and atLeast, `is`), checked when it triggers, at
+    // placement and on resolution (603.4) by EvalTriggerCondition.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Alone = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? By = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EnterState = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
