@@ -18,7 +18,7 @@ namespace MtgEngine;
 /// <summary>Engine version, reported by the capabilities manifest and check-card.</summary>
 public static class EngineVersion
 {
-    public const string Current = "0.3.38"; // 0.3.37: card batch 2, triggers, counters and conditions (castSpell, becomesTapped, becomesTarget + by, attacks alone, entered untapped, hone counters, triggered addCounters, chosen targets of any controller with ward at placement, triggerPlayer, eventAmount, damage source, attachedBy, anyOf, v0.6 intervening-if; schema v0.26; ruling 6233943). 0.3.36: card batch 1, Equipment and keyword grants (protection, shroud, landwalk, granted ward, can't be blocked, static while-conditions, graveyard statics, equip qualities, granted abilities, trigger subjects; schema v0.25; ruling 3e2c7b6). 0.3.35: an Equipment trigger attaches it to a chosen creature (triggerTarget.implementsAlso, supertypes in triggerTarget.fields; 301.5b) and spells give target creature a keyword or +N/+M until end of turn (spellTriples; 611.2c); schema unchanged; ruling deb93ed-card-pool. 0.3.34: mana abilities while paying (601.2g, 605.3a; ManaSourcesRequest, PlayerApi 1.1.0; targets by affordability, D68; schema unchanged; ruling 84d2701). 0.3.33: cards with more than one card type (CardKind removed, manifest v06.cardTypeSets, 302.6 for a land that is a creature; schema unchanged; ruling 5d9d7e3). 0.3.32: the player surface 1.0.0 (PlayerApi, views, seat handle, Payable/Affordable/ManaPlan, internal back doors; schema unchanged; rulings f6a4b8c, f6653ff). 0.3.31: prevention by origin (615.7 shield vs 615.10 each event), amount "all", replacement gate `turn` (Frodo; schema v0.24; ruling 767b7d2). 0.3.30: dice (706: rollDice, rollsDice, a triggered "damage to itself"; schema v0.23; ruling 348cdd9). 0.3.29: "you may" (optional effects, 603.5/608.2d; schema v0.22; ruling 55a36c4). 0.3.28: triggered targets + attach (603.3d; schema v0.21; ruling 55a36c4). 0.3.27: 0.3.27: tokens from triggers (createToken, token abilities, sacrifice; schema v0.20; ruling 708cf4d). 0.3.26: 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
+    public const string Current = "0.3.38"; // 0.3.38: card batch 3, lands and entering (entry choices and reveal, other-scope entries, enter as a copy, chosen type/colour, token entries (O-16 closed), tagged and hybrid mana, mana combinations, couldProduce, activateIf conditions, faces and transform, damage to each, random choice); double strike with first strike (510.4); checker fixes; schema v0.27; rulings 72e517c-batch3, 41a321a, 41a321a-double-strike. 0.3.37: card batch 2, triggers, counters and conditions (castSpell, becomesTapped, becomesTarget + by, attacks alone, entered untapped, hone counters, triggered addCounters, chosen targets of any controller with ward at placement, triggerPlayer, eventAmount, damage source, attachedBy, anyOf, v0.6 intervening-if; schema v0.26; ruling 6233943). 0.3.36: card batch 1, Equipment and keyword grants (protection, shroud, landwalk, granted ward, can't be blocked, static while-conditions, graveyard statics, equip qualities, granted abilities, trigger subjects; schema v0.25; ruling 3e2c7b6). 0.3.35: an Equipment trigger attaches it to a chosen creature (triggerTarget.implementsAlso, supertypes in triggerTarget.fields; 301.5b) and spells give target creature a keyword or +N/+M until end of turn (spellTriples; 611.2c); schema unchanged; ruling deb93ed-card-pool. 0.3.34: mana abilities while paying (601.2g, 605.3a; ManaSourcesRequest, PlayerApi 1.1.0; targets by affordability, D68; schema unchanged; ruling 84d2701). 0.3.33: cards with more than one card type (CardKind removed, manifest v06.cardTypeSets, 302.6 for a land that is a creature; schema unchanged; ruling 5d9d7e3). 0.3.32: the player surface 1.0.0 (PlayerApi, views, seat handle, Payable/Affordable/ManaPlan, internal back doors; schema unchanged; rulings f6a4b8c, f6653ff). 0.3.31: prevention by origin (615.7 shield vs 615.10 each event), amount "all", replacement gate `turn` (Frodo; schema v0.24; ruling 767b7d2). 0.3.30: dice (706: rollDice, rollsDice, a triggered "damage to itself"; schema v0.23; ruling 348cdd9). 0.3.29: "you may" (optional effects, 603.5/608.2d; schema v0.22; ruling 55a36c4). 0.3.28: triggered targets + attach (603.3d; schema v0.21; ruling 55a36c4). 0.3.27: 0.3.27: tokens from triggers (createToken, token abilities, sacrifice; schema v0.20; ruling 708cf4d). 0.3.26: 0.3.26: commander trigger events (blocks, becomesBlocked, isDealtDamage, orOn, triggered pump, bushido; schema v0.19; ruling 684f7ce). 0.3.25: computed amounts (schema v0.18, 608.2h/107.1b, D57; ruling 9571415). 0.3.24: command zone part B (903.9b incl. draws, INT-17/INT-18, D56; ruling 04ed6c9). 0.3.23: command zone part A (903.6-903.8, 704.6c/d, 903.10a; INT-16; ruling 4a1c595). 0.3.22: cost modifiers part 2 + printed colours (schema v0.17; ruling 11dcff7). 0.3.21: cost modifiers part 1 (601.2f; schema v0.16; INT-14; ruling d4391ad). 0.3.20: slice J part 4 (copy-target choice after a leave, F1; keep the old targets, F4; ruling 2d60a72). 0.3.19: slice J part 3 (players leaving at any time: Part B; checker ability-cost mana; ruling 8e30398). 0.3.18: slice J part 2 (simultaneous entry, J guard lifted; checker smoke mana; ruling a47c668). 0.3.17: slice J guard (search: one card onto the battlefield at most; ruling d311b70). 0.3.16: slice I (library search, CR 701.23/701.24; ruling 8217061). 0.3.15: slice H (intrinsic land mana, CR 305.6/305.7; ruling 2b38e8b). 0.3.14: slice G (G0 paused-counter fix; Bofur/Gloin effects; checker helper mana; ruling eb03fc5). 0.3.13: slice F (Adventure, CR 716; ruling 8fc04fd). 0.3.12: slice E1 (tokens cease to exist, 704.5d; ruling f5a33fc). 0.3.11: slice D (check-card entry check on lands, published checker; addManaIdentity, INT-7; predefined Treasure, createToken colors; ruling 19f32e5) + 0.3.10: slice C0 (counters do not survive a zone change; step/draw trigger scope) + C1 (entersBattlefield self replacements, unless, INT-6; ruling 5a5c02b) + 0.3.9: stored-controller sweep + I23 (ruling 7a205ad) + 0.3.8: E2 attacks/combat damage, INT-5 (ruling b40c0c9) + 0.3.7: E1 watcher triggers (ruling 4ff86d6) + 0.3.6: T1 plain Enchantment type + enchantment subtype gate (ruling 669541a) + 0.3.5: slice AE (Artifact type, Equipment, equip, 704.5n, 613.7e) + 0.3.4: D1 copy commit (707.2: a copy has the copied abilities) + 0.3.3: schema v0.8 (ability anyOf; ruling 9be8fc7 F1) and contract fixes + 0.3.2: slice B2 effect lists, mana abilities, resolution-created effects (DSL 0.7) + 0.3.1: slice B1 generic activated abilities + CR 2026-11-06 + Phase 2 engine + Part-A hardening + one-shot wiring + v0.2 vocabulary + durations/expiry + layers/derived reads + replacement hook + copy slices + compat retirement + pump→modifyPT loader migration + 616.1 interactive replacement ordering + instead draw/gainLife substitution + spell-position shields + copy choose/tokens + gain doubling + combat-only damage scope + cross-kind instead (draw→token, damage→draw/life/token) + I19 token-sink invariant + table-driven contract keys (layouts, dslAccepted, insteadPairings, copyNewTargets, insteadTargets) + manifest limits (cardTypes, supertypes, spellTriples, effectsPerAbility, activatedShapes, ward, unsupportedCardKeys, selfScopedTriggerEvents; effectTargets derived)
 }
 
 /// <summary>DSL version support: accept MAJOR equal, MINOR less-or-equal (spec §1).</summary>
@@ -82,7 +82,7 @@ public static class DslVocabulary
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
     public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice" }; // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
-    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "tap" }; // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25)
+    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "tap" }; // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
     // 0.3.2: target words for the non-triple nodes (addMana: the activator; layer effects: the affected set).
@@ -103,8 +103,9 @@ public static class DslVocabulary
     public static Dictionary<string, string[]> ActivatedTargets => _activatedTargets ??= ActivatedEffectNodes
         .ToDictionary(n => n, n => ActivatedExtraTargets.TryGetValue(n, out var x) ? x
             : SpellTriples.Where(t => t.Node == n && !SpellOnlyTargets.Contains(t.Target)).Select(t => t.Target).Distinct().OrderBy(y => y, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
-    // G1 (0.3.14): spell-only words. Easy Pickings' set is resolved by the spell path only (Engine DamageAny); the activated
-    // path reads player sets, so an activated copy would resolve as a no-op. Kept out until an activated card needs it.
+    // G1 (0.3.14): spell-only words before v0.27. 0.3.38 (v0.27, §5, ruling 41a321a Q6): the spell-only resolution is gone; the word is
+    // an alias of the general "damage to each [selector]" shape, which every ability kind takes from v0.27 (manifest eachTarget,
+    // aliases). This list only keeps a v0.26-or-earlier activated file's verdict (I13): the v0.27 path reaches the loader before it.
     private static readonly HashSet<string> SpellOnlyTargets = new(StringComparer.Ordinal) { "eachCreatureOpponentsControl" };
     private static Dictionary<string, string[]>? _activatedTargets; // lazy: SpellTriples is initialised below this line
     /// <summary>The spell-triple "targets" operand for an activated (node, word): the triple is unique per pair.</summary>
@@ -896,6 +897,7 @@ public static partial class DslLoader
         (int P, int T)? spellPump = null; // 0.3.35: a pump spell's +P/+T
         SearchSpec? search = null; // I: a search spell
         ComputedAmount? effectAmount = null; // 0.3.25 (v0.18): a computed amount
+        string? effectGroupSelector = null; // 0.3.38 (v0.27, §5): damage to each [selector]
         if (c.TryGetProperty("spell", out var spEl) && spEl.ValueKind == JsonValueKind.Object)
         {
             if (bad == null && !isSpellCard && !IsCloneShape(types, spEl))
@@ -922,13 +924,24 @@ public static partial class DslLoader
                     else if (!TrySearchSpec(eEl[0], out var ssp, out var sw)) bad = sw;
                     else { effect = CardEffect.Search; search = ssp; }
                 }
+                else if (v06Words && dslMinor >= DslVocabulary.Batch3Minor && eEl[0].ValueKind == JsonValueKind.Object && eEl[0].TryGetProperty("node", out var gn0)
+                         && gn0.ValueKind == JsonValueKind.String && gn0.GetString() == "damage" && GroupTargetOf(eEl[0], etgt0) is string sgs)
+                { // 0.3.38 (v0.27, §5; ruling 41a321a Q6): damage to each [selector], the one general path; the alias word included
+                    int gav = eEl[0].TryGetProperty("amount", out var gaEl) && gaEl.TryGetInt32(out int gan) ? gan : 0;
+                    effectAmount = ComputedOfAny(eEl[0]);
+                    if (tgt != "none") bad = "damage to each [selector] takes no spell targets";
+                    else if (gav < 1 && effectAmount == null) bad = "damage needs amount >= 1";
+                    else { effect = CardEffect.DamageAny; effectValue = gav; effectGroupSelector = sgs;
+                        effectTargetPlayer = etgt0 == DslVocabulary.EachCreatureOpponentsControl ? etgt0 : null; } // the alias keeps its word (Describe)
+                }
                 else if (!TrySpellEffect(eEl[0], tgt, isSpellCard, id, oracleId, extra, out CardEffect ef, out int ev,
                     out int tr, out string tt, out string? tp, out string? tok, out string? ck,
                     out Zone? md, out bool mtt, out string? cnt, out List<string>? cek, out List<string>? cet, out int cpl, out string? ew)) bad = ew;
                 else { effect = ef; effectValue = ev; targetsRequired = tr; targetType = tt; effectTargetPlayer = tp; tokenId = tok; counterKind = ck; moveDestination = md; moveToLibraryTop = mtt; copyNewTargets = cnt; copyExceptKw = cek; copyExceptTy = cet; copyPlus = cpl;
                     effectAmount = ComputedOfAny(eEl[0]); // 0.3.25 (v0.18)
                     if (ef == CardEffect.GrantKeyword) grantedKeywords = GrantedKeywordsOf(eEl[0]);
-                    if (ef == CardEffect.Pump && SpellPumpOf(eEl[0], out int spp, out int spt)) spellPump = (spp, spt); }
+                    if (ef == CardEffect.Pump && SpellPumpOf(eEl[0], out int spp, out int spt)) spellPump = (spp, spt);
+                    if (tp == DslVocabulary.EachCreatureOpponentsControl) effectGroupSelector = V06Tables.Default.Shorthands["target"][tp]; } // 0.3.38: the alias, one path
             }
         }
 
@@ -974,7 +987,7 @@ public static partial class DslLoader
             copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords, GrantedAbilities: granted,
             Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, SelfCostModifier: selfCm,
             ColorIdentity: StrList(c, "colorIdentity"), EffectAmount: effectAmount,
-            SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0);
+            SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0, EffectGroupSelector: effectGroupSelector);
     }
 
     /// <summary>0.3.25 (v0.18): the computed amount the reducer moved out of <paramref name="slot"/> (`computedAmounts.&lt;slot&gt;`), if any.</summary>
@@ -1078,7 +1091,9 @@ public static partial class DslLoader
                 if (p.Name == "target" && p.Value.ValueKind == JsonValueKind.Object && el.TryGetProperty("node", out var gpn) && gpn.ValueKind == JsonValueKind.String
                     && ((gpn.GetString() == "pump" && V06Tables.IsGroupPumpShape(p.Value))
                         || (V06Tables.TriggerGroupNodes.ContainsKey(gpn.GetString()!) && V06Tables.IsGroupPumpShape(p.Value))
-                        || (V06Tables.TriggerTargetAnyNodes.Contains(gpn.GetString()!) && V06Tables.IsTriggerTargetAnyShape(p.Value)))) continue; // 0.3.36: a triggered group pump rides whole (Nagao); 0.3.37: a group or chosen target of addCounters/damage
+                        || (V06Tables.TriggerTargetAnyNodes.Contains(gpn.GetString()!) && V06Tables.IsTriggerTargetAnyShape(p.Value))
+                        || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
+                        || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value)))) continue; // 0.3.36: a triggered group pump rides whole (Nagao); 0.3.37: a group or chosen target of addCounters/damage; 0.3.38: damage to each [selector], destroy at random
                 var v = p.Value;
                 if (DslVocabulary.EnumStringFieldSet.Contains(p.Name))
                 {
@@ -1164,8 +1179,21 @@ public static partial class DslLoader
             if (!TrySearchSpec(e, out var asp, out var asw)) { why = asw; return null; }
             return new AbilityEffect(CardEffect.Search, 0, 0, "", "you", null, "", Search: asp);
         }
+        if (v06Words && node is "damage" or "destroy" && GroupTargetOf(e, word) is string gsel) // 0.3.38 (v0.27, §5): each / random
+        {
+            using var gd = JsonDocument.Parse(gsel);
+            if (node == "damage" && V06Tables.IsDamageEachShape(gd.RootElement))
+            {
+                int gamt = e.TryGetProperty("amount", out var gaEl) && gaEl.TryGetInt32(out int gan) ? gan : 0;
+                if (gamt < 1 && ComputedOf(e, "amount") == null) { why = "damage needs amount >= 1"; return null; }
+                return new AbilityEffect(CardEffect.DamageAny, gamt, 0, "", null, null, "group", GroupSelector: gsel);
+            }
+            if (node == "destroy" && V06Tables.IsRandomShape(gd.RootElement))
+                return new AbilityEffect(CardEffect.DestroyTargetCreature, 0, 0, "", null, null, "random", GroupSelector: gsel);
+            why = $"activated effect '{node}' with this target not implemented"; return null;
+        }
         if (!DslVocabulary.ActivatedTargets.TryGetValue(node, out var words) || !words.Contains(word)
-            || (!v06Words && node is "attach" or "rollDice"))
+            || (!v06Words && node is "attach" or "rollDice" or "destroy"))
         { why = $"activated effect '{node}' with target '{word}' not implemented"; return null; }
         int Int(string f, int dflt) => e.TryGetProperty(f, out var v) && v.TryGetInt32(out int n) ? n : dflt;
         string? Str(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -1266,6 +1294,15 @@ public static partial class DslLoader
             out CardEffect eff, out int val, out int treq, out string sttype, out string? tplayer, out _, out string? ckind,
             out _, out _, out _, out _, out _, out _, out string? ewhy)) { why = ewhy; return null; }
         return new AbilityEffect(eff, val, treq, sttype, tplayer, ckind, word);
+    }
+
+    /// <summary>0.3.38 (v0.27, §5): an effect's `target` that is a `mode: each` set or a `mode: random` pick, as selector JSON: the
+    /// object the reducer let ride whole, or the alias word eachCreatureOpponentsControl (ruling 41a321a Q6) as its shorthand.</summary>
+    internal static string? GroupTargetOf(JsonElement e, string word)
+    {
+        if (e.TryGetProperty("target", out var t) && t.ValueKind == JsonValueKind.Object
+            && (V06Tables.IsDamageEachShape(t) || V06Tables.IsRandomShape(t))) return t.GetRawText();
+        return word == DslVocabulary.EachCreatureOpponentsControl ? V06Tables.Default.Shorthands["target"][word] : null;
     }
 
     /// <summary>0.3.1 (slice B1): a non-mana activated ability. Costs: each kind at most once; sacrifice/discard selectors are
@@ -1524,7 +1561,12 @@ public static partial class DslLoader
                 string ck = cd.RootElement.TryGetProperty("condition", out var ckEl) && ckEl.ValueKind == JsonValueKind.String ? ckEl.GetString()! : "";
                 if (ck is not ("controls" or "is") || !cd.RootElement.TryGetProperty("selector", out _)) { why = $"intervening-if '{ck}' not implemented"; return null; }
             }
-            td0 = td0 with { Alone = alone, By = by, EnterState = entered, Condition = cond };
+            // 0.3.38 (v0.27, §5; 508.3d): at least N matching attackers declared, one trigger for the declaration.
+            if (watch != null && (!watch.AnyKeywords.IsDefaultOrEmpty || !watch.NotKeywords.IsDefaultOrEmpty) && ev != TriggerEvent.Attacks)
+            { why = "a watcher's keyword filter is implemented on 'attacks' only"; return null; }
+            int atLeast = tr.TryGetProperty("atLeast", out var alnEl) && alnEl.TryGetInt32(out int aln) ? aln : 0;
+            if (atLeast != 0 && (ev != TriggerEvent.Attacks || watch == null || alone || atLeast < 2)) { why = "trigger atLeast needs a watcher of 'attacks' and N >= 2"; return null; }
+            td0 = td0 with { Alone = alone, By = by, EnterState = entered, Condition = cond, AtLeast = atLeast, OneOrMore = td0.OneOrMore || atLeast > 0 };
         }
         return td0 == null ? null : orOn == null ? td0 : td0 with { OrOn = orOn };
     }
@@ -1680,12 +1722,18 @@ public static partial class DslLoader
             && dca.ValueKind == JsonValueKind.Object && dca.TryGetProperty("kind", out var dck) && dck.ValueKind == JsonValueKind.String && dck.GetString() == "eventAmount";
         string? dsrc = e.TryGetProperty("source", out var dsEl) && dsEl.ValueKind == JsonValueKind.String ? dsEl.GetString() : null;
         bool dObj = e.TryGetProperty("target", out var dtEl) && dtEl.ValueKind == JsonValueKind.Object;
-        if (node == "damage" && v06Words && (tgt == "triggerPlayer" || dObj || dsrc != null || fromEvent)) // 0.3.37 (v0.26, §5.1-5.3)
+        string? dgroup = node == "damage" && v06Words ? GroupTargetOf(e, tgt) : null; // 0.3.38 (v0.27, §5): damage to each [selector]
+        if (node == "damage" && v06Words && (tgt == "triggerPlayer" || dObj || dsrc != null || fromEvent || dgroup != null)) // 0.3.37 (v0.26, §5.1-5.3)
         {
             if (delayed != null) { why = "delayed trigger damage not implemented"; return null; }
             if (dsrc != null && dsrc != "triggerObject") { why = $"damage source '{dsrc}' not implemented"; return null; }
             string? dspec = null; string dword;
-            if (dObj)
+            if (dgroup != null)
+            {
+                if (dsrc != null || fromEvent) { why = "damage to each [selector] with a source or an event amount not implemented"; return null; }
+                dword = "group";
+            }
+            else if (dObj)
             {
                 if (!V06Tables.IsTriggerTargetAnyShape(dtEl)) { why = "trigger damage target not implemented"; return null; }
                 dword = "chosenTarget"; dspec = dtEl.GetRawText();
@@ -1695,7 +1743,7 @@ public static partial class DslLoader
             var dAmt = fromEvent ? null : ComputedOf(e, "amount");
             int dv = e.TryGetProperty("amount", out var dvEl) && dvEl.TryGetInt32(out int dvn) ? dvn : 0;
             if (!fromEvent && dAmt == null && dv < 1) { why = "damage needs amount >= 1"; return null; }
-            var de = new AbilityEffect(CardEffect.DamageAny, fromEvent ? 0 : dv, 0, "", null, null, dword, Amount: dAmt, AmountFromEvent: fromEvent, DamageSource: dsrc);
+            var de = new AbilityEffect(CardEffect.DamageAny, fromEvent ? 0 : dv, 0, "", null, null, dword, Amount: dAmt, AmountFromEvent: fromEvent, DamageSource: dsrc, GroupSelector: dgroup);
             return new TriggerDef(ev, CardEffect.DamageAny, fromEvent ? 0 : dv, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Pump: de, TargetSpec: dspec);
         }
         if (!DslVocabulary.DefinedEffectNodeSet.Contains(node))

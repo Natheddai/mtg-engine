@@ -354,7 +354,7 @@ public sealed partial class GameEngine
     private EntryContext EntryFor(ObjectMovedZoneEvent mv, CopyIntent? copy, ImmutableArray<string> answers, out EntryAsk? copyAsk)
     {
         copyAsk = null;
-        var ctx = new EntryContext(copy?.CopiedDefId ?? mv.NewObject.DefinitionId, mv.NewObject.ControllerIndex, EntryAblationBits()) { Answers = answers };
+        var ctx = new EntryContext(copy?.CopiedDefId ?? mv.NewObject.DefinitionId, EffectHooks.DerivedController(mv.NewObject, State, Cards), EntryAblationBits()) { Answers = answers };
         if (copy != null || mv.NewObject.Zone != Zone.Battlefield || (ctx.TestAblation & EntryContext.AblateNoSelfEntries) != 0) return ctx;
         if (!Cards.TryGet(ctx.DefinitionId, out var def) || def == null || ReplacementEngine.CopyEntryOf(def) is not { CopyOf: { } of } ce) return ctx;
         var opts = ReplacementEngine.CopyOptions(of, mv.OldObjectId, ctx.EntersUnder, State, Cards);
@@ -954,6 +954,56 @@ public sealed partial class GameEngine
         }
         CloseDamageGroup();
         RunTail(dsr.Tail, null);
+    }
+
+    /// <summary>0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10; ruling 41a321a Q6): "damage to each [selector]" in any ability
+    /// kind. The set is the permanents matching as the effect resolves, read through the full characteristics view (608.2h, I21); it is
+    /// not targeting. Each is dealt the amount once, all as one simultaneous damage event (INT-5's group; 120.3, SBAs afterwards). The
+    /// alias eachCreatureOpponentsControl resolves here (Easy Pickings). False when it paused: the rest resumes from
+    /// DamageSetRemainder.RemainingObjects, each still on the battlefield. A gone source deals it without its last-known keywords
+    /// (declared gap, as the Easy Pickings path always did).</summary>
+    private bool DamageEachPermanent(int src, int ctl, int amount, string selectorJson, int? cause, ReplacementTail tail)
+    {
+        var sel = EffectHooks.ParseSelectorCached(selectorJson);
+        int? host = State.Objects.TryGetValue(src, out var so) && so.Zone == Zone.Battlefield ? EffectHooks.HostOf(so, State)?.Id : null;
+        var ctx = new SelectorContext(src, ctl, host);
+        var victims = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var vo)
+            && Selectors.Matches(sel, Amounts.FullCandidate(vo, State, Cards), ctx)).ToImmutableArray();
+        OpenDamageGroup();
+        for (int i = 0; i < victims.Length; i++)
+        {
+            if (!State.Objects.TryGetValue(victims[i], out var vo2) || vo2.Zone != Zone.Battlefield) continue;
+            if (!DealEffectDamagePausable(src, ctl, amount, null, victims[i], cause))
+            {
+                _pendingReplacement!.SetRemainder(new DamageSetRemainder(src, ctl, amount, cause, ImmutableArray<int>.Empty, tail, victims.Skip(i + 1).ToImmutableArray()));
+                return false;
+            }
+        }
+        CloseDamageGroup();
+        return RunTail(tail, null);
+    }
+
+    /// <summary>TEST-ONLY ablation (0.3.38, §5): the random pick is drawn from a stream that is not the game's (and the game's stream does
+    /// not move), so the pick no longer follows from the seed (I8).</summary>
+    // (ablation: GameEngine.B3AttackAblation.RandomFreshStream)
+
+    /// <summary>0.3.38 (v0.27, §5; Metzali 2018-01-19 rulings): one permanent chosen at random among a selector's matches as the effect
+    /// resolves: not targeting (hexproof does not stop it); drawn from the game's seeded stream and logged with the stream's new state
+    /// (RandomChosenEvent, I8, the DiceRolledEvent pattern); the caller applies the effect in the same resolution, so nobody acts
+    /// between. Null when nothing matches.</summary>
+    private int? ChooseAtRandom(int src, int ctl, string selectorJson)
+    {
+        var sel = EffectHooks.ParseSelectorCached(selectorJson);
+        int? host = State.Objects.TryGetValue(src, out var so) && so.Zone == Zone.Battlefield ? EffectHooks.HostOf(so, State)?.Id : null;
+        var ctx = new SelectorContext(src, ctl, host);
+        var among = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o)
+            && Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx)).ToImmutableArray();
+        if (among.IsEmpty) return null;
+        bool fresh = (TestB3AttackAblation & B3AttackAblation.RandomFreshStream) != 0; // ablation: a fresh stream, the game's not moved
+        var stream = fresh ? new RngState(0x9E3779B97F4A7C15UL) : State.Rng;
+        var (v, next) = stream.NextInt(among.Length);
+        Append(new RandomChosenEvent(0, among, among[v], fresh ? State.Rng.S : next.S));
+        return among[v];
     }
 
     private void ContinueLifeSet(LifeSetRemainder lsr)
@@ -1681,7 +1731,7 @@ public sealed partial class GameEngine
     /// chosen target, or dealt by the trigger object.</summary>
     private static bool IsB2Effect(AbilityEffect e)
         => e.Effect == CardEffect.AddCounters
-           || (e.Effect == CardEffect.DamageAny && (e.Word is "triggerPlayer" or "chosenTarget" || e.DamageSource != null || e.AmountFromEvent));
+           || (e.Effect == CardEffect.DamageAny && (e.Word is "triggerPlayer" or "chosenTarget" or "group" || e.DamageSource != null || e.AmountFromEvent)); // 0.3.38: group (§5)
 
     /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §4-§5): one triggered effect on its subject, read now (608.2h):
     /// self (the source, if it is still that permanent, 400.7), host (the permanent the source is attached to now), triggerObject (if
@@ -1725,6 +1775,7 @@ public sealed partial class GameEngine
         int src = e.DamageSource == "triggerObject" && e.TriggerObject is int dso ? dso : top.SourceObjectId;
         LastKnownInfo? lki = OnBf(src, out _) ? null : (LastKnownFromLog(src) ?? (src == top.SourceObjectId ? FallbackLKI(def.Id, top.ControllerIndex) : null));
         if (lki == null && !OnBf(src, out _)) return RunTail(tail, null);
+        if (e.Word == "group") return amount <= 0 ? RunTail(tail, null) : DamageEachPermanent(src, top.ControllerIndex, amount, e.GroupSelector!, top.StackId, tail); // 0.3.38 (§5)
         int? rp = null, ro = null;
         if (e.Word == "triggerPlayer") rp = e.EventPlayer;
         else if (chosen is { } c) { if (c.Type == TargetType.Player) rp = c.Id; else ro = c.Id; }
@@ -4131,27 +4182,11 @@ public sealed partial class GameEngine
                             if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, null, tgt.Id, top.StackId, dttail)) return;
                         }
                     }
-                    else if (def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl)
+                    else if (def.EffectGroupSelector != null)
                     {
-                        // G1 (Easy Pickings): each creature your opponents control, a set fixed as it resolves (not a target), dealt
-                        // as one simultaneous damage event (INT-5's group; 120.3, SBAs afterwards). Your own creatures are untouched.
-                        var sel = Selectors.Shorthand("target", DslVocabulary.EachCreatureOpponentsControl)!;
-                        var victims = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var vo)
-                            && Selectors.Matches(sel, PermanentCandidate(vo), CasterContext(top.ControllerIndex))).ToImmutableArray();
+                        // 0.3.38 (v0.27, §5): damage to each [selector], the one general path (Easy Pickings' alias included).
                         var dctail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.Damage, null, null);
-                        OpenDamageGroup();
-                        for (int i = 0; i < victims.Length; i++)
-                        {
-                            if (!State.Objects.TryGetValue(victims[i], out var vo2) || vo2.Zone != Zone.Battlefield) continue;
-                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, null, victims[i], top.StackId))
-                            {
-                                _pendingReplacement!.SetRemainder(new DamageSetRemainder(top.SourceObjectId, top.ControllerIndex, sv, top.StackId,
-                                    ImmutableArray<int>.Empty, dctail, victims.Skip(i + 1).ToImmutableArray()));
-                                return;
-                            }
-                        }
-                        CloseDamageGroup();
-                        if (!RunTail(dctail, null)) return;
+                        if (!DamageEachPermanent(top.SourceObjectId, top.ControllerIndex, sv, def.EffectGroupSelector, top.StackId, dctail)) return;
                     }
                     else
                     {

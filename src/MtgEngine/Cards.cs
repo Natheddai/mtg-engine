@@ -243,7 +243,9 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Alone = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? By = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EnterState = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null,
+    // 0.3.38 (v0.27, §5; 508.3d): attacks with at least this many matching attackers (0 = no threshold); implies one trigger.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
@@ -397,7 +399,8 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpPower = 0, // 0.3.35: a pump spell's +N (Effect = Pump)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpToughness = 0, // 0.3.35: a pump spell's +M
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null, // 0.3.36: an ability's spell view: its equip quality (702.6c)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null // 0.3.36: abilities its grantAbility statics give (113.10)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null, // 0.3.36: abilities its grantAbility statics give (113.10)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;

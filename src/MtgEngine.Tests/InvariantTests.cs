@@ -388,8 +388,10 @@ public static class InvariantTests
     }
 
     /// <summary>Named exceptions to the I6 walker: the TestSetLife hook (TestMarkDamage builds DamageMarkedEvent, not a routed kind), plus RebuildProposed (the 616.1 resume's
-    /// fresh base event; it commits through ReplacementEngine.ApplyOrdered, asserted below). Nothing else without a ruling.</summary>
-    private static readonly string[] I6Allowlist = { "GameEngine.RebuildProposed", "GameEngine.TestSetLife" };
+    /// fresh base event; it commits through ReplacementEngine.ApplyOrdered, asserted below), plus ReplacementEngine.TokenEntering
+    /// (0.3.38, D71: a probe move that is never logged or committed; a token is created, not moved (111.1), and its entry runs the
+    /// moving card's entry arm on that probe; flagged in the 0.3.38 report for a ruling). Nothing else without a ruling.</summary>
+    private static readonly string[] I6Allowlist = { "GameEngine.RebuildProposed", "GameEngine.TestSetLife", "ReplacementEngine.TokenEntering" };
 
     // --- I7: pending triggers live in state; creation is logged ---
 

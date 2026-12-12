@@ -441,6 +441,14 @@ public sealed class V06Checker
             case "selector":
                 {
                     string? word = Selector(v, spec.Position!, out bool ok);
+                    // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10): damage to each [selector] in any ability, and a pick at
+                    // random among a [selector] (destroy in an activated ability): one general shape, word or not (the alias
+                    // eachCreatureOpponentsControl canonicalises to it); the manifest's eachTarget / randomTarget list where.
+                    if (ok && spec.Position == "target" && ctx.Kind != null && InVersion(DslVocabulary.Batch3Since)
+                        && ctx.Owner is System.Text.Json.JsonElement me && me.TryGetProperty("node", out var mn) && mn.ValueKind == JsonValueKind.String
+                        && ((V06Tables.DamageEachNodes.TryGetValue(mn.GetString()!, out var dek) && dek.Contains(ctx.Kind) && V06Tables.IsDamageEachShape(v))
+                            || (V06Tables.RandomTargetNodes.TryGetValue(mn.GetString()!, out var rtk) && rtk.Contains(ctx.Kind) && V06Tables.IsRandomShape(v))))
+                        break;
                     // 0.3.21: a selector slot defined but not implemented yet (cost modifier amount per/totalManaValue, part 2).
                     if (ok && spec.Implemented is { Length: 0 }) { Fail(RejectionCauses.Unimplemented, $"'{name}' not implemented"); break; }
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
@@ -543,6 +551,8 @@ public sealed class V06Checker
                     else if (!f.Values!.Contains(v.GetString()!, StringComparer.Ordinal)
                              || (f.ValuesSince != null && f.ValuesSince.TryGetValue(v.GetString()!, out var fvs) && !InVersion(fvs))) // 0.3.37
                         Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{v.GetString()}' unknown");
+                    else if (p.Name == "mode" && v.GetString() == "random" && position != "target") // 0.3.38 (§5): an effect target only
+                        Fail(RejectionCauses.Position, $"selector mode 'random' not legal at position {position}");
                     break;
                 case "selector": // 0.3.37 (v0.26): attachedBy: a nested selector over the attachments (no of/self of its own)
                     Nested(v, f.Sub!["position"][0], p.Name);
@@ -998,6 +1008,8 @@ public sealed class V06Checker
         return _wordByCanon[position][Canon(d.RootElement)];
     }
 
+    private static bool IsEachOrRandomNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDamageEachShape(d.RootElement) || V06Tables.IsRandomShape(d.RootElement); }
+
     private static bool IsGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGroupPumpShape(d.RootElement); }
 
     private static bool IsAlsoSlotNode(JsonObject e, string slot)
@@ -1021,6 +1033,7 @@ public sealed class V06Checker
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
                 else if (spec.Type == "selector" && triggered && slot == "target" && (TryWordNode(spec.Position!, v) == null || (V06Tables.TriggerGroupNodes.ContainsKey((string)e["node"]!) && IsGroupNode(v)))) e[slot] = v.DeepClone(); // 0.3.36: a group; 0.3.37: or a chosen target of any controller
                 else if (spec.Type == "selector" && !_wordByCanon.ContainsKey(spec.Position!)) e[slot] = v.DeepClone(); // 0.3.38: a position with no shorthand words (spellSpent, couldProduce) rides whole
+                else if (spec.Type == "selector" && slot == "target" && TryWordNode(spec.Position!, v) == null && IsEachOrRandomNode(v)) e[slot] = v.DeepClone(); // 0.3.38 (§5): each / random rides whole
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {

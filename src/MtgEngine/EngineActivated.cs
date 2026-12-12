@@ -541,6 +541,18 @@ public sealed partial class GameEngine
             case CardEffect.LoseLife when tgt != null:
                 if (!State.Players[tgt.Id].IsAlive) return RunTail(next, null);
                 return LoseLifeNPausable(tgt.Id, e.Value, next);
+            case CardEffect.DamageAny when e.Word == "group": // 0.3.38 (v0.27, §5): damage to each [selector] (the general path)
+                return DamageEachPermanent(src, ctl, e.Value, e.GroupSelector!, cause, next);
+            case CardEffect.DestroyTargetCreature: // 0.3.38 (v0.27, §5): destroy target creature, or one chosen at random (not targeting)
+                {
+                    int? victim = e.Word == "random" ? ChooseAtRandom(src, ctl, e.GroupSelector!) : tgt?.Id;
+                    if (victim is int vid && State.Objects.TryGetValue(vid, out var vo) && vo.Zone == Zone.Battlefield && !HasKeyword(vo, Keywords.Indestructible)) // 702.12b
+                    {
+                        MoveZone(vid, Zone.Graveyard, cause, "destroyed", tail: next);
+                        return !Paused();
+                    }
+                    return RunTail(next, null);
+                }
             case CardEffect.DamageAny:
                 {
                     var players = PlayerSet(e.TargetPlayer, ctl).ToImmutableArray();

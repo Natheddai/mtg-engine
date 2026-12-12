@@ -66,6 +66,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(PriorityResetEvent), "prioReset")]
 [JsonDerivedType(typeof(CoinFlippedEvent), "coin")]
 [JsonDerivedType(typeof(DiceRolledEvent), "diceRolled")]
+[JsonDerivedType(typeof(RandomChosenEvent), "randomChosen")] // 0.3.38 (v0.27, §5)
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
@@ -256,6 +257,10 @@ public sealed record CoinFlippedEvent(int Seq, int PlayerIndex, bool Result, ulo
 /// from the game's seeded stream; the event states both the results and the stream's new state (I8, like a shuffle), so replay reads
 /// them from the log. One event per instruction: "whenever you roll one or more dice" triggers once per event.</summary>
 public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, ImmutableArray<int> Results, ulong NewRngS) : GameEvent(Seq);
+/// <summary>0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5): an object chosen at random among the objects a selector matched as the
+/// effect resolved (not targeting). The pick is drawn from the game's seeded stream and stated here with its new state (I8, the
+/// DiceRolledEvent pattern), so replay reads it from the log. Among lists the candidates in battlefield order.</summary>
+public sealed record RandomChosenEvent(int Seq, ImmutableArray<int> Among, int Chosen, ulong NewRngS) : GameEvent(Seq);
 public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
@@ -334,6 +339,7 @@ public static class EventApplier
             PriorityResetEvent e => s with { PriorityPlayer = e.NewPriorityPlayer, PassCount = 0 },
             CoinFlippedEvent e => ApplyCoin(s, e),
             DiceRolledEvent e => s with { Rng = new RngState(e.NewRngS) },
+            RandomChosenEvent e => s with { Rng = new RngState(e.NewRngS) },
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
@@ -953,8 +959,13 @@ public static class EventApplier
     private static GameState ApplyAttackers(GameState s, AttackersDeclaredEvent e)
     {
         var attackers = e.Assignments.Select(a => new AttackerDecl(a.AttackerId, a.DefenderPlayerIndex)).ToImmutableArray();
+        // 0.3.38 (v0.27, §5): each declared attacker records the turn it attacked ("attacked this turn"; 508.1).
+        var objs = s.Objects;
+        foreach (var a in e.Assignments)
+            if (objs.TryGetValue(a.AttackerId, out var ao)) objs = objs.SetItem(a.AttackerId, ao with { AttackedTurn = s.TurnNumber });
         return s with
         {
+            Objects = objs,
             Combat = new CombatState(e.AttackingPlayer, attackers, ImmutableArray<BlockerDecl>.Empty,
                 ImmutableHashSet<int>.Empty, false, ImmutableArray<OrderedBlockers>.Empty,
                 ImmutableHashSet<int>.Empty),

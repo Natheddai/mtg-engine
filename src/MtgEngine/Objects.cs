@@ -42,6 +42,9 @@ public sealed record GameObject(
     // characteristics. Set by SpellCastEvent / SpellCopiedEvent; every zone change builds a fresh object, so it never survives
     // leaving the stack (716.4). Serialized only when true.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false,
+    // 0.3.38 (v0.27, §5, rule 10): the turn number in which this object was last declared as an attacker (508.1), set by
+    // AttackersDeclaredEvent; removal from combat keeps it, a new object (zone change) starts at 0. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AttackedTurn = 0,
     // CZ (0.3.23, CR 903.3): a commander card. The id the card got in the command zone at setup, carried by every zone change
     // (MoveZone, RebuildProposed) like IsToken; never set on a token, a token copy or a spell copy. Read through
     // EffectHooks.IsCommander. Serialized only when set.

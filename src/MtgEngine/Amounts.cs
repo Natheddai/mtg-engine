@@ -155,6 +155,7 @@ public static class Amounts
             }
         return c with { View = c.View with { ManaValue = ManaValue(o, state, cards),
             Power = creature ? EffectHooks.FullPower(o, state, cards) : null, Toughness = creature ? EffectHooks.FullToughness(o, state, cards) : null,
-            Keywords = EffectHooks.EffectiveKeywords(o, state, cards), Attached = att } };
+            Keywords = EffectHooks.EffectiveKeywords(o, state, cards), Attached = att,
+            AttackedThisTurn = o.AttackedTurn != 0 && o.AttackedTurn == state.TurnNumber } }; // 0.3.38 (§5)
     }
 }

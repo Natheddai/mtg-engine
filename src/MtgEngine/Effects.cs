@@ -1381,8 +1381,9 @@ public static class ReplacementEngine
     /// order (own entries first) with no 616.1 order request.</summary>
     public static GameObject TokenEntering(GameObject token, GameState state, CardDatabase cards, bool ablateOwnEntries = false)
     {
-        var entry = new EntryContext(token.DefinitionId, token.ControllerIndex);
-        var lk = new LastKnownInfo(token.DefinitionId, token.OwnerIndex, token.ControllerIndex, false, 0, 0, 0, 0, false, IsToken: true);
+        int tokCtl = EffectHooks.DerivedController(token, state, cards); // I23: as it would exist on the battlefield (614.12)
+        var entry = new EntryContext(token.DefinitionId, tokCtl);
+        var lk = new LastKnownInfo(token.DefinitionId, token.OwnerIndex, tokCtl, false, 0, 0, 0, 0, false, IsToken: true);
         var probe = new ObjectMovedZoneEvent(0, token.Id, token, Zone.Battlefield, null, "token enters", lk);
         var list = new List<ReplacementEntry>();
         if (!ablateOwnEntries)
@@ -1400,7 +1401,7 @@ public static class ReplacementEngine
         foreach (var e in list)
         {
             if (cur == null) break;
-            int under = e.Scope == "other" && ControllerOf(e, state, cards, out int c2) ? c2 : token.ControllerIndex;
+            int under = e.Scope == "other" && ControllerOf(e, state, cards, out int c2) ? c2 : tokCtl;
             var before = cur;
             var ep = new EntryPass(entry);
             TryApplyOne(e, under, ref cur, state, cards, applied, null, 0, ref emission, ep);
