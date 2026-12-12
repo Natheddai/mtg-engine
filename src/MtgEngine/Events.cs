@@ -53,6 +53,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(BlockersDeclaredEvent), "blockers")]
 [JsonDerivedType(typeof(BlockerOrderEvent), "blockerOrder")]
 [JsonDerivedType(typeof(RemovedFromCombatEvent), "removedCombat")]
+[JsonDerivedType(typeof(FirstStrikeStepBeganEvent), "firstStrikeStepBegan")]
 [JsonDerivedType(typeof(DamageDealtEvent), "damageDealt")]
 [JsonDerivedType(typeof(TokenCreatedEvent), "tokenCreated")]
 [JsonDerivedType(typeof(CounterChangedEvent), "counters")]
@@ -215,6 +216,10 @@ public sealed record AttackersDeclaredEvent(int Seq, int AttackingPlayer, Immuta
 public sealed record BlockersDeclaredEvent(int Seq, int DefendingPlayer, ImmutableArray<BlockAssignment> Assignments) : GameEvent(Seq);
 public sealed record BlockerOrderEvent(int Seq, int AttackerId, ImmutableArray<int> OrderedBlockerIds) : GameEvent(Seq);
 public sealed record RemovedFromCombatEvent(int Seq, int ObjectId, string Reason) : GameEvent(Seq);
+/// <summary>0.3.38 (ruling 41a321a-double-strike, 510.4, 702.4c-d, 702.7c): the first combat damage step began, and these attackers
+/// and blockers had first strike or double strike then (read from the characteristics view, I21). The second step's dealers are the
+/// remaining ones not in this set plus the remaining ones that have double strike then.</summary>
+public sealed record FirstStrikeStepBeganEvent(int Seq, ImmutableArray<int> FirstOrDoubleStrikers) : GameEvent(Seq);
 /// <summary>
 /// Combat or ability damage, logged per source and recipient (simultaneous within a step).
 /// Arithmetic only: recipient damage/life adjusted by Amount; SourceController gains LifeGained (lifelink, stated).
@@ -313,6 +318,7 @@ public static class EventApplier
             BlockersDeclaredEvent e => ApplyBlockers(s, e),
             BlockerOrderEvent e => ApplyBlockerOrder(s, e),
             RemovedFromCombatEvent e => ApplyRemovedCombat(s, e),
+            FirstStrikeStepBeganEvent e => s.Combat == null ? s : s with { Combat = s.Combat with { FirstStepStrikers = e.FirstOrDoubleStrikers.ToImmutableHashSet() } },
             DamageDealtEvent e => ApplyDamageDealt(s, e),
             TokenCreatedEvent e => ApplyTokenCreated(s, e),
             CounterChangedEvent e => ApplyCounters(s, e),

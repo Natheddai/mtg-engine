@@ -2629,7 +2629,28 @@ public sealed partial class GameEngine
     private bool DealsThisStep(GameObject o, bool firstStrikeStep)
     {
         bool fs = HasKeyword(o, Keywords.FirstStrike) || HasKeyword(o, Keywords.DoubleStrike);
-        return firstStrikeStep ? fs : !HasKeyword(o, Keywords.FirstStrike);
+        if (firstStrikeStep) return fs;
+        // 0.3.38 (ruling 41a321a-double-strike, 510.4): after a first combat damage step, the dealers are the ones that had neither
+        // first strike nor double strike as it began, and the ones that have double strike now (702.4c-d, 702.7c).
+        if (State.Combat?.FirstStepStrikers is { } had && !TestDoubleStrikeOldRule)
+            return !had.Contains(o.Id) || HasKeyword(o, Keywords.DoubleStrike);
+        return !HasKeyword(o, Keywords.FirstStrike);
+    }
+    /// <summary>TEST-ONLY ablation: the second step's dealers by current first strike (the 0.3.37 rule).</summary>
+    internal static bool TestDoubleStrikeOldRule;
+
+    /// <summary>0.3.38 (510.4): record who had first strike or double strike as the first combat damage step begins.</summary>
+    private void RecordFirstStepStrikers()
+    {
+        var c = State.Combat!;
+        var ids = new List<int>();
+        foreach (var a in c.Attackers)
+            if (!a.RemovedFromCombat && LiveCombatant(a.AttackerId) && (HasKeyword(State.Objects[a.AttackerId], Keywords.FirstStrike) || HasKeyword(State.Objects[a.AttackerId], Keywords.DoubleStrike)))
+                ids.Add(a.AttackerId);
+        foreach (var b in c.Blockers)
+            if (!ids.Contains(b.BlockerId) && LiveCombatant(b.BlockerId) && (HasKeyword(State.Objects[b.BlockerId], Keywords.FirstStrike) || HasKeyword(State.Objects[b.BlockerId], Keywords.DoubleStrike)))
+                ids.Add(b.BlockerId);
+        Append(new FirstStrikeStepBeganEvent(0, ids.ToImmutableArray()));
     }
 
     private int LethalNeeded(GameObject blocker, bool deathtouchSource)
@@ -3136,6 +3157,7 @@ public sealed partial class GameEngine
                     }
                     bool skip = State.Step == TurnStep.FirstStrikeDamage ? ShouldSkipFirstStrike() : ShouldSkipCombatDamage();
                     if (skip) { GoToStep(NextUnskipped(State.Step)); continue; }
+                    if (State.Step == TurnStep.FirstStrikeDamage) RecordFirstStepStrikers(); // 0.3.38 (510.4)
                     DealCombatDamage(State.Step == TurnStep.FirstStrikeDamage);
                     if (Paused()) return; // remainder staged; resume sets the flag and continues
                     _damageDealtFor = (State.TurnNumber, State.Step);

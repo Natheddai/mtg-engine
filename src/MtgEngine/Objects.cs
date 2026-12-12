@@ -281,7 +281,10 @@ public sealed record CombatState(
     ImmutableHashSet<int> RemovedFromCombat, // object ids removed from combat (509.1h etc.)
     bool FirstStrikeDamageDone,              // first-strike damage step completed this combat
     ImmutableArray<OrderedBlockers> BlockerOrders, // per-attacker blocker order (pre-Foundations 509.2)
-    ImmutableHashSet<int> BlockersDeclaredBy // defending players that declared this combat (replay fidelity)
+    ImmutableHashSet<int> BlockersDeclaredBy, // defending players that declared this combat (replay fidelity)
+    // 0.3.38 (ruling 41a321a-double-strike, 510.4): the attackers and blockers that had first strike or double strike as the first
+    // combat damage step began (FirstStrikeStepBeganEvent); null when there was no first combat damage step.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableHashSet<int>? FirstStepStrikers = null
 );
 
 /// <summary>I2 (D1): state records hold immutable collections; built from loader/definition lists at the point they enter state.</summary>
