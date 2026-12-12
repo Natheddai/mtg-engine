@@ -241,7 +241,16 @@ public static class B3ManaTests
         var cols = PrintedColors.Of(d.Cost, null);
         Assert.True(cols.Contains("R") && cols.Contains("W") && cols.Count == 2, "a hybrid symbol is each of its colours (202.2d)");
         Assert.Equal("{1}{R/W}", d.Cost.ToString(), "round trip");
-        Assert.Equal(4, ManaCost.Parse("{2/W}{2/W}").Total, "ablation guard: two {2/W} count 2 each, {R/W} counts 1 (not 2)");
+        Assert.Equal(4, ManaCost.Parse("{2/W}{2/W}").Total, "two {2/W} count 2 each, {R/W} counts 1 (not 2)");
+    }
+
+    /// <summary>Rule 7 ablation (TestHybridCountsTwo): every hybrid symbol counting 2 makes Dwalin's mana value 3, shown failing.</summary>
+    [MtgTest]
+    public static void Test_B3_Hybrid_Ablation_HybridCountsTwo()
+    {
+        ManaCost.TestHybridCountsTwo = true;
+        try { B1ProtectionTests.Fails(Test_B3_Hybrid_Characteristics, "ablation: {R/W} counted as 2 (202.3f)"); }
+        finally { ManaCost.TestHybridCountsTwo = false; }
     }
 
     [MtgTest]

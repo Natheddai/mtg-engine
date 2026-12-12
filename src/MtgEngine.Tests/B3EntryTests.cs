@@ -390,6 +390,15 @@ public static class B3EntryTests
         });
     }
 
+    /// <summary>Rule 5 ablation (TestChosenIgnored): the chosen type dropped, every Incubator reduces every creature spell, shown failing.</summary>
+    [MtgTest]
+    public static void Test_B3_Entry_Incubator_Ablation_ChosenIgnored()
+    {
+        Selectors.TestChosenIgnored = true;
+        try { B1ProtectionTests.Fails(Test_B3_Entry_Incubator_ChosenTypeReducesThatType_TwoCumulative, "ablation: the chosen type ignored"); }
+        finally { Selectors.TestChosenIgnored = false; }
+    }
+
     [MtgTest]
     public static void Test_B3_Entry_ChosenReference_Loader()
     {

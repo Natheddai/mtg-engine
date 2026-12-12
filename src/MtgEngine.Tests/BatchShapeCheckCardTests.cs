@@ -54,6 +54,25 @@ public static class BatchShapeCheckCardTests
         Assert.True(failures.Count == 0, "manifest oracle on the shape files:\n  " + string.Join("\n  ", failures));
     }
 
+    /// <summary>0.3.38 (ruling 41a321a, D72): the manifest's top-level `triggerShapes` is derived from the table the pre-0.6 loader's
+    /// TryTrigger reads (DslVocabulary.TriggerShapes, I12), and `v06.triggerShapes` is that table plus every `triggerShapesSince` word.</summary>
+    [MtgTest]
+    public static void Test_B3_TriggerShapes_LegacyIsTheLoaderTable_V06AddsSince()
+    {
+        var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
+        string Flat(JsonElement o) => string.Join(";", o.EnumerateObject().OrderBy(p => p.Name, System.StringComparer.Ordinal)
+            .Select(p => p.Name + "=" + string.Join(",", p.Value.EnumerateArray().Select(x => x.GetString()).OrderBy(x => x, System.StringComparer.Ordinal))));
+        string Table(System.Collections.Generic.IEnumerable<(string n, string w)> pairs) => string.Join(";", pairs.GroupBy(p => p.n)
+            .OrderBy(g => g.Key, System.StringComparer.Ordinal).Select(g => g.Key + "=" + string.Join(",", g.Select(p => p.w).Distinct().OrderBy(x => x, System.StringComparer.Ordinal))));
+        var legacy = DslVocabulary.TriggerShapes.SelectMany(k => k.Value.Select(w => (k.Key, w))).ToList();
+        Assert.Equal(Table(legacy), Flat(m.GetProperty("triggerShapes")), "top-level triggerShapes = the TryTrigger table");
+        var since = DslVocabulary.TriggerShapesSince.Keys.Select(k => (k.Split('.')[0], k.Split('.')[1]));
+        Assert.Equal(Table(legacy.Concat(since)), Flat(m.GetProperty("v06").GetProperty("triggerShapes")), "v06.triggerShapes = legacy + since");
+        // the batch 3 words are since-words only: the pre-0.6 loader never accepts them
+        foreach (var k in new[] { "transform.self", "damage.targetCreature", "damage.targetAny" })
+            Assert.False(DslVocabulary.TriggerShapes.TryGetValue(k.Split('.')[0], out var ws) && ws.Contains(k.Split('.')[1]), k + " not in the legacy table");
+    }
+
     /// <summary>0.3.38 (ruling 41a321a, Test_B3_VersionGates): each batch 3 card shape (b3-card-*.json, written at 0.27) is refused
     /// at 0.26 and supported at 0.27, by all three readers: the v0.6 checker (the loader's verdict), check-card's exit code, and the
     /// manifest-only oracle. So a 0.26 file can't use a batch 3 field, and a compiler reading the manifest sees the same gate.</summary>

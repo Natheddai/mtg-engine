@@ -80,10 +80,16 @@ public static class Selectors
     /// <summary>0.3.38 (§2.6, I21): replace each chosen placeholder with the source object's stored choice (ChosenType for
     /// creatureType, ChosenColor for color). A source with no choice leaves the placeholder, which matches nothing. The caller
     /// passes the two stored choices, so Selectors never sees a game object.</summary>
+    internal static bool TestChosenIgnored; // TEST-ONLY ablation (0.3.38, rule 5)
     public static Selector BindChosen(Selector s, string? chosenType, string? chosenColor)
     {
         static bool Has(ImmutableArray<string> a) => !a.IsDefaultOrEmpty && a.Any(x => x.StartsWith(ChosenPrefix, StringComparison.Ordinal));
         if (!Has(s.Subtypes) && !Has(s.AnySubtypes) && !Has(s.Colors) && !Has(s.AnyColors)) return s;
+        if (TestChosenIgnored) // TEST-ONLY ablation (rule 5): the chosen reference is dropped, so the selector matches any type or colour
+        {
+            ImmutableArray<string> D(ImmutableArray<string> a) => a.IsDefaultOrEmpty ? a : a.Where(x => !x.StartsWith(ChosenPrefix, StringComparison.Ordinal)).ToImmutableArray();
+            return s with { Subtypes = D(s.Subtypes), AnySubtypes = D(s.AnySubtypes), Colors = D(s.Colors), AnyColors = D(s.AnyColors) };
+        }
         ImmutableArray<string> B(ImmutableArray<string> a) => a.IsDefaultOrEmpty ? a : a.Select(x =>
             x == ChosenPrefix + "creatureType" && chosenType is { } t ? t
             : x == ChosenPrefix + "color" && chosenColor is { } c ? c : x).ToImmutableArray();

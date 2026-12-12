@@ -18,7 +18,9 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
     public static readonly ManaCost Zero = new(0, 0, 0, 0, 0, 0, 0);
 
     /// <summary>Mana value (202.3): a hybrid symbol counts its largest component (202.3f: {2/W} is 2).</summary>
-    public int Total => White + Blue + Black + Red + Green + Colorless + Generic + HybridSymbols.Sum(h => Math.Max(h.First.Total, h.Second.Total));
+    public int Total => White + Blue + Black + Red + Green + Colorless + Generic + HybridSymbols.Sum(h => TestHybridCountsTwo ? 2 : Math.Max(h.First.Total, h.Second.Total));
+    /// <summary>TEST-ONLY ablation (0.3.38, rule 7): every hybrid symbol counts 2 toward mana value (202.3f ignored).</summary>
+    internal static bool TestHybridCountsTwo;
 
     /// <summary>The non-hybrid part.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public ManaCost Concrete => Hybrid == null ? this : this with { Hybrid = null };

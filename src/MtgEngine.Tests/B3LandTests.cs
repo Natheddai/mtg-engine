@@ -62,6 +62,15 @@ public static class B3LandTests
     }
 
     // ---------------------------------------------------------------- Temple of the False God (§3.5)
+    /// <summary>Rule 8 ablation (TestActivateIfIgnored): the condition ignored, the Temple is offered with four lands, shown failing.</summary>
+    [MtgTest]
+    public static void Test_B3_Temple_Ablation_ConditionIgnored()
+    {
+        GameEngine.TestActivateIfIgnored = true;
+        try { B1ProtectionTests.Fails(Test_B3_Temple_FourLandsNoManaFiveLandsMana, "ablation: activateIf ignored (602.5)"); }
+        finally { GameEngine.TestActivateIfIgnored = false; }
+    }
+
     [MtgTest]
     public static void Test_B3_Temple_FourLandsNoManaFiveLandsMana()
     {

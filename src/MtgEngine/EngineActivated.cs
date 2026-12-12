@@ -42,6 +42,9 @@ internal sealed record PendingManaChoice(AbilityRun Run, AbilityEffect Effect, R
 
 public sealed partial class GameEngine
 {
+    /// <summary>TEST-ONLY ablation (0.3.38, rule 8): a v0.6 activateIf is ignored (the ability activates whatever the condition).</summary>
+    internal static bool TestActivateIfIgnored;
+
     private PendingActivation? _activation; // non-null iff Pending is an Ability* request
 
     /// <summary>Test/ValidateState accessor: the activation whose choices are being made, if any.</summary>
@@ -151,7 +154,7 @@ public sealed partial class GameEngine
             return $"{name}: this ability was already activated this turn (602.5b).";
         if (ab.IfControlsDef != null && !ControlsDef(player, ab.IfControlsDef)) return $"{name}: activation condition not met.";
         if (ab.IfControlsCommander && !ControlsCommander(player)) return $"{name}: activation condition not met (you control no commander).";
-        if (ab.IfCondV06 != null && !V06ConditionHolds(ab.IfCondV06, player, objId)) return $"{name}: activation condition not met (602.5).";
+        if (ab.IfCondV06 != null && !TestActivateIfIgnored && !V06ConditionHolds(ab.IfCondV06, player, objId)) return $"{name}: activation condition not met (602.5).";
         var k = ab.Costs;
         bool onBf = o.Zone == Zone.Battlefield;
         if (k.Tap || k.Untap)
