@@ -3,6 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.39, ruling 72e517c-card-text, review 191d33b: card text and search names (schema unchanged, D74)
+- Card text (`Describe`): every ability part of every deck card has a sentence (activated and hand abilities, granted abilities,
+  tokens, computed amounts, triggers, statics, replacements); ~20 wrong sentences fixed; a gap fails `CardTextCoverageTests`.
+- PlayerApi 1.3.0 (additive, never serialized): `AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`,
+  `SearchLibraryRequest.Sentence`, `CardDefinitions` on search/arrange/assign requests, `CardFactsView.Abilities`; stack items
+  read the menu sentence. `Purpose`/`Description` keep their 0.3.38 log bytes: fuzz digest unchanged.
+- Release: `Deterministic` + `IncludeSourceRevisionInInformationalVersion=false`, `BUILD.txt` per dist folder, `dist-check`
+  CI job, actions pinned by SHA, `permissions: contents: read`.
+- Tests: `CardTextTests`, `CardTextCoverageTests` (+ golden `deck-card-text.txt`, decks of relay compiler-decks-87975a7),
+  `SearchNamesTests` (P2 included).
+
 ## [Unreleased] — 0.3.38, rulings 72e517c-batch3, 41a321a, 41a321a-double-strike: card batch 3, lands and entering (schema v0.27, D71-D73)
 - Entering: choices as a permanent enters (reveal, copy, creature type, colour; 614.1c-e, 707.5), `optionalCost` reveal / pay life,
   `unless` opponents, scope `other` entries, entries apply to tokens (D41 exclusion lifted, O-16 closed); reveal is log-only (O-46).

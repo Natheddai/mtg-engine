@@ -2423,7 +2423,8 @@ public sealed partial class GameEngine
             }
             if (opts.Length > 1)
             {
-                Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1, $"Choose the target for {q.TriggerName} (603.3d).", opts, q.TriggerId);
+                Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1, $"Choose the target for {q.TriggerName} (603.3d).", opts, q.TriggerId)
+                    { Sentence = TriggerTargetSentence(q) };
                 return false;
             }
             targets = ImmutableArray.Create(new Target(opts[0].Type, opts[0].Id));

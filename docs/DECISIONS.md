@@ -80,6 +80,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D71 | 0.3.38, card batch 3 (entry choices, other-scope entries) | Every choice made as a permanent enters (reveal, copy, creature type, colour) is one `EntryChoiceRequest` asked inside the replacement pass (D56's Ask/stage/re-run path, I18); a copy entry applies first (616.1c) and the self entries are then recomputed from the copied definition (616.1f, O-26 closed for entries); a token applies its own self entries, printed or copied (D41's token exclusion lifted, O-16 closed); other-scope entries are stored entries decided on the object as it would exist on the battlefield and apply to tokens; a chosen value is stored on the object and bound into a selector before evaluation (I21) |
 | D72 | 0.3.38, card batch 3 (tagged mana, hybrid) | The pool keeps restricted and rider mana as tagged piles naming their source ability (106.4, 106.6); a payment names piles or takes the default order (legal restricted, matching rider, untagged, other rider) and the result is logged (I8); hybrid symbols are pairs of halves, mana value the larger (202.3f), paid as the payer names or the first payable half, logged; unknown mana symbols are a named `Unimplemented`; the manifest's top-level `triggerShapes` stays derived from the loader's table (I12) |
 | D73 | 0.3.38, card batch 3 (faces, transform, Path of Mettle pieces) | A transforming double-faced card is two linked definitions (D46's pattern); `Transformed` on the object picks the printed definition the view starts from (I10); `TransformedEvent` flips it and 701.27g is a stamp on the stack item; "attacked this turn" is `GameObject.AttackedTurn`, which moves the full hash of the 0.2.19 golden logs, so gate 3 zeroes that one field; a random choice draws the engine's seeded stream (I8); `eachCreatureOpponentsControl` is an alias of its selector in every position |
+| D74 | 0.3.39, card text and search names | Sentences shown to a player (`AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`, `SearchLibraryRequest.Sentence`, `CardFactsView.Abilities`) and a searcher's card names (`CardDefinitions`) are `[JsonIgnore]` init properties built from the definitions by `Describe` (one phrase table, I9), never serialized; `Purpose` and every `Description` keep their 0.3.38 bytes as log text, so logs, golden logs and the fuzz digest do not move; release folders carry `BUILD.txt` and a CI job rebuilds the newest from its commit |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -854,3 +855,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   41a321a Q6): `eachCreatureOpponentsControl` stays as a manifest-marked alias of
   `{"controller":"opponent","mode":"each","of":"permanent","types":["Creature"]}` and is legal wherever that selector is; the
   spell-only special case is removed.
+- 2026-12-12 (0.3.39, card text and search names, ruling 72e517c-card-text, review 191d33b) — **D74.** (1) *Display sentences are
+  never serialized* (review Q5): every sentence a player reads is a `[JsonIgnore]` init property beside the logged string it
+  replaces on screen (`AvailableAction.Payable`'s pattern, 0.3.32). `Purpose` and `AbilityTargetsRequest.Description` stay the
+  log's text with their 0.3.38 bytes; a request read back from a log has the sentence null and `CardDefinitions` empty. So no log,
+  golden log or fuzz digest moves (digest equal to `d4d8d32`'s, shown in the report), and no switch to old strings is needed.
+  `StackItemView.Description` (not logged) uses the menu sentence; a trigger's keeps its name. (2) *One phrase table*: card text,
+  menu sentences, target and search sentences are built by `Describe` from the definition (I9, no per-card text); where the engine
+  does something other than Oracle the text says what the engine does (ruling Q1a). (3) *Who sees card names*: `CardDefinitions`
+  goes only on the searcher's own search, arrange and assign requests, so it reaches no other seat and exists only while that
+  request is pending (P2; `SearchNamesTests`). (4) *Reproducible releases* (review Q6): both csproj files set `Deterministic` and
+  `IncludeSourceRevisionInInformationalVersion=false`, so the DLL's bytes depend on the code tree and the SDK only; each
+  `dist/engine-*-<version>/` folder has `BUILD.txt` (commit, SDK, command, listed in `SHA256SUMS`) and the `dist-check` job
+  rebuilds the newest folders from that commit and compares bytes.

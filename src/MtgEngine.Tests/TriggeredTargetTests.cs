@@ -220,7 +220,7 @@ public static class TriggeredTargetTests
         using var doc = System.Text.Json.JsonDocument.Parse(CheckCard.RunJson(Doc(Frodo)));
         foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray())
             Assert.Equal("pass", r.GetProperty("outcome").GetString(), r.GetProperty("card").GetString() + ": " + r.GetProperty("reason").GetString());
-        Assert.Contains(Describe.Card(DslLoader.LoadFromJson(Doc(Frodo)).All.First()), "attach target Equipment you control with mana value 2 or greater and mana value 3 or less to it");
+        Assert.Contains(Describe.Card(DslLoader.LoadFromJson(Doc(Frodo)).All.First()), "attach target Equipment you control with mana value 2 or 3 to tg_frodo");
     }
 
     /// <summary>Ruling 55a36c4 item 3 (compiler finding at 1f6416d): the smoke stage can drive a "becomes blocked" trigger on a flier

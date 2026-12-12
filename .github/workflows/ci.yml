@@ -4,13 +4,17 @@ on:
     paths-ignore: ["reports/**", "rulings/**"]
   pull_request:
     paths-ignore: ["reports/**", "rulings/**"]
+# Actions pinned by commit (review ENGINE-2026-12-12-191d33b Q7): each SHA is what `git ls-remote` gave for the tag
+# in the comment on 2026-12-12, with no peeled line (a lightweight tag on the commit).
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "10.0.x"
       - name: Two-project shape (suite + 1000 fuzz)
@@ -53,8 +57,29 @@ jobs:
             [ -f conformance.txt ] && echo "" && echo "schema conformance: \`$(tail -n 1 conformance.txt)\`"
             if [ -f sa.txt ]; then echo "| single-assembly | $(grep -q 'Build succeeded' sa.txt && echo 'build ok (not run)' || echo 'BUILD FAILED') | – | – | – |"; else echo "| single-assembly | not run | | | |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: suite-logs
           path: "*.txt"
+  dist-check:
+    # Release check (0.3.39, D74): rebuilds the newest dist/engine-*-<version>/ folders from the commit, SDK and command
+    # their BUILD.txt names, in a git worktree, and compares every file byte for byte (tools/dist-check.sh).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: SDK named by the newest BUILD.txt
+        id: sdk
+        shell: bash
+        run: |
+          v=$(ls -d dist/engine-player-*/ | sed -E 's#dist/engine-player-(.*)/#\1#' | sort -V | tail -n 1)
+          echo "version=$(sed -nE 's/^sdk ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' dist/engine-player-$v/BUILD.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+      - name: Rebuild and compare
+        shell: bash
+        run: tools/dist-check.sh

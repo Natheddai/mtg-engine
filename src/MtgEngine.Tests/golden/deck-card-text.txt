@@ -1,0 +1,921 @@
+# Engine card text beside Oracle text, every card of relay compiler-decks-87975a7 (regenerate: card-text-golden).
+
+== Aerial Responder [aerial_responder] (dain)
+Oracle:
+Flying, vigilance, lifelink
+Engine:
+Aerial Responder {1}{W}{W} — Creature — Dwarf Soldier
+Flying.
+Vigilance.
+Lifelink.
+
+== Akroma's Memorial [akroma_s_memorial] (slow_samurai)
+Oracle:
+Creatures you control have flying, first strike, vigilance, trample, haste, and protection from black and from red.
+Engine:
+Akroma's Memorial {7} — Legendary Artifact
+Creatures you control have flying.
+Creatures you control have first strike.
+Creatures you control have vigilance.
+Creatures you control have trample.
+Creatures you control have haste.
+Creatures you control have protection from black.
+Creatures you control have protection from red.
+
+== Ancient Den [ancient_den] (dain, frodo)
+Oracle:
+{T}: Add {W}.
+Engine:
+Ancient Den — Artifact Land
+{T}: Add {W}.
+
+== Anger [anger] (vrondiss)
+Oracle:
+Haste
+As long as this card is in your graveyard and you control a Mountain, creatures you control have haste.
+Engine:
+Anger {3}{R} — Creature — Incarnation
+Haste.
+As long as Anger is in your graveyard and you control a Mountain, creatures you control have haste.
+
+== Araba Mothrider [araba_mothrider] (slow_samurai)
+Oracle:
+Flying
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Engine:
+Araba Mothrider {1}{W} — Creature — Human Samurai
+Flying.
+Whenever Araba Mothrider blocks or becomes blocked, it gets +1/+1 until end of turn.
+
+== Arcane Encyclopedia [arcane_encyclopedia] (frodo)
+Oracle:
+{3}, {T}: Draw a card.
+Engine:
+Arcane Encyclopedia {3} — Artifact — Book
+{3}, {T}: Draw a card.
+
+== Arcane Signet [arcane_signet] (slow_samurai, vrondiss)
+Oracle:
+{T}: Add one mana of any color in your commander's color identity.
+Engine:
+Arcane Signet {2} — Artifact
+{T}: Add one mana of any color in your commander's color identity.
+
+== Arid Mesa [arid_mesa] (dain)
+Oracle:
+{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain or Plains card, put it onto the battlefield, then shuffle.
+Engine:
+Arid Mesa — Land
+{T}, Pay 1 life, Sacrifice Arid Mesa: Search your library for a Mountain or Plains card, put it onto the battlefield, then shuffle.
+
+== Atarka, World Render [atarka_world_render] (vrondiss)
+Oracle:
+Flying, trample
+Whenever a Dragon you control attacks, it gains double strike until end of turn.
+Engine:
+Atarka, World Render {5}{R}{G} — Legendary Creature — Dragon
+Flying.
+Trample.
+Whenever a Dragon you control attacks, that creature gains double strike until end of turn.
+
+== Basilisk Collar [basilisk_collar] (dain, frodo)
+Oracle:
+Equipped creature has deathtouch and lifelink. (Any amount of damage it deals to a creature is enough to destroy it. Damage dealt by this creature also causes you to gain that much life.)
+Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Basilisk Collar {1} — Artifact — Equipment
+Equipped creature has deathtouch.
+Equipped creature has lifelink.
+Equip {2}: Attach Basilisk Collar to target creature you control. Activate only as a sorcery.
+
+== Bofur, Reliable Guardian [bofur_reliable_guardian] (dain)
+Oracle:
+Lifelink
+Engine:
+Bofur, Reliable Guardian {W} — Legendary Creature — Dwarf Scout
+Lifelink.
+//
+Concerted Care {1}{W} — Instant — Adventure
+Target artifact or creature you control gains hexproof and indestructible until end of turn.
+
+== Brotherhood Regalia [brotherhood_regalia] (dain, frodo)
+Oracle:
+Equipped creature has ward {2}, is an Assassin in addition to its other types, and can't be blocked.
+Equip legendary creature {1}
+Equip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Brotherhood Regalia {2} — Artifact — Equipment
+Equipped creature has ward {2}.
+Equipped creature is an Assassin in addition to its other types.
+Equipped creature can't be blocked.
+Equip legendary creature {1}: Attach Brotherhood Regalia to target legendary creature you control. Activate only as a sorcery.
+Equip {3}: Attach Brotherhood Regalia to target creature you control. Activate only as a sorcery.
+
+== Cathars' Crusade [cathars_crusade] (slow_samurai)
+Oracle:
+Whenever a creature you control enters, put a +1/+1 counter on each creature you control.
+Engine:
+Cathars' Crusade {3}{W}{W} — Enchantment
+Whenever a creature you control enters the battlefield, put a +1/+1 counter on each creature you control.
+
+== Celestial Armor [celestial_armor] (frodo)
+Oracle:
+Flash (You may cast this spell any time you could cast an instant.)
+When this Equipment enters, attach it to target creature you control. That creature gains hexproof and indestructible until end of turn.
+Equipped creature gets +2/+0 and has flying.
+Equip {3}{W} ({3}{W}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Celestial Armor {2}{W} — Artifact — Equipment
+Flash.
+Equipped creature gets +2/+0.
+Equipped creature has flying.
+When Celestial Armor enters the battlefield, attach it to target creature you control. That creature gains hexproof and indestructible until end of turn.
+Equip {3}{W}: Attach Celestial Armor to target creature you control. Activate only as a sorcery.
+
+== Champion's Helm [champion_s_helm] (frodo)
+Oracle:
+Equipped creature gets +2/+2.
+As long as equipped creature is legendary, it has hexproof. (It can't be the target of spells or abilities your opponents control.)
+Equip {1}
+Engine:
+Champion's Helm {3} — Artifact — Equipment
+Equipped creature gets +2/+2.
+Equipped creature has hexproof as long as equipped creature is legendary.
+Equip {1}: Attach Champion's Helm to target creature you control. Activate only as a sorcery.
+
+== Cinder Glade [cinder_glade] (vrondiss)
+Oracle:
+({T}: Add {R} or {G}.)
+This land enters tapped unless you control two or more basic lands.
+Engine:
+Cinder Glade — Land — Mountain Forest
+({T}: Add {R} or {G}.)
+Cinder Glade enters tapped unless you control two or more basic lands.
+
+== Clifftop Retreat [clifftop_retreat] (dain)
+Oracle:
+This land enters tapped unless you control a Mountain or a Plains.
+{T}: Add {R} or {W}.
+Engine:
+Clifftop Retreat — Land
+Clifftop Retreat enters tapped unless you control a Mountain or a Plains.
+{T}: Add {R} or {W}.
+
+== Colossal Majesty [colossal_majesty] (vrondiss)
+Oracle:
+At the beginning of your upkeep, if you control a creature with power 4 or greater, draw a card.
+Engine:
+Colossal Majesty {2}{G} — Enchantment
+At the beginning of your upkeep, if you control a creature with power 4 or greater, draw a card.
+
+== Command Tower [command_tower] (dain, vrondiss)
+Oracle:
+{T}: Add one mana of any color in your commander's color identity.
+Engine:
+Command Tower — Land
+{T}: Add one mana of any color in your commander's color identity.
+
+== Commander's Plate [commander_s_plate] (dain, frodo)
+Oracle:
+Equipped creature gets +3/+3 and has protection from each color that's not in your commander's color identity.
+Equip commander {3}
+Equip {5}
+Engine:
+Commander's Plate {1} — Artifact — Equipment
+Equipped creature gets +3/+3.
+Equipped creature has protection from each color that's not in your commander's color identity.
+Equip commander {3}: Attach Commander's Plate to target commander you control. Activate only as a sorcery.
+Equip {5}: Attach Commander's Plate to target creature you control. Activate only as a sorcery.
+
+== Commander's Sphere [commander_s_sphere] (vrondiss)
+Oracle:
+{T}: Add one mana of any color in your commander's color identity.
+Sacrifice this artifact: Draw a card.
+Engine:
+Commander's Sphere {3} — Artifact
+{T}: Add one mana of any color in your commander's color identity.
+Sacrifice Commander's Sphere: Draw a card.
+
+== Cultivate [cultivate] (vrondiss)
+Oracle:
+Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.
+Engine:
+Cultivate {2}{G} — Sorcery
+Search your library for up to two basic land cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle.
+
+== Dáin of the Ancient Halls [dain_of_the_ancient_halls] (dain)
+Oracle:
+Vigilance, haste
+Whenever Dáin attacks, he deals damage equal to the number of Dwarves you control to each opponent.
+Engine:
+Dáin of the Ancient Halls {3}{W}{R} — Legendary Creature — Dwarf Noble
+Vigilance.
+Haste.
+Whenever Dáin of the Ancient Halls attacks, Dáin of the Ancient Halls deals X damage to each opponent. X is the number of Dwarves you control.
+
+== Darksteel Plate [darksteel_plate] (frodo)
+Oracle:
+Indestructible
+Equipped creature has indestructible.
+Equip {2}
+Engine:
+Darksteel Plate {3} — Artifact — Equipment
+Indestructible.
+Equipped creature has indestructible.
+Equip {2}: Attach Darksteel Plate to target creature you control. Activate only as a sorcery.
+
+== Devoted Retainer [devoted_retainer] (slow_samurai)
+Oracle:
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Engine:
+Devoted Retainer {W} — Creature — Human Samurai
+Whenever Devoted Retainer blocks or becomes blocked, it gets +1/+1 until end of turn.
+
+== Dragonlord's Servant [dragonlord_s_servant] (vrondiss)
+Oracle:
+Dragon spells you cast cost {1} less to cast.
+Engine:
+Dragonlord's Servant {1}{R} — Creature — Goblin Shaman
+Dragon spells you cast cost {1} less to cast.
+
+== Dragonmaster Outcast [dragonmaster_outcast] (vrondiss)
+Oracle:
+At the beginning of your upkeep, if you control six or more lands, create a 5/5 red Dragon creature token with flying.
+Engine:
+Dragonmaster Outcast {R} — Creature — Human Shaman
+At the beginning of your upkeep, if you control six or more lands, create a 5/5 red Dragon creature token with flying.
+
+== Dragonspeaker Shaman [dragonspeaker_shaman] (vrondiss)
+Oracle:
+Dragon spells you cast cost {2} less to cast.
+Engine:
+Dragonspeaker Shaman {1}{R}{R} — Creature — Human Barbarian Shaman
+Dragon spells you cast cost {2} less to cast.
+
+== Dúnedain Blade [dunedain_blade] (frodo)
+Oracle:
+Equipped creature gets +2/+1.
+Equip Human {1}
+Equip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Dúnedain Blade {1}{W} — Artifact — Equipment
+Equipped creature gets +2/+1.
+Equip Human {1}: Attach Dúnedain Blade to target Human creature you control. Activate only as a sorcery.
+Equip {3}: Attach Dúnedain Blade to target creature you control. Activate only as a sorcery.
+
+== Dwarven Mauler [dwarven_mauler] (dain)
+Oracle:
+Equip abilities you activate that target this creature cost {2} less to activate.
+Engine:
+Dwarven Mauler {R} — Creature — Dwarf Warrior
+Equip abilities you activate that target Dwarven Mauler cost {2} less to activate.
+
+== Dwarven Mine [dwarven_mine] (dain)
+Oracle:
+({T}: Add {R}.)
+This land enters tapped unless you control three or more other Mountains.
+When this land enters untapped, create a 1/1 red Dwarf creature token.
+Engine:
+Dwarven Mine — Land — Mountain
+({T}: Add {R}.)
+Dwarven Mine enters tapped unless you control three or more other Mountains.
+When Dwarven Mine enters the battlefield untapped, create a 1/1 red Dwarf creature token.
+
+== Dwarven Provisioner [dwarven_provisioner] (dain)
+Oracle:
+{3}{W}: Creatures you control get +1/+1 until end of turn.
+Engine:
+Dwarven Provisioner {1}{W} — Creature — Dwarf Citizen
+{3}{W}: Creatures you control get +1/+1 until end of turn.
+
+== Dwarven Recruiter [dwarven_recruiter] (dain)
+Oracle:
+When this creature enters, search your library for any number of Dwarf cards, reveal them, then shuffle and put those cards on top in any order.
+Engine:
+Dwarven Recruiter {2}{R} — Creature — Dwarf
+When Dwarven Recruiter enters the battlefield, search your library for any number of Dwarf cards, reveal them, then shuffle and put them on top of your library in any order.
+
+== Eiganjo Exemplar [eiganjo_exemplar] (slow_samurai)
+Oracle:
+Whenever a Samurai or Warrior you control attacks alone, it gets +1/+1 until end of turn.
+Engine:
+Eiganjo Exemplar {1}{W} — Enchantment Creature — Human Samurai
+Whenever a Samurai or Warrior you control attacks alone, that creature gets +1/+1 until end of turn.
+
+== Electrostatic Infantry [electrostatic_infantry] (dain)
+Oracle:
+Trample
+Whenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature.
+Engine:
+Electrostatic Infantry {1}{R} — Creature — Dwarf Wizard
+Trample.
+Whenever you cast an instant or sorcery spell, put a +1/+1 counter on Electrostatic Infantry.
+
+== Embercleave [embercleave] (dain)
+Oracle:
+Flash
+This spell costs {1} less to cast for each attacking creature you control.
+When Embercleave enters, attach it to target creature you control.
+Equipped creature gets +1/+1 and has double strike and trample.
+Equip {3}
+Engine:
+Embercleave {4}{R}{R} — Legendary Artifact — Equipment
+Flash.
+This spell costs {1} less to cast for each attacking creature you control.
+Equipped creature gets +1/+1.
+Equipped creature has double strike.
+Equipped creature has trample.
+When Embercleave enters the battlefield, attach it to target creature you control.
+Equip {3}: Attach Embercleave to target creature you control. Activate only as a sorcery.
+
+== Erebor Flamesmith [erebor_flamesmith] (dain)
+Oracle:
+Whenever you cast an instant or sorcery spell, this creature deals 1 damage to each opponent.
+Engine:
+Erebor Flamesmith {1}{R} — Creature — Dwarf Artificer
+Whenever you cast an instant or sorcery spell, Erebor Flamesmith deals one damage to each opponent.
+
+== Fireshrieker [fireshrieker] (frodo)
+Oracle:
+Equipped creature has double strike. (It deals both first-strike and regular combat damage.)
+Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Fireshrieker {3} — Artifact — Equipment
+Equipped creature has double strike.
+Equip {2}: Attach Fireshrieker to target creature you control. Activate only as a sorcery.
+
+== Forebear's Blade [forebear_s_blade] (frodo)
+Oracle:
+Equipped creature gets +3/+0 and has vigilance and trample.
+Whenever equipped creature dies, attach this Equipment to target creature you control.
+Equip {3}
+Engine:
+Forebear's Blade {3} — Artifact — Equipment
+Equipped creature gets +3/+0.
+Equipped creature has vigilance.
+Equipped creature has trample.
+Whenever equipped creature dies, attach it to target creature you control.
+Equip {3}: Attach Forebear's Blade to target creature you control. Activate only as a sorcery.
+
+== Forest [forest] (vrondiss)
+Oracle:
+
+Engine:
+Forest — Basic Land — Forest
+({T}: Add {G}.)
+
+== Frodo, Determined Hero [frodo_determined_hero] (frodo)
+Oracle:
+Whenever Frodo enters or attacks, you may attach target Equipment you control with mana value 2 or 3 to Frodo.
+During your turn, prevent all damage that would be dealt to Frodo.
+Engine:
+Frodo, Determined Hero {1}{W} — Legendary Creature — Halfling Warrior
+During your turn, if damage would be dealt to Frodo, Determined Hero, prevent all of that damage.
+Whenever Frodo, Determined Hero enters or attacks, you may attach target Equipment you control with mana value 2 or 3 to Frodo, Determined Hero.
+
+== Garruk's Uprising [garruk_s_uprising] (vrondiss)
+Oracle:
+When this enchantment enters, if you control a creature with power 4 or greater, draw a card.
+Creatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)
+Whenever a creature you control with power 4 or greater enters, draw a card.
+Engine:
+Garruk's Uprising {2}{G} — Enchantment
+Creatures you control have trample.
+When Garruk's Uprising enters the battlefield, if you control a creature with power 4 or greater, draw a card.
+Whenever a creature you control with power 4 or greater enters the battlefield, draw a card.
+
+== Gimli, Counter of Kills [gimli_counter_of_kills] (dain)
+Oracle:
+Trample
+Whenever a creature an opponent controls dies, Gimli deals 1 damage to that creature's controller.
+Engine:
+Gimli, Counter of Kills {3}{R} — Legendary Creature — Dwarf Warrior
+Trample.
+Whenever a creature an opponent controls dies, Gimli, Counter of Kills deals one damage to that creature's controller.
+
+== Gimli of the Glittering Caves [gimli_of_the_glittering_caves] (dain)
+Oracle:
+Double strike
+Whenever another legendary creature you control enters, put a +1/+1 counter on Gimli.
+Whenever Gimli deals combat damage to a player, create a Treasure token.
+Engine:
+Gimli of the Glittering Caves {2}{R} — Legendary Creature — Dwarf Warrior
+Double strike.
+Whenever another legendary creature you control enters the battlefield, put a +1/+1 counter on Gimli of the Glittering Caves.
+Whenever Gimli of the Glittering Caves deals combat damage to a player, create a Treasure token.
+
+== Glóin the Mighty [gloin_the_mighty] (dain)
+Oracle:
+At the beginning of your first main phase, add {R}{R}.
+Engine:
+Glóin the Mighty {3}{R} — Legendary Creature — Dwarf Warrior
+At the beginning of your first main phase, add {R}{R}.
+//
+Easy Pickings {2}{R} — Sorcery — Adventure
+Deal one damage to each creature your opponents control.
+
+== Goblin Anarchomancer [goblin_anarchomancer] (vrondiss)
+Oracle:
+Each spell you cast that's red or green costs {1} less to cast.
+Engine:
+Goblin Anarchomancer {R}{G} — Creature — Goblin Shaman
+Each spell you cast that's red or green costs {1} less to cast.
+
+== Gold Pan [gold_pan] (frodo)
+Oracle:
+When this Equipment enters, create a Treasure token. (It's an artifact with "{T}, Sacrifice this token: Add one mana of any color.")
+Equipped creature gets +1/+1.
+Equip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Gold Pan {2} — Artifact — Equipment
+Equipped creature gets +1/+1.
+When Gold Pan enters the battlefield, create a Treasure token.
+Equip {1}: Attach Gold Pan to target creature you control. Activate only as a sorcery.
+
+== Goldvein Pick [goldvein_pick] (frodo)
+Oracle:
+Equipped creature gets +1/+1.
+Whenever equipped creature deals combat damage to a player, create a Treasure token. (It's an artifact with "{T}, Sacrifice this token: Add one mana of any color.")
+Equip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Goldvein Pick {2} — Artifact — Equipment
+Equipped creature gets +1/+1.
+Whenever equipped creature deals combat damage to a player, create a Treasure token.
+Equip {1}: Attach Goldvein Pick to target creature you control. Activate only as a sorcery.
+
+== Hand of Honor [hand_of_honor] (slow_samurai)
+Oracle:
+Protection from black
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Engine:
+Hand of Honor {W}{W} — Creature — Human Samurai
+Protection from black.
+Whenever Hand of Honor blocks or becomes blocked, it gets +1/+1 until end of turn.
+
+== Hedron Archive [hedron_archive] (frodo)
+Oracle:
+{T}: Add {C}{C}.
+{2}, {T}, Sacrifice this artifact: Draw two cards.
+Engine:
+Hedron Archive {4} — Artifact
+{T}: Add {C}{C}.
+{2}, {T}, Sacrifice Hedron Archive: Draw two cards.
+
+== Hero's Heirloom [hero_s_heirloom] (frodo)
+Oracle:
+Equipped creature gets +2/+1.
+As long as equipped creature is legendary, it has trample and haste.
+Equip {2}
+Engine:
+Hero's Heirloom {2} — Artifact — Equipment
+Equipped creature gets +2/+1.
+Equipped creature has trample as long as equipped creature is legendary.
+Equipped creature has haste as long as equipped creature is legendary.
+Equip {2}: Attach Hero's Heirloom to target creature you control. Activate only as a sorcery.
+
+== Indebted Samurai [indebted_samurai] (slow_samurai)
+Oracle:
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Whenever a Samurai you control dies, you may put a +1/+1 counter on this creature.
+Engine:
+Indebted Samurai {3}{W} — Creature — Human Samurai
+Whenever Indebted Samurai blocks or becomes blocked, it gets +1/+1 until end of turn.
+Whenever a Samurai you control dies, you may put a +1/+1 counter on Indebted Samurai.
+
+== Inner-Chamber Guard [inner_chamber_guard] (slow_samurai)
+Oracle:
+Bushido 2 (Whenever this creature blocks or becomes blocked, it gets +2/+2 until end of turn.)
+Engine:
+Inner-Chamber Guard {1}{W} — Creature — Human Samurai
+Whenever Inner-Chamber Guard blocks or becomes blocked, it gets +2/+2 until end of turn.
+
+== Kitsune Blademaster [kitsune_blademaster] (slow_samurai)
+Oracle:
+First strike
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Engine:
+Kitsune Blademaster {2}{W} — Creature — Fox Samurai
+First strike.
+Whenever Kitsune Blademaster blocks or becomes blocked, it gets +1/+1 until end of turn.
+
+== Konda, Lord of Eiganjo [konda_lord_of_eiganjo] (slow_samurai)
+Oracle:
+Vigilance, indestructible
+Bushido 5 (Whenever this creature blocks or becomes blocked, it gets +5/+5 until end of turn.)
+Engine:
+Konda, Lord of Eiganjo {5}{W}{W} — Legendary Creature — Human Samurai
+Vigilance.
+Indestructible.
+Whenever Konda, Lord of Eiganjo blocks or becomes blocked, it gets +5/+5 until end of turn.
+
+== Konda's Hatamoto [konda_s_hatamoto] (slow_samurai)
+Oracle:
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+As long as you control a legendary Samurai, this creature gets +1/+2 and has vigilance. (Attacking doesn't cause this creature to tap.)
+Engine:
+Konda's Hatamoto {1}{W} — Creature — Human Samurai
+Konda's Hatamoto gets +1/+2 as long as you control a legendary Samurai.
+Konda's Hatamoto has vigilance as long as you control a legendary Samurai.
+Whenever Konda's Hatamoto blocks or becomes blocked, it gets +1/+1 until end of turn.
+
+== Lightning Greaves [lightning_greaves] (dain, frodo)
+Oracle:
+Equipped creature has haste and shroud. (It can't be the target of spells or abilities.)
+Equip {0}
+Engine:
+Lightning Greaves {2} — Artifact — Equipment
+Equipped creature has haste.
+Equipped creature has shroud.
+Equip {0}: Attach Lightning Greaves to target creature you control. Activate only as a sorcery.
+
+== Loxodon Warhammer [loxodon_warhammer] (frodo)
+Oracle:
+Equipped creature gets +3/+0 and has trample and lifelink.
+Equip {3}
+Engine:
+Loxodon Warhammer {3} — Artifact — Equipment
+Equipped creature gets +3/+0.
+Equipped creature has trample.
+Equipped creature has lifelink.
+Equip {3}: Attach Loxodon Warhammer to target creature you control. Activate only as a sorcery.
+
+== Maul of the Skyclaves [maul_of_the_skyclaves] (frodo)
+Oracle:
+When this Equipment enters, attach it to target creature you control.
+Equipped creature gets +2/+2 and has flying and first strike.(It deals combat damage before creatures without first strike.)
+Equip {2}{W}{W}
+Engine:
+Maul of the Skyclaves {2}{W} — Artifact — Equipment
+Equipped creature gets +2/+2.
+Equipped creature has flying.
+Equipped creature has first strike.
+When Maul of the Skyclaves enters the battlefield, attach it to target creature you control.
+Equip {2}{W}{W}: Attach Maul of the Skyclaves to target creature you control. Activate only as a sorcery.
+
+== Mirror Shield [mirror_shield] (frodo)
+Oracle:
+Equipped creature gets +0/+2 and has hexproof and "Whenever a creature with deathtouch blocks or becomes blocked by this creature, destroy that creature."
+Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Mirror Shield {2} — Artifact — Equipment
+Equipped creature gets +0/+2.
+Equipped creature has hexproof.
+Equipped creature has "Whenever this creature blocks a creature with deathtouch or becomes blocked by a creature with deathtouch, destroy that creature."
+Equip {2}: Attach Mirror Shield to target creature you control. Activate only as a sorcery.
+
+== Mithril Coat [mithril_coat] (dain, frodo, slow_samurai, vrondiss)
+Oracle:
+Flash
+Indestructible
+When Mithril Coat enters, attach it to target legendary creature you control.
+Equipped creature has indestructible.
+Equip {3}
+Engine:
+Mithril Coat {3} — Legendary Artifact — Equipment
+Flash.
+Indestructible.
+Equipped creature has indestructible.
+When Mithril Coat enters the battlefield, attach it to target legendary creature you control.
+Equip {3}: Attach Mithril Coat to target creature you control. Activate only as a sorcery.
+
+== Mossfire Valley [mossfire_valley] (vrondiss)
+Oracle:
+{1}, {T}: Add {R}{G}.
+Engine:
+Mossfire Valley — Land
+{1}, {T}: Add {R}{G}.
+
+== Mothrider Samurai [mothrider_samurai] (slow_samurai)
+Oracle:
+Flying
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Engine:
+Mothrider Samurai {3}{W} — Creature — Human Samurai
+Flying.
+Whenever Mothrider Samurai blocks or becomes blocked, it gets +1/+1 until end of turn.
+
+== Mountain [mountain] (dain, vrondiss)
+Oracle:
+
+Engine:
+Mountain — Basic Land — Mountain
+({T}: Add {R}.)
+
+== Nagao, Bound by Honor [nagao_bound_by_honor] (slow_samurai)
+Oracle:
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Whenever Nagao attacks, Samurai creatures you control get +1/+1 until end of turn.
+Engine:
+Nagao, Bound by Honor {3}{W} — Legendary Creature — Human Samurai
+Whenever Nagao, Bound by Honor blocks or becomes blocked, it gets +1/+1 until end of turn.
+Whenever Nagao, Bound by Honor attacks, Samurai creatures you control get +1/+1 until end of turn.
+
+== Open the Armory [open_the_armory] (frodo)
+Oracle:
+Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.
+Engine:
+Open the Armory {1}{W} — Sorcery
+Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.
+
+== Pearl Medallion [pearl_medallion] (frodo, slow_samurai)
+Oracle:
+White spells you cast cost {1} less to cast.
+Engine:
+Pearl Medallion {2} — Artifact
+White spells you cast cost {1} less to cast.
+
+== Plains [plains] (dain, frodo, slow_samurai)
+Oracle:
+
+Engine:
+Plains — Basic Land — Plains
+({T}: Add {W}.)
+
+== Plateau [plateau] (dain)
+Oracle:
+
+Engine:
+Plateau — Land — Mountain Plains
+({T}: Add {R} or {W}.)
+
+== Quick-Draw Katana [quick_draw_katana] (frodo)
+Oracle:
+During your turn, equipped creature gets +2/+0 and has first strike. (It deals combat damage before creatures without first strike.)
+Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Quick-Draw Katana {2} — Artifact — Equipment
+Equipped creature gets +2/+0 during your turn.
+Equipped creature has first strike during your turn.
+Equip {2}: Attach Quick-Draw Katana to target creature you control. Activate only as a sorcery.
+
+== Radiant Summit [radiant_summit] (dain)
+Oracle:
+({T}: Add {R} or {W}.)
+This land enters tapped unless you control two or more basic lands.
+Engine:
+Radiant Summit — Land — Mountain Plains
+({T}: Add {R} or {W}.)
+Radiant Summit enters tapped unless you control two or more basic lands.
+
+== Rampant Growth [rampant_growth] (vrondiss)
+Oracle:
+Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.
+Engine:
+Rampant Growth {1}{G} — Sorcery
+Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.
+
+== Reyav, Master Smith [reyav_master_smith] (dain)
+Oracle:
+Whenever a creature you control that's enchanted or equipped attacks, that creature gains double strike until end of turn.
+Engine:
+Reyav, Master Smith {W}{R} — Legendary Creature — Dwarf Artificer
+Whenever a creature you control that's enchanted or equipped attacks, that creature gains double strike until end of turn.
+
+== Samurai Enforcers [samurai_enforcers] (slow_samurai)
+Oracle:
+Bushido 2 (Whenever this creature blocks or becomes blocked, it gets +2/+2 until end of turn.)
+Engine:
+Samurai Enforcers {4}{W}{W} — Creature — Human Samurai
+Whenever Samurai Enforcers blocks or becomes blocked, it gets +2/+2 until end of turn.
+
+== Seven-Tail Mentor [seven_tail_mentor] (slow_samurai)
+Oracle:
+When this creature enters or dies, put a +1/+1 counter on target creature or Vehicle you control.
+Engine:
+Seven-Tail Mentor {3}{W} — Creature — Fox Samurai
+Whenever Seven-Tail Mentor enters or dies, put a +1/+1 counter on target creature or Vehicle you control.
+
+== Silver Shroud Costume [silver_shroud_costume] (frodo)
+Oracle:
+Flash
+When this Equipment enters, attach it to target creature you control. That creature gains shroud until end of turn. (It can't be the target of spells or abilities.)
+Equipped creature can't be blocked.
+Equip {3}
+Engine:
+Silver Shroud Costume {2} — Artifact — Equipment
+Flash.
+Equipped creature can't be blocked.
+When Silver Shroud Costume enters the battlefield, attach it to target creature you control. That creature gains shroud until end of turn.
+Equip {3}: Attach Silver Shroud Costume to target creature you control. Activate only as a sorcery.
+
+== Silverstorm Samurai [silverstorm_samurai] (slow_samurai)
+Oracle:
+Flash
+Bushido 1 (Whenever this creature blocks or becomes blocked, it gets +1/+1 until end of turn.)
+Engine:
+Silverstorm Samurai {4}{W}{W} — Creature — Fox Samurai
+Flash.
+Whenever Silverstorm Samurai blocks or becomes blocked, it gets +1/+1 until end of turn.
+
+== Sky-Blessed Samurai [sky_blessed_samurai] (slow_samurai)
+Oracle:
+Affinity for enchantments (This spell costs {1} less to cast for each enchantment you control.)
+Flying
+Engine:
+Sky-Blessed Samurai {6}{W} — Enchantment Creature — Human Samurai
+Flying.
+This spell costs {1} less to cast for each enchantment you control.
+
+== Skyship Stalker [skyship_stalker] (vrondiss)
+Oracle:
+Flying
+{R}: This creature gets +1/+0 until end of turn.
+{R}: This creature gains first strike until end of turn.
+{R}: This creature gains haste until end of turn.
+Engine:
+Skyship Stalker {2}{R}{R} — Creature — Cat Dragon
+Flying.
+{R}: Skyship Stalker gets +1/+0 until end of turn.
+{R}: Skyship Stalker gains first strike until end of turn.
+{R}: Skyship Stalker gains haste until end of turn.
+
+== Sol Ring [sol_ring] (slow_samurai, vrondiss)
+Oracle:
+{T}: Add {C}{C}.
+Engine:
+Sol Ring {1} — Artifact
+{T}: Add {C}{C}.
+
+== Sram, Senior Edificer [sram_senior_edificer] (dain, slow_samurai)
+Oracle:
+Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.
+Engine:
+Sram, Senior Edificer {1}{W} — Legendary Creature — Dwarf Advisor
+Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.
+
+== Steelshaper's Gift [steelshaper_s_gift] (frodo)
+Oracle:
+Search your library for an Equipment card, reveal that card, put it into your hand, then shuffle.
+Engine:
+Steelshaper's Gift {W} — Sorcery
+Search your library for an Equipment card, reveal it, put it into your hand, then shuffle.
+
+== Sunblade Samurai [sunblade_samurai] (slow_samurai)
+Oracle:
+Vigilance (Attacking doesn't cause this creature to tap.)
+Channel — {2}, Discard this card: Search your library for a basic Plains card, reveal it, put it into your hand, then shuffle. You gain 2 life.
+Engine:
+Sunblade Samurai {4}{W} — Enchantment Creature — Human Samurai
+Vigilance.
+From your hand — {2}, Discard Sunblade Samurai: Search your library for a basic Plains card, reveal it, put it into your hand, then shuffle. You gain two life.
+
+== Swiftfoot Boots [swiftfoot_boots] (frodo, slow_samurai, vrondiss)
+Oracle:
+Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)
+Equip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Swiftfoot Boots {2} — Artifact — Equipment
+Equipped creature has hexproof.
+Equipped creature has haste.
+Equip {1}: Attach Swiftfoot Boots to target creature you control. Activate only as a sorcery.
+
+== Sword of Vengeance [sword_of_vengeance] (dain, frodo, slow_samurai)
+Oracle:
+Equipped creature gets +2/+0 and has first strike, vigilance, trample, and haste.
+Equip {3}
+Engine:
+Sword of Vengeance {3} — Artifact — Equipment
+Equipped creature gets +2/+0.
+Equipped creature has first strike.
+Equipped creature has vigilance.
+Equipped creature has trample.
+Equipped creature has haste.
+Equip {3}: Attach Sword of Vengeance to target creature you control. Activate only as a sorcery.
+
+== Sylvan Tutor [sylvan_tutor] (vrondiss)
+Oracle:
+Search your library for a creature card, reveal it, then shuffle and put that card on top.
+Engine:
+Sylvan Tutor {G} — Sorcery
+Search your library for a creature card, reveal it, then shuffle and put it on top of your library.
+
+== Tarrian's Soulcleaver [tarrian_s_soulcleaver] (dain, frodo)
+Oracle:
+Equipped creature has vigilance.
+Whenever another artifact or creature is put into a graveyard from the battlefield, put a +1/+1 counter on equipped creature.
+Equip {2}
+Engine:
+Tarrian's Soulcleaver {1} — Legendary Artifact — Equipment
+Equipped creature has vigilance.
+Whenever another artifact or creature is put into a graveyard from the battlefield, put a +1/+1 counter on equipped creature.
+Equip {2}: Attach Tarrian's Soulcleaver to target creature you control. Activate only as a sorcery.
+
+== The Autonomous Furnace [the_autonomous_furnace] (vrondiss)
+Oracle:
+This land enters tapped.
+{T}: Add {R}.
+{1}{R}, {T}, Sacrifice this land: Draw a card.
+Engine:
+The Autonomous Furnace — Land — Sphere
+{T}: Add {R}.
+The Autonomous Furnace enters tapped.
+{1}{R}, {T}, Sacrifice The Autonomous Furnace: Draw a card.
+
+== The Hunter Maze [the_hunter_maze] (vrondiss)
+Oracle:
+This land enters tapped.
+{T}: Add {G}.
+{1}{G}, {T}, Sacrifice this land: Draw a card.
+Engine:
+The Hunter Maze — Land — Sphere
+{T}: Add {G}.
+The Hunter Maze enters tapped.
+{1}{G}, {T}, Sacrifice The Hunter Maze: Draw a card.
+
+== Thorin, Company's Leader [thorin_company_s_leader] (dain)
+Oracle:
+Whenever a Dwarf you control deals combat damage to a player or battle, create two Treasure tokens. (They're artifacts with "{T}, Sacrifice this token: Add one mana of any color.")
+{10}: Creatures you control gain double strike until end of turn.
+Engine:
+Thorin, Company's Leader {4}{R} — Legendary Creature — Dwarf Warrior
+Whenever a Dwarf you control deals combat damage to a player, create two Treasure tokens.
+{10}: Creatures you control gain double strike until end of turn.
+
+== Thunderbreak Regent [thunderbreak_regent] (vrondiss)
+Oracle:
+Flying
+Whenever a Dragon you control becomes the target of a spell or ability an opponent controls, this creature deals 3 damage to that player.
+Engine:
+Thunderbreak Regent {2}{R}{R} — Creature — Dragon
+Flying.
+Whenever a Dragon you control becomes the target of a spell or ability an opponent controls, Thunderbreak Regent deals three damage to that player.
+
+== Trailblazer's Boots [trailblazer_s_boots] (dain)
+Oracle:
+Equipped creature has nonbasic landwalk. (It can't be blocked as long as defending player controls a nonbasic land.)
+Equip {2}
+Engine:
+Trailblazer's Boots {2} — Artifact — Equipment
+Equipped creature has nonbasic landwalk.
+Equip {2}: Attach Trailblazer's Boots to target creature you control. Activate only as a sorcery.
+
+== Twinscroll Shaman [twinscroll_shaman] (dain)
+Oracle:
+Double strike
+Engine:
+Twinscroll Shaman {2}{R} — Creature — Dwarf Shaman
+Double strike.
+
+== Vrondiss, Rage of Ancients [vrondiss_rage_of_ancients] (vrondiss)
+Oracle:
+Enrage — Whenever Vrondiss is dealt damage, you may create a 5/4 red and green Dragon Spirit creature token with "When this token deals damage, sacrifice it."
+Whenever you roll one or more dice, you may have Vrondiss deal 1 damage to itself.
+Engine:
+Vrondiss, Rage of Ancients {3}{R}{G} — Legendary Creature — Dragon Barbarian
+Whenever Vrondiss, Rage of Ancients is dealt damage, you may create a 5/4 red and green Dragon Spirit creature token with "Whenever this creature deals damage, sacrifice it."
+Whenever you roll one or more dice, you may have Vrondiss, Rage of Ancients deal one damage to itself.
+
+== Vulshok Morningstar [vulshok_morningstar] (frodo)
+Oracle:
+Equipped creature gets +2/+2.
+Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)
+Engine:
+Vulshok Morningstar {2} — Artifact — Equipment
+Equipped creature gets +2/+2.
+Equip {2}: Attach Vulshok Morningstar to target creature you control. Activate only as a sorcery.
+
+== Warchanter Skald [warchanter_skald] (dain)
+Oracle:
+Whenever this creature becomes tapped, if it's enchanted or equipped, create a 2/1 red Dwarf Berserker creature token.
+Engine:
+Warchanter Skald {2}{W} — Creature — Dwarf Cleric
+Whenever Warchanter Skald becomes tapped, if it's enchanted or equipped, create a 2/1 red Dwarf Berserker creature token.
+
+== Whispersilk Cloak [whispersilk_cloak] (frodo)
+Oracle:
+Equipped creature can't be blocked and has shroud. (It can't be the target of spells or abilities.)
+Equip {2}
+Engine:
+Whispersilk Cloak {3} — Artifact — Equipment
+Equipped creature can't be blocked.
+Equipped creature has shroud.
+Equip {2}: Attach Whispersilk Cloak to target creature you control. Activate only as a sorcery.
+
+== Withstand Death [withstand_death] (vrondiss)
+Oracle:
+Target creature gains indestructible until end of turn. (Damage and effects that say "destroy" don't destroy it. If its toughness is 0 or less, it still dies.)
+Engine:
+Withstand Death {G} — Instant
+Target creature gains indestructible until end of turn.
+
+== Wrathful Red Dragon [wrathful_red_dragon] (vrondiss)
+Oracle:
+Flying
+Whenever a Dragon you control is dealt damage, it deals that much damage to any target that isn't a Dragon.
+Engine:
+Wrathful Red Dragon {3}{R}{R} — Creature — Dragon
+Flying.
+Whenever a Dragon you control is dealt damage, that creature deals that much damage to any target that isn't a Dragon.
+
+== Wrench [wrench] (frodo)
+Oracle:
+Equipped creature gets +1/+1 and has vigilance and "{3}, {T}: Tap target creature."
+{2}, Sacrifice this Equipment: Draw a card.
+Equip {2}
+Engine:
+Wrench {W} — Artifact — Clue Equipment
+Equipped creature gets +1/+1.
+Equipped creature has vigilance.
+Equipped creature has "{3}, {T}: Tap target creature."
+{2}, Sacrifice Wrench: Draw a card.
+Equip {2}: Attach Wrench to target creature you control. Activate only as a sorcery.

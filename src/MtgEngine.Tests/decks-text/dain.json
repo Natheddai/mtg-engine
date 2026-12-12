@@ -1,0 +1,2273 @@
+{
+  "engine": "0.3.37",
+  "dsl": "0.26",
+  "deck": "dain",
+  "commander": "Dáin of the Ancient Halls",
+  "colorIdentity": [
+    "W",
+    "R"
+  ],
+  "list": [
+    {
+      "name": "Abandoned Air Temple",
+      "count": 1,
+      "status": "residue",
+      "blocker": "This land enters tapped unless you control a basic land.",
+      "refusal": null
+    },
+    {
+      "name": "Aerial Responder",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Ancient Den",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Arena of Glory",
+      "count": 1,
+      "status": "residue",
+      "blocker": "This land enters tapped unless you control a Mountain.",
+      "refusal": null
+    },
+    {
+      "name": "Arid Mesa",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Balin, Loremaster",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Storied.",
+      "refusal": null
+    },
+    {
+      "name": "Basilisk Collar",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Bifur, Melodic Rider",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Storied.",
+      "refusal": null
+    },
+    {
+      "name": "Blade of Selves",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Equipped creature has myriad.",
+      "refusal": null
+    },
+    {
+      "name": "Bofur, Reliable Guardian // Concerted Care",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Brotherhood Regalia",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Bruenor Battlehammer",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Each creature you control gets +2/+0 for each Equipment attached to it.",
+      "refusal": null
+    },
+    {
+      "name": "Cadric, Soul Kindler",
+      "count": 1,
+      "status": "residue",
+      "blocker": "The \"legend rule\" doesn't apply to tokens you control.",
+      "refusal": null
+    },
+    {
+      "name": "Cathedral of Serra",
+      "count": 1,
+      "status": "residue",
+      "blocker": "White legendary creatures you control have \"bands with other legendary creatures.\".",
+      "refusal": null
+    },
+    {
+      "name": "Clifftop Retreat",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Command Tower",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Commander's Plate",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Cori Mountain Monastery",
+      "count": 1,
+      "status": "residue",
+      "blocker": "{3}{R}, {T}: Exile the top card of your library.",
+      "refusal": null
+    },
+    {
+      "name": "Dáin Ironfoot",
+      "count": 1,
+      "status": "residue",
+      "blocker": "When Dáin enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}.",
+      "refusal": null
+    },
+    {
+      "name": "Dáin of the Ancient Halls",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Dáin, Lord of the Iron Hills",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Storied.",
+      "refusal": null
+    },
+    {
+      "name": "Dáin's Company",
+      "count": 1,
+      "status": "residue",
+      "blocker": "This creature has lifelink as long as you control another Dwarf.",
+      "refusal": null
+    },
+    {
+      "name": "Depala, Pilot Exemplar",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Other Dwarves you control get +1/+1.",
+      "refusal": null
+    },
+    {
+      "name": "Duergar Hedge-Mage",
+      "count": 1,
+      "status": "residue",
+      "blocker": "When this creature enters, if you control two or more Mountains, you may destroy target artifact.",
+      "refusal": null
+    },
+    {
+      "name": "Duergar Mine-Captain",
+      "count": 1,
+      "status": "residue",
+      "blocker": "{1}{R/W}, {Q}: Attacking creatures get +1/+0 until end of turn.",
+      "refusal": null
+    },
+    {
+      "name": "Dwalin, Weaponmaster",
+      "count": 1,
+      "status": "compiler_unsupported",
+      "blocker": "Parameter",
+      "refusal": "Parameter"
+    },
+    {
+      "name": "Dwarven Mauler",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Dwarven Mine",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Dwarven Provisioner",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Dwarven Recruiter",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Dwarven Vigilantes",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Whenever this creature attacks and isn't blocked, you may have it deal damage equal to its power to target creature.",
+      "refusal": null
+    },
+    {
+      "name": "Electrostatic Infantry",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Embercleave",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Erebor Flamesmith",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Excalibur, Sword of Eden",
+      "count": 1,
+      "status": "residue",
+      "blocker": "This spell costs {X} less to cast, where X is the total mana value of historic permanents you control.",
+      "refusal": null
+    },
+    {
+      "name": "Fíli and Kíli, Joyous",
+      "count": 1,
+      "status": "residue",
+      "blocker": "{T}: Add {R}{R}.",
+      "refusal": null
+    },
+    {
+      "name": "Fíli the Pathfinder",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Storied.",
+      "refusal": null
+    },
+    {
+      "name": "Furycalm Snarl",
+      "count": 1,
+      "status": "residue",
+      "blocker": "As this land enters, you may reveal a Mountain or Plains card from your hand.",
+      "refusal": null
+    },
+    {
+      "name": "Genji Glove",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Whenever equipped creature attacks, if it's the first combat phase of the turn, untap it.",
+      "refusal": null
+    },
+    {
+      "name": "Gimli of the Glittering Caves",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Gimli, Counter of Kills",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Giott, King of the Dwarves",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Whenever ~ or another Dwarf you control enters and whenever an Equipment you control enters, you may discard a card.",
+      "refusal": null
+    },
+    {
+      "name": "Glóin the Mighty // Easy Pickings",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Glóin, Dwarf Emissary",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Whenever you cast a historic spell, create a Treasure token.",
+      "refusal": null
+    },
+    {
+      "name": "Hammers of Moradin",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Myriad.",
+      "refusal": null
+    },
+    {
+      "name": "Helm of the Host",
+      "count": 1,
+      "status": "residue",
+      "blocker": "At the beginning of combat on your turn, create a token that's a copy of equipped creature, except the token isn't legendary.",
+      "refusal": null
+    },
+    {
+      "name": "Iron Hills Blacksmith",
+      "count": 1,
+      "status": "residue",
+      "blocker": "When this creature enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}.",
+      "refusal": null
+    },
+    {
+      "name": "Kíli the Resourceful",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Storied.",
+      "refusal": null
+    },
+    {
+      "name": "Koll, the Forgemaster",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Whenever another nontoken creature you control dies, if it was enchanted or equipped, return it to its owner's hand.",
+      "refusal": null
+    },
+    {
+      "name": "Lightning Greaves",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Lorehold Archivist // Restore Relic",
+      "count": 1,
+      "status": "residue",
+      "blocker": "layout 'prepare' not implemented (multi-face card)",
+      "refusal": null
+    },
+    {
+      "name": "Magda, Brazen Outlaw",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Other Dwarves you control get +1/+0.",
+      "refusal": null
+    },
+    {
+      "name": "Masterwork of Ingenuity",
+      "count": 1,
+      "status": "residue",
+      "blocker": "You may have this Equipment enter as a copy of any Equipment on the battlefield.",
+      "refusal": null
+    },
+    {
+      "name": "Mithril Coat",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Mountain",
+      "count": 10,
+      "status": "supported"
+    },
+    {
+      "name": "Mountain Stronghold",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Red legendary creatures you control have \"bands with other legendary creatures.\".",
+      "refusal": null
+    },
+    {
+      "name": "Orcrist, Goblin-cleaver",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Whenever equipped creature deals combat damage to a player, choose a creature type.",
+      "refusal": null
+    },
+    {
+      "name": "Ori, Plate Stacker",
+      "count": 1,
+      "status": "residue",
+      "blocker": "When ~ enters, destroy all artifacts and enchantments your opponents control.",
+      "refusal": null
+    },
+    {
+      "name": "Path of Mettle // Metzali, Tower of Triumph",
+      "count": 1,
+      "status": "residue",
+      "blocker": "layout 'transform' not implemented (multi-face card)",
+      "refusal": null
+    },
+    {
+      "name": "Plains",
+      "count": 11,
+      "status": "supported"
+    },
+    {
+      "name": "Plateau",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Radiant Summit",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Reyav, Master Smith",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Rugged Prairie",
+      "count": 1,
+      "status": "residue",
+      "blocker": "{R/W}, {T}: Add {R}{R}, {R}{W}, or {W}{W}.",
+      "refusal": null
+    },
+    {
+      "name": "Shadowspear",
+      "count": 1,
+      "status": "residue",
+      "blocker": "{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.",
+      "refusal": null
+    },
+    {
+      "name": "Spectator Seating",
+      "count": 1,
+      "status": "residue",
+      "blocker": "This land enters tapped unless you have two or more opponents.",
+      "refusal": null
+    },
+    {
+      "name": "Sram, Senior Edificer",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Storm-Kiln Artist",
+      "count": 1,
+      "status": "residue",
+      "blocker": "This creature gets +1/+0 for each artifact you control.",
+      "refusal": null
+    },
+    {
+      "name": "Sunbillow Verge",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Activate only if you control a Mountain or a Plains.",
+      "refusal": null
+    },
+    {
+      "name": "Sword of Vengeance",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Tarrian's Soulcleaver",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "The Lonely Mountain",
+      "count": 1,
+      "status": "residue",
+      "blocker": "This land enters tapped unless you control an Equipment.",
+      "refusal": null
+    },
+    {
+      "name": "The Reaver Cleaver",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Equipped creature gets +1/+1 and has trample and \"Whenever this creature deals combat damage to a player or planeswalker, create that many Treasure tokens.\".",
+      "refusal": null
+    },
+    {
+      "name": "Thorin Oakenshield",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Storied.",
+      "refusal": null
+    },
+    {
+      "name": "Thorin, Company's Leader",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Thorin, King of Durin's Folk",
+      "count": 1,
+      "status": "residue",
+      "blocker": "Whenever ~ or another Dwarf you control enters, create a Treasure token.",
+      "refusal": null
+    },
+    {
+      "name": "Thorin, Mountain-king",
+      "count": 1,
+      "status": "residue",
+      "blocker": "When ~ enters, attach any number of target Equipment you control to target creature you control.",
+      "refusal": null
+    },
+    {
+      "name": "Torbran, Thane of Red Fell",
+      "count": 1,
+      "status": "residue",
+      "blocker": "If a red source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead.",
+      "refusal": null
+    },
+    {
+      "name": "Trailblazer's Boots",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Twinscroll Shaman",
+      "count": 1,
+      "status": "supported"
+    },
+    {
+      "name": "Warchanter Skald",
+      "count": 1,
+      "status": "supported"
+    }
+  ],
+  "cards": [
+    {
+      "id": "aerial_responder",
+      "oracleId": "69b1b0ec-9db0-48d1-a7b5-71281aca16fe",
+      "name": "Aerial Responder",
+      "manaCost": "{1}{W}{W}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Soldier"
+      ],
+      "colorIdentity": [
+        "W"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "text": "Flying, vigilance, lifelink",
+      "keywords": [
+        "flying",
+        "vigilance",
+        "lifelink"
+      ]
+    },
+    {
+      "id": "ancient_den",
+      "oracleId": "02f16726-f2f6-4943-b71a-93f8e26251d3",
+      "name": "Ancient Den",
+      "types": [
+        "Artifact",
+        "Land"
+      ],
+      "colorIdentity": [
+        "W"
+      ],
+      "text": "{T}: Add {W}.",
+      "abilities": [
+        {
+          "kind": "activated",
+          "costs": [
+            {
+              "cost": "tap"
+            }
+          ],
+          "effects": [
+            {
+              "node": "addMana",
+              "color": "W",
+              "amount": 1,
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arid_mesa",
+      "oracleId": "c5acf2a5-40f4-433d-a74d-1cb56c521464",
+      "name": "Arid Mesa",
+      "types": [
+        "Land"
+      ],
+      "text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain or Plains card, put it onto the battlefield, then shuffle.",
+      "abilities": [
+        {
+          "kind": "activated",
+          "costs": [
+            {
+              "cost": "tap"
+            },
+            {
+              "cost": "payLife",
+              "amount": 1
+            },
+            {
+              "cost": "sacrifice",
+              "selector": {
+                "self": true
+              }
+            }
+          ],
+          "effects": [
+            {
+              "node": "search",
+              "filter": {
+                "of": "card",
+                "anySubtypes": [
+                  "Mountain",
+                  "Plains"
+                ]
+              },
+              "shuffle": "after",
+              "destination": "battlefield"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "basilisk_collar",
+      "oracleId": "f5f4dd28-f4ae-4d39-b9b8-6ebfd63c93fe",
+      "name": "Basilisk Collar",
+      "manaCost": "{1}",
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Equipped creature has deathtouch and lifelink. (Any amount of damage it deals to a creature is enough to destroy it. Damage dealt by this creature also causes you to gain that much life.)\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+      "abilities": [
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "deathtouch"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "lifelink"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{2}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bofur_reliable_guardian",
+      "oracleId": "8a0e35ac-6c03-4922-b3b4-e419419fe3d7",
+      "name": "Bofur, Reliable Guardian",
+      "manaCost": "{W}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Scout"
+      ],
+      "colorIdentity": [
+        "W"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "text": "Lifelink",
+      "keywords": [
+        "lifelink"
+      ],
+      "layout": "adventure",
+      "adventure": {
+        "name": "Concerted Care",
+        "manaCost": "{1}{W}",
+        "types": [
+          "Instant"
+        ],
+        "subtypes": [
+          "Adventure"
+        ],
+        "text": "Target artifact or creature you control gains hexproof and indestructible until end of turn. (Then exile this card. You may cast the creature later from exile.)",
+        "spell": {
+          "targets": "targetArtifactOrCreatureYouControl",
+          "effects": [
+            {
+              "node": "grantKeyword",
+              "keywords": [
+                "hexproof",
+                "indestructible"
+              ],
+              "duration": "untilEndOfTurn",
+              "target": {
+                "anyTypes": [
+                  "Artifact",
+                  "Creature"
+                ],
+                "controller": "you",
+                "mode": "target",
+                "of": "permanent"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "brotherhood_regalia",
+      "oracleId": "d169738e-af0b-4488-a399-3aa1d1933aa1",
+      "name": "Brotherhood Regalia",
+      "manaCost": "{2}",
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Equipped creature has ward {2}, is an Assassin in addition to its other types, and can't be blocked.\nEquip legendary creature {1}\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+      "abilities": [
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "keyword": "ward",
+          "cost": "{2}",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "static",
+          "static": "changeTypes",
+          "addSubtypes": [
+            "Assassin"
+          ],
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "keyword": "cant_be_blocked",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{1}"
+            }
+          ],
+          "target": {
+            "of": "permanent",
+            "supertypes": [
+              "Legendary"
+            ]
+          }
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{3}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clifftop_retreat",
+      "oracleId": "d7faa3c8-46cf-46b2-bfa4-89000307cf18",
+      "name": "Clifftop Retreat",
+      "types": [
+        "Land"
+      ],
+      "colorIdentity": [
+        "R",
+        "W"
+      ],
+      "text": "This land enters tapped unless you control a Mountain or a Plains.\n{T}: Add {R} or {W}.",
+      "abilities": [
+        {
+          "kind": "replacement",
+          "replaces": {
+            "event": "entersBattlefield",
+            "scope": "self"
+          },
+          "instead": {
+            "node": "enterTapped"
+          },
+          "duration": "indefinite",
+          "unless": {
+            "condition": "any",
+            "of": [
+              {
+                "condition": "controls",
+                "selector": {
+                  "of": "permanent",
+                  "types": [
+                    "Land"
+                  ],
+                  "subtypes": [
+                    "Mountain"
+                  ]
+                },
+                "atLeast": 1
+              },
+              {
+                "condition": "controls",
+                "selector": {
+                  "of": "permanent",
+                  "types": [
+                    "Land"
+                  ],
+                  "subtypes": [
+                    "Plains"
+                  ]
+                },
+                "atLeast": 1
+              }
+            ]
+          }
+        },
+        {
+          "kind": "activated",
+          "costs": [
+            {
+              "cost": "tap"
+            }
+          ],
+          "effects": [
+            {
+              "node": "addMana",
+              "color": "R",
+              "orColors": [
+                "W"
+              ],
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "command_tower",
+      "oracleId": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+      "name": "Command Tower",
+      "types": [
+        "Land"
+      ],
+      "text": "{T}: Add one mana of any color in your commander's color identity.",
+      "abilities": [
+        {
+          "kind": "activated",
+          "costs": [
+            {
+              "cost": "tap"
+            }
+          ],
+          "effects": [
+            {
+              "node": "addManaIdentity",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commander_s_plate",
+      "oracleId": "cae166de-e681-40a0-83a8-3c17cf40e2fc",
+      "name": "Commander's Plate",
+      "manaCost": "{1}",
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Equipped creature gets +3/+3 and has protection from each color that's not in your commander's color identity.\nEquip commander {3}\nEquip {5}",
+      "abilities": [
+        {
+          "kind": "static",
+          "static": "modifyPT",
+          "power": 3,
+          "toughness": 3,
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "keyword": "protection",
+          "from": {
+            "quality": "colorsOutsideCommanderIdentity"
+          },
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{3}"
+            }
+          ],
+          "target": {
+            "of": "permanent",
+            "commander": true
+          }
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{5}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dain_of_the_ancient_halls",
+      "oracleId": "84702796-389a-4d7b-804b-de6ebd80a883",
+      "name": "Dáin of the Ancient Halls",
+      "manaCost": "{3}{R}{W}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Noble"
+      ],
+      "colorIdentity": [
+        "R",
+        "W"
+      ],
+      "power": 4,
+      "toughness": 5,
+      "text": "Vigilance, haste\nWhenever Dáin attacks, he deals damage equal to the number of Dwarves you control to each opponent.",
+      "keywords": [
+        "vigilance",
+        "haste"
+      ],
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "attacks",
+            "source": {
+              "self": true
+            }
+          },
+          "effects": [
+            {
+              "node": "damage",
+              "target": {
+                "controller": "opponent",
+                "mode": "each",
+                "of": "player"
+              },
+              "amount": {
+                "kind": "count",
+                "of": {
+                  "of": "permanent",
+                  "controller": "you",
+                  "subtypes": [
+                    "Dwarf"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dwarven_mauler",
+      "oracleId": "70538676-2ffb-4cad-827e-b55e81088678",
+      "name": "Dwarven Mauler",
+      "manaCost": "{R}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Warrior"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "text": "Equip abilities you activate that target this creature cost {2} less to activate.",
+      "abilities": [
+        {
+          "kind": "costModifier",
+          "appliesTo": "activated",
+          "direction": "reduce",
+          "amount": {
+            "mana": "{2}"
+          },
+          "affected": {
+            "of": "permanent",
+            "controller": "you"
+          },
+          "keywordAbility": "equip",
+          "targeting": {
+            "self": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "dwarven_mine",
+      "oracleId": "74ed0bd3-ac31-41a4-8220-d8e7c8c1c437",
+      "name": "Dwarven Mine",
+      "types": [
+        "Land"
+      ],
+      "subtypes": [
+        "Mountain"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "text": "({T}: Add {R}.)\nThis land enters tapped unless you control three or more other Mountains.\nWhen this land enters untapped, create a 1/1 red Dwarf creature token.",
+      "abilities": [
+        {
+          "kind": "replacement",
+          "replaces": {
+            "event": "entersBattlefield",
+            "scope": "self"
+          },
+          "instead": {
+            "node": "enterTapped"
+          },
+          "duration": "indefinite",
+          "unless": {
+            "condition": "controls",
+            "selector": {
+              "of": "permanent",
+              "other": true,
+              "subtypes": [
+                "Mountain"
+              ]
+            },
+            "atLeast": 3
+          }
+        },
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "entersBattlefield",
+            "source": {
+              "self": true
+            },
+            "entered": "untapped"
+          },
+          "effects": [
+            {
+              "node": "createToken",
+              "name": "Dwarf",
+              "power": 1,
+              "toughness": 1,
+              "types": [
+                "Creature"
+              ],
+              "subtypes": [
+                "Dwarf"
+              ],
+              "colors": [
+                "R"
+              ],
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dwarven_provisioner",
+      "oracleId": "8fcab221-8737-4357-b8ee-bad9421739a3",
+      "name": "Dwarven Provisioner",
+      "manaCost": "{1}{W}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Citizen"
+      ],
+      "colorIdentity": [
+        "W"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "text": "{3}{W}: Creatures you control get +1/+1 until end of turn.",
+      "abilities": [
+        {
+          "kind": "activated",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{3}{W}"
+            }
+          ],
+          "effects": [
+            {
+              "node": "pump",
+              "target": {
+                "controller": "you",
+                "mode": "each",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              },
+              "power": 1,
+              "toughness": 1,
+              "duration": "untilEndOfTurn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dwarven_recruiter",
+      "oracleId": "d047a819-5196-4a16-8d67-a4edaf6fdef0",
+      "name": "Dwarven Recruiter",
+      "manaCost": "{2}{R}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "text": "When this creature enters, search your library for any number of Dwarf cards, reveal them, then shuffle and put those cards on top in any order.",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "entersBattlefield",
+            "source": {
+              "self": true
+            }
+          },
+          "effects": [
+            {
+              "node": "search",
+              "filter": {
+                "of": "card",
+                "subtypes": [
+                  "Dwarf"
+                ]
+              },
+              "anyNumber": true,
+              "reveal": true,
+              "destination": "libraryTop",
+              "shuffle": "beforePlacing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "electrostatic_infantry",
+      "oracleId": "ba8883fc-db24-4c3d-ae36-05085089c9cc",
+      "name": "Electrostatic Infantry",
+      "manaCost": "{1}{R}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Wizard"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 1,
+      "toughness": 2,
+      "text": "Trample\nWhenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature.",
+      "keywords": [
+        "trample"
+      ],
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "castSpell",
+            "source": {
+              "of": "spell",
+              "controller": "you",
+              "anyTypes": [
+                "Instant",
+                "Sorcery"
+              ]
+            }
+          },
+          "effects": [
+            {
+              "node": "addCounters",
+              "kind": "p1p1",
+              "count": 1,
+              "target": {
+                "self": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "embercleave",
+      "oracleId": "4d6120d6-fcce-40bc-9fc6-e1f5beb6c728",
+      "name": "Embercleave",
+      "manaCost": "{4}{R}{R}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "text": "Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}",
+      "keywords": [
+        "flash"
+      ],
+      "costModifier": {
+        "direction": "reduce",
+        "amount": {
+          "mana": "{1}",
+          "per": {
+            "of": "permanent",
+            "controller": "you",
+            "attacking": true,
+            "types": [
+              "Creature"
+            ]
+          }
+        }
+      },
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "entersBattlefield",
+            "source": {
+              "self": true
+            }
+          },
+          "effects": [
+            {
+              "node": "attach",
+              "attachment": {
+                "self": true
+              },
+              "to": {
+                "of": "permanent",
+                "controller": "you",
+                "types": [
+                  "Creature"
+                ],
+                "mode": "target"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "static",
+          "static": "modifyPT",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "power": 1,
+          "toughness": 1
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "double_strike"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "trample"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{3}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "erebor_flamesmith",
+      "oracleId": "6eb93545-a1a6-4447-82c5-421d8e9f023d",
+      "name": "Erebor Flamesmith",
+      "manaCost": "{1}{R}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Artificer"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "text": "Whenever you cast an instant or sorcery spell, this creature deals 1 damage to each opponent.",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "castSpell",
+            "source": {
+              "of": "spell",
+              "controller": "you",
+              "anyTypes": [
+                "Instant",
+                "Sorcery"
+              ]
+            }
+          },
+          "effects": [
+            {
+              "node": "damage",
+              "target": {
+                "controller": "opponent",
+                "mode": "each",
+                "of": "player"
+              },
+              "amount": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gimli_of_the_glittering_caves",
+      "oracleId": "f6747295-d21d-40d7-bc70-baa4a37ae668",
+      "name": "Gimli of the Glittering Caves",
+      "manaCost": "{2}{R}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Warrior"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "text": "Double strike\nWhenever another legendary creature you control enters, put a +1/+1 counter on Gimli.\nWhenever Gimli deals combat damage to a player, create a Treasure token.",
+      "keywords": [
+        "double_strike"
+      ],
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "entersBattlefield",
+            "source": {
+              "of": "permanent",
+              "controller": "you",
+              "supertypes": [
+                "Legendary"
+              ],
+              "types": [
+                "Creature"
+              ],
+              "other": true
+            }
+          },
+          "effects": [
+            {
+              "node": "addCounters",
+              "kind": "p1p1",
+              "count": 1,
+              "target": {
+                "self": true
+              }
+            }
+          ]
+        },
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "dealsDamage",
+            "source": {
+              "self": true
+            },
+            "combat": true,
+            "recipient": {
+              "of": "player"
+            }
+          },
+          "effects": [
+            {
+              "node": "createToken",
+              "predefined": "Treasure",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gimli_counter_of_kills",
+      "oracleId": "96ebcd8b-ae3c-47b0-b895-bfc9848713e5",
+      "name": "Gimli, Counter of Kills",
+      "manaCost": "{3}{R}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Warrior"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 4,
+      "toughness": 3,
+      "text": "Trample\nWhenever a creature an opponent controls dies, Gimli deals 1 damage to that creature's controller.",
+      "keywords": [
+        "trample"
+      ],
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "dies",
+            "source": {
+              "of": "permanent",
+              "controller": "opponent",
+              "types": [
+                "Creature"
+              ]
+            }
+          },
+          "effects": [
+            {
+              "node": "damage",
+              "amount": 1,
+              "target": {
+                "of": "player",
+                "ref": "triggerPlayer"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gloin_the_mighty",
+      "oracleId": "6505a53b-00db-44c4-8eaa-09a1a01451a4",
+      "name": "Glóin the Mighty",
+      "manaCost": "{3}{R}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Warrior"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 4,
+      "toughness": 3,
+      "text": "At the beginning of your first main phase, add {R}{R}.",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "firstMainPhase",
+            "source": {
+              "controller": "you",
+              "of": "any"
+            }
+          },
+          "effects": [
+            {
+              "node": "addMana",
+              "color": "R",
+              "amount": 2,
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            }
+          ]
+        }
+      ],
+      "layout": "adventure",
+      "adventure": {
+        "name": "Easy Pickings",
+        "manaCost": "{2}{R}",
+        "types": [
+          "Sorcery"
+        ],
+        "subtypes": [
+          "Adventure"
+        ],
+        "text": "Easy Pickings deals 1 damage to each creature your opponents control. (Then exile this card. You may cast the creature later from exile.)",
+        "spell": {
+          "targets": "none",
+          "effects": [
+            {
+              "node": "damage",
+              "amount": 1,
+              "target": {
+                "controller": "opponent",
+                "mode": "each",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "lightning_greaves",
+      "oracleId": "ca204b66-8d0c-431a-8d34-282f7c2d17da",
+      "name": "Lightning Greaves",
+      "manaCost": "{2}",
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Equipped creature has haste and shroud. (It can't be the target of spells or abilities.)\nEquip {0}",
+      "abilities": [
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "keyword": "haste",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "keyword": "shroud",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{0}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mithril_coat",
+      "oracleId": "3dc364f3-3094-4660-80ca-9418588c7fde",
+      "name": "Mithril Coat",
+      "manaCost": "{3}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Flash\nIndestructible\nWhen Mithril Coat enters, attach it to target legendary creature you control.\nEquipped creature has indestructible.\nEquip {3}",
+      "keywords": [
+        "flash",
+        "indestructible"
+      ],
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "entersBattlefield",
+            "source": {
+              "self": true
+            }
+          },
+          "effects": [
+            {
+              "node": "attach",
+              "attachment": {
+                "self": true
+              },
+              "to": {
+                "of": "permanent",
+                "controller": "you",
+                "supertypes": [
+                  "Legendary"
+                ],
+                "types": [
+                  "Creature"
+                ],
+                "mode": "target"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "indestructible"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{3}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mountain",
+      "oracleId": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+      "name": "Mountain",
+      "supertypes": [
+        "Basic"
+      ],
+      "types": [
+        "Land"
+      ],
+      "subtypes": [
+        "Mountain"
+      ],
+      "colorIdentity": [
+        "R"
+      ]
+    },
+    {
+      "id": "plains",
+      "oracleId": "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+      "name": "Plains",
+      "supertypes": [
+        "Basic"
+      ],
+      "types": [
+        "Land"
+      ],
+      "subtypes": [
+        "Plains"
+      ],
+      "colorIdentity": [
+        "W"
+      ]
+    },
+    {
+      "id": "plateau",
+      "oracleId": "c7a15ca4-085f-4d92-8387-c3711c04c8fa",
+      "name": "Plateau",
+      "types": [
+        "Land"
+      ],
+      "subtypes": [
+        "Mountain",
+        "Plains"
+      ],
+      "colorIdentity": [
+        "R",
+        "W"
+      ]
+    },
+    {
+      "id": "radiant_summit",
+      "oracleId": "5dd0cc44-4647-4857-ad3b-22494099d08a",
+      "name": "Radiant Summit",
+      "types": [
+        "Land"
+      ],
+      "subtypes": [
+        "Mountain",
+        "Plains"
+      ],
+      "colorIdentity": [
+        "R",
+        "W"
+      ],
+      "text": "({T}: Add {R} or {W}.)\nThis land enters tapped unless you control two or more basic lands.",
+      "abilities": [
+        {
+          "kind": "replacement",
+          "replaces": {
+            "event": "entersBattlefield",
+            "scope": "self"
+          },
+          "instead": {
+            "node": "enterTapped"
+          },
+          "duration": "indefinite",
+          "unless": {
+            "condition": "controls",
+            "selector": {
+              "of": "permanent",
+              "types": [
+                "Land"
+              ],
+              "supertypes": [
+                "Basic"
+              ]
+            },
+            "atLeast": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "reyav_master_smith",
+      "oracleId": "d1fc2549-40d5-41c8-b3ab-07ea13e9381d",
+      "name": "Reyav, Master Smith",
+      "manaCost": "{R}{W}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Artificer"
+      ],
+      "colorIdentity": [
+        "R",
+        "W"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "text": "Whenever a creature you control that's enchanted or equipped attacks, that creature gains double strike until end of turn.",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "attacks",
+            "source": {
+              "of": "permanent",
+              "controller": "you",
+              "types": [
+                "Creature"
+              ],
+              "attachedBy": {
+                "anySubtypes": [
+                  "Aura",
+                  "Equipment"
+                ]
+              }
+            }
+          },
+          "effects": [
+            {
+              "node": "grantKeyword",
+              "keyword": "double_strike",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "of": "permanent",
+                "ref": "triggerObject"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sram_senior_edificer",
+      "oracleId": "7e00b0cd-d212-4604-ba07-da21f4fe00b0",
+      "name": "Sram, Senior Edificer",
+      "manaCost": "{1}{W}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Advisor"
+      ],
+      "colorIdentity": [
+        "W"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "text": "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "castSpell",
+            "source": {
+              "of": "spell",
+              "controller": "you",
+              "anySubtypes": [
+                "Aura",
+                "Equipment",
+                "Vehicle"
+              ]
+            }
+          },
+          "effects": [
+            {
+              "node": "draw",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sword_of_vengeance",
+      "oracleId": "e366afb3-c447-4bde-b358-41c8568142d5",
+      "name": "Sword of Vengeance",
+      "manaCost": "{3}",
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Equipped creature gets +2/+0 and has first strike, vigilance, trample, and haste.\nEquip {3}",
+      "abilities": [
+        {
+          "kind": "static",
+          "static": "modifyPT",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "power": 2,
+          "toughness": 0
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "first_strike"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "vigilance"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "trample"
+        },
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "haste"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{3}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tarrian_s_soulcleaver",
+      "oracleId": "2ffb38ec-5852-4e91-85a5-cfccd1f23556",
+      "name": "Tarrian's Soulcleaver",
+      "manaCost": "{1}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Equipped creature has vigilance.\nWhenever another artifact or creature is put into a graveyard from the battlefield, put a +1/+1 counter on equipped creature.\nEquip {2}",
+      "abilities": [
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite",
+          "keyword": "vigilance"
+        },
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "dies",
+            "source": {
+              "of": "permanent",
+              "anyTypes": [
+                "Artifact",
+                "Creature"
+              ],
+              "other": true
+            }
+          },
+          "effects": [
+            {
+              "node": "addCounters",
+              "kind": "p1p1",
+              "count": 1,
+              "target": {
+                "of": "permanent",
+                "relation": "host"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{2}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thorin_company_s_leader",
+      "oracleId": "7926b4c1-9a93-4193-ae6f-e75bbcd762ec",
+      "name": "Thorin, Company's Leader",
+      "manaCost": "{4}{R}",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Warrior"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 4,
+      "toughness": 5,
+      "text": "Whenever a Dwarf you control deals combat damage to a player or battle, create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")\n{10}: Creatures you control gain double strike until end of turn.",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "dealsDamage",
+            "source": {
+              "of": "permanent",
+              "controller": "you",
+              "subtypes": [
+                "Dwarf"
+              ]
+            },
+            "combat": true,
+            "recipient": {
+              "of": "player"
+            }
+          },
+          "effects": [
+            {
+              "node": "createToken",
+              "predefined": "Treasure",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "count": 2
+            }
+          ]
+        },
+        {
+          "kind": "activated",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{10}"
+            }
+          ],
+          "effects": [
+            {
+              "node": "grantKeyword",
+              "target": {
+                "controller": "you",
+                "mode": "each",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              },
+              "keyword": "double_strike",
+              "duration": "untilEndOfTurn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trailblazer_s_boots",
+      "oracleId": "634d5009-cbf3-44cb-8c15-7057f501a210",
+      "name": "Trailblazer's Boots",
+      "manaCost": "{2}",
+      "types": [
+        "Artifact"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "text": "Equipped creature has nonbasic landwalk. (It can't be blocked as long as defending player controls a nonbasic land.)\nEquip {2}",
+      "abilities": [
+        {
+          "kind": "static",
+          "static": "grantKeyword",
+          "keyword": "landwalk",
+          "walk": {
+            "of": "permanent",
+            "types": [
+              "Land"
+            ],
+            "notSupertypes": [
+              "Basic"
+            ]
+          },
+          "affected": {
+            "of": "permanent",
+            "relation": "host"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "keyword",
+          "keyword": "equip",
+          "costs": [
+            {
+              "cost": "mana",
+              "amount": "{2}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "twinscroll_shaman",
+      "oracleId": "a2f867cd-410d-4524-8660-38ad142f6b1f",
+      "name": "Twinscroll Shaman",
+      "manaCost": "{2}{R}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Shaman"
+      ],
+      "colorIdentity": [
+        "R"
+      ],
+      "power": 1,
+      "toughness": 2,
+      "text": "Double strike",
+      "keywords": [
+        "double_strike"
+      ]
+    },
+    {
+      "id": "warchanter_skald",
+      "oracleId": "dc7e259a-d965-4e25-8145-81ab3087f718",
+      "name": "Warchanter Skald",
+      "manaCost": "{2}{W}",
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Cleric"
+      ],
+      "colorIdentity": [
+        "W"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "text": "Whenever this creature becomes tapped, if it's enchanted or equipped, create a 2/1 red Dwarf Berserker creature token.",
+      "abilities": [
+        {
+          "kind": "triggered",
+          "trigger": {
+            "on": "becomesTapped",
+            "source": {
+              "self": true
+            }
+          },
+          "effects": [
+            {
+              "node": "createToken",
+              "name": "Dwarf Berserker",
+              "power": 2,
+              "toughness": 1,
+              "types": [
+                "Creature"
+              ],
+              "subtypes": [
+                "Dwarf",
+                "Berserker"
+              ],
+              "colors": [
+                "R"
+              ],
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            }
+          ],
+          "interveningIf": {
+            "condition": "is",
+            "selector": {
+              "of": "permanent",
+              "attachedBy": {
+                "anySubtypes": [
+                  "Aura",
+                  "Equipment"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

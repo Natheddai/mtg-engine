@@ -247,7 +247,7 @@ public static class LayerTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.38", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.39", root.GetProperty("engine").GetString());
         var statics = root.GetProperty("staticEffects").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         // 0.2.9 rename-with-compat: modifyPT is the only 7c dispatch name. The old
         // "pump" spelling is a loader parsing alias, not a capability — it must
@@ -589,7 +589,7 @@ public static class LayerTests
         Assert.Contains(texts["t_ran"], "Creatures you control get +2/+0.");
         Assert.Contains(texts["t_ran"], "Creatures you control have trample.");
         Assert.Contains(texts["t_dep1"], "All creatures lose Creature.");
-        Assert.Contains(texts["t_col"], "All creatures become R.");
+        Assert.Contains(texts["t_col"], "All creatures become red.");
         Assert.Contains(texts["t_ctl"], "All creatures are controlled by you.");
         Assert.Contains(texts["t_dfine"], "All creatures have base power and toughness 0/7.");
     }

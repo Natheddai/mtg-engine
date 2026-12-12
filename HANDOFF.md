@@ -3,39 +3,37 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.38, Card DSL schema **v0.27** (additive; `contract/schema-diff-v026-v027.json`). Player surface `PlayerApi`
-  **1.2.0** (`EntryChoiceRequest`, payment piles and `HybridAs`, `ManaChoiceRequest.Combinations`, `PermanentView.Chosen` and
-  `Transformed`; reveals log-only, O-46). Runtime .NET 10 (D66). `dist/engine-player-0.3.38/` and `dist/engine-checkcard-0.3.38/`
-  (the 0.3.37 folders were removed; the relay keeps them).
-- **This slice (rulings `ENGINE-2026-12-12-72e517c-batch3`, `ENGINE-2026-12-12-41a321a` (walkthrough review),
-  `ENGINE-2026-12-12-41a321a-double-strike`; card batch 3, lands and entering, PR 13):** entry choices (reveal, copy, creature
-  type, colour; `optionalCost`; `unless` opponents), other-scope entries, entries on tokens (D41's token rule superseded, O-16
-  closed), tagged mana (`spendOnly`, `rider`), `couldProduce`, `combinations`, hybrid, `activateIf` any selector, faces and
-  transform, Path of Mettle pieces (`anyKeywords`/`notKeywords`, `attackedThisTurn`, attacks `atLeast`, random target, damage to
-  each [selector]); the `eachCreatureOpponentsControl` alias marked in the manifest (Q6); double strike with first strike (510.4);
-  K3 checker smoke, K4 `triggerPlayer` table (COMPILER_README), K5 Chromatic Star. D71-D73, INT-27..36. Lorehold Archivist waits
-  for batch 5 (ruling).
-- **Current ruling:** `ENGINE-2026-12-12-41a321a` (with `72e517c-batch3` and `41a321a-double-strike`). Earlier: `6233943`.
-- **Next:** the one batch review of PR 13. Then the reviewer relays `contract-0.3.38` and `engine-checkcard-0.3.38` so the
-  compiler re-pins and writes the batch 3 patterns; Play re-pins past 0.3.37 for 1.2.0 (`PLAYER_API.md`). The combat preview build
-  (D67 reserved) now takes **PlayerApi 1.3.0**.
+- **Version:** engine 0.3.39, Card DSL schema **v0.27** (unchanged). Player surface `PlayerApi` **1.3.0** (additive, never
+  serialized: `AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`, `SearchLibraryRequest.Sentence`, `CardDefinitions` on
+  the search, arrange and assign requests, `CardFactsView.Abilities`). Runtime .NET 10 (D66). `dist/engine-player-0.3.39/` and
+  `dist/engine-checkcard-0.3.39/`, each with `BUILD.txt` (commit, SDK, command); CI's `dist-check` job rebuilds the newest folders
+  from it and compares every file (the 0.3.38 folders were removed; the relay keeps them).
+- **This slice (rulings `ENGINE-2026-12-12-72e517c-card-text`, `ENGINE-2026-12-12-191d33b` (walkthrough review); PR 14):** card
+  text says what the engine does for every ability part of every deck card (activated and hand abilities, granted abilities,
+  tokens, computed amounts; ~20 wrong sentences fixed; `CardTextCoverageTests` + golden `deck-card-text.txt` on vendored
+  `decks-text/` = relay `compiler-decks-87975a7`); menu, target and search sentences; a search names the cards it chooses among, to
+  the searching seat only (P2 tests, ablation `SearchToOtherSeats`). `Purpose`/`Description` keep their 0.3.38 bytes, so logs and
+  the fuzz digest are unchanged. Deterministic build stamp, `BUILD.txt`, `dist-check`, actions pinned by SHA. D74.
+- **Current ruling:** `ENGINE-2026-12-12-191d33b` (with `72e517c-card-text`). Earlier: `41a321a`.
+- **Next:** the build review of PR 14. Then the Treasure ruling (`ENGINE-2026-12-12-d4d8d32-treasure-cancel`, engine 0.3.40),
+  then the combat preview (PlayerApi minor after 1.3.0). Play re-pins to 1.3.0 for the card text (`PLAYER_API.md`).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards (`DeckGameTests`, seeds 0-9; vendored relay
   `compiler-decks-cb453d1`, DSL stamp 0.24, `DeckGameTests.VendoredDslStamp`).
 - **Command zone:** parts A and B done. **Cost modifiers:** parts 1 and 2 done; not yet: coloured reductions, {X}, alternative
   costs, "costs N", "historic".
-- **Report:** `reports/2026-12-12-c264776.md` (the slice's last commit).
-- **This slice touched:** `Effects.cs` (entry path, token entries), `Engine.cs` (entry choices, payment piles, 510.4),
-  `EngineManaTags.cs` (new), `Mana.cs`, `EngineAffordable.cs`, `EngineActivated.cs`, `Dsl.cs`, `DslV06.cs`, `DslV06Tables.cs`,
-  `Cards.cs` (faces), `Selectors.cs`, `SubtypeTable.cs` (new, 205.3m), `Events.cs`, `Objects.cs`, `Decisions.cs`, `PlayerApi.cs`,
-  `ReplacementOrder.cs`, `Costs.cs`, `Amounts.cs`, `Describe.cs`; `CheckCard.cs`; schema v0.27; tests `B3*` (8 files), `BatchShapeCheckCardTests`
-  + 19 shape files, fuzz pool (seed % 8 == 3, `exclude-batch3` digest flag, seed 51 regression), `SchemaDiff.cs` (anyOf property,
-  wrapped enum), `ManifestOracle.cs` (+ contract copy), version pins; `contract/`; docs DECISIONS, INTERPRETATIONS, BLOCK_MAP,
-  PLAYER_API.
+- **Report:** `reports/2026-12-12-bac1e41.md` (the slice's last commit).
+- **This slice touched:** `Describe.cs`, `Decisions.cs`, `PlayerApi.cs`, `Engine.cs`, `EngineActivated.cs`, `EngineManaPayment.cs`,
+  `EngineSearch.cs`, `Costs.cs` (printed modifiers for card text), `Dsl.cs` (version); both csproj files (build stamp); `.github/workflows` (pins, `dist-check`),
+  `tools/dist-check.sh`; tests `CardTextTests`, `SearchNamesTests`, `CardTextCoverageTests` + golden, `decks-text/`, describe
+  expectations, version pins; docs PLAYER_API, DECISIONS (D74); `contract/` (manifest version, COMPILER_README).
 - **Queued (no work now):** a spell `pump`/`grantKeyword` on a group; computed amounts in a spell pump; a `stats` field in
   `watcherSource`; becomesTarget from copies and retargeting (O-44); C3 counter-amount modifiers (O-15). Player surface later
-  minors: `EventsFor` (§3), revealed cards in the view (O-46), per-id sentences (A-4), a JSON form of `Payable`.
+  minors: `EventsFor` (§3), revealed cards in the view (O-46), per-id sentences for trigger and replacement order (A-4), a JSON form of
+  `Payable`.
 
 ## Open items
+- **O-49** — Found in 0.3.39's card text (Q1(a)): Thorin, Company's Leader's trigger counts combat damage to a player only; its
+  Oracle text says "a player or battle". Battles are not in the engine; the card text says what the engine does ("to a player").
 - **O-48** — Found in 0.3.38's checker work (K3, pre-existing, D7's M1): with no second creature able to block, the engine accepts
   a lone blocker for a menace attacker; 702.111b says it can't be blocked except by two or more. The checker smoke now sets up a
   second blocker (ablation `OneBlocker`); the engine's block legality needs a sourced fix (combat: walkthrough first).
