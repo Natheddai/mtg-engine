@@ -1,4 +1,4 @@
-# Engine ruling — addendum to card batch 3: double strike with first strike (510.4)
+# Engine ruling — addendum to card batch 3: double strike with first strike (510.4), and checker item K5 (Chromatic Star)
 
 Date: 2026-12-12 · Builder model: **Opus** (the batch 3 builder, same PR) · Reviewer model: Opus · Roadmap: milestone 3 (decks play correctly); found in the user's playtest (2026-12-12). **Goes into card batch 3 on engine PR 13** (branch `claude/project-thread-phchf9`), next to `ENGINE-2026-12-12-72e517c-batch3.md` and its walkthrough ruling `ENGINE-2026-12-12-41a321a.md`.
 
@@ -23,6 +23,9 @@ Date: 2026-12-12 · Builder model: **Opus** (the batch 3 builder, same PR) · Re
 - 702.4d: double strike given after the first step to a first striker that dealt damage → it deals again.
 - 702.7c, both halves: a creature with neither gains first strike between the steps → it still deals in the second step; a first striker without double strike loses first strike between the steps → it doesn't deal again.
 - A test card may be defined in the test where no deck card grants or removes a keyword at instant speed.
+
+## Checker item K5 (added 2026-12-12 from compiler review `COMPILER-2026-12-12-05d35bd-review.md`, before any builder committed this file)
+The 0.3.37 `check-card` smoke gets stuck ("ResolveAll stuck on ManaChoiceRequest") on Chromatic Star ("{1}, {T}, Sacrifice this artifact: Add one mana of any color." and "When this artifact is put into a graveyard from the battlefield, draw a card."), while Lotus Petal, Manalith and Celestial Prism (the same any-colour `addMana`) pass. Find why the smoke leaves that request unanswered (likely the sacrifice cost's graveyard trigger meeting the colour choice), fix it with batch 3's other checker fixes, and add Chromatic Star as a checker test that passes. Not a deck card; one corpus card today.
 
 ## Process
 - Commit this file verbatim to `rulings/` on PR 13 before the build commits (after the walkthrough ruling's copy if that is already there). If the build is already pushed when this arrives, add the fix as further commits on the same PR before the batch review; still one batch review (START §3).
