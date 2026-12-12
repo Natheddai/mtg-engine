@@ -506,7 +506,7 @@ public sealed partial class GameEngine
             DamageResume g when RecipientGone(g.RecipPlayer, g.RecipObj) => null,
             LifeResume l when !AliveCheck(l.LifePlayer) => null,
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
-                new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
+                new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
                     CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
@@ -521,7 +521,7 @@ public sealed partial class GameEngine
         ObjectMovedZoneEvent? drawAsMove = null;
         if (ev is CardDrawnEvent cdw && State.CommandZoneMode && State.Objects.TryGetValue(cdw.OldObjectId, out var dold) && dold.CommanderKey != null)
             drawAsMove = new ObjectMovedZoneEvent(0, cdw.OldObjectId,
-                new GameObject(cdw.NewObjectId, dold.DefinitionId, dold.OwnerIndex, dold.OwnerIndex, Zone.Command, false, 0,
+                new GameObject(cdw.NewObjectId, FrontFace(dold.DefinitionId), dold.OwnerIndex, dold.OwnerIndex, Zone.Command, false, 0,
                     CountersAcrossMove(dold), State.TurnNumber) { IsToken = dold.IsToken, CommanderKey = CarryKey(dold) },
                 Zone.Library, null, "903.9b: a drawn commander to the command zone", LkiOf(dold));
         cz = ev == null ? null : CommanderContextFor(ev, staged.CommanderAnswers, drawAsMove);
@@ -1496,6 +1496,10 @@ public sealed partial class GameEngine
          | ((TestEntryAblation & EntryAblation.OtherOnOldState) != 0 ? EntryContext.AblateOtherOnOldState : 0)
          | ((TestEntryAblation & EntryAblation.RevealNotAsked) != 0 ? EntryContext.AblateRevealNotAsked : 0);
 
+    /// <summary>0.3.38 (v0.27, §4, D73; 712.8, 400.7): a new object made from a moving one starts with its front face up: only
+    /// the front exists outside the battlefield and the stack.</summary>
+    private string FrontFace(string defId) => Cards.TryGet(defId, out var d) && d?.FrontFaceOf is string f ? f : defId;
+
     /// <summary>First-class zone move, routed through the replacement hook.
     /// Returns null when a skip replacement dropped the move OR when a 616.1
     /// choice staged (Paused() — the resume runs FinishMoveZone + tail).
@@ -1517,7 +1521,7 @@ public sealed partial class GameEngine
         // copy applies, 616.1c). The caller's flag is part of the instruction ("put onto the battlefield tapped"), not a replacement.
         var lki = LkiOf(old);
         int nid = State.NextObjectId;
-        var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
+        var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters, batch: batch);
@@ -4015,6 +4019,18 @@ public sealed partial class GameEngine
                 foreach (int p in PlayerSet(top.EffectTargetPlayer ?? "you", top.ControllerIndex))
                     CreateTokens(ttid, p, tv, top.StackId, $"{def.Name} creates tokens");
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.Token), null)) return;
+            }
+            else if (top.Effect == CardEffect.Transform)
+            {
+                // 0.3.38 (v0.27, §4, D73; 701.27a/c/g): the source turns over if it is still that permanent, it is a transforming
+                // double-faced card (701.27b: otherwise nothing happens), and it has not transformed since this ability was put on
+                // the stack (701.27g: the stamp is its TransformCount then, plus one).
+                if (State.Objects.TryGetValue(top.SourceObjectId, out var tfo) && tfo.Zone == Zone.Battlefield
+                    && ((TestB3AttackAblation & B3AttackAblation.TransformIgnoresStamp) != 0 || top.SourceTransformStamp == tfo.TransformCount + 1)
+                    && Cards.TryGet(tfo.DefinitionId, out var tfd) && tfd != null
+                    && (tfo.Transformed ? tfd.FrontFaceOf : tfd.BackFaceId) is string other)
+                    Append(new TransformedEvent(0, tfo.Id, other, !tfo.Transformed, tfo.TransformCount + 1));
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.None), null)) return;
             }
             else if (top.Effect == CardEffect.Sacrifice)
             {

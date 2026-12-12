@@ -66,7 +66,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(PriorityResetEvent), "prioReset")]
 [JsonDerivedType(typeof(CoinFlippedEvent), "coin")]
 [JsonDerivedType(typeof(DiceRolledEvent), "diceRolled")]
-[JsonDerivedType(typeof(RandomChosenEvent), "randomChosen")] // 0.3.38 (v0.27, §5)
+[JsonDerivedType(typeof(RandomChosenEvent), "randomChosen")]
+[JsonDerivedType(typeof(TransformedEvent), "transformed")] // 0.3.38 (v0.27, §5)
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
@@ -261,6 +262,10 @@ public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, Immuta
 /// effect resolved (not targeting). The pick is drawn from the game's seeded stream and stated here with its new state (I8, the
 /// DiceRolledEvent pattern), so replay reads it from the log. Among lists the candidates in battlefield order.</summary>
 public sealed record RandomChosenEvent(int Seq, ImmutableArray<int> Among, int Chosen, ulong NewRngS) : GameEvent(Seq);
+/// <summary>0.3.38 (v0.27, §4, D73; 701.27a, 701.27c): a permanent turned over: the same object, now with the given face up
+/// (DefinitionId names that face's definition); effects, counters, damage and attachments stay. A fact (I3), applied as a pure
+/// update (I4).</summary>
+public sealed record TransformedEvent(int Seq, int ObjectId, string DefinitionId, bool Transformed, int TransformCount) : GameEvent(Seq);
 public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
@@ -340,6 +345,7 @@ public static class EventApplier
             CoinFlippedEvent e => ApplyCoin(s, e),
             DiceRolledEvent e => s with { Rng = new RngState(e.NewRngS) },
             RandomChosenEvent e => s with { Rng = new RngState(e.NewRngS) },
+            TransformedEvent e => s with { Objects = s.Objects.SetItem(e.ObjectId, s.Objects[e.ObjectId] with { DefinitionId = e.DefinitionId, Transformed = e.Transformed, TransformCount = e.TransformCount }) },
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
@@ -774,7 +780,8 @@ public static class EventApplier
         for (int i = 0; i < s.QueuedTriggers.Length; i++)
             if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
         if (qi < 0) throw new InvalidOperationException($"TriggerPlaced: queued trigger {e.TriggerId} missing.");
-        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump, TokenId = e.TokenId, TargetSpec = e.TargetSpec, Optional = e.Optional, Condition = e.Condition };
+        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump, TokenId = e.TokenId, TargetSpec = e.TargetSpec, Optional = e.Optional, Condition = e.Condition,
+            SourceTransformStamp = e.Effect == CardEffect.Transform && s.Objects.TryGetValue(e.SourceObjectId, out var tso) ? tso.TransformCount + 1 : 0 }; // 0.3.38 (701.27g)
         return s with
         {
             NextStackId = s.NextStackId + 1,

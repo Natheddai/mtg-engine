@@ -426,8 +426,9 @@ public sealed partial class GameEngine
     [Flags] internal enum B2Ablation { None = 0, CopyIsCast = 1, EnterTappedTriggers = 2, AloneIgnored = 4, EnteredIgnored = 8 }
     internal static B2Ablation TestB2Ablation { get; set; }
     /// <summary>TEST-ONLY ablations (0.3.38, rule 10): the "at least N" threshold is ignored (any one matching attacker triggers);
-    /// a random choice draws from a fresh stream and leaves the game's stream where it was (I8).</summary>
-    [Flags] internal enum B3AttackAblation { None = 0, AtLeastIgnored = 1, RandomFreshStream = 2 }
+    /// a random choice draws from a fresh stream and leaves the game's stream where it was (I8); a transform trigger ignores
+    /// whether its source has transformed since it was put on the stack (701.27g).</summary>
+    [Flags] internal enum B3AttackAblation { None = 0, AtLeastIgnored = 1, RandomFreshStream = 2, TransformIgnoresStamp = 4 }
     internal static B3AttackAblation TestB3AttackAblation { get; set; }
 
     /// <summary>One trigger of `tr` on watcher/source `wid`, with its trigger object and the event's player and amount stamped (§5.2-5.3).</summary>

@@ -443,6 +443,7 @@ public sealed record V06Tables(
                 ["source"] = Sel("effectSource") with { Since = DslVocabulary.Batch2Since } }), // 0.3.37: "that creature deals" (triggered only)
             ["destroy"] = new(new() { ["target"] = tgt }),
             ["sacrifice"] = new(new() { ["target"] = tgt }, DslVocabulary.TokenAbilitiesSince), // 0.3.27 (701.21a): "sacrifice it"; triggered, self only
+            ["transform"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch3Since), // 0.3.38 (v0.27, §4; 701.27a): "transform ~"; triggered, self only
             ["destroyAll"] = new(new() { ["target"] = tgt }),
             ["draw"] = new(new() { ["count"] = Amt("effect", true), ["target"] = tgt }),
             ["enterTapped"] = new(new()),
@@ -487,7 +488,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice", "search", "unattach" }; // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice", "search", "transform", "unattach" }; // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -799,6 +800,17 @@ public sealed record V06Tables(
             ["since"] = "0.13", ["layout"] = DslVocabulary.AdventureLayout, ["fields"] = DslVocabulary.AdventureFields,
             ["required"] = new[] { "manaCost", "name", "spell", "subtypes", "types" },
             ["types"] = new[] { "Instant", "Sorcery" }, ["subtypes"] = new[] { "Adventure" },
+        },
+        // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card: only `cardFields` at the top, `faces` two objects
+        // [front, back], none holding `faceForbidden`; the back has no manaCost (712.8e). Each face is then judged as a card
+        // (front: the card's id, oracleId and colorIdentity; back: id + "::back", manaCost ""). Any shape failure is Structure.
+        // `faces` in `unsupportedCardKeys` means: unsupported anywhere but here.
+        ["dfc"] = new Dictionary<string, object>
+        {
+            ["since"] = DslVocabulary.Batch3Since, ["layout"] = DslVocabulary.DfcLayout, ["cardFields"] = DslVocabulary.DfcCardFields,
+            ["required"] = new[] { "faces", "id", "oracleId" }, ["faces"] = 2,
+            ["faceForbidden"] = new[] { "colorIdentity", "faces", "id", "layout", "oracleId" }, ["backManaCost"] = false,
+            ["backIdSuffix"] = "::back",
         },
         ["causes"] = RejectionCauses.All,
         ["subtypes"] = SubtypeTable.All,

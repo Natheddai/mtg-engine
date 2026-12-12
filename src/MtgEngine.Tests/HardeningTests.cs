@@ -79,15 +79,16 @@ public static class HardeningTests
         Assert.Equal(string.Join(",", DslVocabulary.Layouts), string.Join(",", listed));
         Assert.Equal(string.Join(",", DslVocabulary.DefinedLayouts.Where(l => !DslVocabulary.Layouts.Contains(l)).OrderBy(l => l, StringComparer.Ordinal)),
             string.Join(",", dni));
-        Assert.Equal("normal,adventure", string.Join(",", listed)); // 0.3.13: adventure implemented from schema 0.13 (slice F)
-        Assert.Equal("dfc,mdfc,split", string.Join(",", dni));
+        Assert.Equal("normal,adventure,dfc", string.Join(",", listed)); // 0.3.13: adventure implemented from schema 0.13 (slice F); 0.3.38: dfc from 0.27 (D73)
+        Assert.Equal("mdfc,split", string.Join(",", dni));
         foreach (var l in DslVocabulary.Layouts)
             Assert.True(DslVocabulary.DefinedLayouts.Contains(l), "implemented layout must be schema-defined: " + l);
 
         // Triangle 1: every implemented layout loads Supported (explicit, and
         // case-insensitively as before), and an absent layout means normal.
-        // (adventure is gated to 0.13 files with an `adventure` object: FTests; in this older file it keeps the old rejection)
-        var plain = listed.Where(l => l != DslVocabulary.AdventureLayout).ToArray();
+        // (adventure is gated to 0.13 files with an `adventure` object: FTests; in this older file it keeps the old rejection;
+        // dfc likewise to 0.27 files with `faces`: B3FacesTests)
+        var plain = listed.Where(l => l != DslVocabulary.AdventureLayout && l != DslVocabulary.DfcLayout).ToArray();
         foreach (var l in plain.Concat(plain.Select(x => x.ToUpperInvariant())))
         {
             string id = "lay_ok_" + l;
@@ -879,7 +880,7 @@ public static class HardeningTests
         // Pins (0.2.19 contract vocabulary) + behavior at the edge of each table.
         Assert.Equal("activated=2,spell=1,trigger=1", string.Join(",", DslCapabilities.EffectsPerAbility.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value)));
         Assert.Equal("attacks,becomesBlocked,becomesTapped,becomesTarget,blocks,dealsDamage,dies,entersBattlefield,isDealtDamage,leavesBattlefield", string.Join(",", DslCapabilities.SelfScopedTriggerEvents));
-        Assert.Equal("faces,modes", string.Join(",", DslCapabilities.UnsupportedCardKeys));
+        Assert.Equal("faces,modes", string.Join(",", DslCapabilities.UnsupportedCardKeys)); // 0.3.38: `faces` is still unsupported except as the dfc slot (manifest v06.dfc)
         Assert.Equal(1, DslVocabulary.WardMaxPerCard);
         Assert.Equal("tap/addMana/you", string.Join(",", DslVocabulary.ActivatedShapes.Select(a => a.Cost + "/" + a.Node + "/" + a.Target)));
         // unsupportedCardKeys: each key present => unsupported; absent => the same card loads.

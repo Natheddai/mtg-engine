@@ -67,6 +67,10 @@ public enum CardEffect
     AttachSourceTo,
     /// <summary>0.3.36 (v0.25, 701.26a): an activated ability's "tap target creature" (Wrench's granted ability).</summary>
     TapTarget,
+    /// <summary>0.3.38 (v0.27, §4, D73; 701.27): a triggered "transform ~": its own source turns over, if it is still that
+    /// permanent, it is a transforming double-faced card, and it has not transformed since the ability was put on the stack
+    /// (701.27g).</summary>
+    Transform,
 }
 
 public enum TriggerEvent
@@ -400,6 +404,8 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpToughness = 0, // 0.3.35: a pump spell's +M
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null, // 0.3.36: an ability's spell view: its equip quality (702.6c)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null, // 0.3.36: abilities its grantAbility statics give (113.10)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BackFaceId = null, // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card's back face, a second registered definition (the D46 pattern)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FrontFaceOf = null, // 0.3.38: on a back face, its front face (712.8: only the front exists outside the battlefield and the stack)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
 )
 {

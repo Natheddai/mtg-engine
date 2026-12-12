@@ -46,7 +46,7 @@ public sealed class ManifestOracle
         var o = new ManifestOracle(this) { minor = int.Parse(version.Split('.')[1]) };
         o.BuildWords();
         using var d = JsonDocument.Parse(cardJson);
-        o.Card(d.RootElement);
+        if (!o.Dfc(d.RootElement)) o.Card(d.RootElement);
         if (o.bad.Count == 0) return new Result(true, null, o.bad);
         string top = o.bad.OrderBy(c => Array.IndexOf(Ranks, c)).First();
         return new Result(false, top, o.bad);
@@ -75,6 +75,29 @@ public sealed class ManifestOracle
     {
         if (V.TryGetProperty("subtypeNormalize", out var m)) foreach (var p in m.EnumerateObject()) s = s.Replace(p.Name, p.Value.GetString());
         return s;
+    }
+
+    /// <summary>0.3.38 (`v06.dfc`, since 0.27): a dfc card's shape, then each face judged as a card. False: not a dfc card here.</summary>
+    private bool Dfc(JsonElement c)
+    {
+        if (!V.TryGetProperty("dfc", out var spec) || !InVersion(spec) || Str(c, "layout") != Str(spec, "layout")) return false;
+        foreach (var p in c.EnumerateObject()) if (!Has(spec.GetProperty("cardFields"), p.Name)) { Bad("Structure"); return true; }
+        foreach (var r in spec.GetProperty("required").EnumerateArray()) if (!Prop(c, r.GetString()!, out _)) { Bad("Structure"); return true; }
+        if (Str(c, "id") == null || Str(c, "oracleId") == null) { Bad("Structure"); return true; }
+        var faces = c.GetProperty("faces");
+        if (faces.ValueKind != JsonValueKind.Array || faces.GetArrayLength() != spec.GetProperty("faces").GetInt32()
+            || faces.EnumerateArray().Any(f => f.ValueKind != JsonValueKind.Object)) { Bad("Structure"); return true; }
+        foreach (var f in faces.EnumerateArray())
+            foreach (var k in spec.GetProperty("faceForbidden").EnumerateArray()) if (Prop(f, k.GetString()!, out _)) { Bad("Structure"); return true; }
+        if (spec.GetProperty("backManaCost").ValueKind == JsonValueKind.False && Prop(faces[1], "manaCost", out _)) { Bad("Structure"); return true; }
+        var front = System.Text.Json.Nodes.JsonNode.Parse(faces[0].GetRawText())!.AsObject();
+        var back = System.Text.Json.Nodes.JsonNode.Parse(faces[1].GetRawText())!.AsObject();
+        front["id"] = Str(c, "id"); front["oracleId"] = Str(c, "oracleId");
+        if (Prop(c, "colorIdentity", out var ci)) front["colorIdentity"] = System.Text.Json.Nodes.JsonNode.Parse(ci.GetRawText());
+        string sfx = Str(spec, "backIdSuffix")!;
+        back["id"] = Str(c, "id") + sfx; back["oracleId"] = Str(c, "oracleId") + sfx; back["manaCost"] = "";
+        foreach (var face in new[] { front, back }) { using var fd = JsonDocument.Parse(face.ToJsonString()); Card(fd.RootElement.Clone()); }
+        return true;
     }
 
     // ---------------------------------------------------------------- card
@@ -113,6 +136,8 @@ public sealed class ManifestOracle
                 Bad(Has(M.GetProperty("layoutsDefinedNotImplemented"), lay.GetString()!) ? "Unimplemented" : "Vocabulary");
             else if (V.TryGetProperty("adventure", out var advSpec0) && Str(advSpec0, "layout") == lay.GetString() && !InVersion(advSpec0))
                 Bad("Unimplemented"); // 0.3.13: the adventure layout is implemented from the adventure spec's `since`
+            else if (V.TryGetProperty("dfc", out var dfcSpec0) && Str(dfcSpec0, "layout") == lay.GetString() && !InVersion(dfcSpec0))
+                Bad("Unimplemented"); // 0.3.38: the dfc layout from the dfc spec's `since`
         }
         foreach (var p in c.EnumerateObject())
             if (!Has(V.GetProperty("cardFields"), p.Name)

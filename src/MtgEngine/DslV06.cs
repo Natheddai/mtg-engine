@@ -50,9 +50,47 @@ public sealed class V06Checker
     /// cards (ruling 7cf8241 F2: pre-0.6 files keep loading as before).</param>
     public static V06Verdict Check(JsonElement card, V06Tables? tables = null, bool strictVocabulary = true, int minor = 6)
     {
+        // 0.3.38 (v0.27, §4, D73): a transforming double-faced card is checked as its two faces, each a card.
+        if (TrySplitDfc(card, minor, out var dfront, out var dback, out var derr))
+        {
+            if (derr != null) return new V06Verdict(new[] { new V06Failure(RejectionCauses.Structure, derr) });
+            using var fd = JsonDocument.Parse(dfront!.ToJsonString());
+            using var bd = JsonDocument.Parse(dback!.ToJsonString());
+            var ff = Check(fd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "front face: " + f.Reason });
+            var bf = Check(bd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "back face: " + f.Reason });
+            return new V06Verdict(ff.Concat(bf).ToList());
+        }
         var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor };
         c.Card(card);
         return new V06Verdict(c.F);
+    }
+
+    /// <summary>0.3.38 (v0.27, §4, D73; 712): true when <paramref name="card"/> is a v0.27+ `layout: "dfc"` card. Its faces become two
+    /// card objects: the front takes the card's id, oracleId and colorIdentity; the back takes id and oracleId with "::back" and an
+    /// empty mana cost (a back face has none; its mana value is the front's, 712.8e). A shape problem is returned as
+    /// <paramref name="error"/> (Structure).</summary>
+    public static bool TrySplitDfc(JsonElement card, int minor, out JsonObject? front, out JsonObject? back, out string? error)
+    {
+        front = back = null; error = null;
+        if (minor < DslVocabulary.DfcMinor || card.ValueKind != JsonValueKind.Object || !card.TryGetProperty("layout", out var lay)
+            || lay.ValueKind != JsonValueKind.String || lay.GetString() != DslVocabulary.DfcLayout) return false;
+        foreach (var p in card.EnumerateObject())
+            if (!DslVocabulary.DfcCardFields.Contains(p.Name, StringComparer.Ordinal)) { error = $"unknown card field '{p.Name}' (a dfc card holds its characteristics in 'faces')"; return true; }
+        if (!card.TryGetProperty("faces", out var faces) || faces.ValueKind != JsonValueKind.Array || faces.GetArrayLength() != 2
+            || faces.EnumerateArray().Any(f => f.ValueKind != JsonValueKind.Object)) { error = "layout 'dfc' needs 'faces': [front, back] (two objects)"; return true; }
+        string? Str(string k) => card.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (Str("id") is not string id || Str("oracleId") is not string oid) { error = "a dfc card needs string 'id' and 'oracleId'"; return true; }
+        var f0 = JsonNode.Parse(faces[0].GetRawText())!.AsObject();
+        var f1 = JsonNode.Parse(faces[1].GetRawText())!.AsObject();
+        foreach (var f in new[] { f0, f1 })
+            foreach (var k in new[] { "id", "oracleId", "layout", "faces", "colorIdentity" })
+                if (f.ContainsKey(k)) { error = $"a face can't hold '{k}'"; return true; }
+        if (f1.ContainsKey("manaCost")) { error = "a back face has no 'manaCost' (712.8e: its mana value is the front face's)"; return true; }
+        f0["id"] = id; f0["oracleId"] = oid;
+        if (card.TryGetProperty("colorIdentity", out var ci)) f0["colorIdentity"] = JsonNode.Parse(ci.GetRawText());
+        f1["id"] = id + "::back"; f1["oracleId"] = oid + "::back"; f1["manaCost"] = "";
+        front = f0; back = f1;
+        return true;
     }
 
     private void Fail(string cause, string reason) => F.Add(new V06Failure(cause, reason));
@@ -94,7 +132,8 @@ public sealed class V06Checker
             var cmp = _strictVocabulary ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
             if (lay.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, "layout must be a string");
             else if (!DslVocabulary.Layouts.Contains(lay.GetString()!, cmp)
-                || (cmp.Equals(lay.GetString(), DslVocabulary.AdventureLayout) && _minor < DslVocabulary.AdventureMinor)) // F: adventure since 0.13
+                || (cmp.Equals(lay.GetString(), DslVocabulary.AdventureLayout) && _minor < DslVocabulary.AdventureMinor) // F: adventure since 0.13
+                || (cmp.Equals(lay.GetString(), DslVocabulary.DfcLayout) && _minor < DslVocabulary.DfcMinor)) // 0.3.38: dfc since 0.27 (split by Check before here)
                 Fail(DslVocabulary.DefinedLayouts.Contains(lay.GetString()!, cmp) ? RejectionCauses.Unimplemented : RejectionCauses.Vocabulary,
                     $"layout '{lay.GetString()}' not implemented");
         }
@@ -103,7 +142,8 @@ public sealed class V06Checker
                 if (!V06Tables.CardFields.Contains(p.Name, StringComparer.Ordinal)
                     || (V06Tables.CardFieldsSince.TryGetValue(p.Name, out var fs) && !InVersion(fs))) Fail(RejectionCauses.Structure, $"unknown card field '{p.Name}'");
         foreach (var key in DslVocabulary.UnsupportedCardKeys)
-            if (c.TryGetProperty(key, out _)) Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented");
+            if (c.TryGetProperty(key, out _))
+                Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented" + (key == "faces" && _minor >= DslVocabulary.DfcMinor ? " outside layout 'dfc'" : "")); // 0.3.38
         ManaCostSymbols(c, "");
         // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
         if (c.TryGetProperty("costModifier", out var scm) && InVersion(V06Tables.CardFieldsSince["costModifier"]))
@@ -1095,12 +1135,47 @@ public static class AmountEvaluator
 
 public static partial class DslLoader
 {
+    /// <summary>0.3.38: the stand-in a refused dfc card loads through (its id and name; no faces).</summary>
+    private static JsonObject DfcPlaceholder(JsonElement c) => new()
+    {
+        ["id"] = c.TryGetProperty("id", out var di) && di.ValueKind == JsonValueKind.String ? di.GetString() : "?",
+        ["oracleId"] = c.TryGetProperty("oracleId", out var doi) && doi.ValueKind == JsonValueKind.String ? doi.GetString() : "?",
+        ["name"] = c.TryGetProperty("name", out var dn) && dn.ValueKind == JsonValueKind.String ? dn.GetString() : "?",
+        ["types"] = new JsonArray("Land"), ["manaCost"] = "",
+    };
+
     /// <summary>v0.6 entry: check, then either reduce+parse (supported) or load as unsupported with reason and cause.</summary>
     private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra, int minor = 6)
     {
+        // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card registers two definitions, the front (the deck's card)
+        // and the back (id "::back"), linked both ways like an Adventure (D46). Unsupported if either face is.
+        if (V06Checker.TrySplitDfc(c, minor, out var dfront, out var dback, out var derr))
+        {
+            var dv = V06Checker.Check(c, minor: minor);
+            using var fd = JsonDocument.Parse((dfront ?? DfcPlaceholder(c)).ToJsonString());
+            if (derr != null || !dv.Supported)
+                return ParseCard(fd.RootElement.Clone(), seen, extra, forcedBad: derr ?? dv.Reason, forcedCause: derr != null ? RejectionCauses.Structure : dv.Cause);
+            using var bd = JsonDocument.Parse(dback!.ToJsonString());
+            var frontDef = ParseCardV06(fd.RootElement.Clone(), seen, extra, minor);
+            var backDef = ParseCardV06(bd.RootElement.Clone(), seen, extra, minor);
+            if (!frontDef.Supported) return frontDef;
+            if (!backDef.Supported) return frontDef with { Supported = false, UnsupportedReason = "back face: " + backDef.UnsupportedReason, UnsupportedCause = backDef.UnsupportedCause };
+            var ident = (frontDef.ColorIdentity ?? new List<string>()).Union(backDef.ColorIdentity ?? new List<string>()).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            extra.Add(backDef with { FrontFaceOf = frontDef.Id });
+            return frontDef with { BackFaceId = backDef.Id, ColorIdentity = frontDef.ColorIdentity == null && backDef.ColorIdentity == null ? null : ident }; // 903.4d: both faces
+        }
         var verdict = V06Checker.Check(c, minor: minor);
         if (!verdict.Supported)
+        {
+            // 0.3.38: a dfc card in an older file holds no top-level types: refused by name through a placeholder, never a throw.
+            if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty("layout", out var ol) && ol.ValueKind == JsonValueKind.String
+                && ol.GetString() == DslVocabulary.DfcLayout && !c.TryGetProperty("types", out _))
+            {
+                using var pd = JsonDocument.Parse(DfcPlaceholder(c).ToJsonString());
+                return ParseCard(pd.RootElement.Clone(), seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
+            }
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
+        }
         var reduced = V06Checker.Reduce(c);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
         var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor);

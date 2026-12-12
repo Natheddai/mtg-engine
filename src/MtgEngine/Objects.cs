@@ -45,6 +45,10 @@ public sealed record GameObject(
     // 0.3.38 (v0.27, §5, rule 10): the turn number in which this object was last declared as an attacker (508.1), set by
     // AttackersDeclaredEvent; removal from combat keeps it, a new object (zone change) starts at 0. Serialized only when set.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AttackedTurn = 0,
+    // 0.3.38 (v0.27, §4, D73; 712, 701.27): the back face is up (DefinitionId then names the back face's definition) and how
+    // many times this object has transformed (701.27g). A new object (zone change, 400.7) starts front up at 0 (712.8).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Transformed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int TransformCount = 0,
     // CZ (0.3.23, CR 903.3): a commander card. The id the card got in the command zone at setup, carried by every zone change
     // (MoveZone, RebuildProposed) like IsToken; never set on a token, a token copy or a spell copy. Read through
     // EffectHooks.IsCommander. Serialized only when set.
@@ -101,6 +105,7 @@ public sealed record StackItem(
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0 // 0.3.36: its index in that definition's GrantedAbilities
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4), rechecked on resolution
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default // 0.3.38 (D72): a spell's mana riders (keywords its permanent gains until end of turn)
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SourceTransformStamp = 0 // 0.3.38 (701.27g): a transform trigger's source TransformCount + 1 when put on the stack
 );
 
 /// <summary>

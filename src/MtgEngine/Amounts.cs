@@ -111,7 +111,8 @@ public static class Amounts
 
     /// <summary>202.3: a permanent's mana value is the total of its mana cost (a copy's: the copied card's, 707.2; a token's: 0).</summary>
     internal static int ManaValue(GameObject o, GameState state, CardDatabase cards)
-        => EffectHooks.TryEffectiveDef(o, state, cards, out var d) && d?.Cost is ManaCost mc ? mc.Total : 0;
+        => EffectHooks.TryEffectiveDef(o, state, cards, out var d) && d != null
+            && ((d.FrontFaceOf is string ff && cards.TryGet(ff, out var front) ? front : d)?.Cost is ManaCost mc) ? mc.Total : 0; // 0.3.38 (712.8e): a back face's mana value is its front face's
 
     /// <summary>The permanents on the battlefield matching <paramref name="sel"/>, "you" = <paramref name="ctl"/>, "other" = not
     /// <paramref name="srcId"/>, read through the characteristics view (I21).</summary>

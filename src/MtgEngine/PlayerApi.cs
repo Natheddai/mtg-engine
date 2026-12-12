@@ -253,7 +253,7 @@ public sealed partial class GameEngine
             o.Damage, o.IsToken, o.PlusOneCounters, host?.Id, hostPlayer, here,
             types.ToImmutableArray(), subtypes.ToImmutableArray(), EffectHooks.EffectiveColors(o, s, Cards).ToImmutableArray(), p, t,
             EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal).ToImmutableArray(),
-            EffectHooks.EffectiveWard(o, s, Cards), o.CommanderKey, attacking, blocking, o.ChosenType ?? o.ChosenColor);
+            EffectHooks.EffectiveWard(o, s, Cards), o.CommanderKey, attacking, blocking, o.ChosenType ?? o.ChosenColor, o.Transformed); // 0.3.38: the face that is up is public (712.8)
     }
 
     // ------------------------------------------------------------------ card facts (ruling f6653ff item 4)

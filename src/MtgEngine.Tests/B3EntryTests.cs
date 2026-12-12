@@ -68,6 +68,21 @@ public static class B3EntryTests
     private static GameEngine Game(ulong seed, (int P, string[] Perms)[] boards, params string[] p0)
         => CostModifierTests.SetupWith(Db(), "plains", 2, seed, boards, Array.Empty<(int, string)>(), p0);
 
+    /// <summary>Leave sweep (LeaveForced): three players; player 0 casts Urza's Incubator and the seats leave while its creature-type
+    /// choice is pending (D71). The test's automatic answers are restored before returning.</summary>
+    internal static GameEngine LeaveSetup()
+    {
+        bool e0 = TestHelpers.AutoAnswerEntryChoice, r0 = TestHelpers.AutoAnswerReplacementOrder;
+        try
+        {
+            var eng = CostModifierTests.SetupWith(Db(), "plains", 3, 3839, Array.Empty<(int, string[])>(), Array.Empty<(int, string)>(), "b3_incubator");
+            CastToDecision(eng, "b3_incubator");
+            if (eng.Pending is not EntryChoiceRequest) throw new Exception("scripted setup: no entry choice (" + eng.Pending?.GetType().Name + ")");
+            return eng;
+        }
+        finally { TestHelpers.AutoAnswerEntryChoice = e0; TestHelpers.AutoAnswerReplacementOrder = r0; }
+    }
+
     /// <summary>Run <paramref name="body"/> with entry choices and 616.1 orders answered by the test, never automatically.</summary>
     private static void Manual(Action body, GameEngine.EntryAblation ablation = GameEngine.EntryAblation.None)
     {

@@ -81,7 +81,7 @@ public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
-    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice" }; // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
+    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice", "transform" }; // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "tap" }; // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.2: at most this many effects of one activated ability target (one target per ability in slice B).</summary>
     public const int ActivatedMaxTargetedEffects = 1;
@@ -160,7 +160,8 @@ public static class DslVocabulary
     /// had (Constraint, "not an implemented shape"). Manifest `triggerShapesSince`.</summary>
     public static readonly Dictionary<string, string> TriggerShapesSince = new(StringComparer.Ordinal)
         { ["damage.self"] = "0.23", ["destroy.triggerObject"] = Batch1Since, ["grantKeyword.triggerObject"] = Batch1Since, ["grantKeyword.chosenTarget"] = Batch1Since, // 0.3.36
-          ["addCounters.self"] = Batch2Since, ["addCounters.triggerObject"] = Batch2Since, ["addCounters.equippedCreature"] = Batch2Since, ["pump.triggerObject"] = Batch2Since, ["damage.triggerPlayer"] = Batch2Since }; // 0.3.37
+          ["addCounters.self"] = Batch2Since, ["addCounters.triggerObject"] = Batch2Since, ["addCounters.equippedCreature"] = Batch2Since, ["pump.triggerObject"] = Batch2Since, ["damage.triggerPlayer"] = Batch2Since, // 0.3.37
+          ["transform.self"] = Batch3Since }; // 0.3.38 (§4, D73)
     public const string TriggerOrOnSince = "0.19";      // 0.3.26: trigger.orOn
     public const string TriggeredPumpSince = "0.19";    // 0.3.26: pump in a triggered ability
     public const string BushidoSince = "0.19";          // 0.3.26: keyword ability bushido N (702.45)
@@ -230,7 +231,7 @@ public static class DslVocabulary
     public const bool CostReductionGenericOnly = true;                           // part 1: 118.7b-d (coloured reductions) not implemented
     public static string[] ManaCostUnimplementedSymbols => new[] { "X" };         // W5 (107.3a): ManaCost has no X
     // Top-level card keys that make a card unsupported when present; read by the loader (reason text is the loader's).
-    public static readonly string[] UnsupportedCardKeys = { "faces", "modes" };
+    public static readonly string[] UnsupportedCardKeys = { "faces", "modes" }; // 0.3.38: `faces` is the slot of layout dfc from 0.27 (manifest v06.dfc: a dfc card is split into its faces first); anywhere else unsupported
     // Card types the loader accepts. The loader and the v0.6 checker read this table, and the manifest "cardTypes" key is this
     // table (I12). Enchantment (T1, ruling 669541a): Aura and the rule-carrying subtypes are rejected by name (UnimplementedSubtypes).
     public static readonly string[] CardTypeNames = { "Creature", "Land", "Instant", "Sorcery", "Enchantment", "Artifact" };
@@ -393,7 +394,12 @@ public static class DslVocabulary
     /// <summary>Card layouts the loader runs (`layout`; absent = normal), and every
     /// layout the schema defines (card-dsl v0.5 `layout` enum). Multi-face layouts
     /// and any `faces` load unsupported. Matched case-insensitively.</summary>
-    public static readonly string[] Layouts = { "normal", "adventure" }; // F: adventure implemented from schema 0.13 (AdventureMinor)
+    public static readonly string[] Layouts = { "normal", "adventure", "dfc" }; // F: adventure implemented from schema 0.13 (AdventureMinor); 0.3.38: dfc from 0.27 (DfcMinor)
+    /// <summary>0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card: `layout: "dfc"` with `faces: [front, back]`, each
+    /// face card-shaped; the top level holds only these keys.</summary>
+    public const string DfcLayout = "dfc";
+    public const int DfcMinor = 27;
+    public static readonly string[] DfcCardFields = { "colorIdentity", "faces", "id", "layout", "name", "oracleId" };
     /// <summary>F (0.3.13, CR 716): the adventurer layout and card field, and the schema MINOR that has them.</summary>
     public const string AdventureLayout = "adventure";
     public const int AdventureMinor = 13;
@@ -946,7 +952,8 @@ public static partial class DslLoader
         }
 
         if (c.TryGetProperty("layout", out var layEl) && layEl.ValueKind == JsonValueKind.String
-            && (!DslVocabulary.LayoutSet.Contains(layEl.GetString()!) || (layEl.GetString() == DslVocabulary.AdventureLayout && dslMinor < DslVocabulary.AdventureMinor)))
+            && (!DslVocabulary.LayoutSet.Contains(layEl.GetString()!) || (layEl.GetString() == DslVocabulary.AdventureLayout && dslMinor < DslVocabulary.AdventureMinor)
+                || layEl.GetString() == DslVocabulary.DfcLayout)) // 0.3.38: a dfc card is split into its faces before this parser (ParseCardV06)
             bad ??= $"layout '{layEl.GetString()}' (multi-face) not implemented in Phase 2";
         foreach (var key in DslVocabulary.UnsupportedCardKeys)
             if (c.TryGetProperty(key, out _))
@@ -1634,6 +1641,13 @@ public static partial class DslLoader
             if (tgt != "self") { why = $"trigger sacrifice of '{tgt}' not implemented (a chosen sacrifice is O-29)"; return null; }
             if (delayed != null) { why = "delayed trigger sacrifice not implemented"; return null; }
             return new TriggerDef(ev, CardEffect.Sacrifice, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
+        }
+        if (node == "transform") // 0.3.38 (v0.27, §4, D73; 701.27a): "transform ~", the ability's own source
+        {
+            if (!v06Words) { why = "trigger effect 'transform' needs a v0.27 file"; return null; }
+            if (tgt != "self") { why = $"trigger transform of '{tgt}' not implemented"; return null; }
+            if (delayed != null) { why = "delayed trigger transform not implemented"; return null; }
+            return new TriggerDef(ev, CardEffect.Transform, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         }
         if (node == "pump" && v06Words && e.TryGetProperty("target", out var gEl) && gEl.ValueKind == JsonValueKind.Object && V06Tables.IsGroupPumpShape(gEl))
         {
