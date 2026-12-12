@@ -556,7 +556,7 @@ public sealed class V06Checker
         if (e.EnumerateObject().Count() != 1 || e.GetProperty("chosen").ValueKind != JsonValueKind.String)
         { Fail(RejectionCauses.Structure, $"selector '{field}' chosen reference must be {{\"chosen\": <kind>}}"); return; }
         string kind = e.GetProperty("chosen").GetString()!;
-        string want = field is "subtypes" or "anySubtypes" ? "creatureType" : field is "colors" or "anyColors" ? "color" : "";
+        string want = V06Tables.ChosenRefFields.TryGetValue(field, out var wk) ? wk : ""; // the manifest's selector.chosen.fields
         if (kind != want) { Fail(RejectionCauses.Parameter, $"selector '{field}' cannot hold a chosen '{kind}'"); return; }
         if (position != V06Tables.CostAffected) Fail(RejectionCauses.Unimplemented, $"selector '{field}' chosen reference at position {position} not implemented (costAffected only)");
     }

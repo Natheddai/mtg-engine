@@ -18,7 +18,13 @@ public static class B3LandTests
     internal static readonly string Seating = B3ManaTests.Card("b3_seating", "\"Land\"", "\"abilities\":["
         + "{\"kind\":\"replacement\",\"replaces\":{\"event\":\"entersBattlefield\",\"scope\":\"self\"},\"instead\":{\"node\":\"enterTapped\"},"
         + "\"duration\":\"indefinite\",\"unless\":{\"condition\":\"opponents\",\"atLeast\":2}}]", "");
-    internal static readonly string[] All = { Temple, Seating };
+    // Sunbillow Verge's shape: "{T}: Add {W}." and "{T}: Add {U}. Activate only if you control an Island or a Plains." (§3.5).
+    internal static readonly string Verge = B3ManaTests.Card("b3_verge", "\"Land\"", "\"abilities\":[" + BCards.Act(BCards.Tap, B3ManaTests.AddMana(",\"color\":\"W\""))
+        + "," + BCards.Act(BCards.Tap, B3ManaTests.AddMana(",\"color\":\"U\""),
+        ",\"activateIf\":{\"condition\":\"controls\",\"selector\":{\"of\":\"permanent\",\"anySubtypes\":[\"Island\",\"Plains\"]}}") + "]", "");
+    // A non-basic Plains (a Plains without the Basic supertype, 205.4c): the condition reads subtypes, not basics.
+    internal static readonly string Snowfield = B3ManaTests.Card("b3_snowfield", "\"Land\"", "\"subtypes\":[\"Plains\"],\"abilities\":[]", "");
+    internal static readonly string[] All = { Temple, Seating, Verge, Snowfield };
 
     private static CardDatabase? _db;
     internal static CardDatabase Db() => _db ??= Build();
@@ -103,6 +109,48 @@ public static class B3LandTests
         var temple = PlaySpecial(eng, "b3_temple");
         Assert.True(Lands(eng) < 5, "setup: fewer than five lands");
         Assert.False(eng.ManaSourceOffersForTest(0).Any(a => a.CardObjectId == temple.Id), "under five lands the Temple is no mana source while paying");
+        CostModifierTests.Finish(eng);
+    }
+
+    // ---------------------------------------------------------------- Sunbillow Verge (§3.5)
+    private static GameEngine VergeGame(ulong seed, string other)
+    {
+        var eng = TestHelpers.NewGame(new List<List<string>> { TestHelpers.Deck((other, 16), ("b3_verge", 6)), TestHelpers.Deck(("plains", 22)) }, seed, Db());
+        TestHelpers.KeepAllMulligans(eng);
+        return eng;
+    }
+
+    [MtgTest]
+    public static void Test_B3_Verge_NoIslandOrPlains_OnlyWhite()
+    {
+        // Two abilities stay two: the conditioned {U} ability is never folded into the plain one-colour land shape (regression:
+        // an activateIf carried whole as activateIfV06 made it look unconditioned, and its {U} replaced the {W}).
+        var eng = VergeGame(8815, "mountain");
+        var v = PlaySpecial(eng, "b3_verge");
+        Assert.False(Mine(eng, "plains").Any() || Mine(eng, "b3_snowfield").Any(), "setup: no Island or Plains");
+        var w = Prio(eng).Available.Where(a => a.CardObjectId == v.Id && a.Type is PriorityActionType.ActivateAbility or PriorityActionType.ActivateManaAbility).ToList();
+        Assert.True(w.Count == 1, $"only the {{W}} ability is offered (602.5): {w.Count} offers");
+        int w0 = eng.State.Players[0].Mana.White;
+        LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(Prio(eng).RequestId, 0, w[0].Type, v.Id, w[0].AbilityIndex)));
+        Assert.Equal(w0 + 1, eng.State.Players[0].Mana.White, "{W} added");
+        CostModifierTests.Finish(eng);
+    }
+
+    [MtgTest]
+    public static void Test_B3_Verge_NonBasicPlains_BlueOffered()
+    {
+        var eng = VergeGame(8816, "b3_snowfield");
+        TestHelpers.DrawUntilHas(eng, 0, "b3_snowfield");
+        TestHelpers.GoToMainFor(eng, 0);
+        TestHelpers.PlayLand(eng, 0, TestHelpers.HandCardOf(eng, 0, "b3_snowfield"));
+        Assert.True(Mine(eng, "b3_snowfield").Any(), "setup: a non-basic Plains");
+        var v = PlaySpecial(eng, "b3_verge");
+        var u = Prio(eng).Available.Where(a => a.CardObjectId == v.Id && a.Type is PriorityActionType.ActivateAbility or PriorityActionType.ActivateManaAbility).ToList();
+        Assert.True(u.Count == 2, $"with a Plains both abilities are offered: {u.Count} offers");
+        var blue = u.Single(a => a.Type == PriorityActionType.ActivateAbility); // the {W} is the plain land mana (Produces); the {U} an activated ability
+        int u0 = eng.State.Players[0].Mana.Blue;
+        LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(Prio(eng).RequestId, 0, blue.Type, v.Id, blue.AbilityIndex)));
+        Assert.Equal(u0 + 1, eng.State.Players[0].Mana.Blue, "{U} added");
         CostModifierTests.Finish(eng);
     }
 

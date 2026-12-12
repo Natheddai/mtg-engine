@@ -1,0 +1,25 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_dwalin",
+   "oracleId": "shape_dwalin",
+   "name": "Shape Dwalin",
+   "manaCost": "{1}{R/W}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Dwalin, Weaponmaster-shaped (its hybrid cost)",
+   "subtypes": [
+    "Dwarf",
+    "Warrior"
+   ],
+   "power": 3,
+   "toughness": 3,
+   "colors": [
+    "R",
+    "W"
+   ]
+  }
+ ]
+}

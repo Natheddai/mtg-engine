@@ -1,0 +1,48 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_incubator",
+   "oracleId": "shape_incubator",
+   "name": "Shape Incubator",
+   "manaCost": "{3}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Urza's Incubator-shaped",
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "self"
+     },
+     "instead": {
+      "node": "choose",
+      "choose": "creatureType"
+     },
+     "duration": "indefinite"
+    },
+    {
+     "kind": "costModifier",
+     "appliesTo": "spell",
+     "direction": "reduce",
+     "amount": {
+      "mana": "{2}"
+     },
+     "affected": {
+      "of": "spell",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       {
+        "chosen": "creatureType"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

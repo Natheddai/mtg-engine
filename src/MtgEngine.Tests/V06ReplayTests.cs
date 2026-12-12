@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
 
@@ -17,6 +18,7 @@ public static class V06ReplayTests
         var files = Directory.GetFiles(dir, "*.json.gz").OrderBy(f => f, StringComparer.Ordinal).ToList();
         Assert.Equal(8, files.Count, "eight golden logs");
         long events = 0;
+        var changed = new System.Collections.Generic.List<string>();
         foreach (var f in files)
         {
             string text;
@@ -30,11 +32,21 @@ public static class V06ReplayTests
             // seq strictly ascending by position (I16) in the old logs too
             for (int i = 1; i < log.Count; i++) Assert.True(log[i].Seq > log[i - 1].Seq, "Seq ascending " + Path.GetFileName(f));
             var rebuilt = GameEngine.RebuildFromLog(log);
-            Assert.Equal(root.GetProperty("stateHash").GetString(), GameSerialization.StateHash(rebuilt), "replayed state hash " + Path.GetFileName(f));
+            string want = root.GetProperty("stateHash").GetString()!;
+            if (GameSerialization.StateHash(rebuilt) != want) changed.Add(Path.GetFileName(f));
+            // 0.3.38 (D71): GameObject.AttackedTurn is state the 0.2.19 engine never tracked (set by the old logs' own
+            // AttackersDeclaredEvent). Everything that engine tracked must still replay identically: zero the new field, then compare.
+            Assert.Equal(want, GameSerialization.StateHash(WithoutPost0219Fields(rebuilt)), "replayed state hash " + Path.GetFileName(f));
             events += log.Count;
         }
-        Console.WriteLine($"  golden pre-0.3.0 logs: {files.Count} games, {events} events replay to the identical state hash");
+        // Pinned: all eight logs end with a former attacker on the battlefield, so every full hash moves, and only by this field.
+        Assert.Equal(8, changed.Count, "logs whose full hash moves only by AttackedTurn");
+        Console.WriteLine($"  golden pre-0.3.0 logs: {files.Count} games, {events} events replay to the identical state hash (AttackedTurn zeroed; moves {changed.Count})");
     }
+
+    // Fields added after 0.2.19 that the old logs' events now set, reset to their defaults. Add a field here only with a DECISIONS entry.
+    internal static GameState WithoutPost0219Fields(GameState s)
+        => s with { Objects = s.Objects.ToImmutableDictionary(kv => kv.Key, kv => kv.Value with { AttackedTurn = 0 }) };
 
     [MtgTest]
     public static void Test_CheckCard_ReportsCauseOnlyForRejectedV06Cards()

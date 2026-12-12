@@ -1455,6 +1455,17 @@ public sealed partial class GameEngine
         AutoAdvance();
     }
 
+    /// <summary>Test hook (0.3.38, D73): turn a transforming double-faced permanent over, as another effect would (701.27a); the
+    /// check-card stage uses it to reach a back face's abilities. Nothing happens to a permanent that is not one (701.27b).</summary>
+    internal void TestTransform(int objectId)
+    {
+        if (State.IsGameOver || !State.Objects.TryGetValue(objectId, out var o) || o.Zone != Zone.Battlefield) return;
+        if (!Cards.TryGet(o.DefinitionId, out var d) || d == null || (o.Transformed ? d.FrontFaceOf : d.BackFaceId) is not string other) return;
+        Append(new TransformedEvent(0, o.Id, other, !o.Transformed, o.TransformCount + 1));
+        Pending = null;
+        AutoAdvance();
+    }
+
     /// <summary>Test hook: set +1/+1 counters (absolute). 0.3.37: or hone counters (`kind` "hone"), as another effect removing them would.</summary>
     internal void TestSetCounters(int objectId, int count, string? kind = null)
     {

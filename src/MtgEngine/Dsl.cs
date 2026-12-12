@@ -550,6 +550,20 @@ public static class DslCapabilities
             ["selectorFields"] = DslVocabulary.EntryUnlessSelectorFields,
             ["evaluatedOn"] = "stateBeforeTheMove", // INT-6
         },
+        // 0.3.38 (v0.27, D71): what batch 3 added, each from its MINOR (Unimplemented before it): the nodes, the `other` scope
+        // (with replaces.affected, enterTapped only), the unless condition `opponents`, and the optional cost (reveal a card from hand).
+        ["nodesSince"] = DslVocabulary.EntryBatch3Nodes.ToDictionary(n => n, _ => DslVocabulary.Batch3Since),
+        ["scopesSince"] = new Dictionary<string, string> { ["other"] = DslVocabulary.Batch3Since },
+        ["otherScopeNodes"] = new[] { "enterTapped" },
+        ["affectedFields"] = DslVocabulary.EntryAffectedFields,
+        ["copySourceFields"] = DslVocabulary.EntryCopySourceFields,
+        ["chooseKinds"] = DslVocabulary.EntryChooseKinds,
+        ["unlessConditionsSince"] = new Dictionary<string, string> { ["opponents"] = DslVocabulary.Batch3Since },
+        ["optionalCost"] = new Dictionary<string, object>
+        {
+            ["since"] = DslVocabulary.Batch3Since, ["kinds"] = DslVocabulary.EntryOptionalCostKinds, ["defined"] = DslVocabulary.EntryOptionalCostDefined,
+            ["from"] = new[] { "hand" }, ["cardFields"] = DslVocabulary.EntryRevealCardFields, ["nodes"] = new[] { "enterTapped", "enterUntapped", "enterWithCounters" },
+        },
         ["tokens"] = "applied", // 0.3.38 (D41 amended, D71): a token applies its own self entries (printed, or copied: 707.5, O-16 closed) and other-scope entries (614.1d); entry choices are not asked for a token (O-47)
     };
     /// <summary>0.3.31 (v0.24, ruling 767b7d2): preventDamage amount words, the replacement gate's conditions, and how long a
@@ -1155,7 +1169,7 @@ public static partial class DslLoader
     private static bool IsLegacyLandMana(JsonElement a, List<string> types)
     {
         if (!types.Contains("Land")) return false;
-        foreach (var k in new[] { "timing", "limit", "zone", "activateIf" }) if (a.TryGetProperty(k, out _)) return false;
+        foreach (var k in new[] { "timing", "limit", "zone", "activateIf", "activateIfV06" }) if (a.TryGetProperty(k, out _)) return false; // 0.3.38: activateIfV06 too (a conditioned mana ability is never the plain land shape)
         if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || ef.GetArrayLength() != 1) return false;
         var e = ef[0];
         if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("node", out var n) || n.ValueKind != JsonValueKind.String || n.GetString() != "addMana") return false;

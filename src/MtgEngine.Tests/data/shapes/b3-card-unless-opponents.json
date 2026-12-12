@@ -1,0 +1,53 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_seating",
+   "oracleId": "shape_seating",
+   "name": "Shape Seating",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "Spectator Seating- and Spire Garden-shaped",
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "self"
+     },
+     "instead": {
+      "node": "enterTapped"
+     },
+     "duration": "indefinite",
+     "unless": {
+      "condition": "opponents",
+      "atLeast": 2
+     }
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "R",
+       "orColors": [
+        "W"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

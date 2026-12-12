@@ -275,6 +275,7 @@ public sealed record V06Tables(
         JoinSince(b3, "revealCard", "types", "subtypes", "anySubtypes", "supertypes");                           // §2.3: a card in hand that may be revealed
         JoinSince(b3, "entryAffected", "of", "types", "notTypes", "subtypes", "controller", "token");             // §2.4: the object as it would exist on the battlefield
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
+        JoinSince(b3, "conditionObject", "anySubtypes");                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
 
         // v0.5 target words, as selectors. The word -> selector map is the whole of the shorthand lowering.
         var shorthands = new Dictionary<string, Dictionary<string, string>>
@@ -822,6 +823,13 @@ public sealed record V06Tables(
         ["manaPatternHybrid"] = new Dictionary<string, object> { ["pattern"] = ManaPatternHybrid, ["since"] = DslVocabulary.Batch3Since },
         // 0.3.21 (W5, 107.3a): a card or Adventure `manaCost` holding one of these symbols is Unimplemented by name.
         ["manaCostUnimplementedSymbols"] = DslVocabulary.ManaCostUnimplementedSymbols,
+        // 0.3.38 (F1): in a mana cost or a mana amount, a symbol outside `manaPattern` (a hybrid symbol before manaPatternHybrid's
+        // `since`, a Phyrexian symbol, any other) is Unimplemented by name; a string with no symbol at all stays a Parameter.
+        ["manaSymbolUnknown"] = RejectionCauses.Unimplemented,
+        // 0.3.38 (v0.27, §5): "damage to each [selector]" and "a [selector] chosen at random" at `target`: node -> ability kinds;
+        // the selector has `of` permanent, `mode` each / random, and only `fields` (no shorthand word; not targeting).
+        ["eachTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch3Since, ["mode"] = "each", ["of"] = "permanent", ["fields"] = DamageEachFields, ["nodes"] = DamageEachNodes },
+        ["randomTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch3Since, ["mode"] = "random", ["of"] = "permanent", ["fields"] = DamageEachFields, ["nodes"] = RandomTargetNodes },
         // 0.3.21 (W4): the card's self `costModifier` (since 0.16): these fields; the same rules as the ability kind's.
         ["selfCostModifier"] = new Dictionary<string, object> { ["since"] = "0.16", ["fields"] = CostModifierFields(withAffected: false) },
         ["costModifier"] = new Dictionary<string, object>
@@ -857,6 +865,12 @@ public sealed record V06Tables(
                  ? new[] { new KeyValuePair<string, object?>("valuesSince", k.Value.ValuesSince.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value)) }
                  : Array.Empty<KeyValuePair<string, object?>>())
              .ToDictionary(x => x.Key, x => x.Value)),
+            // 0.3.38 (v0.27, §2.6): a `{"chosen": kind}` entry in these list fields is the value the source chose as it entered
+            // (614.1c); implemented at `positions` only (Unimplemented elsewhere; Parameter for another kind; Vocabulary before `since`).
+            ["chosen"] = new Dictionary<string, object>
+            {
+                ["since"] = DslVocabulary.Batch3Since, ["fields"] = ChosenRefFields, ["positions"] = new[] { CostAffected },
+            },
             ["nestedPositions"] = NestedSelectorPositions, // 0.3.37 (v0.26): positions whose selectors need no `of`/`self` (attachedBy, anyOf members, trigger `by`)
             ["shorthands"] = Shorthands,
             // AE: shorthand rows a v0.1-v0.5 file can't use (lowering skips them); position -> words.
@@ -961,6 +975,9 @@ public sealed record V06Tables(
     public static readonly string[] TriggerTargetAnyNodes = { "addCounters", "damage" };
     /// <summary>0.3.37 (v0.26): positions of nested selectors: they read the outer selector's object (anyOf), its attachments
     /// (attachedBy) or the spell or ability's controller (trigger `by`), so they carry no `of`/`self` (manifest selector.nestedPositions).</summary>
+    /// <summary>0.3.38 (v0.27, §2.6): the list fields that may hold a `{"chosen": kind}` entry, and the kind each takes.</summary>
+    public static readonly Dictionary<string, string> ChosenRefFields = new(StringComparer.Ordinal)
+    { ["anyColors"] = "color", ["anySubtypes"] = "creatureType", ["colors"] = "color", ["subtypes"] = "creatureType" };
     public static readonly string[] NestedSelectorPositions = { "anyOfMember", "attachedBy", "triggerBy", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource" }; // 0.3.38: the v0.27 positions
     /// <summary>0.3.37: counter kinds implemented only in some ability kinds (manifest `counterKindsImplemented`).</summary>
     /// <summary>0.3.37: effect slots implemented only in some ability kinds (manifest `effectSlotKinds`): damage `source` (triggered).</summary>
