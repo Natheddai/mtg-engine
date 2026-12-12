@@ -3,35 +3,42 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.39, Card DSL schema **v0.27** (unchanged). Player surface `PlayerApi` **1.3.0** (additive, never
-  serialized: `AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`, `SearchLibraryRequest.Sentence`, `CardDefinitions` on
-  the search, arrange and assign requests, `CardFactsView.Abilities`). Runtime .NET 10 (D66). `dist/engine-player-0.3.39/` and
-  `dist/engine-checkcard-0.3.39/`, each with `BUILD.txt` (commit, SDK, command); CI's `dist-check` job rebuilds the newest folders
-  from it and compares every file (the 0.3.38 folders were removed; the relay keeps them).
-- **This slice (rulings `ENGINE-2026-12-12-72e517c-card-text`, `ENGINE-2026-12-12-191d33b` (walkthrough review); PR 14):** card
-  text says what the engine does for every ability part of every deck card (activated and hand abilities, granted abilities,
-  tokens, computed amounts; ~20 wrong sentences fixed; `CardTextCoverageTests` + golden `deck-card-text.txt` on vendored
-  `decks-text/` = relay `compiler-decks-87975a7`); menu, target and search sentences; a search names the cards it chooses among, to
-  the searching seat only (P2 tests, ablation `SearchToOtherSeats`). `Purpose`/`Description` keep their 0.3.38 bytes, so logs and
-  the fuzz digest are unchanged. Deterministic build stamp, `BUILD.txt`, `dist-check`, actions pinned by SHA. D74.
-- **Current ruling:** `ENGINE-2026-12-12-191d33b` (with `72e517c-card-text`). Earlier: `41a321a`.
-- **Next:** the build review of PR 14. Then the Treasure ruling (`ENGINE-2026-12-12-d4d8d32-treasure-cancel`, engine 0.3.40),
-  then the combat preview (PlayerApi minor after 1.3.0). Play re-pins to 1.3.0 for the card text (`PLAYER_API.md`).
+- **Version:** engine 0.3.40, Card DSL schema **v0.27** (unchanged). Player surface `PlayerApi` **1.4.0** (additive: `Sacrifices`
+  on `ManaStep` and `ManaSourceOption`, `DecisionRequest.Cancelable`, all never serialized; `CancelResponse`, a logged response).
+  Runtime .NET 10 (D66). `dist/engine-player-0.3.40/` and `dist/engine-checkcard-0.3.40/`, each with `BUILD.txt`; CI's
+  `dist-check` job rebuilds the newest folders and compares every file (the 0.3.39 folders were removed; the relay keeps them).
+- **This slice (rulings `ENGINE-2026-12-12-d4d8d32-treasure-cancel`, `ENGINE-2026-12-12-0848ff3` (walkthrough review); PR 15):**
+  a mana ability costing {T} and/or sacrificing its source (a Treasure) is planned and offered while paying, sacrificed last; a
+  cast or activation nothing can pay for is refused at its start with one message, a cast target that makes it unpayable is
+  refused at the prompt (which stays open), a spell a target-dependent reduction could make cheaper is checked at its chosen
+  target; every request of a staged, uncommitted cast or activation is `Cancelable` and `CancelResponse` drops it. The engine
+  never leaves an unpayable payment request pending (`PaymentGuardForTest` in `ValidateState`). Fuzz agent: other targets after a
+  refusal, then cancel. Fuzz digest moves; `fuzz-digest - restore-0.3.39` gives 0.3.39's. D75.
+- **Current ruling:** `ENGINE-2026-12-12-0848ff3` (with `d4d8d32-treasure-cancel`). Earlier: `191d33b`.
+- **Next:** the build review of PR 15. Then the combat preview (PlayerApi 1.5.0, D67). Play re-pins to 1.4.0 (its re-pin ruling,
+  part B: play 0.1.12 on 0.3.40).
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards (`DeckGameTests`, seeds 0-9; vendored relay
   `compiler-decks-cb453d1`, DSL stamp 0.24, `DeckGameTests.VendoredDslStamp`).
 - **Command zone:** parts A and B done. **Cost modifiers:** parts 1 and 2 done; not yet: coloured reductions, {X}, alternative
   costs, "costs N", "historic".
-- **Report:** `reports/2026-12-12-bac1e41.md` (the slice's last commit).
-- **This slice touched:** `Describe.cs`, `Decisions.cs`, `PlayerApi.cs`, `Engine.cs`, `EngineActivated.cs`, `EngineManaPayment.cs`,
-  `EngineSearch.cs`, `Costs.cs` (printed modifiers for card text), `Dsl.cs` (version); both csproj files (build stamp); `.github/workflows` (pins, `dist-check`),
-  `tools/dist-check.sh`; tests `CardTextTests`, `SearchNamesTests`, `CardTextCoverageTests` + golden, `decks-text/`, describe
-  expectations, version pins; docs PLAYER_API, DECISIONS (D74); `contract/` (manifest version, COMPILER_README).
+- **Report:** `reports/2026-12-12-fb5c758.md` (the slice's last commit).
+- **This slice touched:** `Decisions.cs` (`Cancelable`, `Sacrifices`, `CancelResponse`), `EngineAffordable.cs` (sources, order,
+  ablation switch), `EngineManaPayment.cs` (commit of sacrifice sources, refusal message, guard), `Engine.cs` (start and target
+  refusal, cancel), `EngineActivated.cs` (activation refusal, cancelable requests), `Costs.cs` (`TargetDependentReduction`),
+  `PlayerApi.cs`, `Dsl.cs` (versions); tests `TreasureCancelTests` (new), `FuzzTests` (agent, guard, `restore-0.3.39`), changed
+  expectations in `PlayerSurfaceTests`, `B3ManaTests`, `ComputedAmountTests`, three `RuleTests_*`, version pins; docs PLAYER_API
+  (§4, §4a, new §4b), DECISIONS (D75, D68 cross-reference); `contract/` (manifest version, COMPILER_README).
 - **Queued (no work now):** a spell `pump`/`grantKeyword` on a group; computed amounts in a spell pump; a `stats` field in
   `watcherSource`; becomesTarget from copies and retargeting (O-44); C3 counter-amount modifiers (O-15). Player surface later
   minors: `EventsFor` (§3), revealed cards in the view (O-46), per-id sentences for trigger and replacement order (A-4), a JSON form of
   `Payable`.
 
 ## Open items
+- **O-50** — Ruling d4d8d32-treasure-cancel item 7 (D75): now that cancel exists, an activation could offer every legal target
+  (601.2c, D68 (2)'s general form) instead of only those the pool plus the planned sources pay; not done. Also from review Q2: a
+  spell that a target-dependent reduction could make cheaper is offered with the untargeted `Affordable` (its chosen target is
+  checked), so the offer can say not affordable for a cast some target would allow. Batch 3 review L2 (Fíli and Kíli's restricted
+  mana in planning) is not covered by this slice and stays carried with R-7's rest (restricted and listed mana in planning).
 - **O-49** — Found in 0.3.39's card text (Q1(a)): Thorin, Company's Leader's trigger counts combat damage to a player only; its
   Oracle text says "a player or battle". Battles are not in the engine; the card text says what the engine does ("to a player").
 - **O-48** — Found in 0.3.38's checker work (K3, pre-existing, D7's M1): with no second creature able to block, the engine accepts
