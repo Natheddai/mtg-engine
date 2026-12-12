@@ -416,9 +416,8 @@ public static class ComputedAmountTests
     {
         var d = DslLoader.LoadFromJson(Doc(Dain)).All.First();
         var text = Describe.Card(d);
-        Assert.Contains(text, "deal X damage to each opponent");
-        Assert.Contains(text, "X is the number of matching permanents");
-        Assert.Contains(Describe.Card(DslLoader.LoadFromJson(Doc(Feast)).All.First()), "X is 2 for each matching permanent");
+        Assert.Contains(text, "ca_dain deals X damage to each opponent. X is the number of Dwarves you control."); // 0.3.39 (D74)
+        Assert.Contains(Describe.Card(DslLoader.LoadFromJson(Doc(Feast)).All.First()), "X is two times the number of");
     }
 
     /// <summary>D57: one count. A counted cost amount (`per`, `totalManaValue`) is read by Amounts (IL), and Costs has no count of its own.</summary>

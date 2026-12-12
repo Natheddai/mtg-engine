@@ -21,6 +21,13 @@ public static class Costs
     /// <summary>601.2f: the engine pays the total locked in at the payment request (false only under the NoLockIn ablation).</summary>
     internal static bool LockIn => (TestAblation & Ablation.NoLockIn) == 0;
 
+    /// <summary>0.3.39 (D74): a card's printed cost modifiers (its own "this spell costs" and its static ones) and an activated
+    /// ability's own, handed to card text (`Describe`) as data. I11: the modifier fields are still read only here; nothing outside
+    /// `Costs` computes a total from them.</summary>
+    internal static (CostModifierDef? Self, IReadOnlyList<CostModifierDef> Statics) PrintedModifiers(CardDefinition def) =>
+        (def.SelfCostModifier, (IReadOnlyList<CostModifierDef>?)def.CostModifiers ?? Array.Empty<CostModifierDef>());
+    internal static CostModifierDef? PrintedModifier(ActivatedDef a) => a.SelfCostModifier;
+
     /// <summary>Total cost for <paramref name="caster"/> to cast <paramref name="def"/> (the definition being cast: the Adventure's
     /// for an Adventure) with <paramref name="targets"/>: printed cost, cost modifiers (static ones on the battlefield and the
     /// card's own self modifier), then ward of targeted opponents' permanents.</summary>

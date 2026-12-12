@@ -44,7 +44,7 @@ public static class ITests
     private static readonly string Drain = Spell("i_drain", "Test Drain", "{0}", "You lose 19 life.", "").Replace("{\"node\":\"search\",}", "{\"node\":\"loseLife\",\"target\":{\"controller\":\"you\",\"of\":\"player\"},\"amount\":19}");
 
     private static CardDatabase? _db;
-    private static CardDatabase Db() => _db ??= Build();
+    internal static CardDatabase Db() => _db ??= Build();
     private static CardDatabase Build()
     {
         var merged = TestHelpers.Cards().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
@@ -56,15 +56,15 @@ public static class ITests
     }
     internal static IEnumerable<CardDefinition> FuzzLoad() => Build().All.Where(d => d.Id is "cultivate" or "rampant_growth" or "dwarven_recruiter" or "i_dwarf");
 
-    private static void Finish(GameEngine eng)
+    internal static void Finish(GameEngine eng)
     {
         FuzzTests.ValidateState(eng);
         Assert.True(GameSerialization.StatesEqual(eng.State, GameEngine.RebuildFromLog(eng.Log.ToList())), "replay-from-log must equal live state");
     }
 
     /// <summary>A game where player 0 holds `spell` in their first main phase with enough mana, nothing else on the stack.</summary>
-    private static GameEngine Ready(string spell, ulong seed, params (string Id, int N)[] library) => ReadyOn("forest", spell, seed, library);
-    private static GameEngine ReadyOn(string land, string spell, ulong seed, params (string Id, int N)[] library)
+    internal static GameEngine Ready(string spell, ulong seed, params (string Id, int N)[] library) => ReadyOn("forest", spell, seed, library);
+    internal static GameEngine ReadyOn(string land, string spell, ulong seed, params (string Id, int N)[] library)
     {
         var deck = new List<(string, int)>(library) { (land, 14), (spell, 4) };
         var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Seed = seed, Cards = Db(),
@@ -78,13 +78,13 @@ public static class ITests
     }
 
     /// <summary>Cast `spell` and pass until the first search decision (auto-answers off). Returns it.</summary>
-    private static DecisionRequest CastTo(GameEngine eng, string spell)
+    internal static DecisionRequest CastTo(GameEngine eng, string spell)
     {
         TestHelpers.AutoAnswerSearch = false;
         TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, spell));
         return PassToSearch(eng);
     }
-    private static DecisionRequest PassToSearch(GameEngine eng)
+    internal static DecisionRequest PassToSearch(GameEngine eng)
     {
         for (int i = 0; i < 300; i++)
         {
@@ -96,8 +96,8 @@ public static class ITests
         }
         throw new Exception("no search decision");
     }
-    private static void Done(GameEngine eng) { TestHelpers.AutoAnswerSearch = true; TestHelpers.ResolveAll(eng); Finish(eng); }
-    private static SubmitResult Find(GameEngine eng, SearchLibraryRequest q, params int[] ids) => eng.SubmitDecision(new SearchLibraryResponse(q.RequestId, q.PlayerIndex, ids.ToImmutableArray()));
+    internal static void Done(GameEngine eng) { TestHelpers.AutoAnswerSearch = true; TestHelpers.ResolveAll(eng); Finish(eng); }
+    internal static SubmitResult Find(GameEngine eng, SearchLibraryRequest q, params int[] ids) => eng.SubmitDecision(new SearchLibraryResponse(q.RequestId, q.PlayerIndex, ids.ToImmutableArray()));
     private static string Def(GameEngine eng, int id) => eng.State.Objects[id].DefinitionId;
     private static List<ObjectMovedZoneEvent> SearchMoves(GameEngine eng, int from) => eng.Log.Skip(from).OfType<ObjectMovedZoneEvent>().Where(m => m.Reason == "search").ToList();
 

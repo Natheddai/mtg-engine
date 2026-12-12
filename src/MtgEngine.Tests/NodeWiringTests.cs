@@ -314,11 +314,11 @@ public static class NodeWiringTests
             ["t_bolt"] = "Bolt {R} — Sorcery\nDeal three damage to target creature.",
             ["t_fires"] = "Fires {1}{R} — Sorcery\nDeal two damage to each opponent.",
             ["t_edict"] = "Edict {1}{B} — Sorcery\nEach opponent loses two life.",
-            ["t_raise"] = "Raise {1}{W} — Instant\nCreate two 1/1 Soldier creature tokens.",
+            ["t_raise"] = "Raise {1}{W} — Instant\nCreate two 1/1 colorless Soldier creature tokens.",
             ["t_hunger"] = "Hunger {1}{G} — Instant\nPut a +1/+1 counter on target creature.",
             ["t_unsummon"] = "Unsummon {U} — Instant\nReturn target creature to its owner's hand.",
             ["t_tuck"] = "Tuck {1}{U} — Sorcery\nPut target creature on top of its owner's library.",
-            ["t_burn"] = "Burn {1}{R} — Creature — Imp\nWhenever Burn attacks, deal one damage to each opponent.",
+            ["t_burn"] = "Burn {1}{R} — Creature — Imp\nWhenever Burn attacks, Burn deals one damage to each opponent.",
             ["t_leech"] = "Leech {1}{B} — Creature — Leech\nWhen Leech dies, each opponent loses two life.",
         };
         foreach (var kv in cases)

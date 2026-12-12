@@ -69,9 +69,14 @@ public sealed partial class GameEngine
         if (max == 0) return AfterFound(st); // nothing can be found: no choice to make (701.23b), the rest still happens
         int rid = NextReq();
         _search = st with { RequestId = rid };
-        Pending = new SearchLibraryRequest(rid, searcher, causeStack, owner, State.Players[owner].Library, eligible, min, max, SearchPurpose(spec));
+        Pending = new SearchLibraryRequest(rid, searcher, causeStack, owner, State.Players[owner].Library, eligible, min, max, SearchPurpose(spec))
+            { Sentence = Describe.SearchRequestSentence(spec), CardDefinitions = DefinitionsOf(State.Players[owner].Library) };
         return false;
     }
+
+    /// <summary>0.3.39: each card's definition id, same order (a searcher's own library or found cards, 701.23a).</summary>
+    private ImmutableArray<string> DefinitionsOf(ImmutableArray<int> ids)
+        => ids.Select(id => State.Objects.TryGetValue(id, out var o) ? o.DefinitionId : "").ToImmutableArray();
 
     private static string SearchPurpose(SearchSpec s)
         => s.Shuffle == "beforePlacing" ? "found cards go on top in your order" : string.Join(", ", s.Then.Select(t => (t.Count < 0 ? "all" : t.Count.ToString()) + " to " + t.To));
@@ -110,7 +115,7 @@ public sealed partial class GameEngine
             {
                 int rid = NextReq();
                 _search = st with { RequestId = rid, Stage = "arrange" };
-                Pending = new ArrangeLibraryTopRequest(rid, st.Owner, st.CauseStack, found); // 401.4: the owner orders them
+                Pending = new ArrangeLibraryTopRequest(rid, st.Owner, st.CauseStack, found) { CardDefinitions = DefinitionsOf(found) }; // 401.4: the owner orders them
                 return false;
             }
             return FinishBeforePlacing(st, found);
@@ -120,7 +125,7 @@ public sealed partial class GameEngine
         {
             int rid = NextReq();
             _search = st with { RequestId = rid, Stage = "assign" };
-            Pending = new AssignFoundCardsRequest(rid, st.Searcher, st.CauseStack, found, slots.ToImmutableArray());
+            Pending = new AssignFoundCardsRequest(rid, st.Searcher, st.CauseStack, found, slots.ToImmutableArray()) { CardDefinitions = DefinitionsOf(found) };
             return false;
         }
         // INT-10: with fewer cards than slots (or one destination), the slots fill in written order: Cultivate's lone card goes

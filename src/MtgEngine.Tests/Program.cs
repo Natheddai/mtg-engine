@@ -64,6 +64,7 @@ public static class Program
         if (args[0] == "schema-diff" && args.Length >= 3) return SchemaDiff.RunFiles(args[1], args[2]);
         if (args[0] == "fuzz-digest") // 0.3.32: per-seed log digests; `fuzz-digest [path] [hide-new-offers] [exclude-multitype] [exclude-batch1] [exclude-batch2] [exclude-batch3]`
             return FuzzTests.RunDigest(args.Length >= 2 && args[1] != "-" ? args[1] : null, args.Skip(2).Contains("hide-new-offers"), args.Skip(2).Contains("exclude-multitype"), args.Skip(2).Contains("exclude-batch1"), args.Skip(2).Contains("exclude-batch2"), args.Skip(2).Contains("exclude-batch3"));
+        if (args[0] == "card-text-golden") return CardTextCoverageTests.RunGolden(args.Length >= 2 ? args[1] : null); // 0.3.39: golden/deck-card-text.txt
         if (args[0] == "verdicts-random") return RandomOracleCrossCheck.RunVerdicts();
         if (args[0] == "examples-v06" && args.Length >= 2) return ExamplesV06.Run(args[1]);
         Console.Error.WriteLine("usage: [capabilities | check-card <file> | describe <file> | schema-diff <old> <new>]");

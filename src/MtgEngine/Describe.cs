@@ -3,16 +3,35 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
 using System.Text.Json;
-// Deterministic plain-English renderer for Card DSL v0.1 documents.
-// The card compiler diffs this output against oracle text: every supported
-// node has exactly one template, templates are stable (fixed order, fixed
-// wording, numbers as words), and unsupported cards render their reason
-// instead of failing. No engine state, no randomness.
+// Deterministic plain-English renderer for loaded card definitions (CardFactsView.Text, the `describe` CLI, the menu and
+// request sentences of 0.3.39). Every supported node has one template, templates are stable (fixed order, fixed wording,
+// numbers in effects as words, costs as Oracle prints them), and a node with no template renders the marker
+// `(an ability this text doesn't describe yet)` instead of an enum name or a placeholder (ruling 72e517c §2, D74).
+// The text says what the engine does: it reads the loaded definition, never the Oracle text. No engine state, no randomness.
 namespace MtgEngine;
 
 public static class Describe
 {
     public sealed record CardText(string Id, string Name, string Outcome, string Text);
+
+    /// <summary>0.3.39 (ruling 72e517c §2): printed wherever a part has no template. CardTextCoverageTests fails on it.</summary>
+    public const string Marker = "(an ability this text doesn't describe yet)";
+
+    /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
+    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated }
+    public readonly record struct AbilityRef(PartKind Kind, int Index)
+    {
+        public override string ToString() => Kind switch
+        {
+            PartKind.EntersTapped => "enters tapped", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
+            PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
+            PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
+            PartKind.Spell => "spell", _ => $"activated {Index}",
+        };
+    }
+
+    /// <summary>TEST-ONLY ablation (CardTextCoverageTests): the activated abilities' lines are left out. Never set by engine code.</summary>
+    internal static bool TestActivatedPartsOff { get; set; }
 
     /// <summary>Render one loaded card definition. Never throws for loader output.</summary>
     public static string Card(CardDefinition def, CardDatabase? db = null)
@@ -23,8 +42,42 @@ public static class Describe
             lines.Add("Unsupported: " + (def.UnsupportedReason ?? "unsupported"));
             return string.Join("\n", lines);
         }
-        foreach (var s in BodySentences(def, db)) lines.Add(s);
+        foreach (var p in Parts(def, db)) lines.Add(p.Text);
         return string.Join("\n", lines);
+    }
+
+    /// <summary>0.3.39: the lines of a supported definition's text, each with the slot it renders, in printed order. Card joins
+    /// their strings (one code path).</summary>
+    public static IReadOnlyList<(AbilityRef Ref, string Text)> Parts(CardDefinition def, CardDatabase? db = null)
+    {
+        var o = new List<(AbilityRef, string)>();
+        if (def.EntersTapped) o.Add((new(PartKind.EntersTapped, 0), $"{def.Name} enters the battlefield tapped."));
+        var kws = def.Keywords ?? new List<string>();
+        for (int i = 0; i < kws.Count; i++) o.Add((new(PartKind.Keyword, i), KeywordSentence(def, kws[i])));
+        var printedCm = Costs.PrintedModifiers(def); // I11: cost modifiers are read through Costs (0.3.39)
+        if (printedCm.Self is { } scm) o.Add((new(PartKind.SelfCostModifier, 0), SelfCostSentence(scm, "spell", "cast", def.Name)));
+        if (def.Statics != null)
+            for (int i = 0; i < def.Statics.Count; i++) o.Add((new(PartKind.Static, i), StaticSentence(def, def.Statics[i], db)));
+        for (int i = 0; i < printedCm.Statics.Count; i++) o.Add((new(PartKind.CostModifier, i), CostModifierSentence(def, printedCm.Statics[i])));
+        // H1 (0.3.15, walkthrough 2026-11-27 §5): basic land types print their intrinsic mana as Oracle reminder text, in printed
+        // order ("({T}: Add {R} or {W}.)"); a folded spelled-out copy is not printed twice; any other printed mana ability is.
+        var basicColors = (def.Types ?? new List<string>()).Contains("Land", StringComparer.OrdinalIgnoreCase)
+            ? (def.Subtypes ?? new List<string>()).Select(EffectHooks.BasicLandTypeColor).Where(c => c != null).Select(c => ManaLetter(c!.Value)).Distinct().ToList()
+            : new List<string>();
+        if (basicColors.Count > 0) o.Add((new(PartKind.IntrinsicMana, 0), "({T}: Add " + OrList(basicColors) + ".)"));
+        if (def.Produces.HasValue && !def.ProducesIsIntrinsic) o.Add((new(PartKind.Produces, 0), "{T}: Add " + ManaLetter(def.Produces.Value) + "."));
+        if (def.Replacements != null)
+            for (int i = 0; i < def.Replacements.Count; i++) o.Add((new(PartKind.Replacement, i), ReplacementSentence(def, def.Replacements[i], db)));
+        var trs = def.Triggers ?? new List<TriggerDef>();
+        for (int i = 0; i < trs.Count; i++) o.Add((new(PartKind.Trigger, i), TriggerSentence(def, trs[i], db)));
+        if (def.IsSpell || def.Effect is CardEffect.CopyPermanent or CardEffect.CopySpell)
+        {
+            var ss = SpellSentence(def, db);
+            if (!string.IsNullOrEmpty(ss)) o.Add((new(PartKind.Spell, 0), ss));
+        }
+        if (!TestActivatedPartsOff && def.Activated != null)
+            foreach (var a in def.Activated) o.Add((new(PartKind.Activated, a.Index), ActivatedSentence(def, a, db)));
+        return o;
     }
 
     /// <summary>Describe every card in DSL JSON (a doc or single card). Testable core.</summary>
@@ -79,7 +132,358 @@ public static class Describe
         return doc.RootElement.GetProperty("outcome").GetString() == "ok" ? 0 : 1;
     }
 
-    // --- rendering ---
+    // ================================================================== activated abilities (walkthrough §2.1)
+
+    /// <summary>0.3.39: one activated ability as a player reads it: `[From your hand — ][Equip ]costs: effects.[ restrictions]`.
+    /// <paramref name="name"/> is the object's name for self references (default: the definition's).</summary>
+    public static string ActivatedSentence(CardDefinition def, ActivatedDef a, CardDatabase? db = null, string? name = null)
+    {
+        name ??= def.Name;
+        var costs = CostParts(a.Costs, name);
+        bool equip = a.Keyword == "equip";
+        string label = "";
+        if (equip)
+        {
+            var quality = a.Effects.Select(e => e.TargetQuality).FirstOrDefault(q => q != null);
+            label = "Equip " + (quality != null ? EquipQualityLabel(ParseSelector(quality)) + " " : "");
+        }
+        string costText = costs.Count == 0 ? "{0}" : string.Join(", ", costs);
+        string head = (a.Zone == "hand" ? "From your hand — " : "") + label + costText + ": ";
+        var sentences = EffectSentences(a.Effects, name, db, null, null);
+        var tail = new List<string>();
+        if (a.Timing == "sorcery") tail.Add("Activate only as a sorcery.");
+        if (a.OncePerTurn) tail.Add("Activate only once each turn.");
+        if (a.IfControlsDef != null) tail.Add($"Activate only if you control {DefNoun(a.IfControlsDef, db)}.");
+        if (a.IfControlsCommander) tail.Add("Activate only if you control your commander.");
+        if (a.IfCondV06 != null) tail.Add("Activate only if " + CondPhrase(a.IfCondV06) + ".");
+        if (Costs.PrintedModifier(a) is { } scm) tail.Add(SelfCostSentence(scm, "ability", "activate", name));
+        return head + string.Join(" ", sentences.Concat(tail));
+    }
+
+    /// <summary>0.3.39: one triggered ability of <paramref name="def"/> as a sentence (the card text's line).</summary>
+    public static string TriggerText(CardDefinition def, TriggerDef t, CardDatabase? db = null) => TriggerSentence(def, t, db);
+
+    /// <summary>0.3.39: a granted activated ability's text (113.10), the same function as a printed one, with "this creature" as
+    /// its source's name.</summary>
+    private static string GrantedText(GrantedAbility g, CardDatabase? db)
+    {
+        var src = new CardDefinition("", "this creature", "", null, null, null, "");
+        if (g.Trigger != null) return TriggerSentence(src, g.Trigger, db);
+        if (g.Activated != null) return ActivatedSentence(src, g.Activated, db, "this creature");
+        return Marker;
+    }
+
+    private static List<string> CostParts(AbilityCosts c, string name)
+    {
+        var l = new List<string>();
+        if (c.Mana != null) l.Add(c.Mana.ToString());
+        if (c.Tap) l.Add("{T}");
+        if (c.Untap) l.Add("{Q}");
+        if (c.PayLife > 0) l.Add($"Pay {c.PayLife} life");
+        if (c.RemoveP1P1 > 0) l.Add(c.RemoveP1P1 == 1 ? $"Remove a +1/+1 counter from {name}" : $"Remove {NumberWord(c.RemoveP1P1)} +1/+1 counters from {name}");
+        if (c.DiscardSelf) l.Add($"Discard {name}");
+        if (c.DiscardCount > 0) l.Add(c.DiscardCount == 1 ? "Discard a card" : $"Discard {NumberWord(c.DiscardCount)} cards");
+        if (c.SacrificeSelf) l.Add($"Sacrifice {name}");
+        return l;
+    }
+
+    /// <summary>"Equip legendary creature", "Equip commander", "Equip Human" (702.6c).</summary>
+    private static string EquipQualityLabel(Selector q)
+    {
+        if (q.Commander == true) return "commander";
+        var w = L(q.Supertypes).Select(x => x.ToLowerInvariant()).Concat(L(q.Subtypes)).ToList();
+        if (L(q.Subtypes).IsEmpty) w.Add("creature");
+        return string.Join(" ", w);
+    }
+
+    /// <summary>The effects of an ability as sentences: mana effects that follow each other join ("Add {R}{G}"); a second effect
+    /// is its own sentence unless it runs only "if you do".</summary>
+    private static List<string> EffectSentences(IReadOnlyList<AbilityEffect> effects, string name, CardDatabase? db, string? targetSpec, string? eventKind)
+    {
+        var out_ = new List<string>();
+        for (int i = 0; i < effects.Count; i++)
+        {
+            var e = effects[i];
+            string clause; var extra = new List<string>();
+            if (e.Effect == CardEffect.AddMana)
+            {
+                var run = new List<AbilityEffect> { e };
+                while (i + 1 < effects.Count && effects[i + 1].Effect == CardEffect.AddMana && IsFixedMana(e) && IsFixedMana(effects[i + 1])
+                       && !effects[i + 1].Optional && !effects[i + 1].IfYouDid) run.Add(effects[++i]);
+                clause = ManaClause(run, extra);
+            }
+            else clause = EffectClause(e, name, db, targetSpec, eventKind) ?? Marker;
+            if (clause != Marker && e.Optional) clause = MayClause(clause, name);
+            string s = clause == Marker ? Marker : e.IfYouDid && out_.Count > 0 ? "If you do, " + clause + "." : Cap(clause) + ".";
+            out_.Add(s);
+            out_.AddRange(extra);
+        }
+        return out_;
+    }
+
+    private static bool IsFixedMana(AbilityEffect e) => e.Color != null && e.Choice == null && !e.FromCommanderIdentity && e.Combinations == null
+        && e.CouldProduce == null && e.SpendOnlyCast == null && e.RiderSpentOn == null && e.Amount == null;
+
+    private static string ManaClause(List<AbilityEffect> run, List<string> extra)
+    {
+        var e = run[0];
+        string clause;
+        if (run.All(IsFixedMana)) clause = "add " + string.Concat(run.Select(x => string.Concat(Enumerable.Repeat(ManaLetter(x.Color!.Value), Math.Max(1, x.Value)))));
+        else if (e.FromCommanderIdentity) clause = "add one mana of any color in your commander's color identity";
+        else if (e.Combinations is { } cb) clause = "add " + OrList(cb.Select(c => string.Concat(c.Select(ManaLetter))).ToList());
+        else if (e.CouldProduce != null) clause = "add one mana of any color that " + Noun(ParseSelector(e.CouldProduce), true) + " could produce";
+        else if (e.Choice is { } ch)
+        {
+            bool all = new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green }.All(ch.Contains);
+            string colors = all ? "any color" : OrList(ch.Select(ManaLetter).ToList());
+            clause = e.Value <= 1 ? (all ? "add one mana of any color" : "add " + colors)
+                : $"add {NumberWord(e.Value)} mana of {(all ? "any one color" : "one color: " + colors)}";
+        }
+        else if (e.Color is { } col) clause = "add " + string.Concat(Enumerable.Repeat(ManaLetter(col), Math.Max(1, e.Value)));
+        else return Marker;
+        if (e.SpendOnlyCast != null) extra.Add("Spend this mana only to cast " + Noun(ParseSelector(e.SpendOnlyCast), true, false) + ".");
+        if (e.RiderSpentOn != null && e.RiderKeyword != null)
+            extra.Add($"If that mana is spent on {ANoun(ParseSelector(e.RiderSpentOn), false)}, that spell gains {KeywordPhrase(e.RiderKeyword)} until end of turn.");
+        return clause;
+    }
+
+    /// <summary>"you may draw a card"; "you may have Vrondiss deal one damage to itself" (603.5).</summary>
+    private static string MayClause(string clause, string name)
+    {
+        if (clause.StartsWith("you ", StringComparison.Ordinal)) return "you may " + clause[4..];
+        if (clause.StartsWith(name + " deals ", StringComparison.Ordinal)) return $"you may have {name} deal " + clause[(name.Length + 7)..];
+        return "you may " + clause;
+    }
+
+    /// <summary>0.3.39: one effect's clause (lower-case start, no full stop), or null when it has no template. The one function for
+    /// activated, granted and triggered effects (I9). <paramref name="eventKind"/> names who "that player" is for a triggered
+    /// damage to the trigger's player.</summary>
+    private static string? EffectClause(AbilityEffect e, string name, CardDatabase? db, string? targetSpec, string? eventKind)
+    {
+        string amount = e.Amount != null ? "X" : NumberWord(e.Value);
+        string? tail = e.Amount != null ? AmountTail(e.Amount, name) : null;
+        string? c = e.Effect switch
+        {
+            CardEffect.DrawCards => e.Amount != null ? "draw X cards" : e.Value == 1 ? "draw a card" : $"draw {NumberWord(e.Value)} cards",
+            CardEffect.GainLife => $"you gain {LifeAmount(e)} life",
+            CardEffect.LoseLife => PlayerWord(e.Word != "" ? e.Word : e.TargetPlayer) switch
+            {
+                null => null,
+                var (who, one) => $"{who} {(one ? "loses" : "lose")} {LifeAmount(e)} life",
+            },
+            CardEffect.DamageAny => DamageClause(e, name, amount, targetSpec, eventKind),
+            CardEffect.DestroyTargetCreature => e.Word switch
+            {
+                "targetCreature" => "destroy target creature",
+                "triggerObject" => "destroy that creature",
+                "random" when e.GroupSelector != null => $"destroy one {Noun(ParseSelector(e.GroupSelector), false)} chosen at random",
+                _ => null,
+            },
+            CardEffect.CounterTargetSpell => "counter target spell",
+            CardEffect.Pump => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (sw, one) && sw != null
+                ? $"{sw} {(one ? "gets" : "get")} {PumpPT(e)}{DurationTail(e.Duration)}" : null,
+            CardEffect.GrantKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (gw, gone) && gw != null
+                ? $"{gw} {(gone ? "gains" : "gain")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null,
+            CardEffect.GainControl => e.Word == "targetCreature" ? "gain control of target creature" + DurationTail(e.Duration) : null,
+            CardEffect.TapTarget => e.Word == "targetCreature" ? "tap target creature" : null,
+            CardEffect.Attach => e.Word == "targetCreatureYouControl"
+                ? $"attach {name} to target {(e.TargetQuality is { } tq ? QualityTarget(ParseSelector(tq)) : "creature")} you control" : null,
+            CardEffect.Search when e.Search != null => SearchCardClause(e.Search),
+            CardEffect.RollDice => e.Value == 1 ? $"roll a d{e.Sides}" : $"roll {NumberWord(e.Value)} d{e.Sides}",
+            CardEffect.AddCounters => CounterTarget(e, name, targetSpec) is { } ct
+                ? $"put {CounterCount(e, amount)} on {ct}" : null,
+            _ => null,
+        };
+        if (c == null) return null;
+        return tail != null ? c + ". " + tail[..^1] : c; // "… X damage to each opponent. X is the number of …"
+    }
+
+    private static string? QualityTargetOrNull(string? q) => q == null ? null : QualityTarget(ParseSelector(q));
+    /// <summary>"legendary creature", "commander", "Human creature" (the equip quality as the target's noun).</summary>
+    private static string QualityTarget(Selector q)
+    {
+        if (q.Commander == true) return "commander";
+        var w = L(q.Supertypes).Select(x => x.ToLowerInvariant()).Concat(L(q.Subtypes)).ToList();
+        w.Add("creature");
+        return string.Join(" ", w);
+    }
+
+    private static string CounterCount(AbilityEffect e, string amount)
+    {
+        string kind = e.CounterKind == "hone" ? "hone" : "+1/+1";
+        return e.Amount == null && e.Value == 1 ? $"a {kind} counter" : $"{amount} {kind} counters";
+    }
+
+    private static string? CounterTarget(AbilityEffect e, string name, string? targetSpec) => e.Word switch
+    {
+        "targetCreature" => "target creature",
+        "self" => name,
+        "host" => "equipped creature",
+        "triggerObject" => "that creature",
+        "group" when e.GroupSelector != null => EachNoun(ParseSelector(e.GroupSelector)),
+        "chosenTarget" when targetSpec != null => TargetPhrase(targetSpec),
+        _ => null,
+    };
+
+    /// <summary>The subject of a pump or keyword grant, and whether it is one object.</summary>
+    private static (string? Word, bool One) SubjectOf(string word, string? group, string name, string? targetSpec) => word switch
+    {
+        "self" => (name, true),
+        "targetCreature" => ("target creature", true),
+        "creaturesYouControl" => ("creatures you control", false),
+        "triggerObject" => ("that creature", true),
+        "host" => ("equipped creature", true),
+        "chosenTarget" when targetSpec != null => (TargetPhrase(targetSpec), true),
+        "group" when group != null => (Noun(ParseSelector(group), true), false),
+        _ => (null, true),
+    };
+
+    private static string? DamageClause(AbilityEffect e, string name, string amount, string? targetSpec, string? eventKind)
+    {
+        string subject = e.DamageSource == "triggerObject" ? "that creature" : name;
+        string much = e.AmountFromEvent ? "that much damage" : amount + " damage";
+        string? to = (e.Word != "" ? e.Word : e.TargetPlayer) switch
+        {
+            "targetAny" => "any target",
+            "targetCreature" => "target creature",
+            "targetPlayer" => "target player",
+            "targetOpponent" => "target opponent",
+            "you" => "you",
+            "eachOpponent" => "each opponent",
+            "eachPlayer" => "each player",
+            "self" => "itself",
+            "triggerPlayer" => eventKind == "object" ? "that creature's controller" : "that player",
+            "chosenTarget" when targetSpec != null => TargetPhrase(targetSpec),
+            "group" when e.GroupSelector != null => EachNoun(ParseSelector(e.GroupSelector)),
+            _ => null,
+        };
+        return to == null ? null : $"{subject} deals {much} to {to}";
+    }
+
+    private static (string Who, bool One)? PlayerWord(string? w) => w switch
+    {
+        "you" => ("you", false),
+        "targetPlayer" => ("target player", true),
+        "targetOpponent" => ("target opponent", true),
+        "eachOpponent" => ("each opponent", true),
+        "eachPlayer" => ("each player", true),
+        _ => null,
+    };
+
+    private static string LifeAmount(AbilityEffect e) => e.Amount != null ? "X" : e.Value == 1 ? "1" : NumberWord(e.Value);
+    private static string PumpPT(AbilityEffect e)
+        => (e.PowerAmount != null ? "+X" : Signed(e.Power)) + "/" + (e.ToughnessAmount != null ? "+X" : Signed(e.Toughness));
+    private static string DurationTail(string? d) => d switch { null or "untilEndOfTurn" => " until end of turn", _ => "" };
+
+    // ================================================================== library search (walkthrough §6)
+
+    /// <summary>The card-text form: "search your library for a basic Plains card, reveal it, put it into your hand, then shuffle".</summary>
+    public static string SearchCardClause(SearchSpec s)
+    {
+        bool many = s.Max != 1;
+        string it = many ? "them" : "it";
+        string qty = s.Max < 0 ? "any number of " + Noun(s.Filter, true, false)
+            : s.Max == 1 ? ANoun(s.Filter, false, false)
+            : $"up to {NumberWord(s.Max)} " + Noun(s.Filter, true, false);
+        var parts = new List<string> { "search your library for " + qty };
+        if (s.Reveal) parts.Add("reveal " + it);
+        if (s.Shuffle == "beforePlacing") parts.Add("then shuffle and " + PutPhrase(s.Then, it, many, "any order"));
+        else
+        {
+            parts.Add(PutPhrase(s.Then, it, many, "any order"));
+            if (s.Shuffle == "after") parts.Add("then shuffle");
+        }
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>0.3.39 (ruling 72e517c §4): the sentence a SearchLibraryRequest shows: what may be found, and what happens to it.</summary>
+    public static string SearchRequestSentence(SearchSpec s)
+    {
+        bool many = s.Max != 1;
+        string it = many ? "them" : "it";
+        string first;
+        if (s.Min > 0)
+            first = s.Min == 1 ? $"Find {ANoun(s.Filter, false, false)}. You must find one if your library has any."
+                : $"Find {NumberWord(s.Min)} {Noun(s.Filter, true, false)}. You must find that many if your library has them.";
+        else first = "Find " + (s.Max < 0 ? "any number of " + Noun(s.Filter, true, false)
+            : s.Max == 1 ? "up to one " + Noun(s.Filter, false, false)
+            : $"up to {NumberWord(s.Max)} " + Noun(s.Filter, true, false)) + ".";
+        string put = PutPhrase(s.Then, it, many, "the order you choose");
+        string second;
+        if (s.Shuffle == "beforePlacing") second = (s.Reveal ? $"Reveal {it}, then shuffle and " : "Shuffle, then ") + put + ".";
+        else
+        {
+            bool split = s.Then.Length > 1;
+            second = (s.Reveal ? $"Reveal {it}" + (split ? ", " : " and ") + put : Cap(put)) + (s.Shuffle == "after" ? ", then shuffle" : "") + ".";
+        }
+        string third = s.Then.Length > 1 && s.Then[0].Count == 1 ? $" If you find only one, it goes {Dest(s.Then[0].To)}." : "";
+        return first + " " + second + third;
+    }
+
+    private static string PutPhrase(ImmutableArray<SearchSlot> then, string it, bool many, string order)
+    {
+        if (then.Length == 0) return "put " + it + " nowhere";
+        if (then.Length == 1)
+            return then[0].To == "exile" ? "exile " + it
+                : "put " + it + " " + Dest(then[0].To) + (then[0].To == "libraryTop" && many ? " in " + order : "");
+        if (then.Length == 2 && then[0].Count == 1 && then[1].Count == 1)
+            return $"put one {Dest(then[0].To)} and the other {Dest(then[1].To)}";
+        return "put " + string.Join(", then ", then.Select(t => (t.Count < 0 ? "the rest" : NumberWord(t.Count)) + " " + Dest(t.To)));
+    }
+
+    private static string Dest(string to) => to switch
+    {
+        "hand" => "into your hand",
+        "battlefield" => "onto the battlefield",
+        "battlefieldTapped" => "onto the battlefield tapped",
+        "graveyard" => "into your graveyard",
+        "exile" => "into exile",
+        "libraryTop" => "on top of your library",
+        _ => "somewhere",
+    };
+
+    // ================================================================== cost modifiers (walkthrough §4.2)
+
+    private static string CostModifierSentence(CardDefinition def, CostModifierDef m)
+    {
+        string amount = m.TotalManaValue != null ? "{X}" : m.Amount.ToString();
+        string dir = m.Increases ? "more" : "less";
+        string per = m.Per != null ? " for each " + Noun(m.Per, false) : "";
+        string x = m.TotalManaValue != null ? $", where X is the total mana value of {Noun(m.TotalManaValue, true)}" : "";
+        string turn = m.Turn switch { "casterTurn" => " during their turn", "notCasterTurn" => " during other players' turns", _ => "" };
+        if (m.AppliesTo == "activated")
+        {
+            var a = m.Affected;
+            string subject = m.Keyword == "equip" ? "Equip abilities" : "Activated abilities";
+            bool plain = a == null || (L(a.Types).IsEmpty && L(a.Subtypes).IsEmpty && L(a.Supertypes).IsEmpty && L(a.AnyTypes).IsEmpty && L(a.AnySubtypes).IsEmpty);
+            string who = plain ? (a?.Controller == "opponent" ? " your opponents activate" : a?.Controller == "you" ? " you activate" : "")
+                : " of " + Noun(a!, true);
+            string tg = m.Targets is { } t ? " that target " + (t.Self ? def.Name : ANoun(t, false)) : "";
+            return $"{subject}{who}{tg} cost {amount} {dir} to activate{per}{turn}{x}.";
+        }
+        var af = m.Affected ?? new Selector("spell", null, false, null, null, false, ImmutableArray<string>.Empty, ImmutableArray<string>.Empty,
+            ImmutableArray<string>.Empty, ImmutableArray<string>.Empty, ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
+        string cast = af.Controller switch { "you" => " you cast", "opponent" => " your opponents cast", _ => "" };
+        if (!L(af.AnyColors).IsEmpty)
+        {
+            string colors = OrList(L(af.AnyColors).Select(ColorWord).ToList());
+            return $"Each {Noun(af with { AnyColors = ImmutableArray<string>.Empty, Controller = null }, false, false)}{cast} that's {colors} costs {amount} {dir} to cast{per}{turn}{x}.";
+        }
+        return Cap($"{Noun(af with { Controller = null }, true, false)}{cast} cost {amount} {dir} to cast{per}{turn}{x}.");
+    }
+
+    /// <summary>"This spell costs {1} less to cast for each attacking creature you control."</summary>
+    private static string SelfCostSentence(CostModifierDef m, string what, string verb, string name)
+    {
+        string amount = m.TotalManaValue != null ? "{X}" : m.Amount.ToString();
+        string per = m.Per != null ? " for each " + Noun(m.Per, false) : "";
+        string x = m.TotalManaValue != null ? $", where X is the total mana value of {Noun(m.TotalManaValue, true)}" : "";
+        string turn = m.Turn switch { "casterTurn" => " during your turn", "notCasterTurn" => " during other players' turns", _ => "" };
+        string tg = m.Targets is { } t ? $" if it targets {(t.Self ? name : ANoun(t, false))}" : "";
+        return $"This {what} costs {amount} {(m.Increases ? "more" : "less")} to {verb}{per}{tg}{turn}{x}.";
+    }
+
+    // ================================================================== header, keywords, statics
 
     private static string Header(CardDefinition def)
     {
@@ -87,77 +491,57 @@ public static class Describe
         return $"{def.Name}{cost} — {def.TypeLine}";
     }
 
-    private static IEnumerable<string> BodySentences(CardDefinition def, CardDatabase? db)
+    private static string StaticSentence(CardDefinition def, StaticDef s, CardDatabase? db)
     {
-        var out_ = new List<string>();
-        if (def.EntersTapped) out_.Add($"{def.Name} enters the battlefield tapped.");
-        foreach (var kw in def.Keywords ?? Enumerable.Empty<string>())
-            out_.Add(KeywordSentence(def, kw));
-        if (def.Statics != null)
-            foreach (var s in def.Statics)
-                out_.Add(StaticSentence(def, s));
-        // H1 (0.3.15, walkthrough 2026-11-27 §5): basic land types print their intrinsic mana as Oracle reminder text, in printed
-        // order ("({T}: Add {R} or {W}.)"); a folded spelled-out copy is not printed twice; any other printed mana ability is.
-        var basicColors = (def.Types ?? new List<string>()).Contains("Land", StringComparer.OrdinalIgnoreCase)
-            ? (def.Subtypes ?? new List<string>()).Select(EffectHooks.BasicLandTypeColor).Where(c => c != null).Select(c => ManaLetter(c!.Value)).Distinct().ToList()
-            : new List<string>();
-        if (basicColors.Count > 0)
-            out_.Add("({T}: Add " + (basicColors.Count == 1 ? basicColors[0]
-                : basicColors.Count == 2 ? basicColors[0] + " or " + basicColors[1]
-                : string.Join(", ", basicColors.Take(basicColors.Count - 1)) + ", or " + basicColors[^1]) + ".)");
-        if (def.Produces.HasValue && !def.ProducesIsIntrinsic)
-            out_.Add("{T}: Add " + ManaLetter(def.Produces.Value) + ".");
-        if (def.Replacements != null)
-            foreach (var r in def.Replacements)
-                out_.Add(ReplacementSentence(def, r, db));
-        foreach (var t in def.Triggers ?? Enumerable.Empty<TriggerDef>())
-            out_.Add(t.Amount is ComputedAmount ta ? TriggerSentence(def, t with { EffectValue = X }) + $" X is {ta.Describe()}." : TriggerSentence(def, t)); // 0.3.25
-        if (def.IsSpell || def.Effect is CardEffect.CopyPermanent or CardEffect.CopySpell)
-        {
-            var ss = def.EffectAmount is ComputedAmount sa ? SpellSentence(def with { EffectValue = X }, db) + $" X is {sa.Describe()}." : SpellSentence(def, db);
-            if (!string.IsNullOrEmpty(ss)) out_.Add(ss);
-        }
-        return out_;
-    }
-
-    private static string StaticSentence(CardDefinition def, StaticDef s)
-    {
-        string who = s.Target switch
+        string? who = s.Target switch
         {
             "otherCreaturesYouControl" => "Other creatures you control",
             "creaturesYouControl" => "Creatures you control",
             "eachCreature" => "All creatures",
             "equippedCreature" => "Equipped creature", // AE (301.5a)
             "self" => def.Name, // 0.3.36 (Konda's Hatamoto)
-            _ => "Creatures",
+            _ => null,
         };
+        if (who == null) return Marker;
         bool one = s.Target is "equippedCreature" or "self";
+        string V(string single, string plural) => one ? single : plural;
         string tail = s.Duration switch
         {
             "untilEndOfTurn" => " until end of turn",
             "whileSourceRemains" => $" for as long as {def.Name} remains on the battlefield",
             "asLongAs" when s.WhileRequiresCommander => " as long as you control your commander",
-            "asLongAs" when s.WhileControlsDef != null => $" as long as you control {Article(s.WhileControlsDef)} {s.WhileControlsDef}",
+            "asLongAs" when s.WhileControlsDef != null => $" as long as you control {DefNoun(s.WhileControlsDef, db)}",
             "asLongAs" when s.WhileCond != null => " " + WhilePhrase(s.WhileCond), // 0.3.36
-            "asLongAs" => "",
             _ => "",
         };
-        string sentence = s.Node switch
+        string? sentence = s.Node switch
         {
-            "grantKeyword" when (s.Keyword ?? "").Contains(':') || s.Target == "self" => $"{who} {(one ? "has" : "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.", // 0.3.36: parameterised keywords
+            "grantKeyword" when s.Keyword is Keywords.CantBeBlocked or Keywords.CantAttack or Keywords.CantBlock
+                => $"{who} {s.Keyword switch { Keywords.CantBeBlocked => "can't be blocked", Keywords.CantAttack => "can't attack", _ => "can't block" }}{tail}.",
+            "grantKeyword" => $"{who} {V("has", "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
-                $"{who} {(one ? "has" : "have")} \"{GrantedText(ga[gi])}\"{tail}.", // 0.3.36 (113.10)
-            "pump" or "modifyPT" => $"{who} get {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
-            "definePT" => $"{who} have base power and toughness {s.Power}/{s.Toughness}{tail}.",
-            "setPT" => $"{who} become {s.Power}/{s.Toughness}{tail}.",
-            "grantKeyword" => $"{who} have {s.Keyword}{tail}.",
-            "removeKeyword" => $"{who} lose {s.Keyword}{tail}.",
-            "removeAllAbilities" => $"{who} lose all abilities{tail}.",
-            "changeTypes" => $"{who} {ChangeTypesPhrase(s)}{tail}.",
-            "changeColors" => $"{who} become {string.Join(" and ", s.Colors ?? new List<string>())}{tail}.",
-            "setController" => $"{who} are controlled by {s.Player}{tail}.",
-            _ => $"{who} get {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
+                GrantedText(ga[gi], db) is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
+            "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
+            "definePT" => $"{who} {V("has", "have")} base power and toughness {s.Power}/{s.Toughness}{tail}.",
+            "setPT" => $"{who} {V("becomes", "become")} {s.Power}/{s.Toughness}{tail}.",
+            "removeKeyword" => $"{who} {V("loses", "lose")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
+            "removeAllAbilities" => $"{who} {V("loses", "lose")} all abilities{tail}.",
+            "changeTypes" => $"{who} {ChangeTypesPhrase(s, one)}{tail}.",
+            "changeColors" => $"{who} {V("becomes", "become")} {AndList((s.Colors ?? new List<string>()).Select(ColorWord).ToList())}{tail}.",
+            "setController" => s.Player switch
+            {
+                "you" => $"{who} {V("is", "are")} controlled by you{tail}.",
+                "opponent" => $"{who} {V("is", "are")} controlled by an opponent{tail}.",
+                _ => null,
+            },
+            _ => null,
         };
+        if (sentence == null) return Marker;
+        if (s.Zone == "graveyard" && s.Duration == "asLongAs" && s.WhileCond != null && tail.StartsWith(" as long as ", StringComparison.Ordinal))
+        {
+            string body = sentence[..^(tail.Length + 1)];
+            return $"As long as {def.Name} is in your graveyard and {tail[" as long as ".Length..]}, " + char.ToLowerInvariant(body[0]) + body[1..] + ".";
+        }
         return s.Zone == "graveyard" ? $"As long as {def.Name} is in your graveyard, " + char.ToLowerInvariant(sentence[0]) + sentence[1..] : sentence; // 0.3.36 (113.6b)
     }
 
@@ -171,15 +555,40 @@ public static class Describe
         return kind switch
         {
             "turn" => r.TryGetProperty("whose", out var w) && w.GetString() == "opponent" ? "during an opponent's turn" : "during your turn",
-            "host" when sel != null => "as long as equipped creature is " + (sel.Commander == true ? "a commander" : Article(SelectorNoun(sel, false)) + " " + SelectorNoun(sel, false)),
-            "controls" when sel != null => $"as long as you control {Article(SelectorNoun(sel, false))} {SelectorNoun(sel, false)}",
-            _ => "as long as a condition holds",
+            "host" when sel != null => "as long as equipped creature is " + (sel.Commander == true ? "a commander"
+                : OnlySupertypes(sel) ? AndList(L(sel.Supertypes).Select(x => x.ToLowerInvariant()).ToList()) : ANoun(sel, false, false)),
+            "controls" when sel != null => $"as long as you control {ANoun(sel, false, false)}",
+            _ => "as long as " + Marker,
         };
     }
 
-    private static string GrantedText(GrantedAbility g)
-        => g.Trigger != null ? TriggerSentence(new CardDefinition("", "this creature", "", null, null, null, ""), g.Trigger)
-            : g.Activated is { } a && a.Text != "" ? a.Text : "an activated ability";
+    private static bool OnlySupertypes(Selector s) => !L(s.Supertypes).IsEmpty && L(s.Types).IsEmpty && L(s.Subtypes).IsEmpty
+        && L(s.AnyTypes).IsEmpty && L(s.AnySubtypes).IsEmpty && L(s.Colors).IsEmpty && L(s.Stats).IsEmpty && L(s.Keywords).IsEmpty;
+
+    /// <summary>0.3.39: a v0.6 condition (activateIf, trigger `condition`): controls, opponents, controlsCommander, is.</summary>
+    private static string CondPhrase(string json)
+    {
+        using var d = JsonDocument.Parse(json);
+        var r = d.RootElement;
+        string kind = r.GetProperty("condition").GetString()!;
+        int atLeast = r.TryGetProperty("atLeast", out var al) && al.TryGetInt32(out int n) ? n : 1;
+        Selector? sel = r.TryGetProperty("selector", out var se) && se.ValueKind == JsonValueKind.Object ? Selectors.Parse(se) : null;
+        return kind switch
+        {
+            "controls" when sel != null => "you control " + (atLeast <= 1 ? ANoun(sel, false, false) : $"{NumberWord(atLeast)} or more {Noun(sel, true, false)}"),
+            "opponents" => "you have " + (atLeast <= 1 ? "an opponent" : NumberWord(atLeast) + " or more opponents"),
+            "controlsCommander" => "you control your commander",
+            "is" when sel != null => "it's " + IsPhrase(sel),
+            _ => Marker,
+        };
+    }
+
+    /// <summary>"enchanted or equipped" for an attachedBy-only selector; otherwise "a &lt;noun&gt;".</summary>
+    private static string IsPhrase(Selector s)
+    {
+        bool onlyAttached = s.AttachedBy != null && L(s.Types).IsEmpty && L(s.Subtypes).IsEmpty && L(s.AnyTypes).IsEmpty && L(s.Supertypes).IsEmpty;
+        return onlyAttached ? AttachedWord(s.AttachedBy!) : ANoun(s, false, false);
+    }
 
     /// <summary>0.3.36: a keyword in running text: "protection from black", "nonbasic landwalk", "ward {2}".</summary>
     internal static string KeywordPhrase(string kw)
@@ -188,7 +597,7 @@ public static class Describe
         {
             string q = kw["protection:".Length..];
             return q == "outsideCommanderIdentity" ? "protection from each color that's not in your commander's color identity"
-                : "protection from " + q switch { "W" => "white", "U" => "blue", "B" => "black", "R" => "red", "G" => "green", _ => q };
+                : "protection from " + ColorWord(q);
         }
         if (kw.StartsWith("landwalk:", StringComparison.Ordinal))
         {
@@ -196,8 +605,8 @@ public static class Describe
             {
                 using var d = JsonDocument.Parse(kw["landwalk:".Length..]);
                 var sel = Selectors.Parse(d.RootElement);
-                string pre = sel.NotSupertypes.IsDefaultOrEmpty ? "" : string.Join(" ", sel.NotSupertypes.Select(x => "non" + x.ToLowerInvariant())) + " ";
-                string sub = sel.Subtypes.IsEmpty ? "land" : string.Join(" ", sel.Subtypes).ToLowerInvariant();
+                string pre = L(sel.NotSupertypes).IsEmpty ? "" : string.Join(" ", sel.NotSupertypes.Select(x => "non" + x.ToLowerInvariant())) + " ";
+                string sub = L(sel.Subtypes).IsEmpty ? "land" : string.Join(" ", sel.Subtypes).ToLowerInvariant();
                 return pre + sub + "walk";
             }
             catch (JsonException) { return "landwalk"; }
@@ -208,22 +617,50 @@ public static class Describe
 
     private static string Signed(int n) => n >= 0 ? $"+{n}" : $"{n}";
 
+    private static string KeywordSentence(CardDefinition def, string kw) => kw switch
+    {
+        Keywords.CantAttack => $"{def.Name} can't attack.",
+        Keywords.CantBlock => $"{def.Name} can't block.",
+        Keywords.Ward => def.WardCost != null ? $"Ward {def.WardCost}." : "Ward.",
+        Keywords.CantBeBlocked => $"{def.Name} can't be blocked.", // 0.3.36
+        _ => Cap(KeywordPhrase(kw)) + ".",
+    };
+
+    private static string ChangeTypesPhrase(StaticDef s, bool one)
+    {
+        var adds = new List<string>();
+        adds.AddRange(s.AddTypes ?? Enumerable.Empty<string>());
+        adds.AddRange(s.AddSubtypes ?? Enumerable.Empty<string>());
+        var rems = new List<string>();
+        rems.AddRange(s.RemoveTypes ?? Enumerable.Empty<string>());
+        rems.AddRange(s.RemoveSubtypes ?? Enumerable.Empty<string>());
+        string add = string.Join(" ", adds);
+        string isAre = one ? "is " + Article(add) + " " + add : "are " + string.Join(" ", adds.Take(adds.Count - 1).Concat(adds.Count > 0 ? new[] { Plural(adds[^1]) } : Array.Empty<string>()));
+        string lose = one ? "loses" : "lose";
+        if (adds.Count > 0 && rems.Count > 0) return $"{isAre} and {lose} {string.Join(" ", rems)}";
+        if (adds.Count > 0) return $"{isAre} in addition to {(one ? "its" : "their")} other types";
+        return $"{lose} {string.Join(" ", rems)}";
+    }
+
+    // ================================================================== replacements
+
     /// <summary>One deterministic sentence per replacement ability:
     /// "If {trigger}, instead {instead}{duration tail}."</summary>
     private static string ReplacementSentence(CardDefinition def, ReplacementDef r, CardDatabase? db = null)
     {
         if (r.ReplacesEvent == DslVocabulary.EntryEvent) // C1: "This enters tapped unless you control two or more basic lands."
         {
-            string how = r.InsteadNode switch
+            string? how = r.InsteadNode switch
             {
                 "enterTapped" => "tapped",
                 "enterUntapped" => "untapped",
                 "enterWithCounters" => $"with {(r.InsteadAmount == 1 ? "a" : NumberWord(r.InsteadAmount))} +1/+1 counter{(r.InsteadAmount == 1 ? "" : "s")} on it",
-                _ => "modified",
+                _ => null,
             };
+            if (how == null) return Marker;
             return $"{def.Name} enters {how}{(r.Unless != null ? " unless " + UnlessPhrase(r.Unless) : "")}.";
         }
-        string trigger = r.ReplacesEvent switch
+        string? trigger = r.ReplacesEvent switch
         {
             "draw" => (r.Scope == "each" ? "a player" : "you") + " would draw a card",
             "damage" => (r.DamageScope == "combat" ? "combat damage" : "damage") + " would be dealt to " + DamageShieldPhrase(def, r),
@@ -236,24 +673,25 @@ public static class Describe
             "zoneChange" => ZoneTriggerPhrase(def, r) + " would move" + ZoneFilterPhrase(r),
             "lifeGain" => (r.Scope == "each" ? "a player" : "you") + " would gain life",
             "lifeLoss" => (r.Scope == "each" ? "a player" : "you") + " would lose life",
-            _ => "an event would happen",
+            _ => null,
         };
-        string instead = r.InsteadNode switch
+        string? instead = r.InsteadNode switch
         {
             "skip" => "that doesn't happen",
             "moveZone" => MoveInsteadPhrase(r.InsteadDestination) + " instead",
             "preventDamage" => r.PreventAll ? "prevent all of that damage" : $"prevent {r.InsteadAmount} of that damage", // 0.3.31: "all"
             "draw" => $"draw {r.InsteadAmount} card{(r.InsteadAmount == 1 ? "" : "s")} instead",
             "gainLife" => r.InsteadDoubles ? "gain twice that much life instead" : $"gain {r.InsteadAmount} life instead",
-            "createToken" => CreateTokenInsteadPhrase(def, r, db),
-            _ => "replace it",
+            "createToken" => "create " + TokenPhrase(r.InsteadTokenId, r.InsteadAmount, db) + " instead",
+            _ => null,
         };
+        if (trigger == null || instead == null) return Marker;
         string tail = r.Duration switch
         {
             "untilEndOfTurn" => " until end of turn",
             "whileSourceRemains" => $" for as long as {def.Name} remains on the battlefield",
             "asLongAs" when r.WhileRequiresCommander => " as long as you control your commander",
-            "asLongAs" when r.WhileControlsDef != null => $" as long as you control {Article(r.WhileControlsDef)} {r.WhileControlsDef}",
+            "asLongAs" when r.WhileControlsDef != null => $" as long as you control {DefNoun(r.WhileControlsDef, db)}",
             _ => "",
         };
         if (r.WhileTurn != null) return $"During {(r.WhileTurn == "you" ? "your turn" : "each opponent's turn")}, if {trigger}, {instead}."; // 0.3.31: the turn gate
@@ -262,43 +700,13 @@ public static class Describe
 
     private static string UnlessPhrase(EntryCondition c) => c.Kind switch
     {
+        "any" when c.Of!.All(x => x.Kind == "controls" && x.AtLeast == 1 && x.Selector != null)
+            => "you control " + OrList(c.Of!.Select(x => ANoun(x.Selector!, false, false)).ToList()),
         "any" => string.Join(" or ", c.Of!.Select(UnlessPhrase)),
         "not" => "it is not the case that " + UnlessPhrase(c.Of![0]),
         "opponents" => "you have " + (c.AtLeast == 1 ? "an opponent" : NumberWord(c.AtLeast) + " or more opponents"), // 0.3.38 (800.4a)
-        _ => "you control " + (c.AtLeast == 1 ? "a" : NumberWord(c.AtLeast) + " or more") + " " + SelectorNoun(c.Selector!, c.AtLeast > 1),
+        _ => "you control " + (c.AtLeast == 1 ? ANoun(c.Selector!, false, false) : NumberWord(c.AtLeast) + " or more " + Noun(c.Selector!, true, false)),
     };
-
-    private static string SelectorNoun(Selector s, bool plural)
-    {
-        var words = new List<string>();
-        if (s.Other) words.Add("other");
-        words.AddRange(s.Supertypes.Select(x => x.ToLowerInvariant()));
-        words.AddRange(s.Subtypes);
-        words.AddRange(s.Types.Select(x => x.ToLowerInvariant()));
-        if (s.Types.IsEmpty && s.Subtypes.IsEmpty) words.Add("permanent");
-        string noun = string.Join(" ", words);
-        if (plural) noun += "s";
-        if (!s.NotTypes.IsEmpty) noun += " that aren't " + string.Join(" or ", s.NotTypes.Select(x => x.ToLowerInvariant()));
-        if (!s.NotSubtypes.IsEmpty) noun += " that aren't " + string.Join(" or ", s.NotSubtypes);
-        return noun;
-    }
-
-    private static string CreateTokenInsteadPhrase(CardDefinition def, ReplacementDef r, CardDatabase? db)
-    {
-        // Token TypeLine is loader-generated ("Creature — Soldier Scout"):
-        // subtypes ride after the em dash. Falls back to a count-only shape
-        // when the database is unavailable (check-card single-card reports).
-        string count = r.InsteadAmount == 1 ? "a" : NumberWord(r.InsteadAmount);
-        string plural = r.InsteadAmount == 1 ? "token" : "tokens";
-        if (db != null && r.InsteadTokenId != null && db.TryGet(r.InsteadTokenId, out var tok) && tok != null)
-        {
-            string sub = tok.TypeLine.Contains('—') ? tok.TypeLine.Split('—')[1].Trim() : "";
-            string kind = (sub.Length > 0 ? sub + " " : "") + "creature";
-            string kw = tok.Keywords is { Count: > 0 } ? " with " + string.Join(", ", tok.Keywords) : "";
-            return $"create {count} {tok.Power}/{tok.Toughness} {kind} {plural}{kw} instead";
-        }
-        return $"create {count} creature {plural} instead";
-    }
 
     private static string DamageShieldPhrase(CardDefinition def, ReplacementDef r)
         => r.InsteadTarget switch
@@ -346,236 +754,224 @@ public static class Describe
         _ => "move it",
     };
 
-    private static string ChangeTypesPhrase(StaticDef s)
-    {
-        var adds = new List<string>();
-        adds.AddRange(s.AddTypes ?? Enumerable.Empty<string>());
-        adds.AddRange(s.AddSubtypes ?? Enumerable.Empty<string>());
-        var rems = new List<string>();
-        rems.AddRange(s.RemoveTypes ?? Enumerable.Empty<string>());
-        rems.AddRange(s.RemoveSubtypes ?? Enumerable.Empty<string>());
-        if (adds.Count > 0 && rems.Count > 0)
-            return $"are {string.Join(" ", adds)} and lose {string.Join(" ", rems)}";
-        if (adds.Count > 0) return $"are {string.Join(" ", adds)} in addition to their other types";
-        return $"lose {string.Join(" ", rems)}";
-    }
+    // ================================================================== triggers
 
-    private static string KeywordSentence(CardDefinition def, string kw) => kw switch
+    /// <summary>0.3.26: the third-person verb of an object event (dies only for creatures: a noncreature permanent "is put into a
+    /// graveyard from the battlefield", the engine's Dies event, 700.4).</summary>
+    private static string VerbOf(TriggerEvent e, bool creature, bool plural = false) => (e, plural) switch
     {
-        Keywords.Flying => "Flying.",
-        Keywords.Reach => "Reach.",
-        Keywords.FirstStrike => "First strike.",
-        Keywords.DoubleStrike => "Double strike.",
-        Keywords.Deathtouch => "Deathtouch.",
-        Keywords.Trample => "Trample.",
-        Keywords.Lifelink => "Lifelink.",
-        Keywords.Vigilance => "Vigilance.",
-        Keywords.Haste => "Haste.",
-        Keywords.Menace => "Menace.",
-        Keywords.Defender => "Defender.",
-        Keywords.Indestructible => "Indestructible.",
-        Keywords.Hexproof => "Hexproof.",
-        Keywords.Flash => "Flash.",
-        Keywords.CantAttack => $"{def.Name} can't attack.",
-        Keywords.CantBlock => $"{def.Name} can't block.",
-        Keywords.Ward => def.WardCost != null ? $"Ward {def.WardCost}." : "Ward.",
-        Keywords.Shroud => "Shroud.", // 0.3.36
-        Keywords.CantBeBlocked => $"{def.Name} can't be blocked.", // 0.3.36
-        _ when kw.Contains(':') => char.ToUpperInvariant(KeywordPhrase(kw)[0]) + KeywordPhrase(kw)[1..] + ".", // 0.3.36: protection, landwalk
-        _ => kw + ".",
+        (TriggerEvent.Dies, false) => creature ? "dies" : "is put into a graveyard from the battlefield",
+        (TriggerEvent.Dies, true) => creature ? "die" : "are put into a graveyard from the battlefield",
+        (TriggerEvent.LeavesBattlefield, false) => "leaves the battlefield", (TriggerEvent.LeavesBattlefield, true) => "leave the battlefield",
+        (TriggerEvent.Attacks, false) => "attacks", (TriggerEvent.Attacks, true) => "attack",
+        (TriggerEvent.DealsDamage, false) => "deals damage", (TriggerEvent.DealsDamage, true) => "deal damage",
+        (TriggerEvent.Blocks, false) => "blocks", (TriggerEvent.Blocks, true) => "block",
+        (TriggerEvent.BecomesBlocked, false) => "becomes blocked", (TriggerEvent.BecomesBlocked, true) => "become blocked",
+        (TriggerEvent.IsDealtDamage, false) => "is dealt damage", (TriggerEvent.IsDealtDamage, true) => "are dealt damage",
+        (TriggerEvent.BecomesTapped, false) => "becomes tapped", (TriggerEvent.BecomesTapped, true) => "become tapped",
+        (TriggerEvent.BecomesTarget, false) => "becomes the target of a spell or ability", (TriggerEvent.BecomesTarget, true) => "become the target of a spell or ability",
+        (TriggerEvent.EntersBattlefield, false) => "enters the battlefield", (TriggerEvent.EntersBattlefield, true) => "enter the battlefield",
+        _ => Marker,
     };
 
-    private static string GroupNoun(string json)
+    private static bool CreatureNoun(Selector s) => s.Relation == "host"
+        || (L(s.Types).Contains("Creature") && L(s.AnyTypes).IsEmpty) || (L(s.Types).IsEmpty && L(s.AnyTypes).IsEmpty && !L(s.Subtypes).IsEmpty && s.Of == "permanent");
+
+    /// <summary>The event part of an object trigger: "deals combat damage to a player", "becomes the target of a spell or ability
+    /// an opponent controls", "enters the battlefield untapped", "attacks alone".</summary>
+    private static string EventVerbs(TriggerDef t, bool creature, bool plural)
     {
-        using var d = JsonDocument.Parse(json);
-        var sel = Selectors.Parse(d.RootElement);
-        return SelectorNoun(sel, true) + (sel.Controller == "you" ? " you control" : sel.Controller == "opponent" ? " your opponents control" : "");
+        string V(TriggerEvent e)
+        {
+            string v = VerbOf(e, creature, plural);
+            if (e == TriggerEvent.EntersBattlefield && t.AllEvents().Skip(1).Any()) v = plural ? "enter" : "enters"; // "enters or attacks" (current Oracle wording)
+            if (e == TriggerEvent.DealsDamage && t.Combat) v = plural ? "deal combat damage" : "deals combat damage";
+            if (e == TriggerEvent.DealsDamage && t.Recipient is { } rc) v += " to " + RecipientPhrase(rc);
+            if (e == TriggerEvent.BecomesTarget && t.By is { } by)
+                v += by.Controller switch { "opponent" => " an opponent controls", "you" => " you control", _ => "" };
+            if (e == TriggerEvent.EntersBattlefield && t.EnterState != null) v += " " + t.EnterState;
+            if (e == TriggerEvent.Attacks && t.Alone) v += " alone";
+            if (t.Partner is { } pt) // 0.3.36 (INT-23): the other creature of the block
+                v += (e == TriggerEvent.Blocks ? " " : " by ") + ANoun(pt with { Types = ImmutableArray.Create("Creature") }, false);
+            return v;
+        }
+        return string.Join(" or ", t.AllEvents().Select(V));
     }
 
-    /// <summary>E1: "Whenever another nontoken Goblin creature you control dies".</summary>
+    private static string RecipientPhrase(Selector r) => r.Of switch
+    {
+        "player" => r.Controller switch { "opponent" => "an opponent", "you" => "you", _ => "a player" },
+        _ => ANoun(r, false),
+    };
+
+    private static string TriggerWhen(CardDefinition def, TriggerDef t, CardDatabase? db)
+    {
+        string scoped(string yours, string each) => t.Scope == "each" ? each : yours;
+        string when = t.Event switch
+        {
+            TriggerEvent.Upkeep => scoped("At the beginning of your upkeep", "At the beginning of each upkeep"),
+            TriggerEvent.EndStep => scoped("At the beginning of your end step", "At the beginning of each end step"),
+            TriggerEvent.Draw => scoped("Whenever you draw a card", "Whenever a player draws a card"),
+            TriggerEvent.FirstMainPhase => scoped("At the beginning of your first main phase", "At the beginning of each player's first main phase"), // G1: 505.1
+            TriggerEvent.RollsDice => scoped("Whenever you roll one or more dice", "Whenever a player rolls one or more dice"), // 0.3.30 (706)
+            TriggerEvent.CastSpell => "Whenever you cast a spell",
+            TriggerEvent.None => Marker,
+            _ => (t.Event is TriggerEvent.EntersBattlefield or TriggerEvent.Dies or TriggerEvent.LeavesBattlefield && t.OrOn == null ? "When " : "Whenever ")
+                 + def.Name + " " + EventVerbs(t, def.IsCreature || def.Types == null || def.Name == "this creature", false),
+        };
+        if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(t); // E1 (G1: a step trigger's source is "you")
+        if (t.IfControls != null) when += $", if you control {DefNoun(t.IfControls, db)}";
+        if (t.RequiresCommander) when += ", if you control your commander";
+        if (t.Condition != null) when += ", if " + CondPhrase(t.Condition);
+        return when;
+    }
+
+    /// <summary>E1: "Whenever another nontoken Goblin creature you control dies"; "Whenever you cast an instant or sorcery spell".</summary>
     private static string WatcherWhen(TriggerDef t)
     {
         var s = t.Source!;
-        var words = new List<string>();
-        if (s.Other) words.Add("another");
-        if (s.Token == false) words.Add("nontoken");
-        words.AddRange(s.Supertypes.Select(x => x.ToLowerInvariant()));
-        words.AddRange(s.Subtypes);
-        words.AddRange(s.Types.Select(x => x.ToLowerInvariant()));
-        if (s.Types.IsEmpty && s.Subtypes.IsEmpty) words.Add("permanent");
-        if (s.Token == true) words.Add("token");
-        string noun = string.Join(" ", words);
-        if (s.Relation == "host") noun = "the permanent this is attached to";
-        string ctl = s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" };
-        string verb = string.Join(" or ", t.AllEvents().Select(VerbOf)); // 0.3.26: several events
-        if (t.OrOn != null) return $"Whenever {(s.Other ? "" : "a ")}{noun}{ctl} {verb}";
-        if (t.OneOrMore) return $"Whenever one or more {noun}{ctl} {(verb == "dies" ? "die" : verb == "enters" ? "enter" : "leave the battlefield")} at once";
-        string art = s.Other || noun.StartsWith("the ") ? "" : (noun.Length > 0 && "aeiou".Contains(noun[0]) ? "an " : "a ");
-        return $"Whenever {art}{noun}{ctl} {verb}";
+        if (t.Event == TriggerEvent.CastSpell)
+        {
+            string who = s.Controller switch { "you" => "you cast", "opponent" => "an opponent casts", _ => "a player casts" };
+            return $"Whenever {who} {ANoun(s with { Controller = null }, false)}";
+        }
+        bool creature = CreatureNoun(s);
+        if (t.AtLeast > 0) return $"Whenever {NumberWord(t.AtLeast)} or more {Noun(s, true)} {EventVerbs(t, creature, true)}";
+        if (t.OneOrMore) return $"Whenever one or more {Noun(s, true)} {EventVerbs(t, creature, true)} at once";
+        return $"Whenever {ANoun(s, false)} {EventVerbs(t, creature, false)}";
     }
 
-    /// <summary>G1: one mana symbol per color (105.1).</summary>
-    private static string ManaSymbol(ManaColor c) => c switch
-    { ManaColor.White => "W", ManaColor.Blue => "U", ManaColor.Black => "B", ManaColor.Red => "R", ManaColor.Green => "G", _ => "C" };
-
-    /// <summary>G1: "a", "a and b", "a, b, and c".</summary>
-    private static string AndList(List<string> xs) => xs.Count switch
-    { 1 => xs[0], 2 => xs[0] + " and " + xs[1], _ => string.Join(", ", xs.Take(xs.Count - 1)) + ", and " + xs[^1] };
-
-    /// <summary>0.3.28: a triggered ability's chosen-target selector as a noun phrase ("Equipment you control with mana value 2 to 3").</summary>
-    private static string TargetNoun(string spec)
+    private static string TriggerSentence(CardDefinition def, TriggerDef t, CardDatabase? db)
     {
-        using var d = System.Text.Json.JsonDocument.Parse(spec);
-        var r = d.RootElement;
-        var words = new List<string>();
-        if (r.TryGetProperty("supertypes", out var sup) && sup.ValueKind == System.Text.Json.JsonValueKind.Array) // 0.3.35: "legendary creature"
-            words.AddRange(sup.EnumerateArray().Select(x => (x.GetString() ?? "").ToLowerInvariant()));
-        foreach (var f in new[] { "subtypes", "types" })
-            if (r.TryGetProperty(f, out var a) && a.ValueKind == System.Text.Json.JsonValueKind.Array)
-                words.AddRange(a.EnumerateArray().Select(x => f == "types" ? (x.GetString() ?? "").ToLowerInvariant() : x.GetString() ?? "")); // 0.3.35: card types lower-case (205.2a words)
-        string noun = words.Count == 0 ? "permanent" : string.Join(" ", words);
-        if (r.TryGetProperty("controller", out var c) && c.GetString() == "you") noun += " you control";
-        if (r.TryGetProperty("stats", out var st) && st.ValueKind == System.Text.Json.JsonValueKind.Array)
-            noun += " with " + string.Join(" and ", st.EnumerateArray().Select(x =>
+        string when = TriggerWhen(def, t, db);
+        string? what = TriggerWhat(def, t, db);
+        if (what == null || when.Contains(Marker)) return Marker;
+        if (t.Optional && !what.StartsWith("you may ", StringComparison.Ordinal)) what = MayClause(what, def.Name); // 0.3.29 (603.5)
+        string x = "";
+        int xi = what.IndexOf(". X is ", StringComparison.Ordinal); // a computed amount's "X is …" stays after the timing tail
+        if (xi >= 0) { x = what[xi..]; what = what[..xi]; }
+        if (t.DelayedUntilStep.HasValue) return $"{when}, {what} at the beginning of the next end step{x}.";
+        return EndSentence($"{when}, {what}{x}");
+    }
+
+    /// <summary>A sentence that ends in a quoted ability ends with the quote's own full stop (no `.".`).</summary>
+    private static string EndSentence(string s) => s.EndsWith(".\"", StringComparison.Ordinal) ? s : s + ".";
+
+    /// <summary>The effect of a triggered ability (lower-case start, no full stop), or null when it has no template.</summary>
+    private static string? TriggerWhat(CardDefinition def, TriggerDef t, CardDatabase? db)
+    {
+        string name = def.Name;
+        string? eventKind = t.Event == TriggerEvent.BecomesTarget ? "player" : t.Source != null || t.Partner != null ? "object" : "player";
+        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice))
+        {
+            // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
+            if (p.Word == "self" && t.Source == null && p.Effect is CardEffect.Pump or CardEffect.GrantKeyword
+                && t.Event is not (TriggerEvent.CastSpell or TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase or TriggerEvent.RollsDice))
+                return EffectClause(p, "it", db, t.TargetSpec, eventKind)?.Replace("it get ", "it gets ").Replace("it gain ", "it gains ");
+            return EffectClause(p, name, db, t.TargetSpec, eventKind);
+        }
+        string amount = t.Amount != null ? "X" : NumberWord(t.EffectValue);
+        string? xTail = t.Amount != null ? " " + AmountTail(t.Amount, name)[..^1] : null;
+        string? c = t.Effect switch
+        {
+            CardEffect.DrawCards => t.Amount != null ? "draw X cards" : t.EffectValue == 1 ? "draw a card" : $"draw {NumberWord(t.EffectValue)} cards",
+            CardEffect.GainLife => t.Amount != null ? "you gain X life" : t.EffectValue == 1 ? "you gain 1 life" : $"you gain {NumberWord(t.EffectValue)} life",
+            CardEffect.DamageAny => t.TargetPlayer switch
             {
-                string stat = x.GetProperty("stat").GetString() == "manaValue" ? "mana value" : x.GetProperty("stat").GetString()!;
-                string op = x.GetProperty("op").GetString() switch { "<=" => "or less", ">=" => "or greater", _ => "" };
-                return $"{stat} {x.GetProperty("value").GetInt32()}{(op == "" ? "" : " " + op)}";
-            }));
-        return noun;
-    }
-
-    /// <summary>0.3.26: the third-person verb of an object event.</summary>
-    private static string VerbOf(TriggerEvent e) => e switch
-    {
-        TriggerEvent.Dies => "dies", TriggerEvent.LeavesBattlefield => "leaves the battlefield", TriggerEvent.Attacks => "attacks",
-        TriggerEvent.DealsDamage => "deals damage", TriggerEvent.Blocks => "blocks", TriggerEvent.BecomesBlocked => "becomes blocked",
-        TriggerEvent.IsDealtDamage => "is dealt damage", _ => "enters",
-        // (RollsDice is a player event, not an object event: it has no verb here)
-    };
-
-    private static string TriggerSentence(CardDefinition def, TriggerDef t)
-    {
-        string when = t.OrOn != null ? $"Whenever {def.Name} {string.Join(" or ", t.AllEvents().Select(VerbOf))}" : t.Event switch
-        {
-            TriggerEvent.EntersBattlefield => $"When {def.Name} enters the battlefield",
-            TriggerEvent.Dies => $"When {def.Name} dies",
-            TriggerEvent.LeavesBattlefield => $"When {def.Name} leaves the battlefield",
-            TriggerEvent.Attacks => $"Whenever {def.Name} attacks",
-            TriggerEvent.DealsDamage => $"Whenever {def.Name} deals damage",
-            TriggerEvent.Upkeep => "At the beginning of your upkeep",
-            TriggerEvent.EndStep => "At the beginning of your end step",
-            TriggerEvent.Draw => "Whenever you draw a card",
-            TriggerEvent.FirstMainPhase => "At the beginning of your first main phase", // G1: 505.1
-            TriggerEvent.Blocks => $"Whenever {def.Name} blocks",                 // 0.3.26
-            TriggerEvent.BecomesBlocked => $"Whenever {def.Name} becomes blocked", // 0.3.26
-            TriggerEvent.IsDealtDamage => $"Whenever {def.Name} is dealt damage",  // 0.3.26
-            TriggerEvent.RollsDice => t.Scope == "each" ? "Whenever a player rolls one or more dice" : "Whenever you roll one or more dice", // 0.3.30 (706)
-            _ => $"When {def.Name} triggers",
-        };
-        if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(t); // E1 (G1: a step trigger's source is "you")
-        if (t.Partner != null) when += " by a creature" + (t.Partner.Keywords.IsDefaultOrEmpty ? "" : " with " + string.Join(" and ", t.Partner.Keywords.Select(k => k.Replace('_', ' ')))); // 0.3.36 (INT-23)
-        if (t.IfControls != null) when += $", if you control {Article(t.IfControls)} {t.IfControls}";
-        if (t.RequiresCommander) when += ", if you control your commander";
-        string what = t.Effect switch
-        {
-            CardEffect.DrawCards => $"draw {(t.EffectValue == 1 ? "a card" : NumberWord(t.EffectValue) + " cards")}",
-            CardEffect.GainLife => t.EffectValue == 1 ? "you gain 1 life" : $"you gain {NumberWord(t.EffectValue)} life",
-            CardEffect.DamageAny => $"deal {NumberWord(t.EffectValue)} damage to {(t.TargetPlayer == "self" ? "itself" : PlayerSetPhrase(t.TargetPlayer))}", // 0.3.30: "itself"
+                "self" => $"{name} deals {amount} damage to itself", // 0.3.30
+                "you" or "eachOpponent" or "eachPlayer" => $"{name} deals {amount} damage to {PlayerSetPhrase(t.TargetPlayer)}",
+                _ => null,
+            },
             CardEffect.RollDice when t.Pump is { } re => re.Value == 1 ? $"roll a d{re.Sides}" : $"roll {NumberWord(re.Value)} d{re.Sides}", // 0.3.30 (706.1)
-            CardEffect.AddMana when t.ManaColor is { } mc => "add " + string.Concat(Enumerable.Repeat("{" + ManaSymbol(mc) + "}", Math.Max(1, t.EffectValue))), // G1
+            CardEffect.AddMana when t.ManaColor is { } mc => "add " + string.Concat(Enumerable.Repeat(ManaLetter(mc), Math.Max(1, t.EffectValue))), // G1
             CardEffect.LoseLife => t.TargetPlayer switch
             {
-                "eachOpponent" => t.EffectValue == 1 ? "each opponent loses 1 life" : $"each opponent loses {NumberWord(t.EffectValue)} life",
-                "eachPlayer" => t.EffectValue == 1 ? "each player loses 1 life" : $"each player loses {NumberWord(t.EffectValue)} life",
-                _ => t.EffectValue == 1 ? "you lose 1 life" : $"you lose {NumberWord(t.EffectValue)} life",
+                "eachOpponent" => $"each opponent loses {(t.Amount != null ? "X" : t.EffectValue == 1 ? "1" : NumberWord(t.EffectValue))} life",
+                "eachPlayer" => $"each player loses {(t.Amount != null ? "X" : t.EffectValue == 1 ? "1" : NumberWord(t.EffectValue))} life",
+                _ => $"you lose {(t.Amount != null ? "X" : t.EffectValue == 1 ? "1" : NumberWord(t.EffectValue))} life",
             },
-            CardEffect.CreateToken when t.TokenId != null => t.EffectValue == 1 ? "create a token (described below)" : $"create {t.EffectValue} tokens (described below)", // 0.3.27
+            CardEffect.CreateToken when t.TokenId != null => "create " + TokenPhrase(t.TokenId, t.Amount != null ? int.MinValue : t.EffectValue, db), // 0.3.27
             CardEffect.Sacrifice => "sacrifice it", // 0.3.27 (701.21a)
-            CardEffect.Attach when t.TargetSpec != null => $"attach target {TargetNoun(t.TargetSpec)} to it", // 0.3.28 (603.3d)
-            CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to target {TargetNoun(t.TargetSpec)}"
+            CardEffect.Transform => $"transform {name}", // 0.3.38 (701.27a)
+            CardEffect.Search when t.Search != null => SearchCardClause(t.Search),
+            CardEffect.Attach when t.TargetSpec != null => $"attach {TargetPhrase(t.TargetSpec)} to {name}", // 0.3.28 (603.3d)
+            CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
                 + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
                     + (cg.Duration == "indefinite" ? "" : " until end of turn") : ""), // 0.3.35 (301.5b); 0.3.36 attach-then-grant
-            CardEffect.DestroyTargetCreature when t.Pump is { Word: "triggerObject" } => "destroy that creature", // 0.3.36
-            CardEffect.GrantKeyword when t.Pump is { Word: "triggerObject" } tg => $"that creature gains {AndList((tg.Keywords ?? ImmutableArray.Create(tg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
-                + (tg.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.36
-            CardEffect.Pump when t.Pump is { Word: "group", GroupSelector: { } gs } gp => $"{GroupNoun(gs)} get {(gp.Power >= 0 ? "+" : "")}{gp.Power}/{(gp.Toughness >= 0 ? "+" : "")}{gp.Toughness}"
-                + (gp.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.36 (611.2c)
-            CardEffect.Pump when t.Pump is { } pe => $"it gets {(pe.Power >= 0 ? "+" : "")}{pe.Power}/{(pe.Toughness >= 0 ? "+" : "")}{pe.Toughness}"
-                + (pe.Duration == "indefinite" ? "" : " until end of turn"), // 0.3.26 (bushido 702.45a)
-            _ => t.Effect.ToString(),
+            _ => null,
         };
-        if (t.Optional) what = "you may " + (what.StartsWith("you ", StringComparison.Ordinal) ? what[4..] : what); // 0.3.29 (603.5)
-        if (t.DelayedUntilStep.HasValue)
-            return $"{when}, {what} at the beginning of the next end step.";
-        return $"{when}, {what}.";
+        return c == null ? null : c + (xTail ?? "") is var r && xTail != null ? c + "." + xTail : c;
     }
 
-    private static string SpellSentence(CardDefinition def, CardDatabase? db) => def.Effect switch
+    // ================================================================== spells
+
+    private static string SpellSentence(CardDefinition def, CardDatabase? db)
     {
-        CardEffect.DrawCards => def.EffectValue == 1 ? "Draw a card." : $"Draw {NumberWord(def.EffectValue)} cards.",
-        CardEffect.DestroyTargetCreature => "Destroy target creature.",
-        CardEffect.DestroyAll => "Destroy all creatures.",
-        CardEffect.CounterTargetSpell => "Counter target spell.",
-        CardEffect.GainLife => def.EffectValue == 1 ? "You gain 1 life." : $"You gain {NumberWord(def.EffectValue)} life.",
-        CardEffect.DamageAny when def.TargetsRequired > 0 => def.TargetType switch
+        string v = def.EffectAmount != null ? "X" : NumberWord(def.EffectValue);
+        string life = def.EffectAmount != null ? "X" : def.EffectValue == 1 ? "1" : NumberWord(def.EffectValue);
+        string? s = def.Effect switch
         {
-            "any" => $"Deal {NumberWord(def.EffectValue)} damage to any target.",
-            "player" => $"Deal {NumberWord(def.EffectValue)} damage to target player.",
-            "opponent" => $"Deal {NumberWord(def.EffectValue)} damage to target opponent.",
-            _ => $"Deal {NumberWord(def.EffectValue)} damage to target creature.",
-        },
-        CardEffect.DamageAny when def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl // G1: Easy Pickings
-            => $"Deal {NumberWord(def.EffectValue)} damage to each creature your opponents control.",
-        CardEffect.DamageAny => $"Deal {NumberWord(def.EffectValue)} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
-        CardEffect.GrantKeyword when def.GrantedKeywords is { Count: > 0 } gk // G1: Concerted Care
-            => $"Target artifact or creature you control gains {AndList(gk.Select(k => k.Replace('_', ' ')).ToList())} until end of turn.",
-        CardEffect.LoseLife when def.TargetsRequired > 0 => def.TargetType switch
-        {
-            "player" => def.EffectValue == 1 ? "Target player loses 1 life." : $"Target player loses {NumberWord(def.EffectValue)} life.",
-            _ => def.EffectValue == 1 ? "Target opponent loses 1 life." : $"Target opponent loses {NumberWord(def.EffectValue)} life.",
-        },
-        CardEffect.LoseLife => def.EffectTargetPlayer switch
-        {
-            "eachOpponent" => def.EffectValue == 1 ? "Each opponent loses 1 life." : $"Each opponent loses {NumberWord(def.EffectValue)} life.",
-            "eachPlayer" => def.EffectValue == 1 ? "Each player loses 1 life." : $"Each player loses {NumberWord(def.EffectValue)} life.",
-            _ => def.EffectValue == 1 ? "You lose 1 life." : $"You lose {NumberWord(def.EffectValue)} life.",
-        },
-        CardEffect.CreateToken when db != null && def.TokenId != null && db.TryGet(def.TokenId, out var tok) && tok != null
-            => TokenSentence(def, tok),
-        CardEffect.CreateToken => "Create creature tokens.",
-        CardEffect.AddCounters => def.EffectValue == 1
-            ? "Put a +1/+1 counter on target creature."
-            : $"Put {NumberWord(def.EffectValue)} +1/+1 counters on target creature.",
-        CardEffect.MoveZoneTo => (def.MoveDestination, def.MoveToLibraryTop) switch
-        {
-            (Zone.Hand, _) => "Return target creature to its owner's hand.",
-            (Zone.Graveyard, _) => "Put target creature into its owner's graveyard.",
-            (Zone.Exile, _) => "Exile target creature.",
-            (Zone.Library, true) => "Put target creature on top of its owner's library.",
-            (Zone.Library, false) => "Put target creature on the bottom of its owner's library.",
-            (Zone.Battlefield, _) => "Put target creature onto the battlefield.",
-            _ => "Move target creature.",
-        },
-        CardEffect.CopyPermanent when !def.IsCreature => "Create a token that's a copy of target creature"
-            + (def.CopyExceptKeywords is { Count: > 0 }
-                ? $", except it doesn't have {string.Join(", ", def.CopyExceptKeywords)}" : "")
-            + (def.CopyExceptTypes is { Count: > 0 }
-                ? $", except it isn't {string.Join(" or ", def.CopyExceptTypes)}" : "")
-            + (def.CopyPlusCounters > 0 ? $", with {NumberWord(def.CopyPlusCounters)} +1/+1 counters on it" : "")
-            + ".",
-        CardEffect.CopyPermanent => "You may have this creature enter as a copy of target creature"
-            + (def.CopyExceptKeywords is { Count: > 0 }
-                ? $", except it doesn't have {string.Join(", ", def.CopyExceptKeywords)}" : "")
-            + (def.CopyExceptTypes is { Count: > 0 }
-                ? $", except it isn't {string.Join(" or ", def.CopyExceptTypes)}" : "")
-            + (def.CopyPlusCounters > 0 ? $", with {NumberWord(def.CopyPlusCounters)} +1/+1 counters on it" : "")
-            + ".",
-        CardEffect.CopySpell when def.CopyNewTargets == "choose" => "Copy target spell. You may choose new targets for the copy. The copy isn't cast.",
-        CardEffect.CopySpell => "Copy target spell with the same targets. The copy isn't cast.",
-        CardEffect.None when def.Replacements is { Count: > 0 } => "", // pure shield spell: the ability sentences above are the rules text
-        _ => $"{def.Effect}.",
-    };
+            CardEffect.DrawCards => def.EffectAmount != null ? "Draw X cards." : def.EffectValue == 1 ? "Draw a card." : $"Draw {v} cards.",
+            CardEffect.DestroyTargetCreature => "Destroy target creature.",
+            CardEffect.DestroyAll => "Destroy all creatures.",
+            CardEffect.CounterTargetSpell => "Counter target spell.",
+            CardEffect.GainLife => $"You gain {life} life.",
+            CardEffect.DamageAny when def.TargetsRequired > 0 => def.TargetType switch
+            {
+                "any" => $"Deal {v} damage to any target.",
+                "player" => $"Deal {v} damage to target player.",
+                "opponent" => $"Deal {v} damage to target opponent.",
+                _ => $"Deal {v} damage to target creature.",
+            },
+            CardEffect.DamageAny when def.EffectGroupSelector != null => $"Deal {v} damage to {EachNoun(ParseSelector(def.EffectGroupSelector))}.", // 0.3.38
+            CardEffect.DamageAny when def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl // G1: Easy Pickings
+                => $"Deal {v} damage to each creature your opponents control.",
+            CardEffect.DamageAny => $"Deal {v} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
+            CardEffect.GrantKeyword when def.GrantedKeywords is { Count: > 0 } gk // G1: Concerted Care; 0.3.35 target creature
+                => $"Target {(def.TargetType == "creature" ? "creature" : "artifact or creature you control")} gains {AndList(gk.Select(KeywordPhrase).ToList())} until end of turn.",
+            CardEffect.Pump => $"Target creature gets {Signed(def.SpellPumpPower)}/{Signed(def.SpellPumpToughness)} until end of turn.", // 0.3.35
+            CardEffect.LoseLife when def.TargetsRequired > 0 => def.TargetType switch
+            {
+                "player" => $"Target player loses {life} life.",
+                _ => $"Target opponent loses {life} life.",
+            },
+            CardEffect.LoseLife => def.EffectTargetPlayer switch
+            {
+                "eachOpponent" => $"Each opponent loses {life} life.",
+                "eachPlayer" => $"Each player loses {life} life.",
+                _ => $"You lose {life} life.",
+            },
+            CardEffect.CreateToken when def.TokenId != null => $"Create {TokenPhrase(def.TokenId, def.EffectAmount != null ? int.MinValue : def.EffectValue, db)}.",
+            CardEffect.AddCounters => def.EffectValue == 1
+                ? "Put a +1/+1 counter on target creature."
+                : $"Put {v} +1/+1 counters on target creature.",
+            CardEffect.MoveZoneTo => (def.MoveDestination, def.MoveToLibraryTop) switch
+            {
+                (Zone.Hand, _) => "Return target creature to its owner's hand.",
+                (Zone.Graveyard, _) => "Put target creature into its owner's graveyard.",
+                (Zone.Exile, _) => "Exile target creature.",
+                (Zone.Library, true) => "Put target creature on top of its owner's library.",
+                (Zone.Library, false) => "Put target creature on the bottom of its owner's library.",
+                (Zone.Battlefield, _) => "Put target creature onto the battlefield.",
+                _ => null,
+            },
+            CardEffect.Search when def.Search != null => Cap(SearchCardClause(def.Search)) + ".",
+            CardEffect.CopyPermanent when !def.IsCreature => "Create a token that's a copy of target creature" + CopyExceptions(def) + ".",
+            CardEffect.CopyPermanent => "You may have this creature enter as a copy of target creature" + CopyExceptions(def) + ".",
+            CardEffect.CopySpell when def.CopyNewTargets == "choose" => "Copy target spell. You may choose new targets for the copy. The copy isn't cast.",
+            CardEffect.CopySpell => "Copy target spell with the same targets. The copy isn't cast.",
+            CardEffect.None when def.Replacements is { Count: > 0 } => "", // pure shield spell: the ability sentences above are the rules text
+            _ => null,
+        };
+        if (s == null) return Marker;
+        if (def.EffectAmount != null && s != "") s += " " + AmountTail(def.EffectAmount, def.Name);
+        return s;
+    }
+
+    private static string CopyExceptions(CardDefinition def)
+        => (def.CopyExceptKeywords is { Count: > 0 } ? $", except it doesn't have {AndList(def.CopyExceptKeywords.Select(KeywordPhrase).ToList())}" : "")
+         + (def.CopyExceptTypes is { Count: > 0 } ? $", except it isn't {OrList(def.CopyExceptTypes.ToList())}" : "")
+         + (def.CopyPlusCounters > 0 ? $", with {NumberWord(def.CopyPlusCounters)} +1/+1 counters on it" : "");
 
     private static string PlayerSetPhrase(string? sel) => sel switch
     {
@@ -584,16 +980,220 @@ public static class Describe
         _ => "you",
     };
 
-    private static string TokenSentence(CardDefinition def, CardDefinition tok)
+    // ================================================================== tokens, amounts
+
+    /// <summary>"a Treasure token", "two Treasure tokens", "a 5/4 red and green Dragon Spirit creature token with "When this creature
+    /// deals damage, sacrifice it."" (111.4). The token's own loaded definition says what it is.</summary>
+    private static string TokenPhrase(string? tokenId, int count, CardDatabase? db)
     {
-        // Token TypeLine is loader-generated ("Creature — Soldier Scout"): subtypes ride after the em dash.
-        string sub = tok.TypeLine.Contains('—') ? tok.TypeLine.Split('—')[1].Trim() : "";
-        string kind = (sub.Length > 0 ? sub + " " : "") + "creature";
-        string count = def.EffectValue == 1 ? "a" : NumberWord(def.EffectValue);
-        string plural = def.EffectValue == 1 ? "token" : "tokens";
-        string kw = tok.Keywords is { Count: > 0 } ? " with " + string.Join(", ", tok.Keywords) : "";
-        return $"Create {count} {tok.Power}/{tok.Toughness} {kind} {plural}{kw}.";
+        string n = count == int.MinValue ? "X" : count == 1 ? "a" : NumberWord(count);
+        string tokens = count == 1 ? "token" : "tokens";
+        if (db == null || tokenId == null || !db.TryGet(tokenId, out var tok) || tok == null) return $"{(count == 1 ? "a" : n)} {tokens}";
+        var subs = tok.Subtypes ?? new List<string>();
+        var types = (tok.Types ?? new List<string>()).Select(x => x.ToLowerInvariant()).ToList();
+        if (tok.IsCreature)
+        {
+            var colors = tok.Colors ?? new List<string>();
+            string col = colors.Count == 0 ? "colorless" : AndList(colors.Select(ColorWord).ToList());
+            string kind = string.Join(" ", new[] { col }.Concat(subs).Concat(types));
+            var with = (tok.Keywords ?? new List<string>()).Select(KeywordPhrase).ToList();
+            var abilities = Parts(tok, db).Where(p => p.Ref.Kind is not PartKind.Keyword).Select(p => "\"" + p.Text.Replace(tok.Name, "this creature") + "\"").ToList();
+            with.AddRange(abilities);
+            if (count == 1 && n == "a") n = Article(tok.Power?.ToString() ?? "a");
+            return $"{n} {tok.Power}/{tok.Toughness} {kind} {tokens}" + (with.Count > 0 ? " with " + AndList(with) : "");
+        }
+        string noun = subs.Count > 0 ? string.Join(" ", subs) : string.Join(" ", types);
+        if (count == 1) n = Article(noun);
+        return $"{n} {noun} {tokens}";
     }
+
+    /// <summary>0.3.39: "X is the number of Dwarves you control." (a computed amount, read when the effect is applied, 608.2h).</summary>
+    private static string AmountTail(ComputedAmount a, string name)
+    {
+        string Stat(string? s) => s switch { "manaValue" => "mana value", null => "power", _ => s };
+        string? phrase = a.Kind switch
+        {
+            "count" when a.Of != null => (a.Times != 1 ? $"{NumberWord(a.Times)} times " : "") + "the number of " + Noun(a.Of, true),
+            "greatest" when a.Of != null => $"the greatest {Stat(a.Stat)} among {Noun(a.Of, true)}",
+            "total" when a.Of != null => $"the total {Stat(a.Stat)} of {Noun(a.Of, true)}",
+            "statOf" => a.Ref == "source" ? $"{name}'s {Stat(a.Stat)}" : $"the target's {Stat(a.Stat)}",
+            _ => null,
+        };
+        return phrase == null ? Marker : $"X is {phrase}.";
+    }
+
+    // ================================================================== nouns from selectors
+
+    internal static Selector ParseSelector(string json)
+    {
+        using var d = JsonDocument.Parse(json);
+        return Selectors.Parse(d.RootElement);
+    }
+
+    private static ImmutableArray<T> L<T>(ImmutableArray<T> a) => a.IsDefault ? ImmutableArray<T>.Empty : a;
+
+    /// <summary>"a target" phrase from a chosen-target selector (603.3d): "target Equipment you control with mana value 2 or 3",
+    /// "any target that isn't a Dragon".</summary>
+    private static string TargetPhrase(string spec)
+    {
+        var s = ParseSelector(spec);
+        if (s.Of == "any") return "any target" + PostModifiers(s, false, false);
+        if (s.Of == "player") return s.Controller == "opponent" ? "target opponent" : "target player";
+        return "target " + Noun(s, false);
+    }
+
+    /// <summary>A selector as a noun phrase, without an article: "basic Plains card", "Dwarves you control", "creature you control with
+    /// <summary>"each creature your opponents control" (Oracle's wording after "each"; "target creature an opponent controls" keeps
+    /// the singular).</summary>
+    internal static string EachNoun(Selector s)
+    {
+        string n = Noun(s, false);
+        return "each " + (s.Controller == "opponent" && n.EndsWith(" an opponent controls", StringComparison.Ordinal)
+            ? n[..^" an opponent controls".Length] + " your opponents control" : n);
+    }
+
+    /// power 4 or greater", "other creatures your opponents control". <paramref name="ctl"/>: say who controls it.</summary>
+    internal static string Noun(Selector s, bool plural, bool ctl = true)
+    {
+        if (s.Relation == "host") return plural ? "equipped creatures" : "equipped creature";
+        if (s.Self) return plural ? "these" : "it";
+        var pre = new List<string>();
+        if (s.Other && plural) pre.Add("other");
+        if (s.Attacking == true) pre.Add("attacking");
+        if (s.Token == false) pre.Add("nontoken");
+        pre.AddRange(L(s.Colors).Select(ColorWord));
+        pre.AddRange(L(s.Supertypes).Select(x => x.ToLowerInvariant()));
+        pre.AddRange(L(s.NotSupertypes).Select(x => "non" + x.ToLowerInvariant()));
+        pre.AddRange(L(s.NotTypes).Select(x => "non" + x.ToLowerInvariant()));
+        // The head: subtypes, then card types, then the object word; the last slot takes the plural (each of its alternatives).
+        var slots = new List<List<string>>();
+        if (!L(s.AnyOf).IsEmpty) slots.Add(s.AnyOf.Select(x => Noun(x with { Controller = null, Of = s.Of == "card" || s.Of == "spell" ? "permanent" : x.Of }, false, false)).ToList());
+        else
+        {
+            foreach (var st in L(s.Subtypes)) slots.Add(new List<string> { st });
+            if (!L(s.AnySubtypes).IsEmpty) slots.Add(s.AnySubtypes.ToList());
+            // "a Mountain", not "a Mountain land": a basic land type names the land (205.3i).
+            bool landBySubtype = L(s.Types).SequenceEqual(new[] { "Land" }) && !L(s.Subtypes).IsEmpty && s.Subtypes.All(x => x is "Plains" or "Island" or "Swamp" or "Mountain" or "Forest");
+            if (!landBySubtype) foreach (var ty in L(s.Types)) slots.Add(new List<string> { ty.ToLowerInvariant() });
+            if (!L(s.AnyTypes).IsEmpty) slots.Add(s.AnyTypes.Select(x => x.ToLowerInvariant()).ToList());
+        }
+        if (s.Commander == true)
+        {
+            if (slots.Count == 0 || (slots.Count == 1 && slots[0].Count == 1 && slots[0][0] == "creature")) slots = new List<List<string>> { new() { "commander" } };
+        }
+        string of = s.Of ?? "permanent";
+        if (of is "card" or "spell") slots.Add(new List<string> { of });
+        else if (of == "player") slots = new List<List<string>> { new() { s.Controller == "opponent" ? "opponent" : "player" } };
+        else if (slots.Count == 0) slots.Add(new List<string> { "permanent" });
+        if (s.Token == true) slots.Add(new List<string> { "token" });
+        if (plural) slots[^1] = slots[^1].Select(Plural).ToList();
+        var words = pre.Concat(slots.Select(sl => OrList(sl))).ToList();
+        string noun = string.Join(" ", words);
+        if (s.Name != null) noun += " named " + s.Name;
+        if (ctl && of != "player")
+            noun += s.Controller switch { "you" => " you control", "opponent" => plural ? " your opponents control" : " an opponent controls", _ => "" };
+        return noun + PostModifiers(s, plural, s.Commander == true && slots.Count > 1);
+    }
+
+    /// <summary>The noun with its article: "a Dwarf you control", "an Aura or Equipment card", "another legendary creature you control".</summary>
+    internal static string ANoun(Selector s, bool plural, bool ctl = true)
+    {
+        if (s.Relation == "host") return "equipped creature";
+        if (s.Self) return "it";
+        if (s.Other) return "another " + Noun(s with { Other = false }, false, ctl);
+        string n = Noun(s, false, ctl);
+        return Article(n) + " " + n;
+    }
+
+    private static string PostModifiers(Selector s, bool plural, bool commander)
+    {
+        var post = new List<string>();
+        string that = plural ? "that are" : "that's";
+        if (!L(s.AnyColors).IsEmpty) post.Add($"{that} {OrList(s.AnyColors.Select(ColorWord).ToList())}");
+        if (commander) post.Add($"{that} {(plural ? "commanders" : "a commander")}");
+        if (!L(s.Stats).IsEmpty) post.Add("with " + StatsPhrase(s.Stats));
+        if (!L(s.Keywords).IsEmpty) post.Add("with " + AndList(s.Keywords.Select(KeywordPhrase).ToList()));
+        if (!L(s.AnyKeywords).IsEmpty) post.Add("with " + OrList(s.AnyKeywords.Select(KeywordPhrase).ToList()));
+        if (!L(s.NotKeywords).IsEmpty) post.Add("without " + OrList(s.NotKeywords.Select(KeywordPhrase).ToList()));
+        if (s.AttachedBy != null) post.Add($"{that} {AttachedWord(s.AttachedBy)}");
+        if (!L(s.NotSubtypes).IsEmpty)
+            post.Add(plural ? "that aren't " + OrList(s.NotSubtypes.Select(Plural).ToList())
+                : "that isn't " + OrList(s.NotSubtypes.Select(x => Article(x) + " " + x).ToList()));
+        if (s.AttackedThisTurn == true) post.Add("that attacked this turn");
+        return post.Count == 0 ? "" : " " + string.Join(" ", post);
+    }
+
+    /// <summary>attachedBy: "enchanted or equipped" (Aura / Equipment), else "with an attached &lt;noun&gt;".</summary>
+    private static string AttachedWord(Selector a)
+    {
+        var subs = L(a.AnySubtypes).Concat(L(a.Subtypes)).ToList();
+        if (subs.Count > 0 && subs.All(x => x is "Aura" or "Equipment") && L(a.Types).IsEmpty)
+            return OrList(subs.Select(x => x == "Aura" ? "enchanted" : "equipped").Distinct().ToList());
+        return "with an attached " + Noun(a with { Controller = null }, false, false);
+    }
+
+    /// <summary>"power 4 or greater", "mana value 2 or 3" (every test holds).</summary>
+    private static string StatsPhrase(ImmutableArray<StatTest> stats)
+    {
+        var parts = new List<string>();
+        foreach (var g in stats.GroupBy(x => x.Stat))
+        {
+            string name = g.Key == "manaValue" ? "mana value" : g.Key;
+            var ge = g.FirstOrDefault(x => x.Op == ">="); var le = g.FirstOrDefault(x => x.Op == "<=");
+            if (ge != null && le != null && g.Count() == 2)
+            {
+                parts.Add(le.Value == ge.Value ? $"{name} {ge.Value}" : le.Value == ge.Value + 1 ? $"{name} {ge.Value} or {le.Value}" : $"{name} {ge.Value} to {le.Value}");
+                continue;
+            }
+            foreach (var x in g)
+                parts.Add(x.Op switch
+                {
+                    ">=" => $"{name} {x.Value} or greater", "<=" => $"{name} {x.Value} or less", ">" => $"{name} greater than {x.Value}",
+                    "<" => $"{name} less than {x.Value}", "!=" => $"{name} other than {x.Value}", _ => $"{name} {x.Value}",
+                });
+        }
+        return string.Join(" and ", parts);
+    }
+
+    /// <summary>A definition named by id (activateIf/ifControls/whileControls): "a Lotus Petal" by its loaded name.</summary>
+    private static string DefNoun(string id, CardDatabase? db)
+    {
+        string n = db != null && db.TryGet(id, out var d) && d != null ? d.Name : id.Replace('_', ' ');
+        return Article(n) + " " + n;
+    }
+
+    private static readonly Dictionary<string, string> IrregularPlurals = new(StringComparer.Ordinal)
+    {
+        ["Dwarf"] = "Dwarves", ["Elf"] = "Elves", ["Wolf"] = "Wolves", ["Thief"] = "Thieves", ["Mouse"] = "Mice", ["Ox"] = "Oxen",
+        ["Fungus"] = "Fungi", ["Samurai"] = "Samurai", ["Equipment"] = "Equipment", ["Plains"] = "Plains", ["Sheep"] = "Sheep",
+        ["Moonfolk"] = "Moonfolk", ["Kithkin"] = "Kithkin", ["Merfolk"] = "Merfolk", ["Cyclops"] = "Cyclopes", ["Sphinx"] = "Sphinxes",
+    };
+
+    internal static string Plural(string w)
+    {
+        if (IrregularPlurals.TryGetValue(w, out var p)) return p;
+        if (w.EndsWith("s", StringComparison.Ordinal) || w.EndsWith("x", StringComparison.Ordinal) || w.EndsWith("ch", StringComparison.Ordinal) || w.EndsWith("sh", StringComparison.Ordinal)) return w + "es";
+        if (w.Length > 1 && w.EndsWith("y", StringComparison.Ordinal) && !"aeiou".Contains(w[^2])) return w[..^1] + "ies";
+        return w + "s";
+    }
+
+    // ================================================================== small words
+
+    private static string ColorWord(string c) => c switch
+    {
+        "W" => "white", "U" => "blue", "B" => "black", "R" => "red", "G" => "green", "C" => "colorless",
+        _ => c.ToLowerInvariant(),
+    };
+
+    /// <summary>G1: "a", "a and b", "a, b, and c".</summary>
+    private static string AndList(List<string> xs) => xs.Count switch
+    { 0 => "", 1 => xs[0], 2 => xs[0] + " and " + xs[1], _ => string.Join(", ", xs.Take(xs.Count - 1)) + ", and " + xs[^1] };
+
+    /// <summary>"a", "a or b", "a, b, or c".</summary>
+    private static string OrList(List<string> xs) => xs.Count switch
+    { 0 => "", 1 => xs[0], 2 => xs[0] + " or " + xs[1], _ => string.Join(", ", xs.Take(xs.Count - 1)) + ", or " + xs[^1] };
+
+    private static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     private static string ManaLetter(ManaColor c) => c switch
     {
@@ -609,15 +1209,13 @@ public static class Describe
     {
         if (string.IsNullOrEmpty(word)) return "a";
         char c = char.ToLowerInvariant(word[0]);
-        return "aeiou".Contains(c) ? "an" : "a";
+        if (word.StartsWith("one", StringComparison.OrdinalIgnoreCase) || word.StartsWith("uni", StringComparison.OrdinalIgnoreCase)) return "a";
+        return "aeiou8".Contains(c) || word.StartsWith("11", StringComparison.Ordinal) || word.StartsWith("18", StringComparison.Ordinal) ? "an" : "a";
     }
-
-    /// <summary>0.3.25: the value a computed amount is described with ("X"; the sentence then says what X is).</summary>
-    private const int X = int.MinValue;
 
     internal static string NumberWord(int n) => n switch
     {
-        X => "X",
+        int.MinValue => "X",
         0 => "zero", 1 => "one", 2 => "two", 3 => "three", 4 => "four",
         5 => "five", 6 => "six", 7 => "seven", 8 => "eight", 9 => "nine",
         10 => "ten", 11 => "eleven", 12 => "twelve",

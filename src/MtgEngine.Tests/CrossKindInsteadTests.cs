@@ -456,8 +456,8 @@ public static class CrossKindInsteadTests
         var db = Overlay(DamageToDraw(), DamageToGain(), DamageToToken(), DrawToToken());
         Assert.Contains(Describe.Card(db.Get("x_dd")), "If damage would be dealt to you, draw 2 cards instead.");
         Assert.Contains(Describe.Card(db.Get("x_dg")), "If damage would be dealt to you, gain 3 life instead.");
-        Assert.Contains(Describe.Card(db.Get("x_dt"), db), "create two 1/1 Soldier creature tokens instead");
-        Assert.Contains(Describe.Card(db.Get("x_ht"), db), "If you would draw a card, create a 1/1 Soldier creature token instead.");
+        Assert.Contains(Describe.Card(db.Get("x_dt"), db), "create two 1/1 colorless Soldier creature tokens instead");
+        Assert.Contains(Describe.Card(db.Get("x_ht"), db), "If you would draw a card, create a 1/1 colorless Soldier creature token instead.");
     }
 
     [MtgTest]
@@ -475,7 +475,7 @@ public static class CrossKindInsteadTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.38", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.39", root.GetProperty("engine").GetString());
         Assert.Equal("0.27", root.GetProperty("dsl").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters", "enterAsCopy", "choose" }),

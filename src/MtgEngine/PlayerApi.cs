@@ -13,7 +13,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.2.0"; // 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
+    public const string Version = "1.3.0"; // 1.3.0 (engine 0.3.39, D74): AvailableAction.Sentence, AbilityTargetsRequest.Sentence, SearchLibraryRequest.Sentence, CardDefinitions on the search, arrange and assign requests, CardFactsView.Abilities; never serialized; additive. 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -80,7 +80,12 @@ public sealed record ReplayResult(bool Equal, int Events, string? FirstDifferenc
 /// <summary>A card's printed facts (ruling f6653ff item 4). Text is the engine's own rendering (Describe), not promised word for word.</summary>
 public sealed record CardFactsView(string DefinitionId, string Name, ManaCost? ManaCost, int ManaValue, ImmutableArray<string> Types,
     ImmutableArray<string> Subtypes, ImmutableArray<string> Colors, int? Power, int? Toughness, ImmutableArray<string> Keywords,
-    string? AdventureId, string Text);
+    string? AdventureId, string Text)
+{
+    /// <summary>1.3.0 (engine 0.3.39, D74): Abilities[i] is the sentence of the definition's printed activated ability i (CardDefinition
+    /// .Activated, the AbilityIndex of an ActivateAbility entry). Granted abilities are not the definition's: AvailableAction.Sentence names them.</summary>
+    public ImmutableArray<string> Abilities { get; init; } = ImmutableArray<string>.Empty;
+}
 
 /// <summary>What a player program holds (ruling f6653ff item 1): one seat's view, that seat's pending request, a submit that
 /// answers only for that seat, and the facts of cards that seat may know. Made by <see cref="GameEngine.Seat"/>.</summary>
@@ -123,7 +128,8 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Runner-only: the pending request if it is addressed to <paramref name="seat"/>, else null (finding A-1).</summary>
-    public DecisionRequest? PendingFor(int seat) => Pending != null && Pending.PlayerIndex == seat ? Pending : null;
+    public DecisionRequest? PendingFor(int seat) => Pending != null && (Pending.PlayerIndex == seat
+        || ((TestViewAblation & ViewAblation.SearchToOtherSeats) != 0 && Pending is SearchLibraryRequest)) ? Pending : null;
 
     /// <summary>Runner-only: the game's status.</summary>
     public GameStatusView Status
@@ -206,7 +212,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>TEST-ONLY ablations of the player surface (each shown failing in PlayerSurfaceTests). Never set by engine code.</summary>
-    [Flags] internal enum ViewAblation { None = 0, LeakOpponentHandDef = 1, NamedHiddenRejection = 2, CardFactsForAnyLoaded = 4, PlanDropsStep = 8 }
+    [Flags] internal enum ViewAblation { None = 0, LeakOpponentHandDef = 1, NamedHiddenRejection = 2, CardFactsForAnyLoaded = 4, PlanDropsStep = 8, SearchToOtherSeats = 16 }
     internal static ViewAblation TestViewAblation { get; set; }
 
     /// <summary>A commander card's definition id by its key (903.3: which cards are commanders is public), or "" if none is found.</summary>
@@ -225,9 +231,23 @@ public sealed partial class GameEngine
     private string? StackDescription(StackItem it)
     {
         if (it.Kind == StackItemKind.TriggeredAbility) return it.TriggerName;
-        if (it.Kind == StackItemKind.ActivatedAbility)
-            return Cards.TryGet(it.DefinitionId, out var d) && d != null ? AbilityOfItem(it, d)?.Text : null; // 0.3.36: granted ones too
+        if (it.Kind == StackItemKind.ActivatedAbility) // 0.3.36: granted ones too; 0.3.39 (D74): the sentence a player reads
+            return Cards.TryGet(it.DefinitionId, out var d) && d != null && AbilityOfItem(it, d) is { } ab ? Describe.ActivatedSentence(d, ab, Cards) : null;
         return null;
+    }
+
+    /// <summary>0.3.39 (D74): the sentence of a queued trigger's target request: "Choose the target for Frodo, Determined Hero: Whenever …".
+    /// The trigger is found on its source's definition, printed or granted, by its effect and target selector.</summary>
+    private string TriggerTargetSentence(QueuedTrigger q)
+    {
+        string name = Cards.TryGet(q.DefinitionId, out var d) && d != null ? d.Name : q.TriggerName;
+        if (d == null) return $"Choose the target for {name}.";
+        TriggerDef? t = (d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.TargetSpec == q.TargetSpec && x.Effect == q.Effect);
+        if (t != null) return $"Choose the target for {name}: {Describe.TriggerText(d, t, Cards)}";
+        foreach (var g in Cards.All.Where(c => c.GrantedAbilities != null).SelectMany(c => c.GrantedAbilities!))
+            if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
+                return $"Choose the target for {name}: {Describe.TriggerText(d with { Name = name }, gt, Cards)}";
+        return $"Choose the target for {name}.";
     }
 
     private PermanentView PermanentViewOf(GameObject o)
@@ -266,7 +286,8 @@ public sealed partial class GameEngine
         var types = (def.Types ?? new List<string>()).ToImmutableArray(); // 0.3.33: no Kind fallback
         return new CardFactsView(def.Id, def.Name, def.Cost, def.Cost?.Total ?? 0, types, (def.Subtypes ?? new List<string>()).ToImmutableArray(),
             (def.Colors ?? new List<string>()).ToImmutableArray(), def.Power, def.Toughness,
-            (def.Keywords ?? new List<string>()).ToImmutableArray(), def.AdventureId, Describe.Card(def, Cards));
+            (def.Keywords ?? new List<string>()).ToImmutableArray(), def.AdventureId, Describe.Card(def, Cards))
+            { Abilities = (def.Activated ?? new List<ActivatedDef>()).Select(a => Describe.ActivatedSentence(def, a, Cards)).ToImmutableArray() };
     }
 
     /// <summary>The definitions seat <paramref name="seat"/> may know: its own decklist and commanders, everything in its current view,

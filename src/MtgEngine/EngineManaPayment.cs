@@ -38,7 +38,7 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
             foreach (var ab in def.Activated)
                 if (ab.IsManaAbility && ab.TargetsRequired == 0 && WhyCannotActivate(pi, id, ab.Index) == null)
-                    res.Add(new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index));
+                    res.Add(new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards) });
         }
         return res;
     }

@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.2.0)
+# Player surface (`PlayerApi` 1.3.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -13,7 +13,14 @@ tagged mana (`ManaPool.Tagged` piles of `ManaPile`, `ManaPaymentResponse.FromPil
 `PermanentView.Transformed`. Every new member is serialised only when set, so 1.1.1 records read the same; additive.
 **Play impact:** a 1.1.1 program still plays every game that has no batch 3 card. A game with one can send it an
 `EntryChoiceRequest` (unknown to it), a pool with tagged piles or a hybrid allocation; `mtg-play` stays pinned at engine 0.3.37
-until it re-pins to 0.3.38 and answers these.
+until it re-pins to 0.3.38 and answers these. **1.3.0 (engine 0.3.39, ruling 72e517c-card-text, review 191d33b, D74):**
+sentences for people (`AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`, `SearchLibraryRequest.Sentence`,
+`CardFactsView.Abilities`) and the searcher's card names (`CardDefinitions` on the search, arrange and assign requests);
+none of them is serialized, so 0.3.38 records and logs read the same; additive.
+**Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
+they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
+read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
+for display and uses the same sentence as the menu (a triggered ability keeps its name).
 
 **Who it is for:** a *player program* (a bot in `mtg-play`, or later a UI) that plays one seat, and the *runner* that
 hosts a game and hands each seat its handle. The engine cannot stop code in the same process from using reflection, so
@@ -171,8 +178,14 @@ non-interference test is the proof (section 10).
 ```csharp
 public sealed record CardFactsView(string DefinitionId, string Name, ManaCost? ManaCost, int ManaValue,
     ImmutableArray<string> Types, ImmutableArray<string> Subtypes, ImmutableArray<string> Colors, int? Power, int? Toughness,
-    ImmutableArray<string> Keywords, string? AdventureId, string Text);
+    ImmutableArray<string> Keywords, string? AdventureId, string Text)
+{
+    public ImmutableArray<string> Abilities { get; init; }   // 1.3.0: Abilities[i] = the sentence of printed activated ability i
+}
 ```
+`Abilities` (1.3.0) is indexed like `CardDefinition.Activated`, which is the `AbilityIndex` of an `ActivateAbility` entry on
+a permanent or hand card of that definition. It covers printed abilities only; a granted ability (an Equipment's "equipped
+creature has …") is not the definition's: its menu entry's `AvailableAction.Sentence` names it.
 The **printed** facts of a definition (`Text` = the engine's own sentence, from `Describe`; not promised word for word).
 It answers **only** for definitions in that seat's own decklist (and commanders), or that appear in its current view or
 its pending request (a named definition, or the card behind an id the request lists: its own hand, its own search), with
@@ -196,6 +209,7 @@ public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, 
     [JsonIgnore] public bool Payable { get; init; } = true;
     [JsonIgnore] public bool Affordable { get; init; } = true;
     [JsonIgnore] public ImmutableArray<ManaStep> ManaPlan { get; init; } = ImmutableArray<ManaStep>.Empty;
+    [JsonIgnore] public string? Sentence { get; init; }   // 1.3.0: set on every ActivateAbility entry, printed or granted
 }
 public sealed record ManaStep(PriorityActionType Type, int ObjectId, int AbilityIndex, ManaColor? Choice);
 ```
@@ -316,7 +330,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `TargetSelectionRequest` | the card being cast (id, definition), legal targets: permanents, players, stack items, each with ward cost | yes: the spell is announced (601.2a) and every option is public | `ValidateTarget` checks the battlefield (or the stack) first: "Target permanent N is no longer on the battlefield." (id only) |
 | `ChooseCopyTargetsRequest` | the copied spell, public options | yes | as `TargetSelectionRequest` |
 | `ManaPaymentRequest` | the spell's total cost, own pool, the card being cast | yes | no ids taken |
-| `AbilityTargetsRequest` | source, description, public options (only affordable ones, 1.1.0) | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
+| `AbilityTargetsRequest` | source, description (log text), public options (only affordable ones, 1.1.0); 1.3.0: `Sentence` ("Choose the target for X: <the ability's sentence>") | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
 | `AbilityCostChoiceRequest` | sets of own hand ids (a "discard N" cost) | yes | an option index |
 | `AbilityManaPaymentRequest` | cost, own pool, allocations | yes | an option index |
 | `ManaSourcesRequest` (1.1.0) | the locked total, own pool, own {T}-only mana sources with what each makes, a suggestion | yes (own permanents) | option indices only |
@@ -326,8 +340,8 @@ its submit path says about an object id the caller sends that the seat may not s
 | `DiscardRequest` | own hand ids | yes | "Card N is not in hand." (id only) |
 | `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |
 | `OrderBlockersRequest` | public creatures | yes (slated for removal) | the current blockers' ids only |
-| `SearchLibraryRequest` | every card of the searched library in order, which are eligible | yes: the searcher looks at the whole library (701.23b); `library` accepts `you` only today (O-21) | checked against `Eligible`: "Card #N doesn't match the search (701.23a)." (id only) |
-| `ArrangeLibraryTopRequest` / `AssignFoundCardsRequest` | the cards it found | yes (own search) | checked against the found cards (no names) |
+| `SearchLibraryRequest` | every card of the searched library in order, which are eligible; 1.3.0: `CardDefinitions` (each card's definition id, same order) and `Sentence` ("Find up to one basic Plains card. Reveal it and put it into your hand, then shuffle.") | yes: the searcher looks at the whole library (701.23a); `library` accepts `you` only today (O-21); only the searcher is sent it, and only while it is pending | checked against `Eligible`: "Card #N doesn't match the search (701.23a)." (id only) |
+| `ArrangeLibraryTopRequest` / `AssignFoundCardsRequest` | the cards it found; 1.3.0: `CardDefinitions` for them | yes (own search) | checked against the found cards (no names) |
 | `CommanderZoneChoiceRequest` | own commander's id and name, including at 903.9b as it would be drawn or put into its library | yes: the rule gives the owner this choice, so the owner learns it | no ids taken |
 | `OptionalEffectRequest` | the resolving item and the effect's sentence | yes (public) | no ids taken |
 | `EntryChoiceRequest` (1.2.0) | the entering card (its definition: it is about to be public), and as options own hand card ids (a reveal), battlefield permanent ids (a copy), or names (a type, a color) | yes (own hand, public battlefield) | checked against `Options`: "'N' is not one of the reveal options." (the id only) |

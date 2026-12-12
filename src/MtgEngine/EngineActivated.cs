@@ -222,7 +222,7 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
             foreach (var ab in def.Activated)
             {
-                var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index);
+                var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards) };
                 if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && PoolPayableTargetOptions(id, def, ab, pi).IsEmpty))
                 {
                     yield return (act, false);
@@ -255,7 +255,7 @@ public sealed partial class GameEngine
         if (!a.TargetsChosen)
         {
             Pending = new AbilityTargetsRequest(NextReq(), a.Player, o.Id, ab.Index, $"Choose the target for {def.Name}: {ab.Text}.",
-                AbilityTargetOptions(o.Id, def, ab, a.Player));
+                AbilityTargetOptions(o.Id, def, ab, a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}" };
             return SubmitResult.Success();
         }
         if (ab.Costs.DiscardCount > 0 && a.DiscardIds == null)

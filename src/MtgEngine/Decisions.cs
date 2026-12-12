@@ -56,6 +56,9 @@ public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, 
     /// <summary>0.3.32: when Affordable and not Payable, the mana abilities to activate first (in order), by the documented rule;
     /// otherwise empty. Not promised to stay valid after another action changes the board. Never serialized.</summary>
     [JsonIgnore] public ImmutableArray<ManaStep> ManaPlan { get; init; } = ImmutableArray<ManaStep>.Empty;
+    /// <summary>0.3.39 (PlayerApi 1.3.0, D74): for an ActivateAbility entry, printed or granted, the ability as a player reads it
+    /// ("{2}, Sacrifice Wrench: Draw a card."); null for every other entry. Never serialized: null on a request read back from a log.</summary>
+    [JsonIgnore] public string? Sentence { get; init; }
 }
 
 /// <summary>0.3.32 (ruling f6653ff item 3): one step of a mana plan. Type and AbilityIndex name the exact offered action
@@ -93,7 +96,12 @@ public sealed record TargetOption(TargetType Type, int Id, string Label, ManaCos
 /// put on the stack (AbilityIndex is then -1).</summary>
 public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, string Description, ImmutableArray<TargetOption> Options,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? TriggerId = null)
-    : DecisionRequest(RequestId, PlayerIndex, "AbilityTargets");
+    : DecisionRequest(RequestId, PlayerIndex, "AbilityTargets")
+{
+    /// <summary>0.3.39 (PlayerApi 1.3.0, D74): what a player reads: "Choose the target for Wrench: {3}, {T}: Tap target creature."
+    /// Description stays the log's text (its 0.3.38 bytes). Never serialized: null on a request read back from a log.</summary>
+    [JsonIgnore] public string? Sentence { get; init; }
+}
 
 /// <summary>Choose which cards pay a "discard N cards" activation cost (601.2h). Options are every legal set of exactly
 /// N cards from the activator's own hand; asked only when more than one set exists.</summary>
@@ -133,14 +141,30 @@ public sealed record ManaChoiceRequest(int RequestId, int PlayerIndex, int Sourc
 /// Min..Max of the Eligible ones (the filter's matches). Sent to the searcher only; the log holds the truth (I8).</summary>
 public sealed record SearchLibraryRequest(int RequestId, int PlayerIndex, int SourceStackId, int LibraryOwner,
     ImmutableArray<int> Cards, ImmutableArray<int> Eligible, int Min, int Max, string Purpose)
-    : DecisionRequest(RequestId, PlayerIndex, "SearchLibrary");
+    : DecisionRequest(RequestId, PlayerIndex, "SearchLibrary")
+{
+    /// <summary>0.3.39 (PlayerApi 1.3.0, D74): what may be found and what happens to it ("Find up to one basic Plains card. …").
+    /// Purpose stays the log's text (its 0.3.38 bytes). Never serialized: null on a request read back from a log.</summary>
+    [JsonIgnore] public string? Sentence { get; init; }
+    /// <summary>0.3.39: the definition id of each card of Cards, same order, for the searcher only while this request is pending
+    /// (701.23a: the searcher looks at the library). Never serialized: empty on a request read back from a log.</summary>
+    [JsonIgnore] public ImmutableArray<string> CardDefinitions { get; init; } = ImmutableArray<string>.Empty;
+}
 /// <summary>I (CR 401.4, 701.24b): the owner orders found cards that go on top together; Cards[0] of the answer ends on top.</summary>
 public sealed record ArrangeLibraryTopRequest(int RequestId, int PlayerIndex, int SourceStackId, ImmutableArray<int> Cards)
-    : DecisionRequest(RequestId, PlayerIndex, "ArrangeLibraryTop");
+    : DecisionRequest(RequestId, PlayerIndex, "ArrangeLibraryTop")
+{
+    /// <summary>0.3.39: the definition id of each card of Cards, same order (the owner's own found cards). Never serialized.</summary>
+    [JsonIgnore] public ImmutableArray<string> CardDefinitions { get; init; } = ImmutableArray<string>.Empty;
+}
 /// <summary>I (Cultivate's split): which found card fills which destination slot. Asked only when every slot gets a card
 /// and the slots differ (INT-10: with fewer found, the slots fill in written order).</summary>
 public sealed record AssignFoundCardsRequest(int RequestId, int PlayerIndex, int SourceStackId, ImmutableArray<int> Cards, ImmutableArray<string> Slots)
-    : DecisionRequest(RequestId, PlayerIndex, "AssignFoundCards");
+    : DecisionRequest(RequestId, PlayerIndex, "AssignFoundCards")
+{
+    /// <summary>0.3.39: the definition id of each card of Cards, same order (the searcher's own found cards). Never serialized.</summary>
+    [JsonIgnore] public ImmutableArray<string> CardDefinitions { get; init; } = ImmutableArray<string>.Empty;
+}
 /// <summary>CZ (0.3.23, CR 704.6d; 903.9b in part B): the owner of commander ObjectId may put it into the command zone. Rule
 /// names the rule offering it ("704.6d").</summary>
 public sealed record CommanderZoneChoiceRequest(int RequestId, int PlayerIndex, int ObjectId, string Rule, string Description)

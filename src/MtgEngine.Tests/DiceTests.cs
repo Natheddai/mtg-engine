@@ -207,7 +207,7 @@ public static class DiceTests
         using var doc = System.Text.Json.JsonDocument.Parse(CheckCard.RunJson(Doc(All)));
         foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray())
             Assert.Equal("pass", r.GetProperty("outcome").GetString(), r.GetProperty("card").GetString() + ": " + r.GetProperty("reason").GetString());
-        Assert.Contains(Describe.Card(v), "Whenever you roll one or more dice, you may deal one damage to itself");
+        Assert.Contains(Describe.Card(v), "Whenever you roll one or more dice, you may have dx_vrondiss deal one damage to itself.");
         Assert.Contains(Describe.Card(DslLoader.LoadFromJson(Doc(Roller)).All.First()), "roll two d6");
     }
 }
