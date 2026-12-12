@@ -397,15 +397,15 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.37", m.GetProperty("engine").GetString());
-        Assert.Equal("0.26", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.38", m.GetProperty("engine").GetString());
+        Assert.Equal("0.27", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");
         foreach (var k in new[] { "positions", "subtypes", "selector", "amount", "costs", "conditions", "abilityKinds", "effects", "staticNodes", "triggerShapes", "keywordExpansions", "constraints" })
             Assert.True(v.TryGetProperty(k, out _), "manifest v06 key " + k);
         // every defined position appears; positions with no hosting slot in 0.3.0 are reported by the next test
-        Assert.Equal(14, v.GetProperty("positions").GetArrayLength()); // 0.3.8: + damageRecipient; 0.3.16: + search; 0.3.21: + costAffected; 0.3.22: + costTargets; 0.3.37: + effectSource
+        Assert.Equal(16, v.GetProperty("positions").GetArrayLength()); // 0.3.8: + damageRecipient; 0.3.16: + search; 0.3.21: + costAffected; 0.3.22: + costTargets; 0.3.37: + effectSource; 0.3.38: + spellSpent, couldProduce
         // triggerShapes in the manifest is the table TryTrigger reads
         Assert.Equal(DslVocabulary.TriggerShapes["damage"].Length + DslVocabulary.TriggerShapesSince.Keys.Count(k => k.StartsWith("damage.")), v.GetProperty("triggerShapes").GetProperty("damage").GetArrayLength()); // 0.3.30: the v06 view adds the since-words
     }

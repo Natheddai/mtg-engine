@@ -33,6 +33,17 @@ public static class B3FacesTests
     internal static readonly string[] All = { Path, Twin };
 
     private static CardDatabase? _db;
+    /// <summary>0.3.38 (found by the player-surface run: `CardFacts` crashed on "unless you have two or more opponents"): every batch 3
+    /// test card, both faces included, has a description; the opponents condition reads as a sentence.</summary>
+    [MtgTest]
+    public static void Test_B3_Describe_EveryBatch3Card()
+    {
+        int n = 0;
+        foreach (var d in Db().All.Where(d => d.Id.StartsWith("b3_"))) { Assert.True(Describe.Card(d, Db()).Length > 0, d.Id); n++; }
+        Assert.True(n >= 15, $"setup: batch 3 cards described, {n}");
+        Assert.Contains(Describe.Card(Db().Get("b3_seating"), Db()), "you have two or more opponents", "the opponents condition");
+    }
+
     internal static CardDatabase Db() => _db ??= Build();
     private static CardDatabase Build()
     {

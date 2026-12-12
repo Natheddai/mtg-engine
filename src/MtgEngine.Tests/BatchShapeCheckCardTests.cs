@@ -73,6 +73,21 @@ public static class BatchShapeCheckCardTests
             Assert.False(DslVocabulary.TriggerShapes.TryGetValue(k.Split('.')[0], out var ws) && ws.Contains(k.Split('.')[1]), k + " not in the legacy table");
     }
 
+    /// <summary>0.3.38 (ruling 41a321a Q6): `eachCreatureOpponentsControl` is kept for older files (I13) and marked in the manifest
+    /// as an alias: listed under `selector.aliases`, and its row in `shorthands` is the general `each` selector a new file writes.</summary>
+    [MtgTest]
+    public static void Test_B3_Alias_EachCreatureOpponentsControl_Marked()
+    {
+        var sel = JsonDocument.Parse(V06Grid.Manifest).RootElement.GetProperty("v06").GetProperty("selector");
+        var aliases = sel.GetProperty("aliases").GetProperty("target").EnumerateArray().Select(x => x.GetString()).ToList();
+        Assert.Equal("eachCreatureOpponentsControl", string.Join(",", aliases), "the one alias");
+        var row = JsonDocument.Parse(sel.GetProperty("shorthands").GetProperty("target").GetProperty("eachCreatureOpponentsControl").GetString()!).RootElement;
+        Assert.Equal("each", row.GetProperty("mode").GetString(), "lowers to the each form");
+        Assert.Equal("opponent", row.GetProperty("controller").GetString(), "controller opponent");
+        foreach (var a in aliases)
+            Assert.True(sel.GetProperty("shorthands").GetProperty("target").TryGetProperty(a!, out _), a + " is a shorthand row");
+    }
+
     /// <summary>0.3.38 (ruling 41a321a, Test_B3_VersionGates): each batch 3 card shape (b3-card-*.json, written at 0.27) is refused
     /// at 0.26 and supported at 0.27, by all three readers: the v0.6 checker (the loader's verdict), check-card's exit code, and the
     /// manifest-only oracle. So a 0.26 file can't use a batch 3 field, and a compiler reading the manifest sees the same gate.</summary>

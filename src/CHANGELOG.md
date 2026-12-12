@@ -3,6 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.38, rulings 72e517c-batch3, 41a321a, 41a321a-double-strike: card batch 3, lands and entering (schema v0.27, D71-D73)
+- Entering: choices as a permanent enters (reveal, copy, creature type, colour; 614.1c-e, 707.5), `optionalCost` reveal / pay life,
+  `unless` opponents, scope `other` entries, entries apply to tokens (D41 exclusion lifted, O-16 closed); reveal is log-only (O-46).
+- Mana (D72): restricted and rider piles (`spendOnly`, `rider`, 106.6), `couldProduce`, `combinations`, hybrid costs (107.4e);
+  an unknown symbol (Phyrexian, O-45) is `Unimplemented`. Faces and transform (D73, 712, 701.28). `activateIf` any selector.
+- Selectors/effects: `anyKeywords`, `notKeywords`, `attackedThisTurn`, attacks `atLeast`, each target, random target, damage to
+  each [selector]; `eachCreatureOpponentsControl` kept as a manifest-marked alias. Double strike + first strike (510.4, 702.4c-d).
+- Fixes: K5 Chromatic Star colour; checker smoke §7.1; menace lone blocker found (O-48); schema-diff (anyOf, wrapped enum); mana
+  plans with tagged mana (seed 51) and rider sources; describe `unless` opponents. PlayerApi 1.2.0 (Chosen, Transformed, reveals).
+- Tests: `B3*` groups, `Test_B3_VersionGates`, fuzz seed % 8 == 3; INT-27..36; O-45..48.
+
 ## [Unreleased] — 0.3.37, ruling 6233943: card batch 2, triggers, counters, trigger targets (schema v0.26, D70)
 - Triggers: `castSpell` (reads the spell as cast; a copy never triggers), `becomesTapped`, `becomesTarget` `by` (601.2i/602.2b/
   603.3d; copies and retargeting refused, O-44), attacks `alone`, `entered` tapped/untapped, `triggerPlayer`, `interveningIf` any

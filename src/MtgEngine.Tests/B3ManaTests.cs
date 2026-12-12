@@ -157,6 +157,29 @@ public static class B3ManaTests
     }
 
     // ---------------------------------------------------------------- 2. rider (Carnelian Orb 2022-06-10; 400.7a; ruling Q5)
+    /// <summary>0.3.38 (found by the player-surface agreement run): Affordable plans a source of rider mana as plain mana of its colour
+    /// (106.6: the rider only adds a grant). With islands tapped and the Orb the only red source, a {R} Goblin is affordable and its
+    /// plan taps the Orb; following the plan pays. Before the fix the Orb was left out and the Goblin was marked not affordable.</summary>
+    [MtgTest]
+    public static void Test_B3_RiderMana_SourceIsPlanned()
+    {
+        var eng = Setup("island", 8803, new[] { (0, new[] { "b3_orb" }) }, "b3_goblin");
+        Assert.Equal(0, eng.State.Players[0].Mana.Red, "setup: no red in the pool");
+        TestHelpers.AutoHandleNonPriority(eng);
+        var pr = (PriorityActionRequest)eng.Pending!;
+        var cast = pr.Available.Single(a => a.Type == PriorityActionType.CastSpell && a.DefinitionId == "b3_goblin");
+        Assert.False(cast.Payable, "not payable from the pool");
+        Assert.True(cast.Affordable, "affordable: the Orb's rider mana pays {R}");
+        int orb = One(eng, "b3_orb");
+        Assert.True(cast.ManaPlan.Any(st => st.ObjectId == orb), "the plan taps the Orb");
+        Activate(eng, orb);
+        Assert.True(TryCast(eng, "b3_goblin").Ok, "following the plan, the Goblin is cast with the Orb's mana");
+        Resolve(eng);
+        Assert.False(Hasty(eng, "b3_goblin"), "a non-Dragon gets no haste from the rider");
+        FuzzTests.ValidateState(eng);
+        Assert.True(GameSerialization.StatesEqual(eng.State, GameEngine.RebuildFromLog(eng.Log.ToList())), "replays from its log");
+    }
+
     private static GameEngine OrbBoard() => Setup("mountain", 8802, new[] { (0, new[] { "b3_orb" }) }, "b3_goblin", "b3_dragon");
 
     [MtgTest]
@@ -191,6 +214,23 @@ public static class B3ManaTests
         Resolve(eng);
         Assert.False(Hasty(eng, "b3_goblin"), "no haste");
         CostModifierTests.Finish(eng);
+    }
+
+    /// <summary>Rule 6 ablation NoRiderGrant: the rider mana pays the Dragon but no grant is recorded, so the Dragon has no haste
+    /// (what the saved-for test catches).</summary>
+    [MtgTest]
+    public static void Test_B3_RiderMana_Ablation_NoRiderGrant()
+    {
+        GameEngine.TestManaTagAblation = GameEngine.ManaTagAblation.NoRiderGrant;
+        try
+        {
+            var eng = OrbBoard();
+            Activate(eng, One(eng, "b3_orb"));
+            Assert.True(TryCast(eng, "b3_dragon").Ok, "cast");
+            Resolve(eng);
+            Assert.False(Hasty(eng, "b3_dragon"), "ablation: no rider grant recorded, so the Dragon gets no haste");
+        }
+        finally { GameEngine.TestManaTagAblation = GameEngine.ManaTagAblation.None; }
     }
 
     [MtgTest]

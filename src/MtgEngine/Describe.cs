@@ -264,6 +264,7 @@ public static class Describe
     {
         "any" => string.Join(" or ", c.Of!.Select(UnlessPhrase)),
         "not" => "it is not the case that " + UnlessPhrase(c.Of![0]),
+        "opponents" => "you have " + (c.AtLeast == 1 ? "an opponent" : NumberWord(c.AtLeast) + " or more opponents"), // 0.3.38 (800.4a)
         _ => "you control " + (c.AtLeast == 1 ? "a" : NumberWord(c.AtLeast) + " or more") + " " + SelectorNoun(c.Selector!, c.AtLeast > 1),
     };
 

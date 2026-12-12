@@ -55,10 +55,24 @@ public static class SchemaDiff
 
         var oldEnums = Enums(oldDoc.RootElement);
         var newEnums = Enums(newDoc.RootElement);
-        foreach (var path in oldEnums.Keys.Union(newEnums.Keys).OrderBy(p => p, StringComparer.Ordinal))
+        // 0.3.38: an enum wrapped into one branch of a new anyOf at the same place (`items: {enum}` -> `items: {anyOf: [{enum},
+        // {...}]}`, v0.27's chosen values) accepts a superset when that branch's enum keeps every old value: compare the old enum
+        // with the branch's, and report the wrap as an addition, not its values as removed and re-added.
+        var wrapped = new Dictionary<string, string>(StringComparer.Ordinal); // new branch path -> old path
+        foreach (var (path, o) in oldEnums.Where(kv => !newEnums.ContainsKey(kv.Key)).OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            string stem = path.EndsWith("/enum", StringComparison.Ordinal) ? path[..^"/enum".Length] : path;
+            var branch = newEnums.Keys.Where(k => k.StartsWith(stem + "/anyOf/", StringComparison.Ordinal) && k.EndsWith("/enum", StringComparison.Ordinal)
+                    && k.Count(c => c == '/') == stem.Count(c => c == '/') + 3 && !o.Except(newEnums[k]).Any())
+                .OrderBy(k => k, StringComparer.Ordinal).FirstOrDefault();
+            if (branch == null) continue;
+            wrapped[branch] = path;
+            additions.Add($"enum {path}: wrapped as {branch[(stem.Length + 1)..^"/enum".Length]} (keeps every value)");
+        }
+        foreach (var path in oldEnums.Keys.Union(newEnums.Keys).Where(p => !wrapped.ContainsKey(p)).OrderBy(p => p, StringComparer.Ordinal))
         {
             oldEnums.TryGetValue(path, out var o);
-            newEnums.TryGetValue(path, out var n);
+            newEnums.TryGetValue(wrapped.FirstOrDefault(w => w.Value == path).Key ?? path, out var n);
             o ??= new List<string>();
             n ??= new List<string>();
             foreach (var v in n.Except(o).OrderBy(v => v, StringComparer.Ordinal))
@@ -264,8 +278,11 @@ public static class SchemaDiff
         {
             if (o.ValueKind == JsonValueKind.Object && n.ValueKind == JsonValueKind.Object)
             {
-                string? ok = CombinatorKeys.FirstOrDefault(k => o.TryGetProperty(k, out _));
-                string? nk = CombinatorKeys.FirstOrDefault(k => n.TryGetProperty(k, out _));
+                // 0.3.38: a combinator is an array-valued keyword; a *property* named anyOf (the selector field, v0.26) is an object
+                // and is walked like any other member (before, two schemas that both had it crashed the walk).
+                static bool Comb(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array;
+                string? ok = CombinatorKeys.FirstOrDefault(k => Comb(o, k));
+                string? nk = CombinatorKeys.FirstOrDefault(k => Comb(n, k));
                 if (ok != null && nk != null)
                 {
                     var ob = o.GetProperty(ok); var nb = n.GetProperty(nk);
@@ -281,7 +298,7 @@ public static class SchemaDiff
                 }
                 else if (ok != null) out_.Add(($"combinator {path}: {ok} removed", false));
                 foreach (var p in o.EnumerateObject())
-                    if (!CombinatorKeys.Contains(p.Name) && n.TryGetProperty(p.Name, out var nv)) Walk(p.Value, nv, path + "/" + p.Name);
+                    if (!(CombinatorKeys.Contains(p.Name) && p.Value.ValueKind == JsonValueKind.Array) && n.TryGetProperty(p.Name, out var nv)) Walk(p.Value, nv, path + "/" + p.Name);
             }
             else if (o.ValueKind == JsonValueKind.Array && n.ValueKind == JsonValueKind.Array)
             {

@@ -873,6 +873,9 @@ public sealed record V06Tables(
             },
             ["nestedPositions"] = NestedSelectorPositions, // 0.3.37 (v0.26): positions whose selectors need no `of`/`self` (attachedBy, anyOf members, trigger `by`)
             ["shorthands"] = Shorthands,
+            // 0.3.38 (ruling 41a321a Q6, D73): words kept only so an older file keeps loading (I13); each lowers to the general selector
+            // in `shorthands` (the `each` form), which a new file should write instead. Position -> words.
+            ["aliases"] = new Dictionary<string, string[]> { ["target"] = AliasShorthands },
             // AE: shorthand rows a v0.1-v0.5 file can't use (lowering skips them); position -> words.
             ["v06OnlyShorthands"] = V06OnlyShorthands.GroupBy(x => x.Position).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Select(x => x.Word).OrderBy(w => w, StringComparer.Ordinal).ToArray()),
@@ -973,11 +976,13 @@ public sealed record V06Tables(
     /// target, any controller, only these fields (manifest `triggerTargetAny`).</summary>
     public static readonly string[] TriggerTargetAnyFields = { "anyOf", "anySubtypes", "anyTypes", "attachedBy", "controller", "mode", "notSubtypes", "notTypes", "of", "other", "stats", "subtypes", "supertypes", "types" };
     public static readonly string[] TriggerTargetAnyNodes = { "addCounters", "damage" };
-    /// <summary>0.3.37 (v0.26): positions of nested selectors: they read the outer selector's object (anyOf), its attachments
-    /// (attachedBy) or the spell or ability's controller (trigger `by`), so they carry no `of`/`self` (manifest selector.nestedPositions).</summary>
+    /// <summary>0.3.38 (ruling 41a321a Q6): target words that are aliases of the general `each` selector they lower to (manifest `selector.aliases`).</summary>
+    public static readonly string[] AliasShorthands = { "eachCreatureOpponentsControl" };
     /// <summary>0.3.38 (v0.27, §2.6): the list fields that may hold a `{"chosen": kind}` entry, and the kind each takes.</summary>
     public static readonly Dictionary<string, string> ChosenRefFields = new(StringComparer.Ordinal)
     { ["anyColors"] = "color", ["anySubtypes"] = "creatureType", ["colors"] = "color", ["subtypes"] = "creatureType" };
+    /// <summary>0.3.37 (v0.26): positions of nested selectors: they read the outer selector's object (anyOf), its attachments
+    /// (attachedBy) or the spell or ability's controller (trigger `by`), so they carry no `of`/`self` (manifest selector.nestedPositions).</summary>
     public static readonly string[] NestedSelectorPositions = { "anyOfMember", "attachedBy", "triggerBy", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource" }; // 0.3.38: the v0.27 positions
     /// <summary>0.3.37: counter kinds implemented only in some ability kinds (manifest `counterKindsImplemented`).</summary>
     /// <summary>0.3.37: effect slots implemented only in some ability kinds (manifest `effectSlotKinds`): damage `source` (triggered).</summary>

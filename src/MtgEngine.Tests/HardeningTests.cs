@@ -613,6 +613,26 @@ public static class HardeningTests
         Assert.Equal(0, adds.Count + breaks.Count);
     }
 
+    /// <summary>0.3.38 (schema v0.27): an enum wrapped into a branch of a new anyOf that keeps every old value is an addition
+    /// (the chosen values in `colors`); one that drops a value is still breaking. A selector *property* named `anyOf` (an object,
+    /// v0.26) on both sides is walked as a member, not read as a combinator (the walk used to throw).</summary>
+    [MtgTest]
+    public static void Test_SchemaDiff_WrappedEnum_AndAnyOfProperty()
+    {
+        string Sel(string items) => ",\"sel\":{\"type\":\"object\",\"properties\":{\"anyOf\":{\"type\":\"array\"},\"colors\":{\"type\":\"array\",\"items\":" + items + "}}}";
+        var oldS = MiniSchema("0.26", Sel("{\"enum\":[\"R\",\"W\"]}"));
+        var newS = MiniSchema("0.27", Sel("{\"anyOf\":[{\"enum\":[\"R\",\"W\"]},{\"type\":\"object\"}]}"));
+        var (required, _, ok, compat, adds, breaks) = ParseReport(SchemaDiff.CompareJson(oldS, newS));
+        Assert.Equal("minor", required, "a wrap keeping every value is an addition");
+        Assert.True(ok && compat, "0.26 -> 0.27 ok");
+        Assert.Equal(0, breaks.Count, "nothing breaking");
+        Assert.True(adds.Any(a => a.Contains("wrapped as anyOf/0")), "the wrap is reported");
+        var dropS = MiniSchema("0.27", Sel("{\"anyOf\":[{\"enum\":[\"R\"]},{\"type\":\"object\"}]}"));
+        var (_, _, _, compat2, _, breaks2) = ParseReport(SchemaDiff.CompareJson(oldS, dropS));
+        Assert.False(compat2, "a wrap that drops W is breaking");
+        Assert.True(breaks2.Any(b => b.Contains("-W")), "W reported removed");
+    }
+
     [MtgTest]
     public static void Test_SchemaDiff_AdditionNeedsMinor()
     {

@@ -98,8 +98,9 @@ public sealed partial class GameEngine
             if (!k.Tap || k.Untap || k.SacrificeSelf || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0) continue;
             if (!TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue;
             if (ab.Effects.Any(e => e.Effect != CardEffect.AddMana || e.Optional || e.IfYouDid)) continue;
-            // 0.3.38 (D72): tagged mana (a restriction or a rider) and lists of mana aren't planned: the player makes it first.
-            if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.RiderSpentOn != null || e.Combinations != null)) continue;
+            // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as
+            // plain mana of its colour: it pays any cost (106.6; the rider only adds a grant), and the default pile order spends it.
+            if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.Combinations != null)) continue;
             var fixedPart = new ManaPool(0, 0, 0, 0, 0, 0);
             (int Amount, ImmutableArray<ManaColor> Opts)? choice = null;
             bool usable = true;
@@ -131,6 +132,9 @@ public sealed partial class GameEngine
     /// first variant (ability index, then the colours in the order the ability lists them) that still lets the rest pay.</summary>
     private ImmutableArray<ManaStep>? PlanFor(ManaPool pool, ManaCost cost, List<PlanSource> sources)
     {
+        // 0.3.38: flatten once, as Feasible does, so the step-by-step variant check below (Plus keeps no piles) sees the same
+        // mana as the whole-set check; else tagged mana that only the whole-set check counts leaves no variant to pick.
+        if (pool.HasTagged) pool = pool.Flatten(p => !p.Restricted);
         if (!Feasible(pool, cost, sources)) return null;
         var keep = sources.ToList();
         for (int i = sources.Count - 1; i >= 0; i--)
