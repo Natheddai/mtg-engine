@@ -173,6 +173,8 @@ public static partial class FuzzTests
                 throw new Exception("Negative mana pile.");
         }
         ValidateCommanders(eng);
+        // 0.3.40 (D75, ruling d4d8d32-treasure-cancel item 5 guard): no payment step anyone can't pay; Cancelable exactly when staged.
+        if (eng.PaymentGuardForTest() is string guard) throw new Exception($"Payment guard: {guard}.");
         // AE (I20, walkthrough §3): attachment state. AttachedTo only on battlefield objects, naming an id that was issued; the
         // attach timestamp is a logged Seq; nothing is attached to itself. (Legality is the SBA's job, 704.5n, not checked here.)
         int lastSeq = eng.Log.Count > 0 ? eng.Log[eng.Log.Count - 1].Seq : 0;
@@ -547,9 +549,7 @@ public static partial class FuzzTests
                 case TargetSelectionRequest tr:
                     {
                         if (tr.Options.IsEmpty) throw new Exception($"seed {seed}: no target options but request emitted.");
-                        var pick = tr.Options[rng.Next(tr.Options.Length)];
-                        var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex,
-                            ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                        var r = AnswerCastTargets(eng, tr, rng);
                         if (!r.Ok) throw new Exception($"seed {seed}: target rejected: {r.Rejection}");
                         break;
                     }
@@ -894,6 +894,28 @@ public static partial class FuzzTests
 
     /// <summary>The fuzz's random legal decision for <paramref name="pend"/>, drawing only from <paramref name="rng"/> (0.3.31 slice 6:
     /// extracted unchanged from RunOneManaAwareSeed so the four-deck game drives the same loop; the 1000 games' draws are unchanged).</summary>
+    /// <summary>0.3.40 (ruling 0848ff3, amending ruling d4d8d32-treasure-cancel item 9): the number of casts the random agent
+    /// cancelled because the engine refused every target (Q1: a target that raises the total past what can be made). Printed by
+    /// the 1000-game fuzz.</summary>
+    internal static int FuzzTargetCancels;
+
+    /// <summary>A cast's target, as the random agent picks it: one random option (the draw every game made before 0.3.40); when the
+    /// engine refuses it, the other options in random order; when every one is refused, CancelResponse, the only cancel the random
+    /// agent sends. Extra random draws happen only after a refusal, so a game with none is unchanged.</summary>
+    internal static SubmitResult AnswerCastTargets(GameEngine eng, TargetSelectionRequest tr, Random rng)
+    {
+        var first = tr.Options[rng.Next(tr.Options.Length)];
+        var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex, ImmutableArray.Create(new Target(first.Type, first.Id))));
+        if (r.Ok) return r;
+        foreach (var opt in tr.Options.Where(o => o != first).OrderBy(_ => rng.Next()).ToList())
+        {
+            r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex, ImmutableArray.Create(new Target(opt.Type, opt.Id))));
+            if (r.Ok) return r;
+        }
+        FuzzTargetCancels++;
+        return eng.SubmitDecision(new CancelResponse(tr.RequestId, tr.PlayerIndex));
+    }
+
     public static void RandomDecision(GameEngine eng, DecisionRequest pend, Random rng, ulong seed, LoopSeen seen)
     {
         switch (pend)
@@ -960,9 +982,7 @@ public static partial class FuzzTests
                 }
             case TargetSelectionRequest tr:
                 {
-                    var pick = tr.Options[rng.Next(tr.Options.Length)];
-                    var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex,
-                        ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                    var r = AnswerCastTargets(eng, tr, rng);
                     if (!r.Ok) throw new Exception($"seed {seed}: targets: {r.Rejection}");
                     break;
                 }
@@ -1127,11 +1147,13 @@ public static partial class FuzzTests
             throw new SkipException("contract/examples not on disk; fuzz ran without the example pool");
         var reach = new Reach();
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        FuzzTargetCancels = 0;
         for (ulong seed = 0; seed < 1000; seed++)
         {
             try { RunOneManaAwareSeed(seed, reach); }
             catch (Exception ex) when (!ex.Message.StartsWith("seed ")) { throw new Exception($"seed {seed}: {ex.Message}", ex); }
         }
+        Console.WriteLine($"FUZZ-TARGET-CANCELS {FuzzTargetCancels} (0.3.40: casts cancelled after every target was refused)");
         Console.WriteLine(reach + $" poolExamples={ExamplePool()!.Value.exampleIds.Length} skippedExamples={ExamplePool()!.Value.skipped} secs={sw.Elapsed.TotalSeconds:F1}");
         var zero = new List<string>();
         if (reach.Pause == 0) zero.Add("appendReplaced>=2cand");
@@ -1207,8 +1229,11 @@ public static partial class FuzzTests
     internal static readonly string[] Batch3SeatIds = { "b3_authority", "b3_rland" };
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
     internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
-    internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false)
+    internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false,
+        bool restore0339 = false)
     {
+        // 0.3.40 (D75): the 0.3.39 source set and order, and no cast refusal (the digest proof).
+        GameEngine.TestTreasureAblation = restore0339 ? GameEngine.TreasureAblation.Restore0339 : GameEngine.TreasureAblation.None;
         TestExcludeMultiType = excludeMultiType;
         TestExcludeBatch1 = excludeBatch1;
         TestExcludeBatch2 = excludeBatch2;
@@ -1228,7 +1253,7 @@ public static partial class FuzzTests
                 try { RunOneManaAwareSeed(seed); }
                 catch (Exception e) { throw new InvalidOperationException($"fuzz-digest: seed {seed} threw", e); } // name the seed
         }
-        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; }
+        finally { OnGameEnd = null; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
         Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");

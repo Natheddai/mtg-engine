@@ -367,7 +367,7 @@ public static class PlayerSurfaceTests
                     bool tapped = nf.Log.Skip(nm).OfType<DecisionLoggedEvent>().Any(e => e.Request is ManaSourcesRequest);
                     if (why == null && !tapped) r.Bad($"{at}: {a.Type} {a.DefinitionId} marked not payable was cast with the pool");
                     else if (why == null && !a.Affordable) r.Bad($"{at}: {a.Type} {a.DefinitionId} marked not affordable was paid by tapping while paying");
-                    else if (why != null && !why.Contains("Insufficient mana") && !why.StartsWith("ward:")) r.Bad($"{at}: not payable {a.DefinitionId} rejected, but not for mana: {why}");
+                    else if (why != null && !IsManaRefusal(why) && !why.StartsWith("ward:")) r.Bad($"{at}: not payable {a.DefinitionId} rejected, but not for mana: {why}");
                     else if (why != null && a.Affordable && !why.StartsWith("ward:")) r.Bad($"{at}: affordable {a.DefinitionId} not paid by tapping while paying: {why}");
                 }
                 else
@@ -379,7 +379,7 @@ public static class PlayerSurfaceTests
                     var rej = af.SubmitDecision(new PriorityActionResponse(pr.RequestId, pi, a.Type, a.CardObjectId, a.AbilityIndex));
                     if (rej.Ok && af.Pending is AbilityTargetsRequest) { }
                     else if (rej.Ok && a.Affordable && af.Pending is ManaSourcesRequest or AbilityCostChoiceRequest) { }
-                    else if (rej.Ok || !(rej.Rejection!.Reason.Contains("Insufficient mana") || rej.Rejection.Reason.Contains("could pay for")))
+                    else if (rej.Ok || !(IsManaRefusal(rej.Rejection!.Reason) || rej.Rejection.Reason.Contains("could pay for")))
                         r.Bad($"{at}: unpaid activation {a.DefinitionId}#{a.AbilityIndex}: {(rej.Ok ? "accepted" : rej.Rejection!.Reason)}");
                 }
                 if (a.Affordable)
@@ -473,6 +473,11 @@ public static class PlayerSurfaceTests
 
     /// <summary>Submit <paramref name="a"/> and answer what follows until the action is done: targets (a cast's first option without a
     /// ward cost; else "ward:"), costs (option 0), mana (the engine's default allocation, or option 0). Null on success, else the reason.</summary>
+    /// <summary>A rejection for mana. 0.3.40 (D75): a cast or activation nothing can pay for is refused at its start with "Can't cast X:
+    /// it costs …" / "Can't activate X: it costs …" (was "Insufficient mana …" at the payment step).</summary>
+    internal static bool IsManaRefusal(string why) => why.Contains("Insufficient mana")
+        || (why.StartsWith("Can't cast ") || why.StartsWith("Can't activate ")) && why.Contains(": it costs ");
+
     internal static string? Complete(GameEngine f, PriorityActionRequest pr, AvailableAction a, out bool interrupted)
     {
         interrupted = false;
@@ -637,7 +642,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.3.0", PlayerApi.Version);
+        Assert.Equal("1.4.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

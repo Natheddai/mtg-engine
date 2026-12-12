@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.3.0)
+# Player surface (`PlayerApi` 1.4.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -16,7 +16,12 @@ tagged mana (`ManaPool.Tagged` piles of `ManaPile`, `ManaPaymentResponse.FromPil
 until it re-pins to 0.3.38 and answers these. **1.3.0 (engine 0.3.39, ruling 72e517c-card-text, review 191d33b, D74):**
 sentences for people (`AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`, `SearchLibraryRequest.Sentence`,
 `CardFactsView.Abilities`) and the searcher's card names (`CardDefinitions` on the search, arrange and assign requests);
-none of them is serialized, so 0.3.38 records and logs read the same; additive.
+none of them is serialized, so 0.3.38 records and logs read the same; additive. **1.4.0 (engine 0.3.40, ruling
+d4d8d32-treasure-cancel, review 0848ff3, D75):** a mana ability that taps and/or sacrifices its source (a Treasure) is a planned
+source (§4), sacrificed last and marked `Sacrifices` on `ManaStep` and `ManaSourceOption`; a cast or activation nothing can
+pay for is refused at its start, and a target that makes a cast unpayable is refused at the target prompt (§4a);
+`DecisionRequest.Cancelable` and `CancelResponse` back out of a cast or activation (§4b). The flags are never serialized;
+`CancelResponse` is a logged response, so a 1.3.0 program reads every log that has none; additive.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -211,7 +216,8 @@ public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, 
     [JsonIgnore] public ImmutableArray<ManaStep> ManaPlan { get; init; } = ImmutableArray<ManaStep>.Empty;
     [JsonIgnore] public string? Sentence { get; init; }   // 1.3.0: set on every ActivateAbility entry, printed or granted
 }
-public sealed record ManaStep(PriorityActionType Type, int ObjectId, int AbilityIndex, ManaColor? Choice);
+public sealed record ManaStep(PriorityActionType Type, int ObjectId, int AbilityIndex, ManaColor? Choice)
+{   [JsonIgnore] public bool Sacrifices { get; init; } }   // 1.4.0: this step sacrifices its source
 ```
 None of them is serialized: requests are logged inside `DecisionLoggedEvent`, and these fields never reach the log.
 
@@ -228,12 +234,12 @@ sources:
 - **Which sources count:** every mana ability the engine offers that seat in this request (605.1a), of **both kinds**:
   `ActivateManaAbility` (plain lands, intrinsic land mana) and `ActivateAbility` whose ability is a mana ability (Sol
   Ring, Arcane Signet, Command Tower, Commander's Sphere, Hedron Archive, Clifftop Retreat, The Autonomous Furnace, The
-  Hunter Maze in the four decks). **Only abilities whose cost is exactly {T}** (total cost zero after modifiers; no
+  Hunter Maze in the four decks). **Only abilities whose costs are {T} and/or "sacrifice this"** (1.4.0: a Treasure; total cost zero after modifiers; no
   sacrifice, life, discard, counters or mana) and whose every effect adds mana (not optional), with at most one colour
   choice. So Mossfire Valley ({1}, {T}) is never in a plan, and a source with no commander identity makes nothing. A
   source that makes two mana counts as two. Each object is used at most once (one {T}), with any one of its abilities
   and any colour choice it allows.
-- **The plan rule:** sources are ordered single-colour sources first (every way of using it makes the same one colour),
+- **The plan rule:** sources that don't sacrifice come before those that do (1.4.0), then within each: sources are ordered single-colour sources first (every way of using it makes the same one colour),
   then the rest, ascending object id within each. Start from every source; going from the last source back to the first,
   leave a source out when the rest still pays. Then, in that order, give each kept source its first usable way (ability
   index order, then colours in the order the ability lists them; WUBRG for an identity) that still lets the rest pay.
@@ -246,8 +252,8 @@ sources:
   pays the total for at least one legal target, and its plan is the one for the first such target in option order. The
   plan never uses the ability's own source if the ability taps, untaps or sacrifices it. One that no plan pays is not
   offered. One submitted before its plan is paid is paid while paying (§4a): the engine asks a `ManaSourcesRequest` after
-  its targets (0.3.36: untargeted activations too, finding F3); it is rejected for mana (`Insufficient mana …`, or `no legal
-  target that you could pay for`) only when no choice of those sources pays.
+  its targets (0.3.36: untargeted activations too, finding F3). 1.4.0: one that no choice of those sources pays is refused at
+  its start with the §4a message, on offer or not; nothing is staged or logged.
 
 What none of this promises:
 - **A plan staying valid after another action changes the board** (a step can trigger something, a land can leave).
@@ -267,26 +273,51 @@ public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, Immutab
 - **An activation's target options** (`AbilityTargetsRequest`) are the legal targets whose total (ward included) the pool
   **plus the seat's {T}-only mana sources** (the sources of §4) pays, not the pool alone. `Payable`, `Affordable` and
   `ManaPlan` on the priority action keep their §4 meaning (pool alone for `Payable`). Declared approximation D68: the full
-  rule offers every legal target (601.2c) and reverses an unpayable announcement (734); without a cancel (O-15) a target
-  no source can pay for is left out, and a mana ability with any other cost (Mossfire Valley's {1}) is never used while
+  rule offers every legal target (601.2c) and reverses an unpayable announcement (734); an activation's target no source
+  can pay for is still left out (an open item now that cancel exists, D75), and a mana ability with any other cost (Mossfire Valley's {1}) is never used while
   paying: float its mana first.
 - **When it is asked:** after targets and cost choices, once the total is locked (601.2f), **only when the pool cannot pay
   it** and some choice of sources can (601.2g). A cast (`HandCardId` set) or an activation (`SourceObjectId`,
   `AbilityIndex` set). **No request is asked when the pool already pays**, so a program that floats mana first (every
-  `ManaPlan` follower) never sees one. A cast whose shortfall no source covers gets the `ManaPaymentRequest` as before,
-  which rejects the payment.
+  `ManaPlan` follower) never sees one. 1.4.0: a cast or activation whose shortfall no source covers never gets here. It is
+  refused at its start, nothing staged or logged and the priority request still pending, with one message such as `Can't cast
+  Blade Test: it costs {1}{W}, your pool is empty, and you have no untapped mana source the engine can use. If you have another
+  way to make mana, make it first.` A cast target whose total (ward and other target-dependent costs) can't be paid is refused
+  at the target prompt with `Can't cast <name> targeting <targets>: …`; the prompt stays open. A spell that a target-dependent
+  reduction could make cheaper is not refused at its start; its chosen target is checked instead. The engine never leaves a
+  payment request pending that its projected pool can't pay (checked in `FuzzTests.ValidateState`).
 - **Options:** every way of using each source the seat could activate at priority now (same legality: untapped,
   controlled, 302.6, 602.5b), in §4's source order, then ability index, then colour; `Choice` is the colour picked for
   an ability that asks one (so no `ManaChoiceRequest` follows). An activation's own source is never an option when the
-  ability taps, untaps or sacrifices it. `Suggested`: the §4 plan rule's plan for `Cost`, as option indices.
+  ability taps, untaps or sacrifices it. `Suggested`: the §4 plan rule's plan for `Cost`, as option indices. 1.4.0:
+  `Sacrifices` (not serialized) marks an option that sacrifices its source.
 - **Answer:** option indices, at most one per object; `Pool` plus what they make must pay `Cost` (extra mana is allowed and
   stays in the pool, 106.4). Otherwise a rejection, nothing logged, the request stays. Then the allocation step
   (`ManaPaymentRequest`/`AbilityManaPaymentRequest`, its pool the projected one) as before.
 - **Log order at commit:** the announcement (an activation's item on the stack, 602.2a), then each chosen source's own
   facts in option order (`ObjectTappedEvent` + `ManaAddedEvent`; an activated mana ability also logs
   `ManaAbilityActivatedEvent` first), then the payment (`ManaPoolSetEvent`). A cast logs the sources before its payment and
-  move to the stack, as its existing order is. No new event type.
+  move to the stack, as its existing order is. No new event type. 1.4.0: a sacrificing source logs
+  `ManaAbilityActivatedEvent`, `ObjectTappedEvent` if it taps, its move to the graveyard (the sacrifice, routed like every
+  zone change; a token then ceases to exist, 704.5d), then its `ManaAddedEvent` (what it adds is fixed before the sacrifice). A trigger the sacrifice causes goes on the
+  stack when a player next receives priority, above the spell (603.3).
 - **Hidden information:** the options are the seat's own permanents; no ids are taken from the caller except option indices.
+
+## 4b. Cancel (1.4.0: `Cancelable`, `CancelResponse`; CR 734.1, D75)
+```csharp
+// on DecisionRequest:  [JsonIgnore] public bool Cancelable { get; init; }
+public sealed record CancelResponse(int RequestId, int PlayerIndex) : DecisionResponse(RequestId, PlayerIndex);
+```
+- **Cancelable** (true only while a cast or activation is staged and nothing of it is committed): `TargetSelectionRequest`
+  (a cast), `ManaSourcesRequest`, `ManaPaymentRequest` (a cast), `AbilityTargetsRequest` of an activation (`TriggerId` null),
+  `AbilityCostChoiceRequest`, `AbilityManaPaymentRequest`. Not cancelable: `ManaChoiceRequest` (asked while a mana ability
+  resolves), a trigger's targets, anything asked during resolution, combat declarations or a 616.1 pause, and
+  `PriorityActionRequest` (pass instead). `Cancelable` is never serialized: false on a request read back from a log.
+- **Answer** `CancelResponse` to a cancelable request: the staged cast or activation and its staged sources are dropped, the
+  game state is unchanged, and the same player gets a fresh priority request. The answer is logged (I8); replay gives the
+  same state. Mana floated before the start stays in the pool. To any other request it is a rejection, never an exception.
+- Backing out of a cast that could be completed is not a CR action; it is a declared digital-play choice (D75), allowed only
+  while nothing is committed, so it is 734.1's result with nothing to reverse.
 
 ## 5. Runner checks without `State`
 ```csharp
@@ -333,7 +364,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `AbilityTargetsRequest` | source, description (log text), public options (only affordable ones, 1.1.0); 1.3.0: `Sentence` ("Choose the target for X: <the ability's sentence>") | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
 | `AbilityCostChoiceRequest` | sets of own hand ids (a "discard N" cost) | yes | an option index |
 | `AbilityManaPaymentRequest` | cost, own pool, allocations | yes | an option index |
-| `ManaSourcesRequest` (1.1.0) | the locked total, own pool, own {T}-only mana sources with what each makes, a suggestion | yes (own permanents) | option indices only |
+| `ManaSourcesRequest` (1.1.0) | the locked total, own pool, own mana sources ({T} and/or sacrifice-self, 1.4.0) with what each makes, a suggestion | yes (own permanents) | option indices only |
 | `ManaChoiceRequest` | colors | yes | an option index |
 | `TriggerOrderRequest` | ids of own queued triggers, a fixed sentence | yes (opaque ids, no card information) | "Trigger N is not yours to order." (id only) |
 | `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card) | yes today; see A-3 | "Replacement N is not a candidate…" (id only) |

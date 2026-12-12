@@ -178,7 +178,9 @@ public sealed partial class GameEngine
         if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m)
             && !(withSources && !ab.IsManaAbility && (TestMpAblation & MpAblation.PoolOnlyUntargeted) == 0
                  && Feasible(State.Players[player].Mana, m, PaymentSources(player, PaymentExclude(objId, ab)))))
-            return $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
+            return withSources && !ab.IsManaAbility // 0.3.40 (D75): the one refusal message at the start (item 5)
+                ? CantPayMessage($"activate {name}", m, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab)))
+                : $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
     }
 
@@ -236,13 +238,26 @@ public sealed partial class GameEngine
     }
 
     // ------------------------------------------------------------------ choose phase
+    /// <summary>0.3.40 (D75): why the activation can't start, or null: WhyCannotActivate with the payer's sources, then for a targeted
+    /// ability with no target it could pay for, the one refusal message priced at the cheapest legal target (D68 (2): only affordable
+    /// targets are offered). The same text whether the action was on offer or not.</summary>
+    private string? ActivationRefusal(int player, int objId, int idx)
+    {
+        string? why = WhyCannotActivate(player, objId, idx, withSources: true);
+        if (why != null || !TryAbility(objId, idx, out _, out var def, out var ab) || ab.TargetsRequired == 0
+            || !AbilityTargetOptions(objId, def, ab, player).IsEmpty) return why;
+        var legal = LegalTargetOptions(AbilityAsSpell(def, ab, objId), player);
+        if (legal.IsEmpty) return $"{def.Name}: no legal target; cannot activate (602.2, 601.2c).";
+        var cheapest = legal.Select(t => TotalAbilityCost(objId, ab, ImmutableArray.Create(new Target(t.Type, t.Id)), player))
+            .OrderBy(c => c.Total).First();
+        return CantPayMessage($"activate {def.Name}", cheapest, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab)));
+    }
+
     private SubmitResult BeginActivation(PriorityActionRequest req, int objId, int idx)
     {
-        string? why = WhyCannotActivate(req.PlayerIndex, objId, idx, withSources: true);
+        string? why = ActivationRefusal(req.PlayerIndex, objId, idx);
         if (why != null) return SubmitResult.Fail(why);
         TryAbility(objId, idx, out _, out var def, out var ab);
-        if (ab.TargetsRequired > 0 && AbilityTargetOptions(objId, def, ab, req.PlayerIndex).IsEmpty)
-            return SubmitResult.Fail($"{def.Name}: no legal target that you could pay for; cannot activate (602.2, 601.2c).");
         _activation = new PendingActivation(objId, idx, req.PlayerIndex, ImmutableArray<Target>.Empty, ab.TargetsRequired == 0, null, null, false);
         return ContinueActivationChoices();
     }
@@ -255,7 +270,7 @@ public sealed partial class GameEngine
         if (!a.TargetsChosen)
         {
             Pending = new AbilityTargetsRequest(NextReq(), a.Player, o.Id, ab.Index, $"Choose the target for {def.Name}: {ab.Text}.",
-                AbilityTargetOptions(o.Id, def, ab, a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}" };
+                AbilityTargetOptions(o.Id, def, ab, a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}", Cancelable = true };
             return SubmitResult.Success();
         }
         if (ab.Costs.DiscardCount > 0 && a.DiscardIds == null)
@@ -264,7 +279,7 @@ public sealed partial class GameEngine
             if (sets.Length == 1) a = _activation = a with { DiscardIds = sets[0] };
             else
             {
-                Pending = new AbilityCostChoiceRequest(NextReq(), a.Player, o.Id, ab.Index, "discard", ab.Costs.DiscardCount, sets);
+                Pending = new AbilityCostChoiceRequest(NextReq(), a.Player, o.Id, ab.Index, "discard", ab.Costs.DiscardCount, sets) { Cancelable = true };
                 return SubmitResult.Success();
             }
         }
@@ -283,7 +298,7 @@ public sealed partial class GameEngine
             var allocs = ManaAllocations(pool, cost);
             if (allocs.Length > 1)
             {
-                Pending = new AbilityManaPaymentRequest(NextReq(), a.Player, o.Id, ab.Index, cost, pool, allocs);
+                Pending = new AbilityManaPaymentRequest(NextReq(), a.Player, o.Id, ab.Index, cost, pool, allocs) { Cancelable = true };
                 return SubmitResult.Success();
             }
             a = _activation = a with { ManaChosen = true, GenericFrom = allocs.Length == 1 ? allocs[0].ToGenericFromOrRule() : null, HybridAs = allocs.Length == 1 ? allocs[0].HybridAs : default };
@@ -392,22 +407,31 @@ public sealed partial class GameEngine
             tail = new ActivationTail(sid, a.Player);
         }
         var cost = (Costs.LockIn ? a.LockedCost : null) ?? TotalAbilityCost(o.Id, ab, a.Targets, a.Player);
-        AppendManaSources(a.Player, a.ManaSources); // 0.3.34 (601.2g): after the announcement (602.2a), before any cost (601.2h)
-        if (!cost.IsZero)
+        // 0.3.34 (601.2g): the staged sources after the announcement (602.2a), before any cost (601.2h). 0.3.40 (D75): a sacrificed
+        // source's routed move can pause, so the rest of the payment rides ActivationPayTail.
+        CommitSources(a.Player, a.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty,
+            new ActivationPayTail(a.Player, o.Id, sid, ab.Costs, cost, a.GenericFrom, a.HybridAs, a.DiscardIds, tail));
+    }
+
+    /// <summary>0.3.40 (D75): the activation's costs after its staged sources, in the slice-B order: mana, tap/untap, counters, then
+    /// the routed costs (pay life, discard, sacrifice self) and the tail.</summary>
+    private bool RunActivationPay(ActivationPayTail t)
+    {
+        if (!t.Cost.IsZero)
         {
-            var paid = State.Players[a.Player].Mana.Pay(cost, a.GenericFrom, a.HybridAs.IsDefaultOrEmpty ? null : a.HybridAs, null, SpendRank(a.Player, null))
-                ?? throw new InvalidOperationException($"activation mana {cost} unpayable at commit (checked at choice time)");
-            Append(new ManaPoolSetEvent(0, a.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
+            var paid = State.Players[t.Player].Mana.Pay(t.Cost, t.GenericFrom, t.HybridAs.IsDefaultOrEmpty ? null : t.HybridAs, null, SpendRank(t.Player, null))
+                ?? throw new InvalidOperationException($"activation mana {t.Cost} unpayable at commit (checked at choice time)");
+            Append(new ManaPoolSetEvent(0, t.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
         }
-        if (ab.Costs.Tap) Append(new ObjectTappedEvent(0, o.Id, true));
-        if (ab.Costs.Untap) Append(new ObjectTappedEvent(0, o.Id, false));
-        if (ab.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, o.Id, State.Objects[o.Id].PlusOneCounters - ab.Costs.RemoveP1P1));
+        if (t.Costs.Tap) Append(new ObjectTappedEvent(0, t.SourceId, true));
+        if (t.Costs.Untap) Append(new ObjectTappedEvent(0, t.SourceId, false));
+        if (t.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, t.SourceId, State.Objects[t.SourceId].PlusOneCounters - t.Costs.RemoveP1P1));
         var steps = ImmutableArray.CreateBuilder<CostStep>();
-        if (ab.Costs.PayLife > 0) steps.Add(new PayLifeStep(a.Player, ab.Costs.PayLife));
-        foreach (var id in a.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, a.Player, "discarded (cost)"));
-        if (ab.Costs.DiscardSelf) steps.Add(new CostMoveStep(o.Id, Zone.Hand, a.Player, "discarded (cost)"));
-        if (ab.Costs.SacrificeSelf) steps.Add(new CostMoveStep(o.Id, Zone.Battlefield, a.Player, "sacrificed (cost)"));
-        RunActivationSteps(sid, steps.ToImmutable(), tail, resume: false);
+        if (t.Costs.PayLife > 0) steps.Add(new PayLifeStep(t.Player, t.Costs.PayLife));
+        foreach (var id in t.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, t.Player, "discarded (cost)"));
+        if (t.Costs.DiscardSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Hand, t.Player, "discarded (cost)"));
+        if (t.Costs.SacrificeSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Battlefield, t.Player, "sacrificed (cost)"));
+        return RunActivationSteps(t.StackId, steps.ToImmutable(), t.Tail, resume: false);
     }
 
     /// <summary>Pay the routed costs in order; each step is built from live state when it runs. On a 616.1 pause the rest is

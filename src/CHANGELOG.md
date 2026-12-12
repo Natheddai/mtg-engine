@@ -3,6 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.40, ruling d4d8d32-treasure-cancel, review 0848ff3: Treasure pays, refusal, cancel (schema unchanged, D75)
+- Mana sources: a mana ability costing {T} and/or "sacrifice this" (a Treasure) counts for `Affordable`/`ManaPlan` and is a
+  `ManaSourcesRequest` option, sacrificed last; `Sacrifices` on `ManaStep`/`ManaSourceOption`. Sir's case: Plains + Treasure
+  pay a {1}{W} Equipment.
+- Refusal: a cast or activation nothing can pay for is refused at its start with one message (cost, pool, sources); a cast
+  target that makes it unpayable is refused at the target prompt, which stays open; target-dependent reductions are checked at
+  the chosen target. The engine never leaves an unpayable payment request pending (`ValidateState`).
+- Cancel: PlayerApi 1.4.0 `DecisionRequest.Cancelable` (never serialized) and `CancelResponse` on every step of a staged cast or
+  activation; the fuzz agent tries other targets after a refusal and cancels when all are refused. Fuzz digest moves
+  (`restore-0.3.39` switch gives 0.3.39's). Tests: `TreasureCancelTests`.
+
 ## [Unreleased] — 0.3.39, ruling 72e517c-card-text, review 191d33b: card text and search names (schema unchanged, D74)
 - Card text (`Describe`): every ability part of every deck card has a sentence (activated and hand abilities, granted abilities,
   tokens, computed amounts, triggers, statics, replacements); ~20 wrong sentences fixed; a gap fails `CardTextCoverageTests`.

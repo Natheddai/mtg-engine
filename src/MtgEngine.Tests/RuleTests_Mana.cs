@@ -97,18 +97,17 @@ public static class RuleTests_Mana
         TestHelpers.GoToMain1(eng);
         int g = TestHelpers.HandCardOf(eng, 0, "grizzly");
         Assert.True(g >= 0, "P0 holds grizzly (deck skewed)");
-        // Announce cast manually to reach mana step with empty pool.
+        // 0.3.40 (D75, ruling d4d8d32-treasure-cancel): a cast nothing can pay for is refused at its announcement, with one message,
+        // nothing staged or logged and the same priority request pending (was: announced, then "Insufficient mana" at the payment).
         TestHelpers.AutoHandleNonPriority(eng);
         var pr = eng.Pending as PriorityActionRequest;
         Assert.NotNull(pr, "priority expected");
+        var before = eng.State; int logBefore = eng.Log.Count;
         var r1 = eng.SubmitDecision(new PriorityActionResponse(pr!.RequestId, 0, PriorityActionType.CastSpell, g));
-        Assert.True(r1.Ok, "announce should succeed: " + r1.Rejection?.Reason);
-        TestHelpers.AutoHandleNonPriority(eng);
-        var mr = eng.Pending as ManaPaymentRequest;
-        Assert.NotNull(mr, "mana request expected");
-        var r2 = eng.SubmitDecision(new ManaPaymentResponse(mr!.RequestId, 0, null));
-        Assert.False(r2.Ok, "payment with empty pool must be rejected");
-        Assert.Contains(r2.Rejection!.Reason, "Insufficient");
+        Assert.False(r1.Ok, "a cast with an empty pool and no mana source must be refused at its start");
+        Assert.Contains(r1.Rejection!.Reason, "Can't cast Grizzly Bears: it costs {1}{G}");
+        Assert.True(ReferenceEquals(before, eng.State) && eng.Log.Count == logBefore, "a refusal changes nothing");
+        Assert.True(ReferenceEquals(pr, eng.Pending), "the same priority request stays pending");
     }
 
     [MtgTest]
