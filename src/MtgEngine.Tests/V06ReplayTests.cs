@@ -34,7 +34,7 @@ public static class V06ReplayTests
             var rebuilt = GameEngine.RebuildFromLog(log);
             string want = root.GetProperty("stateHash").GetString()!;
             if (GameSerialization.StateHash(rebuilt) != want) changed.Add(Path.GetFileName(f));
-            // 0.3.38 (D71): GameObject.AttackedTurn is state the 0.2.19 engine never tracked (set by the old logs' own
+            // 0.3.38 (D73): GameObject.AttackedTurn is state the 0.2.19 engine never tracked (set by the old logs' own
             // AttackersDeclaredEvent). Everything that engine tracked must still replay identically: zero the new field, then compare.
             Assert.Equal(want, GameSerialization.StateHash(WithoutPost0219Fields(rebuilt)), "replayed state hash " + Path.GetFileName(f));
             events += log.Count;
