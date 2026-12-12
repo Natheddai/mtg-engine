@@ -7,6 +7,11 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>MtgEngine.Tests</RootNamespace>
     <AssemblyName>MtgEngine.Tests</AssemblyName>
+    <!-- 0.3.39 (D74, review 191d33b Q6): release bytes depend on the code tree and the SDK only. Without the second
+         property the SDK writes the git commit into AssemblyInformationalVersion when it builds inside a checkout;
+         BUILD.txt in each dist folder carries the commit instead (tools/dist-check.sh). -->
+    <Deterministic>true</Deterministic>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MtgEngine\MtgEngine.csproj" />
