@@ -96,7 +96,9 @@ public static class B3ManaTests
     private static SubmitResult TryCast(GameEngine eng, string def, ManaPaymentResponse? pay = null)
     {
         var pr = Prio(eng);
-        LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, def))));
+        // 0.3.40 (D75): a cast nothing can pay for is refused at its start (the same rejection, one step earlier)
+        var start = eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, def)));
+        if (!start.Ok) return start;
         if (eng.Pending is ManaSourcesRequest ms) LeaveForced.Ok(eng.SubmitDecision(new ManaSourcesResponse(ms.RequestId, 0, ImmutableArray<int>.Empty)));
         var mp = (ManaPaymentRequest)eng.Pending!;
         return eng.SubmitDecision(pay is null ? new ManaPaymentResponse(mp.RequestId, 0, null) : pay with { RequestId = mp.RequestId });

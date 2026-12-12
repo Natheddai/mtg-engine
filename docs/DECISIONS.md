@@ -81,6 +81,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D72 | 0.3.38, card batch 3 (tagged mana, hybrid) | The pool keeps restricted and rider mana as tagged piles naming their source ability (106.4, 106.6); a payment names piles or takes the default order (legal restricted, matching rider, untagged, other rider) and the result is logged (I8); hybrid symbols are pairs of halves, mana value the larger (202.3f), paid as the payer names or the first payable half, logged; unknown mana symbols are a named `Unimplemented`; the manifest's top-level `triggerShapes` stays derived from the loader's table (I12) |
 | D73 | 0.3.38, card batch 3 (faces, transform, Path of Mettle pieces) | A transforming double-faced card is two linked definitions (D46's pattern); `Transformed` on the object picks the printed definition the view starts from (I10); `TransformedEvent` flips it and 701.27g is a stamp on the stack item; "attacked this turn" is `GameObject.AttackedTurn`, which moves the full hash of the 0.2.19 golden logs, so gate 3 zeroes that one field; a random choice draws the engine's seeded stream (I8); `eachCreatureOpponentsControl` is an alias of its selector in every position |
 | D74 | 0.3.39, card text and search names | Sentences shown to a player (`AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`, `SearchLibraryRequest.Sentence`, `CardFactsView.Abilities`) and a searcher's card names (`CardDefinitions`) are `[JsonIgnore]` init properties built from the definitions by `Describe` (one phrase table, I9), never serialized; `Purpose` and every `Description` keep their 0.3.38 bytes as log text, so logs, golden logs and the fuzz digest do not move; release folders carry `BUILD.txt` and a CI job rebuilds the newest from its commit |
+| D75 | 0.3.40, Treasure, refusal and cancel | A mana ability whose costs are {T} and/or sacrificing its source is a planned and offered source, sacrificed last (narrows D68 (3)); a cast or activation that the pool plus those sources can't pay is refused at its start (a cast with a target-dependent reduction: at its chosen target) with one message, never left on a payment request it can't pay; every request of a staged, uncommitted cast or activation is `Cancelable` and `CancelResponse` drops it as a declared digital-play choice (734.1 with nothing to reverse); the flags are `[JsonIgnore]`; the fuzz digest moves, proven by the `restore-0.3.39` switch |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -746,7 +747,8 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   answer is staged with the cast/activation (state stays frozen between requests) and its facts are committed first in the
   commit, with the events each source's own priority action appends (no new event type, I3–I5). (3) *Declared approximations.*
   An activation offers the legal targets the pool plus those sources pay (general form: every legal target, with 734 reversal,
-  once cancel exists, O-15); a mana ability with any other cost is not used while paying (float it first; general form under
+  now an open item since cancel exists, D75); a mana ability with any cost but {T} and/or sacrificing itself (D75 added the
+  sacrifice) is not used while paying (float it first; general form under
   R-7 with convoke/improvise/delve). (4) *Leave.* A leave that takes away an offered or staged source re-asks from live state;
   if nothing pays any more, the cast or activation is reversed (734.1), as when its last target leaves. `Payable`/`Affordable`/
   `ManaPlan` keep their meaning. No triggered mana abilities exist in the engine (605.1b, 605.4a), so none fire here.
@@ -868,3 +870,20 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   `IncludeSourceRevisionInInformationalVersion=false`, so the DLL's bytes depend on the code tree and the SDK only; each
   `dist/engine-*-<version>/` folder has `BUILD.txt` (commit, SDK, command, listed in `SHA256SUMS`) and the `dist-check` job
   rebuilds the newest folders from that commit and compares bytes.
+- 2026-12-12 (0.3.40, Treasure, refusal and cancel, ruling d4d8d32-treasure-cancel, walkthrough review 0848ff3) — **D75.**
+  (1) *Sacrifice sources.* A mana ability whose costs are {T} and/or "sacrifice this" (total zero after modifiers, every effect
+  adds mana, at most one colour choice) is a §4 source and a `ManaSourcesRequest` option, marked `Sacrifices` (`[JsonIgnore]`).
+  The plan rule orders non-sacrificing sources first, so the leave-out pass drops a sacrifice first and a plan sacrifices only
+  when tapping alone can't pay. At commit the sacrifice is a `MoveZone` to the graveyard through the one pre-event hook (I5, I6);
+  what it adds is computed before the move and logged after it; a trigger it causes is put on the stack above the spell when a
+  player next gets priority (603.3). Narrows D68 (3). (2) *Refusal.* A cast or activation that the pool plus those sources
+  can't pay is refused at its start with one message naming the cost, the pool and the sources (I15; nothing staged or logged).
+  A cast target whose total can't be paid is refused at the target prompt, which stays open (review Q1). A spell that a
+  target-dependent reduction could make cheaper is not refused at its start; its chosen target is checked (review Q2). The engine
+  never leaves a payment request pending that its projected pool can't pay (`PaymentGuardForTest`, in `ValidateState`).
+  (3) *Cancel.* `DecisionRequest.Cancelable` (`[JsonIgnore]`, review Q3) is true on every request of a staged cast or activation
+  before anything is committed; `CancelResponse` (logged, I8) drops the staging and re-asks priority from live state. Backing out
+  of a payable cast is a declared digital-play choice, not a CR action: 734.1's result with nothing to reverse. (4) *Fuzz.* The
+  random agent now pays with sacrifice sources, so the digest moves; `fuzz-digest - restore-0.3.39` (the ablation switch set to
+  0.3.39's behaviour) gives the 0.3.39 digest, shown in the report. The random agent tries other targets after a target
+  refusal and cancels when every target is refused.

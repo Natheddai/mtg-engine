@@ -761,6 +761,12 @@ public sealed partial class GameEngine
             case ActivationTail at:
                 Append(new PriorityResetEvent(0, AliveOrNext(at.Controller))); // 117.3c: the activator receives priority afterward
                 return true;
+            case StagedSourcesTail sst:
+                return RunStagedSourcesTail(sst); // 0.3.40 (D75)
+            case CastPayTail cpt:
+                return RunCastPay(cpt); // 0.3.40 (D75)
+            case ActivationPayTail apt:
+                return RunActivationPay(apt); // 0.3.40 (D75)
             case SearchFinishTail sft:
                 return RunSearchFinish(sft); // I
             case AbilityEffectsTail aet:
@@ -1124,7 +1130,7 @@ public sealed partial class GameEngine
             return SubmitResult.Fail($"Decision is for player {resp.PlayerIndex} but pending is for player {Pending.PlayerIndex}.");
 
         var req = Pending;
-        SubmitResult r = (req, resp) switch
+        SubmitResult r = resp is CancelResponse ? SubmitCancel(req) : (req, resp) switch
         {
             (MulliganRequest mr, MulliganResponse mresp) => SubmitMulligan(mr, mresp),
             (BottomCardsRequest br, BottomCardsResponse bresp) => SubmitBottom(br, bresp),
@@ -1155,6 +1161,26 @@ public sealed partial class GameEngine
         if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp));
         CheckSbaMark(); // D1 Part C: a resume that pauses again returns without AutoAdvance; the trap holds here too
         return r;
+    }
+
+    /// <summary>0.3.40 (D75; ruling d4d8d32-treasure-cancel item 6, 734.1-734.2): back out of a cast or activation that is staged and
+    /// not yet committed. Its choices and staged mana sources are dropped, nothing is appended but the usual DecisionLoggedEvent (I8;
+    /// its applier is a no-op, so the state and replay are unchanged, I4, I16), and the same player is asked for priority again from
+    /// live state (the caster held priority, 117.1). A declared choice (a digital-play convenience), not a CR action. Anywhere else
+    /// the answer is refused with a reason (I15).</summary>
+    private SubmitResult SubmitCancel(DecisionRequest req)
+    {
+        if (!req.Cancelable)
+            return SubmitResult.Fail($"This request can't be cancelled: a {req.GetType().Name} is not part of a cast or activation that can still be backed out of.");
+        if (_cast == null && _activation == null)
+            throw new InvalidOperationException($"cancelable {req.GetType().Name} with nothing staged (Cancelable is set only while a cast or activation is staged)");
+        if (State.PriorityPlayer != req.PlayerIndex)
+            throw new InvalidOperationException($"cancel by player {req.PlayerIndex} while player {State.PriorityPlayer} holds priority (a staged cast or activation belongs to the priority holder)");
+        _cast = null;
+        _activation = null;
+        Pending = null;
+        EmitPriorityRequest();
+        return SubmitResult.Success();
     }
 
     /// <summary>TEST-ONLY ablations for slice J Part B (each shown failing in the leave test). Never set by engine code.</summary>
@@ -1985,7 +2011,7 @@ public sealed partial class GameEngine
                 if (!VisibleTo(req.PlayerIndex, resp.CardObjectId) && (TestViewAblation & ViewAblation.NamedHiddenRejection) == 0)
                     return SubmitResult.Fail(HiddenRejection(resp.Action, resp.CardObjectId));
                 if (resp.Action == PriorityActionType.ActivateAbility)
-                    return SubmitResult.Fail(WhyCannotActivate(req.PlayerIndex, resp.CardObjectId, resp.AbilityIndex)
+                    return SubmitResult.Fail(ActivationRefusal(req.PlayerIndex, resp.CardObjectId, resp.AbilityIndex) // 0.3.40 (D75): BeginActivation's text
                         ?? $"Ability #{resp.AbilityIndex} of {resp.CardObjectId}: no legal target you could pay for (602.2).");
                 if (resp.Action == PriorityActionType.PlayLand)
                 {
@@ -2106,12 +2132,21 @@ public sealed partial class GameEngine
         if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (116.2a).");
         if (!CanCastNow(req.PlayerIndex, def))
             return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
+        if (def.NeedsTargets && LegalTargetOptions(def, req.PlayerIndex).IsEmpty)
+            return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
+        // 0.3.40 (D75; ruling d4d8d32-treasure-cancel item 5, 601.2h, 734.1, I15): refuse a cast nothing can pay for, with nothing
+        // staged and this priority request still pending. The untargeted total (the offer's price) is a lower bound of every
+        // target's total unless a target-dependent reduction applies (ruling 0848ff3 Q2); then the chosen target is checked.
+        if ((TestTreasureAblation & TreasureAblation.NoRefusal) == 0
+            && TotalCastCost(def, ImmutableArray<Target>.Empty, req.PlayerIndex, handCardId) is var startCost
+            && !CastAffordable(req.PlayerIndex, def, startCost, out var refPool, out var refSources)
+            && !(def.NeedsTargets && Costs.TargetDependentReduction(State, Cards, req.PlayerIndex, def)))
+            return SubmitResult.Fail(CantPayMessage($"cast {def.Name}", startCost, refPool, refSources));
         if (def.NeedsTargets)
         {
             var options = LegalTargetOptions(def, req.PlayerIndex);
-            if (options.IsEmpty) return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
             _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false);
-            Pending = new TargetSelectionRequest(NextReq(), req.PlayerIndex, handCardId, def.Id, def.TargetType, options);
+            Pending = new TargetSelectionRequest(NextReq(), req.PlayerIndex, handCardId, def.Id, def.TargetType, options) { Cancelable = true };
             return SubmitResult.Success();
         }
         else
@@ -2133,6 +2168,12 @@ public sealed partial class GameEngine
             string? terr = ValidateTarget(def, t, req.PlayerIndex);
             if (terr != null) return SubmitResult.Fail(terr);
         }
+        // 0.3.40 (D75; ruling 0848ff3 Q1): a target that raises the total past what can be made is refused (I15): nothing is
+        // appended and this request stays pending (cancelable); the player picks another target or cancels.
+        if ((TestTreasureAblation & TreasureAblation.NoRefusal) == 0
+            && TotalCastCost(def, resp.Targets, req.PlayerIndex, req.HandCardId) is var tCost
+            && !CastAffordable(req.PlayerIndex, def, tCost, out var tPool, out var tSources))
+            return SubmitResult.Fail(CantPayMessage($"cast {def.Name} targeting {TargetsText(resp.Targets)}", tCost, tPool, tSources));
         _cast = _cast with { Targets = resp.Targets, HasTargets = true };
         return RequestManaPayment(req.PlayerIndex, req.HandCardId, def, resp.Targets);
     }
@@ -2214,7 +2255,7 @@ public sealed partial class GameEngine
             Pending = sr;
             return SubmitResult.Success();
         }
-        Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, Projected(pool, _cast?.ManaSources), handCardId, def.Id);
+        Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, Projected(pool, _cast?.ManaSources), handCardId, def.Id) { Cancelable = _cast != null };
         return SubmitResult.Success();
     }
 
@@ -2236,10 +2277,36 @@ public sealed partial class GameEngine
             if (paid == null)
                 return SubmitResult.Fail($"Invalid mana allocation for {cost} (pool {FormatPool(pool)}).");
         }
-        var targets = _cast.Targets;
-        var riders = (TestManaTagAblation & ManaTagAblation.NoRiderGrant) != 0 ? default : RidersFor(pool, paid, def, req.PlayerIndex);
-        AppendManaSources(req.PlayerIndex, _cast.ManaSources); // 601.2g: the mana abilities, before the cost is paid (601.2h)
-        Append(new ManaPoolSetEvent(0, req.PlayerIndex, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
+        // 601.2g then 601.2h: the staged sources are committed first (0.3.40, D75: a sacrificed source's routed move can pause, so
+        // the payment and the move to the stack ride CastPayTail), then the cost is paid from the live pool with this answer.
+        _castMove = null;
+        var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles);
+        CommitSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
+        if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume pays, moves and announces the cast
+        var mv = _castMove;
+        if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
+        if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");
+        _cast = null;
+        Pending = null;
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>The cast's last move to the stack on the fast path (read by SubmitMana for its replaced-cast messages).</summary>
+    private ObjectMovedZoneEvent? _castMove;
+
+    /// <summary>0.3.40 (D75): 601.2h after the staged sources: pay from the live pool with the stored answer, record the riders,
+    /// then move the card to the stack (the CastTail announces it). The answer was checked against the projected pool, which the
+    /// live pool now equals; a mismatch is an engine bug (I15 fail-hard).</summary>
+    private bool RunCastPay(CastPayTail t)
+    {
+        var def = Cards.Get(t.DefinitionId);
+        var pool = State.Players[t.Player].Mana;
+        ManaPaid paid = t.Cost.IsZero ? new ManaPaid(pool, default, default)
+            : pool.Pay(t.Cost, t.GenericFrom, t.HybridAs, t.FromPiles, SpendRank(t.Player, def))
+              ?? throw new InvalidOperationException($"cast mana {t.Cost} unpayable at commit (pool {FormatPool(pool)}; checked at choice time)");
+        var riders = (TestManaTagAblation & ManaTagAblation.NoRiderGrant) != 0 ? default : RidersFor(pool, paid, def, t.Player);
+        Append(new ManaPoolSetEvent(0, t.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
         // Hand -> Stack is its own first-class fact; cast references the new stack object.
         // A replacement may skip the move (cast never reaches the stack) or
         // rewrite it elsewhere (likewise no cast): the card stays where the
@@ -2248,16 +2315,10 @@ public sealed partial class GameEngine
         // at resume on pause — never on a fast-path skip.
         int predictedStackObj = State.NextObjectId;
         int stackId = State.NextStackId;
-        bool fromCommand = CommanderKeyIfInCommandZone(req.HandCardId) != null; // CZ (903.8): counted for the tax
-        var mv = MoveZone(req.HandCardId, Zone.Stack, null, $"cast {def.Name}",
-            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders));
-        if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume announces the cast
-        if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
-        if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");
-        _cast = null;
-        Pending = null;
-        AutoAdvance();
-        return SubmitResult.Success();
+        bool fromCommand = CommanderKeyIfInCommandZone(t.HandCardId) != null; // CZ (903.8): counted for the tax
+        _castMove = MoveZone(t.HandCardId, Zone.Stack, null, $"cast {def.Name}",
+            tail: new CastTail(stackId, t.Player, def.Id, predictedStackObj, t.Targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders));
+        return !Paused();
     }
 
     private SubmitResult SubmitTriggerOrder(TriggerOrderRequest req, TriggerOrderResponse resp)

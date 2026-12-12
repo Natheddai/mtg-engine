@@ -430,7 +430,7 @@ public static class ComputedAmountTests
         Assert.True(refs.Contains(typeof(Amounts).GetMethod("Count", flags)!), "per reads Amounts.Count");
         Assert.True(refs.Contains(typeof(Amounts).GetMethod("TotalManaValue", flags)!), "totalManaValue reads Amounts.TotalManaValue");
         var sel = typeof(Selectors).GetMethod("Matches", BindingFlags.Public | BindingFlags.Static)!;
-        var costCounters = typeof(Costs).GetMethods(flags).Where(m => m.Name != "TargetsHold" && m.Name != "AbilityTotal" && m.Name != "SpellTotal" && InvariantTests.IlReferences(m).Contains(sel)).Select(m => m.Name).ToList();
+        var costCounters = typeof(Costs).GetMethods(flags).Where(m => m.Name != "TargetsHold" && m.Name != "AbilityTotal" && m.Name != "SpellTotal" && m.Name != "TargetDependentReduction" /* 0.3.40: SpellTotal's own spell-selector read (Q2) */ && InvariantTests.IlReferences(m).Contains(sel)).Select(m => m.Name).ToList();
         Assert.Equal("", string.Join(",", costCounters), "no other Costs method matches a selector against the battlefield");
         // Behaviour: the cost modifier's count and an effect's count of the same selector agree.
         var eng = Setup(2, 9111, new[] { (0, new[] { "ca_dwarf", "ca_dwarf", "ca_ogre" }) });

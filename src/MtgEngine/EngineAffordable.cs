@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 // 0.3.32 (PLAYER_API.md §4, ruling f6653ff item 3): what each priority action costs against what the seat could pay. `Payable`: the
-// current pool pays the engine's own total (Costs). `Affordable`: the pool plus mana from the seat's offered {T}-only mana abilities
+// current pool pays the engine's own total (Costs). `Affordable`: the pool plus mana from the seat's offered {T}-only and (0.3.40, D75) sacrifice-self mana abilities
 // pays it (605.1a: mana abilities of both kinds, plain lands and ActivateAbility with IsManaAbility). `ManaPlan`: one such plan, by a
 // fixed rule. Read-only: nothing here appends an event or changes state; requests carry the results in [JsonIgnore] fields only.
 
@@ -15,14 +15,23 @@ public sealed partial class GameEngine
     /// before 0.3.32. Never set by engine code.</summary>
     internal static bool TestHideAffordableOffers { get; set; }
 
+    /// <summary>TEST-ONLY ablations of 0.3.40 (D75; each shown failing in the report). SacrificeNotPlanned: 0.3.39's source set (a mana
+    /// ability that sacrifices its source is never planned). SacrificeOrderIgnored: 0.3.39's order (sacrificing sources are not put
+    /// last). NoRefusal: a cast nothing can pay for is not refused (at its start or at its target; activations keep their 0.3.39 checks). Restore0339 = all three (the digest proof).
+    /// Never set by engine code.</summary>
+    [Flags] internal enum TreasureAblation { None = 0, SacrificeNotPlanned = 1, SacrificeOrderIgnored = 2, NoRefusal = 4, Restore0339 = 7 }
+    internal static TreasureAblation TestTreasureAblation { get; set; }
+
     /// <summary>One way a mana source can be used: the offered action that names it, the mana it makes, and the colour to answer
     /// its ManaChoiceRequest with (null when it asks none).</summary>
-    private sealed record PlanVariant(PriorityActionType Type, int AbilityIndex, ManaPool Produced, ManaColor? Choice);
+    private sealed record PlanVariant(PriorityActionType Type, int AbilityIndex, ManaPool Produced, ManaColor? Choice, bool Sacrifices = false);
 
-    /// <summary>One source: an object whose offered mana abilities cost only {T} (so it is used at most once). Simple when every
-    /// variant makes one mana: then it is one unit of mana of any of its variants' colours.</summary>
+    /// <summary>One source: an object whose offered mana abilities cost only {T} and/or sacrificing it (so it is used at most once).
+    /// Simple when every variant makes one mana: then it is one unit of mana of any of its variants' colours.</summary>
     private sealed record PlanSource(int ObjectId, ImmutableArray<PlanVariant> Variants)
     {
+        /// <summary>0.3.40 (D75): some way of using it sacrifices it; such sources come last in the plan order.</summary>
+        public bool Sacrifices => Variants.Any(v => v.Sacrifices);
         public bool Simple => Variants.All(v => v.Produced.Total == 1);
         public bool SingleColour => Variants.Select(v => ColorMask(v.Produced)).Distinct().Count() == 1 && Variants.All(v => BitCount(ColorMask(v.Produced)) == 1);
         public int UnitMask => Variants.Aggregate(0, (m, v) => m | ColorMask(v.Produced));
@@ -75,10 +84,11 @@ public sealed partial class GameEngine
         return Rec(0, pool);
     }
 
-    /// <summary>The seat's offered mana sources whose only cost is {T} (ruling f6653ff item 3): plain mana abilities (ActivateManaAbility)
-    /// and offered, payable ActivateAbility mana abilities whose total cost is zero, whose costs are only {T}, and whose every effect
-    /// adds mana with at most one colour choice. Grouped by object (one {T} each). <paramref name="exclude"/>: an object the action
-    /// itself taps or sacrifices.</summary>
+    /// <summary>The seat's offered mana sources (ruling f6653ff item 3; 0.3.40, D75): plain mana abilities (ActivateManaAbility) and
+    /// offered, payable ActivateAbility mana abilities whose total cost is zero, whose costs are only {T} and/or sacrificing their own
+    /// source (a Treasure), and whose every effect adds mana with at most one colour choice. Grouped by object (one use each), ordered
+    /// non-sacrificing first, then single colour, then object id. <paramref name="exclude"/>: an object the action itself taps or
+    /// sacrifices.</summary>
     private List<PlanSource> PlanSources(int pi, IEnumerable<AvailableAction> offered, int? exclude)
     {
         var byObj = new SortedDictionary<int, List<PlanVariant>>();
@@ -95,7 +105,11 @@ public sealed partial class GameEngine
             if (a.Type != PriorityActionType.ActivateAbility || !a.Payable) continue;
             if (!TryAbility(o.Id, a.AbilityIndex, out _, out _, out var ab) || !ab.IsManaAbility) continue;
             var k = ab.Costs;
-            if (!k.Tap || k.Untap || k.SacrificeSelf || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0) continue;
+            // 0.3.40 (ruling d4d8d32-treasure-cancel item 1, D75): {T} and/or "sacrifice this", nothing else (Treasure, Lotus Petal,
+            // a sacrifice-only Spawn token). Each object is still used at most once: it taps or it leaves.
+            bool sac = k.SacrificeSelf && (TestTreasureAblation & TreasureAblation.SacrificeNotPlanned) == 0;
+            if (k.SacrificeSelf && !sac) continue;
+            if (!(k.Tap || sac) || k.Untap || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0) continue;
             if (!TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue;
             if (ab.Effects.Any(e => e.Effect != CardEffect.AddMana || e.Optional || e.IfYouDid)) continue;
             // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as
@@ -119,12 +133,14 @@ public sealed partial class GameEngine
             }
             if (!usable) continue;
             if (choice is { } cc)
-                foreach (var col in cc.Opts) Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, Plus(fixedPart, One(col, cc.Amount)), col));
-            else Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, fixedPart, null));
+                foreach (var col in cc.Opts) Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, Plus(fixedPart, One(col, cc.Amount)), col, sac));
+            else Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, fixedPart, null, sac));
         }
-        // The documented order: single-colour sources first, then the rest; ascending object id within each.
+        // The documented order (PLAYER_API.md §4): 0.3.40 (D75) sources that don't sacrifice before those that do, so the
+        // leave-out pass drops a Treasure first; then single-colour sources first, then the rest; ascending object id within each.
+        bool sacLast = (TestTreasureAblation & TreasureAblation.SacrificeOrderIgnored) == 0;
         return byObj.Select(kv => new PlanSource(kv.Key, kv.Value.ToImmutableArray()))
-            .OrderBy(s => s.SingleColour ? 0 : 1).ThenBy(s => s.ObjectId).ToList();
+            .OrderBy(s => sacLast && s.Sacrifices ? 1 : 0).ThenBy(s => s.SingleColour ? 0 : 1).ThenBy(s => s.ObjectId).ToList();
     }
 
     /// <summary>The plan for <paramref name="cost"/> (null when not affordable). Rule: start from every source; going from the last
@@ -149,14 +165,14 @@ public sealed partial class GameEngine
             var rest = keep.Skip(i + 1).ToList();
             var v = keep[i].Variants.First(x => Feasible(Plus(p, x.Produced), cost, rest)); // exists: the set as a whole is feasible
             p = Plus(p, v.Produced);
-            steps.Add(new ManaStep(v.Type, keep[i].ObjectId, v.AbilityIndex, v.Choice));
+            steps.Add(new ManaStep(v.Type, keep[i].ObjectId, v.AbilityIndex, v.Choice) { Sacrifices = v.Sacrifices });
         }
         var plan = steps.ToImmutable();
         if ((TestViewAblation & ViewAblation.PlanDropsStep) != 0 && plan.Length > 0) plan = plan.RemoveAt(plan.Length - 1);
         return plan;
     }
 
-    /// <summary>Price one action (PLAYER_API.md §4): Payable against the pool, Affordable with the {T}-only sources, and a plan when
+    /// <summary>Price one action (PLAYER_API.md §4): Payable against the pool, Affordable with the {T}-only and sacrifice-self sources, and a plan when
     /// it is affordable but not payable now.</summary>
     private AvailableAction Priced(AvailableAction a, ManaCost total, ManaPool pool, List<PlanSource> sources)
     {

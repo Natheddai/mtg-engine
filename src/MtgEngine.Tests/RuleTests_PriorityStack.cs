@@ -89,6 +89,8 @@ public static class RuleTests_PriorityStack
         holder = 0;
         TestHelpers.GoToMainFor(eng, holder);
         int m = TestHelpers.HandCardOf(eng, holder, "murder");
+        // 0.3.40 (D75): a cast nothing can pay for is refused at its start, before its targets; float the lands so Murder is payable.
+        TestHelpers.PlayLandThenTapAll(eng, holder);
         var pr0 = eng.Pending as PriorityActionRequest;
         var r = eng.SubmitDecision(new PriorityActionResponse(pr0!.RequestId, holder, PriorityActionType.CastSpell, m));
         // If no creature exists, announcement is rejected (601.2 no legal target) — also valid.

@@ -61,6 +61,29 @@ public static class Costs
         return AddWard(state, cards, caster, Modified(Add(def.Cost ?? ManaCost.Zero, tax), inc, red), targets);
     }
 
+    /// <summary>0.3.40 (D75, ruling 0848ff3 Q2): whether a cost reduction whose `targeting` depends on the spell's targets applies to
+    /// this spell (a battlefield modifier, read as SpellTotal reads it, or its own modifier). Then the untargeted total is not a lower
+    /// bound of what some target makes it cost, so the engine does not refuse the cast at its start (734.1).</summary>
+    internal static bool TargetDependentReduction(GameState state, CardDatabase cards, int caster, CardDefinition def)
+    {
+        if (def.SelfCostModifier is { Increases: false, Targets: not null } self && TurnHolds(self, caster, state)) return true;
+        var view = SpellView(def, caster);
+        foreach (var id in state.Battlefield)
+        {
+            if (!state.Objects.TryGetValue(id, out var src)) continue;
+            var mods = EffectHooks.EffectiveCostModifiers(src, state, cards);
+            if (mods.Count == 0) continue;
+            int ctl = EffectHooks.DerivedController(src, state, cards); // I23
+            foreach (var m in mods)
+            {
+                if (m.AppliesTo != "spell" || m.Increases || m.Targets == null || !TurnHolds(m, caster, state)) continue;
+                if (m.Affected is Selector s && !Selectors.Matches(Selectors.BindChosen(s, src?.ChosenType, src?.ChosenColor), new Candidate(CandidateKind.Spell, -1, view), new SelectorContext(src.Id, ctl))) continue;
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>CZ: the untargeted total for <paramref name="caster"/> to cast card object <paramref name="cardId"/> from where it
     /// is (the tax when it is a commander in the command zone). For drivers and checkers; the engine's own path is the same.</summary>
     public static ManaCost CastTotal(GameState state, CardDatabase cards, int caster, int cardId)

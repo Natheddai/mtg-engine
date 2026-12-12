@@ -444,10 +444,10 @@ public static class RuleTests_Keywords
             TestHelpers.Deck(("swamp", 20), ("murder", 3)),
             TestHelpers.Deck(("island", 20), ("ward_mage", 3)),
         };
-        // Insufficient case: 3 swamps cannot pay.
+        // Insufficient case: 3 swamps cannot pay {3}{B}{B}.
         var eng = TestHelpers.NewGame(decks, seed: 216);
         TestHelpers.KeepAllMulligans(eng);
-        TestHelpers.AdvanceRamping(eng, 5);
+        TestHelpers.AdvanceRamping(eng, 6);
         int mage = TestHelpers.SetupCreature(eng, 1, "ward_mage");
         TestHelpers.DrawUntilHas(eng, 0, "murder", 1);
         TestHelpers.GoToMainFor(eng, 0);
@@ -456,18 +456,18 @@ public static class RuleTests_Keywords
         int m = TestHelpers.HandCardOf(eng, 0, "murder");
         TestHelpers.AutoHandleNonPriority(eng);
         var pr0 = eng.Pending as PriorityActionRequest;
-        eng.SubmitDecision(new PriorityActionResponse(pr0!.RequestId, 0, PriorityActionType.CastSpell, m));
+        var start = eng.SubmitDecision(new PriorityActionResponse(pr0!.RequestId, 0, PriorityActionType.CastSpell, m));
+        Assert.True(start.Ok, "Murder without ward is payable: " + start.Rejection?.Reason);
         var tr = eng.Pending as TargetSelectionRequest;
         Assert.NotNull(tr);
-        eng.SubmitDecision(new TargetSelectionResponse(tr!.RequestId, 0,
+        // 0.3.40 (D75, review Q1): the ward target makes the total {3}{B}{B}, which nothing can pay, so the target is refused at the
+        // target prompt and the prompt stays open (was: the target taken, then "Insufficient mana" at the payment).
+        var pick = eng.SubmitDecision(new TargetSelectionResponse(tr!.RequestId, 0,
             ImmutableArray.Create(new Target(TargetType.Permanent, mage))));
-        var mr = eng.Pending as ManaPaymentRequest;
-        Assert.NotNull(mr);
-        Assert.Equal(2, mr!.Cost.Black);
-        Assert.Equal(3, mr.Cost.Generic);
-        var pay = eng.SubmitDecision(new ManaPaymentResponse(mr.RequestId, 0, null));
-        Assert.False(pay.Ok, "ward cost must be unpayable here");
-        Assert.Contains(pay.Rejection!.Reason, "Insufficient");
+        Assert.False(pick.Ok, "ward cost must be unpayable here");
+        Assert.Contains(pick.Rejection!.Reason, "Can't cast Murder targeting");
+        Assert.Contains(pick.Rejection!.Reason, "it costs {3}{B}{B}");
+        Assert.True(ReferenceEquals(tr, eng.Pending), "the target prompt stays open");
         // Sufficient case: 6 swamps pay {3}{B}{B}.
         var eng2 = TestHelpers.NewGame(decks, seed: 217);
         TestHelpers.KeepAllMulligans(eng2);

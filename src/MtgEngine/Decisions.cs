@@ -33,7 +33,13 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(OptionalEffectRequest), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesRequest), "manaSources")]
 [JsonDerivedType(typeof(EntryChoiceRequest), "entryChoice")]
-public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind);
+public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
+{
+    /// <summary>0.3.40 (PlayerApi 1.4.0, D75): true when this request belongs to a cast or activation not yet committed, so a
+    /// CancelResponse drops it and asks the same player for priority again (734.1-734.2, nothing to reverse). False on every other
+    /// request. Never serialized: false on a request read back from a log.</summary>
+    [JsonIgnore] public bool Cancelable { get; init; }
+}
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
     : DecisionRequest(RequestId, PlayerIndex, "Mulligan");
@@ -51,7 +57,7 @@ public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, 
     /// <summary>0.3.32 (PLAYER_API.md §4): the seat's current mana pool pays this action's total now. Never serialized (the log's
     /// bytes do not move); true on a request read back from a log.</summary>
     [JsonIgnore] public bool Payable { get; init; } = true;
-    /// <summary>0.3.32 (ruling f6653ff item 3): the pool plus a plan of the seat's offered {T}-only mana abilities pays it. Never serialized.</summary>
+    /// <summary>0.3.32 (ruling f6653ff item 3): the pool plus a plan of the seat's offered mana abilities ({T}-only; 0.3.40: also sacrifice-self, D75) pays it. Never serialized.</summary>
     [JsonIgnore] public bool Affordable { get; init; } = true;
     /// <summary>0.3.32: when Affordable and not Payable, the mana abilities to activate first (in order), by the documented rule;
     /// otherwise empty. Not promised to stay valid after another action changes the board. Never serialized.</summary>
@@ -63,7 +69,11 @@ public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, 
 
 /// <summary>0.3.32 (ruling f6653ff item 3): one step of a mana plan. Type and AbilityIndex name the exact offered action
 /// (ActivateManaAbility or ActivateAbility); Choice answers the ManaChoiceRequest that ability asks, when it asks one.</summary>
-public sealed record ManaStep(PriorityActionType Type, int ObjectId, int AbilityIndex, ManaColor? Choice);
+public sealed record ManaStep(PriorityActionType Type, int ObjectId, int AbilityIndex, ManaColor? Choice)
+{
+    /// <summary>0.3.40 (PlayerApi 1.4.0, D75): the step sacrifices its source (a Treasure). Never serialized.</summary>
+    [JsonIgnore] public bool Sacrifices { get; init; }
+}
 
 public sealed record PriorityActionRequest(int RequestId, int PlayerIndex, TurnStep Step, bool CanPlaySorcerySpeed, ImmutableArray<AvailableAction> Available)
     : DecisionRequest(RequestId, PlayerIndex, "Priority");
@@ -115,14 +125,19 @@ public sealed record AbilityManaPaymentRequest(int RequestId, int PlayerIndex, i
     ImmutableArray<ManaAllocation> Options)
     : DecisionRequest(RequestId, PlayerIndex, "AbilityMana");
 
-/// <summary>0.3.34 (ruling 84d2701, CR 601.2g, 605.3a): one way to use one of the payer's {T}-only mana sources while paying:
+/// <summary>0.3.34 (ruling 84d2701, CR 601.2g, 605.3a): one way to use one of the payer's {T}-only (0.3.40: or sacrifice-self, D75) mana sources while paying:
 /// the priority action it would be (ActivateManaAbility or ActivateAbility, AbilityIndex), the colour chosen for it (null when
 /// it asks none) and the mana it makes.</summary>
-public sealed record ManaSourceOption(int ObjectId, PriorityActionType Type, int AbilityIndex, ManaColor? Choice, ManaPool Produced);
+public sealed record ManaSourceOption(int ObjectId, PriorityActionType Type, int AbilityIndex, ManaColor? Choice, ManaPool Produced)
+{
+    /// <summary>0.3.40 (PlayerApi 1.4.0, D75): using this option sacrifices the source ("Sacrifice Treasure: add {W}"). Never
+    /// serialized (answers name options by index).</summary>
+    [JsonIgnore] public bool Sacrifices { get; init; }
+}
 
 /// <summary>0.3.34 (ruling 84d2701, CR 601.2g, 605.3a): after targets are chosen and the total is locked (601.2f), the pool
 /// can't pay it, so the payer chooses which mana sources to activate before paying (601.2h). Asked only then. Options: every
-/// way of using each {T}-only mana source the payer could activate at priority (PLAYER_API.md §4's sources, same order);
+/// way of using each {T}-only or (0.3.40) sacrifice-self mana source the payer could activate at priority (PLAYER_API.md §4's sources, same order);
 /// Suggested: the ManaPlan rule's plan for Cost, as option indices. HandCardId names a cast; SourceObjectId/AbilityIndex an
 /// activation. The answer names at most one option per object, and Pool plus what they make must pay Cost.</summary>
 public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost Cost, ManaPool Pool, ImmutableArray<ManaSourceOption> Options,
@@ -250,6 +265,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(EntryChoiceResponse), "entryChoice")]
 [JsonDerivedType(typeof(OptionalEffectResponse), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesResponse), "manaSources")]
+[JsonDerivedType(typeof(CancelResponse), "cancel")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -260,6 +276,9 @@ public sealed record AbilityTargetsResponse(int RequestId, int PlayerIndex, Immu
 public sealed record AbilityCostChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityManaPaymentResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex); // 0.3.34
+/// <summary>0.3.40 (PlayerApi 1.4.0, D75): back out of the cast or activation the pending request belongs to. Accepted only when the
+/// request has Cancelable = true; nothing is committed, and the same player gets priority again (734.2). Logged (I8).</summary>
+public sealed record CancelResponse(int RequestId, int PlayerIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Found) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>Order: the found cards, top first.</summary>
