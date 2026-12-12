@@ -3,33 +3,48 @@
 Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/archive/`.
 
 ## State
-- **Version:** engine 0.3.37, Card DSL schema **v0.26** (additive; `contract/schema-diff-v025-v026.json`). Player surface `PlayerApi`
-  **1.1.1** (F3 untargeted activations; triggered abilities may target any controller's objects). Runtime .NET 10 (D66).
-  `dist/engine-player-0.3.37/` and `dist/engine-checkcard-0.3.37/` (the 0.3.36 folders were removed; the relay keeps them).
-- **This slice (ruling `ENGINE-2026-12-11-6233943`, card batch 2: triggers, counters, trigger targets, PR 12):** batch 1 must-fix
-  A1/A2/B1/C1 (check-card smoke) + the `data/shapes/` CI gate (33 files); H1 (PlayerApi 1.1.1), H3 (keyword `valuesSince`), H4
-  (`attachedBy` limited to its positions; printed host read left open, O-43). Triggers `castSpell`, `becomesTapped`,
-  `becomesTarget` `by`, attacks `alone`, `entered`, `triggerPlayer`, `interveningIf` any selector / `controls atLeast`; selectors
-  `attachedBy`, `anyOf`; triggered `addCounters` (p1p1, hone) incl. chosen targets of any controller (ward at placement); damage
-  `source` triggerObject and `eventAmount`. D70, INT-24..26. Thorin, Mountain-king moved to batch 5 (ruling).
-- **Current ruling:** `ENGINE-2026-12-11-6233943`. Earlier: `3e2c7b6`, `deb93ed-card-pool`.
-- **Next:** the one batch review of PR 12. Then the reviewer relays `contract-0.3.37` and `engine-checkcard-0.3.37` so the
-  compiler re-pins, writes the batch 2 patterns and drops its 4 KNOWN_ENGINE_DISAGREEMENTS entries; then batch 3
-  (`notes/card-push-plan.md`). The combat preview build (**PlayerApi 1.2.0**, D67 reserved) is still queued.
+- **Version:** engine 0.3.38, Card DSL schema **v0.27** (additive; `contract/schema-diff-v026-v027.json`). Player surface `PlayerApi`
+  **1.2.0** (`EntryChoiceRequest`, payment piles and `HybridAs`, `ManaChoiceRequest.Combinations`, `PermanentView.Chosen` and
+  `Transformed`; reveals log-only, O-46). Runtime .NET 10 (D66). `dist/engine-player-0.3.38/` and `dist/engine-checkcard-0.3.38/`
+  (the 0.3.37 folders were removed; the relay keeps them).
+- **This slice (rulings `ENGINE-2026-12-12-72e517c-batch3`, `ENGINE-2026-12-12-41a321a` (walkthrough review),
+  `ENGINE-2026-12-12-41a321a-double-strike`; card batch 3, lands and entering, PR 13):** entry choices (reveal, copy, creature
+  type, colour; `optionalCost`; `unless` opponents), other-scope entries, entries on tokens (D41's token rule superseded, O-16
+  closed), tagged mana (`spendOnly`, `rider`), `couldProduce`, `combinations`, hybrid, `activateIf` any selector, faces and
+  transform, Path of Mettle pieces (`anyKeywords`/`notKeywords`, `attackedThisTurn`, attacks `atLeast`, random target, damage to
+  each [selector]); the `eachCreatureOpponentsControl` alias marked in the manifest (Q6); double strike with first strike (510.4);
+  K3 checker smoke, K4 `triggerPlayer` table (COMPILER_README), K5 Chromatic Star. D71-D73, INT-27..36. Lorehold Archivist waits
+  for batch 5 (ruling).
+- **Current ruling:** `ENGINE-2026-12-12-41a321a` (with `72e517c-batch3` and `41a321a-double-strike`). Earlier: `6233943`.
+- **Next:** the one batch review of PR 13. Then the reviewer relays `contract-0.3.38` and `engine-checkcard-0.3.38` so the
+  compiler re-pins and writes the batch 3 patterns; Play re-pins past 0.3.37 for 1.2.0 (`PLAYER_API.md`). The combat preview build
+  (D67 reserved) now takes **PlayerApi 1.3.0**.
 - **Milestone 1:** all four commanders run in the engine from the compiler's cards (`DeckGameTests`, seeds 0-9; vendored relay
   `compiler-decks-cb453d1`, DSL stamp 0.24, `DeckGameTests.VendoredDslStamp`).
 - **Command zone:** parts A and B done. **Cost modifiers:** parts 1 and 2 done; not yet: coloured reductions, {X}, alternative
   costs, "costs N", "historic".
-- **Report:** `reports/2026-12-11-bb00132.md` (the slice's last commit).
-- **This slice touched:** `Dsl.cs`, `DslV06.cs`, `DslV06Tables.cs`, `Engine.cs`, `EngineWatchers.cs`, `CheckCard.cs`,
-  `PlayerApi.cs`; schema v0.26; tests `B2TriggerTests`, `BatchShapeCheckCardTests` + `data/shapes/`, `ManifestOracle.cs` (+ contract
-  copy), fuzz pool (seed % 8 == 0, `exclude-batch2` digest flag), version pins; `contract/` (capabilities, COMPILER_README, schema,
-  schema-diff, examples-v06 stamps); docs DECISIONS, INTERPRETATIONS, BLOCK_MAP, PLAYER_API.
+- **Report:** `reports/2026-12-12-c264776.md` (the slice's last commit).
+- **This slice touched:** `Effects.cs` (entry path, token entries), `Engine.cs` (entry choices, payment piles, 510.4),
+  `EngineManaTags.cs` (new), `Mana.cs`, `EngineAffordable.cs`, `EngineActivated.cs`, `Dsl.cs`, `DslV06.cs`, `DslV06Tables.cs`,
+  `Cards.cs` (faces), `Selectors.cs`, `SubtypeTable.cs` (new, 205.3m), `Events.cs`, `Objects.cs`, `Decisions.cs`, `PlayerApi.cs`,
+  `ReplacementOrder.cs`, `Costs.cs`, `Amounts.cs`, `Describe.cs`; `CheckCard.cs`; schema v0.27; tests `B3*` (8 files), `BatchShapeCheckCardTests`
+  + 19 shape files, fuzz pool (seed % 8 == 3, `exclude-batch3` digest flag, seed 51 regression), `SchemaDiff.cs` (anyOf property,
+  wrapped enum), `ManifestOracle.cs` (+ contract copy), version pins; `contract/`; docs DECISIONS, INTERPRETATIONS, BLOCK_MAP,
+  PLAYER_API.
 - **Queued (no work now):** a spell `pump`/`grantKeyword` on a group; computed amounts in a spell pump; a `stats` field in
-  `watcherSource`; becomesTarget from copies and retargeting (O-44). Player surface later minors: `EventsFor` (§3), revealed cards
-  in the view, per-id sentences (A-4), a JSON form of `Payable`.
+  `watcherSource`; becomesTarget from copies and retargeting (O-44); C3 counter-amount modifiers (O-15). Player surface later
+  minors: `EventsFor` (§3), revealed cards in the view (O-46), per-id sentences (A-4), a JSON form of `Payable`.
 
 ## Open items
+- **O-48** — Found in 0.3.38's checker work (K3, pre-existing, D7's M1): with no second creature able to block, the engine accepts
+  a lone blocker for a menace attacker; 702.111b says it can't be blocked except by two or more. The checker smoke now sets up a
+  second blocker (ablation `OneBlocker`); the engine's block legality needs a sourced fix (combat: walkthrough first).
+- **O-47** — 0.3.38 (D71): entry choices are not asked for a token (a reveal is taken as not made, a "choose" entry is left
+  unchosen, entries apply in presentation order with no 616.1 order request). No token in the card pool needs one yet.
+- **O-46** — Ruling 41a321a Q3: a card revealed as a cost of entering is logged (`CardRevealedEvent`) but not in `PlayerView`;
+  other players learn it only from the log. A later PlayerApi minor.
+- **O-45** — Ruling 41a321a F1: Phyrexian mana (107.4f) is a named `Unimplemented` cause (check-card exit 2), as is any other
+  unknown mana symbol.
 - **O-44** — Ruling 6233943 §9 Q5 (D70): `becomesTarget` fires when a spell or ability is cast, activated or put on the stack
   (601.2i, 602.2b, 603.3d). Not yet: a copy's targets (707.10c) and a changed target (115.7); both refused at the loader, not
   approximated. Needs a sourced ruling before it is built.
@@ -62,9 +77,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-35** — Ruling 767b7d2 Q3: 615.12 "damage can't be prevented" (no flag; prevention would need to skip, with a both-orders test).
 - **O-36** — Ruling 767b7d2: carry `optional` and `search` through delayed triggers (`DelayedTrigger` has neither slot; today both
   are named Unimplemented, manifest `delayedTriggers`).
-- **O-26** — Ruling 9571415 (deviation 1 of 0.3.24): apply 616.1f for every event (stored entries that become applicable
-  after another replacement changed the event), with a test on a non-commander event; today only commander events (D56 (c))
-  and self entries (D42) do. In whichever slice next touches the replacement pass.
+- **O-26** — Ruling 9571415 (deviation 1 of 0.3.24): apply 616.1f for every event. 0.3.38 (D71): closed for entry events (a
+  copy's entries re-run); still open for other non-commander events, with a test, in whichever slice next touches the pass.
 - **O-27** — Computed amounts not yet (ruling 9571415): X in a mana cost (107.3a, the casting path), die results, "this way"
   counts (an earlier effect's result), `statOf` `triggerObject` (the queued trigger records no trigger object; "one or more"
   has none), amounts in statics and replacements (`implementedPositions` effect only), counts of anything but permanents.
@@ -157,12 +171,10 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-14** — Any edge that emits damage: the end-to-end `DamageResume`
   both-orders test exists since 0.2.18, but a damage-emitting edge still
   needs its own walkthrough and an exclusion-set case.
-- **O-15** — Rest of walkthrough C (deferred by ruling 4c2faf9 §1): other-scope
-  entry replacements (`replaces.affected`, "creatures your opponents control enter
-  tapped", their own schema version), C2 `optionalCost` ("as this enters, you may
-  pay/reveal", a decision type), C3 counter-amount modifiers (Hardened Scales shape).
-- **O-16** — DECISIONS D41: tokens (token copies included) ignore entry
-  replacements; lifts only with token routing (I19 re-proof first).
+- **O-15** — Rest of walkthrough C (ruling 4c2faf9 §1): other-scope entries and C2 `optionalCost` were built in 0.3.38 (D71);
+  left: C3 counter-amount modifiers (Hardened Scales shape).
+- **O-16** — closed in 0.3.38 (D71, ruling 41a321a Q1): tokens run the self-entry path; a token copy of a creature that
+  enters with a +1/+1 counter enters with it.
 - **O-17** — DECISIONS D42: no order choice among self entries made applicable by
   a redirect; 614.12 does not see a battlefield "lose all abilities" effect.
 - **O-18** — Clone `copyPermanent` with `plusCounters` still puts its counters on
