@@ -1,0 +1,60 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_consuls",
+   "oracleId": "shape_consuls",
+   "name": "Shape Consuls",
+   "manaCost": "{W}",
+   "types": [
+    "Enchantment"
+   ],
+   "text": "Authority of the Consuls-shaped",
+   "colors": [
+    "W"
+   ],
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "other",
+      "affected": {
+       "types": [
+        "Creature"
+       ],
+       "controller": "opponent"
+      }
+     },
+     "instead": {
+      "node": "enterTapped"
+     },
+     "duration": "indefinite"
+    },
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "entersBattlefield",
+      "source": {
+       "controller": "opponent",
+       "of": "permanent",
+       "types": [
+        "Creature"
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "gainLife",
+       "amount": 1,
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

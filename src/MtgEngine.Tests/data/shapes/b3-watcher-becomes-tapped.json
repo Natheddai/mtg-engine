@@ -1,0 +1,48 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "shape_herald",
+   "oracleId": "shape_herald",
+   "name": "Shape Herald",
+   "manaCost": "{2}{W}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Shape Herald-shaped",
+   "subtypes": [
+    "Human"
+   ],
+   "power": 1,
+   "toughness": 4,
+   "colors": [
+    "W"
+   ],
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "becomesTapped",
+      "source": {
+       "controller": "you",
+       "of": "permanent",
+       "types": [
+        "Creature"
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "gainLife",
+       "amount": 1,
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,50 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_orb",
+   "oracleId": "shape_orb",
+   "name": "Shape Orb",
+   "manaCost": "{2}{R}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Carnelian Orb of Dragonkind-shaped",
+   "colors": [
+    "R"
+   ],
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "R",
+       "rider": {
+        "spentOn": {
+         "types": [
+          "Creature"
+         ],
+         "subtypes": [
+          "Dragon"
+         ]
+        },
+        "grantKeyword": "haste",
+        "duration": "untilEndOfTurn"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

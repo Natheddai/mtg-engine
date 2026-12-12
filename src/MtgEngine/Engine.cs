@@ -247,8 +247,8 @@ public sealed partial class GameEngine
         var lookBack = LookBackFor(proposed0);
         // C1: the entering object as it would exist on the battlefield (614.12): the copied definition when a copy applies as it
         // enters, and the player it enters under (110.2a; read here, an I23 construction site).
-        EntryContext? entry = proposed0 is ObjectMovedZoneEvent pmv
-            ? new EntryContext(copy?.CopiedDefId ?? pmv.NewObject.DefinitionId, pmv.NewObject.ControllerIndex, EntryAblationBits()) : null;
+        EntryAsk? copyAsk = null;
+        EntryContext? entry = proposed0 is ObjectMovedZoneEvent pmv ? EntryFor(pmv, copy, ImmutableArray<string>.Empty, out copyAsk) : null;
         var view = BeforeBatch(batch); // J A1 (614.4, 614.12): earlier entrants of the same event are neither sources nor counted
         var cz = CommanderContextFor(proposed0, ImmutableArray<bool>.Empty, null); // CZ part B (903.9b): commander events only
         var cands = ReplacementEngine.CandidatesFor(proposed0, view, Cards, excluded, lookBack, entry, cz);
@@ -272,10 +272,25 @@ public sealed partial class GameEngine
                 excluded ?? ImmutableArray<int>.Empty, depth, lf.PlayerIndex, lf.NewLife),
             _ => throw new InvalidOperationException($"AppendReplaced: unsupported {proposed0.GetType().Name}"),
         };
+        if (copyAsk != null)
+        {
+            // 0.3.38 (D71, 616.1c): "you may have this enter as a copy" is chosen first, before the 616.1 order and the other entry
+            // modifications (which then come from the copied definition, 707.5/616.1f). Nothing committed; staged and asked.
+            StageEntryAsk(Stage(0, copyAsk.PlayerIndex, $"707.5 for {ReplacementOrderSupport.DescribeProposed(proposed0, State, Cards)}",
+                ImmutableArray<int>.Empty), copyAsk);
+            return null;
+        }
         if (cands.Count < 2)
         {
             int seq = _seq++;
             var outcome = ReplacementEngine.Apply(proposed0 with { Seq = seq }, view, Cards, excluded, depth, lookBack, entry, cz);
+            if (outcome.EntryAsk is EntryAsk eask)
+            {
+                _seq = seq; // 0.3.38 (D71): nothing committed; the Seq is given back, the inputs staged, the choice asked
+                StageEntryAsk(Stage(0, eask.PlayerIndex, $"entry choice for {ReplacementOrderSupport.DescribeProposed(proposed0, State, Cards)}",
+                    cands.Select(e => e.Id).ToImmutableArray()), eask);
+                return null;
+            }
             if (outcome.Ask is CommanderAsk ask)
             {
                 // CZ part B (903.9b, a "may": a decision, I8): nothing committed, the Seq is given back; the inputs are staged and
@@ -302,6 +317,7 @@ public sealed partial class GameEngine
                     CommitLogged(rseq);
                 }
             }
+            CommitReveals(outcome);
             var emission = outcome.Emission ?? TestEmitHook?.Invoke(proposed0);
             if (emission != null)
             {
@@ -328,7 +344,85 @@ public sealed partial class GameEngine
 
     /// <summary>True while a 616.1 choice is pending (the last pausable call staged instead of committing). CZ part B: a 903.9b
     /// answer is part of the same staging (the replacement pass stopped to ask).</summary>
-    private bool Paused() => Pending is ReplacementOrderRequest || Pending is CommanderZoneChoiceRequest { Rule: Rule903_9b };
+    private bool Paused() => Pending is ReplacementOrderRequest || Pending is CommanderZoneChoiceRequest { Rule: Rule903_9b } || Pending is EntryChoiceRequest;
+
+    /// <summary>0.3.38 (D71): the entry context of a move (the definition it enters with, the player it enters under, the entry
+    /// answers so far), built at this allowlisted construction site (I23) from the proposed or rebuilt event and live state. The
+    /// 616.1c copy step runs here: when the definition has "you may have this enter as a copy of [selector]" and something on the
+    /// battlefield matches, the first answer is the copy (copyAsk when it is missing); the copied definition then gives the other
+    /// entry modifications (707.5, 616.1f). Ablation: apply the copy after the entries (the definition stays the printed one).</summary>
+    private EntryContext EntryFor(ObjectMovedZoneEvent mv, CopyIntent? copy, ImmutableArray<string> answers, out EntryAsk? copyAsk)
+    {
+        copyAsk = null;
+        var ctx = new EntryContext(copy?.CopiedDefId ?? mv.NewObject.DefinitionId, EffectHooks.DerivedController(mv.NewObject, State, Cards), EntryAblationBits()) { Answers = answers };
+        if (copy != null || mv.NewObject.Zone != Zone.Battlefield || (ctx.TestAblation & EntryContext.AblateNoSelfEntries) != 0) return ctx;
+        if (!Cards.TryGet(ctx.DefinitionId, out var def) || def == null || ReplacementEngine.CopyEntryOf(def) is not { CopyOf: { } of } ce) return ctx;
+        var opts = ReplacementEngine.CopyOptions(of, mv.OldObjectId, ctx.EntersUnder, State, Cards);
+        if (opts.IsEmpty) return ctx; // nothing to copy: it enters as itself, nothing asked
+        if (answers.IsEmpty)
+        {
+            copyAsk = new EntryAsk(ctx.EntersUnder, mv.OldObjectId, ctx.DefinitionId, "copy", opts, ce.CopyOptional,
+                $"You may have {def.Name} enter as a copy of a permanent on the battlefield (707.5).");
+            return ctx;
+        }
+        ctx = ctx with { AnswerStart = 1 };
+        if (!opts.Contains(answers[0]) || !State.Objects.TryGetValue(int.Parse(answers[0], System.Globalization.CultureInfo.InvariantCulture), out var target)) return ctx;
+        var snap = EffectHooks.CopySnapshot(target, State, null, null);
+        return (TestEntryAblation & EntryAblation.CopyAfterEntries) != 0
+            ? ctx with { AnsweredCopyDefId = snap.CopiedDefId, AnsweredCopyObjectId = target.Id }
+            : ctx with { DefinitionId = snap.CopiedDefId, AnsweredCopyDefId = snap.CopiedDefId, AnsweredCopyObjectId = target.Id };
+    }
+
+    /// <summary>0.3.38 (707.5): the copy an entry answer chose, as the CopyIntent FinishMoveZone applies (copiable values recomputed
+    /// from the live copied permanent, 707.2; null when none was chosen).</summary>
+    private CopyIntent? AnsweredCopy(EntryContext? entry)
+    {
+        if (entry?.AnsweredCopyObjectId is not int cid || !State.Objects.TryGetValue(cid, out var t)) return null;
+        var snap = EffectHooks.CopySnapshot(t, State, null, null);
+        return new CopyIntent(snap.CopiedDefId, snap.ExceptKeywords, snap.ExceptTypes);
+    }
+
+    /// <summary>0.3.38 (D71, 701.20a): log the pass's reveals, after the move and its applications.</summary>
+    private void CommitReveals(ReplacementOutcome outcome)
+    {
+        if (outcome.Revealed == null) return;
+        foreach (var r in outcome.Revealed)
+        {
+            var rv = new CardRevealedEvent(0, r.PlayerIndex, r.CardObjectId, r.EnteringOldObjectId);
+            CommitLogged(rv with { Seq = _seq++ });
+        }
+    }
+
+    /// <summary>0.3.38 (D71): stage the pass's inputs (order, answers so far) and ask the entry choice.</summary>
+    private void StageEntryAsk(ReplacementResume resume, EntryAsk ask)
+    {
+        int rid = NextReq();
+        _pendingReplacement = new PendingReplacementSlot(resume with { RequestId = rid });
+        Pending = new EntryChoiceRequest(rid, ask.PlayerIndex, ask.OldObjectId, ask.DefinitionId, ask.Kind, ask.Options, ask.AllowNone, ask.Description);
+    }
+
+    /// <summary>0.3.38 (D71): an entry choice answered. The choice must be one of the options (or "none" where allowed; I15). The
+    /// pass re-runs from the rebuilt base event on live state with every answer so far (I18).</summary>
+    private SubmitResult SubmitEntryChoice(EntryChoiceRequest req, EntryChoiceResponse resp)
+    {
+        var slot = _pendingReplacement;
+        if (slot == null || slot.Resume.RequestId != req.RequestId)
+            return SubmitResult.Fail($"Stale entry choice {resp.RequestId}; current is {(slot == null ? "none" : slot.Resume.RequestId.ToString())}.");
+        string c = resp.Choice ?? "";
+        if (c == ReplacementEngine.EntryChoiceNone ? !req.AllowNone : !req.Options.Contains(c))
+            return SubmitResult.Fail($"'{c}' is not one of the {req.EntryKind} options{(req.AllowNone ? " (or none)" : "")}.");
+        Pending = null;
+        _pendingReplacement = null;
+        var staged = slot.Resume with { EntryAnswers = slot.Resume.EntryAnswers.Add(c) };
+        CommitReplacementResume(staged, staged.Order);
+        if (Paused()) return SubmitResult.Success();
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>0.3.38 (D71) test-only ablations. CopyAfterEntries: the copied definition does not give the entry modifications.</summary>
+    [Flags] internal enum EntryAblation { None = 0, CopyAfterEntries = 1, OtherOnOldState = 2, RevealNotAsked = 4, TokenNoSelfEntries = 8 }
+    internal static EntryAblation TestEntryAblation { get; set; }
     internal const string Rule903_9b = "903.9b", Rule704_6d = "704.6d";
 
     /// <summary>CZ part B (903.9b): the commander context for a proposed event whose subject (the moved or drawn object) is a
@@ -412,7 +506,7 @@ public sealed partial class GameEngine
             DamageResume g when RecipientGone(g.RecipPlayer, g.RecipObj) => null,
             LifeResume l when !AliveCheck(l.LifePlayer) => null,
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
-                new GameObject(State.NextObjectId, old.DefinitionId, old.OwnerIndex,
+                new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
                     CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
@@ -423,12 +517,11 @@ public sealed partial class GameEngine
             LifeResume l => new LifeChangedEvent(0, l.LifePlayer, l.LifeNewLife),
             _ => null,
         };
-        entry = ev is ObjectMovedZoneEvent emv && staged is MoveResume mr
-            ? new EntryContext(mr.Copy?.CopiedDefId ?? emv.NewObject.DefinitionId, emv.NewObject.ControllerIndex, EntryAblationBits()) : null;
+        entry = ev is ObjectMovedZoneEvent emv && staged is MoveResume mr ? EntryFor(emv, mr.Copy, staged.EntryAnswers, out _) : null;
         ObjectMovedZoneEvent? drawAsMove = null;
         if (ev is CardDrawnEvent cdw && State.CommandZoneMode && State.Objects.TryGetValue(cdw.OldObjectId, out var dold) && dold.CommanderKey != null)
             drawAsMove = new ObjectMovedZoneEvent(0, cdw.OldObjectId,
-                new GameObject(cdw.NewObjectId, dold.DefinitionId, dold.OwnerIndex, dold.OwnerIndex, Zone.Command, false, 0,
+                new GameObject(cdw.NewObjectId, FrontFace(dold.DefinitionId), dold.OwnerIndex, dold.OwnerIndex, Zone.Command, false, 0,
                     CountersAcrossMove(dold), State.TurnNumber) { IsToken = dold.IsToken, CommanderKey = CarryKey(dold) },
                 Zone.Library, null, "903.9b: a drawn commander to the command zone", LkiOf(dold));
         cz = ev == null ? null : CommanderContextFor(ev, staged.CommanderAnswers, drawAsMove);
@@ -450,8 +543,23 @@ public sealed partial class GameEngine
             ContinueRemainder(staged, null);
             return;
         }
-        int seq = _seq++;
         var rview = BeforeBatch((staged as MoveResume)?.Batch); // J A1: the same view as at propose, rebuilt from live state
+        if (order == null && entry != null && main0 is ObjectMovedZoneEvent && !staged.EntryAnswers.IsEmpty)
+        {
+            // 0.3.38 (D71, 616.1c then 616.1f): an answer (a copy) can change which entry modifications exist; with two or more now
+            // the affected object's controller orders them (616.1), the answers so far kept.
+            var rc = ReplacementEngine.CandidatesFor(main0, rview, Cards, staged.ExcludedIds, LookBackFor(main0), entry, cz);
+            if (rc.Count >= 2)
+            {
+                int rreq = NextReq();
+                var rids = rc.Select(e => e.Id).ToImmutableArray();
+                string rdesc = $"Choose the order {State.Players[entry.EntersUnder].Name} applies {rc.Count} replacements to {ReplacementOrderSupport.DescribeProposed(main0, State, Cards)} (616.1).";
+                _pendingReplacement = new PendingReplacementSlot(staged with { RequestId = rreq, AffectedPlayer = entry.EntersUnder, CandidateIds = rids, Description = rdesc });
+                Pending = new ReplacementOrderRequest(rreq, entry.EntersUnder, 0, rids, rdesc);
+                return;
+            }
+        }
+        int seq = _seq++;
         var outcome = order == null
             ? ReplacementEngine.Apply(main0 with { Seq = seq }, rview, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry, cz)
             : ReplacementEngine.ApplyOrdered(main0 with { Seq = seq }, order, rview, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(main0), entry, cz);
@@ -460,6 +568,12 @@ public sealed partial class GameEngine
             // CZ part B (903.9b): the pass reached 903.9b with no answer left: nothing committed, ask (again) with the inputs.
             _seq = seq;
             StageCommanderAsk(staged with { Order = order?.ToImmutableArray() }, ask, main0);
+            return;
+        }
+        if (outcome.EntryAsk is EntryAsk eask)
+        {
+            _seq = seq; // 0.3.38 (D71): the pass needs the next entry choice: nothing committed, ask with the inputs
+            StageEntryAsk(staged with { Order = order?.ToImmutableArray() }, eask);
             return;
         }
         GameEvent? main = null;
@@ -480,8 +594,9 @@ public sealed partial class GameEngine
                 CommitLogged(rseq);
             }
         }
+        CommitReveals(outcome);
         if (staged is MoveResume mr && main is ObjectMovedZoneEvent mv)
-            FinishMoveZone(mv, mr.Copy, deferEnter: mr.Batch != null);
+            FinishMoveZone(mv, mr.Copy ?? AnsweredCopy(entry), deferEnter: mr.Batch != null);
         else if (staged is DrawResume dr && main is CardDrawnEvent dw)
             DetectDrawTriggers(dr.DrawPlayer, dw.Seq);
         else if (staged is DrawResume && main is ObjectMovedZoneEvent dmv)
@@ -607,7 +722,7 @@ public sealed partial class GameEngine
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
             case CastTail ct:
-                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone));
+                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders));
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
@@ -618,6 +733,17 @@ public sealed partial class GameEngine
                 return !Paused();
             case ResolveSpellTail rs:
                 if (!StackHas(rs.StackId)) { Append(new PriorityResetEvent(0, ActiveOrNext())); return true; } // §B4b, 117.3b
+                // 0.3.38 (§3.1, 106.6, 400.7a; Carnelian Orb 2022-06-10): mana riders recorded at payment reach the permanent the
+                // spell became, as an until-end-of-turn layer-6 effect (one per keyword, in the recorded order).
+                if (rs.Outcome == SpellOutcome.EnterBattlefield && main is ObjectMovedZoneEvent rmv && rmv.NewObject.Zone == Zone.Battlefield
+                    && State.Stack.FirstOrDefault(it => it.StackId == rs.StackId) is { ManaRiders: { IsDefaultOrEmpty: false } riders })
+                    foreach (var kw in riders)
+                    {
+                        int seq = _seq;
+                        Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, rmv.NewObject.Id, rmv.NewObject.DefinitionId, "grantKeyword",
+                            0, 0, "self", "untilEndOfTurn", null, false, seq, Keyword: kw,
+                            Origin: "resolution", AffectedIds: ImmutableArray.Create(rmv.NewObject.Id), CreatedTurn: State.TurnNumber)));
+                    }
                 Append(new SpellResolvedEvent(0, rs.StackId, rs.Outcome, rs.TargetObjectId, rs.TargetStackId));
                 return true;
             case AdventureExileTail ax:
@@ -830,6 +956,56 @@ public sealed partial class GameEngine
         RunTail(dsr.Tail, null);
     }
 
+    /// <summary>0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10; ruling 41a321a Q6): "damage to each [selector]" in any ability
+    /// kind. The set is the permanents matching as the effect resolves, read through the full characteristics view (608.2h, I21); it is
+    /// not targeting. Each is dealt the amount once, all as one simultaneous damage event (INT-5's group; 120.3, SBAs afterwards). The
+    /// alias eachCreatureOpponentsControl resolves here (Easy Pickings). False when it paused: the rest resumes from
+    /// DamageSetRemainder.RemainingObjects, each still on the battlefield. A gone source deals it without its last-known keywords
+    /// (declared gap, as the Easy Pickings path always did).</summary>
+    private bool DamageEachPermanent(int src, int ctl, int amount, string selectorJson, int? cause, ReplacementTail tail)
+    {
+        var sel = EffectHooks.ParseSelectorCached(selectorJson);
+        int? host = State.Objects.TryGetValue(src, out var so) && so.Zone == Zone.Battlefield ? EffectHooks.HostOf(so, State)?.Id : null;
+        var ctx = new SelectorContext(src, ctl, host);
+        var victims = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var vo)
+            && Selectors.Matches(sel, Amounts.FullCandidate(vo, State, Cards), ctx)).ToImmutableArray();
+        OpenDamageGroup();
+        for (int i = 0; i < victims.Length; i++)
+        {
+            if (!State.Objects.TryGetValue(victims[i], out var vo2) || vo2.Zone != Zone.Battlefield) continue;
+            if (!DealEffectDamagePausable(src, ctl, amount, null, victims[i], cause))
+            {
+                _pendingReplacement!.SetRemainder(new DamageSetRemainder(src, ctl, amount, cause, ImmutableArray<int>.Empty, tail, victims.Skip(i + 1).ToImmutableArray()));
+                return false;
+            }
+        }
+        CloseDamageGroup();
+        return RunTail(tail, null);
+    }
+
+    /// <summary>TEST-ONLY ablation (0.3.38, §5): the random pick is drawn from a stream that is not the game's (and the game's stream does
+    /// not move), so the pick no longer follows from the seed (I8).</summary>
+    // (ablation: GameEngine.B3AttackAblation.RandomFreshStream)
+
+    /// <summary>0.3.38 (v0.27, §5; Metzali 2018-01-19 rulings): one permanent chosen at random among a selector's matches as the effect
+    /// resolves: not targeting (hexproof does not stop it); drawn from the game's seeded stream and logged with the stream's new state
+    /// (RandomChosenEvent, I8, the DiceRolledEvent pattern); the caller applies the effect in the same resolution, so nobody acts
+    /// between. Null when nothing matches.</summary>
+    private int? ChooseAtRandom(int src, int ctl, string selectorJson)
+    {
+        var sel = EffectHooks.ParseSelectorCached(selectorJson);
+        int? host = State.Objects.TryGetValue(src, out var so) && so.Zone == Zone.Battlefield ? EffectHooks.HostOf(so, State)?.Id : null;
+        var ctx = new SelectorContext(src, ctl, host);
+        var among = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o)
+            && Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx)).ToImmutableArray();
+        if (among.IsEmpty) return null;
+        bool fresh = (TestB3AttackAblation & B3AttackAblation.RandomFreshStream) != 0; // ablation: a fresh stream, the game's not moved
+        var stream = fresh ? new RngState(0x9E3779B97F4A7C15UL) : State.Rng;
+        var (v, next) = stream.NextInt(among.Length);
+        Append(new RandomChosenEvent(0, among, among[v], fresh ? State.Rng.S : next.S));
+        return among[v];
+    }
+
     private void ContinueLifeSet(LifeSetRemainder lsr)
     {
         var rest = lsr.RemainingPlayers;
@@ -970,6 +1146,7 @@ public sealed partial class GameEngine
             (ArrangeLibraryTopRequest alr, ArrangeLibraryTopResponse alresp) => SubmitArrangeLibraryTop(alr, alresp),
             (AssignFoundCardsRequest afr, AssignFoundCardsResponse afresp) => SubmitAssignFoundCards(afr, afresp),
             (CommanderZoneChoiceRequest czr, CommanderZoneChoiceResponse czresp) => SubmitCommanderZoneChoice(czr, czresp),
+            (EntryChoiceRequest ecr, EntryChoiceResponse ecresp) => SubmitEntryChoice(ecr, ecresp), // 0.3.38 (D71)
             (OptionalEffectRequest oer, OptionalEffectResponse oeresp) => SubmitOptionalEffect(oer, oeresp), // 0.3.29
             (ManaSourcesRequest msr, ManaSourcesResponse msresp) => SubmitManaSources(msr, msresp), // 0.3.34 (601.2g)
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
@@ -1278,6 +1455,17 @@ public sealed partial class GameEngine
         AutoAdvance();
     }
 
+    /// <summary>Test hook (0.3.38, D73): turn a transforming double-faced permanent over, as another effect would (701.27a); the
+    /// check-card stage uses it to reach a back face's abilities. Nothing happens to a permanent that is not one (701.27b).</summary>
+    internal void TestTransform(int objectId)
+    {
+        if (State.IsGameOver || !State.Objects.TryGetValue(objectId, out var o) || o.Zone != Zone.Battlefield) return;
+        if (!Cards.TryGet(o.DefinitionId, out var d) || d == null || (o.Transformed ? d.FrontFaceOf : d.BackFaceId) is not string other) return;
+        Append(new TransformedEvent(0, o.Id, other, !o.Transformed, o.TransformCount + 1));
+        Pending = null;
+        AutoAdvance();
+    }
+
     /// <summary>Test hook: set +1/+1 counters (absolute). 0.3.37: or hone counters (`kind` "hone"), as another effect removing them would.</summary>
     internal void TestSetCounters(int objectId, int count, string? kind = null)
     {
@@ -1315,7 +1503,13 @@ public sealed partial class GameEngine
     private int EntryAblationBits()
         => ((TestCAblation & CAblation.NoSelfEntries) != 0 ? EntryContext.AblateNoSelfEntries : 0)
          | ((TestCAblation & CAblation.UnlessIgnored) != 0 ? EntryContext.AblateUnlessIgnored : 0)
-         | ((TestCAblation & CAblation.ResumeDefaultOrder) != 0 ? EntryContext.AblateResumeDefaultOrder : 0);
+         | ((TestCAblation & CAblation.ResumeDefaultOrder) != 0 ? EntryContext.AblateResumeDefaultOrder : 0)
+         | ((TestEntryAblation & EntryAblation.OtherOnOldState) != 0 ? EntryContext.AblateOtherOnOldState : 0)
+         | ((TestEntryAblation & EntryAblation.RevealNotAsked) != 0 ? EntryContext.AblateRevealNotAsked : 0);
+
+    /// <summary>0.3.38 (v0.27, §4, D73; 712.8, 400.7): a new object made from a moving one starts with its front face up: only
+    /// the front exists outside the battlefield and the stack.</summary>
+    private string FrontFace(string defId) => Cards.TryGet(defId, out var d) && d?.FrontFaceOf is string f ? f : defId;
 
     /// <summary>First-class zone move, routed through the replacement hook.
     /// Returns null when a skip replacement dropped the move OR when a 616.1
@@ -1338,7 +1532,7 @@ public sealed partial class GameEngine
         // copy applies, 616.1c). The caller's flag is part of the instruction ("put onto the battlefield tapped"), not a replacement.
         var lki = LkiOf(old);
         int nid = State.NextObjectId;
-        var nobj = new GameObject(nid, old.DefinitionId, old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
+        var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters, batch: batch);
@@ -1380,12 +1574,14 @@ public sealed partial class GameEngine
         if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Replacements == null) return;
         foreach (var r in def.Replacements)
         {
-            if (r.ReplacesEvent == DslVocabulary.EntryEvent) continue; // C1: a self entry acts only as its object enters (614.12), synthesised then
+            if (r.ReplacesEvent == DslVocabulary.EntryEvent && r.Scope != "other") continue; // C1: a self entry acts only as its object enters (614.12), synthesised then
             int id = State.NextReplacementId;
+            int? defIndex = r.ReplacesEvent == DslVocabulary.EntryEvent ? def.Replacements.IndexOf(r) : null; // 0.3.38 (D71): its `affected` is read there
             Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
                 id, entered.Id, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
                 r.InsteadNode, r.InsteadAmount, r.InsteadDoubles, r.InsteadTarget, r.InsteadDestination,
-                r.Duration, r.WhileControlsDef, r.WhileRequiresCommander, enterSeq, r.InsteadAmount, -1, r.DamageScope, r.InsteadTokenId, r.PreventAll, r.WhileTurn)));
+                r.Duration, r.WhileControlsDef, r.WhileRequiresCommander, enterSeq, r.InsteadAmount, -1, r.DamageScope, r.InsteadTokenId, r.PreventAll, r.WhileTurn,
+                defIndex)));
         }
     }
 
@@ -1519,11 +1715,17 @@ public sealed partial class GameEngine
     /// `atLeast` (default 1) permanents matching the selector; `is`: the ability's source is still on the battlefield and matches it. Read
     /// through the full characteristics view (I21; never inside the layer pass). The same reader at trigger time, placement and resolution.</summary>
     private bool TriggerConditionHolds(string json, int controller, int sourceId)
+        => TestTriggerConditionIgnored || V06ConditionHolds(json, controller, sourceId);
+
+    /// <summary>A v0.6 condition read now for <paramref name="controller"/> and the ability's source: intervening if (603.4) and,
+    /// 0.3.38, activateIf (602.5): controls (any selector, atLeast), is, opponents (living opponents now, INT-34).</summary>
+    private bool V06ConditionHolds(string json, int controller, int sourceId)
     {
-        if (TestTriggerConditionIgnored) return true;
         using var d = System.Text.Json.JsonDocument.Parse(json);
         var r = d.RootElement;
         string k = r.GetProperty("condition").GetString()!;
+        if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
+        if (k == "controlsCommander") return ControlsCommander(controller);
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
         int? host = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.HostOf(so, State)?.Id : null;
         var ctx = new SelectorContext(sourceId, controller, host);
@@ -1537,14 +1739,14 @@ public sealed partial class GameEngine
                 return false;
             case "is":
                 return so != null && so.Zone == Zone.Battlefield && Selectors.Matches(sel, Amounts.FullCandidate(so, State, Cards), ctx);
-            default: throw new InvalidOperationException($"trigger condition '{k}' has no evaluator (the loader should have rejected it)");
+            default: throw new InvalidOperationException($"condition '{k}' has no evaluator (the loader should have rejected it)");
         }
     }
     /// <summary>0.3.37 (v0.26): a triggered effect resolved by ResolveB2Effect: counters (any subject), and damage to "that player", to a
     /// chosen target, or dealt by the trigger object.</summary>
     private static bool IsB2Effect(AbilityEffect e)
         => e.Effect == CardEffect.AddCounters
-           || (e.Effect == CardEffect.DamageAny && (e.Word is "triggerPlayer" or "chosenTarget" || e.DamageSource != null || e.AmountFromEvent));
+           || (e.Effect == CardEffect.DamageAny && (e.Word is "triggerPlayer" or "chosenTarget" or "group" || e.DamageSource != null || e.AmountFromEvent)); // 0.3.38: group (§5)
 
     /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §4-§5): one triggered effect on its subject, read now (608.2h):
     /// self (the source, if it is still that permanent, 400.7), host (the permanent the source is attached to now), triggerObject (if
@@ -1588,6 +1790,7 @@ public sealed partial class GameEngine
         int src = e.DamageSource == "triggerObject" && e.TriggerObject is int dso ? dso : top.SourceObjectId;
         LastKnownInfo? lki = OnBf(src, out _) ? null : (LastKnownFromLog(src) ?? (src == top.SourceObjectId ? FallbackLKI(def.Id, top.ControllerIndex) : null));
         if (lki == null && !OnBf(src, out _)) return RunTail(tail, null);
+        if (e.Word == "group") return amount <= 0 ? RunTail(tail, null) : DamageEachPermanent(src, top.ControllerIndex, amount, e.GroupSelector!, top.StackId, tail); // 0.3.38 (§5)
         int? rp = null, ro = null;
         if (e.Word == "triggerPlayer") rp = e.EventPlayer;
         else if (chosen is { } c) { if (c.Type == TargetType.Player) rp = c.Id; else ro = c.Id; }
@@ -2006,7 +2209,7 @@ public sealed partial class GameEngine
         var pool = State.Players[playerIndex].Mana;
         if (_cast != null) _cast = _cast with { LockedCost = cost }; // 601.2f: the total is locked in here (walkthrough §4)
         // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged with the cast).
-        if (!pool.CanPay(cost) && _cast is { ManaSources: null } && SourcesRequest(playerIndex, cost, null, handCardId, null, null) is { } sr)
+        if (!pool.CanPay(cost, SpendLegal(playerIndex, def)) && _cast is { ManaSources: null } && SourcesRequest(playerIndex, cost, null, handCardId, null, null) is { } sr)
         {
             Pending = sr;
             return SubmitResult.Success();
@@ -2022,19 +2225,21 @@ public sealed partial class GameEngine
         var def = Cards.Get(req.DefinitionId);
         var cost = (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex, req.HandCardId); // 601.2f: pay the locked-in total
         var pool = Projected(State.Players[req.PlayerIndex].Mana, _cast.ManaSources); // 0.3.34: with the staged sources (601.2g)
-        ManaPool? after;
-        if (cost.IsZero) after = pool;
+        ManaPaid? paid;
+        if (cost.IsZero) paid = new ManaPaid(pool, default, default);
         else
         {
-            if (!pool.CanPay(cost))
+            if (!pool.CanPay(cost, SpendLegal(req.PlayerIndex, def)))
                 return SubmitResult.Fail($"Insufficient mana to pay {cost} (pool {FormatPool(pool)}). Activate mana abilities first.");
-            after = pool.TryPay(cost, resp.GenericFrom);
-            if (after == null)
-                return SubmitResult.Fail($"Invalid generic mana allocation for {cost} (pool {FormatPool(pool)}).");
+            // 0.3.38 (D72): hybrid halves and tagged piles, as named or by the default rule (ManaPool.Pay; ruling 41a321a Q5)
+            paid = pool.Pay(cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles, SpendRank(req.PlayerIndex, def));
+            if (paid == null)
+                return SubmitResult.Fail($"Invalid mana allocation for {cost} (pool {FormatPool(pool)}).");
         }
         var targets = _cast.Targets;
+        var riders = (TestManaTagAblation & ManaTagAblation.NoRiderGrant) != 0 ? default : RidersFor(pool, paid, def, req.PlayerIndex);
         AppendManaSources(req.PlayerIndex, _cast.ManaSources); // 601.2g: the mana abilities, before the cost is paid (601.2h)
-        Append(new ManaPoolSetEvent(0, req.PlayerIndex, after));
+        Append(new ManaPoolSetEvent(0, req.PlayerIndex, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
         // Hand -> Stack is its own first-class fact; cast references the new stack object.
         // A replacement may skip the move (cast never reaches the stack) or
         // rewrite it elsewhere (likewise no cast): the card stays where the
@@ -2045,7 +2250,7 @@ public sealed partial class GameEngine
         int stackId = State.NextStackId;
         bool fromCommand = CommanderKeyIfInCommandZone(req.HandCardId) != null; // CZ (903.8): counted for the tax
         var mv = MoveZone(req.HandCardId, Zone.Stack, null, $"cast {def.Name}",
-            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand));
+            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders));
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume announces the cast
         if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
         if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");
@@ -2610,7 +2815,28 @@ public sealed partial class GameEngine
     private bool DealsThisStep(GameObject o, bool firstStrikeStep)
     {
         bool fs = HasKeyword(o, Keywords.FirstStrike) || HasKeyword(o, Keywords.DoubleStrike);
-        return firstStrikeStep ? fs : !HasKeyword(o, Keywords.FirstStrike);
+        if (firstStrikeStep) return fs;
+        // 0.3.38 (ruling 41a321a-double-strike, 510.4): after a first combat damage step, the dealers are the ones that had neither
+        // first strike nor double strike as it began, and the ones that have double strike now (702.4c-d, 702.7c).
+        if (State.Combat?.FirstStepStrikers is { } had && !TestDoubleStrikeOldRule)
+            return !had.Contains(o.Id) || HasKeyword(o, Keywords.DoubleStrike);
+        return !HasKeyword(o, Keywords.FirstStrike);
+    }
+    /// <summary>TEST-ONLY ablation: the second step's dealers by current first strike (the 0.3.37 rule).</summary>
+    internal static bool TestDoubleStrikeOldRule;
+
+    /// <summary>0.3.38 (510.4): record who had first strike or double strike as the first combat damage step begins.</summary>
+    private void RecordFirstStepStrikers()
+    {
+        var c = State.Combat!;
+        var ids = new List<int>();
+        foreach (var a in c.Attackers)
+            if (!a.RemovedFromCombat && LiveCombatant(a.AttackerId) && (HasKeyword(State.Objects[a.AttackerId], Keywords.FirstStrike) || HasKeyword(State.Objects[a.AttackerId], Keywords.DoubleStrike)))
+                ids.Add(a.AttackerId);
+        foreach (var b in c.Blockers)
+            if (!ids.Contains(b.BlockerId) && LiveCombatant(b.BlockerId) && (HasKeyword(State.Objects[b.BlockerId], Keywords.FirstStrike) || HasKeyword(State.Objects[b.BlockerId], Keywords.DoubleStrike)))
+                ids.Add(b.BlockerId);
+        Append(new FirstStrikeStepBeganEvent(0, ids.ToImmutableArray()));
     }
 
     private int LethalNeeded(GameObject blocker, bool deathtouchSource)
@@ -2651,6 +2877,7 @@ public sealed partial class GameEngine
             int nid = State.NextObjectId;
             var nobj = new GameObject(nid, tokenDefId, controller, controller, Zone.Battlefield,
                 false, 0, 0, State.TurnNumber) { IsToken = true }; // E1: 111.1
+            nobj = ReplacementEngine.TokenEntering(nobj, State, Cards, (TestEntryAblation & EntryAblation.TokenNoSelfEntries) != 0); // 0.3.38 (D41 amended, D71): 614.12
             var s0 = State;
             var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, reason, causeStack));
             DetectStaticEntry(nobj, tev.Seq);
@@ -3033,7 +3260,7 @@ public sealed partial class GameEngine
         while (guard++ < 5000)
         {
             if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; return; }
-            if (Pending is ReplacementOrderRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest or CommanderZoneChoiceRequest) return; // unwound from a pause or a resolution-time choice (I)
+            if (Pending is ReplacementOrderRequest or EntryChoiceRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest or CommanderZoneChoiceRequest) return; // unwound from a pause or a resolution-time choice (I)
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
             if (State.Status == GameStatus.PreGameMulligan)
@@ -3117,6 +3344,7 @@ public sealed partial class GameEngine
                     }
                     bool skip = State.Step == TurnStep.FirstStrikeDamage ? ShouldSkipFirstStrike() : ShouldSkipCombatDamage();
                     if (skip) { GoToStep(NextUnskipped(State.Step)); continue; }
+                    if (State.Step == TurnStep.FirstStrikeDamage) RecordFirstStepStrikers(); // 0.3.38 (510.4)
                     DealCombatDamage(State.Step == TurnStep.FirstStrikeDamage);
                     if (Paused()) return; // remainder staged; resume sets the flag and continues
                     _damageDealtFor = (State.TurnNumber, State.Step);
@@ -3803,6 +4031,18 @@ public sealed partial class GameEngine
                     CreateTokens(ttid, p, tv, top.StackId, $"{def.Name} creates tokens");
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.Token), null)) return;
             }
+            else if (top.Effect == CardEffect.Transform)
+            {
+                // 0.3.38 (v0.27, §4, D73; 701.27a/c/g): the source turns over if it is still that permanent, it is a transforming
+                // double-faced card (701.27b: otherwise nothing happens), and it has not transformed since this ability was put on
+                // the stack (701.27g: the stamp is its TransformCount then, plus one).
+                if (State.Objects.TryGetValue(top.SourceObjectId, out var tfo) && tfo.Zone == Zone.Battlefield
+                    && ((TestB3AttackAblation & B3AttackAblation.TransformIgnoresStamp) != 0 || top.SourceTransformStamp == tfo.TransformCount + 1)
+                    && Cards.TryGet(tfo.DefinitionId, out var tfd) && tfd != null
+                    && (tfo.Transformed ? tfd.FrontFaceOf : tfd.BackFaceId) is string other)
+                    Append(new TransformedEvent(0, tfo.Id, other, !tfo.Transformed, tfo.TransformCount + 1));
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.None), null)) return;
+            }
             else if (top.Effect == CardEffect.Sacrifice)
             {
                 // 0.3.27 (v0.20, 701.21a): "sacrifice it": the source, only if it is still that permanent on the battlefield under the
@@ -3969,27 +4209,11 @@ public sealed partial class GameEngine
                             if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, null, tgt.Id, top.StackId, dttail)) return;
                         }
                     }
-                    else if (def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl)
+                    else if (def.EffectGroupSelector != null)
                     {
-                        // G1 (Easy Pickings): each creature your opponents control, a set fixed as it resolves (not a target), dealt
-                        // as one simultaneous damage event (INT-5's group; 120.3, SBAs afterwards). Your own creatures are untouched.
-                        var sel = Selectors.Shorthand("target", DslVocabulary.EachCreatureOpponentsControl)!;
-                        var victims = State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var vo)
-                            && Selectors.Matches(sel, PermanentCandidate(vo), CasterContext(top.ControllerIndex))).ToImmutableArray();
+                        // 0.3.38 (v0.27, §5): damage to each [selector], the one general path (Easy Pickings' alias included).
                         var dctail = new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.Damage, null, null);
-                        OpenDamageGroup();
-                        for (int i = 0; i < victims.Length; i++)
-                        {
-                            if (!State.Objects.TryGetValue(victims[i], out var vo2) || vo2.Zone != Zone.Battlefield) continue;
-                            if (!DealEffectDamagePausable(top.SourceObjectId, top.ControllerIndex, sv, null, victims[i], top.StackId))
-                            {
-                                _pendingReplacement!.SetRemainder(new DamageSetRemainder(top.SourceObjectId, top.ControllerIndex, sv, top.StackId,
-                                    ImmutableArray<int>.Empty, dctail, victims.Skip(i + 1).ToImmutableArray()));
-                                return;
-                            }
-                        }
-                        CloseDamageGroup();
-                        if (!RunTail(dctail, null)) return;
+                        if (!DamageEachPermanent(top.SourceObjectId, top.ControllerIndex, sv, def.EffectGroupSelector, top.StackId, dctail)) return;
                     }
                     else
                     {
@@ -4202,6 +4426,7 @@ public sealed partial class GameEngine
                     int nid = State.NextObjectId;
                     var nobj = new GameObject(nid, snap.CopiedDefId, top.ControllerIndex, top.ControllerIndex,
                         Zone.Battlefield, Cards.Get(snap.CopiedDefId).EntersTapped, 0, 0, State.TurnNumber) { IsToken = true }; // E1: a token copy is a token (707.2, 111.1); 614.12: the copy's definition, not the spell's
+                    nobj = ReplacementEngine.TokenEntering(nobj, State, Cards, (TestEntryAblation & EntryAblation.TokenNoSelfEntries) != 0); // 0.3.38 (O-16 closed, 707.5): the copied entries
                     int cid = State.NextCopyId;
                     var ts0 = State;
                     var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, $"{def.Name} creates a token copy", top.StackId));

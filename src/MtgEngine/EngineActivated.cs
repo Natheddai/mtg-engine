@@ -15,7 +15,8 @@ namespace MtgEngine;
 
 /// <summary>Choices made so far for the activation in progress (engine memory, like PendingCast; nothing is logged until commit).</summary>
 internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, int Player, ImmutableArray<Target> Targets, bool TargetsChosen,
-    ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null, ImmutableArray<ManaSourceOption>? ManaSources = null); // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
+    ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null, ImmutableArray<ManaSourceOption>? ManaSources = null,
+    ImmutableArray<string> HybridAs = default); // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
 
 /// <summary>A routed (pausable) cost still to pay: intent only. No proposed event, no Seq, no precomputed life total.</summary>
 internal abstract record CostStep;
@@ -41,6 +42,9 @@ internal sealed record PendingManaChoice(AbilityRun Run, AbilityEffect Effect, R
 
 public sealed partial class GameEngine
 {
+    /// <summary>TEST-ONLY ablation (0.3.38, rule 8): a v0.6 activateIf is ignored (the ability activates whatever the condition).</summary>
+    internal static bool TestActivateIfIgnored;
+
     private PendingActivation? _activation; // non-null iff Pending is an Ability* request
 
     /// <summary>Test/ValidateState accessor: the activation whose choices are being made, if any.</summary>
@@ -150,6 +154,7 @@ public sealed partial class GameEngine
             return $"{name}: this ability was already activated this turn (602.5b).";
         if (ab.IfControlsDef != null && !ControlsDef(player, ab.IfControlsDef)) return $"{name}: activation condition not met.";
         if (ab.IfControlsCommander && !ControlsCommander(player)) return $"{name}: activation condition not met (you control no commander).";
+        if (ab.IfCondV06 != null && !TestActivateIfIgnored && !V06ConditionHolds(ab.IfCondV06, player, objId)) return $"{name}: activation condition not met (602.5).";
         var k = ab.Costs;
         bool onBf = o.Zone == Zone.Battlefield;
         if (k.Tap || k.Untap)
@@ -281,7 +286,7 @@ public sealed partial class GameEngine
                 Pending = new AbilityManaPaymentRequest(NextReq(), a.Player, o.Id, ab.Index, cost, pool, allocs);
                 return SubmitResult.Success();
             }
-            a = _activation = a with { ManaChosen = true, GenericFrom = allocs.Length == 1 ? allocs[0].ToGenericFrom() : null };
+            a = _activation = a with { ManaChosen = true, GenericFrom = allocs.Length == 1 ? allocs[0].ToGenericFromOrRule() : null, HybridAs = allocs.Length == 1 ? allocs[0].HybridAs : default };
         }
         _activation = null;
         Pending = null;
@@ -308,6 +313,15 @@ public sealed partial class GameEngine
     internal static ImmutableArray<ManaAllocation> ManaAllocations(ManaPool pool, ManaCost cost)
     {
         if (!pool.CanPay(cost)) return ImmutableArray<ManaAllocation>.Empty;
+        // 0.3.38 (D72): tagged mana in the pool: one option, the default rule. Hybrid: each payable resolution's options, in order.
+        if (pool.HasTagged) return ImmutableArray.Create(new ManaAllocation(0, 0, 0, 0, 0, 0, ByRule: true));
+        if (cost.Hybrid != null)
+        {
+            var all = ImmutableArray.CreateBuilder<ManaAllocation>();
+            foreach (var r in cost.Resolutions())
+                foreach (var al in ManaAllocations(pool, r.Cost)) all.Add(al with { HybridAs = r.HybridAs });
+            return all.ToImmutable();
+        }
         int[] rem = { pool.White - cost.White, pool.Blue - cost.Blue, pool.Black - cost.Black, pool.Red - cost.Red, pool.Green - cost.Green, pool.Colorless - cost.Colorless };
         var res = ImmutableArray.CreateBuilder<ManaAllocation>();
         var x = new int[6];
@@ -349,7 +363,7 @@ public sealed partial class GameEngine
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale mana request).");
         if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
-        _activation = a with { ManaChosen = true, GenericFrom = req.Options[resp.OptionIndex].ToGenericFrom() };
+        _activation = a with { ManaChosen = true, GenericFrom = req.Options[resp.OptionIndex].ToGenericFromOrRule(), HybridAs = req.Options[resp.OptionIndex].HybridAs };
         return ContinueActivationChoices();
     }
 
@@ -381,9 +395,9 @@ public sealed partial class GameEngine
         AppendManaSources(a.Player, a.ManaSources); // 0.3.34 (601.2g): after the announcement (602.2a), before any cost (601.2h)
         if (!cost.IsZero)
         {
-            var after = State.Players[a.Player].Mana.TryPay(cost, a.GenericFrom)
+            var paid = State.Players[a.Player].Mana.Pay(cost, a.GenericFrom, a.HybridAs.IsDefaultOrEmpty ? null : a.HybridAs, null, SpendRank(a.Player, null))
                 ?? throw new InvalidOperationException($"activation mana {cost} unpayable at commit (checked at choice time)");
-            Append(new ManaPoolSetEvent(0, a.Player, after));
+            Append(new ManaPoolSetEvent(0, a.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
         }
         if (ab.Costs.Tap) Append(new ObjectTappedEvent(0, o.Id, true));
         if (ab.Costs.Untap) Append(new ObjectTappedEvent(0, o.Id, false));
@@ -530,6 +544,18 @@ public sealed partial class GameEngine
             case CardEffect.LoseLife when tgt != null:
                 if (!State.Players[tgt.Id].IsAlive) return RunTail(next, null);
                 return LoseLifeNPausable(tgt.Id, e.Value, next);
+            case CardEffect.DamageAny when e.Word == "group": // 0.3.38 (v0.27, §5): damage to each [selector] (the general path)
+                return DamageEachPermanent(src, ctl, e.Value, e.GroupSelector!, cause, next);
+            case CardEffect.DestroyTargetCreature: // 0.3.38 (v0.27, §5): destroy target creature, or one chosen at random (not targeting)
+                {
+                    int? victim = e.Word == "random" ? ChooseAtRandom(src, ctl, e.GroupSelector!) : tgt?.Id;
+                    if (victim is int vid && State.Objects.TryGetValue(vid, out var vo) && vo.Zone == Zone.Battlefield && !HasKeyword(vo, Keywords.Indestructible)) // 702.12b
+                    {
+                        MoveZone(vid, Zone.Graveyard, cause, "destroyed", tail: next);
+                        return !Paused();
+                    }
+                    return RunTail(next, null);
+                }
             case CardEffect.DamageAny:
                 {
                     var players = PlayerSet(e.TargetPlayer, ctl).ToImmutableArray();
@@ -557,6 +583,30 @@ public sealed partial class GameEngine
                     return RunTail(next, null);
                 }
             case CardEffect.AddMana:
+                if (e.Combinations is { } combos) // 0.3.38 (v0.27): one of these lists of mana, chosen as it resolves (605.3b)
+                {
+                    if (combos.Length > 1)
+                    {
+                        _manaChoice = new PendingManaChoice(run, e, next);
+                        Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, ImmutableArray<ManaColor>.Empty, combos);
+                        return false;
+                    }
+                    AddCombination(ctl, combos[0], PileFor(e, run.DefId, run.AbilityIndex));
+                    return RunTail(next, null);
+                }
+                if (e.CouldProduce is string cpSel) // 0.3.38 (v0.27, 106.7): the colours those permanents could produce, read now
+                {
+                    var cp = CouldProduceColors(cpSel, ctl, src);
+                    if (cp.IsEmpty) return RunTail(next, null); // nothing they could produce: no mana (106.7)
+                    if (cp.Length > 1)
+                    {
+                        _manaChoice = new PendingManaChoice(run, e, next);
+                        Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, cp);
+                        return false;
+                    }
+                    Append(new ManaAddedEvent(0, ctl, cp[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex)));
+                    return RunTail(next, null);
+                }
                 if (e.FromCommanderIdentity)
                 {
                     // D1 (INT-7; CR 903.4f): the options are the colors in the activator's commander color identity, read now (the
@@ -585,7 +635,7 @@ public sealed partial class GameEngine
                     Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, choice.ToImmutableArray());
                     return false;
                 }
-                Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice!.Value[0], e.Value));
+                Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice!.Value[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex)));
                 return RunTail(next, null);
             case CardEffect.Pump:
             case CardEffect.GrantKeyword:
@@ -611,10 +661,13 @@ public sealed partial class GameEngine
         var mc = _manaChoice;
         if (mc == null || mc.Run.SourceId != req.SourceObjectId || mc.Run.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching mana choice in progress (stale request).");
-        if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
+        int count = req.Combinations is { } cs ? cs.Length : req.Options.Length;
+        if (resp.OptionIndex < 0 || resp.OptionIndex >= count) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
         _manaChoice = null;
         Pending = null;
-        Append(new ManaAddedEvent(0, req.PlayerIndex, req.Options[resp.OptionIndex], req.Amount));
+        var tag = PileFor(mc.Effect, mc.Run.DefId, mc.Run.AbilityIndex);
+        if (req.Combinations is { } cs2) AddCombination(req.PlayerIndex, cs2[resp.OptionIndex], tag);
+        else Append(new ManaAddedEvent(0, req.PlayerIndex, req.Options[resp.OptionIndex], req.Amount, tag));
         RunTail(mc.Next, null);
         if (Pending != null) return SubmitResult.Success(); // a later effect paused or asked again
         AutoAdvance();

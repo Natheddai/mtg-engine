@@ -42,6 +42,13 @@ public sealed record GameObject(
     // characteristics. Set by SpellCastEvent / SpellCopiedEvent; every zone change builds a fresh object, so it never survives
     // leaving the stack (716.4). Serialized only when true.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false,
+    // 0.3.38 (v0.27, §5, rule 10): the turn number in which this object was last declared as an attacker (508.1), set by
+    // AttackersDeclaredEvent; removal from combat keeps it, a new object (zone change) starts at 0. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AttackedTurn = 0,
+    // 0.3.38 (v0.27, §4, D73; 712, 701.27): the back face is up (DefinitionId then names the back face's definition) and how
+    // many times this object has transformed (701.27g). A new object (zone change, 400.7) starts front up at 0 (712.8).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Transformed = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int TransformCount = 0,
     // CZ (0.3.23, CR 903.3): a commander card. The id the card got in the command zone at setup, carried by every zone change
     // (MoveZone, RebuildProposed) like IsToken; never set on a token, a token copy or a spell copy. Read through
     // EffectHooks.IsCommander. Serialized only when set.
@@ -51,7 +58,12 @@ public sealed record GameObject(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CommanderReturnDeclined = false,
     // 0.3.37 (v0.26, 122.1j, INT-25): hone counters on this object. Read only by EffectHooks.LayeredPT (layer 7c, on the creature an
     // Equipment carrying them is attached to). A new object (400.7) starts with none. Serialized only when set.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HoneCounters = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HoneCounters = 0,
+    // 0.3.38 (v0.27, D71, 614.1c, walkthrough §2.6): the creature type / colour chosen as this permanent entered ("as this enters,
+    // choose ..."), set on the move event's new object by the entry replacement pass. Not a copiable value (707.2); a new object
+    // (400.7) starts with none. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has
@@ -92,6 +104,8 @@ public sealed record StackItem(
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null // 0.3.36: a granted activated ability's source definition (113.7a: resolves after the grant ends)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0 // 0.3.36: its index in that definition's GrantedAbilities
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4), rechecked on resolution
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default // 0.3.38 (D72): a spell's mana riders (keywords its permanent gains until end of turn)
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SourceTransformStamp = 0 // 0.3.38 (701.27g): a transform trigger's source TransformCount + 1 when put on the stack
 );
 
 /// <summary>
@@ -232,7 +246,8 @@ public sealed record ReplacementEntry(
     string DamageScope = "all", // 0.2.15: all | combat (damage only; legacy logs lack the field and fold to all)
     string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise; legacy logs fold to null)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31: preventDamage "all" (never counted, never exhausted); omitted when false
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null // 0.3.31: asLongAs gate "turn" (you | opponent), read at the event (615.1, I23); omitted when null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null, // 0.3.31: asLongAs gate "turn" (you | opponent), read at the event (615.1, I23); omitted when null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DefIndex = null // 0.3.38 (D71): an other-scope entersBattlefield entry's ability index in its source definition (its `affected` is read there); omitted when null
 );
 
 /// <summary>One active copy effect (CR 707; copy slice). Lives in
@@ -280,7 +295,10 @@ public sealed record CombatState(
     ImmutableHashSet<int> RemovedFromCombat, // object ids removed from combat (509.1h etc.)
     bool FirstStrikeDamageDone,              // first-strike damage step completed this combat
     ImmutableArray<OrderedBlockers> BlockerOrders, // per-attacker blocker order (pre-Foundations 509.2)
-    ImmutableHashSet<int> BlockersDeclaredBy // defending players that declared this combat (replay fidelity)
+    ImmutableHashSet<int> BlockersDeclaredBy, // defending players that declared this combat (replay fidelity)
+    // 0.3.38 (ruling 41a321a-double-strike, 510.4): the attackers and blockers that had first strike or double strike as the first
+    // combat damage step began (FirstStrikeStepBeganEvent); null when there was no first combat damage step.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableHashSet<int>? FirstStepStrikers = null
 );
 
 /// <summary>I2 (D1): state records hold immutable collections; built from loader/definition lists at the point they enter state.</summary>

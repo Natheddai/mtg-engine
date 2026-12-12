@@ -67,6 +67,10 @@ public enum CardEffect
     AttachSourceTo,
     /// <summary>0.3.36 (v0.25, 701.26a): an activated ability's "tap target creature" (Wrench's granted ability).</summary>
     TapTarget,
+    /// <summary>0.3.38 (v0.27, §4, D73; 701.27): a triggered "transform ~": its own source turns over, if it is still that
+    /// permanent, it is a transforming double-faced card, and it has not transformed since the ability was put on the stack
+    /// (701.27g).</summary>
+    Transform,
 }
 
 public enum TriggerEvent
@@ -146,7 +150,16 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EventPlayer = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EventAmount = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AmountFromEvent = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DamageSource = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DamageSource = null,
+    // 0.3.38 (v0.27, D72, 106.6): addMana's spending restriction ("spend this mana only to cast <selector> spells", SpendOnlyCast)
+    // and rider ("if that mana is spent on a <selector> spell, it gains <keyword> until end of turn"), selectors as JSON; the mana
+    // goes to a tagged pile (ManaPile). CouldProduce: "one mana of any color that <selector> could produce" (106.7, least fixed
+    // point); Combinations: one of these lists of colours ("{R}{R}, {R}{W}, or {W}{W}"), asked as one choice.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpendOnlyCast = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderSpentOn = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderKeyword = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouldProduce = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -164,7 +177,8 @@ public sealed record ActivatedDef(
     string? Keyword = null,                  // 0.3.22: "equip" when this ability is the expansion of the equip keyword (702.6)
     CostModifierDef? SelfCostModifier = null, // 0.3.22 (v0.17, W4): "this ability costs ... less" (abilities[i].costModifier)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null, // 0.3.36: a granted ability's source definition (113.10)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0) // 0.3.36: its index in that definition's GrantedAbilities
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0, // 0.3.36: its index in that definition's GrantedAbilities
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IfCondV06 = null) // 0.3.38 (v0.27, §3.5): a v0.6 activateIf (controls any selector/atLeast, opponents)
 {
     /// <summary>The effect that targets (at most one), else the first: target legality reads it.</summary>
     [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];
@@ -233,7 +247,9 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Alone = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? By = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EnterState = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null,
+    // 0.3.38 (v0.27, §5; 508.3d): attacks with at least this many matching attackers (0 = no threshold); implies one trigger.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
@@ -319,7 +335,15 @@ public sealed record ReplacementDef(
     string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise)
     EntryCondition? Unless = null, // C1 (schema 0.11): entersBattlefield only; the modification applies unless this holds (INT-6)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31 (v0.24): preventDamage amount "all" (InsteadAmount 0)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null // 0.3.31 (v0.24): asLongAs gate `turn` (you | opponent)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null, // 0.3.31 (v0.24): asLongAs gate `turn` (you | opponent)
+    // 0.3.38 (v0.27, D71, walkthrough §2.3-§2.6): entersBattlefield only. RevealCard: optionalCost reveal (a hand card the selector
+    // matches; revealing it stops this replacement, 614.12a). ChooseKind: instead `choose` (creatureType | color, 614.1c). CopyOf /
+    // CopyOptional: instead `enterAsCopy` (707.5, 616.1c). Affected: scope `other` (the object as it would exist on the battlefield).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? RevealCard = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChooseKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? CopyOf = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CopyOptional = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Affected = null
 );
 
 /// <summary>C1 (schema 0.11): the `unless` of an entersBattlefield self replacement ("this enters tapped unless you control
@@ -379,7 +403,10 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpPower = 0, // 0.3.35: a pump spell's +N (Effect = Pump)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellPumpToughness = 0, // 0.3.35: a pump spell's +M
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetQuality = null, // 0.3.36: an ability's spell view: its equip quality (702.6c)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null // 0.3.36: abilities its grantAbility statics give (113.10)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null, // 0.3.36: abilities its grantAbility statics give (113.10)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BackFaceId = null, // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card's back face, a second registered definition (the D46 pattern)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FrontFaceOf = null, // 0.3.38: on a back face, its front face (712.8: only the front exists outside the battlefield and the stack)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
@@ -411,13 +438,8 @@ public static class PrintedColors
     {
         if (indicator != null) return new[] { "W", "U", "B", "R", "G" }.Where(indicator.Contains).ToList();
         var c = cost ?? ManaCost.Zero;
-        var l = new List<string>();
-        if (c.White > 0) l.Add("W");
-        if (c.Blue > 0) l.Add("U");
-        if (c.Black > 0) l.Add("B");
-        if (c.Red > 0) l.Add("R");
-        if (c.Green > 0) l.Add("G");
-        return l;
+        // 0.3.38 (202.2d): a hybrid symbol is both its colours.
+        return c.SymbolColors().Select(k => k switch { ManaColor.White => "W", ManaColor.Blue => "U", ManaColor.Black => "B", ManaColor.Red => "R", _ => "G" }).ToList();
     }
 }
 

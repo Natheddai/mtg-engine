@@ -463,3 +463,83 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling 6233943, 2026-12-11; coded in 0.3.37.
 - **Level.** 2.
 - **Tests.** `B2TriggerTests.Test_B2_Gimli_DiesWithThem_TriggersForEach`, `Test_B2_Dies_TriggerPlayer_IsTheDeadCreaturesController`.
+
+## INT-27 — Reveal lands: any land card with the subtype, never the entering land, and a tapped instruction still wins
+- **Question.** "As this enters, you may reveal a Mountain or Plains card from your hand. If you don't, it enters tapped." Which cards can be revealed, and what if an effect puts it onto the battlefield tapped?
+- **Ruling.** "You may reveal any land card with either or both of the appropriate subtypes. It doesn't have to be a basic land card." "The \"Snarl\" itself doesn't have any land subtypes. You can't reveal one to satisfy the ability of another." "If an effect instructs you to put one of these lands onto the battlefield tapped, it will still enter the battlefield tapped even if you reveal a land card from your hand." (Furycalm Snarl, 2021-04-16; Game Trail 2016-04-08 says the same.) The choice is made before it enters (614.12a) and the revealed card is shown to all (701.20a). The engine still asks when the land would enter tapped anyway (ruling 41a321a Q2). "If a land card with an appropriate subtype is entering the battlefield from your hand at the same time …, you may reveal the other land": unreachable today (no effect moves a card from hand to the battlefield); the first such effect adds the test.
+- **Sources.** Level 2: Furycalm Snarl https://api.scryfall.com/cards/be47f44a-ff02-40a3-afe4-b57071eb75d6/rulings (oracle_id 651dea9c-2375-4e44-8e65-ba8e40f0c0ef); Game Trail https://api.scryfall.com/cards/2a84a604-7b05-4716-bcd8-40d2acdb76e8/rulings (oracle_id 00de57d2-7cb6-4337-9bc6-f6711e4dfabf). Level 1: CR 614.12a, 701.20a.
+- **Date.** Ruling 72e517c-batch3 (rule 1) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 2.
+- **Tests.** `B3EntryTests.Test_B3_Entry_RevealLand_RevealEntersUntapped_DeclineEntersTapped`, `Test_B3_Entry_RevealLand_NoDragonNotAsked_Tapped`, `Test_B3_Entry_RevealLand_AskedEvenWhenTappedAnyway` (ablation `RevealNotAsked`).
+
+## INT-28 — Opponents are counted when the land enters
+- **Question.** "This land enters tapped unless you have two or more opponents." Starting opponents, or current ones?
+- **Ruling.** "Count the number of opponents you currently have, not how many you started with. If your four-player game is down to you and a single opponent, the land enters the battlefield tapped." "If an effect puts the land onto the battlefield tapped, having two or more opponents won't untap it." (Spectator Seating, 2020-11-10; Spire Garden 2018-06-08 agrees.)
+- **Sources.** Level 2: Spectator Seating https://api.scryfall.com/cards/4c62dcfc-4bc8-4551-b3c7-9eec26be3362/rulings (oracle_id cf6d10ed-85c3-48f2-8ba0-2960e03b408b); Spire Garden https://api.scryfall.com/cards/48444c3e-2068-4961-a9cd-9398052e5bd6/rulings. Level 1: CR 102.3, 800.4a.
+- **Date.** Ruling 72e517c-batch3 (rule 2) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 2.
+- **Tests.** `B3LandTests.Test_B3_Seating_OneOpponentEntersTapped`, `Test_B3_Seating_TwoOpponentsUntapped`, `Test_B3_Seating_OpponentLeftCountsNow` (ablation `TestOpponentsCountStarting`).
+
+## INT-29 — Other-scope entry replacements read the permanent as it would exist on the battlefield
+- **Question.** "Creatures your opponents control enter tapped." Which object state decides whether it applies?
+- **Ruling.** 614.12: "to determine which replacement effects apply and how they apply, check the characteristics of the permanent as it would exist on the battlefield, taking into account replacement effects that have already modified how it enters the battlefield (see rule 616.1), continuous effects from the permanent's own static abilities that would apply to it once it's on the battlefield, and continuous effects that already exist and would apply to the permanent." So the controller it enters under and its types after a copy decide it; an opponent's land and your own creature are unaffected; tokens are affected (614.1d, ruling 41a321a Q7).
+- **Sources.** Level 1: CR 614.1d, 614.12 (vendored CR 2026-11-06). Ruling 72e517c-batch3 rule 3.
+- **Date.** Ruling 72e517c-batch3 (rule 3) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 1.
+- **Tests.** `B3EntryTests.Test_B3_Entry_Authority_OpponentCreatureTapped_OwnAndLandsNot_LifeWatcher`, `Test_B3_Entry_Authority_OpponentToken_EntersTapped`, `Test_B3_Entry_Authority_BothOrders_WithOwnCounter`, `Test_B3_Entry_Authority_DecidedAsItWouldExist_CopyOfCreature` (ablation `OtherOnOldState`).
+
+## INT-30 — Enter as a copy: chosen first, then the copied entry abilities; unattached; tokens too
+- **Question.** "You may have this enter as a copy of any Equipment on the battlefield." When is the copy chosen, which entry abilities apply, and is it attached?
+- **Ruling.** "Masterwork of Ingenuity enters the battlefield unattached. It doesn't enter attached to the same creature as the Equipment it copies." (2020-08-07.) The choice is made before it enters and is not targeting (707.5, 614.12a); the copy effect is applied first (616.1c), then the copied "as enters" / "enters with" abilities (707.5, 616.1f). A double-faced permanent is copied by its face that is up (707.8). A token runs the same path, so a token copy gets the copied entry abilities (111.1, 614.12; ruling 41a321a Q1; O-16 closed).
+- **Sources.** Level 2: Masterwork of Ingenuity https://api.scryfall.com/cards/80b38b13-fc19-4ffc-8100-249f9eb8cca6/rulings (oracle_id 35d458fb-dfdb-41e4-92e3-f0fd392e1c69). Level 1: CR 616.1c, 616.1f, 707.5, 707.8.
+- **Date.** Ruling 72e517c-batch3 (rule 4) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 2.
+- **Tests.** `B3EntryTests.Test_B3_Entry_Masterwork_CopiesEquipmentWithEntersTapped` (ablation `CopyAfterEntries`), `Test_B3_Entry_Masterwork_DeclineCopy_EntersAsItself`, `Test_B3_Entry_Masterwork_CopyWithChoose_MakesItsOwnChoice`, `Test_B3_Entry_Masterwork_BothOrders_TwoEntriesAfterCopy`; `C1Tests.Test_C1_TokenCopy_GetsCopiedEntryCounters_O16Closed` (ablation `TokenNoSelfEntries`).
+
+## INT-31 — Choose a creature type as it enters; each source binds its own choice
+- **Question.** "As Urza's Incubator enters, choose a creature type." When, from which list, and do two stack?
+- **Ruling.** "You choose a creature type right as it enters, before any continuous effects are applied or trigged abilities trigger." "Multiple Incubators are cumulative." (2004-10-04.) The list is 205.3m's creature types (vendored data, I9). The choice is not copiable (707.2): a copy entering makes its own (707.5).
+- **Sources.** Level 2: Urza's Incubator https://api.scryfall.com/cards/c4589226-6072-409b-b598-ebd87f675a6a/rulings (oracle_id b380c04b-0bce-4328-8f0a-1425e48bee72). Level 1: CR 614.1c, 614.12a, 205.3m.
+- **Date.** Ruling 72e517c-batch3 (rule 5) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 2.
+- **Tests.** `B3EntryTests.Test_B3_Entry_Incubator_ChosenTypeReducesThatType_TwoCumulative` (ablation `TestChosenIgnored`: `Test_B3_Entry_Incubator_Ablation_ChosenIgnored`), `Test_B3_Entry_ChosenReference_Loader`, `Test_B3_Entry_Masterwork_CopyWithChoose_MakesItsOwnChoice`.
+
+## INT-32 — Mana with a restriction or a rider keeps it until spent; riders only reward a matching spell
+- **Question.** Fíli and Kíli's "spend this mana only to cast a Dwarf, Equipment or Saga spell" and Carnelian Orb's "when that mana is spent to cast a Dragon creature spell, it gains haste": how do they travel and when does the rider apply?
+- **Ruling.** "If the mana from Carnelian Orb of Dragonkind is spent to pay any part of the Dragon creature spell's cost, including an alternative or additional cost, the Dragon will gain haste until end of turn." "If the mana is spent on a non-Dragon spell that becomes a Dragon later in the turn, that creature won't have haste." "The mana created by Carnelian Orb of Dragonkind can be spent on anything, not just Dragon creature spells." (2022-06-10.) The restriction or rider stays with the mana in the pool until it is spent or empties (106.4, 106.6); the haste reaches the permanent the spell becomes (400.7a). Default spending order when the payer names no piles (ruling 41a321a Q5): legal restricted piles, matching rider piles, untagged, other riders.
+- **Sources.** Level 2: Carnelian Orb of Dragonkind https://api.scryfall.com/cards/6db2741d-2722-4eb7-b09d-0d81649c7ca2/rulings (oracle_id 651c967c-8f71-4eb5-b22f-545e55ea050e). Level 1: CR 106.4, 106.6, 400.7a, 601.2h.
+- **Date.** Ruling 72e517c-batch3 (rule 6) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 2.
+- **Tests.** `B3ManaTests.Test_B3_RestrictedMana_RefusedForNonDwarf`, `Test_B3_RestrictedMana_PaysForDwarf`, `Test_B3_RestrictedMana_Ablation_IgnoreRestriction`, `Test_B3_RiderMana_SavedForDragon`, `Test_B3_RiderMana_SpentOnNonDragon_NoGrant`, `Test_B3_RiderMana_Ablation_RiderLast`.
+
+## INT-33 — "Could produce" is colours only, from the effects of mana abilities, with no self-feeding loop
+- **Question.** Exotic Orchard: "Add one mana of any color that a land an opponent controls could produce." What counts?
+- **Ruling.** "Exotic Orchard checks the effects of all mana-producing abilities of lands your opponents control, but it doesn't check their costs." "Lands that produce mana based only on what other lands \"could produce\" won't help each other unless some other land allows one of them to actually produce some type of mana." "Exotic Orchard can't be tapped for colorless mana, even if a land an opponent controls could produce colorless mana." "[It] doesn't care about any restrictions or riders … It just cares about colors of mana." (2009-02-01.) Built as a least fixed point (106.7). Replacement effects on mana abilities: none exist today, so the hook is vacuous.
+- **Sources.** Level 2: Exotic Orchard https://api.scryfall.com/cards/0a4a51a3-fb8b-4611-8f94-fbcab547423c/rulings (oracle_id 27b047e3-0d41-45e2-98e9-9391d7923a1e). Level 1: CR 106.7.
+- **Date.** Ruling 72e517c-batch3 (rule 7) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 2.
+- **Tests.** `B3ManaTests.Test_B3_CouldProduce_OpponentsLands`, `Test_B3_CouldProduce_TwoOrchardsNoLoop` (ablation `GreatestFixedPoint`).
+
+## INT-34 — Hybrid symbols: each colour, the larger half for mana value, both colours for identity
+- **Question.** Dwalin costs {1}{R/W}; Rugged Prairie's ability costs {R/W}. How do hybrid symbols count and pay?
+- **Ruling.** 107.4e: a hybrid symbol "represents a cost that can be paid in one of two ways"; 202.2d: a hybrid symbol is each of its colours; 202.3f: it counts as its largest component in mana value; 903.4: identity includes both colours. Paying it is a payment choice (601.2h), logged. Phyrexian mana (107.4f) is not built: rejected by name, O-45.
+- **Sources.** Level 1: CR 107.4e, 202.2d, 202.3f, 601.2h, 903.4 (vendored CR 2026-11-06). Ruling 72e517c-batch3 rule 7.
+- **Date.** Ruling 72e517c-batch3 (rule 8) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 1.
+- **Tests.** `B3ManaTests.Test_B3_Hybrid_Characteristics` (ablation `TestHybridCountsTwo`: `Test_B3_Hybrid_Ablation_HybridCountsTwo`), `Test_B3_Hybrid_DwalinPaidEitherWay`, `Test_B3_Hybrid_NamedHalfIsHonoured`, `Test_B3_Prairie_HybridCostAndCombinations`, `Test_B3_ManaSymbols_NamedAtLoad`.
+
+## INT-35 — "Activate only if" on a mana ability: still a mana ability, not offered while the condition is false
+- **Question.** Temple of the False God: "{T}: Add {C}{C}. Activate only if you control five or more lands." Is it a mana ability, and is it offered while paying?
+- **Ruling.** 605.1a's criteria don't mention activation restrictions, so it stays a mana ability; it is activated by 602 (605.3), and a player can't begin to activate an ability that is prohibited from being activated (602.5). So it is not offered while paying (601.2g), `Payable` agrees, and a direct activation is a rejection (I15). Citation note: ruling 72e517c-batch3 cites 602.5b, which is about restrictions that persist across control changes; the rule that carries "activate only if" here is 602.5 with 605.3 and 605.1a (walkthrough §3.5).
+- **Sources.** Level 1: CR 602.5, 605.1a, 605.3, 601.2g (vendored CR 2026-11-06). Ruling 72e517c-batch3 rule 8.
+- **Date.** Ruling 72e517c-batch3 (rule 9) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 1.
+- **Tests.** `B3LandTests.Test_B3_Temple_FourLandsNoManaFiveLandsMana` (ablation `TestActivateIfIgnored`: `Test_B3_Temple_Ablation_ConditionIgnored`), `Test_B3_Temple_PaysOnlyAtFiveWhilePaying`, `Test_B3_Verge_NoIslandOrPlains_OnlyWhite`, `Test_B3_Verge_NonBasicPlains_BlueOffered`.
+
+## INT-36 — Transform and Path of Mettle // Metzali
+- **Question.** What does a transforming double-faced card have where, and how do Path of Mettle's and Metzali's abilities read?
+- **Ruling.** 712.6a: outside the battlefield and stack only the front face's characteristics; 712.6d: a transformed permanent's mana value is its front face's; 701.27c: it is the same object; 701.27g: its own ability transforms it only if it hasn't transformed since the ability went on the stack; 903.4d: identity includes the back face. Path of Mettle (2018-01-19): "Path of Mettle's first ability deals 1 damage to each creature that doesn't have any of the four listed abilities." "For Path of Mettle's last ability to trigger, any two attacking creatures you control need to each have any one of the four listed abilities." "A creature that was put onto the battlefield attacking didn't attack, so it can't be chosen at random." "A creature that attacked and was removed from combat … still attacked, so it can be chosen at random." "A creature with hexproof can be chosen at random. It will be destroyed." "A creature with indestructible can be chosen at random. It won't be destroyed." "Players can't take actions between choosing the creature at random and destroying it." The random pick is the seeded stream's next value, logged (I8).
+- **Sources.** Level 2: Path of Mettle https://api.scryfall.com/cards/66d9d524-3611-48d9-86c9-48e509e8ae70/rulings (oracle_id db9ea3f9-c723-422f-98cc-a3ef7ca2c290). Level 1: CR 701.27, 712, 903.4d, 508.3d.
+- **Date.** Ruling 72e517c-batch3 (rule 10) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
+- **Level.** 2.
+- **Tests.** `B3FacesTests.Test_B3_Faces_TwoDefinitionsLinked`, `Test_B3_Faces_PathOfMettle_TransformsAfterTwoQualifyingAttackers`, `Test_B3_Faces_SecondTransformTrigger_DoesNothing` (ablation `TransformIgnoresStamp`), `Test_B3_Faces_LeavingTheBattlefield_FrontUp`, `Test_B3_Faces_Gates`; `B3PathOfMettleTests.Test_B3_PathOfMettle_EntersDamagesEachCreatureWithoutTheFourKeywords`, `Test_B3_PathOfMettle_AttackWithAtLeastTwo_Threshold` (ablation `AtLeastIgnored`), `Test_B3_PathOfMettle_RandomDestroy_HitsHexproof_SkipsNonAttackers`, `Test_B3_PathOfMettle_RandomDestroy_IndestructibleSurvives`, `Test_B3_PathOfMettle_RandomPick_IsTheSeededStreamsNext` (ablation `RandomFreshStream`).

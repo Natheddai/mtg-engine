@@ -938,7 +938,41 @@ public sealed record ReplacementApplication(int Id, string Kind, int? NewRemaini
 /// Computed by the engine's allowlisted construction sites (I23); TestAblation: C1 ablation bits (tests only).</summary>
 public sealed record EntryContext(string DefinitionId, int EntersUnder, int TestAblation = 0)
 {
-    public const int AblateNoSelfEntries = 1, AblateUnlessIgnored = 2, AblateResumeDefaultOrder = 4;
+    public const int AblateNoSelfEntries = 1, AblateUnlessIgnored = 2, AblateResumeDefaultOrder = 4,
+        AblateOtherOnOldState = 8, AblateRevealNotAsked = 16, AblateCopyAfterEntries = 32; // 0.3.38 (D71) test-only ablations
+    /// <summary>0.3.38 (D71, walkthrough §2.1): the entry choices answered so far (EntryChoiceResponse.Choice), consumed in the
+    /// order the pass asks; AnswerStart: the first answer the pass reads (1 when the engine's 616.1c copy step read answer 0).</summary>
+    public ImmutableArray<string> Answers { get; init; } = ImmutableArray<string>.Empty;
+    public int AnswerStart { get; init; }
+    /// <summary>0.3.38 (707.5, 616.1c): the copiable values chosen by an `enterAsCopy` answer (null: none chosen). DefinitionId is
+    /// then this copied definition; the engine applies the copy as it enters (CopiedEvent, FinishMoveZone).</summary>
+    public string? AnsweredCopyDefId { get; init; }
+    public int? AnsweredCopyObjectId { get; init; }
+}
+
+/// <summary>0.3.38 (D71, walkthrough §2.1): the pass reached an entry replacement that needs a choice of the player the object
+/// enters under ("you", 614.12a) and has no answer left: nothing is committed; the engine stages the inputs and asks
+/// (EntryChoiceRequest). Kind: reveal | copy | creatureType | color. Options are recomputed at every re-run (I18).</summary>
+public sealed record EntryAsk(int PlayerIndex, int OldObjectId, string DefinitionId, string Kind, ImmutableArray<string> Options, bool AllowNone, string Description);
+
+/// <summary>0.3.38 (701.20a, §2.3): a card revealed from a hand to stop an entry replacement; logged as CardRevealedEvent.</summary>
+public sealed record EntryReveal(int PlayerIndex, int CardObjectId, int EnteringOldObjectId);
+
+/// <summary>0.3.38 (D71): per-pass memory of the entry choices: the next answer to read, the ask when one is missing, the reveals.</summary>
+internal sealed class EntryPass
+{
+    public EntryContext? Entry;
+    public int Next;
+    public EntryAsk? Ask;
+    public readonly List<EntryReveal> Revealed = new();
+    public EntryPass(EntryContext? entry) { Entry = entry; Next = entry?.AnswerStart ?? 0; }
+    public bool TryAnswer(out string answer)
+    {
+        answer = "";
+        if (Entry == null || Next >= Entry.Answers.Length) return false;
+        answer = Entry.Answers[Next++];
+        return true;
+    }
 }
 
 /// <summary>Instead production (CR 614): the original event is skipped and
@@ -958,7 +992,7 @@ public sealed record ReplacementEmission(string Kind, int PlayerIndex, int Amoun
 /// when a skip/instead dropped it, plus one record per entry that applied
 /// and at most one instead-emission (the pass stops at the first null).</summary>
 public sealed record ReplacementOutcome(GameEvent? Event, List<ReplacementApplication> Applied,
-    ReplacementEmission? Emission, CommanderAsk? Ask = null);
+    ReplacementEmission? Emission, CommanderAsk? Ask = null, EntryAsk? EntryAsk = null, IReadOnlyList<EntryReveal>? Revealed = null);
 
 /// <summary>CZ part B (903.9b, walkthrough 2026-11-29-command-zone §3.2): the pass reached 903.9b's candidate with no answer left,
 /// so it committed nothing; the engine stages the inputs and asks the owner. Each answer re-runs the pass from the rebuilt base
@@ -994,6 +1028,7 @@ public static class ReplacementEngine
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
         GameEvent? cur = ev;
+        var ep = new EntryPass(entry); // 0.3.38 (D71): entry choices
         foreach (var e in Active(state))
         {
             if (cur == null) break; // a skip/instead already dropped the event
@@ -1001,7 +1036,8 @@ public static class ReplacementEngine
             var es = EvalState(e, state, lookBack);
             if (!GateHolds(e, es, cards)) continue;
             if (!ControllerOf(e, es, cards, out int controller)) continue;
-            TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
+            TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission, ep);
+            if (ep.Ask != null) return EntryStop(applied, ep);
         }
         if (ev is DamageDealtEvent add) // 0.3.36 (702.16e): protection's rules-made prevention (the fast path has at most one candidate)
             foreach (var e in ProtectionEntries(add, state, cards))
@@ -1009,13 +1045,18 @@ public static class ReplacementEngine
                 if (cur == null || excluded?.Contains(e.Id) == true) continue;
                 TryApplyOne(e, e.ControllerIndex, ref cur, state, cards, applied, excluded, depth, ref emission);
             }
-        ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission);
+        ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission, ep);
+        if (ep.Ask != null) return EntryStop(applied, ep);
         // CZ part B (903.9b): with 0 or 1 candidates the rules-made one has no place in an order, so it is first offered here.
         var czp = new CommanderPass();
         if (!CommanderPostPass(ref cur, state, cards, applied, excluded, depth, ref emission, cz, czp, lookBack))
             return new ReplacementOutcome(null, applied, null, czp.Ask);
-        return new ReplacementOutcome(cur, applied, emission);
+        return new ReplacementOutcome(cur, applied, emission, Revealed: ep.Revealed.Count == 0 ? null : ep.Revealed);
     }
+
+    /// <summary>0.3.38 (D71): the pass stopped for an entry choice: nothing is committed (the applications are discarded).</summary>
+    private static ReplacementOutcome EntryStop(List<ReplacementApplication> applied, EntryPass ep)
+        => new(null, applied, null, EntryAsk: ep.Ask);
 
     // ------------------------------------------------------------------ CZ part B: 903.9b, the commander's return
 
@@ -1139,6 +1180,7 @@ public static class ReplacementEngine
             {
                 var r = def.Replacements[i];
                 if (r.ReplacesEvent != DslVocabulary.EntryEvent || r.Scope != "self") continue;
+                if (r.InsteadNode == "enterAsCopy") continue; // 0.3.38 (616.1c): the engine's copy step, before the pass (EntryCopyStep)
                 if (r.Unless != null && (entry.TestAblation & EntryContext.AblateUnlessIgnored) == 0
                     && UnlessHolds(r.Unless, mv.OldObjectId, entry.EntersUnder, state, cards)) continue;
                 list.Add(Synth(mv.OldObjectId, i, def.Id, r.InsteadNode, r.InsteadAmount, entry.EntersUnder));
@@ -1180,6 +1222,108 @@ public static class ReplacementEngine
         => new(-(oldObjectId * 64 + index + 1), oldObjectId, defId, DslVocabulary.EntryEvent, "self", null, null,
             node, amount, false, null, null, "indefinite", null, false, int.MaxValue, 0, entersUnder);
 
+    /// <summary>0.3.38 (§2.2, INT-34): the players who are <paramref name="you"/>'s opponents now: every other player still in
+    /// the game (102.2, 102.3; 800.4a: a player who left is no one's opponent). Ablation: count every starting player.</summary>
+    public static int OpponentCount(int you, GameState state)
+        => TestOpponentsCountStarting ? state.Players.Length - 1 : state.Players.Count(p => p.Index != you && p.IsAlive);
+    public static bool TestOpponentsCountStarting;
+
+    // ------------------------------------------------------------------ 0.3.38 (D71): entry choices and other-scope entries
+
+    /// <summary>The answer meaning "none" (a "you may" declined): EntryChoiceResponse.Choice for AllowNone requests.</summary>
+    public const string EntryChoiceNone = "none";
+
+    private static string NameOf(string defId, CardDatabase cards) => cards.TryGet(defId, out var d) && d != null ? d.Name : defId;
+    private static string Describe(string node) => node switch
+    {
+        "enterTapped" => "enters tapped", "enterUntapped" => "enters untapped", "enterWithCounters" => "enters with counters", _ => node,
+    };
+
+    /// <summary>The entry replacement ability an entry stands for: a stored other-scope entry names its index (DefIndex); a
+    /// synthesised self entry encodes it in its id. Null for the lowered card-level flag.</summary>
+    internal static ReplacementDef? EntryDefOf(ReplacementEntry e, CardDatabase cards)
+    {
+        if (!cards.TryGet(e.SourceDefId, out var def) || def?.Replacements == null) return null;
+        int idx = e.DefIndex ?? (DecodeSelfEntryId(e.Id) is { } dec ? dec.AbilityIndex : -1);
+        return idx >= 0 && idx < def.Replacements.Count && def.Replacements[idx].ReplacesEvent == DslVocabulary.EntryEvent ? def.Replacements[idx] : null;
+    }
+
+    /// <summary>0.3.38 (§2.4, 614.1d, 614.12): does an other-scope entry apply to the object a move would put onto the battlefield?
+    /// Decided on the object as it would exist there: a hypothetical state with the object on the battlefield under the player it
+    /// enters under, with the definition it will have (a copy chosen on entry, 616.1c), read through the characteristics view (I10,
+    /// I21). Pure: the hypothetical state is never committed (I2, I4). "You" is the entry's controller. Ablation: decide on the
+    /// object as it is before the move.</summary>
+    internal static bool OtherEntryAffects(Selector affected, ReplacementEntry e, int controller, ObjectMovedZoneEvent mv, EntryContext entry,
+        GameState state, CardDatabase cards)
+    {
+        GameObject o; GameState view;
+        if ((entry.TestAblation & EntryContext.AblateOtherOnOldState) != 0)
+        {
+            if (!state.Objects.TryGetValue(mv.OldObjectId, out var old)) return false;
+            o = old; view = state;
+        }
+        else
+        {
+            o = mv.NewObject with { DefinitionId = entry.DefinitionId, Zone = Zone.Battlefield, ControllerIndex = entry.EntersUnder };
+            view = state with { Objects = state.Objects.SetItem(o.Id, o), Battlefield = state.Battlefield.Add(o.Id) };
+        }
+        int ctl = EffectHooks.Ctl(o, view, cards, StoredCtl.Conditions);
+        var (types, subs) = EffectHooks.DerivedTypes(o, view, cards);
+        var cand = new Candidate(CandidateKind.Permanent, o.Id, new CharView(ctl, types, subs.Select(SubtypeTable.Normalize).ToList(), SupersOf(o, view, cards), o.IsToken));
+        return Selectors.Matches(affected, cand, new SelectorContext(e.SourceObjectId, controller));
+    }
+
+    private static string[] SupersOf(GameObject o, GameState state, CardDatabase cards)
+    {
+        bool leg = false, basic = false;
+        if (EffectHooks.TryEffectiveDef(o, state, cards, out var od) && od != null) { leg = od.IsLegendary; basic = od.IsBasicLand; }
+        return leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
+    }
+
+    /// <summary>0.3.38 (§2.3): the cards in <paramref name="you"/>'s hand the reveal selector matches (printed characteristics, as
+    /// for a library search; no layer reaches a hand), in hand order. The entering card is never one (it is moving).</summary>
+    public static ImmutableArray<string> RevealOptions(Selector card, int movingOldId, int you, GameState state, CardDatabase cards)
+    {
+        var b = ImmutableArray.CreateBuilder<string>();
+        if (you < 0 || you >= state.Players.Length) return b.ToImmutable();
+        foreach (int id in state.Players[you].Hand)
+        {
+            if (id == movingOldId || !state.Objects.TryGetValue(id, out var o) || !cards.TryGet(o.DefinitionId, out var d) || d == null) continue;
+            var sups = new List<string>();
+            if (d.IsBasicLand) sups.Add("Basic");
+            if (d.IsLegendary) sups.Add("Legendary");
+            var view = new CharView(you, d.Types ?? new List<string>(), (d.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList(), sups, false, d.Name);
+            if (Selectors.Matches(card, new Candidate(CandidateKind.Card, id, view), new SelectorContext(-1, you)))
+                b.Add(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        return b.ToImmutable();
+    }
+
+    /// <summary>0.3.38 (§2.6): the options of "choose a creature type" (205.3m, SubtypeTable.Creature) or "choose a colour".</summary>
+    public static ImmutableArray<string> ChooseOptions(string kind)
+        => kind == "color" ? DslVocabulary.ChooseColors.ToImmutableArray() : SubtypeTable.Creature.ToImmutableArray();
+
+    /// <summary>0.3.38 (§2.5, 707.5, 616.1c): the definition's "you may have this enter as a copy of [selector]" ability (the first;
+    /// null when it has none).</summary>
+    public static ReplacementDef? CopyEntryOf(CardDefinition def)
+        => def.Replacements?.FirstOrDefault(r => r.ReplacesEvent == DslVocabulary.EntryEvent && r.Scope == "self" && r.InsteadNode == "enterAsCopy");
+
+    /// <summary>0.3.38 (§2.5): the permanents an entering object may copy: every battlefield permanent the selector matches (any
+    /// controller; a choice, not a target, so hexproof and shroud are irrelevant, 707.5), read through the characteristics view.</summary>
+    public static ImmutableArray<string> CopyOptions(Selector of, int movingOldId, int you, GameState state, CardDatabase cards)
+    {
+        var b = ImmutableArray.CreateBuilder<string>();
+        foreach (int id in state.Battlefield)
+        {
+            if (id == movingOldId || !state.Objects.TryGetValue(id, out var o)) continue;
+            int ctl = EffectHooks.Ctl(o, state, cards, StoredCtl.Conditions);
+            var (types, subs) = EffectHooks.DerivedTypes(o, state, cards);
+            var cand = new Candidate(CandidateKind.Permanent, o.Id, new CharView(ctl, types, subs.Select(SubtypeTable.Normalize).ToList(), SupersOf(o, state, cards), o.IsToken));
+            if (Selectors.Matches(of, cand, new SelectorContext(movingOldId, you))) b.Add(id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        return b.ToImmutable();
+    }
+
     /// <summary>INT-6 (`docs/cr/INTERPRETATIONS.md`, level 2: Wizards card rulings 2015-08-25 on the battle lands; CR 205.4c for
     /// "basic"): an entry's `unless` is evaluated on the state BEFORE the move, so the entering object never counts itself and
     /// objects entering at the same time are not counted. "You" is the player it enters under. The moving object's old id is
@@ -1190,6 +1334,7 @@ public static class ReplacementEngine
         {
             case "any": return c.Of!.Any(x => UnlessHolds(x, movingOldId, you, state, cards));
             case "not": return !UnlessHolds(c.Of![0], movingOldId, you, state, cards);
+            case "opponents": return OpponentCount(you, state) >= c.AtLeast; // 0.3.38 (§2.2): Spectator Seating
             case "controls":
             {
                 int n = 0;
@@ -1215,15 +1360,61 @@ public static class ReplacementEngine
     /// are applied, in presentation order. This is how an entry becomes newly applicable after an earlier effect in the chain
     /// redirected the object onto the battlefield (DECISIONS D42: their relative order is not offered as a choice).</summary>
     private static void ApplyRemainingSelfEntries(GameEvent ev, EntryContext? entry, ref GameEvent? cur, GameState state, CardDatabase cards,
-        List<ReplacementApplication> applied, ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission)
+        List<ReplacementApplication> applied, ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission, EntryPass? ep = null)
     {
         if (cur is not ObjectMovedZoneEvent || ev is not ObjectMovedZoneEvent mv0 || entry == null) return;
         foreach (var e in SelfEntries(mv0, entry, state, cards))
         {
             if (cur == null) break;
             if (excluded?.Contains(e.Id) == true || applied.Any(a => a.Id == e.Id)) continue;
-            TryApplyOne(e, entry.EntersUnder, ref cur, state, cards, applied, excluded, depth, ref emission);
+            TryApplyOne(e, entry.EntersUnder, ref cur, state, cards, applied, excluded, depth, ref emission, ep);
+            if (ep?.Ask != null) return;
         }
+    }
+
+    /// <summary>0.3.38 (D41 amended, D71; ruling 41a321a Q1 and Q7): how a token enters (614.1c-d, 614.12, 707.5, 111.1). Its own
+    /// self entries (printed, or copied for a token copy) and the stored other-scope entries that affect it apply through the
+    /// same arm as a moving card (TryApplyOne), on a probe move that is never logged or committed. Token creation stays a sink
+    /// (I19): no entry node emits an event, so nothing here can chain into another token, and no ReplacementAppliedEvent
+    /// cites a TokenCreatedEvent; the result is carried by the token object itself (I4). Entry choices are not asked for a
+    /// token (O-47): a reveal is taken as not made, a "choose" entry is left unchosen, and the entries apply in presentation
+    /// order (own entries first) with no 616.1 order request.</summary>
+    public static GameObject TokenEntering(GameObject token, GameState state, CardDatabase cards, bool ablateOwnEntries = false)
+    {
+        int tokCtl = EffectHooks.DerivedController(token, state, cards); // I23: as it would exist on the battlefield (614.12)
+        var entry = new EntryContext(token.DefinitionId, tokCtl);
+        var lk = new LastKnownInfo(token.DefinitionId, token.OwnerIndex, tokCtl, false, 0, 0, 0, 0, false, IsToken: true);
+        var probe = new ObjectMovedZoneEvent(0, token.Id, token, Zone.Battlefield, null, "token enters", lk);
+        var list = new List<ReplacementEntry>();
+        if (!ablateOwnEntries)
+            foreach (var e in SelfEntries(probe, entry, state, cards))
+                if (e.InsteadNode != "choose") list.Add(e);
+        foreach (var e in Active(state))
+        {
+            if (e.ReplacesEvent != DslVocabulary.EntryEvent || e.Scope != "other") continue;
+            if (!GateHolds(e, state, cards) || !ControllerOf(e, state, cards, out int ctl)) continue;
+            if (EntryDefOf(e, cards)?.Affected is { } aff && OtherEntryAffects(aff, e, ctl, probe, entry, state, cards)) list.Add(e);
+        }
+        GameEvent? cur = probe;
+        var applied = new List<ReplacementApplication>();
+        ReplacementEmission? emission = null;
+        foreach (var e in list)
+        {
+            if (cur == null) break;
+            int under = e.Scope == "other" && ControllerOf(e, state, cards, out int c2) ? c2 : tokCtl;
+            var before = cur;
+            var ep = new EntryPass(entry);
+            TryApplyOne(e, under, ref cur, state, cards, applied, null, 0, ref emission, ep);
+            if (ep.Ask != null)
+            {
+                cur = before; // the arm returned before changing anything
+                if (!ep.Ask.AllowNone) continue;
+                var ep2 = new EntryPass(entry with { Answers = ImmutableArray.Create(EntryChoiceNone) });
+                TryApplyOne(e, under, ref cur, state, cards, applied, null, 0, ref emission, ep2);
+                if (ep2.Ask != null) cur = before;
+            }
+        }
+        return cur is ObjectMovedZoneEvent done ? done.NewObject : token;
     }
 
     /// <summary>616.1 candidates: the entries that would be CONSIDERED for the
@@ -1244,6 +1435,13 @@ public static class ReplacementEngine
             if (!ControllerOf(e, es, cards, out int controller)) continue;
             switch (proposed)
             {
+                case ObjectMovedZoneEvent omv when e.ReplacesEvent == DslVocabulary.EntryEvent:
+                    // 0.3.38 (D71, §2.4): an other-scope entry ("creatures your opponents control enter tapped"), decided on the
+                    // object as it would exist on the battlefield (614.12).
+                    if (e.Scope == "other" && omv.NewObject.Zone == Zone.Battlefield && entry != null
+                        && EntryDefOf(e, cards)?.Affected is { } aff && OtherEntryAffects(aff, e, controller, omv, entry, es, cards))
+                        list.Add(e);
+                    break;
                 case ObjectMovedZoneEvent mv when MatchesZone(e, mv, controller, es, cards)
                     && (e.InsteadNode == "skip"
                         || (e.InsteadNode == "moveZone" && e.InsteadDestination != null
@@ -1309,6 +1507,10 @@ public static class ReplacementEngine
         ReplacementEmission? emission = null;
         GameEvent? cur = ev;
         var czp = new CommanderPass();
+        var ep = new EntryPass(entry); // 0.3.38 (D71)
+        if (ev is ObjectMovedZoneEvent omv && entry != null && !defaultOrder)
+            foreach (var e in Active(state)) // other-scope entries need the entry context to match (recomputed at resume, I18)
+                if (e.ReplacesEvent == DslVocabulary.EntryEvent && e.Scope == "other") byId[e.Id] = e;
         foreach (int id in order)
         {
             if (cur == null) break;
@@ -1323,25 +1525,73 @@ public static class ReplacementEngine
             var es = EvalState(e, state, lookBack);
             if (!GateHolds(e, es, cards)) continue;
             if (!ControllerOf(e, es, cards, out int controller)) continue;
-            TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
+            TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission, ep);
+            if (ep.Ask != null) return EntryStop(applied, ep);
         }
-        ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission);
+        ApplyRemainingSelfEntries(ev, entry, ref cur, state, cards, applied, excluded, depth, ref emission, ep);
+        if (ep.Ask != null) return EntryStop(applied, ep);
         if (!CommanderPostPass(ref cur, state, cards, applied, excluded, depth, ref emission, cz, czp, lookBack))
             return new ReplacementOutcome(null, applied, null, czp.Ask);
-        return new ReplacementOutcome(cur, applied, emission);
+        return new ReplacementOutcome(cur, applied, emission, Revealed: ep.Revealed.Count == 0 ? null : ep.Revealed);
     }
 
     /// <summary>One entry's application arm (shared by Apply and ApplyOrdered).</summary>
     private static void TryApplyOne(ReplacementEntry e, int controller, ref GameEvent? cur,
         GameState state, CardDatabase cards, List<ReplacementApplication> applied,
-        ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission)
+        ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission, EntryPass? ep = null)
     {
         switch (cur)
         {
             case ObjectMovedZoneEvent emv when e.ReplacesEvent == DslVocabulary.EntryEvent:
+            {
                 // C1: a modification of how the object enters, never an emission (I19 untouched). CR 614.1c/614.1d; 122.6: an
                 // object that enters with counters has them as it enters (on the move event itself, not put on afterwards).
-                if (emv.NewObject.Zone != Zone.Battlefield || e.SourceObjectId != emv.OldObjectId) break;
+                if (emv.NewObject.Zone != Zone.Battlefield) break;
+                var rd = EntryDefOf(e, cards);
+                if (e.Scope == "other")
+                {
+                    // 0.3.38 (D71, §2.4): decided on the object as it would exist on the battlefield, at its turn in the pass.
+                    if (ep?.Entry == null || rd?.Affected == null || !OtherEntryAffects(rd.Affected, e, controller, emv, ep.Entry, state, cards)) break;
+                }
+                else if (e.SourceObjectId != emv.OldObjectId) break;
+                if (rd?.RevealCard != null && ep?.Entry != null && (ep.Entry.TestAblation & EntryContext.AblateRevealNotAsked) == 0)
+                {
+                    // 0.3.38 (§2.3, 614.12a): "you may reveal a [card] from your hand; if you don't, [node]". Asked even when the
+                    // object enters tapped anyway (ruling Q2); not asked with no card to reveal.
+                    var opts = RevealOptions(rd.RevealCard, emv.OldObjectId, ep.Entry.EntersUnder, state, cards);
+                    if (opts.Length > 0)
+                    {
+                        if (!ep.TryAnswer(out var ans))
+                        {
+                            ep.Ask = new EntryAsk(ep.Entry.EntersUnder, emv.OldObjectId, ep.Entry.DefinitionId, "reveal", opts, true,
+                                $"As {NameOf(ep.Entry.DefinitionId, cards)} enters, you may reveal a card from your hand. If you don't, it {Describe(e.InsteadNode)} (614.12a).");
+                            return;
+                        }
+                        if (ans != EntryChoiceNone && opts.Contains(ans))
+                        {
+                            ep.Revealed.Add(new EntryReveal(ep.Entry.EntersUnder, int.Parse(ans, System.Globalization.CultureInfo.InvariantCulture), emv.OldObjectId));
+                            applied.Add(new ReplacementApplication(e.Id, "reveal", null, false,
+                                $"replacement #{e.Id} ({e.SourceDefId}) not applied: card #{ans} revealed (614.12a)"));
+                            break;
+                        }
+                    }
+                }
+                if (e.InsteadNode == "choose")
+                {
+                    // 0.3.38 (§2.6, 614.1c): "as this enters, choose a creature type / colour"; stored on the new object.
+                    if (rd?.ChooseKind is not { } kind || ep?.Entry == null) break;
+                    var opts = ChooseOptions(kind);
+                    if (!ep.TryAnswer(out var ans))
+                    {
+                        ep.Ask = new EntryAsk(ep.Entry.EntersUnder, emv.OldObjectId, ep.Entry.DefinitionId, kind, opts, false,
+                            $"As {NameOf(ep.Entry.DefinitionId, cards)} enters, choose a {(kind == "color" ? "colour" : "creature type")} (614.1c).");
+                        return;
+                    }
+                    if (!opts.Contains(ans)) break; // validated at submit (I15); defensive
+                    cur = emv with { NewObject = kind == "color" ? emv.NewObject with { ChosenColor = ans } : emv.NewObject with { ChosenType = ans } };
+                    applied.Add(new ReplacementApplication(e.Id, "choose", null, false, $"replacement #{e.Id} ({e.SourceDefId}) chose {ans}"));
+                    break;
+                }
                 if (e.InsteadNode == "enterTapped")
                     cur = emv with { NewObject = emv.NewObject with { Tapped = true } };
                 else if (e.InsteadNode == "enterUntapped")
@@ -1352,6 +1602,7 @@ public static class ReplacementEngine
                 applied.Add(new ReplacementApplication(e.Id, e.InsteadNode, null, false,
                     $"replacement #{e.Id} ({e.SourceDefId}) {e.InsteadNode}{(e.InsteadNode == "enterWithCounters" ? $" {e.InsteadAmount}" : "")}"));
                 break;
+            }
             case ObjectMovedZoneEvent mv when MatchesZone(e, mv, controller, state, cards):
                     if (e.InsteadNode == "skip")
                     {

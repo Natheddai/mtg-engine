@@ -50,9 +50,47 @@ public sealed class V06Checker
     /// cards (ruling 7cf8241 F2: pre-0.6 files keep loading as before).</param>
     public static V06Verdict Check(JsonElement card, V06Tables? tables = null, bool strictVocabulary = true, int minor = 6)
     {
+        // 0.3.38 (v0.27, §4, D73): a transforming double-faced card is checked as its two faces, each a card.
+        if (TrySplitDfc(card, minor, out var dfront, out var dback, out var derr))
+        {
+            if (derr != null) return new V06Verdict(new[] { new V06Failure(RejectionCauses.Structure, derr) });
+            using var fd = JsonDocument.Parse(dfront!.ToJsonString());
+            using var bd = JsonDocument.Parse(dback!.ToJsonString());
+            var ff = Check(fd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "front face: " + f.Reason });
+            var bf = Check(bd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "back face: " + f.Reason });
+            return new V06Verdict(ff.Concat(bf).ToList());
+        }
         var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor };
         c.Card(card);
         return new V06Verdict(c.F);
+    }
+
+    /// <summary>0.3.38 (v0.27, §4, D73; 712): true when <paramref name="card"/> is a v0.27+ `layout: "dfc"` card. Its faces become two
+    /// card objects: the front takes the card's id, oracleId and colorIdentity; the back takes id and oracleId with "::back" and an
+    /// empty mana cost (a back face has none; its mana value is the front's, 712.8e). A shape problem is returned as
+    /// <paramref name="error"/> (Structure).</summary>
+    public static bool TrySplitDfc(JsonElement card, int minor, out JsonObject? front, out JsonObject? back, out string? error)
+    {
+        front = back = null; error = null;
+        if (minor < DslVocabulary.DfcMinor || card.ValueKind != JsonValueKind.Object || !card.TryGetProperty("layout", out var lay)
+            || lay.ValueKind != JsonValueKind.String || lay.GetString() != DslVocabulary.DfcLayout) return false;
+        foreach (var p in card.EnumerateObject())
+            if (!DslVocabulary.DfcCardFields.Contains(p.Name, StringComparer.Ordinal)) { error = $"unknown card field '{p.Name}' (a dfc card holds its characteristics in 'faces')"; return true; }
+        if (!card.TryGetProperty("faces", out var faces) || faces.ValueKind != JsonValueKind.Array || faces.GetArrayLength() != 2
+            || faces.EnumerateArray().Any(f => f.ValueKind != JsonValueKind.Object)) { error = "layout 'dfc' needs 'faces': [front, back] (two objects)"; return true; }
+        string? Str(string k) => card.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (Str("id") is not string id || Str("oracleId") is not string oid) { error = "a dfc card needs string 'id' and 'oracleId'"; return true; }
+        var f0 = JsonNode.Parse(faces[0].GetRawText())!.AsObject();
+        var f1 = JsonNode.Parse(faces[1].GetRawText())!.AsObject();
+        foreach (var f in new[] { f0, f1 })
+            foreach (var k in new[] { "id", "oracleId", "layout", "faces", "colorIdentity" })
+                if (f.ContainsKey(k)) { error = $"a face can't hold '{k}'"; return true; }
+        if (f1.ContainsKey("manaCost")) { error = "a back face has no 'manaCost' (712.8e: its mana value is the front face's)"; return true; }
+        f0["id"] = id; f0["oracleId"] = oid;
+        if (card.TryGetProperty("colorIdentity", out var ci)) f0["colorIdentity"] = JsonNode.Parse(ci.GetRawText());
+        f1["id"] = id + "::back"; f1["oracleId"] = oid + "::back"; f1["manaCost"] = "";
+        front = f0; back = f1;
+        return true;
     }
 
     private void Fail(string cause, string reason) => F.Add(new V06Failure(cause, reason));
@@ -94,7 +132,8 @@ public sealed class V06Checker
             var cmp = _strictVocabulary ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
             if (lay.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, "layout must be a string");
             else if (!DslVocabulary.Layouts.Contains(lay.GetString()!, cmp)
-                || (cmp.Equals(lay.GetString(), DslVocabulary.AdventureLayout) && _minor < DslVocabulary.AdventureMinor)) // F: adventure since 0.13
+                || (cmp.Equals(lay.GetString(), DslVocabulary.AdventureLayout) && _minor < DslVocabulary.AdventureMinor) // F: adventure since 0.13
+                || (cmp.Equals(lay.GetString(), DslVocabulary.DfcLayout) && _minor < DslVocabulary.DfcMinor)) // 0.3.38: dfc since 0.27 (split by Check before here)
                 Fail(DslVocabulary.DefinedLayouts.Contains(lay.GetString()!, cmp) ? RejectionCauses.Unimplemented : RejectionCauses.Vocabulary,
                     $"layout '{lay.GetString()}' not implemented");
         }
@@ -103,7 +142,8 @@ public sealed class V06Checker
                 if (!V06Tables.CardFields.Contains(p.Name, StringComparer.Ordinal)
                     || (V06Tables.CardFieldsSince.TryGetValue(p.Name, out var fs) && !InVersion(fs))) Fail(RejectionCauses.Structure, $"unknown card field '{p.Name}'");
         foreach (var key in DslVocabulary.UnsupportedCardKeys)
-            if (c.TryGetProperty(key, out _)) Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented");
+            if (c.TryGetProperty(key, out _))
+                Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented" + (key == "faces" && _minor >= DslVocabulary.DfcMinor ? " outside layout 'dfc'" : "")); // 0.3.38
         ManaCostSymbols(c, "");
         // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
         if (c.TryGetProperty("costModifier", out var scm) && InVersion(V06Tables.CardFieldsSince["costModifier"]))
@@ -240,13 +280,37 @@ public sealed class V06Checker
             Fail(RejectionCauses.Unimplemented, "coloured cost reduction not implemented");
     }
 
-    /// <summary>0.3.21 (W5, 107.3a): a mana cost holding an unimplemented symbol ({X}) is Unimplemented by name.</summary>
+    /// <summary>0.3.21 (W5, 107.3a): a mana cost holding an unimplemented symbol ({X}) is Unimplemented by name. 0.3.38 (F1):
+    /// every symbol the engine can't read is Unimplemented by name too: a hybrid symbol in a file before 0.27, a Phyrexian symbol
+    /// (O-45), any other unknown symbol.</summary>
     private void ManaCostSymbols(JsonElement o, string where)
     {
         if (!o.TryGetProperty("manaCost", out var mc) || mc.ValueKind != JsonValueKind.String) return;
         foreach (var sym in DslVocabulary.ManaCostUnimplementedSymbols)
             if (mc.GetString()!.Contains("{" + sym + "}", StringComparison.Ordinal))
                 Fail(RejectionCauses.Unimplemented, $"{where}{{{sym}}} in a mana cost not implemented (107.3a)");
+        ManaSymbols(mc.GetString()!, where);
+    }
+
+    /// <summary>0.3.38 (F1): Unimplemented by name for each symbol of <paramref name="text"/> the engine can't read; true when it
+    /// named one.</summary>
+    private bool ManaSymbols(string text, string where)
+    {
+        bool named = false;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\\{([^}]*)\\}"))
+        {
+            var tok = m.Groups[1].Value.Trim().ToUpperInvariant();
+            if (tok.Length == 0 || int.TryParse(tok, out _) || tok is "W" or "U" or "B" or "R" or "G" or "C" || DslVocabulary.ManaCostUnimplementedSymbols.Contains(tok)) continue;
+            if (ManaCost.IsHybridSymbol(tok))
+            {
+                if (_minor >= DslVocabulary.Batch3Minor) continue;
+                Fail(RejectionCauses.Unimplemented, $"{where}hybrid mana symbol {{{tok}}} needs schema 0.27 (107.4e)");
+            }
+            else if (tok.Split('/').Contains("P")) Fail(RejectionCauses.Unimplemented, $"{where}Phyrexian mana symbol {{{tok}}} not implemented (107.4f, O-45)");
+            else Fail(RejectionCauses.Unimplemented, $"{where}mana symbol {{{tok}}} not implemented");
+            named = true;
+        }
+        return named;
     }
 
     private void StaticParams(JsonElement a)
@@ -336,7 +400,7 @@ public sealed class V06Checker
             if (!InVersion(spec.Since)) continue;
             if (!obj.TryGetProperty(name, out var v))
             {
-                bool excused = spec.RequiredUnless is string u && obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since);
+                bool excused = spec.RequiredUnless is string ru && ru.Split('|').Any(u => obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since)); // 0.3.38: a '|' list (addMana color)
                 if (spec.Required && !excused) Fail(RejectionCauses.Structure, $"missing '{name}'");
                 continue;
             }
@@ -369,7 +433,8 @@ public sealed class V06Checker
                 break;
             case "mana":
                 if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
-                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern)) Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
+                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern) && !ManaSymbols(v.GetString()!, $"'{name}': ")
+                    && !System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPatternHybrid)) Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
                 break;
             case "strlist":
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); break; }
@@ -387,6 +452,28 @@ public sealed class V06Checker
                 if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
                 if (allStr && spec.ImplLen != null && len > 0 && len != spec.ImplLen) Fail(RejectionCauses.Unimplemented, $"'{name}' with {len} entries not implemented");
                 break;
+            case "colorCombos": // 0.3.38 (v0.27, §3.3): addMana combinations, e.g. [["R","R"],["R","W"],["W","W"]]
+                if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of colour lists"); break; }
+                {
+                    int nc = 0, width = -1;
+                    foreach (var combo in v.EnumerateArray())
+                    {
+                        nc++;
+                        if (combo.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of colour lists"); continue; }
+                        int w = 0;
+                        foreach (var c in combo.EnumerateArray())
+                        {
+                            w++;
+                            if (c.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be an array of colour lists");
+                            else if (!spec.Values!.Contains(c.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{c.GetString()}' unknown");
+                        }
+                        if (w == 0) Fail(RejectionCauses.Parameter, $"'{name}' entries must not be empty");
+                        if (width >= 0 && w != width) Fail(RejectionCauses.Parameter, $"'{name}' entries must all have the same length");
+                        width = w;
+                    }
+                    if (nc == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
+                }
+                break;
             case "object":
                 if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an object"); break; }
                 if (spec.Fields != null) Fields(v, spec.Fields, ctx);
@@ -394,6 +481,14 @@ public sealed class V06Checker
             case "selector":
                 {
                     string? word = Selector(v, spec.Position!, out bool ok);
+                    // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10): damage to each [selector] in any ability, and a pick at
+                    // random among a [selector] (destroy in an activated ability): one general shape, word or not (the alias
+                    // eachCreatureOpponentsControl canonicalises to it); the manifest's eachTarget / randomTarget list where.
+                    if (ok && spec.Position == "target" && ctx.Kind != null && InVersion(DslVocabulary.Batch3Since)
+                        && ctx.Owner is System.Text.Json.JsonElement me && me.TryGetProperty("node", out var mn) && mn.ValueKind == JsonValueKind.String
+                        && ((V06Tables.DamageEachNodes.TryGetValue(mn.GetString()!, out var dek) && dek.Contains(ctx.Kind) && V06Tables.IsDamageEachShape(v))
+                            || (V06Tables.RandomTargetNodes.TryGetValue(mn.GetString()!, out var rtk) && rtk.Contains(ctx.Kind) && V06Tables.IsRandomShape(v))))
+                        break;
                     // 0.3.21: a selector slot defined but not implemented yet (cost modifier amount per/totalManaValue, part 2).
                     if (ok && spec.Implemented is { Length: 0 }) { Fail(RejectionCauses.Unimplemented, $"'{name}' not implemented"); break; }
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
@@ -452,6 +547,20 @@ public sealed class V06Checker
         }
     }
 
+    /// <summary>0.3.38 (v0.27, walkthrough §2.6): `{"chosen":"creatureType"}` in subtypes / anySubtypes, `{"chosen":"color"}` in
+    /// colors / anyColors: the value the ability's source chose as it entered (614.1c), bound before evaluation (I21). Implemented
+    /// at costAffected only (Urza's Incubator); elsewhere a named rejection.</summary>
+    private void ChosenRef(JsonElement e, string field, string position)
+    {
+        if (!InVersion(DslVocabulary.Batch3Since)) { Fail(RejectionCauses.Vocabulary, $"selector '{field}' value 'chosen' not implemented before DSL {DslVocabulary.Batch3Since}"); return; }
+        if (e.EnumerateObject().Count() != 1 || e.GetProperty("chosen").ValueKind != JsonValueKind.String)
+        { Fail(RejectionCauses.Structure, $"selector '{field}' chosen reference must be {{\"chosen\": <kind>}}"); return; }
+        string kind = e.GetProperty("chosen").GetString()!;
+        string want = V06Tables.ChosenRefFields.TryGetValue(field, out var wk) ? wk : ""; // the manifest's selector.chosen.fields
+        if (kind != want) { Fail(RejectionCauses.Parameter, $"selector '{field}' cannot hold a chosen '{kind}'"); return; }
+        if (position != V06Tables.CostAffected) Fail(RejectionCauses.Unimplemented, $"selector '{field}' chosen reference at position {position} not implemented (costAffected only)");
+    }
+
     private string[]? ValuesOf(FieldSpec spec) => spec.ValuesFrom == "subtypes" ? T.SelectorFields["subtypes"].Values : spec.Values;
 
     private string? _lastTarget;
@@ -482,6 +591,8 @@ public sealed class V06Checker
                     else if (!f.Values!.Contains(v.GetString()!, StringComparer.Ordinal)
                              || (f.ValuesSince != null && f.ValuesSince.TryGetValue(v.GetString()!, out var fvs) && !InVersion(fvs))) // 0.3.37
                         Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{v.GetString()}' unknown");
+                    else if (p.Name == "mode" && v.GetString() == "random" && position != "target") // 0.3.38 (§5): an effect target only
+                        Fail(RejectionCauses.Position, $"selector mode 'random' not legal at position {position}");
                     break;
                 case "selector": // 0.3.37 (v0.26): attachedBy: a nested selector over the attachments (no of/self of its own)
                     Nested(v, f.Sub!["position"][0], p.Name);
@@ -494,7 +605,8 @@ public sealed class V06Checker
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array"); break; }
                     if (v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, $"selector '{p.Name}' must not be empty");
                     foreach (var e in v.EnumerateArray())
-                        if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
+                        if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("chosen", out _)) ChosenRef(e, p.Name, position); // 0.3.38 (v0.27, §2.6)
+                        else if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
                         else if (!f.Values!.Contains(p.Name is "subtypes" or "notSubtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!, StringComparer.Ordinal)
                                  || (f.ValuesSince != null && f.ValuesSince.TryGetValue(e.GetString()!, out var evs) && !InVersion(evs))) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown"); // 0.3.37
                     break;
@@ -876,7 +988,7 @@ public sealed class V06Checker
                         ReduceTriggered(a, chk);
                         break;
                     case "activated":
-                        if (a["activateIf"] is JsonObject ai) a["activateIf"] = ReduceCondition(ai);
+                        ReduceActivateIf(a);
                         chk.ReduceEffects(a);
                         break;
                     case "keyword":
@@ -900,7 +1012,7 @@ public sealed class V06Checker
                         if (a["ability"] is JsonObject ga) // 0.3.36: a granted ability is reduced like a card's own
                         {
                             if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
-                            else { if (ga["activateIf"] is JsonObject gai) ga["activateIf"] = ReduceCondition(gai); chk.ReduceEffects(ga); }
+                            else { ReduceActivateIf(ga); chk.ReduceEffects(ga); }
                         }
                         if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
                         if (a["while"] is JsonObject w)
@@ -936,6 +1048,8 @@ public sealed class V06Checker
         return _wordByCanon[position][Canon(d.RootElement)];
     }
 
+    private static bool IsEachOrRandomNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDamageEachShape(d.RootElement) || V06Tables.IsRandomShape(d.RootElement); }
+
     private static bool IsGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGroupPumpShape(d.RootElement); }
 
     private static bool IsAlsoSlotNode(JsonObject e, string slot)
@@ -958,6 +1072,8 @@ public sealed class V06Checker
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
                 else if (spec.Type == "selector" && triggered && slot == "target" && (TryWordNode(spec.Position!, v) == null || (V06Tables.TriggerGroupNodes.ContainsKey((string)e["node"]!) && IsGroupNode(v)))) e[slot] = v.DeepClone(); // 0.3.36: a group; 0.3.37: or a chosen target of any controller
+                else if (spec.Type == "selector" && !_wordByCanon.ContainsKey(spec.Position!)) e[slot] = v.DeepClone(); // 0.3.38: a position with no shorthand words (spellSpent, couldProduce) rides whole
+                else if (spec.Type == "selector" && slot == "target" && TryWordNode(spec.Position!, v) == null && IsEachOrRandomNode(v)) e[slot] = v.DeepClone(); // 0.3.38 (§5): each / random rides whole
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {
@@ -970,6 +1086,18 @@ public sealed class V06Checker
                 else if (spec.Type == "amount") e[slot] = v is JsonObject ao ? (int)ao["n"]! : v.DeepClone();
             }
         }
+    }
+
+    /// <summary>0.3.38 (v0.27, §3.5): an `activateIf` the pre-0.6 shape can't say (controls with any selector or atLeast > 1,
+    /// opponents) rides whole as `activateIfV06`; the engine reads it at each activation and each offer (602.5, 605.3).</summary>
+    private static void ReduceActivateIf(JsonObject a)
+    {
+        if (a["activateIf"] is not JsonObject ai) return;
+        string? c = (string?)ai["condition"];
+        bool whole = c == "opponents" || (c == "controls" && ai["atLeast"] is JsonNode al && (int)al != 1);
+        if (c == "controls" && !whole && ai["selector"] is JsonNode s) { using var d = JsonDocument.Parse(s.ToJsonString()); whole = ControlsDefinition(d.RootElement) == null; }
+        if (whole) { a["activateIfV06"] = ai.ToJsonString(); a.Remove("activateIf"); }
+        else a["activateIf"] = ReduceCondition(ai);
     }
 
     private static JsonObject ReduceCondition(JsonObject c)
@@ -1007,12 +1135,47 @@ public static class AmountEvaluator
 
 public static partial class DslLoader
 {
+    /// <summary>0.3.38: the stand-in a refused dfc card loads through (its id and name; no faces).</summary>
+    private static JsonObject DfcPlaceholder(JsonElement c) => new()
+    {
+        ["id"] = c.TryGetProperty("id", out var di) && di.ValueKind == JsonValueKind.String ? di.GetString() : "?",
+        ["oracleId"] = c.TryGetProperty("oracleId", out var doi) && doi.ValueKind == JsonValueKind.String ? doi.GetString() : "?",
+        ["name"] = c.TryGetProperty("name", out var dn) && dn.ValueKind == JsonValueKind.String ? dn.GetString() : "?",
+        ["types"] = new JsonArray("Land"), ["manaCost"] = "",
+    };
+
     /// <summary>v0.6 entry: check, then either reduce+parse (supported) or load as unsupported with reason and cause.</summary>
     private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra, int minor = 6)
     {
+        // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card registers two definitions, the front (the deck's card)
+        // and the back (id "::back"), linked both ways like an Adventure (D46). Unsupported if either face is.
+        if (V06Checker.TrySplitDfc(c, minor, out var dfront, out var dback, out var derr))
+        {
+            var dv = V06Checker.Check(c, minor: minor);
+            using var fd = JsonDocument.Parse((dfront ?? DfcPlaceholder(c)).ToJsonString());
+            if (derr != null || !dv.Supported)
+                return ParseCard(fd.RootElement.Clone(), seen, extra, forcedBad: derr ?? dv.Reason, forcedCause: derr != null ? RejectionCauses.Structure : dv.Cause);
+            using var bd = JsonDocument.Parse(dback!.ToJsonString());
+            var frontDef = ParseCardV06(fd.RootElement.Clone(), seen, extra, minor);
+            var backDef = ParseCardV06(bd.RootElement.Clone(), seen, extra, minor);
+            if (!frontDef.Supported) return frontDef;
+            if (!backDef.Supported) return frontDef with { Supported = false, UnsupportedReason = "back face: " + backDef.UnsupportedReason, UnsupportedCause = backDef.UnsupportedCause };
+            var ident = (frontDef.ColorIdentity ?? new List<string>()).Union(backDef.ColorIdentity ?? new List<string>()).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            extra.Add(backDef with { FrontFaceOf = frontDef.Id });
+            return frontDef with { BackFaceId = backDef.Id, ColorIdentity = frontDef.ColorIdentity == null && backDef.ColorIdentity == null ? null : ident }; // 903.4d: both faces
+        }
         var verdict = V06Checker.Check(c, minor: minor);
         if (!verdict.Supported)
+        {
+            // 0.3.38: a dfc card in an older file holds no top-level types: refused by name through a placeholder, never a throw.
+            if (c.ValueKind == JsonValueKind.Object && c.TryGetProperty("layout", out var ol) && ol.ValueKind == JsonValueKind.String
+                && ol.GetString() == DslVocabulary.DfcLayout && !c.TryGetProperty("types", out _))
+            {
+                using var pd = JsonDocument.Parse(DfcPlaceholder(c).ToJsonString());
+                return ParseCard(pd.RootElement.Clone(), seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
+            }
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
+        }
         var reduced = V06Checker.Reduce(c);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
         var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor);

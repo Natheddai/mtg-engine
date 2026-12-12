@@ -79,15 +79,16 @@ public static class HardeningTests
         Assert.Equal(string.Join(",", DslVocabulary.Layouts), string.Join(",", listed));
         Assert.Equal(string.Join(",", DslVocabulary.DefinedLayouts.Where(l => !DslVocabulary.Layouts.Contains(l)).OrderBy(l => l, StringComparer.Ordinal)),
             string.Join(",", dni));
-        Assert.Equal("normal,adventure", string.Join(",", listed)); // 0.3.13: adventure implemented from schema 0.13 (slice F)
-        Assert.Equal("dfc,mdfc,split", string.Join(",", dni));
+        Assert.Equal("normal,adventure,dfc", string.Join(",", listed)); // 0.3.13: adventure implemented from schema 0.13 (slice F); 0.3.38: dfc from 0.27 (D73)
+        Assert.Equal("mdfc,split", string.Join(",", dni));
         foreach (var l in DslVocabulary.Layouts)
             Assert.True(DslVocabulary.DefinedLayouts.Contains(l), "implemented layout must be schema-defined: " + l);
 
         // Triangle 1: every implemented layout loads Supported (explicit, and
         // case-insensitively as before), and an absent layout means normal.
-        // (adventure is gated to 0.13 files with an `adventure` object: FTests; in this older file it keeps the old rejection)
-        var plain = listed.Where(l => l != DslVocabulary.AdventureLayout).ToArray();
+        // (adventure is gated to 0.13 files with an `adventure` object: FTests; in this older file it keeps the old rejection;
+        // dfc likewise to 0.27 files with `faces`: B3FacesTests)
+        var plain = listed.Where(l => l != DslVocabulary.AdventureLayout && l != DslVocabulary.DfcLayout).ToArray();
         foreach (var l in plain.Concat(plain.Select(x => x.ToUpperInvariant())))
         {
             string id = "lay_ok_" + l;
@@ -130,7 +131,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -138,15 +139,15 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.27", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.26 (need MAJOR 0, MINOR <= 26).", VersionError(v));
+        foreach (var v in new[] { "0.28", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.27 (need MAJOR 0, MINOR <= 27).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.26 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.27 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27).", VersionError(v));
     }
 
     [MtgTest]
@@ -212,9 +213,10 @@ public static class HardeningTests
             n.Value.EnumerateObject().Select(ev => ev.Name + "=[" + string.Join("|", ev.Value.EnumerateArray().Select(m => m.GetString())) + "]"))));
         Assert.Equal("skip:draw=[],damage=[],dies=[],zoneChange=[],lifeGain=[],lifeLoss=[];moveZone:dies=[],zoneChange=[];"
             + "preventDamage:damage=[];draw:draw=[],damage=[];gainLife:damage=[],lifeGain=[double];createToken:draw=[],damage=[];"
-            + "enterTapped:entersBattlefield=[];enterUntapped:entersBattlefield=[];enterWithCounters:entersBattlefield=[]", // C1 (0.3.10)
+            + "enterTapped:entersBattlefield=[];enterUntapped:entersBattlefield=[];enterWithCounters:entersBattlefield=[];" // C1 (0.3.10)
+            + "enterAsCopy:entersBattlefield=[];choose:entersBattlefield=[]", // batch 3 (0.3.38)
             Flat(root.GetProperty("insteadPairings")));
-        Assert.Equal(18, DslVocabulary.InsteadPairings.Length);
+        Assert.Equal(20, DslVocabulary.InsteadPairings.Length);
         Assert.Equal(string.Join(",", DslVocabulary.InsteadTargets), string.Join(",", root.GetProperty("insteadTargets").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal("same,choose", string.Join(",", root.GetProperty("copyNewTargets").EnumerateArray().Select(e => e.GetString())));
         // Table sanity: nodes/events come from their own tables; every node pairs somewhere; no duplicate rows.
@@ -611,6 +613,26 @@ public static class HardeningTests
         Assert.Equal(0, adds.Count + breaks.Count);
     }
 
+    /// <summary>0.3.38 (schema v0.27): an enum wrapped into a branch of a new anyOf that keeps every old value is an addition
+    /// (the chosen values in `colors`); one that drops a value is still breaking. A selector *property* named `anyOf` (an object,
+    /// v0.26) on both sides is walked as a member, not read as a combinator (the walk used to throw).</summary>
+    [MtgTest]
+    public static void Test_SchemaDiff_WrappedEnum_AndAnyOfProperty()
+    {
+        string Sel(string items) => ",\"sel\":{\"type\":\"object\",\"properties\":{\"anyOf\":{\"type\":\"array\"},\"colors\":{\"type\":\"array\",\"items\":" + items + "}}}";
+        var oldS = MiniSchema("0.26", Sel("{\"enum\":[\"R\",\"W\"]}"));
+        var newS = MiniSchema("0.27", Sel("{\"anyOf\":[{\"enum\":[\"R\",\"W\"]},{\"type\":\"object\"}]}"));
+        var (required, _, ok, compat, adds, breaks) = ParseReport(SchemaDiff.CompareJson(oldS, newS));
+        Assert.Equal("minor", required, "a wrap keeping every value is an addition");
+        Assert.True(ok && compat, "0.26 -> 0.27 ok");
+        Assert.Equal(0, breaks.Count, "nothing breaking");
+        Assert.True(adds.Any(a => a.Contains("wrapped as anyOf/0")), "the wrap is reported");
+        var dropS = MiniSchema("0.27", Sel("{\"anyOf\":[{\"enum\":[\"R\"]},{\"type\":\"object\"}]}"));
+        var (_, _, _, compat2, _, breaks2) = ParseReport(SchemaDiff.CompareJson(oldS, dropS));
+        Assert.False(compat2, "a wrap that drops W is breaking");
+        Assert.True(breaks2.Any(b => b.Contains("-W")), "W reported removed");
+    }
+
     [MtgTest]
     public static void Test_SchemaDiff_AdditionNeedsMinor()
     {
@@ -878,7 +900,7 @@ public static class HardeningTests
         // Pins (0.2.19 contract vocabulary) + behavior at the edge of each table.
         Assert.Equal("activated=2,spell=1,trigger=1", string.Join(",", DslCapabilities.EffectsPerAbility.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + k.Value)));
         Assert.Equal("attacks,becomesBlocked,becomesTapped,becomesTarget,blocks,dealsDamage,dies,entersBattlefield,isDealtDamage,leavesBattlefield", string.Join(",", DslCapabilities.SelfScopedTriggerEvents));
-        Assert.Equal("faces,modes", string.Join(",", DslCapabilities.UnsupportedCardKeys));
+        Assert.Equal("faces,modes", string.Join(",", DslCapabilities.UnsupportedCardKeys)); // 0.3.38: `faces` is still unsupported except as the dfc slot (manifest v06.dfc)
         Assert.Equal(1, DslVocabulary.WardMaxPerCard);
         Assert.Equal("tap/addMana/you", string.Join(",", DslVocabulary.ActivatedShapes.Select(a => a.Cost + "/" + a.Node + "/" + a.Target)));
         // unsupportedCardKeys: each key present => unsupported; absent => the same card loads.

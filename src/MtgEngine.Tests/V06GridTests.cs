@@ -211,12 +211,12 @@ public static class V06GridTests
         }
     }
 
-    public static Tally Random(ManifestOracle o, int draws, ulong seed)
+    public static Tally Random(ManifestOracle o, int draws, ulong seed, bool stopAtFirstMismatch = false)
     {
         var t = new Tally();
         var r = new V06Grid.Rand(seed);
         var fillers = V06Grid.AllFillers;
-        for (int n = 0; n < draws; n++)
+        for (int n = 0; n < draws && !(stopAtFirstMismatch && t.Mismatches.Count > 0); n++)
         {
             var f = fillers[r.Next(fillers.Length)];
             var pool = Pool(o, f);
@@ -279,6 +279,8 @@ public static class V06GridTests
         Assert.True(threw, "an effect node listed for an ability kind with no slot signature throws in SelfCheck");
     }
 
+    private const int AblationDraws = 100000;
+
     [MtgTest]
     public static void Test_V06_Ablation_DeleteConstraint_RandomLayerFails()
     {
@@ -289,8 +291,11 @@ public static class V06GridTests
                 var cs = m["v06"]!["constraints"]!.AsArray();
                 for (int i = cs.Count - 1; i >= 0; i--) if (cs[i]!["id"]!.GetValue<string>() == id) cs.RemoveAt(i);
             });
-            var t = Random(new ManifestOracle(lie), 20000, 0x6A09E667F3BCC908UL);
-            Assert.True(t.Mismatches.Count > 0, $"deleting constraint '{id}' must fail the random layer within 20,000 draws");
+            // 0.3.38: 100,000 draws, stopping at the first disagreement (batch 3's new selector fields and effect nodes dilute the
+            // slot pool, so a deleted constraint was first caught past draw 20,000).
+            var t = Random(new ManifestOracle(lie), AblationDraws, 0x6A09E667F3BCC908UL, stopAtFirstMismatch: true);
+            Assert.True(t.Mismatches.Count > 0, $"deleting constraint '{id}' must fail the random layer within {AblationDraws} draws");
+            Console.WriteLine($"  v06 ablation delete {id}: caught at draw {t.Cells}");
         }
     }
 
@@ -302,8 +307,9 @@ public static class V06GridTests
             foreach (var c in m["v06"]!["constraints"]!.AsArray())
                 if (c!["id"]!.GetValue<string>() == "sorceryTimingNotFromHand") c["if"]![1]!["op"] = "ne"; // zone != hand instead of zone == hand
         });
-        var t = Random(new ManifestOracle(lie), 20000, 0x6A09E667F3BCC908UL);
+        var t = Random(new ManifestOracle(lie), AblationDraws, 0x6A09E667F3BCC908UL, stopAtFirstMismatch: true);
         Assert.True(t.Mismatches.Count > 0, "swapping a constraint's predicate must fail the random layer");
+        Console.WriteLine($"  v06 ablation swap: caught at draw {t.Cells}");
     }
 
     [MtgTest]
@@ -391,15 +397,15 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.37", m.GetProperty("engine").GetString());
-        Assert.Equal("0.26", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.38", m.GetProperty("engine").GetString());
+        Assert.Equal("0.27", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");
         foreach (var k in new[] { "positions", "subtypes", "selector", "amount", "costs", "conditions", "abilityKinds", "effects", "staticNodes", "triggerShapes", "keywordExpansions", "constraints" })
             Assert.True(v.TryGetProperty(k, out _), "manifest v06 key " + k);
         // every defined position appears; positions with no hosting slot in 0.3.0 are reported by the next test
-        Assert.Equal(14, v.GetProperty("positions").GetArrayLength()); // 0.3.8: + damageRecipient; 0.3.16: + search; 0.3.21: + costAffected; 0.3.22: + costTargets; 0.3.37: + effectSource
+        Assert.Equal(16, v.GetProperty("positions").GetArrayLength()); // 0.3.8: + damageRecipient; 0.3.16: + search; 0.3.21: + costAffected; 0.3.22: + costTargets; 0.3.37: + effectSource; 0.3.38: + spellSpent, couldProduce
         // triggerShapes in the manifest is the table TryTrigger reads
         Assert.Equal(DslVocabulary.TriggerShapes["damage"].Length + DslVocabulary.TriggerShapesSince.Keys.Count(k => k.StartsWith("damage.")), v.GetProperty("triggerShapes").GetProperty("damage").GetArrayLength()); // 0.3.30: the v06 view adds the since-words
     }

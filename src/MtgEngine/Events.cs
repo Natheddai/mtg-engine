@@ -53,6 +53,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(BlockersDeclaredEvent), "blockers")]
 [JsonDerivedType(typeof(BlockerOrderEvent), "blockerOrder")]
 [JsonDerivedType(typeof(RemovedFromCombatEvent), "removedCombat")]
+[JsonDerivedType(typeof(FirstStrikeStepBeganEvent), "firstStrikeStepBegan")]
+[JsonDerivedType(typeof(CardRevealedEvent), "cardRevealed")]
 [JsonDerivedType(typeof(DamageDealtEvent), "damageDealt")]
 [JsonDerivedType(typeof(TokenCreatedEvent), "tokenCreated")]
 [JsonDerivedType(typeof(CounterChangedEvent), "counters")]
@@ -64,6 +66,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(PriorityResetEvent), "prioReset")]
 [JsonDerivedType(typeof(CoinFlippedEvent), "coin")]
 [JsonDerivedType(typeof(DiceRolledEvent), "diceRolled")]
+[JsonDerivedType(typeof(RandomChosenEvent), "randomChosen")]
+[JsonDerivedType(typeof(TransformedEvent), "transformed")] // 0.3.38 (v0.27, §5)
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
@@ -107,8 +111,14 @@ public sealed record ManaAbilityActivatedEvent(int Seq, int Player, int SourceOb
 public sealed record StepAdvancedEvent(int Seq, TurnStep NewStep) : GameEvent(Seq);
 
 // --- mana / tapping ---
-public sealed record ManaAddedEvent(int Seq, int PlayerIndex, ManaColor Color, int Amount) : GameEvent(Seq);
-public sealed record ManaPoolSetEvent(int Seq, int PlayerIndex, ManaPool NewPool) : GameEvent(Seq);
+/// <summary>0.3.38 (D72): <paramref name="Tag"/> set = the mana goes to a tagged pile (a restriction or a rider; serialised only then).</summary>
+public sealed record ManaAddedEvent(int Seq, int PlayerIndex, ManaColor Color, int Amount,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManaPile? Tag = null) : GameEvent(Seq);
+/// <summary>A payment's result. 0.3.38 (D72): the half paid for each hybrid symbol and the tagged piles spent, recorded for the
+/// reader (the applier installs NewPool only); serialised only when present.</summary>
+public sealed record ManaPoolSetEvent(int Seq, int PlayerIndex, ManaPool NewPool,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> HybridAs = default,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<PileUse> Spent = default) : GameEvent(Seq);
 public sealed record ObjectTappedEvent(int Seq, int ObjectId, bool Tapped) : GameEvent(Seq);
 
 /// <summary>AE (I20, CR 701.3): an attachment becomes attached to <paramref name="NewHost"/>, or unattached when it is null.
@@ -137,7 +147,9 @@ public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string
     // F (0.3.13, CR 716.3): cast as an Adventure; DefinitionId is then the Adventure's definition. Serialized only when true.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false,
     // CZ (0.3.23, CR 903.8): cast from the command zone (the applier counts it for the tax). Serialized only when true.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromCommandZone = false) : GameEvent(Seq);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromCommandZone = false,
+    // 0.3.38 (D72, 106.6): keywords a rider on the mana spent grants the permanent this spell becomes, until end of turn (400.7a).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default) : GameEvent(Seq);
 /// <summary>F (0.3.13, CR 716.3d): as an Adventure spell resolved, its controller exiled it; Player may play the exiled card
 /// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
 public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule) : GameEvent(Seq);
@@ -207,6 +219,13 @@ public sealed record AttackersDeclaredEvent(int Seq, int AttackingPlayer, Immuta
 public sealed record BlockersDeclaredEvent(int Seq, int DefendingPlayer, ImmutableArray<BlockAssignment> Assignments) : GameEvent(Seq);
 public sealed record BlockerOrderEvent(int Seq, int AttackerId, ImmutableArray<int> OrderedBlockerIds) : GameEvent(Seq);
 public sealed record RemovedFromCombatEvent(int Seq, int ObjectId, string Reason) : GameEvent(Seq);
+/// <summary>0.3.38 (ruling 41a321a-double-strike, 510.4, 702.4c-d, 702.7c): the first combat damage step began, and these attackers
+/// and blockers had first strike or double strike then (read from the characteristics view, I21). The second step's dealers are the
+/// remaining ones not in this set plus the remaining ones that have double strike then.</summary>
+public sealed record FirstStrikeStepBeganEvent(int Seq, ImmutableArray<int> FirstOrDoubleStrikers) : GameEvent(Seq);
+/// <summary>0.3.38 (701.20a, D71, walkthrough §2.3): PlayerIndex revealed hand card CardObjectId to stop an entry replacement of
+/// the object EnteringOldObjectId was (614.12a). A public fact; the card stays in the hand (no state change).</summary>
+public sealed record CardRevealedEvent(int Seq, int PlayerIndex, int CardObjectId, int EnteringOldObjectId) : GameEvent(Seq);
 /// <summary>
 /// Combat or ability damage, logged per source and recipient (simultaneous within a step).
 /// Arithmetic only: recipient damage/life adjusted by Amount; SourceController gains LifeGained (lifelink, stated).
@@ -239,6 +258,14 @@ public sealed record CoinFlippedEvent(int Seq, int PlayerIndex, bool Result, ulo
 /// from the game's seeded stream; the event states both the results and the stream's new state (I8, like a shuffle), so replay reads
 /// them from the log. One event per instruction: "whenever you roll one or more dice" triggers once per event.</summary>
 public sealed record DiceRolledEvent(int Seq, int PlayerIndex, int Sides, ImmutableArray<int> Results, ulong NewRngS) : GameEvent(Seq);
+/// <summary>0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5): an object chosen at random among the objects a selector matched as the
+/// effect resolved (not targeting). The pick is drawn from the game's seeded stream and stated here with its new state (I8, the
+/// DiceRolledEvent pattern), so replay reads it from the log. Among lists the candidates in battlefield order.</summary>
+public sealed record RandomChosenEvent(int Seq, ImmutableArray<int> Among, int Chosen, ulong NewRngS) : GameEvent(Seq);
+/// <summary>0.3.38 (v0.27, §4, D73; 701.27a, 701.27c): a permanent turned over: the same object, now with the given face up
+/// (DefinitionId names that face's definition); effects, counters, damage and attachments stay. A fact (I3), applied as a pure
+/// update (I4).</summary>
+public sealed record TransformedEvent(int Seq, int ObjectId, string DefinitionId, bool Transformed, int TransformCount) : GameEvent(Seq);
 public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
@@ -305,6 +332,7 @@ public static class EventApplier
             BlockersDeclaredEvent e => ApplyBlockers(s, e),
             BlockerOrderEvent e => ApplyBlockerOrder(s, e),
             RemovedFromCombatEvent e => ApplyRemovedCombat(s, e),
+            FirstStrikeStepBeganEvent e => s.Combat == null ? s : s with { Combat = s.Combat with { FirstStepStrikers = e.FirstOrDoubleStrikers.ToImmutableHashSet() } },
             DamageDealtEvent e => ApplyDamageDealt(s, e),
             TokenCreatedEvent e => ApplyTokenCreated(s, e),
             CounterChangedEvent e => ApplyCounters(s, e),
@@ -316,9 +344,12 @@ public static class EventApplier
             PriorityResetEvent e => s with { PriorityPlayer = e.NewPriorityPlayer, PassCount = 0 },
             CoinFlippedEvent e => ApplyCoin(s, e),
             DiceRolledEvent e => s with { Rng = new RngState(e.NewRngS) },
+            RandomChosenEvent e => s with { Rng = new RngState(e.NewRngS) },
+            TransformedEvent e => s with { Objects = s.Objects.SetItem(e.ObjectId, s.Objects[e.ObjectId] with { DefinitionId = e.DefinitionId, Transformed = e.Transformed, TransformCount = e.TransformCount }) },
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
             TokenCeasedEvent e => ApplyTokenCeased(s, e),
@@ -482,7 +513,7 @@ public static class EventApplier
     private static GameState ApplyManaAdded(GameState s, ManaAddedEvent e)
     {
         var p = s.Players[e.PlayerIndex];
-        var nm = p.Mana.Add(e.Color, e.Amount);
+        var nm = e.Tag is ManaPile t ? p.Mana.AddTagged(t with { Color = e.Color, Count = e.Amount }) : p.Mana.Add(e.Color, e.Amount);
         return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { Mana = nm }) };
     }
 
@@ -720,7 +751,7 @@ public static class EventApplier
             int key = so.CommanderKey ?? throw new InvalidOperationException($"Cast: {e.StackObjectId} from the command zone is not a commander.");
             p = p with { CommanderCasts = CommanderFolds.Bump(p.CommanderCasts, key) };
         }
-        var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets);
+        var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets, ManaRiders: e.ManaRiders);
         return s with
         {
             NextStackId = s.NextStackId + 1,
@@ -749,7 +780,8 @@ public static class EventApplier
         for (int i = 0; i < s.QueuedTriggers.Length; i++)
             if (s.QueuedTriggers[i].TriggerId == e.TriggerId) { qi = i; break; }
         if (qi < 0) throw new InvalidOperationException($"TriggerPlaced: queued trigger {e.TriggerId} missing.");
-        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump, TokenId = e.TokenId, TargetSpec = e.TargetSpec, Optional = e.Optional, Condition = e.Condition };
+        var item = new StackItem(e.StackId, StackItemKind.TriggeredAbility, e.DefinitionId, e.Controller, e.SourceObjectId, e.Targets, e.TriggerName, e.ConditionControlsDef, e.FromDelayed, e.Effect, e.EffectValue, e.DelayedUntilStep, e.EffectTargetPlayer, e.RequiresCommander) { ManaColor = e.ManaColor, Search = e.Search, Amount = e.Amount, Pump = e.Pump, TokenId = e.TokenId, TargetSpec = e.TargetSpec, Optional = e.Optional, Condition = e.Condition,
+            SourceTransformStamp = e.Effect == CardEffect.Transform && s.Objects.TryGetValue(e.SourceObjectId, out var tso) ? tso.TransformCount + 1 : 0 }; // 0.3.38 (701.27g)
         return s with
         {
             NextStackId = s.NextStackId + 1,
@@ -934,8 +966,13 @@ public static class EventApplier
     private static GameState ApplyAttackers(GameState s, AttackersDeclaredEvent e)
     {
         var attackers = e.Assignments.Select(a => new AttackerDecl(a.AttackerId, a.DefenderPlayerIndex)).ToImmutableArray();
+        // 0.3.38 (v0.27, §5): each declared attacker records the turn it attacked ("attacked this turn"; 508.1).
+        var objs = s.Objects;
+        foreach (var a in e.Assignments)
+            if (objs.TryGetValue(a.AttackerId, out var ao)) objs = objs.SetItem(a.AttackerId, ao with { AttackedTurn = s.TurnNumber });
         return s with
         {
+            Objects = objs,
             Combat = new CombatState(e.AttackingPlayer, attackers, ImmutableArray<BlockerDecl>.Empty,
                 ImmutableHashSet<int>.Empty, false, ImmutableArray<OrderedBlockers>.Empty,
                 ImmutableHashSet<int>.Empty),

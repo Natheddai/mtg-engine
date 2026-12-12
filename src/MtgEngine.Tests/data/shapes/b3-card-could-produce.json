@@ -1,0 +1,41 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_orchard",
+   "oracleId": "shape_orchard",
+   "name": "Shape Orchard",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "Exotic Orchard-shaped",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "couldProduce": {
+        "of": "permanent",
+        "types": [
+         "Land"
+        ],
+        "controller": "opponent"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

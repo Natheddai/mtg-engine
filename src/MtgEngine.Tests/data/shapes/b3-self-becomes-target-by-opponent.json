@@ -1,0 +1,47 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "shape_watched",
+   "oracleId": "shape_watched",
+   "name": "Shape Watched",
+   "manaCost": "{1}{U}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Shape Watched-shaped",
+   "subtypes": [
+    "Human"
+   ],
+   "power": 1,
+   "toughness": 3,
+   "colors": [
+    "U"
+   ],
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "becomesTarget",
+      "source": {
+       "self": true
+      },
+      "by": {
+       "controller": "opponent"
+      }
+     },
+     "effects": [
+      {
+       "node": "draw",
+       "count": 1,
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

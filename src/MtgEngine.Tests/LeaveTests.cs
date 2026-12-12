@@ -87,6 +87,7 @@ public static class LeaveTests
             ManaPaymentRequest mp => eng.SubmitDecision(new ManaPaymentResponse(mp.RequestId, mp.PlayerIndex, null)),
             TriggerOrderRequest to => eng.SubmitDecision(new TriggerOrderResponse(to.RequestId, to.PlayerIndex, to.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
             ReplacementOrderRequest ro => eng.SubmitDecision(new ReplacementOrderResponse(ro.RequestId, ro.PlayerIndex, ro.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
+            EntryChoiceRequest ec => eng.SubmitDecision(new EntryChoiceResponse(ec.RequestId, ec.PlayerIndex, TestHelpers.EntryPick(ec, rng))), // 0.3.38 (D71)
             ChooseCopyTargetsRequest cc => eng.SubmitDecision(new ChooseCopyTargetsResponse(cc.RequestId, cc.PlayerIndex, CopyPicks(eng, cc, rng))),
             AbilityTargetsRequest at => eng.SubmitDecision(new AbilityTargetsResponse(at.RequestId, at.PlayerIndex, ImmutableArray.Create(Pick(at.Options, rng)))),
             AbilityCostChoiceRequest ac => eng.SubmitDecision(new AbilityCostChoiceResponse(ac.RequestId, ac.PlayerIndex, rng.Next(ac.Options.Length))),

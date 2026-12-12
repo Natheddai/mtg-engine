@@ -1,7 +1,7 @@
 # Block map: the reviewer's universal build order vs the engine's vocabulary
 
 J item 7 (rulings d311b70, a47c668). For each block name in the reviewer's `notes/universal-build-order.md` (mtg-reviewer),
-the engine's own vocabulary at engine 0.3.37 / Card DSL v0.26, read from `contract/capabilities.json` and the open items in
+the engine's own vocabulary at engine 0.3.38 / Card DSL v0.27, read from `contract/capabilities.json` and the open items in
 `HANDOFF.md`. Built **from the block names only**, never from any Forge file. **supported** = the block's ordinary form loads
 and runs; **partial** = some forms; **missing** = no vocabulary yet. Like the note's counts, "supported" is an upper bound:
 amounts are fixed numbers or (0.3.25, v0.18) computed amounts in effect slots — `count`, `greatest`, `total`, `statOf`
@@ -14,9 +14,9 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 |---:|---|---|---|
 | 1 | `effect:Pump` | supported | effect `pump` (±N/±N or a computed amount, until end of turn or indefinite), `grantKeyword`; targeted, or the ability's own source (activated; triggered since 0.3.26) |
 | 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams, the equipped creature and (0.3.36) the source itself; (0.3.36) `grantAbility` (an activated or triggered ability, layer 6), `while` conditions `host`, `turn` and `controls` a selector, statics that work from the graveyard (`zone`). Missing: land-wide statics (O-20), the enchanted creature (O-10) |
-| 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount; (0.3.37) triggered: "that player" (`triggerPlayer`), a chosen target of any controller, "that much" (`eventAmount`), dealt by the trigger object (`source`) |
-| 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6) |
-| 5 | `effect:Destroy` | supported | effect `destroy` (target) |
+| 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount; (0.3.37) triggered: "that player" (`triggerPlayer`), a chosen target of any controller, "that much" (`eventAmount`), dealt by the trigger object (`source`); (0.3.38) triggered `targetCreature` / `targetAny` (115.4), damage to each [selector] in any ability (`eachTarget`) |
+| 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6); (0.3.38) spend restrictions and riders (106.6), "any colour that [selector] could produce" (106.7), fixed combinations, hybrid costs (107.4e), `activateIf` on mana abilities |
+| 5 | `effect:Destroy` | supported | effect `destroy` (target); (0.3.38) a creature chosen at random among a [selector] (`randomTarget`) |
 | 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords, their own abilities since 0.3.27), predefined Treasure, living weapon's Germ; from spells and (0.3.27) triggered abilities. Missing: token supertypes such as legendary (O-3), from activated abilities |
 | 7 | `trigger:ChangesZone` | supported | `entersBattlefield`, `dies`, `leavesBattlefield`; self and watcher sources, "one or more" (I22); "enters or attacks" and other lists (`orOn`, 0.3.26) |
 | 8 | `effect:Draw` | supported | effect `draw` |
@@ -39,7 +39,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 25 | `effect:Sacrifice` | partial | a cost; and (0.3.27) a triggered ability's "sacrifice it" (self). Missing: a chosen sacrifice ("sacrifice a creature", O-29), in spells and activated abilities |
 | 26 | `effect:ChangeZone[Graveyard->Battlefield]` | missing | no graveyard card targets |
 | 27 | `effect:Tap` | partial | (0.3.36) activated `tap` (target creature, 701.26a). Missing: in spells and triggered abilities, "tap all" |
-| 28 | `replace:Moved` | partial | `zoneChange`/`dies` with `skip` or `moveZone`; self entry replacements (`enterTapped`, `enterUntapped`, `enterWithCounters`, `unless`). Missing: other-scope entry replacements (O-15) |
+| 28 | `replace:Moved` | partial | `zoneChange`/`dies` with `skip` or `moveZone`; self entry replacements (`enterTapped`, `enterUntapped`, `enterWithCounters`, `unless`; 0.3.38: `unless` opponents, reveal from hand, enter as a copy, choose a type or colour; tokens too); (0.3.38) other-scope `enterTapped` ("[selector] enter tapped"). Missing: other other-scope entry nodes, a pay-life optional cost (shock lands) |
 | 29 | `effect:Charm` | missing | no modal spells |
 | 30 | `effect:Counter` | supported | effect `counter` (target spell) |
 | 31 | `effect:ChangeZone[Library->Battlefield]` | supported | `search` to `battlefield`/`battlefieldTapped`, any number of cards (0.3.18); own library only (O-21) |
@@ -89,3 +89,8 @@ double strike", "destroy that creature") and a blocks/becomesBlocked partner ("a
 603.3d; `by` an opponent or you), `attacks` `alone` (506.5), "if it entered untapped" (`entered`), selector fields `attachedBy`
 ("enchanted or equipped") and `anyOf` ("creature or Vehicle"), intervening-if `controls` with any selector and `atLeast`, and `is`
 (this object matches). Not yet: "beginning of combat"; `becomesTarget` from a copy or a changed target (O-44).
+
+**Outside the 60 blocks** (card batch 3, 0.3.38): transforming double-faced cards (`layout: "dfc"`, `faces`, effect `transform`;
+712, 701.27), "whenever you attack with at least N [selector]" (508.3d), selector fields `anyKeywords`, `notKeywords`,
+`attackedThisTurn` and `chosen`, opponents counted in `unless` and `activateIf`. Not yet: Phyrexian mana (O-45), modal
+double-faced and split cards, preparation (723, batch 5).

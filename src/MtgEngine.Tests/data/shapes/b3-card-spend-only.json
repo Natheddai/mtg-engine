@@ -1,0 +1,57 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_fili",
+   "oracleId": "shape_fili",
+   "name": "Shape Fili",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "text": "Fíli and Kíli, Joyous-shaped (its mana ability)",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "R",
+       "amount": 2,
+       "spendOnly": {
+        "cast": {
+         "anyOf": [
+          {
+           "subtypes": [
+            "Dwarf"
+           ]
+          },
+          {
+           "subtypes": [
+            "Equipment"
+           ]
+          },
+          {
+           "subtypes": [
+            "Saga"
+           ]
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

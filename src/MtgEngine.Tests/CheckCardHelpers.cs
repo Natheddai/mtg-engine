@@ -53,6 +53,26 @@ internal static class CheckCardHelpers
     internal static bool HostIsCommander(CardDefinition def)
         => EquipQualities(def).Any(q => q.TryGetProperty("commander", out var c) && c.ValueKind == JsonValueKind.True);
 
+    /// <summary>0.3.38 (D71, §2.5): a card that may enter as a copy of a [selector] permanent gets a helper permanent that matches the
+    /// selector (its types and subtypes; a {2} 2/2 creature when the selector names Creature or no type), on the battlefield first so
+    /// the copy choice has something to copy.</summary>
+    internal static string CopyId(CardDefinition def) => "smoke_copy__" + def.Id;
+    internal static Selector? CopySelector(CardDefinition def)
+        => (def.Replacements ?? new List<ReplacementDef>()).FirstOrDefault(x => x.ReplacesEvent == DslVocabulary.EntryEvent && x.CopyOf != null)?.CopyOf;
+    private static List<string> L(System.Collections.Immutable.ImmutableArray<string> a) => a.IsDefault ? new List<string>() : a.ToList();
+
+    /// <summary>0.3.38 (§7.1, K3): the helper instant the smoke casts at a card with a self becomesTarget trigger ({1}, target creature
+    /// gets +1/+0 until end of turn).</summary>
+    internal const string NudgeId = "smoke_nudge";
+    /// <summary>The player who casts the nudge for <paramref name="def"/> (1 = the opponent, unless every self becomesTarget
+    /// trigger's `by` names you), or null when it has none.</summary>
+    internal static int? NudgedBy(CardDefinition def)
+    {
+        var bt = (def.Triggers ?? new List<TriggerDef>()).Where(t => t.Source == null && t.On(TriggerEvent.BecomesTarget)).ToList();
+        if (bt.Count == 0) return null;
+        return bt.All(t => t.By?.Controller == "you") ? 0 : 1;
+    }
+
     /// <summary>The helper card definitions for every card in <paramref name="defs"/> (loaded through the DSL loader, schema 0.25).</summary>
     internal static IEnumerable<CardDefinition> Build(IEnumerable<CardDefinition> defs)
     {
@@ -77,6 +97,25 @@ internal static class CheckCardHelpers
                 i++;
             }
         }
+        foreach (var def in defs)
+            if (CopySelector(def) is { } cs)
+            {
+                var types = L(cs.Types);
+                bool creature = types.Count == 0 || types.Contains("Creature");
+                var more = types.Where(t => t != "Creature").ToList();
+                var subs = L(cs.Subtypes).Count > 0 ? L(cs.Subtypes) : L(cs.AnySubtypes).Take(1).ToList();
+                if (creature) cards.Add(Creature(CopyId(def), L(cs.Supertypes), subs.Count > 0 ? subs : new List<string> { "Scout" }, more));
+                else cards.Add(new JsonObject
+                {
+                    ["id"] = CopyId(def), ["oracleId"] = CopyId(def), ["name"] = CopyId(def), ["manaCost"] = "{2}",
+                    ["types"] = new JsonArray(more.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
+                    ["subtypes"] = new JsonArray(subs.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()), ["text"] = "check-card helper",
+                });
+            }
+        if (defs.Any(d => NudgedBy(d) != null))
+            cards.Add(JsonNode.Parse("{\"id\":\"" + NudgeId + "\",\"oracleId\":\"" + NudgeId + "\",\"name\":\"" + NudgeId + "\",\"manaCost\":\"{1}\",\"types\":[\"Instant\"],"
+                + "\"text\":\"check-card helper\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":0,\"duration\":\"untilEndOfTurn\","
+                + "\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}}"));
         if (cards.Count == 0) return Enumerable.Empty<CardDefinition>();
         var doc = new JsonObject { ["schemaVersion"] = "0.25", ["cards"] = cards };
         return DslLoader.LoadFromJson(doc.ToJsonString()).All;

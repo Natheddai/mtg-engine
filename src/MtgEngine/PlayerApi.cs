@@ -13,7 +13,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.1.1"; // 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
+    public const string Version = "1.2.0"; // 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -57,7 +57,11 @@ public sealed record PermanentView(
     ManaCost? WardCost,
     int? CommanderKey,
     int? AttackingPlayer,
-    ImmutableArray<int> BlockingAttackers);
+    ImmutableArray<int> BlockingAttackers,
+    // 1.2.0 (engine 0.3.38, D71/D73): the creature type or colour chosen as it entered (public, 614.1c), and whether it is
+    // transformed (its back face up, 712.8). Left out of the JSON when unset, so 1.1.x readers see the same bytes.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Chosen = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Transformed = false);
 
 public sealed record StackItemView(
     int StackId, StackItemKind Kind, string DefinitionId, int Controller,
@@ -249,7 +253,7 @@ public sealed partial class GameEngine
             o.Damage, o.IsToken, o.PlusOneCounters, host?.Id, hostPlayer, here,
             types.ToImmutableArray(), subtypes.ToImmutableArray(), EffectHooks.EffectiveColors(o, s, Cards).ToImmutableArray(), p, t,
             EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal).ToImmutableArray(),
-            EffectHooks.EffectiveWard(o, s, Cards), o.CommanderKey, attacking, blocking);
+            EffectHooks.EffectiveWard(o, s, Cards), o.CommanderKey, attacking, blocking, o.ChosenType ?? o.ChosenColor, o.Transformed); // 0.3.38: the face that is up is public (712.8)
     }
 
     // ------------------------------------------------------------------ card facts (ruling f6653ff item 4)
@@ -322,6 +326,12 @@ public sealed partial class GameEngine
             case TargetSelectionRequest ts: yield return ts.DefinitionId; break;
             case ChooseCopyTargetsRequest cc: yield return cc.CopiedDefinitionId; break;
             case ManaPaymentRequest mp: yield return mp.DefinitionId; break;
+            case EntryChoiceRequest ec: // 1.2.0 (D71): the entering card, and the cards a reveal or copy choice lists (own hand, battlefield)
+                yield return ec.DefinitionId;
+                foreach (var opt in ec.Options)
+                    if (int.TryParse(opt, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int oid)
+                        && State.Objects.TryGetValue(oid, out var oo)) yield return oo.DefinitionId;
+                break;
         }
     }
 }

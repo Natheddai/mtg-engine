@@ -121,11 +121,23 @@ public static class TestHelpers
     /// pending so a test can answer with a custom order (default true: answer
     /// with the proposed order, reproducing pre-616.1 behavior).</summary>
     public static bool AutoAnswerReplacementOrder = true;
+    /// <summary>0.3.38 (D71): answer EntryChoiceRequests (reveal / copy / choose as it enters) automatically.</summary>
+    internal static bool AutoAnswerEntryChoice = true;
+    internal static string EntryPick(EntryChoiceRequest ecr, Random? rng)
+    {
+        if (rng == null) return ecr.Options.Length > 0 ? ecr.Options[0] : "none";
+        int n = ecr.Options.Length + (ecr.AllowNone ? 1 : 0);
+        int i = rng.Next(n);
+        return i < ecr.Options.Length ? ecr.Options[i] : "none";
+    }
 
     /// <summary>When false, AutoHandleNonPriority leaves ChooseCopyTargetsRequest
     /// pending so a test can answer explicitly (default true: keep the copied
     /// spell's targets when legal, else the first legal options).</summary>
     public static bool AutoAnswerChooseCopyTargets = true;
+    /// <summary>0.3.38 (§7.2, K3): answer a triggered ability's target question (603.3d, several legal targets): an opponent
+    /// player when one is offered, else the first option. Off by default (tests answer it); check-card turns it on.</summary>
+    internal static bool AutoAnswerTriggerTargets;
     /// <summary>I: answer SearchLibrary/ArrangeLibraryTop/AssignFoundCards deterministically (SearchBot, rng null).</summary>
     public static bool AutoAnswerSearch = true;
     /// <summary>0.3.29: the answer AutoHandleNonPriority gives an OptionalEffectRequest ("you may"); null leaves it pending.</summary>
@@ -140,6 +152,13 @@ public static class TestHelpers
         int guard = 0;
         while (guard++ < 50)
         {
+            if (AutoAnswerTriggerTargets && eng.Pending is AbilityTargetsRequest { TriggerId: not null } atq && atq.Options.Length > 0)
+            {
+                var pick = atq.Options.FirstOrDefault(o => o.Type == TargetType.Player && o.Id != atq.PlayerIndex) ?? atq.Options[0];
+                var rt = eng.SubmitDecision(new AbilityTargetsResponse(atq.RequestId, atq.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                if (!rt.Ok) throw new Exception("trigger target answer rejected: " + rt.Rejection?.Reason);
+                continue;
+            }
             if (eng.Pending is TriggerOrderRequest tor)
             {
                 ImmutableArray<int> order = tor.TriggerIds;
@@ -155,6 +174,15 @@ public static class TestHelpers
                 if (rng != null) order = order.OrderBy(_ => rng.Next()).ToImmutableArray();
                 var r = eng.SubmitDecision(new ReplacementOrderResponse(ror.RequestId, ror.PlayerIndex, order));
                 if (!r.Ok) throw new Exception("ReplacementOrder failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerEntryChoice && eng.Pending is EntryChoiceRequest ecr)
+            {
+                // 0.3.38 (D71): default = the first option (reveal the first matching card, copy the first permanent, choose the
+                // first type/colour); seeded: any option, or none where the choice is optional.
+                string pick = EntryPick(ecr, rng);
+                var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick));
+                if (!r.Ok) throw new Exception("EntryChoice failed: " + r.Rejection?.Reason);
                 continue;
             }
             if (AutoAnswerSearch && SearchBot.Respond(eng.Pending, null) is DecisionResponse sresp) // I: deterministic search answers

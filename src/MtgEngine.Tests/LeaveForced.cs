@@ -142,6 +142,7 @@ internal static class LeaveForced
         ("CommanderZoneChoiceRequest (903.9b)", CommandZoneTests.LeaveSetup903_9b), // CZ part B (0.3.24): leave cases (d), (e)
         ("AbilityTargetsRequest (trigger, 603.3d)", TriggeredTargetTests.LeaveSetup), // 0.3.28: a trigger's target, placement recomputed
         ("OptionalEffectRequest", OptionalEffectTests.LeaveSetup), // 0.3.29: "you may" mid-list; the asker leaving skips it (INT-11)
+        ("EntryChoiceRequest", B3EntryTests.LeaveSetup), // 0.3.38 (D71): an "as this enters" choice; the chooser leaving: the card is gone (800.4a)
         ("TargetSelectionRequest", () =>
         {
             var eng = Game4(Mono("swamp", ("murder", 10)), Filler, Filler, Filler);

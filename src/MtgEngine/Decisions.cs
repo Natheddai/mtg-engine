@@ -32,6 +32,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(CommanderZoneChoiceRequest), "commanderZoneChoice")]
 [JsonDerivedType(typeof(OptionalEffectRequest), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesRequest), "manaSources")]
+[JsonDerivedType(typeof(EntryChoiceRequest), "entryChoice")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind);
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
@@ -122,7 +123,10 @@ public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost
 
 /// <summary>0.3.2: choose the color of mana an ability adds ("add one mana of any color", "add {R} or {W}"), asked as the ability
 /// resolves (605.3b), after its costs. Options are every color it can add; Amount is how many of that color.</summary>
-public sealed record ManaChoiceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Amount, ImmutableArray<ManaColor> Options)
+/// 0.3.38 (v0.27, D72): Combinations set = the choice is among these lists of mana ("{R}{R}, {R}{W}, or {W}{W}"); OptionIndex
+/// then picks one list and Options is empty.
+public sealed record ManaChoiceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Amount, ImmutableArray<ManaColor> Options,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null)
     : DecisionRequest(RequestId, PlayerIndex, "ManaChoice");
 
 /// <summary>I (0.3.16, CR 701.23a/b/d): the searcher looks at every card of the library (Cards, library order) and finds
@@ -141,6 +145,13 @@ public sealed record AssignFoundCardsRequest(int RequestId, int PlayerIndex, int
 /// names the rule offering it ("704.6d").</summary>
 public sealed record CommanderZoneChoiceRequest(int RequestId, int PlayerIndex, int ObjectId, string Rule, string Description)
     : DecisionRequest(RequestId, PlayerIndex, "CommanderZoneChoice");
+/// <summary>0.3.38 (D71, walkthrough §2.1; 614.12a, 614.1c, 707.5): a choice made as a permanent enters, asked of the player it
+/// enters under. EntryObjectId: the moving object (its id before the move); DefinitionId: the definition it enters with. Kind:
+/// reveal (a hand card id, or "none") | copy (a battlefield permanent id, or "none" when AllowNone) | creatureType | color. Options:
+/// every legal choice (ids as invariant strings), recomputed fresh at every re-run of the pass (I18).</summary>
+public sealed record EntryChoiceRequest(int RequestId, int PlayerIndex, int EntryObjectId, string DefinitionId, string EntryKind,
+    ImmutableArray<string> Options, bool AllowNone, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "EntryChoice");
 
 /// <summary>0.3.29 (603.5, 608.2c, 608.2d; walkthrough 2026-12-03 §A, ruling 55a36c4): "you may" — the controller of the resolving
 /// ability (or of the spell) chooses whether to perform effect EffectIndex of stack item SourceStackId. Asked as the effect is
@@ -149,8 +160,13 @@ public sealed record OptionalEffectRequest(int RequestId, int PlayerIndex, int S
     : DecisionRequest(RequestId, PlayerIndex, "OptionalEffect");
 
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>
-public sealed record ManaAllocation(int White, int Blue, int Black, int Red, int Green, int Colorless)
+/// 0.3.38 (D72): HybridAs = the half paid for each hybrid symbol (one option per payable way); ByRule = pay by the engine's default
+/// rule (ManaPool.Pay), the one option offered when the pool holds tagged mana. Both serialised only when set.
+public sealed record ManaAllocation(int White, int Blue, int Black, int Red, int Green, int Colorless,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> HybridAs = default,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool ByRule = false)
 {
+    public Dictionary<ManaColor, int>? ToGenericFromOrRule() => ByRule ? null : ToGenericFrom();
     public Dictionary<ManaColor, int> ToGenericFrom() => new()
     {
         [ManaColor.White] = White, [ManaColor.Blue] = Blue, [ManaColor.Black] = Black,
@@ -207,6 +223,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(ArrangeLibraryTopResponse), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
 [JsonDerivedType(typeof(CommanderZoneChoiceResponse), "commanderZoneChoice")]
+[JsonDerivedType(typeof(EntryChoiceResponse), "entryChoice")]
 [JsonDerivedType(typeof(OptionalEffectResponse), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesResponse), "manaSources")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
@@ -227,11 +244,17 @@ public sealed record ArrangeLibraryTopResponse(int RequestId, int PlayerIndex, I
 public sealed record AssignFoundCardsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardForSlot) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>CZ: true = put the commander into the command zone.</summary>
 public sealed record CommanderZoneChoiceResponse(int RequestId, int PlayerIndex, bool ToCommandZone) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.38 (D71): Choice is one of the request's Options, or "none" where AllowNone.</summary>
+public sealed record EntryChoiceResponse(int RequestId, int PlayerIndex, string Choice) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.29: true = perform the optional effect ("you may"); false = skip it and every `ifYouDid` effect that follows it.</summary>
 public sealed record OptionalEffectResponse(int RequestId, int PlayerIndex, bool Use) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record TargetSelectionResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ChooseCopyTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
-public sealed record ManaPaymentResponse(int RequestId, int PlayerIndex, Dictionary<ManaColor, int>? GenericFrom) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.38 (D72): HybridAs names the half paid for each hybrid symbol of the cost, in order ("R", "W", "2"); FromPiles the tagged
+/// piles to spend (indexes into Available.Tagged). Either may be left out: the engine's default rule (ManaPool.Pay) pays then.</summary>
+public sealed record ManaPaymentResponse(int RequestId, int PlayerIndex, Dictionary<ManaColor, int>? GenericFrom,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? HybridAs = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<PileUse>? FromPiles = null) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record TriggerOrderResponse(int RequestId, int PlayerIndex, ImmutableArray<int> OrderedTriggerIds) : DecisionResponse(RequestId, PlayerIndex);
 
 /// <summary>616.1: order the simultaneous replacements applying to one event.

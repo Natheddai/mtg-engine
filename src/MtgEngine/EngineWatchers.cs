@@ -413,6 +413,7 @@ public sealed partial class GameEngine
                 if (tr.Alone && attackers.Count != 1 && (TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5: the only creature declared)
                 var matched = attackers.Where(a => State.Objects.TryGetValue(a, out var ao) && ao.Zone == Zone.Battlefield
                     && Selectors.Matches(tr.Source, LiveCandidate(ao), new SelectorContext(wid, wctl, host))).ToList();
+                if (tr.AtLeast > 0 && matched.Count < tr.AtLeast && (TestB3AttackAblation & B3AttackAblation.AtLeastIgnored) == 0) continue; // 0.3.38 (508.3d): at least N of them
                 QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), matched.Select(_ => declSeq).ToList(), EffectHooks.LastKnownOf(w, State, Cards), "attacks", matched);
             }
         }
@@ -424,6 +425,11 @@ public sealed partial class GameEngine
     /// triggers becomesTapped (603.2e ignored).</summary>
     [Flags] internal enum B2Ablation { None = 0, CopyIsCast = 1, EnterTappedTriggers = 2, AloneIgnored = 4, EnteredIgnored = 8 }
     internal static B2Ablation TestB2Ablation { get; set; }
+    /// <summary>TEST-ONLY ablations (0.3.38, rule 10): the "at least N" threshold is ignored (any one matching attacker triggers);
+    /// a random choice draws from a fresh stream and leaves the game's stream where it was (I8); a transform trigger ignores
+    /// whether its source has transformed since it was put on the stack (701.27g).</summary>
+    [Flags] internal enum B3AttackAblation { None = 0, AtLeastIgnored = 1, RandomFreshStream = 2, TransformIgnoresStamp = 4 }
+    internal static B3AttackAblation TestB3AttackAblation { get; set; }
 
     /// <summary>One trigger of `tr` on watcher/source `wid`, with its trigger object and the event's player and amount stamped (§5.2-5.3).</summary>
     private void QueueOne(TriggerDef tr, CardDefinition wdef, int wid, int wctl, int seq, LastKnownInfo wlki, string what, int? triggerObject, int? eventPlayer, int? eventAmount = null)

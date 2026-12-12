@@ -49,7 +49,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D38 | 0.3.7, slice E1 | One event is one trigger group |
 | D39 | 0.3.8, slice E2 | Attack and combat-damage triggers through the same groups |
 | D40 | 0.3.9 | Stored-controller sweep; I23 |
-| D41 | 0.3.10, slice C1 | Entry replacements are synthesised self entries; tokens ignore them |
+| D41 | 0.3.10, slice C1 | Entry replacements are synthesised self entries; tokens ignore them (token part superseded by D71, 0.3.38: a token applies its own self entries, printed or copied) |
 | D42 | 0.3.10, slice C1 | Self entries after a redirect, and 614.12's view: two approximations |
 | D43 | 0.3.11, slice D1 | Commander identity from definition data; a second commander rides GameCreatedEvent |
 | D44 | 0.3.11, slice D2 | Predefined tokens are loader-parsed DSL data; `requiredUnless`; artifact tokens |
@@ -77,6 +77,9 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D68 | 0.3.34, mana abilities while paying | Targets are chosen before paying (601.2c) and a short pool is topped up by the payer's {T}-only mana sources at 601.2g (`ManaSourcesRequest`, staged, committed first); an activation offers the targets those sources can pay for (declared approximation until cancel exists); other mana abilities stay "float first" (D67 is reserved for the combat preview) |
 | D69 | 0.3.36, card batch 1 (Equipment and keyword grants) | Protection, shroud, landwalk and granted ward are keywords (canonical `protection:<C>`, `landwalk:<selector>`, `ward:<mana>`), so layer 6 grants and "loses all abilities" handle them; every target path asks one `WhyUntargetable`, blocking one `WhyCantBlock`; a granted ability lives on its source's definition and reaches the host by a layer-6 entry; static `while` conditions read "you" as the source's controller (109.5) |
 | D70 | 0.3.37, card batch 2 (triggers, counters, conditions) | Cast, tapped and target triggers are detected from the logged event in `Append` (never in replay); "that player" / "that much" / the trigger object are stamped on the queued trigger (I7); a triggered chosen target of any controller (players too) goes through one legality path (`TriggerTargetLegal`) with ward paid from the pool at placement; hone counters are a rule of the counter read in `LayeredPT`; a v0.6 intervening-if rides whole and is read at trigger, placement and resolution; new keyword values carry `keywordsSince` |
+| D71 | 0.3.38, card batch 3 (entry choices, other-scope entries) | Every choice made as a permanent enters (reveal, copy, creature type, colour) is one `EntryChoiceRequest` asked inside the replacement pass (D56's Ask/stage/re-run path, I18); a copy entry applies first (616.1c) and the self entries are then recomputed from the copied definition (616.1f, O-26 closed for entries); a token applies its own self entries, printed or copied (D41's token exclusion lifted, O-16 closed); other-scope entries are stored entries decided on the object as it would exist on the battlefield and apply to tokens; a chosen value is stored on the object and bound into a selector before evaluation (I21) |
+| D72 | 0.3.38, card batch 3 (tagged mana, hybrid) | The pool keeps restricted and rider mana as tagged piles naming their source ability (106.4, 106.6); a payment names piles or takes the default order (legal restricted, matching rider, untagged, other rider) and the result is logged (I8); hybrid symbols are pairs of halves, mana value the larger (202.3f), paid as the payer names or the first payable half, logged; unknown mana symbols are a named `Unimplemented`; the manifest's top-level `triggerShapes` stays derived from the loader's table (I12) |
+| D73 | 0.3.38, card batch 3 (faces, transform, Path of Mettle pieces) | A transforming double-faced card is two linked definitions (D46's pattern); `Transformed` on the object picks the printed definition the view starts from (I10); `TransformedEvent` flips it and 701.27g is a stamp on the stack item; "attacked this turn" is `GameObject.AttackedTurn`, which moves the full hash of the 0.2.19 golden logs, so gate 3 zeroes that one field; a random choice draws the engine's seeded stream (I8); `eachCreatureOpponentsControl` is an alias of its selector in every position |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -801,3 +804,53 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   values to a schema MINOR wherever a keyword is named; `shroud` and `cant_be_blocked` are retro-gated at 0.25. (8) *Entry state*:
   "if it entered untapped" is the trigger field `entered` read on the entered permanent after the event (603.6a), not `state` on the
   source (walkthrough §2.5 deviation, one field instead of a selector position).
+- 2026-12-12 (0.3.38, card batch 3, rulings 72e517c-batch3 and 41a321a, walkthrough 2026-12-12-batch3-lands-and-entering) — **D71.**
+  (1) *One entry-choice path* (614.12a, 614.1c, 707.5): reveal, copy, creature type and colour are each an `EntryChoiceRequest`
+  asked of the player the object enters under, at the entry replacement that needs it. The pass returns `Ask` as D56's commander
+  choice does; nothing is committed; at resume the pass re-runs from the rebuilt base event and applies the logged answers, with
+  options recomputed (a vanished option is a rejection, I15). Outcomes are events only: `CardRevealedEvent` (701.20a), the copy
+  through `CopyIntent` into `AppendReplaced` (I6), the chosen value on the moved object. The reveal is asked even when the land would
+  enter tapped anyway (ruling 41a321a Q2). (2) *Copy first* (616.1c): an enter-as-copy entry applies before the others, then the
+  self entries are synthesised again from the copied definition and applied (616.1f; O-26 closed for entry events). Attachment,
+  counters, tapped state and a chosen value are not copied (707.2). (3) *Tokens* (supersedes D41's token rule; ruling 41a321a Q1;
+  111.1, 614.12): a token runs the same self-entry path as a card, so a token copy of a creature that "enters with a +1/+1 counter"
+  enters with it (O-16 closed). The only predefined token, Treasure (111.10a), has no self entry, so no predefined token changes.
+  (4) *Other-scope entries* (614.1d): `scope: "other"` entries are stored entries of a permanent on the battlefield, found by the
+  existing active-entry loop; `affected` is evaluated on a pure hypothetical state where the object is on the battlefield under the
+  controller it enters under, with the definition it will have after the replacements already applied; rebuilt whenever 616.1f
+  re-runs. They apply to tokens (Q7). Only `enterTapped` is an other-scope node. (5) *Chosen values* (614.12a): `ChosenType` and
+  `ChosenColor` on the object (JsonIgnore when unset), cleared on leaving (400.7), public in `PermanentView.Chosen`; a selector's
+  `{"chosen": ...}` is a placeholder bound to the source's stored value before evaluation (I21); unbound it matches nothing.
+  (6) *opponents atLeast* counts opponents still in the game when the entry is decided (800.4a). Rejected: deciding `affected` on
+  the state before the move (ablation `OtherOnOldState`, shown failing).
+- 2026-12-12 (0.3.38, card batch 3) — **D72.** (1) *Tagged mana* (106.4, 106.6): `ManaPool.Tagged` holds piles
+  `(Color, Count, SourceDefinitionId, AbilityIndex, Restricted)` that name their restriction or rider by reference; untagged mana keeps
+  the six counts; `Tagged` is JsonIgnore when empty so every existing log is byte-identical. A restricted pile pays only a cast spell
+  whose characteristics match at 601.2h, never an ability cost. (2) *Who picks* (601.2h): a payment response may name piles
+  (`FromPiles`); when it names none the engine's default order applies (ruling 41a321a Q5): restricted piles legal for this spell,
+  then rider piles whose `spentOn` matches this spell, then untagged mana, then other rider piles; the piles spent are written into
+  the logged `ManaPoolSetEvent` (I8), so replay never re-decides. (3) *Riders* (Carnelian Orb 2022-06-10): rider mana that pays part
+  of a spell that is a matching spell when spent records the grant on the stack item; the permanent gets the keyword until end of
+  turn. (4) *Hybrid* (107.4e, 202.2d, 202.3f, 903.4): a hybrid symbol is a pair of halves (a colour or a generic number); each colour
+  counts for colour and identity; mana value counts the larger half; payment uses the halves the response names (`HybridAs`) or the
+  first payable half in symbol order, logged. Generic reductions reduce only the generic part (118.7a). (5) *Unknown mana symbols*
+  (F1): `{R/W}` before 0.27, Phyrexian (107.4f, O-45) and any other unknown symbol are a named `Unimplemented` cause (check-card
+  exit 2), never a parse exception. (6) *Fixed point* (106.7): "any colour that [selector] could produce" is a least fixed point over
+  the lands it reads (start empty; ablation `GreatestFixedPoint` shown failing). (7) *Legacy triggerShapes* (ruling 41a321a): the
+  manifest's top-level `triggerShapes` is derived from `DslVocabulary.TriggerShapes`, the table the pre-0.6 loader's `TryTrigger`
+  reads (I12, pinned by `Test_B3_TriggerShapes_LegacyIsTheLoaderTable_V06AddsSince`); `v06.triggerShapes` adds the
+  `triggerShapesSince` words. Nothing needs it frozen.
+- 2026-12-12 (0.3.38, card batch 3) — **D73.** (1) *Faces* (712): `layout: "dfc"` with `faces: [front, back]` registers two linked
+  definitions (`BackFaceId` / `FrontFaceOf`, D46's adventure pattern); the deck names the front. `GameObject.Transformed` chooses the
+  printed definition the characteristics view starts from (I10, I21); outside the battlefield and the stack only the front exists
+  (712.6a, 400.7). Mana value of a transformed permanent is its front's (712.6d); colour identity is both faces (903.4d); a copy
+  copies the face that is up (707.8). (2) *Transform* (701.27a/c/g): `TransformedEvent` flips the object in place; a transform
+  ability's stack item records the source's `TransformCount + 1`, and it transforms only if the count still matches. (3) *Attacked
+  this turn* (508.1): `GameObject.AttackedTurn`, set from `AttackersDeclaredEvent`, read through `CharView.AttackedThisTurn`.
+  Declared: the 0.2.19 golden logs' own declarations now set it, so all eight full state hashes move by that field alone (bisected
+  to 80e33c6); gate 3 (ruling 1cad938) compares with `AttackedTurn` zeroed, pins that all eight move, and a later field may join only
+  with a DECISIONS entry. (4) *Random* (Metzali): a choice "at random" draws the engine's one seeded RNG and logs the pick (I8).
+  (5) *Damage to each*: `eachTarget` and `randomTarget` take `damage` and `destroy` over a permanent selector. (6) *Alias* (ruling
+  41a321a Q6): `eachCreatureOpponentsControl` stays as a manifest-marked alias of
+  `{"controller":"opponent","mode":"each","of":"permanent","types":["Creature"]}` and is legal wherever that selector is; the
+  spell-only special case is removed.

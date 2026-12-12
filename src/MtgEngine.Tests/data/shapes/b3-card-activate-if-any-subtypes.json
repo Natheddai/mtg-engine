@@ -1,0 +1,63 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_verge",
+   "oracleId": "shape_verge",
+   "name": "Shape Verge",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "Sunbillow Verge-shaped",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "W"
+      }
+     ]
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "U"
+      }
+     ],
+     "activateIf": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "anySubtypes": [
+        "Island",
+        "Plains"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

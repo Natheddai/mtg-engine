@@ -1,0 +1,168 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_path",
+   "oracleId": "shape_path",
+   "name": "Shape Path // Shape Tower",
+   "layout": "dfc",
+   "faces": [
+    {
+     "name": "Shape Path",
+     "manaCost": "{R}{W}",
+     "types": [
+      "Enchantment"
+     ],
+     "supertypes": [
+      "Legendary"
+     ],
+     "colors": [
+      "R",
+      "W"
+     ],
+     "abilities": [
+      {
+       "kind": "triggered",
+       "trigger": {
+        "on": "entersBattlefield",
+        "source": {
+         "self": true
+        }
+       },
+       "effects": [
+        {
+         "node": "damage",
+         "amount": 1,
+         "target": {
+          "mode": "each",
+          "of": "permanent",
+          "types": [
+           "Creature"
+          ],
+          "notKeywords": [
+           "double_strike",
+           "first_strike",
+           "haste",
+           "vigilance"
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "kind": "triggered",
+       "trigger": {
+        "on": "attacks",
+        "source": {
+         "controller": "you",
+         "of": "permanent",
+         "types": [
+          "Creature"
+         ],
+         "anyKeywords": [
+          "double_strike",
+          "first_strike",
+          "haste",
+          "vigilance"
+         ]
+        },
+        "atLeast": 2
+       },
+       "effects": [
+        {
+         "node": "transform",
+         "target": {
+          "self": true
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Shape Tower",
+     "types": [
+      "Land"
+     ],
+     "supertypes": [
+      "Legendary"
+     ],
+     "abilities": [
+      {
+       "kind": "activated",
+       "costs": [
+        {
+         "cost": "tap"
+        }
+       ],
+       "effects": [
+        {
+         "node": "addMana",
+         "target": {
+          "controller": "you",
+          "of": "player"
+         },
+         "color": "W",
+         "orColors": [
+          "U",
+          "B",
+          "R",
+          "G"
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "activated",
+       "costs": [
+        {
+         "cost": "mana",
+         "amount": "{1}{R}"
+        },
+        {
+         "cost": "tap"
+        }
+       ],
+       "effects": [
+        {
+         "node": "damage",
+         "amount": 2,
+         "target": {
+          "controller": "opponent",
+          "mode": "each",
+          "of": "player"
+         }
+        }
+       ]
+      },
+      {
+       "kind": "activated",
+       "costs": [
+        {
+         "cost": "mana",
+         "amount": "{2}{W}"
+        },
+        {
+         "cost": "tap"
+        }
+       ],
+       "effects": [
+        {
+         "node": "destroy",
+         "target": {
+          "mode": "random",
+          "of": "permanent",
+          "types": [
+           "Creature"
+          ],
+          "attackedThisTurn": true
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

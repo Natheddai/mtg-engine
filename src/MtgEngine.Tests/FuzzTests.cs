@@ -80,6 +80,7 @@ public static partial class FuzzTests
         foreach (var d in MultiTypeTests.FuzzLoad()) merged[d.Id] = d; // 0.3.33: one card of each multi-type combination
         foreach (var d in B1GrantTests.Db().All.Where(d => Batch1FuzzIds.Contains(d.Id))) merged[d.Id] = d; // 0.3.36: card batch 1
         foreach (var d in B2TriggerTests.Db().All.Where(d => Batch2FuzzIds.Contains(d.Id))) merged[d.Id] = d; // 0.3.37: card batch 2
+        foreach (var d in B3FacesTests.Db().All.Where(d => Batch3FuzzIds.Concat(Batch3SeatIds).Contains(d.Id.Split("::")[0]))) merged[d.Id] = d; // 0.3.38: batch 3 (and back faces)
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -354,10 +355,11 @@ public static partial class FuzzTests
         // pending (or none) holds no staging.
         var rorPending = eng.Pending as ReplacementOrderRequest;
         var czPending = eng.Pending as CommanderZoneChoiceRequest is { Rule: "903.9b" } czq ? czq : null; // CZ part B: the pass stopped to ask
-        bool isReplPending = rorPending != null || czPending != null;
+        var ecPending = eng.Pending as EntryChoiceRequest; // 0.3.38 (D71): an entry choice pauses the same pass, with its inputs staged
+        bool isReplPending = rorPending != null || czPending != null || ecPending != null;
         var staged = eng.StagedReplacement;
         if (isReplPending != (staged != null))
-            throw new Exception("Staging/pending mismatch: ReplacementOrderRequest (or 903.9b answer) pending without (or without) staged inputs.");
+            throw new Exception("Staging/pending mismatch: ReplacementOrderRequest (or 903.9b answer, or entry choice) pending without (or without) staged inputs.");
         if (isReplPending && staged != null)
         {
             if (eng.Pending!.RequestId != staged.Value.RequestId) throw new Exception("Staged request id mismatch.");
@@ -582,6 +584,12 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: order rejected: {r.Rejection}");
                         break;
                     }
+                case EntryChoiceRequest ecr:
+                    {
+                        var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, TestHelpers.EntryPick(ecr, rng)));
+                        if (!r.Ok) throw new Exception($"seed {seed}: entry choice rejected: {r.Rejection}");
+                        break;
+                    }
                 case ReplacementOrderRequest ror:
                     {
                         var order = ror.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
@@ -663,6 +671,21 @@ public static partial class FuzzTests
             if (!GameSerialization.StatesEqual(eng.State, rebuilt))
                 throw new Exception($"seed {seed}: replay mismatch");
         }
+    }
+
+    /// <summary>0.3.38 regression (builder's own bug, found by the batch 3 fuzz arm): seed 51 offered an activation whose mana plan
+    /// needed tagged (rider) mana already in the pool. PlanFor's whole-set check counted it, its step check did not, and no variant
+    /// was left to pick ("Sequence contains no elements"). PlanFor now flattens the pool once, as Feasible does. The game runs to
+    /// its end through ValidateState, and its log replays to the same state.</summary>
+    [MtgTest]
+    public static void Test_Fuzz_B3_Seed51_TaggedManaPlan()
+    {
+        GameEngine? last = null;
+        OnGameEnd = (_, e) => last = e;
+        try { RunOneManaAwareSeed(51); }
+        finally { OnGameEnd = null; }
+        Assert.True(last != null, "seed 51 played to its end");
+        Assert.True(GameSerialization.StatesEqual(last!.State, GameEngine.RebuildFromLog(last.Log.ToList())), "seed 51 replays from its log");
     }
 
     public static string RunSeedRangeJson(int start, int count)
@@ -758,6 +781,11 @@ public static partial class FuzzTests
                 // watcher of artifacts (Soulcleaver), entered untapped (Mine) and a warded chosen target (PumpFoe) in seed % 8 == 0,
                 // added without drawing from any random stream. TestExcludeBatch2 (fuzz-digest exclude-batch2) leaves them out.
                 if (seed % 8 == 0 && !TestExcludeBatch2) d.AddRange(Batch2FuzzIds);
+                // 0.3.38 (card batch 3, ruling 72e517c-batch3, walkthrough §9.2): the batch's cards in seed % 8 == 3 (Plateau's red and
+                // white mana: hybrid {R/W}, Fili's and the Orb's spells), with Authority of the Consuls on even seats and two reveal lands
+                // on odd ones, so other-scope entries and entry choices meet; added without drawing from any random stream.
+                // TestExcludeBatch3 (fuzz-digest exclude-batch3) leaves them out: the old digest is reproduced (the report's proof).
+                if (seed % 8 == 3 && !TestExcludeBatch3) { d.AddRange(Batch3FuzzIds); d.AddRange(p % 2 == 0 ? new[] { "b3_authority" } : new[] { "b3_rland", "b3_rland" }); }
                 decks.Add(d);
             }
             GameEngine eng;
@@ -949,6 +977,12 @@ public static partial class FuzzTests
                     var order = tor.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
                     var r = eng.SubmitDecision(new TriggerOrderResponse(tor.RequestId, tor.PlayerIndex, order));
                     if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                    break;
+                }
+            case EntryChoiceRequest ecr2:
+                {
+                    var r = eng.SubmitDecision(new EntryChoiceResponse(ecr2.RequestId, ecr2.PlayerIndex, TestHelpers.EntryPick(ecr2, rng)));
+                    if (!r.Ok) throw new Exception($"seed {seed}: entry choice: {r.Rejection}");
                     break;
                 }
             case ReplacementOrderRequest ror2:
@@ -1166,14 +1200,19 @@ public static partial class FuzzTests
     /// hideNewOffers, the activations 0.3.32 offers only with a mana plan are not offered (the switch that shows the old digest).</summary>
     /// <summary>0.3.33: leave the multi-type cards out of the 1000 games (the digest proof). Test-only; false in the suite.</summary>
     internal static bool TestExcludeMultiType;
-    internal static bool TestExcludeBatch1, TestExcludeBatch2;
+    internal static bool TestExcludeBatch1, TestExcludeBatch2, TestExcludeBatch3;
+    /// <summary>0.3.38: card batch 3 in the 1000 games (seed % 8 == 3); `Batch3SeatIds` go on alternate seats.</summary>
+    internal static readonly string[] Batch3FuzzIds = { "b3_dwalin", "b3_fili", "b3_orb", "b3_dragon", "b3_dwarf", "b3_incubator", "b3_orchard", "b3_prairie",
+        "b3_verge", "b3_temple", "b3_seating", "b3_masterwork", "b3_path", "b3_pm_fs", "b3_pm_haste" };
+    internal static readonly string[] Batch3SeatIds = { "b3_authority", "b3_rland" };
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
     internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
-    internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false)
+    internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false)
     {
         TestExcludeMultiType = excludeMultiType;
         TestExcludeBatch1 = excludeBatch1;
         TestExcludeBatch2 = excludeBatch2;
+        TestExcludeBatch3 = excludeBatch3;
         GameEngine.TestHideAffordableOffers = hideNewOffers; // the digest proof: the priority request as before 0.3.32
         var lines = new System.Text.StringBuilder();
         long events = 0;
@@ -1183,8 +1222,13 @@ public static partial class FuzzTests
             events += eng.Log.Count;
             lines.Append($"{seed} {eng.Log.Count} {hex}\n");
         };
-        try { for (ulong seed = 0; seed < 1000; seed++) RunOneManaAwareSeed(seed); }
-        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; }
+        try
+        {
+            for (ulong seed = 0; seed < 1000; seed++)
+                try { RunOneManaAwareSeed(seed); }
+                catch (Exception e) { throw new InvalidOperationException($"fuzz-digest: seed {seed} threw", e); } // name the seed
+        }
+        finally { OnGameEnd = null; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
         Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");

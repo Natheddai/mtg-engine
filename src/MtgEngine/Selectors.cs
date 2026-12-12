@@ -23,7 +23,7 @@ public readonly record struct CharView(int Controller, IReadOnlyList<string> Typ
     int? ManaValue = null, int? Power = null, int? Toughness = null, // 0.3.28
     bool IsCommander = false, // 0.3.36: (see below)
     IReadOnlyCollection<string>? Keywords = null, // 0.3.37: see below
-    IReadOnlyList<CharView>? Attached = null); // 0.3.37 (v0.26, §3.2): the permanents attached to it (their types/subtypes), for `attachedBy`; callers that read `attachedBy` fill it. 0.3.36: the permanent's keywords (layer 6); only the trigger partner view fills them. IsCommander: 0.3.36: a commander object (903.3; CommanderKey); Amounts.PermanentCandidate and equip targets fill it. 0.3.28: `stats` (202.3, 208); only a triggered ability's target view fills them
+    IReadOnlyList<CharView>? Attached = null, bool AttackedThisTurn = false); // 0.3.38 (v0.27): declared as an attacker this turn (FullCandidate fills it). 0.3.37 (v0.26, §3.2): the permanents attached to it (their types/subtypes), for `attachedBy`; callers that read `attachedBy` fill it. 0.3.36: the permanent's keywords (layer 6); only the trigger partner view fills them. IsCommander: 0.3.36: a commander object (903.3; CommanderKey); Amounts.PermanentCandidate and equip targets fill it. 0.3.28: `stats` (202.3, 208); only a triggered ability's target view fills them
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -54,7 +54,13 @@ public sealed record Selector(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     Selector? AttachedBy = null, // 0.3.37 (v0.26, §3.2): at least one permanent attached to it matches ("enchanted or equipped")
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    ImmutableArray<Selector> AnyOf = default); // 0.3.37 (v0.26, §3.3): at least one of these characteristic selectors matches ("creature or Vehicle")
+    ImmutableArray<Selector> AnyOf = default, // 0.3.37 (v0.26, §3.3): at least one of these characteristic selectors matches ("creature or Vehicle")
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<string> AnyKeywords = default, // 0.3.38 (v0.27, §5): has at least one of these keywords (the view's Keywords)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<string> NotKeywords = default, // 0.3.38 (v0.27, §5): has none of these keywords ("doesn't have first strike, ...")
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? AttackedThisTurn = null); // 0.3.38 (v0.27, §5): true = declared as an attacker this turn (508.1; removal from combat keeps it)
 
 /// <summary>0.3.28: one `stats` entry: the candidate's stat compared with Value by Op ("&lt;=", "=", "&gt;=").</summary>
 public sealed record StatTest(string Stat, string Op, int Value);
@@ -63,10 +69,32 @@ public static class Selectors
 {
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats", "notSupertypes", "commander", "keywords", "attachedBy", "anyOf" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats", "notSupertypes", "commander", "keywords", "attachedBy", "anyOf", "anyKeywords", "notKeywords", "attackedThisTurn" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
+
+    /// <summary>0.3.38 (v0.27, §2.6): the placeholder a `{"chosen": kind}` list entry parses to.</summary>
+    public const string ChosenPrefix = "@chosen:";
+
+    /// <summary>0.3.38 (§2.6, I21): replace each chosen placeholder with the source object's stored choice (ChosenType for
+    /// creatureType, ChosenColor for color). A source with no choice leaves the placeholder, which matches nothing. The caller
+    /// passes the two stored choices, so Selectors never sees a game object.</summary>
+    internal static bool TestChosenIgnored; // TEST-ONLY ablation (0.3.38, rule 5)
+    public static Selector BindChosen(Selector s, string? chosenType, string? chosenColor)
+    {
+        static bool Has(ImmutableArray<string> a) => !a.IsDefaultOrEmpty && a.Any(x => x.StartsWith(ChosenPrefix, StringComparison.Ordinal));
+        if (!Has(s.Subtypes) && !Has(s.AnySubtypes) && !Has(s.Colors) && !Has(s.AnyColors)) return s;
+        if (TestChosenIgnored) // TEST-ONLY ablation (rule 5): the chosen reference is dropped, so the selector matches any type or colour
+        {
+            ImmutableArray<string> D(ImmutableArray<string> a) => a.IsDefaultOrEmpty ? a : a.Where(x => !x.StartsWith(ChosenPrefix, StringComparison.Ordinal)).ToImmutableArray();
+            return s with { Subtypes = D(s.Subtypes), AnySubtypes = D(s.AnySubtypes), Colors = D(s.Colors), AnyColors = D(s.AnyColors) };
+        }
+        ImmutableArray<string> B(ImmutableArray<string> a) => a.IsDefaultOrEmpty ? a : a.Select(x =>
+            x == ChosenPrefix + "creatureType" && chosenType is { } t ? t
+            : x == ChosenPrefix + "color" && chosenColor is { } c ? c : x).ToImmutableArray();
+        return s with { Subtypes = B(s.Subtypes), AnySubtypes = B(s.AnySubtypes), Colors = B(s.Colors), AnyColors = B(s.AnyColors) };
+    }
 
     public static Selector Parse(JsonElement e)
     {
@@ -74,7 +102,10 @@ public static class Selectors
         string? Str(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         bool Bool(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
         ImmutableArray<string> List(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array
-            ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToImmutableArray()
+            ? v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString()
+                : x.ValueKind == JsonValueKind.Object && x.TryGetProperty("chosen", out var ch) && ch.ValueKind == JsonValueKind.String
+                    ? ChosenPrefix + ch.GetString() : null) // 0.3.38 (§2.6): a placeholder, bound by BindChosen; unbound it matches nothing
+                .Where(x => x != null).Select(x => x!).ToImmutableArray()
             : ImmutableArray<string>.Empty;
         ImmutableArray<string> Sub(string k) => List(k).Select(SubtypeTable.Normalize).ToImmutableArray();
         var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n)).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();
@@ -93,7 +124,10 @@ public static class Selectors
             e.TryGetProperty("keywords", out _) ? List("keywords") : default,
             e.TryGetProperty("attachedBy", out var ab) && ab.ValueKind == JsonValueKind.Object ? Parse(ab) : null,
             e.TryGetProperty("anyOf", out var ao) && ao.ValueKind == JsonValueKind.Array
-                ? ao.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(Parse).ToImmutableArray() : default);
+                ? ao.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(Parse).ToImmutableArray() : default,
+            e.TryGetProperty("anyKeywords", out _) ? List("anyKeywords") : default,
+            e.TryGetProperty("notKeywords", out _) ? List("notKeywords") : default,
+            e.TryGetProperty("attackedThisTurn", out var att) && att.ValueKind is JsonValueKind.True or JsonValueKind.False ? att.GetBoolean() : null);
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -158,6 +192,10 @@ public static class Selectors
         if (!s.NotSupertypes.IsDefaultOrEmpty && c.Kind != CandidateKind.Player && s.NotSupertypes.Any(t => sups.Contains(t))) return false; // 0.3.36
         if (s.Commander is bool cmd && (c.Kind != CandidateKind.Permanent || c.View.IsCommander != cmd)) return false; // 0.3.36 (903.3)
         if (!s.Keywords.IsDefaultOrEmpty && (c.Kind != CandidateKind.Permanent || c.View.Keywords is not { } vk || !s.Keywords.All(vk.Contains))) return false; // 0.3.36
+        // 0.3.38 (v0.27, §5, rule 10): keyword filters read the caller's view (I21); a view without keywords fails (never guessed).
+        if (!s.AnyKeywords.IsDefaultOrEmpty && (c.Kind != CandidateKind.Permanent || c.View.Keywords is not { } ak || !s.AnyKeywords.Any(ak.Contains))) return false;
+        if (!s.NotKeywords.IsDefaultOrEmpty && (c.Kind != CandidateKind.Permanent || c.View.Keywords is not { } nk || s.NotKeywords.Any(nk.Contains))) return false;
+        if (s.AttackedThisTurn is bool atw && (c.Kind != CandidateKind.Permanent || c.View.AttackedThisTurn != atw)) return false; // 0.3.38
         // 0.3.37 (v0.26, §3.3): "creature or Vehicle": one of the alternatives (characteristic fields only) matches.
         if (!s.AnyOf.IsDefaultOrEmpty && !s.AnyOf.Any(a => Matches(a, c, ctx))) return false;
         // 0.3.37 (v0.26, §3.2): "enchanted or equipped": at least one attachment in the caller's view matches (none filled: no match).

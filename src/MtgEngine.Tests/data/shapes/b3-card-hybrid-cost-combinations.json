@@ -1,0 +1,70 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_prairie",
+   "oracleId": "shape_prairie",
+   "name": "Shape Prairie",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "Rugged Prairie-shaped",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "C"
+      }
+     ]
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{R/W}"
+      },
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "combinations": [
+        [
+         "R",
+         "R"
+        ],
+        [
+         "R",
+         "W"
+        ],
+        [
+         "W",
+         "W"
+        ]
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

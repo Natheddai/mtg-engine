@@ -113,12 +113,14 @@ public static class Phase1RevisionTests
             "StepAdvanced FirstStrikeDamage",
             "DecisionLogged PriorityActionRequest->PriorityActionResponse",
             "BlockerOrder atk=83 order=[87,92]",
+            // 0.3.38 double strike fix (510.4): the first-strike damage step now logs its own step event.
+            "FirstStrikeStepBeganEvent",
             "DamageDealt src=83 amt=1 rec=87 combat=True dt=False life+0",
             "DamageDealt src=83 amt=1 rec=92 combat=True dt=False life+0",
             "StateBasedActions [704.5g 87]", // D1 Part C: each 704.3 check opens with its marker
             "ObjectMovedZone 87->97 Battlefield->Graveyard mire_imp cause=sba lki=mire_imp reason=[704.5g: lethal damage]",
             "RemovedFromCombat obj=87 reason=[704.5g: lethal damage]",
-            "TriggerQueued id=1 def=mire_imp fx=DrawCards trigSeq=1214 lki=mire_imp",
+            "TriggerQueued id=1 def=mire_imp fx=DrawCards trigSeq=1215 lki=mire_imp",
             "TriggerPlaced id=1 stack=4 def=mire_imp",
             "PriorityReset p=0",
             "DecisionLogged OrderBlockersRequest->OrderBlockersResponse",

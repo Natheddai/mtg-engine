@@ -1,0 +1,59 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_snarl",
+   "oracleId": "shape_snarl",
+   "name": "Shape Snarl",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "Furycalm Snarl- and Game Trail-shaped",
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "self"
+     },
+     "instead": {
+      "node": "enterTapped"
+     },
+     "duration": "indefinite",
+     "optionalCost": {
+      "kind": "reveal",
+      "from": "hand",
+      "card": {
+       "anySubtypes": [
+        "Mountain",
+        "Plains"
+       ]
+      }
+     }
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "R",
+       "orColors": [
+        "W"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

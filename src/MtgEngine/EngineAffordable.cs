@@ -46,7 +46,9 @@ public sealed partial class GameEngine
     /// 63 colour sets; generic needs only the count.</summary>
     private static bool PaysWithUnits(ManaPool pool, ManaCost cost, IReadOnlyList<int> units)
     {
-        if (pool.Total + units.Count < cost.Total) return false;
+        if (cost.Hybrid != null) return cost.Resolutions().Any(r => PaysWithUnits(pool, r.Cost, units)); // 0.3.38: either half (107.4e)
+        int plain = 0; for (int c = 0; c < 6; c++) plain += Amount(pool, c);
+        if (plain + units.Count < cost.Total) return false;
         for (int mask = 1; mask < 64; mask++)
         {
             int need = 0, have = 0;
@@ -61,6 +63,7 @@ public sealed partial class GameEngine
     /// <summary>Whether the pool plus every source in <paramref name="use"/> (each used once, any variant) pays the cost.</summary>
     private static bool Feasible(ManaPool pool, ManaCost cost, IReadOnlyList<PlanSource> use)
     {
+        if (pool.HasTagged) pool = pool.Flatten(p => !p.Restricted); // 0.3.38: callers pass a spell's legal piles already flattened
         var units = use.Where(s => s.Simple).Select(s => s.UnitMask).ToList();
         var complex = use.Where(s => !s.Simple).ToList();
         bool Rec(int i, ManaPool p)
@@ -95,14 +98,18 @@ public sealed partial class GameEngine
             if (!k.Tap || k.Untap || k.SacrificeSelf || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0) continue;
             if (!TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue;
             if (ab.Effects.Any(e => e.Effect != CardEffect.AddMana || e.Optional || e.IfYouDid)) continue;
+            // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as
+            // plain mana of its colour: it pays any cost (106.6; the rider only adds a grant), and the default pile order spends it.
+            if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.Combinations != null)) continue;
             var fixedPart = new ManaPool(0, 0, 0, 0, 0, 0);
             (int Amount, ImmutableArray<ManaColor> Opts)? choice = null;
             bool usable = true;
             foreach (var e in ab.Effects)
             {
                 ImmutableArray<ManaColor>? opts = e.FromCommanderIdentity ? EffectHooks.CommanderIdentity(pi, State, Cards)
+                    : e.CouldProduce is string cps ? CouldProduceColors(cps, pi, o.Id) // 0.3.38 (106.7)
                     : e.Choice is { Length: > 1 } ch ? ch : null;
-                if (e.FromCommanderIdentity && opts is not { IsEmpty: false }) { usable = false; break; } // no identity: no mana
+                if ((e.FromCommanderIdentity || e.CouldProduce != null) && opts is not { IsEmpty: false }) { usable = false; break; } // no identity / nothing it could produce: no mana
                 if (opts is { Length: > 1 } o2)
                 {
                     if (choice != null) { usable = false; break; } // two choices in one ability: not planned
@@ -125,6 +132,9 @@ public sealed partial class GameEngine
     /// first variant (ability index, then the colours in the order the ability lists them) that still lets the rest pay.</summary>
     private ImmutableArray<ManaStep>? PlanFor(ManaPool pool, ManaCost cost, List<PlanSource> sources)
     {
+        // 0.3.38: flatten once, as Feasible does, so the step-by-step variant check below (Plus keeps no piles) sees the same
+        // mana as the whole-set check; else tagged mana that only the whole-set check counts leaves no variant to pick.
+        if (pool.HasTagged) pool = pool.Flatten(p => !p.Restricted);
         if (!Feasible(pool, cost, sources)) return null;
         var keep = sources.ToList();
         for (int i = sources.Count - 1; i >= 0; i--)
@@ -167,10 +177,11 @@ public sealed partial class GameEngine
             switch (a.Type)
             {
                 case PriorityActionType.CastSpell:
-                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId), pool, all));
+                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId), pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, all));
                     break;
                 case PriorityActionType.CastAdventure:
-                    res.Add(Priced(a, Costs.SpellTotal(State, Cards, pi, Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty), pool, all));
+                    res.Add(Priced(a, Costs.SpellTotal(State, Cards, pi, Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty),
+                        pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, all));
                     break;
                 case PriorityActionType.ActivateAbility:
                     {

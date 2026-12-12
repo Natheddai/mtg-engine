@@ -19,6 +19,7 @@ public sealed partial class GameEngine
     /// <summary>The mana abilities the seat could activate at priority right now, with the priority offer's own legality
     /// (controlled, untapped, 302.6 summoning sickness, 602.5b once each turn, activation conditions): plain mana abilities
     /// (the same loop as the priority request) and activated mana abilities (605.1a; no targets) that WhyCannotActivate allows.</summary>
+    internal List<AvailableAction> ManaSourceOffersForTest(int pi) => ManaSourceOffers(pi);
     private List<AvailableAction> ManaSourceOffers(int pi)
     {
         var res = new List<AvailableAction>();
@@ -135,6 +136,7 @@ public sealed partial class GameEngine
             foreach (var e in ab.Effects)
             {
                 ImmutableArray<ManaColor>? opts = e.FromCommanderIdentity ? EffectHooks.CommanderIdentity(pi, State, Cards)
+                    : e.CouldProduce is string cps ? CouldProduceColors(cps, pi, s.ObjectId) // 0.3.38 (106.7)
                     : e.Choice is { Length: > 1 } ch ? ch : null;
                 var col = opts is { Length: > 1 } ? s.Choice!.Value : opts?[0] ?? e.Color ?? e.Choice!.Value[0];
                 Append(new ManaAddedEvent(0, pi, col, e.Value));

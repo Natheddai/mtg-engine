@@ -1,0 +1,46 @@
+{
+ "schemaVersion": "0.27",
+ "cards": [
+  {
+   "id": "shape_temple",
+   "oracleId": "shape_temple",
+   "name": "Shape Temple",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "text": "Temple of the False God-shaped",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "controller": "you",
+        "of": "player"
+       },
+       "color": "C",
+       "amount": 2
+      }
+     ],
+     "activateIf": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "types": [
+        "Land"
+       ]
+      },
+      "atLeast": 5
+     }
+    }
+   ]
+  }
+ ]
+}

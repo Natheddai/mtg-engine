@@ -285,7 +285,7 @@ public static class V06Grid
         slots.Add(new("supertypes", new() { null, "[]", "[\"Legendary\"]", "[\"Basic\"]", "[\"__bogus\"]", "\"s\"", "[1]" }));
         slots.Add(new("subtypes", new() { null, "[]", "[\"Bear\"]", "[\"Human\",\"Soldier\"]", "[\"__bogus\"]", "[\"bear\"]", "\"s\"" }));
         slots.Add(new("keywords", new() { null, "[]", "[\"flying\"]", "[\"first-strike\"]", "[\"__bogus\"]", "\"s\"" }));
-        slots.Add(new("layout", new() { null, "\"normal\"", "\"split\"", "\"dfc\"", "\"__bogus\"", "7" }));
+        slots.Add(new("layout", new() { null, "\"normal\"", "\"split\"", "\"mdfc\"", "\"__bogus\"", "7" })); // 0.3.38: dfc is implemented from 0.27 with faces only (a flat dfc card is Structure; B3FacesTests): mdfc keeps the defined-not-implemented cell
         slots.Add(new("faces", new() { null, "[]" }));
         slots.Add(new("modes", new() { null, "[]" }));
         if (f.Kind != "spell")

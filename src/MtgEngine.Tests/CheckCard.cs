@@ -24,6 +24,14 @@ public static class CheckCard
     /// Unknown expect keys fail loudly.</summary>
     public static string RunJson(string dslJson)
     {
+        bool att0 = TestHelpers.AutoAnswerTriggerTargets;
+        TestHelpers.AutoAnswerTriggerTargets = true; // 0.3.38 (§7.2): the smoke answers a trigger's target question
+        try { return RunJsonInner(dslJson); }
+        finally { TestHelpers.AutoAnswerTriggerTargets = att0; }
+    }
+
+    private static string RunJsonInner(string dslJson)
+    {
         var results = new List<CheckResult>();
         var expects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
@@ -114,7 +122,12 @@ public static class CheckCard
             // 0.3.33 (ruling 5d9d7e3): an ordered check on the printed type set, no main type. Land first (305.9: an Artifact Land
             // or a Land Creature is played, never cast), then Creature (an Artifact/Enchantment Creature is cast as a creature), then
             // the spells, then the other permanents.
-            if (def.IsLand)
+            if (def.FrontFaceOf is string front) // 0.3.38 (D73, 712.8): a back face is never played or cast: reached by transforming
+            {
+                if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
+                detail = SmokeBackFace(db, def, front);
+            }
+            else if (def.IsLand)
             {
                 if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
                 detail = "smoke scenario completed; state valid" + SmokeLand(db, def);
@@ -132,7 +145,7 @@ public static class CheckCard
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
         {
-            return new CheckResult(def.Id, "fail", ex.Message);
+            return new CheckResult(def.Id, "fail", ex.Message + (Environment.GetEnvironmentVariable("MTG_TRACE") != null ? " @ " + ex.StackTrace : ""));
         }
     }
 
@@ -206,8 +219,15 @@ public static class CheckCard
     /// <summary>The smoke deck's lands for <paramref name="cost"/>: <paramref name="n"/> lands, every pip colour stocked
     /// (at least 3 each, the rest shared by pips, ties to the first colour); a one-colour or colourless cost keeps the old
     /// single basic.</summary>
+    /// <summary>0.3.38 (107.4e, D72): the lands for a cost with hybrid symbols are stocked for one way to pay it, the payment with
+    /// the most coloured pips ({R/W}: R; {2/W}: W); the payment itself still goes through the engine's own hybrid choice.</summary>
+    internal static ManaCost? Stockable(ManaCost? cost)
+        => cost?.Hybrid == null ? cost
+            : cost.Resolutions().Select(r => r.Cost).OrderByDescending(c => c.White + c.Blue + c.Black + c.Red + c.Green + c.Colorless).First();
+
     internal static (string, int)[] Lands(ManaCost? cost, int n)
     {
+        cost = Stockable(cost);
         var need = Basics.Where(b => cost != null && cost.ForColor(b.Color) > 0).ToList();
         if (need.Count <= 1 && (need.Count == 0 || need[0].Color != ManaColor.Colorless)) return new[] { (LandFor(cost), n) };
         int pips = need.Sum(b => cost!.ForColor(b.Color));
@@ -251,6 +271,7 @@ public static class CheckCard
     /// the battlefield); else the first land, as before.</summary>
     private static void PlayNeededLand(GameEngine eng, int player, ManaCost cost)
     {
+        cost = Stockable(cost)!;
         TestHelpers.AutoHandleNonPriority(eng);
         if (eng.Pending is not PriorityActionRequest pr || pr.PlayerIndex != player) return;
         var plays = pr.Available.Where(a => a.Type == PriorityActionType.PlayLand).ToList();
@@ -270,11 +291,31 @@ public static class CheckCard
 
     /// <summary>At the player's main phase, holding priority with <paramref name="cost"/> in the pool: ramp turn by turn
     /// (playing the needed land) until the lands pay the exact cost, colours included.</summary>
+    /// <summary>0.3.38 (§7.1, 307.1): an instant or a card with flash may be cast any time the smoke holds priority; anything else
+    /// only in its controller's main phase with an empty stack.</summary>
+    private static bool CanCastAnyTime(CardDefinition d)
+        => d.Types.Contains("Instant") || (d.Keywords != null && d.Keywords.Contains(Keywords.Flash));
+    /// <summary>0.3.38 (§7.1, 307.1): resolve the stack, staying in (or returning to) <paramref name="player"/>'s main phase with
+    /// priority. Mana already in the pool stays if the step does not change.</summary>
+    private static void SorceryTime(GameEngine eng, int player)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            if (eng.State.Stack.IsEmpty && eng.State.ActivePlayer == player && eng.State.Step is TurnStep.Main1 or TurnStep.Main2
+                && eng.Pending is PriorityActionRequest pr && pr.PlayerIndex == player) return;
+            TestHelpers.ResolveAll(eng);
+            if (!(eng.State.ActivePlayer == player && eng.State.Step is TurnStep.Main1 or TurnStep.Main2)) TestHelpers.GoToMainFor(eng, player);
+            TestHelpers.AutoHandleNonPriority(eng);
+        }
+        throw new Exception($"no sorcery timing for player {player} (step {eng.State.Step}, stack {eng.State.Stack.Length})");
+    }
+
     private static void EnsureMana(GameEngine eng, int player, ManaCost cost)
     {
         for (int i = 0; i < 16; i++)
         {
             TestHelpers.GoToMainFor(eng, player);
+            SorceryTime(eng, player); // 0.3.38 (307.1): an empty stack before the land drop and the cast
             PlayNeededLand(eng, player, cost);
             TestHelpers.PlayLandThenTapAll(eng, player);
             if (eng.State.Players[player].Mana.CanPay(cost)) return;
@@ -298,6 +339,7 @@ public static class CheckCard
         int mark = eng.Log.Count;
         int c = TestHelpers.HandCardOf(eng, player, defId);
         if (c < 0) throw new Exception($"never drew {defId}");
+        if (!CanCastAnyTime(eng.Cards.Get(defId))) SorceryTime(eng, player); // 0.3.38 (307.1)
         TestHelpers.Cast(eng, player, c);
         TestHelpers.ResolveAll(eng);
         foreach (var id in eng.State.Battlefield)
@@ -335,6 +377,43 @@ public static class CheckCard
         Validate(eng);
         string entry = EntryCheck(eng, def, me);
         return entry + ManaCheck(eng, def, me);
+    }
+
+    /// <summary>0.3.38 (D73, 712.8, 701.27): a transforming double-faced card's back face: the front is cast, then turned over
+    /// (the stage's transform hook, as another effect would); the permanent must be the same object with the back face up. A land
+    /// back face gets the mana check; every other activated ability is activated once (mana ramped to its cost) and resolved.
+    /// ValidateState throughout.</summary>
+    private static string SmokeBackFace(CardDatabase db, CardDefinition def, string frontId)
+    {
+        if (!db.TryGet(frontId, out var frontDef) || frontDef == null) throw new Exception($"back face: front {frontId} not in the file");
+        var eng = NewGame(db, LandDeck(StockCost(frontDef), 16).Concat(TestHelpers.Deck((frontId, 4))).ToList(), 2105);
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.AdvanceRamping(eng, 7);
+        int me = SetupPaid(eng, 0, frontId);
+        if (!eng.State.Battlefield.Contains(me)) throw new Exception("front face did not enter");
+        eng.TestTransform(me);
+        var o = eng.State.Objects[me];
+        if (o.Zone != Zone.Battlefield || !o.Transformed || o.DefinitionId != def.Id) throw new Exception("the front did not turn over to this back face");
+        Validate(eng);
+        var parts = new List<string> { "transformed from the front" };
+        if (def.IsLand) { string m = ManaCheck(eng, def, me); if (m.Length > 0) parts.Add(m.TrimStart(';', ' ')); }
+        var acts = (def.Activated ?? new List<ActivatedDef>()).ToList();
+        foreach (var act in acts)
+        {
+            ActivatedAbilityTests.NextMain(eng, 0);
+            if (eng.State.Objects[me].Zone != Zone.Battlefield) throw new Exception("back face left the battlefield");
+            if (act.Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am);
+            int since = eng.Log.Count;
+            var r = ActivatedAbilityTests.Act(eng, 0, me, act.Index);
+            if (!r.Ok) throw new Exception($"activation #{act.Index}: " + r.Rejection?.Reason);
+            AnswerManaChoices(eng, act, since);
+            bool mana = act.Effects.Any(e => e.Effect == CardEffect.AddMana); // 605.3a: no stack; AnswerManaChoices checked the mana
+            TestHelpers.ResolveAll(eng);
+            if (!mana && !eng.Log.Skip(since).OfType<SpellResolvedEvent>().Any()) throw new Exception($"activated ability #{act.Index} never resolved");
+            Validate(eng);
+        }
+        if (acts.Count > 0) parts.Add($"{acts.Count} activated abilit{(acts.Count == 1 ? "y" : "ies")} resolved");
+        return "smoke scenario completed (cast front, transform); state valid; " + string.Join("; ", parts);
     }
 
     /// <summary>H1 (0.3.15, walkthrough 2026-11-27 §5): activate each of the land's mana abilities by `AbilityIndex` (untapping by
@@ -405,10 +484,12 @@ public static class CheckCard
         bool quality = CheckCardHelpers.EquipQualities(def).Count > 0;
         string helper = quality ? CheckCardHelpers.HostId(def) : EquipHelper;
         bool cz = quality && CheckCardHelpers.HostIsCommander(def);
-        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4))).ToList(), 2101,
+        string? copyHelper = CheckCardHelpers.CopySelector(def) != null ? CheckCardHelpers.CopyId(def) : null; // 0.3.38 (D71)
+        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4), (copyHelper ?? helper, copyHelper != null ? 3 : 0))).ToList(), 2101,
             cz ? null : CommandersFor(def), commandZoneCommander: cz ? helper : null);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
+        if (copyHelper != null) SetupPaid(eng, 0, copyHelper); // something to copy as it enters (707.5)
         int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("artifact did not enter");
         Validate(eng);
@@ -425,8 +506,10 @@ public static class CheckCard
             ActivatedAbilityTests.NextMain(eng, 0);
             if (acts[idx].Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am); // ruling 8e30398: ramp to the ability's own cost, colours included
             else ActivatedAbilityTests.Mana(eng, 0);
+            int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
             if (!r.Ok) throw new Exception((equips.Count > 1 ? $"equip ability {idx}: " : "") + "activation: " + r.Rejection?.Reason);
+            AnswerManaChoices(eng, acts[idx], since);
             TestHelpers.ResolveAll(eng);
             if (equip && !eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == me && a.NewHost?.Id == bear))
                 throw new Exception("equip resolved without attaching");
@@ -435,6 +518,30 @@ public static class CheckCard
         string what = !equip ? "smoke scenario completed (cast, activate); state valid"
             : equips.Count > 1 ? $"smoke scenario completed (cast, equip x{equips.Count}); state valid" : "smoke scenario completed (cast, equip); state valid";
         return what + entry;
+    }
+
+    /// <summary>0.3.38 (K5, ruling 41a321a-double-strike): a mana ability that adds one mana of a chosen colour resolves at once
+    /// (605.3a) and asks its colour (ManaChoiceRequest). The smoke answers it (the first option) and then checks that the mana was
+    /// added. Before, the request was left open: with no trigger it went unnoticed (Lotus Petal, Manalith and Celestial Prism passed
+    /// without the mana being made), and with a trigger from the sacrifice cost (Chromatic Star) ResolveAll met it and stopped.</summary>
+    internal static bool TestSkipManaChoiceAnswer; // ablation: leave the colour choice open (the 0.3.37 behaviour)
+
+    internal static void AnswerManaChoices(GameEngine eng, ActivatedDef act, int since)
+    {
+        if (TestSkipManaChoiceAnswer) { if (eng.Pending is ManaChoiceRequest && eng.State.QueuedTriggers.IsEmpty && eng.State.Stack.IsEmpty) goto check; return; }
+        for (int guard = 0; guard < 8 && eng.Pending is ManaChoiceRequest mc; guard++)
+        {
+            var rr = eng.SubmitDecision(new ManaChoiceResponse(mc.RequestId, mc.PlayerIndex, 0));
+            if (!rr.Ok) throw new Exception("mana colour choice rejected: " + rr.Rejection?.Reason);
+        }
+        if (eng.Pending is ManaChoiceRequest) throw new Exception("mana colour choice still open after eight answers");
+        check:
+        // An ability that adds mana of the commander's identity, or of a colour some permanent could produce, adds nothing when there
+        // is no such colour (903.4f, 106.7): the smoke expects mana only where a colour exists (Arcane Signet with no commander).
+        bool addsMana = act.Effects.Any(e => e.Effect is CardEffect.AddMana
+            && !(e.FromCommanderIdentity && EffectHooks.CommanderIdentity(0, eng.State, eng.Cards) is not { IsEmpty: false }));
+        if (addsMana && !eng.Log.Skip(since).OfType<ManaAddedEvent>().Any())
+            throw new Exception("mana ability resolved without adding mana");
     }
 
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
@@ -448,7 +555,16 @@ public static class CheckCard
             .Where(r => r.Duration == "asLongAs" && r.WhileControlsDef != null)
             .Select(r => r.WhileControlsDef!).Where(id => !need.Contains(id)));
         // 0.3.37 (A2): the synthesized helpers that meet v0.25 controls-selector gates (CheckCardHelpers).
-        { int gi = 0; foreach (var (_, sel) in CheckCardHelpers.GateSelectors(def)) { if (CheckCardHelpers.BasicFor(sel) == null) need.Add(CheckCardHelpers.GateId(def, gi)); gi++; } }
+        // 0.3.38 (§7.1, R-5): a basic-land gate of a colour the deck does not stock (Sejiri Merfolk: blue, gated on a Plains) stocks that basic.
+        { int gi = 0; string other0 = land == "forest" ? "plains" : "forest";
+          if (CheckCardHelpers.CopySelector(def) != null) need.Add(CheckCardHelpers.CopyId(def)); // 0.3.38 (D71): a permanent to copy
+          foreach (var (_, sel) in CheckCardHelpers.GateSelectors(def))
+          {
+              var b = CheckCardHelpers.BasicFor(sel);
+              if (b == null) need.Add(CheckCardHelpers.GateId(def, gi));
+              else if (TestB3GateBasicAblation == B3CheckerAblation.None && !LandDeck(def.Cost, 20).Contains(b, StringComparer.OrdinalIgnoreCase) && b != other0 && !need.Contains(b)) need.Add(b);
+              gi++;
+          } }
         if (statics.Count > 0 || (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0)
         {
             // Duration/static/replacement cards stock the complement basic (colored
@@ -478,6 +594,13 @@ public static class CheckCard
         // attack: the opposing deck is longer, with more grizzlies, so it isn't decked before the second combat.
         if (bothCombats)
             opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("grizzly", 3))).ToList();
+        // 0.3.38 (§7.1, K3): a self becomesTarget trigger: a harmless targeting instant (CheckCardHelpers.NudgeId) in the deck of
+        // the player whose spell it watches (the opponent unless its `by` says you).
+        if (CheckCardHelpers.NudgedBy(def) is int nb)
+        {
+            if (nb == 1) opp = (opp ?? OppDeck).Concat(TestHelpers.Deck((CheckCardHelpers.NudgeId, 3))).ToList();
+            else deck.AddRange(TestHelpers.Deck((CheckCardHelpers.NudgeId, 3)));
+        }
         var eng = NewGame(db, deck, seed, CommandersFor(def), opp);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
@@ -535,9 +658,11 @@ public static class CheckCard
                     && eng.State.Objects[id].ControllerIndex == 0))
                 TestHelpers.SetupCreature(eng, 0, t.IfControls);
         }
+        if (CheckCardHelpers.CopySelector(def) != null) SetupPaid(eng, 0, CheckCardHelpers.CopyId(def)); // 0.3.38 (D71): something to copy
         int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("creature did not enter");
-        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.Attacks));
+        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.Attacks)
+            || (t.On(TriggerEvent.BecomesTapped) && !EffectHooks.HasKeyword(eng.State.Objects[me], Keywords.Vigilance, eng.State, eng.Cards)))); // 0.3.38 (§7.1): attacking taps it
         bool needsUnblockedDamage = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.DealsDamage));
         if (attacks || needsUnblockedDamage)
         {
@@ -570,6 +695,16 @@ public static class CheckCard
             int t0 = eng.State.TurnNumber;
             TestHelpers.PassUntil(eng, e => e.State.TurnNumber >= t0 + 2 && e.State.Step == TurnStep.Main1
                 && e.Pending is PriorityActionRequest, 1200);
+            TestHelpers.ResolveAll(eng);
+        }
+        // 0.3.38 (§7.1, K3): "whenever this becomes the target of a spell": the watched player casts the nudge at it.
+        if (CheckCardHelpers.NudgedBy(def) is int caster && eng.State.Battlefield.Contains(me))
+        {
+            TestHelpers.DrawUntilHas(eng, caster, CheckCardHelpers.NudgeId, 1);
+            EnsureMana(eng, caster, ManaCost.Parse("{1}"));
+            int n = TestHelpers.HandCardOf(eng, caster, CheckCardHelpers.NudgeId);
+            if (n < 0) throw new Exception("never drew the targeting helper");
+            TestHelpers.Cast(eng, caster, n, me);
             TestHelpers.ResolveAll(eng);
         }
         // 0.3.30 (706): "whenever you roll one or more dice" — the smoke game has its controller roll one d6 (a roll instruction as an
@@ -648,10 +783,27 @@ public static class CheckCard
         else MeetInCombat(eng, 1, bear, me, "creature has a blocks trigger but cannot block");
     }
 
+    private static bool Menace(GameEngine eng, int attacker)
+        => eng.State.Objects.TryGetValue(attacker, out var o) && EffectHooks.HasKeyword(o, Keywords.Menace, eng.State, eng.Cards);
+
+    /// <summary>0.3.38 (§7.1, 702.111b): the smoke's block of <paramref name="attacker"/> by <paramref name="blocker"/>: a menace
+    /// attacker is blocked by the blocker and one more legal blocker of the same player, or not at all (the smoke sets up a second
+    /// creature first). Ablation OneBlocker: one blocker although a second could block: the engine refuses it. (Finding: with no
+    /// second creature able to block, the engine accepts a lone blocker, D7's M1; 702.111b says it can't be blocked by one.)</summary>
+    internal enum B3MenaceAblation { None, OneBlocker }
+    internal static B3MenaceAblation TestB3MenaceAblation { get; set; }
+    private static ImmutableArray<BlockAssignment> BlockWith(GameEngine eng, DeclareBlockersRequest dbr, int blocker, int attacker)
+    {
+        if (!Menace(eng, attacker) || TestB3MenaceAblation == B3MenaceAblation.OneBlocker) return ImmutableArray.Create(new BlockAssignment(blocker, attacker));
+        int second = dbr.LegalBlockers.Where(b => b.CreatureId != blocker && b.CanBlockAttackerIds.Contains(attacker)).Select(b => b.CreatureId).DefaultIfEmpty(-1).First();
+        return second < 0 ? ImmutableArray<BlockAssignment>.Empty : ImmutableArray.Create(new BlockAssignment(blocker, attacker), new BlockAssignment(second, attacker));
+    }
+
     /// <summary>0.3.26: player <paramref name="attackingPlayer"/> attacks the other player with <paramref name="attacker"/>, and
     /// <paramref name="blocker"/> blocks it; combat runs to its end and the stack resolves.</summary>
     private static void MeetInCombat(GameEngine eng, int attackingPlayer, int attacker, int blocker, string why)
     {
+        if (Menace(eng, attacker)) TestHelpers.SetupCreature(eng, 1 - attackingPlayer, "grizzly"); // 0.3.38 (702.111b): a second blocker
         var dar = TestHelpers.SetupAttack(eng, attackingPlayer);
         if (!dar.LegalAttackers.Any(o => o.CreatureId == attacker)) throw new Exception(why);
         var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, attackingPlayer,
@@ -661,8 +813,9 @@ public static class CheckCard
         TestHelpers.FinishCombat(eng, dbr =>
         {
             if (!dbr.LegalBlockers.Any(b => b.CreatureId == blocker && b.CanBlockAttackerIds.Contains(attacker))) return ImmutableArray<BlockAssignment>.Empty;
-            blockedIt = true;
-            return ImmutableArray.Create(new BlockAssignment(blocker, attacker));
+            var bl = BlockWith(eng, dbr, blocker, attacker);
+            blockedIt = !bl.IsEmpty;
+            return bl;
         });
         if (!blockedIt) throw new Exception(why);
         TestHelpers.ResolveAll(eng);
@@ -714,7 +867,8 @@ public static class CheckCard
         // 0.3.26: combat watcher events (attacks, blocks, becomes blocked, deals / is dealt combat damage): fresh probes meet in
         // two combats, player 0's probe attacking and player 1's blocking, then the other way round (each side's watcher sees its
         // own creature attack, block, become blocked, deal and be dealt damage).
-        var combatEvents = new[] { TriggerEvent.Attacks, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.DealsDamage, TriggerEvent.IsDealtDamage };
+        var combatEvents = new[] { TriggerEvent.Attacks, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.DealsDamage, TriggerEvent.IsDealtDamage,
+            TriggerEvent.BecomesTapped }; // 0.3.38 (§7.1): an attacking probe becomes tapped
         if (drivable.Any(t => combatEvents.Any(t.On)))
             foreach (int ap in new[] { 0, 1 })
             {
@@ -760,11 +914,26 @@ public static class CheckCard
     private static string ValidateEntryReplacements(GameEngine eng, CardDefinition def, int sourceId, List<ReplacementDef> entries)
     {
         if (entries.Count == 0) return "";
+        // 0.3.38 (D71, 614.1d): a scope `other` entry modifies other permanents entering, not this one: probed with one of them.
+        string otherNote = entries.Any(r => r.Scope == "other") ? ProbeOtherEntries(eng, sourceId, entries.Where(r => r.Scope == "other").ToList()) : "";
+        entries = entries.Where(r => r.Scope != "other").ToList();
+        if (entries.Count == 0) return otherNote;
         var enter = eng.Log.OfType<ObjectMovedZoneEvent>().FirstOrDefault(m => m.NewObject.Id == sourceId && m.NewObject.Zone == Zone.Battlefield);
         if (enter == null) return $"; {entries.Count} entry replacement(s): entering move not observed";
         var applied = eng.Log.OfType<ReplacementAppliedEvent>().Where(a => a.TargetEventSeq == enter.Seq
             && ReplacementEngine.DecodeSelfEntryId(a.ReplacementId)?.OldObjectId == enter.OldObjectId).ToList();
         bool both = entries.Any(r => r.InsteadNode == "enterTapped") && entries.Any(r => r.InsteadNode == "enterUntapped");
+        // 0.3.38 (D71, 707.5, 616.1c): "enter as a copy" is the engine's copy step, logged as a CopiedEvent on the entering object
+        // (not as a replacement application); once copied, the copied definition's entries apply instead of the card's (616.1f).
+        string copyNote = "";
+        if (entries.Any(r => r.InsteadNode == "enterAsCopy"))
+        {
+            var copied = eng.Log.OfType<CopiedEvent>().FirstOrDefault(c => c.Entry.ObjectId == sourceId);
+            if (copied == null) throw new Exception("enterAsCopy: the source entered without copying (a matching permanent was on the battlefield)");
+            copyNote = $"; entered as a copy of {copied.Entry.CopiedDefId}";
+            entries = entries.Where(r => r.InsteadNode != "enterAsCopy").ToList();
+            if (copied.Entry.CopiedDefId != def.Id) entries.Clear();
+        }
         foreach (var r in entries.Where(r => r.Unless == null))
         {
             if (r.InsteadNode == "enterTapped" && !both && !enter.NewObject.Tapped) throw new Exception("enterTapped: the source entered untapped");
@@ -774,7 +943,47 @@ public static class CheckCard
             if (!applied.Any(a => a.Kind == r.InsteadNode)) throw new Exception($"entry replacement {r.InsteadNode} never logged as applied");
         }
         int conditional = entries.Count(r => r.Unless != null);
-        return $"; entry replacements ok ({applied.Count} applied on entry{(conditional > 0 ? $", {conditional} with unless judged on the board" : "")})";
+        return $"; entry replacements ok ({applied.Count} applied on entry{(conditional > 0 ? $", {conditional} with unless judged on the board" : "")})" + copyNote + otherNote;
+    }
+
+    /// <summary>0.3.38 (D71, 614.1d, 614.12): each scope `other` entry is probed by a permanent it affects entering: a stage
+    /// creature (Grizzly Bears) or a basic land, under the controller its `affected` names (an opponent when none), which must be
+    /// modified (enterTapped: enters tapped) with the application logged under this entry's id. A selector the stage can't meet is
+    /// reported, not asserted.</summary>
+    private static string ProbeOtherEntries(GameEngine eng, int sourceId, List<ReplacementDef> others)
+    {
+        int probed = 0;
+        var notes = new List<string>();
+        foreach (var r in others)
+        {
+            var aff = r.Affected;
+            var types = aff == null || aff.Types.IsDefault ? new List<string>() : aff.Types.ToList();
+            int player = aff?.Controller == "you" ? 0 : 1;
+            bool creature = types.Count == 0 || types.SequenceEqual(new[] { "Creature" });
+            bool land = types.SequenceEqual(new[] { "Land" });
+            bool plain = aff == null || ((aff.Subtypes.IsDefaultOrEmpty) && aff.Supertypes.IsDefaultOrEmpty && aff.Keywords.IsDefaultOrEmpty && aff.Token == null);
+            if (!(creature || land) || !plain) { notes.Add($"{r.InsteadNode} for others not driven (no stage permanent meets its selector)"); continue; }
+            if (creature && player == 0 && !eng.State.Players[0].Library.Concat(eng.State.Players[0].Hand).Any(id => eng.State.Objects[id].DefinitionId == "grizzly"))
+            { notes.Add($"{r.InsteadNode} for your creatures not driven (no stage creature in the smoke deck)"); continue; }
+            int mark = eng.Log.Count;
+            int entered;
+            if (creature) entered = TestHelpers.SetupCreature(eng, player, "grizzly");
+            else
+            {
+                string basic = eng.State.Players[player].Library.Concat(eng.State.Players[player].Hand).Select(id => eng.State.Objects[id].DefinitionId)
+                    .FirstOrDefault(d => Basics.Any(b => string.Equals(b.Land, d, StringComparison.OrdinalIgnoreCase))) ?? throw new Exception("other-scope entry probe: no basic land to play");
+                PlayBasic(eng, basic, player);
+                entered = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().Last(m => m.NewObject.Zone == Zone.Battlefield && m.NewObject.ControllerIndex == player).NewObject.Id;
+            }
+            var move = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().LastOrDefault(m => m.NewObject.Id == entered && m.NewObject.Zone == Zone.Battlefield)
+                ?? throw new Exception("other-scope entry probe: the probe never entered");
+            if (r.InsteadNode == "enterTapped" && !move.NewObject.Tapped) throw new Exception($"enterTapped (others): player {player}'s entering {(creature ? "creature" : "land")} entered untapped");
+            if (!eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Any(a => a.TargetEventSeq == move.Seq && a.Kind == r.InsteadNode))
+                throw new Exception($"entry replacement {r.InsteadNode} (others) never logged as applied");
+            probed++;
+            Validate(eng);
+        }
+        return $"; other-scope entries ok ({probed} probed{(notes.Count > 0 ? "; " + string.Join("; ", notes) : "")})";
     }
 
     private static string ValidateStoredReplacements(CardDatabase db, GameEngine eng, CardDefinition def, int sourceId, List<ReplacementDef> reps)
@@ -925,11 +1134,12 @@ public static class CheckCard
         if (!EffectHooks.IsCreatureDerived(eng.State.Objects[sourceId], eng.State, db)) return note + "; your-turn probe not run (the source is not a creature)";
         int mark = eng.Log.Count;
         int blocker = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        if (Menace(eng, sourceId)) TestHelpers.SetupCreature(eng, 1, "grizzly"); // 0.3.38 (702.111b): a second blocker
         if (!eng.State.Objects.TryGetValue(blocker, out var bo)) throw new Exception("opponent bear missing");
         int raw = EffectHooks.FullPower(bo, eng.State, db);
         int dmgBefore = eng.State.Objects[sourceId].Damage;
         DeclareSingleAttack(eng, 0, sourceId, 1);
-        TestHelpers.FinishCombat(eng, dbr => ImmutableArray.Create(new BlockAssignment(blocker, sourceId)));
+        TestHelpers.FinishCombat(eng, dbr => BlockWith(eng, dbr, blocker, sourceId));
         TestHelpers.ResolveAll(eng);
         var dev = eng.Log.Skip(mark).OfType<DamageDealtEvent>().FirstOrDefault(d => d.RecipientObjectId == sourceId && d.IsCombat)
             ?? throw new Exception("no combat damage event for the blocked source");
@@ -1091,7 +1301,7 @@ public static class CheckCard
             if (r.InsteadTarget is not ("self" or "eachCreature"))
                 throw new Exception($"replacement scope '{r.Scope}' + target '{r.InsteadTarget}' can never match (use scope each for opponent sets)");
             DeclareSingleAttack(eng, 1, attacker, 0);
-            TestHelpers.FinishCombat(eng, dbr => ImmutableArray.Create(new BlockAssignment(sourceId, attacker)));
+            TestHelpers.FinishCombat(eng, dbr => BlockWith(eng, dbr, sourceId, attacker));
             TestHelpers.ResolveAll(eng);
             var dev = eng.Log.Skip(mark).OfType<DamageDealtEvent>()
                 .FirstOrDefault(d => d.RecipientObjectId == sourceId && d.IsCombat);
@@ -1360,6 +1570,31 @@ public static class CheckCard
         return note;
     }
 
+    /// <summary>0.3.38 (§7.1, R-5): checker ablations: GateBasic stocks and plays no gate basic (Sejiri Merfolk then fails its
+    /// self-static check, as at 0.3.37).</summary>
+    internal enum B3CheckerAblation { None, GateBasic }
+    internal static B3CheckerAblation TestB3GateBasicAblation { get; set; }
+
+    /// <summary>0.3.38 (§7.1): player 0 controls a <paramref name="basic"/> (drawn, then played as the turn's land drop; passes
+    /// turns until a drop is free). Nothing happens if one is already on the battlefield.</summary>
+    private static void PlayBasic(GameEngine eng, string basic, int player = 0)
+    {
+        bool Have() => eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId.Equals(basic, StringComparison.OrdinalIgnoreCase)
+            && EffectHooks.DerivedController(eng.State.Objects[id], eng.State, eng.Cards) == player);
+        if (Have()) return;
+        TestHelpers.DrawUntilHas(eng, player, basic, 1);
+        for (int turn = 0; turn < 6 && !Have(); turn++)
+        {
+            TestHelpers.GoToMainFor(eng, player, eng.State.TurnNumber + (turn == 0 ? 0 : 1));
+            int hid = TestHelpers.HandCardOf(eng, player, basic);
+            if (hid < 0) throw new Exception($"gate basic {basic} not in hand");
+            if (eng.Pending is PriorityActionRequest pr && pr.Available.Any(a => a.Type == PriorityActionType.PlayLand && a.CardObjectId == hid))
+            { TestHelpers.PlayLand(eng, player, hid); break; }
+            TestHelpers.PassUntil(eng, e => e.State.ActivePlayer != player);
+        }
+        if (!Have()) throw new Exception($"gate basic {basic} never played");
+    }
+
     /// <summary>0.3.37 (A2): put a helper permanent that meets each `while` controls-selector gate onto the battlefield (a
     /// basic land the deck stocks, or a synthesized helper creature, CheckCardHelpers). Returns the helper ids by static.</summary>
     private static Dictionary<StaticDef, int> SatisfyGateSelectors(GameEngine eng, CardDatabase db, CardDefinition def)
@@ -1370,7 +1605,12 @@ public static class CheckCard
         foreach (var (st, sel) in CheckCardHelpers.GateSelectors(def))
         {
             int idx = i++;
-            if (st.Zone == "graveyard" || CheckCardHelpers.BasicFor(sel) != null) continue; // a basic land: the deck's lands meet it
+            if (st.Zone == "graveyard") continue;
+            if (CheckCardHelpers.BasicFor(sel) is string basic) // a basic land: put one onto the battlefield by a land drop (0.3.38, §7.1)
+            {
+                if (TestB3GateBasicAblation == B3CheckerAblation.None) PlayBasic(eng, basic);
+                continue;
+            }
             string key = sel.GetRawText();
             if (!bySelector.TryGetValue(key, out int helper))
             {
@@ -1582,6 +1822,7 @@ public static class CheckCard
         int hid = TestHelpers.HandCardOf(eng, player, defId);
         if (hid < 0) throw new Exception($"never drew {defId}");
         var before = new HashSet<int>(eng.State.Battlefield);
+        if (!CanCastAnyTime(db.Get(defId))) SorceryTime(eng, player); // 0.3.38 (307.1)
         TestHelpers.Cast(eng, player, hid);
         TestHelpers.ResolveAll(eng);
         foreach (var id in eng.State.Battlefield)
