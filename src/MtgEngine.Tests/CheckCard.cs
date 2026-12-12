@@ -24,6 +24,14 @@ public static class CheckCard
     /// Unknown expect keys fail loudly.</summary>
     public static string RunJson(string dslJson)
     {
+        bool att0 = TestHelpers.AutoAnswerTriggerTargets;
+        TestHelpers.AutoAnswerTriggerTargets = true; // 0.3.38 (§7.2): the smoke answers a trigger's target question
+        try { return RunJsonInner(dslJson); }
+        finally { TestHelpers.AutoAnswerTriggerTargets = att0; }
+    }
+
+    private static string RunJsonInner(string dslJson)
+    {
         var results = new List<CheckResult>();
         var expects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try

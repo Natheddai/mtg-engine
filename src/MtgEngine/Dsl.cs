@@ -161,7 +161,8 @@ public static class DslVocabulary
     public static readonly Dictionary<string, string> TriggerShapesSince = new(StringComparer.Ordinal)
         { ["damage.self"] = "0.23", ["destroy.triggerObject"] = Batch1Since, ["grantKeyword.triggerObject"] = Batch1Since, ["grantKeyword.chosenTarget"] = Batch1Since, // 0.3.36
           ["addCounters.self"] = Batch2Since, ["addCounters.triggerObject"] = Batch2Since, ["addCounters.equippedCreature"] = Batch2Since, ["pump.triggerObject"] = Batch2Since, ["damage.triggerPlayer"] = Batch2Since, // 0.3.37
-          ["transform.self"] = Batch3Since }; // 0.3.38 (§4, D73)
+          ["transform.self"] = Batch3Since, // 0.3.38 (§4, D73)
+          ["damage.targetCreature"] = Batch3Since, ["damage.targetAny"] = Batch3Since }; // 0.3.38 (§7.2, K3; 115.4): a triggered damage's chosen target by its word
     public const string TriggerOrOnSince = "0.19";      // 0.3.26: trigger.orOn
     public const string TriggeredPumpSince = "0.19";    // 0.3.26: pump in a triggered ability
     public const string BushidoSince = "0.19";          // 0.3.26: keyword ability bushido N (702.45)
@@ -1737,7 +1738,14 @@ public static partial class DslLoader
         string? dsrc = e.TryGetProperty("source", out var dsEl) && dsEl.ValueKind == JsonValueKind.String ? dsEl.GetString() : null;
         bool dObj = e.TryGetProperty("target", out var dtEl) && dtEl.ValueKind == JsonValueKind.Object;
         string? dgroup = node == "damage" && v06Words ? GroupTargetOf(e, tgt) : null; // 0.3.38 (v0.27, §5): damage to each [selector]
-        if (node == "damage" && v06Words && (tgt == "triggerPlayer" || dObj || dsrc != null || fromEvent || dgroup != null)) // 0.3.37 (v0.26, §5.1-5.3)
+        // 0.3.38 (v0.27, §7.2, K3): "target creature" / "any target" by their word: the same chosen target as the object form (D70).
+        string? dWordSpec = node == "damage" && v06Words ? tgt switch
+        {
+            "targetCreature" => "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+            "targetAny" => "{\"mode\":\"target\",\"of\":\"any\"}",
+            _ => null,
+        } : null;
+        if (node == "damage" && v06Words && (tgt == "triggerPlayer" || dObj || dsrc != null || fromEvent || dgroup != null || dWordSpec != null)) // 0.3.37 (v0.26, §5.1-5.3)
         {
             if (delayed != null) { why = "delayed trigger damage not implemented"; return null; }
             if (dsrc != null && dsrc != "triggerObject") { why = $"damage source '{dsrc}' not implemented"; return null; }
@@ -1752,6 +1760,7 @@ public static partial class DslLoader
                 if (!V06Tables.IsTriggerTargetAnyShape(dtEl)) { why = "trigger damage target not implemented"; return null; }
                 dword = "chosenTarget"; dspec = dtEl.GetRawText();
             }
+            else if (dWordSpec != null) { dword = "chosenTarget"; dspec = dWordSpec; }
             else if (tgt == "triggerPlayer") dword = "triggerPlayer";
             else { why = $"trigger damage to '{tgt}' with a source or an event amount not implemented"; return null; }
             var dAmt = fromEvent ? null : ComputedOf(e, "amount");

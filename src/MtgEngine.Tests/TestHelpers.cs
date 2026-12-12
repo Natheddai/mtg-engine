@@ -135,6 +135,9 @@ public static class TestHelpers
     /// pending so a test can answer explicitly (default true: keep the copied
     /// spell's targets when legal, else the first legal options).</summary>
     public static bool AutoAnswerChooseCopyTargets = true;
+    /// <summary>0.3.38 (§7.2, K3): answer a triggered ability's target question (603.3d, several legal targets): an opponent
+    /// player when one is offered, else the first option. Off by default (tests answer it); check-card turns it on.</summary>
+    internal static bool AutoAnswerTriggerTargets;
     /// <summary>I: answer SearchLibrary/ArrangeLibraryTop/AssignFoundCards deterministically (SearchBot, rng null).</summary>
     public static bool AutoAnswerSearch = true;
     /// <summary>0.3.29: the answer AutoHandleNonPriority gives an OptionalEffectRequest ("you may"); null leaves it pending.</summary>
@@ -149,6 +152,13 @@ public static class TestHelpers
         int guard = 0;
         while (guard++ < 50)
         {
+            if (AutoAnswerTriggerTargets && eng.Pending is AbilityTargetsRequest { TriggerId: not null } atq && atq.Options.Length > 0)
+            {
+                var pick = atq.Options.FirstOrDefault(o => o.Type == TargetType.Player && o.Id != atq.PlayerIndex) ?? atq.Options[0];
+                var rt = eng.SubmitDecision(new AbilityTargetsResponse(atq.RequestId, atq.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                if (!rt.Ok) throw new Exception("trigger target answer rejected: " + rt.Rejection?.Reason);
+                continue;
+            }
             if (eng.Pending is TriggerOrderRequest tor)
             {
                 ImmutableArray<int> order = tor.TriggerIds;
