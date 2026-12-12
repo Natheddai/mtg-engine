@@ -1,0 +1,44 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "shape_tapper",
+   "oracleId": "shape_tapper",
+   "name": "Shape Tapper",
+   "manaCost": "{1}{W}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Shape Tapper-shaped",
+   "subtypes": [
+    "Human"
+   ],
+   "power": 2,
+   "toughness": 2,
+   "colors": [
+    "W"
+   ],
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "becomesTapped",
+      "source": {
+       "self": true
+      }
+     },
+     "effects": [
+      {
+       "node": "gainLife",
+       "amount": 1,
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

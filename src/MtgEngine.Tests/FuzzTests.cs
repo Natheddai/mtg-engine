@@ -354,10 +354,11 @@ public static partial class FuzzTests
         // pending (or none) holds no staging.
         var rorPending = eng.Pending as ReplacementOrderRequest;
         var czPending = eng.Pending as CommanderZoneChoiceRequest is { Rule: "903.9b" } czq ? czq : null; // CZ part B: the pass stopped to ask
-        bool isReplPending = rorPending != null || czPending != null;
+        var ecPending = eng.Pending as EntryChoiceRequest; // 0.3.38 (D71): an entry choice pauses the same pass, with its inputs staged
+        bool isReplPending = rorPending != null || czPending != null || ecPending != null;
         var staged = eng.StagedReplacement;
         if (isReplPending != (staged != null))
-            throw new Exception("Staging/pending mismatch: ReplacementOrderRequest (or 903.9b answer) pending without (or without) staged inputs.");
+            throw new Exception("Staging/pending mismatch: ReplacementOrderRequest (or 903.9b answer, or entry choice) pending without (or without) staged inputs.");
         if (isReplPending && staged != null)
         {
             if (eng.Pending!.RequestId != staged.Value.RequestId) throw new Exception("Staged request id mismatch.");

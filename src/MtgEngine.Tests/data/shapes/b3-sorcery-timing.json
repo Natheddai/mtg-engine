@@ -1,0 +1,31 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "shape_divination",
+   "oracleId": "shape_divination",
+   "name": "Shape Divination",
+   "manaCost": "{2}{U}",
+   "types": [
+    "Sorcery"
+   ],
+   "text": "Divination-shaped",
+   "colors": [
+    "U"
+   ],
+   "abilities": [],
+   "spell": {
+    "effects": [
+     {
+      "node": "draw",
+      "count": 2,
+      "target": {
+       "controller": "you",
+       "of": "player"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

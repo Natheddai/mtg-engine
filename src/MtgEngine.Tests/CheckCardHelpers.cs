@@ -53,6 +53,18 @@ internal static class CheckCardHelpers
     internal static bool HostIsCommander(CardDefinition def)
         => EquipQualities(def).Any(q => q.TryGetProperty("commander", out var c) && c.ValueKind == JsonValueKind.True);
 
+    /// <summary>0.3.38 (§7.1, K3): the helper instant the smoke casts at a card with a self becomesTarget trigger ({1}, target creature
+    /// gets +1/+0 until end of turn).</summary>
+    internal const string NudgeId = "smoke_nudge";
+    /// <summary>The player who casts the nudge for <paramref name="def"/> (1 = the opponent, unless every self becomesTarget
+    /// trigger's `by` names you), or null when it has none.</summary>
+    internal static int? NudgedBy(CardDefinition def)
+    {
+        var bt = (def.Triggers ?? new List<TriggerDef>()).Where(t => t.Source == null && t.On(TriggerEvent.BecomesTarget)).ToList();
+        if (bt.Count == 0) return null;
+        return bt.All(t => t.By?.Controller == "you") ? 0 : 1;
+    }
+
     /// <summary>The helper card definitions for every card in <paramref name="defs"/> (loaded through the DSL loader, schema 0.25).</summary>
     internal static IEnumerable<CardDefinition> Build(IEnumerable<CardDefinition> defs)
     {
@@ -77,6 +89,10 @@ internal static class CheckCardHelpers
                 i++;
             }
         }
+        if (defs.Any(d => NudgedBy(d) != null))
+            cards.Add(JsonNode.Parse("{\"id\":\"" + NudgeId + "\",\"oracleId\":\"" + NudgeId + "\",\"name\":\"" + NudgeId + "\",\"manaCost\":\"{1}\",\"types\":[\"Instant\"],"
+                + "\"text\":\"check-card helper\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":0,\"duration\":\"untilEndOfTurn\","
+                + "\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}}"));
         if (cards.Count == 0) return Enumerable.Empty<CardDefinition>();
         var doc = new JsonObject { ["schemaVersion"] = "0.25", ["cards"] = cards };
         return DslLoader.LoadFromJson(doc.ToJsonString()).All;

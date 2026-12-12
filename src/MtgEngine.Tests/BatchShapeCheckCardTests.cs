@@ -10,7 +10,7 @@ namespace MtgEngine.Tests;
 /// that it is supported (so a compiler reading only `capabilities.json` can emit it: B1, C1).</summary>
 public static class BatchShapeCheckCardTests
 {
-    internal static int MinShapes = 33; // 13 batch 1 + 20 batch 2
+    internal static int MinShapes = 39; // 13 batch 1 + 20 batch 2 + 6 batch 3 checker fixes (§7.1)
     internal static IEnumerable<string> ShapeFiles()
     {
         string? root = HardeningTests.FindRepoRoot();

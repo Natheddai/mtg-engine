@@ -270,11 +270,31 @@ public static class CheckCard
 
     /// <summary>At the player's main phase, holding priority with <paramref name="cost"/> in the pool: ramp turn by turn
     /// (playing the needed land) until the lands pay the exact cost, colours included.</summary>
+    /// <summary>0.3.38 (§7.1, 307.1): an instant or a card with flash may be cast any time the smoke holds priority; anything else
+    /// only in its controller's main phase with an empty stack.</summary>
+    private static bool CanCastAnyTime(CardDefinition d)
+        => d.Types.Contains("Instant") || (d.Keywords != null && d.Keywords.Contains(Keywords.Flash));
+    /// <summary>0.3.38 (§7.1, 307.1): resolve the stack, staying in (or returning to) <paramref name="player"/>'s main phase with
+    /// priority. Mana already in the pool stays if the step does not change.</summary>
+    private static void SorceryTime(GameEngine eng, int player)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            if (eng.State.Stack.IsEmpty && eng.State.ActivePlayer == player && eng.State.Step is TurnStep.Main1 or TurnStep.Main2
+                && eng.Pending is PriorityActionRequest pr && pr.PlayerIndex == player) return;
+            TestHelpers.ResolveAll(eng);
+            if (!(eng.State.ActivePlayer == player && eng.State.Step is TurnStep.Main1 or TurnStep.Main2)) TestHelpers.GoToMainFor(eng, player);
+            TestHelpers.AutoHandleNonPriority(eng);
+        }
+        throw new Exception($"no sorcery timing for player {player} (step {eng.State.Step}, stack {eng.State.Stack.Length})");
+    }
+
     private static void EnsureMana(GameEngine eng, int player, ManaCost cost)
     {
         for (int i = 0; i < 16; i++)
         {
             TestHelpers.GoToMainFor(eng, player);
+            SorceryTime(eng, player); // 0.3.38 (307.1): an empty stack before the land drop and the cast
             PlayNeededLand(eng, player, cost);
             TestHelpers.PlayLandThenTapAll(eng, player);
             if (eng.State.Players[player].Mana.CanPay(cost)) return;
@@ -298,6 +318,7 @@ public static class CheckCard
         int mark = eng.Log.Count;
         int c = TestHelpers.HandCardOf(eng, player, defId);
         if (c < 0) throw new Exception($"never drew {defId}");
+        if (!CanCastAnyTime(eng.Cards.Get(defId))) SorceryTime(eng, player); // 0.3.38 (307.1)
         TestHelpers.Cast(eng, player, c);
         TestHelpers.ResolveAll(eng);
         foreach (var id in eng.State.Battlefield)
@@ -455,7 +476,10 @@ public static class CheckCard
         }
         if (eng.Pending is ManaChoiceRequest) throw new Exception("mana colour choice still open after eight answers");
         check:
-        bool addsMana = act.Effects.Any(e => e.Effect is CardEffect.AddMana);
+        // An ability that adds mana of the commander's identity, or of a colour some permanent could produce, adds nothing when there
+        // is no such colour (903.4f, 106.7): the smoke expects mana only where a colour exists (Arcane Signet with no commander).
+        bool addsMana = act.Effects.Any(e => e.Effect is CardEffect.AddMana
+            && !(e.FromCommanderIdentity && EffectHooks.CommanderIdentity(0, eng.State, eng.Cards) is not { IsEmpty: false }));
         if (addsMana && !eng.Log.Skip(since).OfType<ManaAddedEvent>().Any())
             throw new Exception("mana ability resolved without adding mana");
     }
@@ -471,7 +495,15 @@ public static class CheckCard
             .Where(r => r.Duration == "asLongAs" && r.WhileControlsDef != null)
             .Select(r => r.WhileControlsDef!).Where(id => !need.Contains(id)));
         // 0.3.37 (A2): the synthesized helpers that meet v0.25 controls-selector gates (CheckCardHelpers).
-        { int gi = 0; foreach (var (_, sel) in CheckCardHelpers.GateSelectors(def)) { if (CheckCardHelpers.BasicFor(sel) == null) need.Add(CheckCardHelpers.GateId(def, gi)); gi++; } }
+        // 0.3.38 (§7.1, R-5): a basic-land gate of a colour the deck does not stock (Sejiri Merfolk: blue, gated on a Plains) stocks that basic.
+        { int gi = 0; string other0 = land == "forest" ? "plains" : "forest";
+          foreach (var (_, sel) in CheckCardHelpers.GateSelectors(def))
+          {
+              var b = CheckCardHelpers.BasicFor(sel);
+              if (b == null) need.Add(CheckCardHelpers.GateId(def, gi));
+              else if (TestB3GateBasicAblation == B3CheckerAblation.None && !LandDeck(def.Cost, 20).Contains(b, StringComparer.OrdinalIgnoreCase) && b != other0 && !need.Contains(b)) need.Add(b);
+              gi++;
+          } }
         if (statics.Count > 0 || (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0)
         {
             // Duration/static/replacement cards stock the complement basic (colored
@@ -501,6 +533,13 @@ public static class CheckCard
         // attack: the opposing deck is longer, with more grizzlies, so it isn't decked before the second combat.
         if (bothCombats)
             opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("grizzly", 3))).ToList();
+        // 0.3.38 (§7.1, K3): a self becomesTarget trigger: a harmless targeting instant (CheckCardHelpers.NudgeId) in the deck of
+        // the player whose spell it watches (the opponent unless its `by` says you).
+        if (CheckCardHelpers.NudgedBy(def) is int nb)
+        {
+            if (nb == 1) opp = (opp ?? OppDeck).Concat(TestHelpers.Deck((CheckCardHelpers.NudgeId, 3))).ToList();
+            else deck.AddRange(TestHelpers.Deck((CheckCardHelpers.NudgeId, 3)));
+        }
         var eng = NewGame(db, deck, seed, CommandersFor(def), opp);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
@@ -560,7 +599,8 @@ public static class CheckCard
         }
         int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("creature did not enter");
-        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.Attacks));
+        bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.Attacks)
+            || (t.On(TriggerEvent.BecomesTapped) && !EffectHooks.HasKeyword(eng.State.Objects[me], Keywords.Vigilance, eng.State, eng.Cards)))); // 0.3.38 (§7.1): attacking taps it
         bool needsUnblockedDamage = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.DealsDamage));
         if (attacks || needsUnblockedDamage)
         {
@@ -593,6 +633,16 @@ public static class CheckCard
             int t0 = eng.State.TurnNumber;
             TestHelpers.PassUntil(eng, e => e.State.TurnNumber >= t0 + 2 && e.State.Step == TurnStep.Main1
                 && e.Pending is PriorityActionRequest, 1200);
+            TestHelpers.ResolveAll(eng);
+        }
+        // 0.3.38 (§7.1, K3): "whenever this becomes the target of a spell": the watched player casts the nudge at it.
+        if (CheckCardHelpers.NudgedBy(def) is int caster && eng.State.Battlefield.Contains(me))
+        {
+            TestHelpers.DrawUntilHas(eng, caster, CheckCardHelpers.NudgeId, 1);
+            EnsureMana(eng, caster, ManaCost.Parse("{1}"));
+            int n = TestHelpers.HandCardOf(eng, caster, CheckCardHelpers.NudgeId);
+            if (n < 0) throw new Exception("never drew the targeting helper");
+            TestHelpers.Cast(eng, caster, n, me);
             TestHelpers.ResolveAll(eng);
         }
         // 0.3.30 (706): "whenever you roll one or more dice" — the smoke game has its controller roll one d6 (a roll instruction as an
@@ -671,10 +721,27 @@ public static class CheckCard
         else MeetInCombat(eng, 1, bear, me, "creature has a blocks trigger but cannot block");
     }
 
+    private static bool Menace(GameEngine eng, int attacker)
+        => eng.State.Objects.TryGetValue(attacker, out var o) && EffectHooks.HasKeyword(o, Keywords.Menace, eng.State, eng.Cards);
+
+    /// <summary>0.3.38 (§7.1, 702.111b): the smoke's block of <paramref name="attacker"/> by <paramref name="blocker"/>: a menace
+    /// attacker is blocked by the blocker and one more legal blocker of the same player, or not at all (the smoke sets up a second
+    /// creature first). Ablation OneBlocker: one blocker although a second could block: the engine refuses it. (Finding: with no
+    /// second creature able to block, the engine accepts a lone blocker, D7's M1; 702.111b says it can't be blocked by one.)</summary>
+    internal enum B3MenaceAblation { None, OneBlocker }
+    internal static B3MenaceAblation TestB3MenaceAblation { get; set; }
+    private static ImmutableArray<BlockAssignment> BlockWith(GameEngine eng, DeclareBlockersRequest dbr, int blocker, int attacker)
+    {
+        if (!Menace(eng, attacker) || TestB3MenaceAblation == B3MenaceAblation.OneBlocker) return ImmutableArray.Create(new BlockAssignment(blocker, attacker));
+        int second = dbr.LegalBlockers.Where(b => b.CreatureId != blocker && b.CanBlockAttackerIds.Contains(attacker)).Select(b => b.CreatureId).DefaultIfEmpty(-1).First();
+        return second < 0 ? ImmutableArray<BlockAssignment>.Empty : ImmutableArray.Create(new BlockAssignment(blocker, attacker), new BlockAssignment(second, attacker));
+    }
+
     /// <summary>0.3.26: player <paramref name="attackingPlayer"/> attacks the other player with <paramref name="attacker"/>, and
     /// <paramref name="blocker"/> blocks it; combat runs to its end and the stack resolves.</summary>
     private static void MeetInCombat(GameEngine eng, int attackingPlayer, int attacker, int blocker, string why)
     {
+        if (Menace(eng, attacker)) TestHelpers.SetupCreature(eng, 1 - attackingPlayer, "grizzly"); // 0.3.38 (702.111b): a second blocker
         var dar = TestHelpers.SetupAttack(eng, attackingPlayer);
         if (!dar.LegalAttackers.Any(o => o.CreatureId == attacker)) throw new Exception(why);
         var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, attackingPlayer,
@@ -684,8 +751,9 @@ public static class CheckCard
         TestHelpers.FinishCombat(eng, dbr =>
         {
             if (!dbr.LegalBlockers.Any(b => b.CreatureId == blocker && b.CanBlockAttackerIds.Contains(attacker))) return ImmutableArray<BlockAssignment>.Empty;
-            blockedIt = true;
-            return ImmutableArray.Create(new BlockAssignment(blocker, attacker));
+            var bl = BlockWith(eng, dbr, blocker, attacker);
+            blockedIt = !bl.IsEmpty;
+            return bl;
         });
         if (!blockedIt) throw new Exception(why);
         TestHelpers.ResolveAll(eng);
@@ -737,7 +805,8 @@ public static class CheckCard
         // 0.3.26: combat watcher events (attacks, blocks, becomes blocked, deals / is dealt combat damage): fresh probes meet in
         // two combats, player 0's probe attacking and player 1's blocking, then the other way round (each side's watcher sees its
         // own creature attack, block, become blocked, deal and be dealt damage).
-        var combatEvents = new[] { TriggerEvent.Attacks, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.DealsDamage, TriggerEvent.IsDealtDamage };
+        var combatEvents = new[] { TriggerEvent.Attacks, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.DealsDamage, TriggerEvent.IsDealtDamage,
+            TriggerEvent.BecomesTapped }; // 0.3.38 (§7.1): an attacking probe becomes tapped
         if (drivable.Any(t => combatEvents.Any(t.On)))
             foreach (int ap in new[] { 0, 1 })
             {
@@ -948,11 +1017,12 @@ public static class CheckCard
         if (!EffectHooks.IsCreatureDerived(eng.State.Objects[sourceId], eng.State, db)) return note + "; your-turn probe not run (the source is not a creature)";
         int mark = eng.Log.Count;
         int blocker = TestHelpers.SetupCreature(eng, 1, "grizzly");
+        if (Menace(eng, sourceId)) TestHelpers.SetupCreature(eng, 1, "grizzly"); // 0.3.38 (702.111b): a second blocker
         if (!eng.State.Objects.TryGetValue(blocker, out var bo)) throw new Exception("opponent bear missing");
         int raw = EffectHooks.FullPower(bo, eng.State, db);
         int dmgBefore = eng.State.Objects[sourceId].Damage;
         DeclareSingleAttack(eng, 0, sourceId, 1);
-        TestHelpers.FinishCombat(eng, dbr => ImmutableArray.Create(new BlockAssignment(blocker, sourceId)));
+        TestHelpers.FinishCombat(eng, dbr => BlockWith(eng, dbr, blocker, sourceId));
         TestHelpers.ResolveAll(eng);
         var dev = eng.Log.Skip(mark).OfType<DamageDealtEvent>().FirstOrDefault(d => d.RecipientObjectId == sourceId && d.IsCombat)
             ?? throw new Exception("no combat damage event for the blocked source");
@@ -1114,7 +1184,7 @@ public static class CheckCard
             if (r.InsteadTarget is not ("self" or "eachCreature"))
                 throw new Exception($"replacement scope '{r.Scope}' + target '{r.InsteadTarget}' can never match (use scope each for opponent sets)");
             DeclareSingleAttack(eng, 1, attacker, 0);
-            TestHelpers.FinishCombat(eng, dbr => ImmutableArray.Create(new BlockAssignment(sourceId, attacker)));
+            TestHelpers.FinishCombat(eng, dbr => BlockWith(eng, dbr, sourceId, attacker));
             TestHelpers.ResolveAll(eng);
             var dev = eng.Log.Skip(mark).OfType<DamageDealtEvent>()
                 .FirstOrDefault(d => d.RecipientObjectId == sourceId && d.IsCombat);
@@ -1383,6 +1453,31 @@ public static class CheckCard
         return note;
     }
 
+    /// <summary>0.3.38 (§7.1, R-5): checker ablations: GateBasic stocks and plays no gate basic (Sejiri Merfolk then fails its
+    /// self-static check, as at 0.3.37).</summary>
+    internal enum B3CheckerAblation { None, GateBasic }
+    internal static B3CheckerAblation TestB3GateBasicAblation { get; set; }
+
+    /// <summary>0.3.38 (§7.1): player 0 controls a <paramref name="basic"/> (drawn, then played as the turn's land drop; passes
+    /// turns until a drop is free). Nothing happens if one is already on the battlefield.</summary>
+    private static void PlayBasic(GameEngine eng, string basic)
+    {
+        bool Have() => eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId.Equals(basic, StringComparison.OrdinalIgnoreCase)
+            && EffectHooks.DerivedController(eng.State.Objects[id], eng.State, eng.Cards) == 0);
+        if (Have()) return;
+        TestHelpers.DrawUntilHas(eng, 0, basic, 1);
+        for (int turn = 0; turn < 6 && !Have(); turn++)
+        {
+            TestHelpers.GoToMainFor(eng, 0, eng.State.TurnNumber + (turn == 0 ? 0 : 1));
+            int hid = TestHelpers.HandCardOf(eng, 0, basic);
+            if (hid < 0) throw new Exception($"gate basic {basic} not in hand");
+            if (eng.Pending is PriorityActionRequest pr && pr.Available.Any(a => a.Type == PriorityActionType.PlayLand && a.CardObjectId == hid))
+            { TestHelpers.PlayLand(eng, 0, hid); break; }
+            TestHelpers.PassUntil(eng, e => e.State.ActivePlayer != 0);
+        }
+        if (!Have()) throw new Exception($"gate basic {basic} never played");
+    }
+
     /// <summary>0.3.37 (A2): put a helper permanent that meets each `while` controls-selector gate onto the battlefield (a
     /// basic land the deck stocks, or a synthesized helper creature, CheckCardHelpers). Returns the helper ids by static.</summary>
     private static Dictionary<StaticDef, int> SatisfyGateSelectors(GameEngine eng, CardDatabase db, CardDefinition def)
@@ -1393,7 +1488,12 @@ public static class CheckCard
         foreach (var (st, sel) in CheckCardHelpers.GateSelectors(def))
         {
             int idx = i++;
-            if (st.Zone == "graveyard" || CheckCardHelpers.BasicFor(sel) != null) continue; // a basic land: the deck's lands meet it
+            if (st.Zone == "graveyard") continue;
+            if (CheckCardHelpers.BasicFor(sel) is string basic) // a basic land: put one onto the battlefield by a land drop (0.3.38, §7.1)
+            {
+                if (TestB3GateBasicAblation == B3CheckerAblation.None) PlayBasic(eng, basic);
+                continue;
+            }
             string key = sel.GetRawText();
             if (!bySelector.TryGetValue(key, out int helper))
             {
@@ -1605,6 +1705,7 @@ public static class CheckCard
         int hid = TestHelpers.HandCardOf(eng, player, defId);
         if (hid < 0) throw new Exception($"never drew {defId}");
         var before = new HashSet<int>(eng.State.Battlefield);
+        if (!CanCastAnyTime(db.Get(defId))) SorceryTime(eng, player); // 0.3.38 (307.1)
         TestHelpers.Cast(eng, player, hid);
         TestHelpers.ResolveAll(eng);
         foreach (var id in eng.State.Battlefield)

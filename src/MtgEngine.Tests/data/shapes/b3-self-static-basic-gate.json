@@ -1,0 +1,61 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "shape_sejiri",
+   "oracleId": "shape_sejiri",
+   "name": "Shape Sejiri",
+   "manaCost": "{1}{U}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Shape Sejiri-shaped",
+   "subtypes": [
+    "Merfolk"
+   ],
+   "power": 2,
+   "toughness": 1,
+   "colors": [
+    "U"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "first_strike",
+     "affected": {
+      "self": true
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "subtypes": [
+        "Plains"
+       ]
+      }
+     }
+    },
+    {
+     "kind": "static",
+     "static": "grantKeyword",
+     "keyword": "lifelink",
+     "affected": {
+      "self": true
+     },
+     "duration": "asLongAs",
+     "while": {
+      "condition": "controls",
+      "selector": {
+       "of": "permanent",
+       "subtypes": [
+        "Plains"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "schemaVersion": "0.26",
+ "cards": [
+  {
+   "id": "shape_brute",
+   "oracleId": "shape_brute",
+   "name": "Shape Brute",
+   "manaCost": "{2}{R}",
+   "types": [
+    "Creature"
+   ],
+   "text": "Shape Brute-shaped",
+   "subtypes": [
+    "Human"
+   ],
+   "power": 3,
+   "toughness": 3,
+   "colors": [
+    "R"
+   ],
+   "keywords": [
+    "menace"
+   ],
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "becomesBlocked",
+      "source": {
+       "self": true
+      }
+     },
+     "effects": [
+      {
+       "node": "draw",
+       "count": 1,
+       "target": {
+        "controller": "you",
+        "of": "player"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
