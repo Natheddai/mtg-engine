@@ -173,7 +173,8 @@ public sealed record ActivatedDef(
     string? Keyword = null,                  // 0.3.22: "equip" when this ability is the expansion of the equip keyword (702.6)
     CostModifierDef? SelfCostModifier = null, // 0.3.22 (v0.17, W4): "this ability costs ... less" (abilities[i].costModifier)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null, // 0.3.36: a granted ability's source definition (113.10)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0) // 0.3.36: its index in that definition's GrantedAbilities
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0, // 0.3.36: its index in that definition's GrantedAbilities
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IfCondV06 = null) // 0.3.38 (v0.27, §3.5): a v0.6 activateIf (controls any selector/atLeast, opponents)
 {
     /// <summary>The effect that targets (at most one), else the first: target legality reads it.</summary>
     [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];

@@ -19,6 +19,7 @@ public sealed partial class GameEngine
     /// <summary>The mana abilities the seat could activate at priority right now, with the priority offer's own legality
     /// (controlled, untapped, 302.6 summoning sickness, 602.5b once each turn, activation conditions): plain mana abilities
     /// (the same loop as the priority request) and activated mana abilities (605.1a; no targets) that WhyCannotActivate allows.</summary>
+    internal List<AvailableAction> ManaSourceOffersForTest(int pi) => ManaSourceOffers(pi);
     private List<AvailableAction> ManaSourceOffers(int pi)
     {
         var res = new List<AvailableAction>();

@@ -1184,12 +1184,19 @@ public static class ReplacementEngine
     /// "basic"): an entry's `unless` is evaluated on the state BEFORE the move, so the entering object never counts itself and
     /// objects entering at the same time are not counted. "You" is the player it enters under. The moving object's old id is
     /// excluded (a battlefield-to-battlefield move is a new object entering, 400.7).</summary>
+    /// <summary>0.3.38 (§2.2, INT-34): the players who are <paramref name="you"/>'s opponents now: every other player still in
+    /// the game (102.2, 102.3; 800.4a: a player who left is no one's opponent). Ablation: count every starting player.</summary>
+    public static int OpponentCount(int you, GameState state)
+        => TestOpponentsCountStarting ? state.Players.Length - 1 : state.Players.Count(p => p.Index != you && p.IsAlive);
+    public static bool TestOpponentsCountStarting;
+
     public static bool UnlessHolds(EntryCondition c, int movingOldId, int you, GameState state, CardDatabase cards)
     {
         switch (c.Kind)
         {
             case "any": return c.Of!.Any(x => UnlessHolds(x, movingOldId, you, state, cards));
             case "not": return !UnlessHolds(c.Of![0], movingOldId, you, state, cards);
+            case "opponents": return OpponentCount(you, state) >= c.AtLeast; // 0.3.38 (§2.2): Spectator Seating
             case "controls":
             {
                 int n = 0;

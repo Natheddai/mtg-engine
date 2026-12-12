@@ -923,7 +923,7 @@ public sealed class V06Checker
                         ReduceTriggered(a, chk);
                         break;
                     case "activated":
-                        if (a["activateIf"] is JsonObject ai) a["activateIf"] = ReduceCondition(ai);
+                        ReduceActivateIf(a);
                         chk.ReduceEffects(a);
                         break;
                     case "keyword":
@@ -947,7 +947,7 @@ public sealed class V06Checker
                         if (a["ability"] is JsonObject ga) // 0.3.36: a granted ability is reduced like a card's own
                         {
                             if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
-                            else { if (ga["activateIf"] is JsonObject gai) ga["activateIf"] = ReduceCondition(gai); chk.ReduceEffects(ga); }
+                            else { ReduceActivateIf(ga); chk.ReduceEffects(ga); }
                         }
                         if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
                         if (a["while"] is JsonObject w)
@@ -1018,6 +1018,18 @@ public sealed class V06Checker
                 else if (spec.Type == "amount") e[slot] = v is JsonObject ao ? (int)ao["n"]! : v.DeepClone();
             }
         }
+    }
+
+    /// <summary>0.3.38 (v0.27, §3.5): an `activateIf` the pre-0.6 shape can't say (controls with any selector or atLeast > 1,
+    /// opponents) rides whole as `activateIfV06`; the engine reads it at each activation and each offer (602.5, 605.3).</summary>
+    private static void ReduceActivateIf(JsonObject a)
+    {
+        if (a["activateIf"] is not JsonObject ai) return;
+        string? c = (string?)ai["condition"];
+        bool whole = c == "opponents" || (c == "controls" && ai["atLeast"] is JsonNode al && (int)al != 1);
+        if (c == "controls" && !whole && ai["selector"] is JsonNode s) { using var d = JsonDocument.Parse(s.ToJsonString()); whole = ControlsDefinition(d.RootElement) == null; }
+        if (whole) { a["activateIfV06"] = ai.ToJsonString(); a.Remove("activateIf"); }
+        else a["activateIf"] = ReduceCondition(ai);
     }
 
     private static JsonObject ReduceCondition(JsonObject c)

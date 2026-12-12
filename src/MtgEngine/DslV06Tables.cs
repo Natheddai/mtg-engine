@@ -366,10 +366,11 @@ public sealed record V06Tables(
         var conds = new Dictionary<string, ConditionKind>
         {
             ["controls"] = new(new() { ["selector"] = Sel("conditionObject", true), ["atLeast"] = Int(false, 1) }, allCond, true,
-                AnySelectorSince: new() { ["while"] = DslVocabulary.Batch1Since, ["interveningIf"] = DslVocabulary.Batch2Since }, // 0.3.36 (§5.3): "as long as you control a Mountain"; 0.3.37: "if you control a creature with power 4 or greater"
-                AtLeastSince: new() { ["interveningIf"] = DslVocabulary.Batch2Since }), // 0.3.37: "if you control six or more lands"
+                AnySelectorSince: new() { ["while"] = DslVocabulary.Batch1Since, ["interveningIf"] = DslVocabulary.Batch2Since, ["activateIf"] = DslVocabulary.Batch3Since }, // 0.3.36 (§5.3): "as long as you control a Mountain"; 0.3.37: "if you control a creature with power 4 or greater"
+                AtLeastSince: new() { ["interveningIf"] = DslVocabulary.Batch2Since, ["activateIf"] = DslVocabulary.Batch3Since }), // 0.3.37: "if you control six or more lands"; 0.3.38: "activate only if you control five or more lands"
             ["controlsCommander"] = new(new(), allCond, true),
-            ["opponents"] = new(new() { ["atLeast"] = Int(true, 1) }, allCond, false),
+            ["opponents"] = new(new() { ["atLeast"] = Int(true, 1) }, allCond, false,
+                SupportedSince: new() { ["activateIf"] = DslVocabulary.Batch3Since, ["unless"] = DslVocabulary.Batch3Since }), // 0.3.38 (§2.2, §3.5): living opponents now
             ["selfState"] = new(new() { ["state"] = Enum(new[] { "attached", "tapped", "unattached", "untapped" }, true) }, new[] { "activateIf", "interveningIf", "while" }, false),
             ["turn"] = new(new() { ["whose"] = Enum(new[] { "opponent", "you" }, true) }, new[] { "activateIf", "interveningIf", "while" }, false,
                 SupportedSince: new() { ["while"] = DslVocabulary.Batch1Since }, PositionsSince: new() { ["while"] = DslVocabulary.Batch1Since }), // 0.3.36: statics' "during your turn" (O-33 static half)

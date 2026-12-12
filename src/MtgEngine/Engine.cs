@@ -1530,11 +1530,17 @@ public sealed partial class GameEngine
     /// `atLeast` (default 1) permanents matching the selector; `is`: the ability's source is still on the battlefield and matches it. Read
     /// through the full characteristics view (I21; never inside the layer pass). The same reader at trigger time, placement and resolution.</summary>
     private bool TriggerConditionHolds(string json, int controller, int sourceId)
+        => TestTriggerConditionIgnored || V06ConditionHolds(json, controller, sourceId);
+
+    /// <summary>A v0.6 condition read now for <paramref name="controller"/> and the ability's source: intervening if (603.4) and,
+    /// 0.3.38, activateIf (602.5): controls (any selector, atLeast), is, opponents (living opponents now, INT-34).</summary>
+    private bool V06ConditionHolds(string json, int controller, int sourceId)
     {
-        if (TestTriggerConditionIgnored) return true;
         using var d = System.Text.Json.JsonDocument.Parse(json);
         var r = d.RootElement;
         string k = r.GetProperty("condition").GetString()!;
+        if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
+        if (k == "controlsCommander") return ControlsCommander(controller);
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
         int? host = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.HostOf(so, State)?.Id : null;
         var ctx = new SelectorContext(sourceId, controller, host);
@@ -1548,7 +1554,7 @@ public sealed partial class GameEngine
                 return false;
             case "is":
                 return so != null && so.Zone == Zone.Battlefield && Selectors.Matches(sel, Amounts.FullCandidate(so, State, Cards), ctx);
-            default: throw new InvalidOperationException($"trigger condition '{k}' has no evaluator (the loader should have rejected it)");
+            default: throw new InvalidOperationException($"condition '{k}' has no evaluator (the loader should have rejected it)");
         }
     }
     /// <summary>0.3.37 (v0.26): a triggered effect resolved by ResolveB2Effect: counters (any subject), and damage to "that player", to a

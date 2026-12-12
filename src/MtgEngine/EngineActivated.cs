@@ -151,6 +151,7 @@ public sealed partial class GameEngine
             return $"{name}: this ability was already activated this turn (602.5b).";
         if (ab.IfControlsDef != null && !ControlsDef(player, ab.IfControlsDef)) return $"{name}: activation condition not met.";
         if (ab.IfControlsCommander && !ControlsCommander(player)) return $"{name}: activation condition not met (you control no commander).";
+        if (ab.IfCondV06 != null && !V06ConditionHolds(ab.IfCondV06, player, objId)) return $"{name}: activation condition not met (602.5).";
         var k = ab.Costs;
         bool onBf = o.Zone == Zone.Battlefield;
         if (k.Tap || k.Untap)

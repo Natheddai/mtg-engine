@@ -335,7 +335,7 @@ public static class DslVocabulary
     public static readonly string[] EntryDurations = { "indefinite" };           // a self entry exists only as its object enters
     public static readonly string[] EntryCounterKinds = { "p1p1" };              // enterWithCounters.kind
     public static readonly string[] EntryAmountKinds = { "fixed" };              // enterWithCounters.amount: an integer >= 1 only
-    public static readonly string[] EntryUnlessConditions = { "controls", "any", "not" }; // `unless` (INT-6); all/opponents/... not yet
+    public static readonly string[] EntryUnlessConditions = { "controls", "any", "not", "opponents" }; // `unless` (INT-6); 0.3.38: opponents (§2.2)
     public static readonly string[] EntryUnlessSelectorOf = { "permanent" };
     public static readonly string[] EntryUnlessSelectorFields = { "of", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "other" };
     internal static readonly HashSet<string> EntryNodeSet = new(EntryNodes, StringComparer.Ordinal);
@@ -1334,11 +1334,12 @@ public static partial class DslLoader
             else if (cond == "controls" && ai.TryGetProperty("permanent", out var pEl) && pEl.ValueKind == JsonValueKind.String) ifDef = pEl.GetString();
             else { why = $"activateIf condition '{cond}' not implemented"; return null; }
         }
+        string? ifV06 = a.TryGetProperty("activateIfV06", out var aiv) && aiv.ValueKind == JsonValueKind.String ? aiv.GetString() : null; // 0.3.38
         // 605.1a: no target, could add mana, not loyalty, and (2026-11-06) its cost and effect move no card to or from a library.
         bool libraryMove = effs.Any(x => x.Effect == CardEffect.DrawCards);
         bool isMana = effs.Any(x => x.Effect == CardEffect.AddMana) && effs.All(x => x.TargetsRequired == 0) && !libraryMove;
         return new ActivatedDef(index, k, timing, once, zone, effs, isMana, ifDef, ifCmd, string.Join(", ", effs.Select(x => $"{x.Effect} {x.Word}")),
-            keywordOf, selfCm);
+            keywordOf, selfCm, IfCondV06: ifV06);
     }
 
     private static bool TryLandMana(JsonElement a, out ManaColor color, out string why)
@@ -2516,7 +2517,7 @@ public static partial class DslLoader
         string kind = kEl.GetString()!;
         if (!DslVocabulary.EntryUnlessConditions.Contains(kind, StringComparer.Ordinal))
         { why = $"Card '{cardId}': unless condition '{kind}' not implemented (conditions: {string.Join(", ", DslVocabulary.EntryUnlessConditions)})"; return null; }
-        string[] allowed = kind == "controls" ? new[] { "condition", "selector", "atLeast" } : new[] { "condition", "of" };
+        string[] allowed = kind == "controls" ? new[] { "condition", "selector", "atLeast" } : kind == "opponents" ? new[] { "condition", "atLeast" } : new[] { "condition", "of" };
         foreach (var p in c.EnumerateObject())
             if (!allowed.Contains(p.Name, StringComparer.Ordinal)) { why = $"Card '{cardId}': unless condition '{kind}' takes no '{p.Name}'"; return null; }
         switch (kind)
@@ -2549,6 +2550,12 @@ public static partial class DslLoader
                 if (sel.TryGetProperty("other", out var oEl) && oEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                 { why = $"Card '{cardId}': unless controls selector 'other' must be a boolean"; return null; }
                 return new EntryCondition("controls", Selectors.Parse(sel), atLeast);
+            }
+            case "opponents": // 0.3.38 (§2.2): "unless you have two or more opponents"
+            {
+                if (!c.TryGetProperty("atLeast", out var oal) || oal.ValueKind != JsonValueKind.Number || !oal.TryGetInt32(out int on) || on < 1)
+                { why = $"Card '{cardId}': unless opponents needs an integer 'atLeast' >= 1"; return null; }
+                return new EntryCondition("opponents", AtLeast: on);
             }
             case "any":
             {
