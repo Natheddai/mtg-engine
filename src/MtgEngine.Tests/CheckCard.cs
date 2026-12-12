@@ -132,7 +132,7 @@ public static class CheckCard
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
         {
-            return new CheckResult(def.Id, "fail", ex.Message);
+            return new CheckResult(def.Id, "fail", ex.Message + (Environment.GetEnvironmentVariable("MTG_TRACE") != null ? " @ " + ex.StackTrace : ""));
         }
     }
 
@@ -425,8 +425,10 @@ public static class CheckCard
             ActivatedAbilityTests.NextMain(eng, 0);
             if (acts[idx].Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am); // ruling 8e30398: ramp to the ability's own cost, colours included
             else ActivatedAbilityTests.Mana(eng, 0);
+            int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
             if (!r.Ok) throw new Exception((equips.Count > 1 ? $"equip ability {idx}: " : "") + "activation: " + r.Rejection?.Reason);
+            AnswerManaChoices(eng, acts[idx], since);
             TestHelpers.ResolveAll(eng);
             if (equip && !eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == me && a.NewHost?.Id == bear))
                 throw new Exception("equip resolved without attaching");
@@ -435,6 +437,27 @@ public static class CheckCard
         string what = !equip ? "smoke scenario completed (cast, activate); state valid"
             : equips.Count > 1 ? $"smoke scenario completed (cast, equip x{equips.Count}); state valid" : "smoke scenario completed (cast, equip); state valid";
         return what + entry;
+    }
+
+    /// <summary>0.3.38 (K5, ruling 41a321a-double-strike): a mana ability that adds one mana of a chosen colour resolves at once
+    /// (605.3a) and asks its colour (ManaChoiceRequest). The smoke answers it (the first option) and then checks that the mana was
+    /// added. Before, the request was left open: with no trigger it went unnoticed (Lotus Petal, Manalith and Celestial Prism passed
+    /// without the mana being made), and with a trigger from the sacrifice cost (Chromatic Star) ResolveAll met it and stopped.</summary>
+    internal static bool TestSkipManaChoiceAnswer; // ablation: leave the colour choice open (the 0.3.37 behaviour)
+
+    internal static void AnswerManaChoices(GameEngine eng, ActivatedDef act, int since)
+    {
+        if (TestSkipManaChoiceAnswer) { if (eng.Pending is ManaChoiceRequest && eng.State.QueuedTriggers.IsEmpty && eng.State.Stack.IsEmpty) goto check; return; }
+        for (int guard = 0; guard < 8 && eng.Pending is ManaChoiceRequest mc; guard++)
+        {
+            var rr = eng.SubmitDecision(new ManaChoiceResponse(mc.RequestId, mc.PlayerIndex, 0));
+            if (!rr.Ok) throw new Exception("mana colour choice rejected: " + rr.Rejection?.Reason);
+        }
+        if (eng.Pending is ManaChoiceRequest) throw new Exception("mana colour choice still open after eight answers");
+        check:
+        bool addsMana = act.Effects.Any(e => e.Effect is CardEffect.AddMana);
+        if (addsMana && !eng.Log.Skip(since).OfType<ManaAddedEvent>().Any())
+            throw new Exception("mana ability resolved without adding mana");
     }
 
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
