@@ -121,6 +121,15 @@ public static class TestHelpers
     /// pending so a test can answer with a custom order (default true: answer
     /// with the proposed order, reproducing pre-616.1 behavior).</summary>
     public static bool AutoAnswerReplacementOrder = true;
+    /// <summary>0.3.38 (D71): answer EntryChoiceRequests (reveal / copy / choose as it enters) automatically.</summary>
+    internal static bool AutoAnswerEntryChoice = true;
+    internal static string EntryPick(EntryChoiceRequest ecr, Random? rng)
+    {
+        if (rng == null) return ecr.Options.Length > 0 ? ecr.Options[0] : "none";
+        int n = ecr.Options.Length + (ecr.AllowNone ? 1 : 0);
+        int i = rng.Next(n);
+        return i < ecr.Options.Length ? ecr.Options[i] : "none";
+    }
 
     /// <summary>When false, AutoHandleNonPriority leaves ChooseCopyTargetsRequest
     /// pending so a test can answer explicitly (default true: keep the copied
@@ -155,6 +164,15 @@ public static class TestHelpers
                 if (rng != null) order = order.OrderBy(_ => rng.Next()).ToImmutableArray();
                 var r = eng.SubmitDecision(new ReplacementOrderResponse(ror.RequestId, ror.PlayerIndex, order));
                 if (!r.Ok) throw new Exception("ReplacementOrder failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerEntryChoice && eng.Pending is EntryChoiceRequest ecr)
+            {
+                // 0.3.38 (D71): default = the first option (reveal the first matching card, copy the first permanent, choose the
+                // first type/colour); seeded: any option, or none where the choice is optional.
+                string pick = EntryPick(ecr, rng);
+                var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick));
+                if (!r.Ok) throw new Exception("EntryChoice failed: " + r.Rejection?.Reason);
                 continue;
             }
             if (AutoAnswerSearch && SearchBot.Respond(eng.Pending, null) is DecisionResponse sresp) // I: deterministic search answers

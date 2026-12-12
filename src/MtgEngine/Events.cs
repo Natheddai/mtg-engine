@@ -54,6 +54,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(BlockerOrderEvent), "blockerOrder")]
 [JsonDerivedType(typeof(RemovedFromCombatEvent), "removedCombat")]
 [JsonDerivedType(typeof(FirstStrikeStepBeganEvent), "firstStrikeStepBegan")]
+[JsonDerivedType(typeof(CardRevealedEvent), "cardRevealed")]
 [JsonDerivedType(typeof(DamageDealtEvent), "damageDealt")]
 [JsonDerivedType(typeof(TokenCreatedEvent), "tokenCreated")]
 [JsonDerivedType(typeof(CounterChangedEvent), "counters")]
@@ -220,6 +221,9 @@ public sealed record RemovedFromCombatEvent(int Seq, int ObjectId, string Reason
 /// and blockers had first strike or double strike then (read from the characteristics view, I21). The second step's dealers are the
 /// remaining ones not in this set plus the remaining ones that have double strike then.</summary>
 public sealed record FirstStrikeStepBeganEvent(int Seq, ImmutableArray<int> FirstOrDoubleStrikers) : GameEvent(Seq);
+/// <summary>0.3.38 (701.20a, D71, walkthrough §2.3): PlayerIndex revealed hand card CardObjectId to stop an entry replacement of
+/// the object EnteringOldObjectId was (614.12a). A public fact; the card stays in the hand (no state change).</summary>
+public sealed record CardRevealedEvent(int Seq, int PlayerIndex, int CardObjectId, int EnteringOldObjectId) : GameEvent(Seq);
 /// <summary>
 /// Combat or ability damage, logged per source and recipient (simultaneous within a step).
 /// Arithmetic only: recipient damage/life adjusted by Amount; SourceController gains LifeGained (lifelink, stated).
@@ -333,6 +337,7 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
             TokenCeasedEvent e => ApplyTokenCeased(s, e),

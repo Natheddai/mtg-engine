@@ -32,5 +32,12 @@ out.append("    {")
 for i in range(0, len(names), 8):
     out.append("        " + " ".join(json.dumps(n, ensure_ascii=False) + "," for n in names[i:i+8]))
 out.append("    };")
+creature = sorted({x.replace('’', "'") for x in d['subtypes']['creature']}, key=lambda s: [ord(ch) for ch in s])
+out.append("    /// <summary>0.3.38 (D71, 614.1c): the creature types of 205.3m, ordinal-sorted: the options of \"choose a creature type\".</summary>")
+out.append("    public static readonly string[] Creature =")
+out.append("    {")
+for i in range(0, len(creature), 8):
+    out.append("        " + " ".join(json.dumps(n, ensure_ascii=False) + "," for n in creature[i:i+8]))
+out.append("    };")
 out.append("}")
 print("\n".join(out))

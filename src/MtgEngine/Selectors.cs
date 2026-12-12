@@ -68,13 +68,31 @@ public static class Selectors
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
 
+    /// <summary>0.3.38 (v0.27, §2.6): the placeholder a `{"chosen": kind}` list entry parses to.</summary>
+    public const string ChosenPrefix = "@chosen:";
+
+    /// <summary>0.3.38 (§2.6, I21): replace each chosen placeholder with the source object's stored choice (ChosenType for
+    /// creatureType, ChosenColor for color). A source with no choice leaves the placeholder, which matches nothing.</summary>
+    public static Selector BindChosen(Selector s, GameObject? source)
+    {
+        static bool Has(ImmutableArray<string> a) => !a.IsDefaultOrEmpty && a.Any(x => x.StartsWith(ChosenPrefix, StringComparison.Ordinal));
+        if (!Has(s.Subtypes) && !Has(s.AnySubtypes) && !Has(s.Colors) && !Has(s.AnyColors)) return s;
+        ImmutableArray<string> B(ImmutableArray<string> a) => a.IsDefaultOrEmpty ? a : a.Select(x =>
+            x == ChosenPrefix + "creatureType" && source?.ChosenType is { } t ? t
+            : x == ChosenPrefix + "color" && source?.ChosenColor is { } c ? c : x).ToImmutableArray();
+        return s with { Subtypes = B(s.Subtypes), AnySubtypes = B(s.AnySubtypes), Colors = B(s.Colors), AnyColors = B(s.AnyColors) };
+    }
+
     public static Selector Parse(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Object) throw new ArgumentException("selector must be a JSON object");
         string? Str(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         bool Bool(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
         ImmutableArray<string> List(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array
-            ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToImmutableArray()
+            ? v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString()
+                : x.ValueKind == JsonValueKind.Object && x.TryGetProperty("chosen", out var ch) && ch.ValueKind == JsonValueKind.String
+                    ? ChosenPrefix + ch.GetString() : null) // 0.3.38 (§2.6): a placeholder, bound by BindChosen; unbound it matches nothing
+                .Where(x => x != null).Select(x => x!).ToImmutableArray()
             : ImmutableArray<string>.Empty;
         ImmutableArray<string> Sub(string k) => List(k).Select(SubtypeTable.Normalize).ToImmutableArray();
         var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n)).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();

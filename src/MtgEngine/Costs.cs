@@ -39,7 +39,7 @@ public static class Costs
             foreach (var m in mods)
             {
                 if (m.AppliesTo != "spell" || !TurnHolds(m, caster, state)) continue;
-                if (m.Affected is Selector s && !Selectors.Matches(s, new Candidate(CandidateKind.Spell, -1, view), new SelectorContext(src.Id, ctl))) continue;
+                if (m.Affected is Selector s && !Selectors.Matches(Selectors.BindChosen(s, src), new Candidate(CandidateKind.Spell, -1, view), new SelectorContext(src.Id, ctl))) continue; // 0.3.38 (§2.6): bound to this source's choice
                 if (!TargetsHold(m, targets, src.Id, ctl, state, cards)) continue;
                 (m.Increases ? inc : red).Add(AmountOf(m, src.Id, ctl, state, cards));
             }
@@ -95,7 +95,7 @@ public static class Costs
             {
                 if (m.AppliesTo != "activated" || !TurnHolds(m, player, state)) continue;
                 if (m.Keyword != null && ab.Keyword != m.Keyword) continue; // 702.6: an equip-only modifier
-                if (m.Affected is Selector s && (source is not Candidate sc || !Selectors.Matches(s, sc, new SelectorContext(src.Id, ctl)))) continue;
+                if (m.Affected is Selector s && (source is not Candidate sc || !Selectors.Matches(Selectors.BindChosen(s, src), sc, new SelectorContext(src.Id, ctl)))) continue;
                 if ((TestAblation & Ablation.NoTargetFilter) == 0 && !TargetsHold(m, targets, src.Id, ctl, state, cards)) continue;
                 (m.Increases ? inc : red).Add(AmountOf(m, src.Id, ctl, state, cards));
             }

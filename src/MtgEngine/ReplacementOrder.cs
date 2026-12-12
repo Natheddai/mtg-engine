@@ -113,6 +113,8 @@ internal abstract record ReplacementResume(
     /// owner's 903.9b answers so far. Inputs only: each answer re-runs the pass from the rebuilt base event (I18).</summary>
     public ImmutableArray<int>? Order { get; init; }
     public ImmutableArray<bool> CommanderAnswers { get; init; } = ImmutableArray<bool>.Empty;
+    /// <summary>0.3.38 (D71): the entry choices answered so far (EntryChoiceResponse.Choice), re-read by every re-run of the pass (I18).</summary>
+    public ImmutableArray<string> EntryAnswers { get; init; } = ImmutableArray<string>.Empty;
 }
 internal sealed record MoveResume(
     int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,

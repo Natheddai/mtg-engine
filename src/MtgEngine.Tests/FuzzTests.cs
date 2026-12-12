@@ -582,6 +582,12 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: order rejected: {r.Rejection}");
                         break;
                     }
+                case EntryChoiceRequest ecr:
+                    {
+                        var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, TestHelpers.EntryPick(ecr, rng)));
+                        if (!r.Ok) throw new Exception($"seed {seed}: entry choice rejected: {r.Rejection}");
+                        break;
+                    }
                 case ReplacementOrderRequest ror:
                     {
                         var order = ror.CandidateReplacementIds.OrderBy(_ => rng.Next()).ToImmutableArray();
@@ -949,6 +955,12 @@ public static partial class FuzzTests
                     var order = tor.TriggerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
                     var r = eng.SubmitDecision(new TriggerOrderResponse(tor.RequestId, tor.PlayerIndex, order));
                     if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                    break;
+                }
+            case EntryChoiceRequest ecr2:
+                {
+                    var r = eng.SubmitDecision(new EntryChoiceResponse(ecr2.RequestId, ecr2.PlayerIndex, TestHelpers.EntryPick(ecr2, rng)));
+                    if (!r.Ok) throw new Exception($"seed {seed}: entry choice: {r.Rejection}");
                     break;
                 }
             case ReplacementOrderRequest ror2:

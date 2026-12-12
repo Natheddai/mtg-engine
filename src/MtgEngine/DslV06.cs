@@ -499,6 +499,20 @@ public sealed class V06Checker
         }
     }
 
+    /// <summary>0.3.38 (v0.27, walkthrough §2.6): `{"chosen":"creatureType"}` in subtypes / anySubtypes, `{"chosen":"color"}` in
+    /// colors / anyColors: the value the ability's source chose as it entered (614.1c), bound before evaluation (I21). Implemented
+    /// at costAffected only (Urza's Incubator); elsewhere a named rejection.</summary>
+    private void ChosenRef(JsonElement e, string field, string position)
+    {
+        if (!InVersion(DslVocabulary.Batch3Since)) { Fail(RejectionCauses.Vocabulary, $"selector '{field}' value 'chosen' not implemented before DSL {DslVocabulary.Batch3Since}"); return; }
+        if (e.EnumerateObject().Count() != 1 || e.GetProperty("chosen").ValueKind != JsonValueKind.String)
+        { Fail(RejectionCauses.Structure, $"selector '{field}' chosen reference must be {{\"chosen\": <kind>}}"); return; }
+        string kind = e.GetProperty("chosen").GetString()!;
+        string want = field is "subtypes" or "anySubtypes" ? "creatureType" : field is "colors" or "anyColors" ? "color" : "";
+        if (kind != want) { Fail(RejectionCauses.Parameter, $"selector '{field}' cannot hold a chosen '{kind}'"); return; }
+        if (position != V06Tables.CostAffected) Fail(RejectionCauses.Unimplemented, $"selector '{field}' chosen reference at position {position} not implemented (costAffected only)");
+    }
+
     private string[]? ValuesOf(FieldSpec spec) => spec.ValuesFrom == "subtypes" ? T.SelectorFields["subtypes"].Values : spec.Values;
 
     private string? _lastTarget;
@@ -541,7 +555,8 @@ public sealed class V06Checker
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array"); break; }
                     if (v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, $"selector '{p.Name}' must not be empty");
                     foreach (var e in v.EnumerateArray())
-                        if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
+                        if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("chosen", out _)) ChosenRef(e, p.Name, position); // 0.3.38 (v0.27, §2.6)
+                        else if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
                         else if (!f.Values!.Contains(p.Name is "subtypes" or "notSubtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!, StringComparer.Ordinal)
                                  || (f.ValuesSince != null && f.ValuesSince.TryGetValue(e.GetString()!, out var evs) && !InVersion(evs))) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown"); // 0.3.37
                     break;

@@ -51,7 +51,12 @@ public sealed record GameObject(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CommanderReturnDeclined = false,
     // 0.3.37 (v0.26, 122.1j, INT-25): hone counters on this object. Read only by EffectHooks.LayeredPT (layer 7c, on the creature an
     // Equipment carrying them is attached to). A new object (400.7) starts with none. Serialized only when set.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HoneCounters = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HoneCounters = 0,
+    // 0.3.38 (v0.27, D71, 614.1c, walkthrough §2.6): the creature type / colour chosen as this permanent entered ("as this enters,
+    // choose ..."), set on the move event's new object by the entry replacement pass. Not a copiable value (707.2); a new object
+    // (400.7) starts with none. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has
@@ -233,7 +238,8 @@ public sealed record ReplacementEntry(
     string DamageScope = "all", // 0.2.15: all | combat (damage only; legacy logs lack the field and fold to all)
     string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise; legacy logs fold to null)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31: preventDamage "all" (never counted, never exhausted); omitted when false
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null // 0.3.31: asLongAs gate "turn" (you | opponent), read at the event (615.1, I23); omitted when null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null, // 0.3.31: asLongAs gate "turn" (you | opponent), read at the event (615.1, I23); omitted when null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DefIndex = null // 0.3.38 (D71): an other-scope entersBattlefield entry's ability index in its source definition (its `affected` is read there); omitted when null
 );
 
 /// <summary>One active copy effect (CR 707; copy slice). Lives in

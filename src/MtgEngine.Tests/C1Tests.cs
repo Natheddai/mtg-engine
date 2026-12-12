@@ -331,25 +331,35 @@ public static class C1Tests
     // ------------------------------------------------------------------ tokens (DECISIONS D41) and I19
 
     [MtgTest]
-    public static void Test_C1_TokenCopy_IgnoresEntryReplacements_DeclaredApproximation()
+    public static void Test_C1_TokenCopy_GetsCopiedEntryCounters_O16Closed()
     {
-        // D41 (ruling 4c2faf9 §1 A2): token creation stays a sink (I19). A token copy of a card with an entersBattlefield
-        // replacement ignores it (CR 614.12's Voice of All example shows the rules apply them; this pins today's gap). The card-level
-        // `entersTapped` flag on a copied card is still honoured (EntersTappedTests.Test_EntersTapped_CopyTokenOfEntersTappedCreature).
-        var db = Db(("0.11", Hatchling), ("0.5", TokenCopy));
-        var eng = NewGame(db, Deck(("forest", 20), ("c1_tokcopy", 20)), Deck(("forest", 20), ("c1_hatch", 10)), 6161);
-        TestHelpers.AdvanceRamping(eng, 5);
-        int h = TestHelpers.SetupCreature(eng, 1, "c1_hatch");
-        TestHelpers.DrawUntilHas(eng, 0, "c1_tokcopy", 1);
-        TestHelpers.GoToMainFor(eng, 0);
-        TestHelpers.PlayLandThenTapAll(eng, 0);
-        int mark = eng.Log.Count;
-        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "c1_tokcopy"), h);
-        TestHelpers.ResolveAll(eng);
-        var tok = eng.Log.Skip(mark).OfType<TokenCreatedEvent>().Single();
-        Assert.Equal(0, tok.Token.PlusOneCounters);
-        Assert.False(eng.Log.Skip(mark).OfType<ReplacementAppliedEvent>().Any(a => a.ReplacementId < 0), "no self entry applied to a token");
-        Finish(eng);
+        // 0.3.38 (D41 amended, ruling 41a321a Q1; 707.5, 614.12, 111.1): a token copy of a creature that "enters with two +1/+1
+        // counters" enters with them. Token creation stays a sink (I19): the counters are on the TokenCreatedEvent's object and
+        // no ReplacementAppliedEvent cites it. Ablation: a token that skips its own entries enters without the counters.
+        foreach (bool ablate in new[] { false, true })
+        {
+            GameEngine.TestEntryAblation = ablate ? GameEngine.EntryAblation.TokenNoSelfEntries : GameEngine.EntryAblation.None;
+            try
+            {
+                var db = Db(("0.11", Hatchling), ("0.5", TokenCopy));
+                var eng = NewGame(db, Deck(("forest", 20), ("c1_tokcopy", 20)), Deck(("forest", 20), ("c1_hatch", 10)), 6161);
+                TestHelpers.AdvanceRamping(eng, 5);
+                int h = TestHelpers.SetupCreature(eng, 1, "c1_hatch");
+                TestHelpers.DrawUntilHas(eng, 0, "c1_tokcopy", 1);
+                TestHelpers.GoToMainFor(eng, 0);
+                TestHelpers.PlayLandThenTapAll(eng, 0);
+                int mark = eng.Log.Count;
+                TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "c1_tokcopy"), h);
+                TestHelpers.ResolveAll(eng);
+                var tok = eng.Log.Skip(mark).OfType<TokenCreatedEvent>().Single();
+                if (ablate) { Assert.Equal(0, tok.Token.PlusOneCounters, "ablation: own entries skipped"); continue; }
+                Assert.Equal(2, tok.Token.PlusOneCounters, "the copied 'enters with two +1/+1 counters' applies to the token (O-16)");
+                Assert.Equal(2, eng.State.Objects[tok.Token.Id].PlusOneCounters);
+                Assert.False(eng.Log.OfType<ReplacementAppliedEvent>().Any(a => a.TargetEventSeq == tok.Seq), "I19: nothing cites the token event");
+                Finish(eng);
+            }
+            finally { GameEngine.TestEntryAblation = GameEngine.EntryAblation.None; }
+        }
     }
 
     // ------------------------------------------------------------------ loader: version gate and named rejections (I9, I13)
@@ -428,7 +438,7 @@ public static class C1Tests
         var er = doc.RootElement.GetProperty("entryReplacements");
         Assert.Equal("0.11", er.GetProperty("since").GetString());
         Assert.Equal("entersBattlefield", er.GetProperty("event").GetString());
-        Assert.True(er.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).SequenceEqual(new[] { "self" }), "self only (no affected in 0.11)");
+        Assert.True(er.GetProperty("scopes").EnumerateArray().Select(e => e.GetString()).SequenceEqual(new[] { "self", "other" }), "self since 0.11; other (with affected) since 0.27, D71");
         var pairs = doc.RootElement.GetProperty("insteadPairings");
         foreach (var n in new[] { "enterTapped", "enterUntapped", "enterWithCounters" })
             Assert.True(pairs.GetProperty(n).TryGetProperty("entersBattlefield", out _), n + " pairs with entersBattlefield");

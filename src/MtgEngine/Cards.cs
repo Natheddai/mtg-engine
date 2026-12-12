@@ -329,7 +329,15 @@ public sealed record ReplacementDef(
     string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise)
     EntryCondition? Unless = null, // C1 (schema 0.11): entersBattlefield only; the modification applies unless this holds (INT-6)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31 (v0.24): preventDamage amount "all" (InsteadAmount 0)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null // 0.3.31 (v0.24): asLongAs gate `turn` (you | opponent)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null, // 0.3.31 (v0.24): asLongAs gate `turn` (you | opponent)
+    // 0.3.38 (v0.27, D71, walkthrough §2.3-§2.6): entersBattlefield only. RevealCard: optionalCost reveal (a hand card the selector
+    // matches; revealing it stops this replacement, 614.12a). ChooseKind: instead `choose` (creatureType | color, 614.1c). CopyOf /
+    // CopyOptional: instead `enterAsCopy` (707.5, 616.1c). Affected: scope `other` (the object as it would exist on the battlefield).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? RevealCard = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChooseKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? CopyOf = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CopyOptional = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Affected = null
 );
 
 /// <summary>C1 (schema 0.11): the `unless` of an entersBattlefield self replacement ("this enters tapped unless you control
