@@ -92,6 +92,7 @@ public sealed record StackItem(
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GrantedFrom = null // 0.3.36: a granted activated ability's source definition (113.7a: resolves after the grant ends)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedIndex = 0 // 0.3.36: its index in that definition's GrantedAbilities
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4), rechecked on resolution
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default // 0.3.38 (D72): a spell's mana riders (keywords its permanent gains until end of turn)
 );
 
 /// <summary>

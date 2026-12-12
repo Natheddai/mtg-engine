@@ -607,7 +607,7 @@ public sealed partial class GameEngine
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
             case CastTail ct:
-                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone));
+                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders));
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
@@ -618,6 +618,17 @@ public sealed partial class GameEngine
                 return !Paused();
             case ResolveSpellTail rs:
                 if (!StackHas(rs.StackId)) { Append(new PriorityResetEvent(0, ActiveOrNext())); return true; } // §B4b, 117.3b
+                // 0.3.38 (§3.1, 106.6, 400.7a; Carnelian Orb 2022-06-10): mana riders recorded at payment reach the permanent the
+                // spell became, as an until-end-of-turn layer-6 effect (one per keyword, in the recorded order).
+                if (rs.Outcome == SpellOutcome.EnterBattlefield && main is ObjectMovedZoneEvent rmv && rmv.NewObject.Zone == Zone.Battlefield
+                    && State.Stack.FirstOrDefault(it => it.StackId == rs.StackId) is { ManaRiders: { IsDefaultOrEmpty: false } riders })
+                    foreach (var kw in riders)
+                    {
+                        int seq = _seq;
+                        Append(new ContinuousCreatedEvent(0, new ContinuousEffectEntry(State.NextContinuousId, rmv.NewObject.Id, rmv.NewObject.DefinitionId, "grantKeyword",
+                            0, 0, "self", "untilEndOfTurn", null, false, seq, Keyword: kw,
+                            Origin: "resolution", AffectedIds: ImmutableArray.Create(rmv.NewObject.Id), CreatedTurn: State.TurnNumber)));
+                    }
                 Append(new SpellResolvedEvent(0, rs.StackId, rs.Outcome, rs.TargetObjectId, rs.TargetStackId));
                 return true;
             case AdventureExileTail ax:
@@ -2006,7 +2017,7 @@ public sealed partial class GameEngine
         var pool = State.Players[playerIndex].Mana;
         if (_cast != null) _cast = _cast with { LockedCost = cost }; // 601.2f: the total is locked in here (walkthrough §4)
         // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged with the cast).
-        if (!pool.CanPay(cost) && _cast is { ManaSources: null } && SourcesRequest(playerIndex, cost, null, handCardId, null, null) is { } sr)
+        if (!pool.CanPay(cost, SpendLegal(playerIndex, def)) && _cast is { ManaSources: null } && SourcesRequest(playerIndex, cost, null, handCardId, null, null) is { } sr)
         {
             Pending = sr;
             return SubmitResult.Success();
@@ -2022,19 +2033,21 @@ public sealed partial class GameEngine
         var def = Cards.Get(req.DefinitionId);
         var cost = (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex, req.HandCardId); // 601.2f: pay the locked-in total
         var pool = Projected(State.Players[req.PlayerIndex].Mana, _cast.ManaSources); // 0.3.34: with the staged sources (601.2g)
-        ManaPool? after;
-        if (cost.IsZero) after = pool;
+        ManaPaid? paid;
+        if (cost.IsZero) paid = new ManaPaid(pool, default, default);
         else
         {
-            if (!pool.CanPay(cost))
+            if (!pool.CanPay(cost, SpendLegal(req.PlayerIndex, def)))
                 return SubmitResult.Fail($"Insufficient mana to pay {cost} (pool {FormatPool(pool)}). Activate mana abilities first.");
-            after = pool.TryPay(cost, resp.GenericFrom);
-            if (after == null)
-                return SubmitResult.Fail($"Invalid generic mana allocation for {cost} (pool {FormatPool(pool)}).");
+            // 0.3.38 (D72): hybrid halves and tagged piles, as named or by the default rule (ManaPool.Pay; ruling 41a321a Q5)
+            paid = pool.Pay(cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles, SpendRank(req.PlayerIndex, def));
+            if (paid == null)
+                return SubmitResult.Fail($"Invalid mana allocation for {cost} (pool {FormatPool(pool)}).");
         }
         var targets = _cast.Targets;
+        var riders = (TestManaTagAblation & ManaTagAblation.NoRiderGrant) != 0 ? default : RidersFor(pool, paid, def, req.PlayerIndex);
         AppendManaSources(req.PlayerIndex, _cast.ManaSources); // 601.2g: the mana abilities, before the cost is paid (601.2h)
-        Append(new ManaPoolSetEvent(0, req.PlayerIndex, after));
+        Append(new ManaPoolSetEvent(0, req.PlayerIndex, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
         // Hand -> Stack is its own first-class fact; cast references the new stack object.
         // A replacement may skip the move (cast never reaches the stack) or
         // rewrite it elsewhere (likewise no cast): the card stays where the
@@ -2045,7 +2058,7 @@ public sealed partial class GameEngine
         int stackId = State.NextStackId;
         bool fromCommand = CommanderKeyIfInCommandZone(req.HandCardId) != null; // CZ (903.8): counted for the tax
         var mv = MoveZone(req.HandCardId, Zone.Stack, null, $"cast {def.Name}",
-            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand));
+            tail: new CastTail(stackId, req.PlayerIndex, def.Id, predictedStackObj, targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders));
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume announces the cast
         if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
         if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");

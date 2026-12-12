@@ -135,6 +135,7 @@ public sealed partial class GameEngine
             foreach (var e in ab.Effects)
             {
                 ImmutableArray<ManaColor>? opts = e.FromCommanderIdentity ? EffectHooks.CommanderIdentity(pi, State, Cards)
+                    : e.CouldProduce is string cps ? CouldProduceColors(cps, pi, s.ObjectId) // 0.3.38 (106.7)
                     : e.Choice is { Length: > 1 } ch ? ch : null;
                 var col = opts is { Length: > 1 } ? s.Choice!.Value : opts?[0] ?? e.Color ?? e.Choice!.Value[0];
                 Append(new ManaAddedEvent(0, pi, col, e.Value));

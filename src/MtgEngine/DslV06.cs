@@ -240,13 +240,37 @@ public sealed class V06Checker
             Fail(RejectionCauses.Unimplemented, "coloured cost reduction not implemented");
     }
 
-    /// <summary>0.3.21 (W5, 107.3a): a mana cost holding an unimplemented symbol ({X}) is Unimplemented by name.</summary>
+    /// <summary>0.3.21 (W5, 107.3a): a mana cost holding an unimplemented symbol ({X}) is Unimplemented by name. 0.3.38 (F1):
+    /// every symbol the engine can't read is Unimplemented by name too: a hybrid symbol in a file before 0.27, a Phyrexian symbol
+    /// (O-45), any other unknown symbol.</summary>
     private void ManaCostSymbols(JsonElement o, string where)
     {
         if (!o.TryGetProperty("manaCost", out var mc) || mc.ValueKind != JsonValueKind.String) return;
         foreach (var sym in DslVocabulary.ManaCostUnimplementedSymbols)
             if (mc.GetString()!.Contains("{" + sym + "}", StringComparison.Ordinal))
                 Fail(RejectionCauses.Unimplemented, $"{where}{{{sym}}} in a mana cost not implemented (107.3a)");
+        ManaSymbols(mc.GetString()!, where);
+    }
+
+    /// <summary>0.3.38 (F1): Unimplemented by name for each symbol of <paramref name="text"/> the engine can't read; true when it
+    /// named one.</summary>
+    private bool ManaSymbols(string text, string where)
+    {
+        bool named = false;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\\{([^}]*)\\}"))
+        {
+            var tok = m.Groups[1].Value.Trim().ToUpperInvariant();
+            if (tok.Length == 0 || int.TryParse(tok, out _) || tok is "W" or "U" or "B" or "R" or "G" or "C" || DslVocabulary.ManaCostUnimplementedSymbols.Contains(tok)) continue;
+            if (ManaCost.IsHybridSymbol(tok))
+            {
+                if (_minor >= DslVocabulary.Batch3Minor) continue;
+                Fail(RejectionCauses.Unimplemented, $"{where}hybrid mana symbol {{{tok}}} needs schema 0.27 (107.4e)");
+            }
+            else if (tok.Split('/').Contains("P")) Fail(RejectionCauses.Unimplemented, $"{where}Phyrexian mana symbol {{{tok}}} not implemented (107.4f, O-45)");
+            else Fail(RejectionCauses.Unimplemented, $"{where}mana symbol {{{tok}}} not implemented");
+            named = true;
+        }
+        return named;
     }
 
     private void StaticParams(JsonElement a)
@@ -336,7 +360,7 @@ public sealed class V06Checker
             if (!InVersion(spec.Since)) continue;
             if (!obj.TryGetProperty(name, out var v))
             {
-                bool excused = spec.RequiredUnless is string u && obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since);
+                bool excused = spec.RequiredUnless is string ru && ru.Split('|').Any(u => obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since)); // 0.3.38: a '|' list (addMana color)
                 if (spec.Required && !excused) Fail(RejectionCauses.Structure, $"missing '{name}'");
                 continue;
             }
@@ -369,7 +393,8 @@ public sealed class V06Checker
                 break;
             case "mana":
                 if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
-                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern)) Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
+                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern) && !ManaSymbols(v.GetString()!, $"'{name}': ")
+                    && !System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPatternHybrid)) Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
                 break;
             case "strlist":
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); break; }
@@ -386,6 +411,28 @@ public sealed class V06Checker
                 }
                 if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
                 if (allStr && spec.ImplLen != null && len > 0 && len != spec.ImplLen) Fail(RejectionCauses.Unimplemented, $"'{name}' with {len} entries not implemented");
+                break;
+            case "colorCombos": // 0.3.38 (v0.27, §3.3): addMana combinations, e.g. [["R","R"],["R","W"],["W","W"]]
+                if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of colour lists"); break; }
+                {
+                    int nc = 0, width = -1;
+                    foreach (var combo in v.EnumerateArray())
+                    {
+                        nc++;
+                        if (combo.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of colour lists"); continue; }
+                        int w = 0;
+                        foreach (var c in combo.EnumerateArray())
+                        {
+                            w++;
+                            if (c.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be an array of colour lists");
+                            else if (!spec.Values!.Contains(c.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{c.GetString()}' unknown");
+                        }
+                        if (w == 0) Fail(RejectionCauses.Parameter, $"'{name}' entries must not be empty");
+                        if (width >= 0 && w != width) Fail(RejectionCauses.Parameter, $"'{name}' entries must all have the same length");
+                        width = w;
+                    }
+                    if (nc == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
+                }
                 break;
             case "object":
                 if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an object"); break; }
@@ -958,6 +1005,7 @@ public sealed class V06Checker
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
                 else if (spec.Type == "selector" && triggered && slot == "target" && (TryWordNode(spec.Position!, v) == null || (V06Tables.TriggerGroupNodes.ContainsKey((string)e["node"]!) && IsGroupNode(v)))) e[slot] = v.DeepClone(); // 0.3.36: a group; 0.3.37: or a chosen target of any controller
+                else if (spec.Type == "selector" && !_wordByCanon.ContainsKey(spec.Position!)) e[slot] = v.DeepClone(); // 0.3.38: a position with no shorthand words (spellSpent, couldProduce) rides whole
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {

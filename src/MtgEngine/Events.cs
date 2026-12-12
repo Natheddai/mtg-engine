@@ -107,8 +107,14 @@ public sealed record ManaAbilityActivatedEvent(int Seq, int Player, int SourceOb
 public sealed record StepAdvancedEvent(int Seq, TurnStep NewStep) : GameEvent(Seq);
 
 // --- mana / tapping ---
-public sealed record ManaAddedEvent(int Seq, int PlayerIndex, ManaColor Color, int Amount) : GameEvent(Seq);
-public sealed record ManaPoolSetEvent(int Seq, int PlayerIndex, ManaPool NewPool) : GameEvent(Seq);
+/// <summary>0.3.38 (D72): <paramref name="Tag"/> set = the mana goes to a tagged pile (a restriction or a rider; serialised only then).</summary>
+public sealed record ManaAddedEvent(int Seq, int PlayerIndex, ManaColor Color, int Amount,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ManaPile? Tag = null) : GameEvent(Seq);
+/// <summary>A payment's result. 0.3.38 (D72): the half paid for each hybrid symbol and the tagged piles spent, recorded for the
+/// reader (the applier installs NewPool only); serialised only when present.</summary>
+public sealed record ManaPoolSetEvent(int Seq, int PlayerIndex, ManaPool NewPool,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> HybridAs = default,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<PileUse> Spent = default) : GameEvent(Seq);
 public sealed record ObjectTappedEvent(int Seq, int ObjectId, bool Tapped) : GameEvent(Seq);
 
 /// <summary>AE (I20, CR 701.3): an attachment becomes attached to <paramref name="NewHost"/>, or unattached when it is null.
@@ -137,7 +143,9 @@ public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string
     // F (0.3.13, CR 716.3): cast as an Adventure; DefinitionId is then the Adventure's definition. Serialized only when true.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool AsAdventure = false,
     // CZ (0.3.23, CR 903.8): cast from the command zone (the applier counts it for the tax). Serialized only when true.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromCommandZone = false) : GameEvent(Seq);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromCommandZone = false,
+    // 0.3.38 (D72, 106.6): keywords a rider on the mana spent grants the permanent this spell becomes, until end of turn (400.7a).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default) : GameEvent(Seq);
 /// <summary>F (0.3.13, CR 716.3d): as an Adventure spell resolved, its controller exiled it; Player may play the exiled card
 /// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
 public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule) : GameEvent(Seq);
@@ -482,7 +490,7 @@ public static class EventApplier
     private static GameState ApplyManaAdded(GameState s, ManaAddedEvent e)
     {
         var p = s.Players[e.PlayerIndex];
-        var nm = p.Mana.Add(e.Color, e.Amount);
+        var nm = e.Tag is ManaPile t ? p.Mana.AddTagged(t with { Color = e.Color, Count = e.Amount }) : p.Mana.Add(e.Color, e.Amount);
         return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { Mana = nm }) };
     }
 
@@ -720,7 +728,7 @@ public static class EventApplier
             int key = so.CommanderKey ?? throw new InvalidOperationException($"Cast: {e.StackObjectId} from the command zone is not a commander.");
             p = p with { CommanderCasts = CommanderFolds.Bump(p.CommanderCasts, key) };
         }
-        var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets);
+        var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets, ManaRiders: e.ManaRiders);
         return s with
         {
             NextStackId = s.NextStackId + 1,

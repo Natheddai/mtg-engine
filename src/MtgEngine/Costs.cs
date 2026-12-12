@@ -137,7 +137,8 @@ public static class Costs
         return new CharView(o.OwnerIndex, d.Types ?? new List<string>(), d.Subtypes ?? new List<string>(), Name: d.Name);
     }
 
-    private static ManaCost Times(ManaCost a, int n) => new(a.White * n, a.Blue * n, a.Black * n, a.Red * n, a.Green * n, a.Colorless * n, a.Generic * n);
+    private static ManaCost Times(ManaCost a, int n) => new(a.White * n, a.Blue * n, a.Black * n, a.Red * n, a.Green * n, a.Colorless * n, a.Generic * n,
+        a.Hybrid == null || n <= 0 ? null : string.Concat(Enumerable.Repeat(a.Hybrid, n)));
 
     /// <summary>601.2f with INT-14's order: + increases, - reductions (118.7a: generic only), floor each component at {0}.</summary>
     internal static ManaCost Modified(ManaCost baseCost, IReadOnlyList<ManaCost> increases, IReadOnlyList<ManaCost> reductions)
@@ -183,5 +184,6 @@ public static class Costs
 
     internal static ManaCost Add(ManaCost a, ManaCost b) => new(
         a.White + b.White, a.Blue + b.Blue, a.Black + b.Black, a.Red + b.Red,
-        a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic);
+        a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic,
+        a.Hybrid == null ? b.Hybrid : b.Hybrid == null ? a.Hybrid : a.Hybrid + b.Hybrid); // 0.3.38: hybrid symbols kept, written order
 }

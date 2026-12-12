@@ -146,7 +146,16 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EventPlayer = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EventAmount = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AmountFromEvent = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DamageSource = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DamageSource = null,
+    // 0.3.38 (v0.27, D72, 106.6): addMana's spending restriction ("spend this mana only to cast <selector> spells", SpendOnlyCast)
+    // and rider ("if that mana is spent on a <selector> spell, it gains <keyword> until end of turn"), selectors as JSON; the mana
+    // goes to a tagged pile (ManaPile). CouldProduce: "one mana of any color that <selector> could produce" (106.7, least fixed
+    // point); Combinations: one of these lists of colours ("{R}{R}, {R}{W}, or {W}{W}"), asked as one choice.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpendOnlyCast = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderSpentOn = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderKeyword = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouldProduce = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -411,13 +420,8 @@ public static class PrintedColors
     {
         if (indicator != null) return new[] { "W", "U", "B", "R", "G" }.Where(indicator.Contains).ToList();
         var c = cost ?? ManaCost.Zero;
-        var l = new List<string>();
-        if (c.White > 0) l.Add("W");
-        if (c.Blue > 0) l.Add("U");
-        if (c.Black > 0) l.Add("B");
-        if (c.Red > 0) l.Add("R");
-        if (c.Green > 0) l.Add("G");
-        return l;
+        // 0.3.38 (202.2d): a hybrid symbol is both its colours.
+        return c.SymbolColors().Select(k => k switch { ManaColor.White => "W", ManaColor.Blue => "U", ManaColor.Black => "B", ManaColor.Red => "R", _ => "G" }).ToList();
     }
 }
 
