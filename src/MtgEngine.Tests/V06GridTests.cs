@@ -279,7 +279,7 @@ public static class V06GridTests
         Assert.True(threw, "an effect node listed for an ability kind with no slot signature throws in SelfCheck");
     }
 
-    private const int AblationDraws = 100000;
+    private const int AblationDraws = 200000;
 
     [MtgTest]
     public static void Test_V06_Ablation_DeleteConstraint_RandomLayerFails()
@@ -293,6 +293,8 @@ public static class V06GridTests
             });
             // 0.3.38: 100,000 draws, stopping at the first disagreement (batch 3's new selector fields and effect nodes dilute the
             // slot pool, so a deleted constraint was first caught past draw 20,000).
+        // 0.3.42: 200,000 draws (batch 4's attachThenReflexive shape and reflexive node dilute it again; asLongAsNeedsWhile is
+        // caught at draw 152,258 on the fixed seed).
             var t = Random(new ManifestOracle(lie), AblationDraws, 0x6A09E667F3BCC908UL, stopAtFirstMismatch: true);
             Assert.True(t.Mismatches.Count > 0, $"deleting constraint '{id}' must fail the random layer within {AblationDraws} draws");
             Console.WriteLine($"  v06 ablation delete {id}: caught at draw {t.Cells}");

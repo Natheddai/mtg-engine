@@ -64,7 +64,7 @@ public static class ManaDuringPaymentTests
 
     /// <summary>Player 0's permanents fetched onto the battlefield (plateaus for land), then player 0's next precombat main phase:
     /// every land untapped, the pool empty.</summary>
-    private static GameEngine Board(ulong seed, string[] perms, (int, string)[]? later = null, params string[] p0Spells)
+    internal static GameEngine Board(ulong seed, string[] perms, (int, string)[]? later = null, params string[] p0Spells)
     {
         var eng = CostModifierTests.SetupWith(Db(), "plateau", 2, seed, new[] { (0, perms) }, later ?? Array.Empty<(int, string)>(), p0Spells);
         int t0 = eng.State.TurnNumber;
@@ -72,20 +72,20 @@ public static class ManaDuringPaymentTests
         Assert.Equal(0, eng.State.Players[0].Mana.Total, "setup: the pool is empty");
         return eng;
     }
-    private static int Mine(GameEngine eng, string id)
+    internal static int Mine(GameEngine eng, string id)
         => eng.State.Battlefield.First(x => eng.State.Objects[x].DefinitionId == id && EffectHooks.DerivedController(eng.State.Objects[x], eng.State, eng.Cards) == 0);
     private static void Ok(SubmitResult r) => LeaveForced.Ok(r);
-    private static PriorityActionRequest Prio(GameEngine eng) => (PriorityActionRequest)eng.Pending!;
-    private static AbilityTargetsRequest StartEquip(GameEngine eng, int equipment)
+    internal static PriorityActionRequest Prio(GameEngine eng) => (PriorityActionRequest)eng.Pending!;
+    internal static AbilityTargetsRequest StartEquip(GameEngine eng, int equipment)
     {
         var pr = Prio(eng);
         var a = pr.Available.Single(x => x.Type == PriorityActionType.ActivateAbility && x.CardObjectId == equipment);
         Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, a.Type, equipment, a.AbilityIndex)));
         return (AbilityTargetsRequest)eng.Pending!;
     }
-    private static void Target(GameEngine eng, AbilityTargetsRequest tr, int id)
+    internal static void Target(GameEngine eng, AbilityTargetsRequest tr, int id)
         => Ok(eng.SubmitDecision(new AbilityTargetsResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, id)))));
-    private static void PayRest(GameEngine eng)
+    internal static void PayRest(GameEngine eng)
     {
         if (eng.Pending is AbilityManaPaymentRequest mp) Ok(eng.SubmitDecision(new AbilityManaPaymentResponse(mp.RequestId, 0, 0)));
         if (eng.Pending is ManaPaymentRequest cp) Ok(eng.SubmitDecision(new ManaPaymentResponse(cp.RequestId, 0, null)));

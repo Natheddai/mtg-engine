@@ -40,6 +40,22 @@ internal static class CheckCardHelpers
         return list;
     }
 
+    /// <summary>0.3.42 (§11, Mox Jasper): the selector of an activated ability's v0.6 `activateIf` controls gate ("activate only if
+    /// you control a Dragon"), when one helper permanent meets it (no `atLeast` above 1, no opponents' count), else null.</summary>
+    internal static JsonElement? ActivateGateSelector(ActivatedDef a)
+    {
+        if (a.IfCondV06 == null) return null;
+        var c = JsonDocument.Parse(a.IfCondV06).RootElement;
+        if (!c.TryGetProperty("condition", out var k) || k.GetString() != "controls" || !c.TryGetProperty("selector", out var sel)) return null;
+        if (c.TryGetProperty("atLeast", out var al) && al.ValueKind == JsonValueKind.Number && al.GetInt32() > 1) return null;
+        if (c.TryGetProperty("player", out var pl) && pl.ValueKind == JsonValueKind.String && pl.GetString() != "you") return null;
+        if (sel.ValueKind != JsonValueKind.Object) return null;
+        if (sel.TryGetProperty("controller", out var ct) && ct.ValueKind == JsonValueKind.String && ct.GetString() != "you") return null;
+        return sel.Clone();
+    }
+    /// <summary>The synthesized helper that meets activated ability <paramref name="index"/>'s activateIf gate.</summary>
+    internal static string ActivateGateId(CardDefinition def, int index) => "smoke_activate__" + def.Id + "_" + index;
+
     /// <summary>The basic land that meets a gate selector (types Land or none, subtypes a basic land type), else null.</summary>
     internal static string? BasicFor(JsonElement sel)
     {
@@ -117,6 +133,11 @@ internal static class CheckCardHelpers
                 i++;
             }
         }
+        foreach (var def in defs)
+            foreach (var a in def.Activated ?? new List<ActivatedDef>())
+                if (ActivateGateSelector(a) is { } asel && BasicFor(asel) == null && !Strs(asel, "types").Contains("Land"))
+                    cards.Add(Creature(ActivateGateId(def, a.Index), Strs(asel, "supertypes"),
+                        Strs(asel, "subtypes") is { Count: > 0 } s2 ? s2 : new List<string> { "Scout" }, Strs(asel, "types").Where(t => t != "Creature").ToList()));
         foreach (var def in defs)
             if (CopySelector(def) is { } cs)
             {

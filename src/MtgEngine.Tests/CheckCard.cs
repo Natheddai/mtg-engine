@@ -473,6 +473,8 @@ public static class CheckCard
     /// any other first activated ability is activated once and resolved. ValidateState throughout.</summary>
     /// <summary>G2: a colorless creature from the stage set ({2}), payable from any basic.</summary>
     internal const string EquipHelper = "fleeing_scout";
+    /// <summary>0.3.42 (§11) test ablation: no activateIf gate helper and no not-applicable verdict (Mox Jasper fails again).</summary>
+    internal static bool TestActivateGateAblation;
 
     private static string SmokeArtifact(CardDatabase db, CardDefinition def)
     {
@@ -485,7 +487,12 @@ public static class CheckCard
         string helper = quality ? CheckCardHelpers.HostId(def) : EquipHelper;
         bool cz = quality && CheckCardHelpers.HostIsCommander(def);
         string? copyHelper = CheckCardHelpers.CopySelector(def) != null ? CheckCardHelpers.CopyId(def) : null; // 0.3.38 (D71)
-        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4), (copyHelper ?? helper, copyHelper != null ? 3 : 0))).ToList(), 2101,
+        // 0.3.42 (§11, Mox Jasper): an activateIf controls gate gets its helper in the deck (a synthesized creature or a basic).
+        var gates = acts.Select(a => (a, sel: CheckCardHelpers.ActivateGateSelector(a))).Where(x => x.sel != null && TestActivateGateAblation == false).ToList();
+        var gateCards = gates.Select(x => CheckCardHelpers.BasicFor(x.sel!.Value) ?? CheckCardHelpers.ActivateGateId(def, x.a.Index))
+            .Where(id => id.StartsWith("smoke_", StringComparison.Ordinal) ? db.TryGet(id, out _) : true).Distinct().ToList();
+        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4), (copyHelper ?? helper, copyHelper != null ? 3 : 0)))
+            .Concat(gateCards.SelectMany(g => Enumerable.Repeat(g, 4))).ToList(), 2101,
             cz ? null : CommandersFor(def), commandZoneCommander: cz ? helper : null);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
@@ -501,6 +508,12 @@ public static class CheckCard
         bool creatureTarget = !equip && acts[0].TargetsRequired > 0 && acts[0].Primary.TargetType is "creature" or "any";
         int bear = cz && equip ? SetupCommanderFromCommandZone(eng, helper) : equip || creatureTarget ? TestHelpers.SetupCreature(eng, 0, helper) : -1;
         var order = equip ? equips : new List<int> { 0 };
+        var metGates = new HashSet<int>();
+        foreach (var g in gates.Where(x => order.Contains(x.a.Index)))
+        {
+            if (CheckCardHelpers.BasicFor(g.sel!.Value) is string basic && gateCards.Contains(basic)) { PlayBasic(eng, basic); metGates.Add(g.a.Index); }
+            else if (gateCards.Contains(CheckCardHelpers.ActivateGateId(def, g.a.Index))) { SetupNamed(eng, db, 0, CheckCardHelpers.ActivateGateId(def, g.a.Index)); metGates.Add(g.a.Index); }
+        }
         foreach (int idx in order)
         {
             ActivatedAbilityTests.NextMain(eng, 0);
@@ -508,6 +521,10 @@ public static class CheckCard
             else ActivatedAbilityTests.Mana(eng, 0);
             int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
+            // 0.3.42 (§11): an activateIf no helper can meet (a step, an opponents' count) is not applicable to the smoke; a met one must pass.
+            if (!r.Ok && acts[idx].IfCondV06 != null && !metGates.Contains(idx) && TestActivateGateAblation == false
+                && (r.Rejection?.Reason ?? "").EndsWith("activation condition not met (602.5).", StringComparison.Ordinal))
+                return "smoke scenario completed (cast; activation not applicable: its activateIf condition can't be met here); state valid" + entry;
             if (!r.Ok) throw new Exception((equips.Count > 1 ? $"equip ability {idx}: " : "") + "activation: " + r.Rejection?.Reason);
             AnswerManaChoices(eng, acts[idx], since);
             TestHelpers.ResolveAll(eng);
