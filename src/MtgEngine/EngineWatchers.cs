@@ -279,6 +279,18 @@ public sealed partial class GameEngine
             {
                 if (tr.Source == null || !tr.On(TriggerEvent.DealsDamage)) continue;
                 var hits = new List<int>();
+                if (tr.AmountAtLeast > 0)
+                {
+                    // 0.3.42 (v0.28, §1.6): any source (a spell too), combat or not. The source's controller is the one the event states
+                    // (I23, read when the damage was dealt); one trigger per (source, recipient) whose committed final amount is at least
+                    // N (603.2c; Torbran and prevention already applied, Worship leaves Amount alone, 120.4c). Unqualified: per source (INT-5).
+                    foreach (var g in members.Where(d => (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, wctl)
+                                 && (tr.Source.Controller switch { "you" => d.SourceController == wctl, "opponent" => d.SourceController != wctl, _ => true }))
+                             .GroupBy(d => tr.Recipient == null ? (d.SourceObjectId, (int?)null, (int?)null) : (d.SourceObjectId, d.RecipientPlayerIndex, d.RecipientObjectId)))
+                        if (g.Sum(d => d.Amount) >= tr.AmountAtLeast) hits.Add(g.First().Seq);
+                    QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals damage");
+                    continue;
+                }
                 foreach (var sid in sources)
                 {
                     if (!State.Objects.TryGetValue(sid, out var so) || so.Zone != Zone.Battlefield) continue;

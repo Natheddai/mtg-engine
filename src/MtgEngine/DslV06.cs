@@ -496,6 +496,9 @@ public sealed class V06Checker
                     if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v, InVersion(DslVocabulary.Batch2Since))) { }
                     // 0.3.37 (v0.26, §2.1): castSpell's source is the spell as cast; the constraints pair `of: spell` with castSpell.
                     else if (ok && word == null && spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch2Since) && V06Tables.IsCastSourceShape(v)) { }
+                    // 0.3.42 (v0.28, §1.6): dealsDamage's "a source you control" (any source, spells too); the constraints pair `of: any`
+                    // with amountAtLeast.
+                    else if (ok && word == null && spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAmountSourceShape(v)) { }
                     // 0.3.28 (v0.21): a triggered ability's chosen target (manifest `triggerTarget`) needs no word.
                     else if (ok && word == null && spec.Position == "attachment" && ctx.Kind == "triggered" && InVersion(DslVocabulary.TriggerTargetSince)
                              && V06Tables.IsTriggerTargetShape(v)) { }
@@ -928,7 +931,8 @@ public sealed class V06Checker
         {
             // E1: a watcher source has no word; the reduced card carries it whole (scope "watcher").
             using var sd = JsonDocument.Parse(src.ToJsonString());
-            if (chk.TryWord("triggerSource", sd.RootElement) is string sw) tr["scope"] = sw;
+            // 0.3.42 (v0.28, §1.6): amountAtLeast's "a source you control" ({controller: you, of: any}) is a source, not the player word.
+            if (tr["amountAtLeast"] == null && chk.TryWord("triggerSource", sd.RootElement) is string sw) tr["scope"] = sw;
             else { tr["scope"] = "watcher"; tr["watcherSource"] = src.DeepClone(); }
             tr.Remove("source");
         }

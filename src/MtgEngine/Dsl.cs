@@ -1644,7 +1644,17 @@ public static partial class DslLoader
             { why = "a watcher's keyword filter is implemented on 'attacks' only"; return null; }
             int atLeast = tr.TryGetProperty("atLeast", out var alnEl) && alnEl.TryGetInt32(out int aln) ? aln : 0;
             if (atLeast != 0 && (ev != TriggerEvent.Attacks || watch == null || alone || atLeast < 2)) { why = "trigger atLeast needs a watcher of 'attacks' and N >= 2"; return null; }
-            td0 = td0 with { Alone = alone, By = by, EnterState = entered, Condition = cond, AtLeast = atLeast, OneOrMore = td0.OneOrMore || atLeast > 0 };
+            // 0.3.42 (v0.28, walkthrough §1.6): "whenever a source you control deals N or more damage": the committed final amount
+            // of one source's damage to one recipient (after Torbran and prevention; Worship leaves Amount alone, 120.4c).
+            int amountAtLeast = tr.TryGetProperty("amountAtLeast", out var aalEl) && aalEl.TryGetInt32(out int aal) ? aal : 0;
+            if (amountAtLeast != 0)
+            {
+                if (ev != TriggerEvent.DealsDamage || watch == null || amountAtLeast < 1) { why = "trigger amountAtLeast needs a watcher of 'dealsDamage' and N >= 1"; return null; }
+                if (!tr.TryGetProperty("watcherSource", out var aws) || aws.EnumerateObject().Any(p => p.Name is not ("of" or "controller"))
+                    || !aws.TryGetProperty("of", out var awo) || awo.GetString() != "any")
+                { why = "trigger amountAtLeast takes a source of 'any' with only 'controller'"; return null; }
+            }
+            td0 = td0 with { Alone = alone, By = by, EnterState = entered, Condition = cond, AtLeast = atLeast, OneOrMore = td0.OneOrMore || atLeast > 0, AmountAtLeast = amountAtLeast };
         }
         return td0 == null ? null : orOn == null ? td0 : td0 with { OrOn = orOn };
     }

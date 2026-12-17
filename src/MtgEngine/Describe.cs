@@ -804,6 +804,7 @@ public static class Describe
             string v = VerbOf(e, creature, plural);
             if (e == TriggerEvent.EntersBattlefield && t.AllEvents().Skip(1).Any()) v = plural ? "enter" : "enters"; // "enters or attacks" (current Oracle wording)
             if (e == TriggerEvent.DealsDamage && t.Combat) v = plural ? "deal combat damage" : "deals combat damage";
+            if (e == TriggerEvent.DealsDamage && t.AmountAtLeast > 0) v = $"{(plural ? "deal" : "deals")} {t.AmountAtLeast} or more {(t.Combat ? "combat " : "")}damage"; // 0.3.42
             if (e == TriggerEvent.DealsDamage && t.Recipient is { } rc) v += " to " + RecipientPhrase(rc);
             if (e == TriggerEvent.BecomesTarget && t.By is { } by)
                 v += by.Controller switch { "opponent" => " an opponent controls", "you" => " you control", _ => "" };
@@ -853,6 +854,8 @@ public static class Describe
             string who = s.Controller switch { "you" => "you cast", "opponent" => "an opponent casts", _ => "a player casts" };
             return $"Whenever {who} {ANoun(s with { Controller = null }, false)}";
         }
+        if (t.AmountAtLeast > 0) // 0.3.42 (v0.28): "Whenever a source you control deals 5 or more damage to a player"
+            return $"Whenever a source{s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" }} {EventVerbs(t, false, false)}";
         bool creature = CreatureNoun(s);
         if (t.AtLeast > 0) return $"Whenever {NumberWord(t.AtLeast)} or more {Noun(s, true)} {EventVerbs(t, creature, true)}";
         if (t.OneOrMore) return $"Whenever one or more {Noun(s, true)} {EventVerbs(t, creature, true)} at once";

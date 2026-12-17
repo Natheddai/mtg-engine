@@ -255,7 +255,9 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EnterState = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null,
     // 0.3.38 (v0.27, §5; 508.3d): attacks with at least this many matching attackers (0 = no threshold); implies one trigger.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0,
+    // 0.3.42 (v0.28, §1.6): dealsDamage watcher over any source: one source's final damage to one recipient is at least this (0 = none).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AmountAtLeast = 0
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>

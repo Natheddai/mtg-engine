@@ -522,6 +522,7 @@ public sealed record V06Tables(
                         ["by"] = new("selector", Position: "triggerBy", Since: DslVocabulary.Batch2Since), // 0.3.37: becomesTarget: whose spell or ability
                         ["entered"] = Enum(new[] { "tapped", "untapped" }) with { Since = DslVocabulary.Batch2Since }, // 0.3.37: "if it entered untapped" (self entersBattlefield)
                         ["atLeast"] = Int(false, 2) with { Since = DslVocabulary.Batch3Since }, // 0.3.38 (v0.27, §5; 508.3d): attacks with at least N matching attackers (once)
+                        ["amountAtLeast"] = Int(false, 1) with { Since = DslVocabulary.Batch4Since }, // 0.3.42 (v0.28, §1.6): deals N or more damage (any source)
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
@@ -661,8 +662,12 @@ public sealed record V06Tables(
             new("recipientNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.recipient", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
             // E1: a dies/enters/leaves trigger is self-sourced or watches permanents (603.6a, 603.6c).
             new("watcherEventSourceIsPermanent", "ability", "forbids",
-                new[] { M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"becomesTarget\",\"blocks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"isDealtDamage\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]") },
+                new[] { M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"becomesTarget\",\"blocks\",\"dealsDamage\",\"dies\",\"entersBattlefield\",\"isDealtDamage\",\"leavesBattlefield\"]"), M("trigger.source.of", "in", "[\"any\",\"card\",\"player\",\"spell\"]"), M("trigger.amountAtLeast", "absent") },
                 Array.Empty<Match>()),
+            // 0.3.42 (v0.28, §1.6): "a source you control deals N or more damage" watches any source (spells too), dealsDamage only.
+            new("amountAtLeastNeedsDealsDamage", "ability", "forbids", new[] { M("trigger.amountAtLeast", "present"), M("trigger.on", "ne", "\"dealsDamage\"") }, Array.Empty<Match>()),
+            new("amountAtLeastNeedsAnySource", "ability", "implies", new[] { M("trigger.amountAtLeast", "present") }, new[] { M("trigger.source.of", "eq", "\"any\"") }),
+            new("amountAtLeastNotWithOrOn", "ability", "forbids", new[] { M("trigger.amountAtLeast", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             // 0.3.26 (v0.19, ruling 684f7ce item 3): `orOn` lists further OBJECT events of one ability (603.2c).
             new("orOnNeedsObjectEvent", "ability", "forbids", new[] { M("trigger.orOn", "present"), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, Array.Empty<Match>()),
             // The damage qualifiers belong to one dealsDamage event, so not to an ability with several events.
@@ -897,6 +902,8 @@ public sealed record V06Tables(
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
         ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields,
             ["fieldsSince"] = WatcherSourceFieldsSince }, // 0.3.37: fields from a later MINOR
+        // 0.3.42 (v0.28, §1.6): dealsDamage's source "a source you control" needs no word: `of` any, only these fields, with amountAtLeast.
+        ["amountSource"] = new Dictionary<string, object> { ["event"] = "dealsDamage", ["of"] = "any", ["fields"] = AmountSourceFields, ["since"] = DslVocabulary.Batch4Since },
         // 0.3.37 (v0.26, §2.1, 601.2i): castSpell's source needs no word: `of` spell and only these fields, read from the spell as cast.
         ["castSource"] = new Dictionary<string, object> { ["event"] = "castSpell", ["of"] = "spell", ["fields"] = CastSourceFields, ["since"] = DslVocabulary.Batch2Since },
         // 0.3.37 (v0.26, §5.1, closes O-30): in a triggered ability, these nodes' `target` may be a chosen target of any controller, or a
@@ -1087,6 +1094,12 @@ public sealed record V06Tables(
            && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "target"
            && s.TryGetProperty("controller", out var ct) && ct.ValueKind == System.Text.Json.JsonValueKind.String && ct.GetString() == "you"
            && s.EnumerateObject().All(p => TriggerTargetFields.Contains(p.Name, StringComparer.Ordinal));
+    /// <summary>0.3.42 (v0.28, §1.6): dealsDamage's any-source watcher: `of` any and only `controller` (manifest `amountSource`).</summary>
+    public static bool IsAmountSourceShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "any"
+           && s.EnumerateObject().All(p => AmountSourceFields.Contains(p.Name, StringComparer.Ordinal));
+    public static readonly string[] AmountSourceFields = { "controller", "of" };
     public static bool IsWatcherShape(System.Text.Json.JsonElement s, bool b2 = false)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"

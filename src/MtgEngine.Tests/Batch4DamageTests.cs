@@ -50,8 +50,16 @@ public static class Batch4DamageTests
     internal static readonly string Chump = Creature("b4_chump", "{1}", 1, 1, "");
     internal static readonly string LifelinkPinger = Creature("b4_linkping", "{W}", 1, 1, BCards.Act(BCards.Tap, BCards.Dmg(3, TgtAny)), "\"keywords\":[\"Lifelink\"],");
     internal static readonly string Drainer = Creature("b4_drain", "{B}", 1, 1, BCards.Act(BCards.Tap, BCards.Lose(2, "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"}")));
+    internal static readonly string DragonbornAbility = "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dealsDamage\",\"source\":{\"controller\":\"you\",\"of\":\"any\"},"
+        + "\"recipient\":{\"of\":\"player\"},\"amountAtLeast\":5},\"effects\":[" + BCards.Draw(1) + "]}";
+    internal static readonly string Dragonborn = Creature("b4_dragonborn", "{3}{R}", 4, 4, DragonbornAbility);
+    internal static readonly string Pinger5 = Creature("b4_ping5", "{1}", 1, 1, BCards.Act(BCards.Tap, BCards.Dmg(5, TgtAny)));
+    internal static readonly string RedPinger3 = Creature("b4_redping3", "{R}", 1, 1, BCards.Act(BCards.Tap, BCards.Dmg(3, TgtAny)));
+    /// <summary>An instant: 5 damage to each opponent (a spell source, not a permanent).</summary>
+    internal static readonly string Blast = Card("b4_blast", "{0}", "\"Instant\"", "\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"damage\",\"amount\":5,"
+        + "\"target\":{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"}}]}");
     internal static readonly string[] All = { Torbran, Worship, OpalEye, OpalFree, RedPinger, WhitePinger, Wall, RedPinger1, RedBear, RedTrampler, GrayTrampler,
-        ProRedWall, WardWall, Bear, Chump, LifelinkPinger, Drainer };
+        ProRedWall, WardWall, Bear, Chump, LifelinkPinger, Drainer, Dragonborn, Pinger5, RedPinger3, Blast };
     internal static string Doc(params string[] cards) => "{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",", cards) + "]}";
 
     private static CardDatabase? _db;
@@ -156,7 +164,18 @@ public static class Batch4DamageTests
         Assert.Contains(Describe.Card(defs["b4_worship"]), "reduces it to 1 instead");
         Assert.Contains(Describe.Card(defs["b4_opaleye"]), "a source of your choice");
         Assert.Contains(Describe.Card(defs["b4_opaleye"]), "prevent the next 1 damage");
-        foreach (var c in new[] { Torbran, Worship, OpalEye })
+        var db = DslLoader.LoadFromJson(Doc(Dragonborn)).All.Single();
+        Assert.True(db.Supported, "dragonborn: " + db.UnsupportedReason);
+        Assert.Contains(Describe.Card(db), "Whenever a source you control deals 5 or more damage to a player");
+        // amountAtLeast belongs to dealsDamage over any source; the constraints say so.
+        foreach (var (bad, why) in new[] {
+            (DragonbornAbility.Replace("\"on\":\"dealsDamage\"", "\"on\":\"dies\""), "amountAtLeast on dies"),
+            (DragonbornAbility.Replace("{\"controller\":\"you\",\"of\":\"any\"}", "{\"controller\":\"you\",\"of\":\"permanent\",\"types\":[\"Creature\"]}"), "a creature source") })
+        {
+            var x = DslLoader.LoadFromJson(Doc(Creature("b4_x", "{1}", 1, 1, bad))).All.Single();
+            Assert.False(x.Supported, why + " is rejected");
+        }
+        foreach (var c in new[] { Torbran, Worship, OpalEye, Dragonborn })
         {
             var old = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.27\",\"cards\":[" + c + "]}").All.Single();
             Assert.False(old.Supported, "a v0.27 file keeps its verdict: " + old.Id);
@@ -453,12 +472,93 @@ public static class Batch4DamageTests
         => Ablated(ReplacementEngine.DamageAblation.WorshipAsAmount, () => Fails(WorshipLifelink, "WorshipAsAmount (lifelink reads the smaller number)"));
 
     [MtgTest]
-    public static void Test_B4_Worship_LoseLife_Bypasses_AndBelowOneUnchanged()
+    public static void Test_B4_Worship_LoseLife_Bypasses()
     {
         var eng = Setup(41019, (0, new[] { "b4_drain" }), (1, new[] { "b4_worship", "b4_wall" }));
         eng.TestSetLife(1, 2);
         Ping(eng, 0, One(eng, "b4_drain", 0), 1);
         Assert.True(eng.State.Players[1].HasLost, "loss of life is not damage: Worship does nothing (2004-10-04)");
+        Done(eng);
+    }
+
+    // ---------------------------------------------------------------- Dragonborn Champion (§1.6)
+    private static int Hand(GameEngine eng, int p) => eng.State.Objects.Values.Count(o => o.OwnerIndex == p && o.Zone == Zone.Hand);
+    private static int Draws(GameEngine eng, int from) => eng.Log.Skip(from).OfType<TriggerPlacedEvent>().Count(t => t.DefinitionId == "b4_dragonborn");
+
+    [MtgTest]
+    public static void Test_B4_Dragonborn_FiveToAPlayer_Triggers()
+    {
+        var eng = Setup(41101, (0, new[] { "b4_dragonborn", "b4_ping5", "b4_redping" }), (1, new[] { "b4_wall" }));
+        int mark = eng.Log.Count, hand = Hand(eng, 0);
+        Ping(eng, 0, One(eng, "b4_ping5", 0), 1);
+        Assert.Equal(1, Draws(eng, mark), "5 damage to a player: one trigger");
+        Assert.Equal(hand + 1, Hand(eng, 0), "drew a card");
+        mark = eng.Log.Count;
+        Ping(eng, 0, One(eng, "b4_redping", 0), 1);
+        Assert.Equal(0, Draws(eng, mark), "2 damage: none");
+        Done(eng);
+        var e2 = Setup(41102, (0, new[] { "b4_dragonborn", "b4_ping5" }), (1, new[] { "b4_wall" }));
+        mark = e2.Log.Count;
+        Ping(e2, 0, One(e2, "b4_ping5", 0), One(e2, "b4_wall", 1));
+        Assert.Equal(0, Draws(e2, mark), "5 damage to a creature: none (to a player)");
+        Done(e2);
+    }
+
+    [MtgTest]
+    public static void Test_B4_Dragonborn_ReadsTheFinalAmount_Torbran()
+    {
+        var eng = Setup(41113, (0, new[] { "b4_torbran", "b4_dragonborn", "b4_redping3", "b4_redping" }), (1, new[] { "b4_wall" }));
+        int mark = eng.Log.Count;
+        Ping(eng, 0, One(eng, "b4_redping", 0), 1);
+        Assert.Equal(4, Hits(eng, mark).Single().Amount, "2 + 2");
+        Assert.Equal(0, Draws(eng, mark), "4: none");
+        mark = eng.Log.Count;
+        Ping(eng, 0, One(eng, "b4_redping3", 0), 1);
+        Assert.Equal(5, Hits(eng, mark).Single().Amount, "3 + 2");
+        Assert.Equal(1, Draws(eng, mark), "Torbran makes it 5: one trigger");
+        Done(eng);
+    }
+
+    private static void DragonbornWorship()
+    {
+        var eng = Setup(41104, (0, new[] { "b4_dragonborn", "b4_ping5" }), (1, new[] { "b4_worship", "b4_wall" }));
+        eng.TestSetLife(1, 3);
+        int mark = eng.Log.Count;
+        Ping(eng, 0, One(eng, "b4_ping5", 0), 1);
+        Assert.Equal(1, Life(eng, 1), "Worship: 1 life");
+        Assert.Equal(1, Draws(eng, mark), "5 damage was still dealt (Worship ruling 2004-10-04): one trigger");
+        Done(eng);
+    }
+    [MtgTest] public static void Test_B4_Dragonborn_Worship_StillFive() => DragonbornWorship();
+    [MtgTest]
+    public static void Test_B4_Ablation_WorshipAsAmount_Dragonborn_Fails()
+        => Ablated(ReplacementEngine.DamageAblation.WorshipAsAmount, () => Fails(DragonbornWorship, "WorshipAsAmount (Dragonborn reads the smaller number)"));
+
+    [MtgTest]
+    public static void Test_B4_Dragonborn_SpellSource_And_NotOpponentsSource()
+    {
+        var eng = CostModifierTests.SetupWith(Db(), 2, 41105, new[] { (0, new[] { "b4_dragonborn" }), (1, new[] { "b4_ping5" }) }, Array.Empty<(int, string)>(), "b4_blast");
+        int mark = eng.Log.Count;
+        Ping(eng, 1, One(eng, "b4_ping5", 1), 0);
+        Assert.Equal(5, Hits(eng, mark).Single().Amount, "the opponent dealt me 5");
+        Assert.Equal(0, Draws(eng, mark), "a source I don't control: none");
+        var blast = eng.State.Objects.Values.First(o => o.DefinitionId == "b4_blast" && o.OwnerIndex == 0 && o.Zone == Zone.Library).Id;
+        eng.TestMoveObject(blast, Zone.Hand);
+        blast = eng.State.Objects.Values.First(o => o.DefinitionId == "b4_blast" && o.OwnerIndex == 0 && o.Zone == Zone.Hand).Id;
+        mark = eng.Log.Count;
+        TestHelpers.Cast(eng, 0, blast);
+        Resolve(eng);
+        Assert.Equal(1, Draws(eng, mark), "an instant I control dealt 5 (not a permanent, not combat): one trigger");
+        Done(eng);
+    }
+
+    [MtgTest]
+    public static void Test_B4_Dragonborn_CombatDamage_Triggers()
+    {
+        var eng = Setup(41106, (0, new[] { "b4_dragonborn", "b4_graytrample" }), (1, new[] { "b4_wall" }));
+        int mark = eng.Log.Count;
+        Combat(eng, 0, 1, One(eng, "b4_graytrample", 0), null);
+        Assert.Equal(1, Draws(eng, mark), "5 combat damage to a player: one trigger");
         Done(eng);
     }
 }
