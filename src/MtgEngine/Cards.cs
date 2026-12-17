@@ -466,6 +466,9 @@ public static class Keywords
     public const string Shroud = "shroud"; // 0.3.36 (702.18)
     public const string CantBeBlocked = "cant_be_blocked"; // 0.3.36: "can't be blocked" (509.1b), a declared non-CR keyword like cant_block
     // 0.3.36: parameterised keywords live in the same set as canonical strings (walkthrough 2026-12-11 §2); not listed as names.
+    /// <summary>0.3.41 (O-48, 509.1b): "can't be blocked except by N or more creatures", by keyword: menace (702.111b) needs 2. Read
+    /// only by GameEngine.MinimumBlockers; a later "three or more" keyword is one more row.</summary>
+    internal static readonly (string Keyword, int Minimum)[] BlockMinimums = { (Menace, 2) };
     internal const string ProtectionPrefix = "protection:"; // + colour letter (702.16a)
     internal const string ProtectionOutsideCommanderIdentity = "protection:outsideCommanderIdentity"; // expanded at read time (702.16h)
     internal const string LandwalkPrefix = "landwalk:"; // + canonical selector JSON (702.14a)

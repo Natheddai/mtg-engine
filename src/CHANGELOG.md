@@ -3,6 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.41, ruling ENGINE-2026-12-17-combat-preview + credit-rules, review bb8ae06: combat preview (schema unchanged, D67, I24)
+- PlayerApi 1.5.0: `PreviewCombat` / `PreviewBlocks` play a proposed combat in a sandbox engine (redacted state, log copy,
+  fixed random stream) and return damage, deaths, life, commander damage and poison per creature and player; defaults named
+  in `Choices`; hidden/random reads, unanswered requests and budget stops are `Flags`. New invariant I24.
+- Menace: every "can't be blocked except by N or more" minimum enforced by the engine (retires D7); fuzz digest moves at 2 of
+  1000 games, both at a menace-short block; `restore-0.3.40` gives 0.3.40's digest.
+- Surface: `AvailableAction.IsManaAbility`, `TargetsRequired`, `CardFactsView.EntersTapped` (never serialized); O-39 closed.
+- Checker F4: `loyal_squire` fail → pass (the only verdict change across `src/cards.json`).
+- Process: HANDOFF.md budgeted (tools/state-budget in CI), archive in docs/archive/handoff-archive.md.
+  Tests: `PreviewTests`, `MenaceTests`, `PlayerSurface15Tests`, `F4CheckerTests`.
+
 ## [Unreleased] — 0.3.40, ruling d4d8d32-treasure-cancel, review 0848ff3: Treasure pays, refusal, cancel (schema unchanged, D75)
 - Mana sources: a mana ability costing {T} and/or "sacrifice this" (a Treasure) counts for `Affordable`/`ManaPlan` and is a
   `ManaSourcesRequest` option, sacrificed last; `Sacrifices` on `ManaStep`/`ManaSourceOption`. Sir's case: Plains + Treasure

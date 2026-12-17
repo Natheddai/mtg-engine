@@ -544,6 +544,12 @@ public static class CheckCard
             throw new Exception("mana ability resolved without adding mana");
     }
 
+    /// <summary>0.3.41 (F4): the permanents a self trigger's intervening-if `controls` names (TriggerDef.IfControls), distinct, in order.</summary>
+    internal static List<string> IfControlsNeeds(CardDefinition def)
+        => (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Select(t => t.IfControls).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    /// <summary>TEST-ONLY (0.3.41): 1 = the 0.3.40 smoke deck (no intervening-if permanent stocked); Loyal Squire fails again.</summary>
+    internal static int TestF4Ablation;
+
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
     {
         string land = LandFor(def.Cost);
@@ -578,6 +584,14 @@ public static class CheckCard
             deck.AddRange(LandDeck(def.Cost, lands - bears)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
+        }
+        else if (TestF4Ablation == 0 && IfControlsNeeds(def) is { Count: > 0 } trig)
+        {
+            // 0.3.41 (F4, review bb8ae06 Q1): a trigger's intervening-if `controls` permanent (Loyal Squire: a Grizzly Bears) is stocked,
+            // two of it with the complement basic, as a while-permanent is above; the smoke casts it before the trigger (603.4).
+            string other = land == "forest" ? "plains" : "forest";
+            deck.AddRange(LandDeck(def.Cost, 16 - 2 * trig.Count)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
+            foreach (var id in trig) deck.AddRange(TestHelpers.Deck((id, 2)));
         }
         else { deck.AddRange(LandDeck(def.Cost, 20)); deck.AddRange(TestHelpers.Deck((def.Id, 4))); }
         // 0.3.37 (B1, Nagao): two combats after its own attack: both decks are longer so nobody is decked first.
@@ -656,7 +670,10 @@ public static class CheckCard
             if (t.IfControls != null
                 && !eng.State.Battlefield.Any(id => eng.State.Objects[id].DefinitionId == t.IfControls
                     && eng.State.Objects[id].ControllerIndex == 0))
-                TestHelpers.SetupCreature(eng, 0, t.IfControls);
+            {
+                if (TestF4Ablation == 0) SetupNamed(eng, db, 0, t.IfControls); // 0.3.41 (F4): pays its colours (EnsureMana)
+                else TestHelpers.SetupCreature(eng, 0, t.IfControls);
+            }
         }
         if (CheckCardHelpers.CopySelector(def) != null) SetupPaid(eng, 0, CheckCardHelpers.CopyId(def)); // 0.3.38 (D71): something to copy
         int me = SetupPaid(eng, 0, def.Id);

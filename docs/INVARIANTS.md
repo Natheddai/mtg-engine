@@ -1,4 +1,4 @@
-# Engine invariants (23)
+# Engine invariants (24)
 
 Read this first, with `docs/ARCHITECTURE.md` and `CONTRIBUTING.md`.
 Every item is pinned by an executable test in `src/MtgEngine.Tests/InvariantTests.cs`
@@ -216,3 +216,17 @@ itself silently.
   (IL scan of every method in the engine assembly, with a control and two decoys:
   a direct read and a read inside a lambda) and nine site-group ablations in
   `ControllerSweepTests` (`EffectHooks.TestStoredController`).
+
+### I24 — A preview never changes the game
+- I24. A preview never changes the game. `PreviewCombat` and `PreviewBlocks` (PlayerApi
+  1.5.0, D67) run on a sandbox `GameEngine` built by its own constructor: a new state
+  (the real one with every card the asking seat may not see replaced by a placeholder,
+  and a fixed random stream), a copy of the log, fresh engine memory, and the staging
+  fields null (a preview is refused while any is set). The real engine is only read:
+  its state, log, sequence, pending request and random stream are the same after a
+  preview. Declared 0.3.41 (ruling combat-preview, review bb8ae06), pinned by
+  `Test_Inv24_PreviewNeverChangesTheGame` (IL: the entry points store no engine field
+  and call no writer, with a control; behavioural: the real engine unchanged after a
+  bushido preview), every `PreviewTests` preview checked the same way, and the ablation
+  `Test_PS15_Ablation_OnRealEngine_Fails`. Every engine field is named in
+  `SandboxFieldTable` (`Test_PS15_EngineFields_EveryFieldByName`).

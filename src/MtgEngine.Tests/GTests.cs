@@ -148,6 +148,17 @@ public static class GTests
         }
     }
 
+    /// <summary>0.3.41 (ask 2's ablation, PlayerSurface15Tests): Bofur in hand with mana up; the offered Adventure and creature casts.</summary>
+    internal static (AvailableAction Adventure, AvailableAction Creature, GameEngine Eng) BofurOffers(ulong seed)
+    {
+        var eng = Game(seed, new[] { BofurId, Relic, Elf }, new[] { Elf });
+        Put(eng, 0, "plains"); Put(eng, 0, "plains"); Put(eng, 0, Relic);
+        int bofur = ToHand(eng, 0, BofurId);
+        var p = Prio(eng);
+        return (p.Available.Single(a => a.Type == PriorityActionType.CastAdventure && a.CardObjectId == bofur),
+            p.Available.Single(a => a.Type == PriorityActionType.CastSpell && a.CardObjectId == bofur), eng);
+    }
+
     // ------------------------------------------------------------------ Concerted Care (grantKeyword spell)
     [MtgTest]
     public static void Test_G1_ConcertedCare_OnAnArtifact_ThenBofurFromExile()

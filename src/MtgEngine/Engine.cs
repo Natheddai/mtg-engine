@@ -877,7 +877,7 @@ public sealed partial class GameEngine
         {
             if (!State.Objects.TryGetValue(id, out var eo) || eo.Zone != Zone.Battlefield) continue; // left the game with its owner
             ObjectMovedZoneEvent? mv = null;
-            for (int k = _log.Count - 1; k >= 0 && mv == null; k--)
+            for (int k = _log.Count - 1; k >= SandboxLogFloor && mv == null; k--) // D67: a sandbox reads its own suffix only
                 if (_log[k] is ObjectMovedZoneEvent e && e.NewObject.Id == id) mv = e;
             if (mv == null) throw new InvalidOperationException($"J A2: no move event for batch entrant {id}");
             DetectZoneTriggers(mv, EnterMode.EnterOnly);
@@ -1704,7 +1704,8 @@ public sealed partial class GameEngine
     private LastKnownInfo? LastKnownFromLog(int oldObjectId)
     {
         for (int k = _log.Count - 1; k >= 0; k--)
-            if (_log[k] is ObjectMovedZoneEvent e && e.OldObjectId == oldObjectId) return e.LastKnown;
+            if (_log[k] is ObjectMovedZoneEvent e && e.OldObjectId == oldObjectId)
+                return HiddenPrefixMove(k, e) ? null : e.LastKnown; // D67: a hidden prefix move answers nothing in a sandbox
         return null;
     }
 
@@ -2458,6 +2459,7 @@ public sealed partial class GameEngine
     /// naming the trigger) and this returns false with nothing committed for it. <paramref name="chosen"/> is that answer.</summary>
     private bool PlaceOneTrigger(QueuedTrigger q, ImmutableArray<Target>? chosen)
     {
+        if (SandboxDropsTrigger(q)) return true; // D67: a preview leaves out an ability that reads hidden cards or randomness
         if (q.ConditionControlsDef != null && !ControlsDef(q.Controller, q.ConditionControlsDef))
         {
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
@@ -2607,50 +2609,68 @@ public sealed partial class GameEngine
         var list = new List<BlockerOption>();
         var attackers = DeclaredAttackersOn(defender);
         if (attackers.Count == 0) return list;
+        // 0.3.41 (O-48, 702.111b, 509.1b): an attacker that needs N blockers lists its blockers only when at least N of this defender's
+        // creatures can block it (only the defending player's own creatures block it, 802.4a-b); one function, CanBlock.
+        var able = new Dictionary<int, List<int>>();
+        foreach (var a in attackers)
+        {
+            if (!State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
+            var who = new List<int>();
+            foreach (var id in State.Battlefield)
+                if (State.Objects.TryGetValue(id, out var o) && CanBlock(o, ao, defender) == null) who.Add(id);
+            if (who.Count >= MinimumBlockers(ao) || (TestBlockAblation & BlockAblation.ListShortMenace) != 0) able[a.AttackerId] = who;
+        }
         foreach (var id in State.Battlefield)
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (Ctl(o) != defender || o.Zone != Zone.Battlefield) continue; // 509.1a (layer 2)
-            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
-            if (o.Tapped) continue; // 509.1a
-            if (HasKeyword(o, Keywords.CantBlock)) continue;
-            var can = new List<int>();
-            foreach (var a in attackers)
-            {
-                if (!State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
-                if (WhyCantBlock(o, ao, defender) != null) continue; // 0.3.36: one block-legality function
-                can.Add(a.AttackerId);
-            }
-            if (can.Count > 0) list.Add(new BlockerOption(id, $"{def.Name} #{id}", can.ToImmutableArray()));
+            var can = attackers.Where(a => able.TryGetValue(a.AttackerId, out var w) && w.Contains(id)).Select(a => a.AttackerId).ToImmutableArray();
+            if (can.Length > 0) list.Add(new BlockerOption(id, $"{Cards.Get(o.DefinitionId).Name} #{id}", can));
         }
         return list;
     }
 
-    /// <summary>Could this defender assign one more blocker to this attacker?</summary>
-    private bool CanFixMenace(int defender, int attackerId, HashSet<int> assignedNow)
+    /// <summary>0.3.41 (F3 of walkthrough 2026-12-05, O-48): why <paramref name="blocker"/> can't block <paramref name="attacker"/> for
+    /// <paramref name="defender"/>, or null. The one block-legality function read by LegalBlockers, ValidateBlock and the combat preview:
+    /// a creature (509.1a) the defender controls on the battlefield, untapped (509.1a), able to block (`cant_block`, 509.1b), then the
+    /// attacker's evasion (WhyCantBlock).</summary>
+    private string? CanBlock(GameObject blocker, GameObject attacker, int defender)
     {
-        if (!State.Objects.TryGetValue(attackerId, out var ao)) return false;
-        foreach (var id in State.Battlefield)
-        {
-            if (!State.Objects.TryGetValue(id, out var o)) continue;
-            if (Ctl(o) != defender || o.Zone != Zone.Battlefield) continue;
-            if (o.Tapped || assignedNow.Contains(id)) continue;
-            if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o)) continue;
-            if (HasKeyword(o, Keywords.CantBlock)) continue;
-            if (WhyCantBlock(o, ao, defender) != null) continue; // 0.3.36
-            return true;
-        }
-        return false;
+        if (blocker.Zone != Zone.Battlefield || Ctl(blocker) != defender) return "it is not a creature you control on the battlefield (509.1a).";
+        if (!Cards.TryGet(blocker.DefinitionId, out var def) || def == null || !IsCreature(blocker)) return "it is not a creature (509.1a).";
+        if (blocker.Tapped) return "it is tapped (509.1a).";
+        if (HasKeyword(blocker, Keywords.CantBlock)) return "it can't block (509.1b).";
+        return WhyCantBlock(blocker, attacker, defender);
     }
 
-    private string? ValidateBlock(int defender, int blockerId, int attackerId)    {
+    /// <summary>0.3.41 (O-48, 702.111b, 509.1b): the fewest creatures that may block <paramref name="attacker"/>: the largest N of the
+    /// "can't be blocked except by N or more creatures" restrictions it has, read from its derived keywords through one table
+    /// (<see cref="Keywords.BlockMinimums"/>: menace 2); 1 when it has none. A later "three or more" is one more row of that table.</summary>
+    internal int MinimumBlockers(GameObject attacker)
+    {
+        int n = 1;
+        foreach (var (kw, min) in Keywords.BlockMinimums)
+            if (min > n && HasKeyword(attacker, kw)) n = min;
+        return n;
+    }
+
+    /// <summary>TEST-ONLY (the fuzz menace-diff proof): how many of <paramref name="defender"/>'s creatures could block it now.</summary>
+    internal int AbleBlockerCount(int attackerId, int defender)
+        => !State.Objects.TryGetValue(attackerId, out var ao) ? 0
+            : State.Battlefield.Count(id => State.Objects.TryGetValue(id, out var o) && CanBlock(o, ao, defender) == null);
+
+    /// <summary>TEST-ONLY ablations of the 0.3.41 block legality (each shown failing in MenaceTests). Never set by engine code.
+    /// AcceptShortMenace: the 0.2.10 D7 M1 rule (a lone blocker is accepted when no second creature could block, checked over every attacker); ListShortMenace:
+    /// a menace attacker is listed though fewer than two creatures can block it; NoFlyingCheck: CanBlock ignores flying.</summary>
+    [Flags] internal enum BlockAblation { None = 0, AcceptShortMenace = 1, ListShortMenace = 2, NoFlyingCheck = 4 }
+    internal static BlockAblation TestBlockAblation { get; set; }
+
+    private string? ValidateBlock(int defender, int blockerId, int attackerId)
+    {
         if (!State.Objects.TryGetValue(blockerId, out var o) || o.Zone != Zone.Battlefield)
             return $"Blocker {blockerId} is not on the battlefield.";
         if (Ctl(o) != defender) return $"You do not control blocker {blockerId}.";
         if (!Cards.TryGet(o.DefinitionId, out var def) || def == null || !IsCreature(o))
             return $"Permanent {blockerId} is not a creature.";
-        if (o.Tapped) return $"{def.Name} #{blockerId} is tapped and cannot block (509.1a).";
-        if (HasKeyword(o, Keywords.CantBlock)) return $"{def.Name} cannot block.";
         var c = State.Combat;
         if (c == null) return "There is no combat.";
         var atk = c.Attackers.FirstOrDefault(a => a.AttackerId == attackerId);
@@ -2659,17 +2679,18 @@ public sealed partial class GameEngine
         if (atk.RemovedFromCombat) return $"Attacker {attackerId} was removed from combat.";
         if (!State.Objects.TryGetValue(attackerId, out var ao) || ao.Zone != Zone.Battlefield)
             return $"Attacker {attackerId} is no longer on the battlefield.";
-        if (WhyCantBlock(o, ao, defender) is string why) return $"{def.Name} #{blockerId} cannot block attacker #{attackerId}: {why}";
+        if (CanBlock(o, ao, defender) is string why) return $"{def.Name} #{blockerId} cannot block attacker #{attackerId}: {why}"; // 0.3.41: one function
         return null;
     }
 
     /// <summary>0.3.36 (walkthrough 2026-12-11 §3.3): why <paramref name="blocker"/> can't block <paramref name="attacker"/> (509.1b
-    /// restrictions from the attacker's evasion abilities), or null. The one block-legality reason for LegalBlockers, CanFixMenace
+    /// restrictions from the attacker's evasion abilities), or null. The evasion half of CanBlock (0.3.41), read by LegalBlockers
     /// and ValidateBlock: flying (702.9), "can't be blocked", landwalk (702.14c), protection from a colour of the blocker (702.16f).
     /// Checked only at declaration: a block already declared stays (509.1, 506.4).</summary>
     private string? WhyCantBlock(GameObject blocker, GameObject attacker, int defender)
     {
-        if (HasKeyword(attacker, Keywords.Flying) && !(HasKeyword(blocker, Keywords.Flying) || HasKeyword(blocker, Keywords.Reach)))
+        if ((TestBlockAblation & BlockAblation.NoFlyingCheck) == 0
+            && HasKeyword(attacker, Keywords.Flying) && !(HasKeyword(blocker, Keywords.Flying) || HasKeyword(blocker, Keywords.Reach)))
             return "it has flying (702.9).";
         if (HasKeyword(attacker, Keywords.CantBeBlocked)) return "it can't be blocked.";
         foreach (var walk in EffectHooks.LandwalksOf(attacker, State, Cards))
@@ -2749,6 +2770,11 @@ public sealed partial class GameEngine
         return SubmitResult.Success();
     }
 
+    /// <summary>0.3.41 (ask 2): a CastAdventure entry's target count, the Adventure's (716.3a). The TEST-ONLY ablation reports the
+    /// printed card's instead (Bofur: Concerted Care 1, the creature 0), which the ask's test must catch.</summary>
+    private int AdventureTargetsOffered(CardDefinition adventure, CardDefinition card)
+        => (TestViewAblation & ViewAblation.AdventureTargetsFromCard) != 0 ? card.TargetsRequired : adventure.TargetsRequired;
+
     private bool BlockersComplete()
     {
         var c = State.Combat;
@@ -2797,16 +2823,15 @@ public sealed partial class GameEngine
             string? err = ValidateBlock(req.PlayerIndex, b.BlockerId, b.AttackerId);
             if (err != null) return SubmitResult.Fail(err);
         }
-        // Menace (702.111): must be blocked by two or more.
+        // 0.3.41 (O-48; 702.111b, 509.1b, 802.4a-b): an attacker that needs N or more blockers (MinimumBlockers) can't be blocked by
+        // fewer. Only this defender's own creatures block it, so the declaration is illegal whatever other creatures exist (D7's M1
+        // attribution retired). Zero blockers is always legal.
         var counts = new Dictionary<int, int>();
         foreach (var b in resp.Assignments)
         {
             counts.TryGetValue(b.AttackerId, out int n);
             counts[b.AttackerId] = n + 1;
         }
-        // Menace (702.111): exactly one blocker is illegal — but only reject the defender
-        // who could fix it (has an unassigned creature able to block). Otherwise the
-        // violation stands, attributed to earlier declarations (multiplayer simplification M1).
         var c = State.Combat;
         if (c != null)
         {
@@ -2814,13 +2839,17 @@ public sealed partial class GameEngine
             foreach (var a in c.Attackers)
             {
                 if (!State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
-                if (a.DefenderPlayerIndex != req.PlayerIndex) continue;
-                if (!HasKeyword(ao, Keywords.Menace)) continue;
+                // The old M1 rule also looked at other defenders' attackers (a lone block left standing by an earlier defender).
+                if (a.DefenderPlayerIndex != req.PlayerIndex && (TestBlockAblation & BlockAblation.AcceptShortMenace) == 0) continue;
+                int min = MinimumBlockers(ao);
+                if (min <= 1) continue;
                 int total = c.Blockers.Count(b => b.AttackerId == a.AttackerId)
                     + (counts.TryGetValue(a.AttackerId, out int n) ? n : 0);
-                if (total != 1) continue;
-                if (CanFixMenace(req.PlayerIndex, a.AttackerId, assignedNow))
-                    return SubmitResult.Fail($"Attacker #{a.AttackerId} has menace and must be blocked by two or more creatures (702.111).");
+                if (total == 0 || total >= min) continue;
+                if ((TestBlockAblation & BlockAblation.AcceptShortMenace) != 0 && !CouldAddBlocker(req.PlayerIndex, ao, assignedNow)) continue;
+                return SubmitResult.Fail(min == 2
+                    ? $"Attacker #{a.AttackerId} has menace and must be blocked by two or more creatures (702.111b)."
+                    : $"Attacker #{a.AttackerId} can't be blocked except by {min} or more creatures (509.1b).");
             }
         }
         Pending = null;
@@ -2829,6 +2858,10 @@ public sealed partial class GameEngine
         AutoAdvance();
         return SubmitResult.Success();
     }
+
+    /// <summary>TEST-ONLY (the AcceptShortMenace ablation, the 0.2.10 M1 rule): could this defender add one more blocker to it?</summary>
+    private bool CouldAddBlocker(int defender, GameObject attacker, HashSet<int> assignedNow)
+        => State.Battlefield.Any(id => !assignedNow.Contains(id) && State.Objects.TryGetValue(id, out var o) && CanBlock(o, attacker, defender) == null);
 
     private int? FirstAttackerNeedingOrder()
     {
@@ -2953,6 +2986,7 @@ public sealed partial class GameEngine
     {
         var c = State.Combat;
         if (c == null) return;
+        if (_preview != null) _preview.DamageStart ??= State; // D67: power and toughness as the first combat damage step begins
         var attackerIds = c.Attackers.Select(a => a.AttackerId).ToImmutableArray();
         OpenCombatGroup(); // E2 (INT-4, 510.2): this combat damage step is one event
         if (!EmitCombatAttackers(firstStrikeStep, attackerIds, 0, 0, 0, false)) return; // paused; remainder staged
@@ -3083,6 +3117,7 @@ public sealed partial class GameEngine
     {
         var c = State.Combat;
         if (c == null) return true;
+        if (IsSandbox && (TestPreviewAblation & PreviewAblation.SkipFirstStrikeStep) != 0) return true; // TEST-ONLY (D67 ablation)
         foreach (var a in c.Attackers)
         {
             if (a.RemovedFromCombat) continue;
@@ -3810,6 +3845,7 @@ public sealed partial class GameEngine
     private void EmitPriorityRequest()
     {
         int pi = State.PriorityPlayer;
+        if (SandboxPriorityRequest(pi)) return; // D67: in a preview nobody acts, so the request offers the pass only
         var pl = State.Players[pi];
         var avail = ImmutableArray.CreateBuilder<AvailableAction>();
         avail.Add(new AvailableAction(PriorityActionType.Pass, 0, ""));
@@ -3830,23 +3866,23 @@ public sealed partial class GameEngine
             try { def = Cards.Get(ho.DefinitionId); } catch { continue; }
             if (def.IsLand) continue;
             if (def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv))
-                avail.Add(new AvailableAction(PriorityActionType.CastAdventure, hid, adv.Id)); // F: 716.3, 716.3a (the Adventure's own timing/targets)
+                avail.Add(new AvailableAction(PriorityActionType.CastAdventure, hid, adv.Id) { TargetsRequired = AdventureTargetsOffered(adv, def) }); // F: 716.3, 716.3a (the Adventure's own timing/targets)
             if (!CastableNow(pi, def)) continue;
-            avail.Add(new AvailableAction(PriorityActionType.CastSpell, hid, def.Id));
+            avail.Add(new AvailableAction(PriorityActionType.CastSpell, hid, def.Id) { TargetsRequired = def.TargetsRequired });
         }
         // F (CR 716.3d): an exiled card this player may play: cast with its normal characteristics, never as an Adventure.
         foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
         {
             if (perm.Player != pi || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
             if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef)) continue;
-            avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id));
+            avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id) { TargetsRequired = xdef.TargetsRequired });
         }
         // CZ (CR 903.8): a commander this player owns, from the command zone, at its normal timing.
         foreach (var cid in State.Command)
         {
             if (!State.Objects.TryGetValue(cid, out var co) || co.CommanderKey == null || co.OwnerIndex != pi) continue;
             if (!Cards.TryGet(co.DefinitionId, out var cdef) || cdef == null || cdef.IsLand || !CastableNow(pi, cdef)) continue;
-            avail.Add(new AvailableAction(PriorityActionType.CastSpell, cid, cdef.Id));
+            avail.Add(new AvailableAction(PriorityActionType.CastSpell, cid, cdef.Id) { TargetsRequired = cdef.TargetsRequired });
         }
         foreach (var bid in State.Battlefield)
         {
@@ -3856,7 +3892,7 @@ public sealed partial class GameEngine
             try { def = Cards.Get(bo.DefinitionId); } catch { continue; }
             if (ManaTapSick(bo)) continue; // 0.3.33 (ruling 5d9d7e3): 302.6 for a land that is a creature (Dryad Arbor, an animated land)
             var mana = ManaAbilitiesOf(bo); // H1: one action per mana ability (305.6); index 0 serializes as before
-            for (int mi = 0; mi < mana.Count; mi++) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id, mi));
+            for (int mi = 0; mi < mana.Count; mi++) avail.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id, mi) { IsManaAbility = true });
         }
         var needsMana = new HashSet<AvailableAction>(ReferenceEqualityComparer.Instance);
         foreach (var (act, nm) in AvailableAbilities(pi)) // 0.3.1 (slice B1)
