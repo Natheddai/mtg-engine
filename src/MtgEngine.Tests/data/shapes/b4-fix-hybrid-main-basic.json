@@ -1,0 +1,3 @@
+{"schemaVersion":"0.27","cards":[{"id":"b4_hybrid_legend","oracleId":"b4_hybrid_legend","name":"Hybrid Legend","manaCost":"{3}{W/U}","supertypes":["Legendary"],"types":["Creature"],"subtypes":["Spider","Human","Hero"],"colorIdentity":["U","W"],"power":3,"toughness":2,
+"abilities":[{"kind":"static","static":"grantKeyword","keyword":"flying","affected":{"self":true},"duration":"asLongAs","while":{"condition":"turn","whose":"you"}},
+{"kind":"triggered","trigger":{"on":"entersBattlefield","source":{"self":true}},"effects":[{"node":"search","filter":{"of":"card","anySubtypes":["Aura","Equipment"]},"reveal":true,"shuffle":"after","destination":"hand"}]}]}]}

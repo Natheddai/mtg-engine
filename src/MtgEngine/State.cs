@@ -140,7 +140,13 @@ public sealed record GameState(
     bool CommandZoneMode = false,
     // 0.3.42 (v0.28, D78; 509.1c): this turn's block requirements (Grappling Hook); null when none, so older logs keep their hash.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ImmutableList<BlockAssignment>? BlockRequirements = null
+    ImmutableList<BlockAssignment>? BlockRequirements = null,
+    // 0.3.42 (v0.28, §5; 500.8, 505.1): combat phases begun this turn (entering BeginningOfCombat) and additional combat phases still
+    // to come (ExtraPhaseAddedEvent). Both fold from facts, reset at turn start, and are omitted when 0.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int CombatPhasesThisTurn = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int ExtraCombats = 0
 )
 {
     public IEnumerable<int> AliveIndices =>

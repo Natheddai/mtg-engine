@@ -73,6 +73,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
 [JsonDerivedType(typeof(CastProhibitedEvent), "castProhibited")]
+[JsonDerivedType(typeof(ExtraPhaseAddedEvent), "extraPhaseAdded")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
@@ -287,6 +288,8 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
 /// <summary>0.3.42 (v0.28, §4; 101.2): <paramref name="PlayerIndex"/> can't cast spells for the rest of this turn (Silence), made by
 /// the resolution of stack object <paramref name="SourceStackId"/>; the player set ("your opponents") is fixed at resolution.</summary>
 public sealed record CastProhibitedEvent(int Seq, int PlayerIndex, int SourceStackId) : GameEvent(Seq);
+/// <summary>0.3.42 (v0.28, §5; 500.8): an additional combat phase will follow this one (Genji Glove), made by the resolving ability.</summary>
+public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEvent(Seq);
 
 public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
@@ -369,6 +372,7 @@ public static class EventApplier
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
             CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
+            ExtraPhaseAddedEvent => s with { ExtraCombats = s.ExtraCombats + 1 },
             BlockRequirementCreatedEvent e => s with { BlockRequirements = (s.BlockRequirements ?? ImmutableList<BlockAssignment>.Empty).Add(new BlockAssignment(e.BlockerId, e.AttackerId)) },
             CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only
@@ -518,6 +522,7 @@ public static class EventApplier
             Mulligan = null,
             ActivationsThisTurn = null, // 602.5b: "once each turn" uses end with the turn
             BlockRequirements = null, // 0.3.42 (509.1c): "this turn" requirements end with the turn
+            CombatPhasesThisTurn = 0, ExtraCombats = 0, // 0.3.42 (500.8)
         };
     }
 
@@ -529,7 +534,15 @@ public static class EventApplier
             players = players.SetItem(i, players[i] with { Mana = ManaPool.Empty });
         var combat = s.Combat;
         if (!TurnStructure.IsCombatStep(e.NewStep)) combat = null;
-        return s with { Step = e.NewStep, PriorityPlayer = -1, PassCount = 0, Players = players, Combat = combat };
+        // 0.3.42 (§5; 500.8, 505.1): entering BeginningOfCombat begins a combat phase, with a fresh combat (an additional phase
+        // follows EndOfCombat directly, so the old combat would otherwise carry over); leaving EndOfCombat for it uses one up.
+        int phases = s.CombatPhasesThisTurn, extra = s.ExtraCombats;
+        if (e.NewStep == TurnStep.BeginningOfCombat)
+        {
+            combat = null; phases++;
+            if (s.Step == TurnStep.EndOfCombat && extra > 0) extra--;
+        }
+        return s with { Step = e.NewStep, PriorityPlayer = -1, PassCount = 0, Players = players, Combat = combat, CombatPhasesThisTurn = phases, ExtraCombats = extra };
     }
 
     private static GameState ApplyManaAdded(GameState s, ManaAddedEvent e)

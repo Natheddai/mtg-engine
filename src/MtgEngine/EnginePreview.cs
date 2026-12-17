@@ -72,7 +72,7 @@ public sealed partial class GameEngine
         ["_log"] = "prefix", ["_seq"] = "copied", ["_nextRequestId"] = "copied", ["_damageDealtFor"] = "copied", ["_preMove"] = "fresh",
         ["_preview"] = "sandbox",
         ["_cast"] = "staging", ["_castMove"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
-        ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
+        ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",

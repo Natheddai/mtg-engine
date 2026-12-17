@@ -52,7 +52,7 @@ public sealed partial class GameEngine
     private PendingReplacementSlot? _pendingReplacement; // 616.1 staging; non-null iff Paused() (a ReplacementOrderRequest or a 903.9b CommanderZoneChoiceRequest)
     private PendingCopyChoice? _pendingCopyChoice; // choose staging; non-null iff Pending is ChooseCopyTargetsRequest
     private int _nextRequestId = 1;
-    private (int Turn, TurnStep Step)? _damageDealtFor; // engine-memory: combat damage auto-action already done
+    private (int Turn, int Phase, TurnStep Step)? _damageDealtFor; // engine-memory: combat damage auto-action already done
     // D1 (INT-1, 704.3, 104.4b): engine memory, never state, never logged. The state at the start of the last SBA pass that
     // acted, so the next pass can see a fixed point (SbaStep); _sbaMarkRequest is the 616.1 request id when that pass paused.
     // It exists only across a 616.1 pause, and 616.1 staging is not logged (I18): CheckSbaMark makes it null whenever
@@ -1866,6 +1866,7 @@ public sealed partial class GameEngine
         string k = r.GetProperty("condition").GetString()!;
         if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
         if (k == "controlsCommander") return ControlsCommander(controller);
+        if (k == "firstCombatPhase") return State.CombatPhasesThisTurn <= 1; // 0.3.42 (v0.28, §5; 603.4): Genji Glove
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
         int? host = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.HostOf(so, State)?.Id : null;
         var ctx = new SelectorContext(sourceId, controller, host);
@@ -3151,7 +3152,7 @@ public sealed partial class GameEngine
         else EmitCombatBlockersFrom(cr.FirstStrikeStep, cr.AttackerIds, cr.BlockerBackIdx);
         if (Paused()) return;
         CloseCombatGroup(cr.FirstStrikeStep);
-        _damageDealtFor = (State.TurnNumber, State.Step);
+        _damageDealtFor = (State.TurnNumber, State.CombatPhasesThisTurn, State.Step);
     }
 
     /// <summary>Attacker damage loop. (startAi, startBi, startRemaining) is the
@@ -3565,7 +3566,7 @@ public sealed partial class GameEngine
             }
             if ((State.Step == TurnStep.FirstStrikeDamage || State.Step == TurnStep.CombatDamage) && State.Combat != null)
             {
-                if (_damageDealtFor != (State.TurnNumber, State.Step))
+                if (_damageDealtFor != (State.TurnNumber, State.CombatPhasesThisTurn, State.Step))
                 {
                     // Blocker order (pre-Foundations 509.2) is declared before damage is assigned.
                     int? needOrder = FirstAttackerNeedingOrder();
@@ -3585,7 +3586,7 @@ public sealed partial class GameEngine
                     if (State.Step == TurnStep.FirstStrikeDamage) RecordFirstStepStrikers(); // 0.3.38 (510.4)
                     DealCombatDamage(State.Step == TurnStep.FirstStrikeDamage);
                     if (Paused()) return; // remainder staged; resume sets the flag and continues
-                    _damageDealtFor = (State.TurnNumber, State.Step);
+                    _damageDealtFor = (State.TurnNumber, State.CombatPhasesThisTurn, State.Step);
                     continue;
                 }
             }
@@ -3645,6 +3646,8 @@ public sealed partial class GameEngine
 
     private static TurnStep? NextUnskipped(GameState s, TurnStep from)
     {
+        // 0.3.42 (§5; 500.8): an additional combat phase comes directly after this one (no main phase between).
+        if (from == TurnStep.EndOfCombat && s.ExtraCombats > 0 && !TestNoExtraCombat) return TurnStep.BeginningOfCombat;
         var next = TurnStructure.Next(from);
         while (next.HasValue && s.StepsSkippedThisTurn.Contains(next.Value))
             next = TurnStructure.Next(next.Value);
@@ -4188,6 +4191,12 @@ public sealed partial class GameEngine
                 // permanent (400.7); ResolveAttach does nothing for an attachment already there (701.3b) or an illegal pairing (301.5c).
                 if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.SourceObjectId, out var host) && host.Zone == Zone.Battlefield)
                     ResolveAttach(top.Targets[0].Id, host, top.StackId);
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
+            if (top.Effect is CardEffect.ExtraCombat or CardEffect.UntapTriggerObject)
+            {
+                ResolveExtraCombat(top); // 0.3.42 (§5; 500.8, 701.26b): Genji Glove
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }

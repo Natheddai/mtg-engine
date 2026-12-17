@@ -386,6 +386,8 @@ public sealed record V06Tables(
             ["host"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "while" }, true, Since: DslVocabulary.Batch1Since),
             // 0.3.37 (v0.26, §6): "if it's enchanted or equipped": the ability's source is on the battlefield and matches (603.4).
             ["is"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "interveningIf" }, true, Since: DslVocabulary.Batch2Since),
+            // 0.3.42 (v0.28, §5; 603.4): "if it's the first combat phase of the turn" (Genji Glove).
+            ["firstCombatPhase"] = new(new(), new[] { "interveningIf" }, true, Since: DslVocabulary.Batch4Since),
             ["not"] = new(new() { ["of"] = Cond("nested") with { Required = true } }, allCond, false),
             ["all"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
             ["any"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
@@ -447,6 +449,10 @@ public sealed record V06Tables(
             // 0.3.42 (v0.28, §3, D78; 509.1c): "[you may have] target creature block it this turn if able" (Grappling Hook): the
             // chosen blocker is `target`, the attacker the trigger object ({of: permanent, ref: triggerObject}); triggered only.
             ["mustBlock"] = new(new() { ["target"] = tgt, ["attacker"] = Sel("effectSource", true), ["duration"] = Enum(new[] { "untilEndOfTurn" }) }, DslVocabulary.Batch4Since),
+            // 0.3.42 (v0.28, §5; 701.26b, 500.8): Genji Glove's "untap it" (the trigger object) and "after this phase, there is an
+            // additional combat phase"; triggered only.
+            ["untap"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch4Since),
+            ["additionalCombatPhase"] = new(new(), DslVocabulary.Batch4Since),
             // 0.3.42 (v0.28, §4; 101.2): "Your opponents can't cast spells this turn" (Silence); spell only, no target.
             ["cantCast"] = new(new() { ["players"] = Enum(new[] { "opponents" }, true), ["duration"] = Enum(new[] { "untilEndOfTurn" }, true) }, DslVocabulary.Batch4Since),
             ["sacrifice"] = new(new() { ["target"] = tgt }, DslVocabulary.TokenAbilitiesSince), // 0.3.27 (701.21a): "sacrifice it"; triggered, self only
@@ -495,7 +501,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach" }; // 0.3.42: mustBlock // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase" }; // 0.3.42: mustBlock, untap, additionalCombatPhase // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -532,7 +538,7 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock // 0.3.36
+                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since }),
             ["activated"] = new(true, false,
@@ -1104,6 +1110,17 @@ public sealed record V06Tables(
                && a.TryGetProperty("to", out var to) && IsTriggerTargetShape(to)
                && Node(g) == "grantKeyword" && g.TryGetProperty("target", out var gt) && gt.ValueKind == System.Text.Json.JsonValueKind.Object
                && gt.TryGetProperty("ref", out var rf) && rf.ValueKind == System.Text.Json.JsonValueKind.String && rf.GetString() == "chosenTarget";
+    }
+
+    /// <summary>0.3.42 (v0.28, §5): Genji Glove's two effects: untap the trigger object, then an additional combat phase.</summary>
+    public static bool IsUntapThenExtraCombatShape(System.Text.Json.JsonElement effects)
+    {
+        if (effects.ValueKind != System.Text.Json.JsonValueKind.Array || effects.GetArrayLength() != 2) return false;
+        var u = effects[0]; var x = effects[1];
+        static string? Node(System.Text.Json.JsonElement e) => e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty("node", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.String ? n.GetString() : null;
+        return Node(u) == "untap" && u.TryGetProperty("target", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.Object
+               && t.TryGetProperty("ref", out var rf) && rf.ValueKind == System.Text.Json.JsonValueKind.String && rf.GetString() == "triggerObject"
+               && Node(x) == "additionalCombatPhase";
     }
 
     public static bool IsTriggerTargetShape(System.Text.Json.JsonElement s)

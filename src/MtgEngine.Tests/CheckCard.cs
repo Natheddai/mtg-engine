@@ -550,9 +550,13 @@ public static class CheckCard
     /// <summary>TEST-ONLY (0.3.41): 1 = the 0.3.40 smoke deck (no intervening-if permanent stocked); Loyal Squire fails again.</summary>
     internal static int TestF4Ablation;
 
+    /// <summary>TEST-ONLY (0.3.42, walkthrough §5): the 0.3.41 main basic (hybrid pips ignored); Sun-Spider fails again.</summary>
+    internal static bool TestSunSpiderOldLand;
+
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
     {
-        string land = LandFor(def.Cost);
+        // 0.3.42 (§5, compiler finding): the main basic from the stockable cost, so a hybrid pip ({W/U}) picks a colour it can pay.
+        string land = TestSunSpiderOldLand ? LandFor(def.Cost) : LandFor(Stockable(def.Cost));
         var deck = new List<string>();
         var statics = def.Statics ?? Enumerable.Empty<StaticDef>().ToList();
         var need = statics.Where(s => s.Duration == "asLongAs" && s.WhileControlsDef != null)

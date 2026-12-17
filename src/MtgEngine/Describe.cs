@@ -590,6 +590,7 @@ public static class Describe
             "controls" when sel != null => "you control " + (atLeast <= 1 ? ANoun(sel, false, false) : $"{NumberWord(atLeast)} or more {Noun(sel, true, false)}"),
             "opponents" => "you have " + (atLeast <= 1 ? "an opponent" : NumberWord(atLeast) + " or more opponents"),
             "controlsCommander" => "you control your commander",
+            "firstCombatPhase" => "it's the first combat phase of the turn", // 0.3.42 (§5)
             "is" when sel != null => "it's " + IsPhrase(sel),
             _ => Marker,
         };
@@ -893,7 +894,7 @@ public static class Describe
     {
         string name = def.Name;
         string? eventKind = t.Event == TriggerEvent.BecomesTarget ? "player" : t.Source != null || t.Partner != null ? "object" : "player";
-        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice or CardEffect.MustBlock))
+        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice or CardEffect.MustBlock or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject))
         {
             // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
             if (p.Word == "self" && t.Source == null && p.Effect is CardEffect.Pump or CardEffect.GrantKeyword
@@ -927,6 +928,8 @@ public static class Describe
             CardEffect.Search when t.Search != null => SearchCardClause(t.Search),
             CardEffect.Attach when t.TargetSpec != null => $"attach {TargetPhrase(t.TargetSpec)} to {name}", // 0.3.28 (603.3d)
             CardEffect.MustBlock when t.TargetSpec != null => $"have {TargetPhrase(t.TargetSpec)} block it this turn if able", // 0.3.42 (509.1c, D78)
+            CardEffect.UntapTriggerObject => "untap it", // 0.3.42 (701.26b)
+            CardEffect.ExtraCombat => (t.Pump is { Effect: CardEffect.UntapTriggerObject } ? "untap it. " : "") + "After this phase, there is an additional combat phase", // 0.3.42 (500.8)
             CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
                 + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
                     + (cg.Duration == "indefinite" ? "" : " until end of turn") : ""), // 0.3.35 (301.5b); 0.3.36 attach-then-grant

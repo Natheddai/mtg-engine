@@ -658,16 +658,17 @@ public static class PreviewTests
     private static FieldInfo[] EngineFields() => typeof(GameEngine).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
 
     /// <summary>The sandbox constructor's table names every instance field of GameEngine, by name, and the staging fields are
-    /// exactly: _cast, _pendingReplacement, _pendingCopyChoice, _activation, _manaChoice, _optional, _optionalAccepted,
+    /// exactly: _cast, _pendingReplacement, _pendingCopyChoice, _activation, _manaChoice, _sourceChoice (0.3.42), _optional, _optionalAccepted,
     /// _search, _triggerTargets, _group, _carriedDamage, _sbaBatch, _sbaMark, _sbaMarkRequest, _czAnswers. `_castMove` is scratch:
-    /// SubmitMana sets it (through RunCastPay) and reads it in the same call, so it is never read stale.</summary>
+    /// SubmitMana sets it (through RunCastPay) and reads it in the same call, so it is never read stale; so is `_decisionNote` (0.3.42):
+    /// SubmitDecision clears it, the block check writes it, and the same call logs and clears it.</summary>
     [MtgTest]
     public static void Test_PS15_EngineFields_EveryFieldByName()
     {
         var names = EngineFields().Select(f => f.Name).ToHashSet();
         var table = GameEngine.SandboxFieldTable.Keys.ToHashSet();
         Assert.True(names.SetEquals(table), "the table names every field; unnamed: " + string.Join(", ", names.Except(table)) + "; stale: " + string.Join(", ", table.Except(names)));
-        var want = new[] { "_cast", "_pendingReplacement", "_pendingCopyChoice", "_activation", "_manaChoice", "_optional", "_optionalAccepted",
+        var want = new[] { "_cast", "_pendingReplacement", "_pendingCopyChoice", "_activation", "_manaChoice", "_sourceChoice", "_optional", "_optionalAccepted",
             "_search", "_triggerTargets", "_group", "_carriedDamage", "_sbaBatch", "_sbaMark", "_sbaMarkRequest", "_czAnswers" };
         Assert.True(Staging.OrderBy(x => x).SequenceEqual(want.OrderBy(x => x)), "the staging fields, by name: " + string.Join(", ", Staging));
     }

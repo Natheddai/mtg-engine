@@ -83,6 +83,11 @@ public enum CardEffect
     /// <summary>0.3.42 (v0.28, §4; 101.2): a spell's "your opponents can't cast spells this turn" (Silence): one CastProhibitedEvent
     /// per opponent alive at resolution.</summary>
     CantCast,
+    /// <summary>0.3.42 (v0.28, §5; 500.8): a triggered "after this phase, there is an additional combat phase" (Genji Glove): one
+    /// ExtraPhaseAddedEvent at resolution. Its optional first part, "untap it" (the trigger object), rides in the trigger's Pump.</summary>
+    ExtraCombat,
+    /// <summary>0.3.42 (v0.28, §5; 701.26b): a triggered "untap it" (the trigger object) on its own.</summary>
+    UntapTriggerObject,
 }
 
 public enum TriggerEvent

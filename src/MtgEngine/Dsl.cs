@@ -81,7 +81,7 @@ public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "cantCast", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
-    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform" }; // 0.3.42: mustBlock (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
+    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform", "untap", "additionalCombatPhase" }; // 0.3.42: mustBlock, untap, additionalCombatPhase (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.41 (O-39, walkthrough 2026-12-05 F1; 605.1a): can this effect move a card to or from a library? Read by the
     /// loader's mana-ability test. Every <see cref="CardEffect"/> is classified here (a new member throws until it is; the
@@ -110,7 +110,8 @@ public static class DslVocabulary
             or CardEffect.LoseLife or CardEffect.CreateToken or CardEffect.AddCounters or CardEffect.CopyPermanent or CardEffect.CopySpell
             or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.AttachSourceTo or CardEffect.TapTarget or CardEffect.Transform
-            or CardEffect.MoveZoneTo or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage => false,
+            or CardEffect.MoveZoneTo or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
+            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject => false, // 0.3.42
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to ReadsHiddenOrRandom"),
     };
     /// <summary>TEST-ONLY (0.3.41): 1 = the table without Search (the 605.1a ablation). Never set by engine code.</summary>
@@ -198,7 +199,7 @@ public static class DslVocabulary
           ["addCounters.self"] = Batch2Since, ["addCounters.triggerObject"] = Batch2Since, ["addCounters.equippedCreature"] = Batch2Since, ["pump.triggerObject"] = Batch2Since, ["damage.triggerPlayer"] = Batch2Since, // 0.3.37
           ["transform.self"] = Batch3Since, // 0.3.38 (§4, D73)
           ["damage.targetCreature"] = Batch3Since, ["damage.targetAny"] = Batch3Since, // 0.3.38 (§7.2, K3; 115.4): a triggered damage's chosen target by its word
-          ["mustBlock.targetCreature"] = Batch4Since }; // 0.3.42 (§3, D78; 509.1c): Grappling Hook's chosen blocker
+          ["mustBlock.targetCreature"] = Batch4Since, ["untap.triggerObject"] = Batch4Since }; // 0.3.42 (§3, D78; 509.1c): Grappling Hook's chosen blocker
     public const string TriggerOrOnSince = "0.19";      // 0.3.26: trigger.orOn
     public const string TriggeredPumpSince = "0.19";    // 0.3.26: pump in a triggered ability
     public const string BushidoSince = "0.19";          // 0.3.26: keyword ability bushido N (702.45)
@@ -1642,7 +1643,11 @@ public static partial class DslLoader
         bool attachThenGrant = v06Words && a.TryGetProperty("effects", out var ef2) && ef2.ValueKind == JsonValueKind.Array && ef2.GetArrayLength() == 2
             && ef2[0].TryGetProperty("node", out var n0) && n0.GetString() == "attach" && ef2[0].TryGetProperty("attachment", out var at0) && at0.ValueKind == JsonValueKind.String && at0.GetString() == "self"
             && ef2[1].TryGetProperty("node", out var n1) && n1.GetString() == "grantKeyword" && ef2[1].TryGetProperty("target", out var t1) && t1.ValueKind == JsonValueKind.String && t1.GetString() == "chosenTarget"; // reduced shape of V06Tables.IsAttachThenGrantShape
-        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || (ef.GetArrayLength() != DslVocabulary.EffectsFor("trigger") && !attachThenGrant))
+        // 0.3.42 (v0.28, §5): Genji Glove's "untap it. After this phase, there is an additional combat phase." (reduced shape of
+        // V06Tables.IsUntapThenExtraCombatShape).
+        bool untapThenExtra = v06Words && a.TryGetProperty("effects", out var ef3) && ef3.ValueKind == JsonValueKind.Array && ef3.GetArrayLength() == 2
+            && ef3[0].TryGetProperty("node", out var u0) && u0.GetString() == "untap" && ef3[1].TryGetProperty("node", out var u1) && u1.GetString() == "additionalCombatPhase";
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || (ef.GetArrayLength() != DslVocabulary.EffectsFor("trigger") && !attachThenGrant && !untapThenExtra))
         { why = "trigger needs exactly 1 effect in Phase 2"; return null; }
         var e = ef[0];
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
@@ -1662,6 +1667,13 @@ public static partial class DslLoader
             if (kws == null) { why = kwhy; return null; }
             td0 = td0 with { Pump = new AbilityEffect(CardEffect.GrantKeyword, 0, 0, "", null, null, "chosenTarget", Keyword: kws.Value[0], Keywords: kws,
                 Duration: g.TryGetProperty("duration", out var gdu) && gdu.ValueKind == JsonValueKind.String ? gdu.GetString() : "untilEndOfTurn") };
+        }
+        if (td0 != null && untapThenExtra)
+        {
+            if (td0.Effect != CardEffect.UntapTriggerObject || delayed != null || EffectFlag(ef[1], "optional") || EffectFlag(ef[1], "ifYouDid")
+                || ef[1].EnumerateObject().Any(p => p.Name != "node"))
+            { why = "trigger untap-then-additional-combat not implemented in this shape"; return null; }
+            td0 = td0 with { Effect = CardEffect.ExtraCombat };
         }
         if (td0 != null && partner != null) td0 = td0 with { Partner = partner };
         // 0.3.36: a trigger object exists only for a watcher (of a permanent event) or a partnered block trigger. 0.3.37: any watcher
@@ -1685,7 +1697,8 @@ public static partial class DslLoader
             {
                 using var cd = JsonDocument.Parse(cond);
                 string ck = cd.RootElement.TryGetProperty("condition", out var ckEl) && ckEl.ValueKind == JsonValueKind.String ? ckEl.GetString()! : "";
-                if (ck is not ("controls" or "is") || !cd.RootElement.TryGetProperty("selector", out _)) { why = $"intervening-if '{ck}' not implemented"; return null; }
+                if (ck == "firstCombatPhase") { if (cd.RootElement.EnumerateObject().Count() != 1) { why = "firstCombatPhase takes no fields"; return null; } } // 0.3.42 (§5)
+                else if (ck is not ("controls" or "is") || !cd.RootElement.TryGetProperty("selector", out _)) { why = $"intervening-if '{ck}' not implemented"; return null; }
             }
             // 0.3.38 (v0.27, §5; 508.3d): at least N matching attackers declared, one trigger for the declaration.
             if (watch != null && (!watch.AnyKeywords.IsDefaultOrEmpty || !watch.NotKeywords.IsDefaultOrEmpty) && ev != TriggerEvent.Attacks)
@@ -1763,6 +1776,20 @@ public static partial class DslLoader
             { why = "trigger attach needs a chosen target as its attachment"; return null; }
             if (delayed != null) { why = "delayed trigger attach not implemented"; return null; }
             return new TriggerDef(ev, CardEffect.Attach, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, TargetSpec: atEl.GetRawText());
+        }
+        if (node == "untap") // 0.3.42 (v0.28, §5; 701.26b): "untap it" (the trigger object; Genji Glove)
+        {
+            if (!v06Words) { why = "trigger effect 'untap' needs a v0.28 file"; return null; }
+            if (delayed != null) { why = "delayed trigger untap not implemented"; return null; }
+            if (tgt != "triggerObject") { why = $"trigger untap '{tgt}' not implemented (the trigger object only)"; return null; }
+            return new TriggerDef(ev, CardEffect.UntapTriggerObject, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                Pump: new AbilityEffect(CardEffect.UntapTriggerObject, 0, 0, "", null, null, "triggerObject"));
+        }
+        if (node == "additionalCombatPhase") // 0.3.42 (v0.28, §5; 500.8): "after this phase, there is an additional combat phase"
+        {
+            if (!v06Words) { why = "trigger effect 'additionalCombatPhase' needs a v0.28 file"; return null; }
+            if (delayed != null) { why = "delayed trigger additionalCombatPhase not implemented"; return null; }
+            return new TriggerDef(ev, CardEffect.ExtraCombat, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         }
         if (node == "mustBlock") // 0.3.42 (v0.28, §3, D78; 509.1c): "target creature blocks it this turn if able" (Grappling Hook)
         {

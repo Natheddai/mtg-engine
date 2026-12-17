@@ -828,7 +828,8 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
-                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v))) // 0.3.36 (§8.3)
+                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v)) // 0.3.36 (§8.3)
+                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsUntapThenExtraCombatShape(v))) // 0.3.42 (§5)
             Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
         int targeted = 0; bool hasTarget = false, sawOptional = false;
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
@@ -957,7 +958,7 @@ public sealed class V06Checker
             // 0.3.37 (v0.26, §6): `is`, controls with any selector, and atLeast > 1 ride whole (`interveningIfV06`); the engine reads
             // them when the trigger would be queued, placed and resolved (603.4).
             string? ic = (string?)ii["condition"];
-            bool whole = ic == "is" || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
+            bool whole = ic == "is" || ic == "firstCombatPhase" || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
             if (ic == "controls" && !whole && ii["selector"] is JsonNode isel) { using var id = JsonDocument.Parse(isel.ToJsonString()); whole = ControlsDefinition(id.RootElement) == null; }
             if (whole) { a["interveningIfV06"] = ii.ToJsonString(); a.Remove("interveningIf"); }
             else a["interveningIf"] = ReduceCondition(ii);
