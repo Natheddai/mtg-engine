@@ -444,6 +444,9 @@ public sealed record V06Tables(
             ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt,
                 ["source"] = Sel("effectSource") with { Since = DslVocabulary.Batch2Since } }), // 0.3.37: "that creature deals" (triggered only)
             ["destroy"] = new(new() { ["target"] = tgt }),
+            // 0.3.42 (v0.28, §3, D78; 509.1c): "[you may have] target creature block it this turn if able" (Grappling Hook): the
+            // chosen blocker is `target`, the attacker the trigger object ({of: permanent, ref: triggerObject}); triggered only.
+            ["mustBlock"] = new(new() { ["target"] = tgt, ["attacker"] = Sel("effectSource", true), ["duration"] = Enum(new[] { "untilEndOfTurn" }) }, DslVocabulary.Batch4Since),
             ["sacrifice"] = new(new() { ["target"] = tgt }, DslVocabulary.TokenAbilitiesSince), // 0.3.27 (701.21a): "sacrifice it"; triggered, self only
             ["transform"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch3Since), // 0.3.38 (v0.27, §4; 701.27a): "transform ~"; triggered, self only
             ["destroyAll"] = new(new() { ["target"] = tgt }),
@@ -490,7 +493,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice", "search", "transform", "unattach" }; // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach" }; // 0.3.42: mustBlock // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -526,7 +529,7 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since }, // 0.3.36
+                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since }),
             ["activated"] = new(true, false,

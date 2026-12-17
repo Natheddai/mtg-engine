@@ -1147,8 +1147,9 @@ public static partial class FuzzTests
                     }
                     if (!r.Ok)
                     {
-                        // Empty is always legal (no evasion/menace violation possible): fall back.
-                        r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                        // Empty is always legal (no evasion/menace violation possible) unless a block requirement binds (509.1c, 0.3.42):
+                        // then the engine's suggested declaration, which obeys the most that can be obeyed.
+                        r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty));
                         if (!r.Ok) throw new Exception($"seed {seed}: even empty block rejected: {r.Rejection}");
                     }
                     break;

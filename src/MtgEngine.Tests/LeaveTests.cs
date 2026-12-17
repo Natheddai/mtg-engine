@@ -142,7 +142,7 @@ public static class LeaveTests
         var asg = db.LegalBlockers.Where(o => !o.CanBlockAttackerIds.IsEmpty && rng.NextDouble() < 0.5)
             .Select(o => new BlockAssignment(o.CreatureId, o.CanBlockAttackerIds[rng.Next(o.CanBlockAttackerIds.Length)])).ToList();
         var r = eng.SubmitDecision(new DeclareBlockersResponse(db.RequestId, db.PlayerIndex, asg.ToImmutableArray()));
-        if (!r.Ok) r = eng.SubmitDecision(new DeclareBlockersResponse(db.RequestId, db.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+        if (!r.Ok) r = eng.SubmitDecision(new DeclareBlockersResponse(db.RequestId, db.PlayerIndex, db.Suggested ?? ImmutableArray<BlockAssignment>.Empty)); // 0.3.42 (509.1c)
         return r;
     }
 

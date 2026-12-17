@@ -265,7 +265,16 @@ public sealed record AttackerInfo(int AttackerId, string Label, int AttackingPla
 public sealed record BlockerOption(int CreatureId, string Label, ImmutableArray<int> CanBlockAttackerIds);
 
 public sealed record DeclareBlockersRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackerInfo> Attackers, ImmutableArray<BlockerOption> LegalBlockers)
-    : DecisionRequest(RequestId, PlayerIndex, "DeclareBlockers");
+    : DecisionRequest(RequestId, PlayerIndex, "DeclareBlockers")
+{
+    /// <summary>0.3.42 (PlayerApi 1.6.0, D78; 509.1c): the block requirements on this defender's creatures ("target creature blocks
+    /// it this turn if able"), as (blocker, attacker) pairs; null when none. The declaration must obey <see cref="MustObey"/> of them
+    /// (the most that can be obeyed without breaking a restriction such as menace, 509.1b); <see cref="Suggested"/> is one legal
+    /// declaration that does. A declaration obeying fewer is rejected.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<BlockAssignment>? Requirements { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MustObey { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<BlockAssignment>? Suggested { get; init; }
+}
 
 /// <summary>Order multiple blockers of one attacker (pre-Foundations 509.2; not in the current CR, see HANDOFF). Asked of the attacking player.</summary>
 public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int AttackerId, ImmutableArray<int> BlockerIds)

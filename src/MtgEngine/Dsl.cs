@@ -81,7 +81,7 @@ public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
-    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice", "transform" }; // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
+    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform" }; // 0.3.42: mustBlock (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.41 (O-39, walkthrough 2026-12-05 F1; 605.1a): can this effect move a card to or from a library? Read by the
     /// loader's mana-ability test. Every <see cref="CardEffect"/> is classified here (a new member throws until it is; the
@@ -197,7 +197,8 @@ public static class DslVocabulary
         { ["damage.self"] = "0.23", ["destroy.triggerObject"] = Batch1Since, ["grantKeyword.triggerObject"] = Batch1Since, ["grantKeyword.chosenTarget"] = Batch1Since, // 0.3.36
           ["addCounters.self"] = Batch2Since, ["addCounters.triggerObject"] = Batch2Since, ["addCounters.equippedCreature"] = Batch2Since, ["pump.triggerObject"] = Batch2Since, ["damage.triggerPlayer"] = Batch2Since, // 0.3.37
           ["transform.self"] = Batch3Since, // 0.3.38 (§4, D73)
-          ["damage.targetCreature"] = Batch3Since, ["damage.targetAny"] = Batch3Since }; // 0.3.38 (§7.2, K3; 115.4): a triggered damage's chosen target by its word
+          ["damage.targetCreature"] = Batch3Since, ["damage.targetAny"] = Batch3Since, // 0.3.38 (§7.2, K3; 115.4): a triggered damage's chosen target by its word
+          ["mustBlock.targetCreature"] = Batch4Since }; // 0.3.42 (§3, D78; 509.1c): Grappling Hook's chosen blocker
     public const string TriggerOrOnSince = "0.19";      // 0.3.26: trigger.orOn
     public const string TriggeredPumpSince = "0.19";    // 0.3.26: pump in a triggered ability
     public const string BushidoSince = "0.19";          // 0.3.26: keyword ability bushido N (702.45)
@@ -1754,6 +1755,21 @@ public static partial class DslLoader
             { why = "trigger attach needs a chosen target as its attachment"; return null; }
             if (delayed != null) { why = "delayed trigger attach not implemented"; return null; }
             return new TriggerDef(ev, CardEffect.Attach, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, TargetSpec: atEl.GetRawText());
+        }
+        if (node == "mustBlock") // 0.3.42 (v0.28, §3, D78; 509.1c): "target creature blocks it this turn if able" (Grappling Hook)
+        {
+            if (!v06Words) { why = "trigger effect 'mustBlock' needs a v0.28 file"; return null; }
+            if (delayed != null) { why = "delayed trigger mustBlock not implemented"; return null; }
+            string? att = e.TryGetProperty("attacker", out var maEl) && maEl.ValueKind == JsonValueKind.Object && maEl.TryGetProperty("ref", out var mrEl)
+                && mrEl.ValueKind == JsonValueKind.String ? mrEl.GetString() : maEl.ValueKind == JsonValueKind.String ? maEl.GetString() : null;
+            if (att != "triggerObject") { why = $"mustBlock attacker '{att}' not implemented (the trigger object only)"; return null; }
+            string? mspec = tgt == "targetCreature" ? "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}" : null;
+            if (mspec == null && e.TryGetProperty("target", out var mtEl) && mtEl.ValueKind == JsonValueKind.Object && V06Tables.IsTriggerTargetShape(mtEl)
+                && mtEl.TryGetProperty("types", out var mtyEl) && mtyEl.ValueKind == JsonValueKind.Array && mtyEl.EnumerateArray().Any(t => t.GetString() == "Creature"))
+                mspec = mtEl.GetRawText();
+            if (mspec == null) { why = "mustBlock needs a chosen target creature"; return null; }
+            var mbe = new AbilityEffect(CardEffect.MustBlock, 0, 0, "", null, null, "triggerObject");
+            return new TriggerDef(ev, CardEffect.MustBlock, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Pump: mbe, TargetSpec: mspec);
         }
         if (node == "sacrifice") // 0.3.27 (v0.20, 701.21a): "sacrifice it" / "sacrifice ~", the ability's own source
         {

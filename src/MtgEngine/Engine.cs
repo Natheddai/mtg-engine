@@ -1205,6 +1205,7 @@ public sealed partial class GameEngine
     {
         if (State.IsGameOver) return SubmitResult.Fail("Game is over; no decisions accepted.");
         if (Pending == null) return SubmitResult.Fail("No pending decision; engine is not waiting for input.");
+        _decisionNote = null; // 0.3.42 (Q3): a note belongs to this answer only
         if (resp.RequestId != Pending.RequestId)
             return SubmitResult.Fail($"Stale request {resp.RequestId}; current is {Pending.RequestId}.");
         if (resp.PlayerIndex != Pending.PlayerIndex)
@@ -1241,7 +1242,8 @@ public sealed partial class GameEngine
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
-        if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp));
+        if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp) { Note = _decisionNote });
+        _decisionNote = null;
         CheckSbaMark(); // D1 Part C: a resume that pauses again returns without AutoAdvance; the trap holds here too
         return r;
     }
@@ -2943,7 +2945,7 @@ public sealed partial class GameEngine
                 Append(new BlockersDeclaredEvent(0, pi, ImmutableArray<BlockAssignment>.Empty));
                 continue; // keep looking for more defenders
             }
-            Pending = new DeclareBlockersRequest(NextReq(), pi, attackers, blockers);
+            Pending = WithRequirements(new DeclareBlockersRequest(NextReq(), pi, attackers, blockers)); // 0.3.42 (509.1c)
             return false;
         }
         return true;
@@ -2987,6 +2989,8 @@ public sealed partial class GameEngine
                     : $"Attacker #{a.AttackerId} can't be blocked except by {min} or more creatures (509.1b).");
             }
         }
+        // 0.3.42 (v0.28, §3, D78; 509.1c): obey as many block requirements as can be obeyed.
+        if (CheckBlockRequirements(req.PlayerIndex, resp.Assignments) is string rq) return SubmitResult.Fail(rq);
         Pending = null;
         var bdev = (BlockersDeclaredEvent)Append(new BlockersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
         DetectBlockTriggers(bdev); // 0.3.26 (509.3a/c/f): blocks / becomes blocked, from the logged declaration (I3, I7)
@@ -4182,6 +4186,16 @@ public sealed partial class GameEngine
                 // permanent (400.7); ResolveAttach does nothing for an attachment already there (701.3b) or an illegal pairing (301.5c).
                 if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.SourceObjectId, out var host) && host.Zone == Zone.Battlefield)
                     ResolveAttach(top.Targets[0].Id, host, top.StackId);
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
+            if (top.Effect == CardEffect.MustBlock && top.Pump is { Word: "triggerObject" } mbe)
+            {
+                // 0.3.42 (v0.28, §3, D78; 509.1c): "target creature blocks it this turn if able": a requirement for the chosen creature
+                // (rechecked above, 608.2b) and the trigger object, if that is still the same permanent (400.7). Read at blocks (509.1c).
+                if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.Targets[0].Id, out var mbb) && mbb.Zone == Zone.Battlefield
+                    && mbe.TriggerObject is int mba && State.Objects.TryGetValue(mba, out var mbo) && mbo.Zone == Zone.Battlefield)
+                    Append(new BlockRequirementCreatedEvent(0, mbb.Id, mba, top.StackId));
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }

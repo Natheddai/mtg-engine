@@ -71,6 +71,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
+[JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
@@ -274,7 +275,15 @@ public sealed record TransformedEvent(int Seq, int ObjectId, string DefinitionId
 public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
-public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, DecisionResponse Response) : GameEvent(Seq);
+public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, DecisionResponse Response) : GameEvent(Seq)
+{
+    /// <summary>0.3.42 (ruling dc162a4 review Q3): a note on how the engine judged the answer, e.g. that the 509.1c maximum was found by
+    /// the bounded greedy search (a declared approximation). Null almost always; never serialized when null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Note { get; init; }
+}
+/// <summary>0.3.42 (v0.28, D78; 509.1c): "target creature blocks it this turn if able" (Grappling Hook): a requirement that
+/// <paramref name="BlockerId"/> block <paramref name="AttackerId"/> this turn. Folded into GameState.BlockRequirements; cleared at turn start.</summary>
+public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
 /// <summary>D1 Part C (704.3, ruling 368d9d7 Q4): the start of one simultaneous state-based-action event. Lists every action the
@@ -354,6 +363,7 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            BlockRequirementCreatedEvent e => s with { BlockRequirements = (s.BlockRequirements ?? ImmutableList<BlockAssignment>.Empty).Add(new BlockAssignment(e.BlockerId, e.AttackerId)) },
             CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
@@ -501,6 +511,7 @@ public static class EventApplier
             Combat = null,
             Mulligan = null,
             ActivationsThisTurn = null, // 602.5b: "once each turn" uses end with the turn
+            BlockRequirements = null, // 0.3.42 (509.1c): "this turn" requirements end with the turn
         };
     }
 

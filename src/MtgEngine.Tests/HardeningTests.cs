@@ -131,7 +131,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27,0.28", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -214,9 +214,10 @@ public static class HardeningTests
         Assert.Equal("skip:draw=[],damage=[],dies=[],zoneChange=[],lifeGain=[],lifeLoss=[];moveZone:dies=[],zoneChange=[];"
             + "preventDamage:damage=[];draw:draw=[],damage=[];gainLife:damage=[],lifeGain=[double];createToken:draw=[],damage=[];"
             + "enterTapped:entersBattlefield=[];enterUntapped:entersBattlefield=[];enterWithCounters:entersBattlefield=[];" // C1 (0.3.10)
-            + "enterAsCopy:entersBattlefield=[];choose:entersBattlefield=[]", // batch 3 (0.3.38)
+            + "enterAsCopy:entersBattlefield=[];choose:entersBattlefield=[];" // batch 3 (0.3.38)
+            + "addDamage:damage=[];lifeFloor:damage=[]", // batch 4 (0.3.42, v0.28: Torbran 616.1, Worship 615)
             Flat(root.GetProperty("insteadPairings")));
-        Assert.Equal(20, DslVocabulary.InsteadPairings.Length);
+        Assert.Equal(22, DslVocabulary.InsteadPairings.Length);
         Assert.Equal(string.Join(",", DslVocabulary.InsteadTargets), string.Join(",", root.GetProperty("insteadTargets").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal("same,choose", string.Join(",", root.GetProperty("copyNewTargets").EnumerateArray().Select(e => e.GetString())));
         // Table sanity: nodes/events come from their own tables; every node pairs somewhere; no duplicate rows.

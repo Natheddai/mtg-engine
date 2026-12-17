@@ -77,6 +77,9 @@ public enum CardEffect
     /// <summary>0.3.42 (v0.28, D76; 609.7a, 614.9): "the next time a source of your choice would deal damage this turn, that damage
     /// is dealt to ~ instead": the controller chooses a source as it resolves (ChooseSourceRequest); a redirect entry follows.</summary>
     RedirectNextDamage,
+    /// <summary>0.3.42 (v0.28, D78; 509.1c): a triggered "[you may have] target creature block it this turn if able" (Grappling Hook):
+    /// a block requirement for the chosen creature and the trigger object (the attacking creature), made at resolution.</summary>
+    MustBlock,
 }
 
 public enum TriggerEvent

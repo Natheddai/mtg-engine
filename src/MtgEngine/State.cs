@@ -130,7 +130,10 @@ public sealed record GameState(
     // CZ (0.3.23): the game was created in command-zone mode (GameCreatedEvent.CommandZone). Commanders are cards (903.3); the
     // name mode's def-id readings are off. Serialized only when true.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool CommandZoneMode = false
+    bool CommandZoneMode = false,
+    // 0.3.42 (v0.28, D78; 509.1c): this turn's block requirements (Grappling Hook); null when none, so older logs keep their hash.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableList<BlockAssignment>? BlockRequirements = null
 )
 {
     public IEnumerable<int> AliveIndices =>

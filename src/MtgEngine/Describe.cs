@@ -892,7 +892,7 @@ public static class Describe
     {
         string name = def.Name;
         string? eventKind = t.Event == TriggerEvent.BecomesTarget ? "player" : t.Source != null || t.Partner != null ? "object" : "player";
-        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice))
+        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice or CardEffect.MustBlock))
         {
             // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
             if (p.Word == "self" && t.Source == null && p.Effect is CardEffect.Pump or CardEffect.GrantKeyword
@@ -925,6 +925,7 @@ public static class Describe
             CardEffect.Transform => $"transform {name}", // 0.3.38 (701.27a)
             CardEffect.Search when t.Search != null => SearchCardClause(t.Search),
             CardEffect.Attach when t.TargetSpec != null => $"attach {TargetPhrase(t.TargetSpec)} to {name}", // 0.3.28 (603.3d)
+            CardEffect.MustBlock when t.TargetSpec != null => $"have {TargetPhrase(t.TargetSpec)} block it this turn if able", // 0.3.42 (509.1c, D78)
             CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
                 + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
                     + (cg.Duration == "indefinite" ? "" : " until end of turn") : ""), // 0.3.35 (301.5b); 0.3.36 attach-then-grant

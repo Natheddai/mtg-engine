@@ -312,9 +312,15 @@ public sealed partial class GameEngine
                                 && Ctl(bo, StoredCtl.Combat) == dbr.PlayerIndex).ToImmutableArray()
                             : ImmutableArray<BlockAssignment>.Empty;
                         foreach (var b in mine) usedBlocks.Add(b);
-                        if (mine.IsEmpty) run.Choose(dbr.PlayerIndex, "509.1a", $"seat {dbr.PlayerIndex} declares no blockers (turn {State.TurnNumber})");
-                        resp = new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, mine);
                         proposalAnswer = !mine.IsEmpty;
+                        if (mine.IsEmpty && dbr.Suggested is { IsEmpty: false } sug)
+                        {
+                            // 0.3.42 (509.1c, D78): a defender bound by block requirements declares the engine's suggested blocks.
+                            run.Choose(dbr.PlayerIndex, "509.1c", $"seat {dbr.PlayerIndex} declares the blocks its requirements need (turn {State.TurnNumber})");
+                            mine = sug;
+                        }
+                        else if (mine.IsEmpty) run.Choose(dbr.PlayerIndex, "509.1a", $"seat {dbr.PlayerIndex} declares no blockers (turn {State.TurnNumber})");
+                        resp = new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, mine);
                         break;
                     }
                 case OrderBlockersRequest obr:

@@ -264,7 +264,7 @@ public static class TestHelpers
                     }
                 case DeclareBlockersRequest dbr:
                     {
-                        var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                        var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty));
                         if (!r.Ok) throw new Exception("AutoDeclareBlockers failed: " + r.Rejection?.Reason);
                         continue;
                     }
@@ -483,7 +483,7 @@ public static class TestHelpers
             }
             if (p is DeclareBlockersRequest dbr)
             {
-                var r0 = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                var r0 = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty));
                 if (!r0.Ok) throw new Exception("PassToDeclare auto-block failed: " + r0.Rejection?.Reason);
                 continue;
             }
@@ -520,7 +520,7 @@ public static class TestHelpers
             if (p == null) return;
             if (p is DeclareBlockersRequest dbr)
             {
-                var a = pickBlockers != null ? pickBlockers(dbr) : ImmutableArray<BlockAssignment>.Empty;
+                var a = pickBlockers != null ? pickBlockers(dbr) : dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty; // 0.3.42: obeys 509.1c
                 var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, a));
                 if (!r.Ok) throw new Exception("FinishCombat block failed: " + r.Rejection?.Reason);
                 continue;
