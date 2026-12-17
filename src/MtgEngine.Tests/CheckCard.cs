@@ -2228,6 +2228,14 @@ public static class CheckCard
                 if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.StackId == cast.StackId))
                     throw new Exception("no SpellResolvedEvent for the shield spell");
             }
+            else if (def.Effect == CardEffect.CantCast) // 0.3.42 (§4): Silence; each opponent alive at resolution can't cast this turn
+            {
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                foreach (var p in eng.State.Players)
+                    if (p.IsAlive && p.CantCastThisTurn != (p.Index != 0))
+                        throw new Exception($"cantCast: seat {p.Index} {(p.CantCastThisTurn ? "can't" : "can")} cast after the spell");
+            }
             else throw new Exception($"spell effect {def.Effect} has no smoke driver");
         }
         Validate(eng);

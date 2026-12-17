@@ -480,6 +480,7 @@ public static class Describe
     private static string RuleStaticSentence(RuleStaticDef rs) => rs.Node switch
     {
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
+        "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
         _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
     };
 
@@ -945,6 +946,7 @@ public static class Describe
             CardEffect.DrawCards => def.EffectAmount != null ? "Draw X cards." : def.EffectValue == 1 ? "Draw a card." : $"Draw {v} cards.",
             CardEffect.DestroyTargetCreature => "Destroy target creature.",
             CardEffect.DestroyAll => "Destroy all creatures.",
+            CardEffect.CantCast => "Your opponents can't cast spells this turn.", // 0.3.42 (§4)
             CardEffect.CounterTargetSpell => "Counter target spell.",
             CardEffect.GainLife => $"You gain {life} life.",
             CardEffect.DamageAny when def.TargetsRequired > 0 => def.TargetType switch

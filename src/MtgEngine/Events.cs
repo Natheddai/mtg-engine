@@ -72,6 +72,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
+[JsonDerivedType(typeof(CastProhibitedEvent), "castProhibited")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
@@ -283,6 +284,10 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
 }
 /// <summary>0.3.42 (v0.28, D78; 509.1c): "target creature blocks it this turn if able" (Grappling Hook): a requirement that
 /// <paramref name="BlockerId"/> block <paramref name="AttackerId"/> this turn. Folded into GameState.BlockRequirements; cleared at turn start.</summary>
+/// <summary>0.3.42 (v0.28, §4; 101.2): <paramref name="PlayerIndex"/> can't cast spells for the rest of this turn (Silence), made by
+/// the resolution of stack object <paramref name="SourceStackId"/>; the player set ("your opponents") is fixed at resolution.</summary>
+public sealed record CastProhibitedEvent(int Seq, int PlayerIndex, int SourceStackId) : GameEvent(Seq);
+
 public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
@@ -363,6 +368,7 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
             BlockRequirementCreatedEvent e => s with { BlockRequirements = (s.BlockRequirements ?? ImmutableList<BlockAssignment>.Empty).Add(new BlockAssignment(e.BlockerId, e.AttackerId)) },
             CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only
@@ -493,7 +499,7 @@ public static class EventApplier
         for (int i = 0; i < players.Length; i++)
         {
             var pl = players[i];
-            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0 });
+            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, CantCastThisTurn = false }); // 0.3.42 (§4)
         }
         var extra = s.ExtraTurns;
         if (extra.Count > 0 && extra[0] == e.ActivePlayer) extra = extra.RemoveAt(0);
@@ -767,6 +773,7 @@ public static class EventApplier
             int key = so.CommanderKey ?? throw new InvalidOperationException($"Cast: {e.StackObjectId} from the command zone is not a commander.");
             p = p with { CommanderCasts = CommanderFolds.Bump(p.CommanderCasts, key) };
         }
+        p = p with { SpellsCastThisTurn = p.SpellsCastThisTurn + 1 }; // 0.3.42 (§4): every cast counts, countered or not
         var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets, ManaRiders: e.ManaRiders);
         return s with
         {

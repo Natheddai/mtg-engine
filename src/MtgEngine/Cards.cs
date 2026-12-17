@@ -80,6 +80,9 @@ public enum CardEffect
     /// <summary>0.3.42 (v0.28, D78; 509.1c): a triggered "[you may have] target creature block it this turn if able" (Grappling Hook):
     /// a block requirement for the chosen creature and the trigger object (the attacking creature), made at resolution.</summary>
     MustBlock,
+    /// <summary>0.3.42 (v0.28, §4; 101.2): a spell's "your opponents can't cast spells this turn" (Silence): one CastProhibitedEvent
+    /// per opponent alive at resolution.</summary>
+    CantCast,
 }
 
 public enum TriggerEvent
@@ -284,7 +287,8 @@ public sealed record TriggerDef(
 /// changeColors carries Colors; setController carries Player.</summary>
 /// <summary>0.3.42 (v0.28, D77): a static ability that changes a game rule for players rather than an object's characteristics, so it
 /// has no layer (613): the rule that it changes reads it from the permanents on the battlefield (EffectHooks.EffectiveRuleStatics,
-/// which removeAllAbilities wipes). attackCost (508.1d, 508.1h): each creature attacking its controller (Player "you") costs Cost.</summary>
+/// which removeAllAbilities wipes). attackCost (508.1d, 508.1h): each creature attacking its controller (Player "you") costs Cost.
+/// cantCast (§4, 101.2): each player (Player "eachPlayer") can't cast more than N spells each turn (Rule of Law, N = 1).</summary>
 public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0);
 
 public sealed record StaticDef(

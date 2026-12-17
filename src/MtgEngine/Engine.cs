@@ -2141,6 +2141,7 @@ public sealed partial class GameEngine
                             var d2 = Cards.Get(ho2.DefinitionId);
                             if (!CanCastNow(req.PlayerIndex, d2))
                                 return SubmitResult.Fail($"{d2.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
+                            if (CastProhibited(req.PlayerIndex) is string cp2) return SubmitResult.Fail($"{d2.Name} can't be cast: {cp2}"); // 0.3.42 (§4)
                             if (d2.NeedsTargets && LegalTargetOptions(d2, req.PlayerIndex).IsEmpty)
                                 return SubmitResult.Fail($"{d2.Name} needs a legal target but none exist; cannot cast (601.2).");
                         }
@@ -2246,6 +2247,7 @@ public sealed partial class GameEngine
         if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (116.2a).");
         if (!CanCastNow(req.PlayerIndex, def))
             return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
+        if (CastProhibited(req.PlayerIndex) is string cpw) return SubmitResult.Fail($"{def.Name} can't be cast: {cpw}"); // 0.3.42 (§4; 101.2, I15)
         if (def.NeedsTargets && LegalTargetOptions(def, req.PlayerIndex).IsEmpty)
             return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
         // 0.3.40 (D75; ruling d4d8d32-treasure-cancel item 5, 601.2h, 734.1, I15): refuse a cast nothing can pay for, with nothing
@@ -3307,7 +3309,7 @@ public sealed partial class GameEngine
 
     /// <summary>Sorcery-speed check with flash (702.8): flash cards cast any time an instant could.</summary>
     private bool CastableNow(int player, CardDefinition def)
-        => CanCastNow(player, def) && !(def.NeedsTargets && LegalTargetOptions(def, player).IsEmpty);
+        => CanCastNow(player, def) && CastProhibited(player) == null && !(def.NeedsTargets && LegalTargetOptions(def, player).IsEmpty); // 0.3.42 (§4)
 
     private bool CanCastNow(int player, CardDefinition def)
     {
@@ -4578,6 +4580,12 @@ public sealed partial class GameEngine
                     if (Paused()) return;
                     break;
                 }
+            case CardEffect.CantCast: // 0.3.42 (§4; 101.2): Silence
+                    ApplyCantCast(top);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved",
+                        new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.None, null, null));
+                    if (Paused()) return;
+                    break;
             case CardEffect.Pump:
                 {
                     // 0.3.35 (ruling deb93ed-card-pool; 611.2c, 613.4c, 514.2): the target gets +P/+T until end of turn: one

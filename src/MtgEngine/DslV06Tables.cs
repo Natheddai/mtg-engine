@@ -447,6 +447,8 @@ public sealed record V06Tables(
             // 0.3.42 (v0.28, §3, D78; 509.1c): "[you may have] target creature block it this turn if able" (Grappling Hook): the
             // chosen blocker is `target`, the attacker the trigger object ({of: permanent, ref: triggerObject}); triggered only.
             ["mustBlock"] = new(new() { ["target"] = tgt, ["attacker"] = Sel("effectSource", true), ["duration"] = Enum(new[] { "untilEndOfTurn" }) }, DslVocabulary.Batch4Since),
+            // 0.3.42 (v0.28, §4; 101.2): "Your opponents can't cast spells this turn" (Silence); spell only, no target.
+            ["cantCast"] = new(new() { ["players"] = Enum(new[] { "opponents" }, true), ["duration"] = Enum(new[] { "untilEndOfTurn" }, true) }, DslVocabulary.Batch4Since),
             ["sacrifice"] = new(new() { ["target"] = tgt }, DslVocabulary.TokenAbilitiesSince), // 0.3.27 (701.21a): "sacrifice it"; triggered, self only
             ["transform"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch3Since), // 0.3.38 (v0.27, §4; 701.27a): "transform ~"; triggered, self only
             ["destroyAll"] = new(new() { ["target"] = tgt }),
@@ -492,7 +494,7 @@ public sealed record V06Tables(
             n.Slots["ifYouDid"] = new("bool", Since: DslVocabulary.OptionalSince);
         }
 
-        string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
+        string[] spellDefined = { "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
         string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach" }; // 0.3.42: mustBlock // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
@@ -501,7 +503,8 @@ public sealed record V06Tables(
             ["spell"] = new(true, false,
                 new() { ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
                     with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14" } } },
-                spellDefined, DslVocabulary.SpellEffectNodes.Append("search").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0),
+                spellDefined, DslVocabulary.SpellEffectNodes.Append("search").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0,
+                EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since }), // 0.3.42 (§4): Silence
             ["triggered"] = new(true, false,
                 new()
                 {
@@ -554,7 +557,7 @@ public sealed record V06Tables(
                 {
                     ["addSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
                     ["addTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
-                    ["affected"] = Sel("staticAffected", true),
+                    ["affected"] = Sel("staticAffected", true) with { RequiredUnless = "players" }, // 0.3.42: a cantCast static names players instead
                     ["colors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }),
                     ["duration"] = Enum(DslVocabulary.DefinedDurations.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.Durations),
                     ["keyword"] = new("enum", Values: DslVocabulary.Keywords.Concat(DslVocabulary.ParamKeywords).OrderBy(k => k, StringComparer.Ordinal).ToArray(),
@@ -569,7 +572,10 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since } }, // 0.3.42 (D77): rule statics
+                    // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
+                    ["players"] = Enum(new[] { "eachPlayer" }) with { Since = DslVocabulary.Batch4Since },
+                    ["moreThan"] = Int() with { Since = DslVocabulary.Batch4Since },
                     // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack; no planeswalker attacks).
                     ["defender"] = Enum(new[] { "you" }) with { Since = DslVocabulary.Batch4Since },
                     // 0.3.36 (v0.25, 113.10): grantAbility's ability, a triggered or activated ability judged as a card's.
@@ -617,6 +623,7 @@ public sealed record V06Tables(
             ["grantAbility"] = new(new[] { "ability" }, new[] { "ability" }, false, true), // 0.3.36: layer 6, equipped creature
             ["setPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
             ["attackCost"] = new(new[] { "cost", "defender" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
+            ["cantCast"] = new(new[] { "moreThan", "players" }, new[] { "moreThan", "players" }, false), // 0.3.42 (v0.28, §4; 101.2)
         };
 
         // Trigger effect target words the pre-0.6 loader accepts, per node (TryTrigger reads this table).

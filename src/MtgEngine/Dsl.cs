@@ -80,7 +80,7 @@ public static class DslVersion
 public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
-    public static readonly string[] SpellEffectNodes = { "addCounters", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
+    public static readonly string[] SpellEffectNodes = { "addCounters", "cantCast", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
     public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform" }; // 0.3.42: mustBlock (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.41 (O-39, walkthrough 2026-12-05 F1; 605.1a): can this effect move a card to or from a library? Read by the
@@ -316,7 +316,7 @@ public static class DslVocabulary
         { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
     /// <summary>0.3.42 (v0.28, D77): static nodes that change a game rule and have no layer (Dsl.TryRuleStatic; RuleStaticDef).</summary>
-    public static readonly string[] RuleStaticNodes = { "attackCost" };
+    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast" }; // 0.3.42 (D77): cantCast (§4, Rule of Law)
     // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
     // consults this table before dispatching (parameter guards stay in the switch); the manifest
     // "spellTriples" key is this table (I12). "you"/"eachOpponent"/"eachPlayer" are the fixed player sets.
@@ -1090,6 +1090,14 @@ public static partial class DslLoader
                 try { cost = ManaCost.Parse(Str("cost")); } catch (FormatException fe) { why = $"attackCost cost: {fe.Message}"; return false; }
                 if (cost.IsZero) { why = "attackCost needs a non-zero cost"; return false; }
                 rs = new RuleStaticDef("attackCost", cost, "you");
+                return true;
+            case "cantCast": // 0.3.42 (§4; 101.2): "Each player can't cast more than one spell each turn." (Rule of Law)
+                if (a.TryGetProperty("affected", out _)) { why = "cantCast names its players in `players`, not `affected`"; return false; }
+                if (Str("players") != "eachPlayer") { why = "static cantCast: players 'eachPlayer' only"; return false; }
+                if (!(a.TryGetProperty("moreThan", out var mt) && mt.TryGetInt32(out int more) && more >= 1)) { why = "static cantCast needs moreThan >= 1"; return false; }
+                if (Str("duration") != "whileSourceRemains") { why = "cantCast: duration whileSourceRemains only"; return false; }
+                if (a.TryGetProperty("while", out _) || a.TryGetProperty("whileV06", out _)) { why = "cantCast with a while condition not implemented"; return false; }
+                rs = new RuleStaticDef("cantCast", null, "eachPlayer", more);
                 return true;
             default:
                 why = $"static '{node}' not implemented"; return false;
@@ -1996,6 +2004,15 @@ public static partial class DslLoader
         { why = $"spell effect node '{node}' unknown"; return false; }
         if (!DslVocabulary.SpellEffectNodeSet.Contains(node))
         { why = $"spell effect node '{node}' with target '{tgt}'/targets '{targets}' not implemented in Phase 2"; return false; }
+        if (node == "cantCast") // 0.3.42 (v0.28, §4; 101.2): "Your opponents can't cast spells this turn." (Silence); no target, so not a spellTriple
+        {
+            string Fld(string f) => e.TryGetProperty(f, out var fe) && fe.ValueKind == JsonValueKind.String ? fe.GetString()! : "";
+            if (!isSpellCard) { why = "cantCast is a spell effect only"; return false; }
+            if (Fld("players") != "opponents") { why = "spell cantCast: players 'opponents' only"; return false; }
+            if (Fld("duration") != "untilEndOfTurn") { why = "spell cantCast: duration untilEndOfTurn only"; return false; }
+            if (tgt != "" || targets != "none" && targets != "") { why = "spell cantCast takes no target"; return false; }
+            effect = CardEffect.CantCast; return true;
+        }
         int val = e.TryGetProperty("count", out var cEl) && cEl.TryGetInt32(out int cn) ? cn
             : e.TryGetProperty("amount", out var aEl) && aEl.TryGetInt32(out int an) ? an : 0;
         // The triple table decides the shape (node, effect target, spell targets); the cases below
