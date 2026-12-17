@@ -65,7 +65,7 @@ public sealed partial class GameEngine
     /// reflection and fails on one this table does not name). staging: must be null (or empty) for a preview to be allowed and
     /// starts null in the sandbox; copied: the sandbox starts from the real value; redacted: the state; prefix: the log; fresh: a
     /// new value; scratch: written just before its one reader in the same call (SubmitMana reads `_castMove` right after
-    /// RunCastPay sets it), so a stale value is never read and the sandbox starts it null; sandbox: the sandbox's own; test: a TEST-ONLY seam, copied.</summary>
+    /// RunCastPay sets it), so a stale value is never read and the sandbox starts it null; sandbox: the sandbox's own; test: a TEST-ONLY seam, left at its default (the library never sets a seam: I1).</summary>
     internal static readonly IReadOnlyDictionary<string, string> SandboxFieldTable = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["<State>k__BackingField"] = "redacted", ["<Pending>k__BackingField"] = "copied", ["<Cards>k__BackingField"] = "sandbox",
@@ -123,7 +123,7 @@ public sealed partial class GameEngine
 
     /// <summary>D67: a sandbox engine for seat <paramref name="seat"/>, built by a constructor (not MemberwiseClone): the redacted
     /// state, the real pending request, a copy of the real log (the frozen prefix), the real counters and the combat-damage mark,
-    /// every staging field null, the TEST-ONLY seams copied. See SandboxFieldTable.</summary>
+    /// every staging field null, every TEST-ONLY seam at its default (only tests set seams: I1, 0.2.19). See SandboxFieldTable.</summary>
     private GameEngine(GameEngine real, int seat) : this(SandboxDatabaseOf(real.Cards))
     {
         State = (TestPreviewAblation & PreviewAblation.NoRedaction) != 0 ? real.State : Redact(real.State, seat);
@@ -133,11 +133,6 @@ public sealed partial class GameEngine
         _nextRequestId = real._nextRequestId;
         _damageDealtFor = real._damageDealtFor;
         _preview = new PreviewRun { Seat = seat, Prefix = real._log.Count, StartStep = real.State.Step };
-        TestSbaAblation = real.TestSbaAblation; TestEmitHook = real.TestEmitHook; TestCAblation = real.TestCAblation;
-        TestDAblation = real.TestDAblation; TestGAblation = real.TestGAblation; TestTriggerTargetAblation = real.TestTriggerTargetAblation;
-        TestManaSickAblation = real.TestManaSickAblation; TestSacrificeDoesNothing = real.TestSacrificeDoesNothing;
-        TestCostStepRewrite = real.TestCostStepRewrite; TestAttachAblation = real.TestAttachAblation; TestDiceAblation = real.TestDiceAblation;
-        TestOptionalAblation = real.TestOptionalAblation; TestWatcherAblation = real.TestWatcherAblation;
     }
 
     /// <summary>D64/D67: every object seat <paramref name="seat"/> may not see (every library, other seats' hands) becomes a placeholder
