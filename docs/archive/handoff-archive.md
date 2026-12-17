@@ -209,3 +209,5 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   `reports/<date>-<short-head>.md`. The review thread merges after an approving verdict (ruling 72600a6).
 - Releases are identified by commit SHA (tag pushes are blocked in this
   environment). Never force-push.
+
+- 2026-12-17 (0.3.41, PR 16): **O-48** closed (every "N or more" block minimum enforced, D67 (5)); **O-39** closed (605.1a library clause covers any effect that moves a library card).

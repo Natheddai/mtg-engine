@@ -4,11 +4,15 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 2000 -->
-- **Version:** engine 0.3.40, DSL schema v0.27, `PlayerApi` 1.4.0, .NET 10 (D66). `dist/engine-player-0.3.40/`,
-  `dist/engine-checkcard-0.3.40/` with `BUILD.txt`; CI `dist-check` rebuilds the newest folders.
-- **Last slice:** PR 15 (rulings `ENGINE-2026-12-12-0848ff3`, `d4d8d32-treasure-cancel`): Treasure-style sources pay while
-  casting, refusal at a cast's start, `CancelResponse` (D75); report `reports/2026-12-12-fb5c758.md`. Detail: archive.
-- **Next:** the combat preview (PlayerApi 1.5.0, D67). Play re-pins to 1.4.0 (its part B).
+- **Version:** engine 0.3.41, DSL schema v0.27, `PlayerApi` 1.5.0, .NET 10 (D66). `dist/engine-player-0.3.41/`,
+  `dist/engine-checkcard-0.3.41/` with `BUILD.txt`; CI `dist-check` rebuilds the newest folders.
+- **Last slice:** PR 16 (rulings `ENGINE-2026-12-17-combat-preview`, `credit-rules`, review bb8ae06): combat preview (D67, I24),
+  menace "N or more" minimums (D7 retired), surface asks, O-39, F4; report in `reports/` (2026-12-17). Waits on its build review.
+- **Next 3 slices** (stop at milestone 2's finish for the user):
+  1. Build review and merge of PR 16; reviewer relays `engine-player-0.3.41`. Goal: Play can call `PreviewCombat`.
+  2. Play bot v1 step 2b on 0.3.41 (not this repo). Goal: bot attacks and blocks with the preview, 1,000-game finish line.
+  3. After Sir's go: card batch 4, engine half (Opus, ruling needed). Goal: batch 4's deck cards load and play.
+- **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); report F1.
 - **Milestone 1:** all four commanders run from the compiler's cards (`DeckGameTests`, seeds 0-9, relay `compiler-decks-cb453d1`).
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
   "costs N", "historic").
@@ -19,7 +23,6 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 One line each; full text in the archive block.
 - **O-50** Activations could offer every legal target now that cancel exists (601.2c); target-dependent reduction offer.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).
-- **O-48** Menace: a lone blocker is accepted when no second creature can block (702.111b); sourced fix, combat.
 - **O-47** Entry choices are not asked for tokens (D71).
 - **O-46** A card revealed as an entry cost is logged but not in `PlayerView`.
 - **O-45** Phyrexian and unknown mana symbols are a named `Unimplemented`.
@@ -28,7 +31,6 @@ One line each; full text in the archive block.
 - **O-42** Protection reads a gone source's printed colours (declared approximation, D69).
 - **O-41** `DealAbilityDamage`: a gone noncreature source loses deathtouch/lifelink (unreachable).
 - **O-40** 704.5c (ten poison) not in `RunSbaOnce`; lands with the first poison producer.
-- **O-39** 605.1a's library clause checks draw only (`[addMana, search]` would be a mana ability).
 - **O-38** 205.1a set form ("becomes a [type]"), Kindred, multi-type tokens, reconfigure, per-type subtypes.
 - **O-37** Self-entry replacement ids encode a possibly hidden object id (record only).
 - **O-33** Shared condition gate for statics: `turn` not yet in `activateIf`, `interveningIf`, other replacements.

@@ -899,7 +899,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   a random number (`DslVocabulary.ReadsHiddenOrRandom`) is left out and flagged; a request the sandbox never answers ends the run
   with the `Unexpected` flag, never an exception (review Q3). (3) *Result.* Per creature: power and toughness when damage
   begins, damage dealt and taken per step, dies, left to, removed from combat; per player: life, commander damage, poison,
-  would-lose. (4) *Cost.* A preview on the asking seat's own turn meets the 1 s p95 target; one that advances to the next turn
-  does not (engine per-pass cost; report finding). (5) *Menace.* `Keywords.BlockMinimums` gives every "can't be blocked except
+  would-lose. (4) *Cost.* At 128 previews per bot decision the 1 s p95 target is missed: own turn 0.94 s median, 1.09 s p95 (shipped path);
+  next turn 8.9 s median, 10.0 s p95 (engine per-pass cost; report finding F1). (5) *Menace.* `Keywords.BlockMinimums` gives every "can't be blocked except
   by N or more" minimum; `CanBlock`, `MinimumBlockers` and `SubmitDeclareBlockers` enforce it (retires D7). The fuzz digest
   moves at 2 of 1000 games, both first differing at a menace-short block (`menace-diff`); `restore-0.3.40` gives 0.3.40's digest.
