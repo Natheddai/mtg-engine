@@ -33,6 +33,19 @@ public sealed partial class GameEngine
         return null;
     }
 
+    /// <summary>0.3.42 (§8; 402.2, 514.1): the player's maximum hand size: seven, or none (null) while they control a permanent with
+    /// noMaximumHandSize (Reliquary Tower; "you" is the source's derived controller, I23).</summary>
+    internal int? MaxHandSize(int player)
+    {
+        if (TestNoHandSizeRule) return 7;
+        foreach (var id in State.Battlefield)
+            if (State.Objects.TryGetValue(id, out var o) && Ctl(o, StoredCtl.Conditions) == player
+                && EffectHooks.EffectiveRuleStatics(o, State, Cards).Any(rs => rs.Node == "noMaximumHandSize")) return null;
+        return 7;
+    }
+    /// <summary>TEST-ONLY ablation (§8): cleanup ignores noMaximumHandSize.</summary>
+    internal static bool TestNoHandSizeRule { get; set; }
+
     /// <summary>§4: Silence resolves: each opponent of its controller alive now can't cast spells this turn (the set is fixed now).</summary>
     private void ApplyCantCast(StackItem top)
     {

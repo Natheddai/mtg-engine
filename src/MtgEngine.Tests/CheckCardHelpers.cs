@@ -72,6 +72,15 @@ internal static class CheckCardHelpers
         return types.Count > 0 ? types : new List<string> { "Sorcery" };
     }
 
+    /// <summary>0.3.42 (§8, Goldspan): a grantAbility static whose `affected` is a selector (grantAffected) gets a helper artifact
+    /// creature of the selector's subtypes ({2}), which the smoke casts as the static's buddy.</summary>
+    internal static string AffectedId(CardDefinition def) => "smoke_affected__" + def.Id;
+    internal static List<string>? AffectedSubtypes(CardDefinition def)
+    {
+        var st = (def.Statics ?? new List<StaticDef>()).FirstOrDefault(x => x.Target != null && x.Target.StartsWith("{", StringComparison.Ordinal));
+        return st == null ? null : Strs(JsonDocument.Parse(st.Target!).RootElement, "subtypes");
+    }
+
     /// <summary>0.3.38 (§7.1, K3): the helper instant the smoke casts at a card with a self becomesTarget trigger ({1}, target creature
     /// gets +1/+0 until end of turn).</summary>
     internal const string NudgeId = "smoke_nudge";
@@ -135,6 +144,8 @@ internal static class CheckCardHelpers
                     ["types"] = new JsonArray(more.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()), ["text"] = "check-card helper",
                 });
             }
+        foreach (var def in defs)
+            if (AffectedSubtypes(def) is { } asubs) cards.Add(Creature(AffectedId(def), new List<string>(), asubs, new List<string> { "Artifact" }));
         if (defs.Any(d => NudgedBy(d) != null))
             cards.Add(JsonNode.Parse("{\"id\":\"" + NudgeId + "\",\"oracleId\":\"" + NudgeId + "\",\"name\":\"" + NudgeId + "\",\"manaCost\":\"{1}\",\"types\":[\"Instant\"],"
                 + "\"text\":\"check-card helper\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":0,\"duration\":\"untilEndOfTurn\","

@@ -510,6 +510,16 @@ public sealed class V06Checker
                         && ctx.Owner is System.Text.Json.JsonElement cte && cte.TryGetProperty("node", out var ctn) && ctn.ValueKind == JsonValueKind.String
                         && V06Tables.CombatTargetNodes.TryGetValue(ctn.GetString()!, out var ctk) && ctk.Contains("activated") && V06Tables.IsCombatTargetShape(v))
                         break;
+                    // 0.3.42 (v0.28, §8): a grantAbility static's "[subtype]s you control" (manifest grantAffected) rides whole.
+                    if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
+                        && ctx.Owner is System.Text.Json.JsonElement gae && gae.TryGetProperty("static", out var gan) && gan.ValueKind == JsonValueKind.String
+                        && V06Tables.GrantAffectedNodes.Contains(gan.GetString()!, StringComparer.Ordinal) && V06Tables.IsGrantAffectedShape(v))
+                        break;
+                    // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
+                    if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
+                        && ctx.Owner is System.Text.Json.JsonElement pae && pae.TryGetProperty("static", out var pan) && pan.ValueKind == JsonValueKind.String
+                        && V06Tables.PlayerAffectedNodes.Contains(pan.GetString()!, StringComparer.Ordinal) && V06Tables.IsPlayerAffectedShape(v))
+                        break;
                     // 0.3.21: a selector slot defined but not implemented yet (cost modifier amount per/totalManaValue, part 2).
                     if (ok && spec.Implemented is { Length: 0 }) { Fail(RejectionCauses.Unimplemented, $"'{name}' not implemented"); break; }
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
@@ -1045,7 +1055,15 @@ public sealed class V06Checker
                             if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
                             else { ReduceActivateIf(ga); chk.ReduceEffects(ga); }
                         }
-                        if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
+                        if (a["affected"] is JsonNode aff)
+                        {
+                            // 0.3.42 (§8): a grantAffected selector has no word: the static's target is the selector itself.
+                            string? aw = chk.TryWordNode("staticAffected", aff);
+                            if (aw == null && (string?)a["static"] == "grantAbility" && aff is JsonObject afo && IsGrantAffectedNode(afo)) aw = afo.ToJsonString();
+                            if (aw == null && V06Tables.PlayerAffectedNodes.Contains((string?)a["static"] ?? "", StringComparer.Ordinal) && aff is JsonObject pao
+                                && (string?)pao["of"] == "player" && (string?)pao["controller"] == "you" && pao.Count == 2) aw = "you"; // 0.3.42 (§8)
+                            a["target"] = aw; a.Remove("affected");
+                        }
                         if (a["while"] is JsonObject w)
                         {
                             // 0.3.36 (v0.25, §5): host, turn and controls-with-a-selector ride whole (`whileV06`); the static's entry
@@ -1067,7 +1085,7 @@ public sealed class V06Checker
     private string? TryWord(string position, JsonElement sel)
         => _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(sel), out var w) ? w : null;
 
-    private string? TryWordNode(string position, JsonNode sel)
+    internal string? TryWordNode(string position, JsonNode sel)
     {
         using var d = JsonDocument.Parse(sel.ToJsonString());
         return TryWord(position, d.RootElement);
@@ -1089,6 +1107,7 @@ public sealed class V06Checker
         return V06Tables.IsAlsoTargetSlot(d.RootElement, slot) && d.RootElement.TryGetProperty(slot, out var v) && V06Tables.IsTriggerTargetShape(v);
     }
 
+    private static bool IsGrantAffectedNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGrantAffectedShape(d.RootElement); }
     private static bool IsCombatNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsCombatTargetShape(d.RootElement); }
 
     private void ReduceEffects(JsonObject owner, bool triggered = false)

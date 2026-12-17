@@ -94,6 +94,17 @@ public sealed class ManifestOracle
             && ms[0].ValueKind == JsonValueKind.String && Has(states, ms[0].GetString()!));
     }
 
+    /// <summary>0.3.42 (manifest v06.grantAffected, §8): a grantAbility static's `affected` selector: of, mode and controller as
+    /// given, fields among `fields`, every `required` field present (subtypes: a non-empty array of strings).</summary>
+    private bool GrantAffected(JsonElement v, JsonElement owner)
+    {
+        if (!V.TryGetProperty("grantAffected", out var ga) || !InVersion(ga) || Str(owner, "static") is not string st || !Has(ga.GetProperty("nodes"), st)) return false;
+        if (Str(v, "of") != Str(ga, "of") || Str(v, "mode") != Str(ga, "mode") || Str(v, "controller") != Str(ga, "controller")) return false;
+        if (!v.EnumerateObject().All(x => Has(ga.GetProperty("fields"), x.Name))) return false;
+        if (!ga.GetProperty("required").EnumerateArray().All(r => Prop(v, r.GetString()!, out _))) return false;
+        return Prop(v, "subtypes", out var su) && su.ValueKind == JsonValueKind.Array && su.GetArrayLength() > 0 && su.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String);
+    }
+
     private bool GraveyardCard(JsonElement v, JsonElement owner)
     {
         if (!V.GetProperty("triggerTarget").TryGetProperty("graveyardCard", out var g) || !InVersion(g) || Str(owner, "node") is not string node) return false;
@@ -558,6 +569,12 @@ public sealed class ManifestOracle
                     if (ok && pos == "target" && kind != null && CombatTarget(v, owner, kind)) break;
                     // 0.3.42 (manifest v06.triggerTarget.graveyardCard): a triggered node's chosen card in your graveyard: no word.
                     if (ok && pos == "target" && kind == "triggered" && GraveyardCard(v, owner)) break;
+                    // 0.3.42 (manifest v06.grantAffected): a grantAbility static's affected subtype selector: no word.
+                    if (ok && w == null && pos == "staticAffected" && GrantAffected(v, owner)) break;
+                    // 0.3.42 (manifest v06.playerAffected): a rule static's affected "you": exactly of + controller as given, for these nodes.
+                    if (ok && w == null && pos == "staticAffected" && V.TryGetProperty("playerAffected", out var pa) && InVersion(pa) && Str(owner, "static") is string pst
+                        && Has(pa.GetProperty("nodes"), pst) && Str(v, "of") == Str(pa, "of") && Str(v, "controller") == Str(pa, "controller")
+                        && v.EnumerateObject().All(x => Has(pa.GetProperty("fields"), x.Name))) break;
                     if (ok && w == null && !watcher && !trigTarget && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource") Bad("Unimplemented");
                     if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`)
                     break;
@@ -577,6 +594,10 @@ public sealed class ManifestOracle
             case "ability": // 0.3.37 (C1; manifest field type "ability", 0.3.36 grantAbility): a granted ability, activated or triggered, judged as a card's
                 if (v.ValueKind != JsonValueKind.Object) { Bad("Structure"); break; }
                 if (Str(v, "kind") is not ("activated" or "triggered")) { Bad("Unimplemented"); break; }
+                // 0.3.42 (manifest v06.grantedManaAbility): a granted activated ability whose every effect adds mana (605.1a) from `since`.
+                if (Str(v, "kind") == "activated" && Prop(v, "effects", out var gme) && gme.ValueKind == JsonValueKind.Array && gme.GetArrayLength() > 0
+                    && gme.EnumerateArray().All(x => Str(x, "node") == "addMana")
+                    && !(V.TryGetProperty("grantedManaAbility", out var gma) && InVersion(gma))) { Bad("Unimplemented"); break; }
                 { var keep = lastWord; Ability(v, 1); lastWord = keep; }
                 break;
             default: Bad("Structure"); break;

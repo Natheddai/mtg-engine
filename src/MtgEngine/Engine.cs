@@ -202,7 +202,7 @@ public sealed partial class GameEngine
                 break;
             case SpellCastEvent sc:
                 DetectCastTriggers(sc.Seq, sc.Controller, CastSpellCandidate(sc));
-                DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets);
+                DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets, bySpell: true);
                 break;
             case SpellCopiedEvent cp when (TestB2Ablation & B2Ablation.CopyIsCast) != 0:
                 DetectCastTriggers(cp.Seq, cp.Controller, CastSpellCandidate(new SpellCastEvent(cp.Seq, cp.CopyStackId, cp.Controller, cp.Copy.DefinitionId, cp.Copy.Id, cp.Targets)));
@@ -3538,7 +3538,7 @@ public sealed partial class GameEngine
                 case TurnStep.Cleanup:
                     {
                         var ap = State.Players[State.ActivePlayer];
-                        int excess = ap.Hand.Length - 7;
+                        int excess = MaxHandSize(ap.Index) is int mh ? ap.Hand.Length - mh : 0; // 0.3.42 (§8; 402.2, 514.1)
                         if (excess > 0)
                         {
                             Pending = new DiscardRequest(NextReq(), ap.Index, excess, ap.Hand);

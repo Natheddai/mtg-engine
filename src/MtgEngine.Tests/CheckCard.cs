@@ -587,6 +587,7 @@ public static class CheckCard
             int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : (def.IsLegendary || statics.Any(s => s.Zone == "graveyard")) && statics.Count > 0 ? 2 : 0; // 0.3.31: a legendary card's buddy; 0.3.37: a graveyard static's
             deck.AddRange(LandDeck(def.Cost, lands - bears)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
+            if (CheckCardHelpers.AffectedSubtypes(def) != null) deck.AddRange(TestHelpers.Deck((CheckCardHelpers.AffectedId(def), 2))); // 0.3.42 (§8)
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
         }
         else if (TestF4Ablation == 0 && IfControlsNeeds(def) is { Count: > 0 } trig)
@@ -1565,6 +1566,20 @@ public static class CheckCard
         bool legendary = def.IsLegendary;
         int buddy = SetupPaid(eng, 0, legendary ? "grizzly" : def.Id);
         if (legendary) note += "; buddy: a grizzly (legendary)";
+        // 0.3.42 (§8, Goldspan): a selector-affected grant (grantAffected) is checked on a helper of the selector's subtypes, and
+        // must not apply to the plain buddy.
+        if (CheckCardHelpers.AffectedSubtypes(def) != null)
+        {
+            int ab = SetupPaid(eng, 0, CheckCardHelpers.AffectedId(def));
+            var sel = statics.Where(s => s.Target != null && s.Target.StartsWith("{", StringComparison.Ordinal)).ToList();
+            foreach (var e in eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && sel.Any(s => s.Node == e.Node && s.Target == e.Target)))
+            {
+                if (!EffectHooks.EntryAppliesTo(e, eng.State.Objects[ab], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) does not apply to its affected helper");
+                if (e.SourceObjectId != buddy && EffectHooks.EntryAppliesTo(e, eng.State.Objects[buddy], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) applies to a buddy outside its selector");
+            }
+            statics = statics.Except(sel).ToList();
+            note += "; affected helper ok";
+        }
         AssertStaticsLive(db, eng, def, statics, buddy, "live", sourceId);
         note += $"; live ok";
         if (statics.Any(s => s.Duration == "whileSourceRemains"))

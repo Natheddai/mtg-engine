@@ -589,7 +589,7 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
                     ["players"] = Enum(new[] { "eachPlayer" }) with { Since = DslVocabulary.Batch4Since },
                     ["moreThan"] = Int() with { Since = DslVocabulary.Batch4Since },
@@ -641,6 +641,7 @@ public sealed record V06Tables(
             ["setPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
             ["attackCost"] = new(new[] { "cost", "defender" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
             ["cantCast"] = new(new[] { "moreThan", "players" }, new[] { "moreThan", "players" }, false), // 0.3.42 (v0.28, §4; 101.2)
+            ["noMaximumHandSize"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // 0.3.42 (v0.28, §8; 402.2)
         };
 
         // Trigger effect target words the pre-0.6 loader accepts, per node (TryTrigger reads this table).
@@ -721,8 +722,13 @@ public sealed record V06Tables(
             new("atLeastNeedsWatcher", "ability", "implies", new[] { M("trigger.atLeast", "present") }, new[] { M("trigger.source.of", "eq", "\"permanent\"") }),
             new("atLeastNotWithAlone", "ability", "forbids", new[] { M("trigger.atLeast", "present"), M("trigger.alone", "present") }, Array.Empty<Match>()),
             new("atLeastNotWithOrOn", "ability", "forbids", new[] { M("trigger.atLeast", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
-            new("byNeedsBecomesTarget", "ability", "forbids", new[] { M("trigger.by", "present"), M("trigger.on", "ne", "\"becomesTarget\"") }, Array.Empty<Match>()),
-            new("byNotWithOrOn", "ability", "forbids", new[] { M("trigger.by", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
+            // 0.3.42 (v0.28, §8, Goldspan): `by` with orOn when orOn holds becomesTarget (`by` reads that event only).
+            new("byNeedsBecomesTarget", "ability", "forbids", new[] { M("trigger.by", "present"), M("trigger.on", "ne", "\"becomesTarget\"") }, Array.Empty<Match>(),
+                ExceptSince: DslVocabulary.Batch4Since, Except: new[] { M("trigger.orOn[*]", "eq", "\"becomesTarget\"") }),
+            new("byNotWithOrOn", "ability", "forbids", new[] { M("trigger.by", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>(),
+                ExceptSince: DslVocabulary.Batch4Since, Except: new[] { M("trigger.orOn[*]", "eq", "\"becomesTarget\"") }),
+            // 0.3.42 (§8): `by` names what targets: a spell, or (player, any) a spell or an ability.
+            new("byOfSpellPlayerOrAny", "ability", "forbids", new[] { M("trigger.by.of", "in", "[\"card\",\"permanent\"]") }, Array.Empty<Match>()),
             new("enteredNeedsSelfEnters", "ability", "forbids", new[] { M("trigger.entered", "present"), M("trigger.on", "ne", "\"entersBattlefield\"") }, Array.Empty<Match>()),
             new("enteredNeedsSelfSource", "ability", "implies", new[] { M("trigger.entered", "present") }, new[] { M("trigger.source.self", "eq", "true") }),
             new("enteredNotWithOrOn", "ability", "forbids", new[] { M("trigger.entered", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
@@ -875,6 +881,11 @@ public sealed record V06Tables(
         ["randomTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch3Since, ["mode"] = "random", ["of"] = "permanent", ["fields"] = DamageEachFields, ["nodes"] = RandomTargetNodes },
         // 0.3.42 (v0.28, §7): "target attacking (or blocking) creature" in an activated damage: types [Creature] and `state`, or `anyOf` of
         // one-value `state` members (Eiganjo, Desert); the target word targetCreature ANDed with the state (targetQuality).
+        ["grantedManaAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since }, // 0.3.42 (§8): grantAbility of a mana ability (605.1a)
+        ["grantAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", // 0.3.42 (§8)
+            ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
+        ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
+            ["fields"] = PlayerAffectedFields, ["nodes"] = PlayerAffectedNodes },
         ["combatTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["mode"] = "target", ["of"] = "permanent", ["types"] = new[] { "Creature" },
             ["fields"] = new[] { "anyOf", "mode", "of", "state", "types" }, ["states"] = CombatStates, ["nodes"] = CombatTargetNodes },
         // 0.3.21 (W4): the card's self `costModifier` (since 0.16): these fields; the same rules as the ability kind's.
@@ -1169,6 +1180,29 @@ public sealed record V06Tables(
         var q = new System.Text.Json.Nodes.JsonObject();
         foreach (var k in new[] { "anyOf", "state" }) if (s[k] is { } v) q[k] = v.DeepClone();
         return q.ToJsonString();
+    }
+
+    /// <summary>0.3.42 (v0.28, §8, Goldspan): a grantAbility static's "[subtype]s you control" (manifest `grantAffected`): of permanent,
+    /// mode each, controller you, a non-empty `subtypes`, nothing else. It rides whole as the static's target (TeamMatches parses it).</summary>
+    public static readonly string[] GrantAffectedFields = { "controller", "mode", "of", "subtypes" };
+    public static readonly string[] GrantAffectedNodes = { "grantAbility" };
+    public static bool IsGrantAffectedShape(System.Text.Json.JsonElement s)
+    {
+        static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "each" && S(s, "controller") == "you"
+               && s.TryGetProperty("subtypes", out var st) && st.ValueKind == System.Text.Json.JsonValueKind.Array && st.GetArrayLength() >= 1
+               && s.EnumerateObject().All(p => GrantAffectedFields.Contains(p.Name, StringComparer.Ordinal));
+    }
+
+    /// <summary>0.3.42 (v0.28, §8, Reliquary Tower): a rule static's affected player "you" (manifest `playerAffected`): exactly
+    /// {of: player, controller: you}; it reduces to the target word "you", read only by these rule statics.</summary>
+    public static readonly string[] PlayerAffectedFields = { "controller", "of" };
+    public static readonly string[] PlayerAffectedNodes = { "noMaximumHandSize" };
+    public static bool IsPlayerAffectedShape(System.Text.Json.JsonElement s)
+    {
+        static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "player" && S(s, "controller") == "you"
+               && s.EnumerateObject().All(p => PlayerAffectedFields.Contains(p.Name, StringComparer.Ordinal));
     }
 
     /// <summary>0.3.42 (v0.28, §6): a chosen card in your graveyard (manifest `triggerTarget.graveyardCard`).</summary>

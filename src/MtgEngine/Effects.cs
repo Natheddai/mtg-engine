@@ -167,12 +167,16 @@ public static class EffectHooks
     /// <summary>Static-entry match (0.3.0, slice A2): the entry's pre-0.6 word stands for its `staticAffected` selector
     /// (v06 shorthand table), evaluated by `Selectors` over the caller's characteristics view (I21). The entry keeps the word,
     /// so the log shape is unchanged; an unknown word matches nothing.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Selector> _teamSels = new(StringComparer.Ordinal);
     private static bool TeamMatches(string target, GameObject obj, int controller, List<string> types, GameObject src, GameState state, CardDatabase cards)
     {
-        var sel = Selectors.Shorthand("staticAffected", target);
+        // 0.3.42 (§8): a target starting "{" is a grantAffected selector (a layer-6 grant; subtypes read from the layer-4 result).
+        var sel = target.StartsWith("{", StringComparison.Ordinal) ? _teamSels.GetOrAdd(target, j => { using var d = System.Text.Json.JsonDocument.Parse(j); return Selectors.Parse(d.RootElement); })
+            : Selectors.Shorthand("staticAffected", target);
+        var subs = sel != null && !sel.Subtypes.IsDefaultOrEmpty ? DerivedTypes(obj, state, cards).subtypes.Select(SubtypeTable.Normalize).ToList() : null;
         // I23: a static's "you" is its source's derived controller (a stolen anthem pumps the thief's team); retires the
         // D1 approximation "layers 5-7 read the stored controller".
-        return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, new CharView(controller, types)),
+        return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, subs == null ? new CharView(controller, types) : new CharView(controller, types, subs)),
             new SelectorContext(src.Id, SourceYou(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
     }
 

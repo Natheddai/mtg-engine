@@ -317,7 +317,7 @@ public static class DslVocabulary
         { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
     /// <summary>0.3.42 (v0.28, D77): static nodes that change a game rule and have no layer (Dsl.TryRuleStatic; RuleStaticDef).</summary>
-    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast" }; // 0.3.42 (D77): cantCast (§4, Rule of Law)
+    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast", "noMaximumHandSize" }; // 0.3.42 (D77): cantCast (§4, Rule of Law); noMaximumHandSize (§8, Reliquary Tower)
     // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
     // consults this table before dispatching (parameter guards stay in the switch); the manifest
     // "spellTriples" key is this table (I12). "you"/"eachOpponent"/"eachPlayer" are the fixed player sets.
@@ -922,7 +922,8 @@ public static partial class DslLoader
                                 {
                                     var gad = TryActivated(ga, 0, id, oracleId, extra, out string? gwhy, v06Words);
                                     if (gad == null) { bad = gwhy; break; }
-                                    if (gad.IsManaAbility || gad.Zone != "battlefield") { bad = "a granted mana ability or hand ability not implemented"; break; }
+                                    // 0.3.42 (v0.28, §8, Goldspan): a granted mana ability (605.1a) from v0.28; a hand ability still not.
+                                    if ((gad.IsManaAbility && dslMinor < DslVocabulary.Batch4Minor) || gad.Zone != "battlefield") { bad = "a granted mana ability (before v0.28) or hand ability not implemented"; break; }
                                     granted.Add(new GrantedAbility(gad, null));
                                 }
                                 else if (gk == "triggered")
@@ -1099,6 +1100,12 @@ public static partial class DslLoader
                 if (Str("duration") != "whileSourceRemains") { why = "cantCast: duration whileSourceRemains only"; return false; }
                 if (a.TryGetProperty("while", out _) || a.TryGetProperty("whileV06", out _)) { why = "cantCast with a while condition not implemented"; return false; }
                 rs = new RuleStaticDef("cantCast", null, "eachPlayer", more);
+                return true;
+            case "noMaximumHandSize": // 0.3.42 (§8; 402.2, 514.1): "You have no maximum hand size." (Reliquary Tower)
+                if (Str("target") != "you") { why = "noMaximumHandSize affects you only (its affected selector)"; return false; }
+                if (Str("duration") != "whileSourceRemains") { why = "noMaximumHandSize: duration whileSourceRemains only"; return false; }
+                if (a.TryGetProperty("while", out _) || a.TryGetProperty("whileV06", out _)) { why = "noMaximumHandSize with a while condition not implemented"; return false; }
+                rs = new RuleStaticDef("noMaximumHandSize", null, "you");
                 return true;
             default:
                 why = $"static '{node}' not implemented"; return false;
@@ -1691,7 +1698,9 @@ public static partial class DslLoader
             bool alone = tr.TryGetProperty("alone", out var alEl) && alEl.ValueKind == JsonValueKind.True;
             if (alone && ev != TriggerEvent.Attacks) { why = "trigger alone needs 'attacks'"; return null; }
             Selector? by = tr.TryGetProperty("by", out var byEl) && byEl.ValueKind == JsonValueKind.Object ? Selectors.Parse(byEl) : null;
-            if (by != null && ev != TriggerEvent.BecomesTarget) { why = "trigger by needs 'becomesTarget'"; return null; }
+            if (by != null && ev != TriggerEvent.BecomesTarget && !(orOn?.Contains(TriggerEvent.BecomesTarget) ?? false)) { why = "trigger by needs 'becomesTarget'"; return null; }
+            // 0.3.42 (§8): `of` at `by` is the kind of thing that targets: spell (601.2c), or player/any for a spell or an ability.
+            if (by?.Of is "card" or "permanent") { why = $"trigger by of '{by.Of}' not implemented (spell, player or any)"; return null; }
             string? entered = tr.TryGetProperty("entered", out var enEl) && enEl.ValueKind == JsonValueKind.String ? enEl.GetString() : null;
             if (entered != null && (ev != TriggerEvent.EntersBattlefield || watch != null || entered is not ("tapped" or "untapped")))
             { why = "trigger entered needs a self 'entersBattlefield'"; return null; }
@@ -2385,7 +2394,9 @@ public static partial class DslLoader
         bool hostWord = (tgt == "equippedCreature" || tgt == "self") && v06Words;
         if (hostWord && st is not ("grantKeyword" or "grantAbility" or "modifyPT" or "changeTypes"))
         { why = tgt == "self" ? $"static '{st}' affecting its own source not implemented" : $"static '{st}' affecting the equipped creature not implemented"; return false; }
-        if (!hostWord && !DslVocabulary.StaticTargetSet.Contains(tgt))
+        // 0.3.42 (v0.28, §8): a grantAbility's affected selector rides whole as the target (manifest grantAffected).
+        bool selTarget = v06Words && st == "grantAbility" && tgt.StartsWith("{", StringComparison.Ordinal);
+        if (!hostWord && !selTarget && !DslVocabulary.StaticTargetSet.Contains(tgt))
         {
             why = (tgt == "you" || tgt == "enchantedCreature")
                 ? $"static target '{tgt}' not implemented in Phase 2 (player-statics and auras need attachment; layers slice covers creature teams)"

@@ -518,7 +518,7 @@ public sealed partial class GameEngine
     /// <summary>becomesTarget (601.2i spells, 602.2b activated, 603.3d triggered; INT-24): once per targeted permanent per spell or
     /// ability (603.2c), if the spell or ability's controller matches `by` (relative to the trigger's controller). The trigger player is
     /// that controller. A copy given targets and a changed target never fire it (D70: no source yet; SpellCopiedEvent is not watched).</summary>
-    private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets)
+    private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets, bool bySpell = false)
     {
         if (targets.IsDefaultOrEmpty) return;
         var ids = targets.Where(t => t.Type == TargetType.Permanent).Select(t => t.Id).Distinct().ToList();
@@ -529,7 +529,7 @@ public sealed partial class GameEngine
             {
                 int ctl = Ctl(o, StoredCtl.Triggers);
                 foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
-                    if (tr.Source == null && tr.On(TriggerEvent.BecomesTarget) && ByOk(tr.By, byPlayer, ctl))
+                    if (tr.Source == null && tr.On(TriggerEvent.BecomesTarget) && ByOk(tr.By, byPlayer, ctl, bySpell))
                         QueueOne(tr, def, tid, ctl, seq, EffectHooks.LastKnownOf(o, State, Cards), "becomes the target", tid, byPlayer);
             }
         }
@@ -541,7 +541,7 @@ public sealed partial class GameEngine
             int? host = EffectHooks.HostOf(w, State)?.Id;
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
-                if (tr.Source == null || !tr.On(TriggerEvent.BecomesTarget) || !ByOk(tr.By, byPlayer, WatcherController(w, wctl, host))) continue;
+                if (tr.Source == null || !tr.On(TriggerEvent.BecomesTarget) || !ByOk(tr.By, byPlayer, WatcherController(w, wctl, host), bySpell)) continue;
                 foreach (var tid in ids)
                     if (State.Objects.TryGetValue(tid, out var o) && o.Zone == Zone.Battlefield
                         && Selectors.Matches(tr.Source, Amounts.FullCandidate(o, State, Cards), new SelectorContext(wid, wctl, host)))
@@ -550,6 +550,15 @@ public sealed partial class GameEngine
         }
     }
 
-    private static bool ByOk(Selector? by, int byPlayer, int ctl)
-        => by == null || Selectors.Matches(by, new Candidate(CandidateKind.Player, byPlayer, new CharView(byPlayer, Array.Empty<string>())), new SelectorContext(-1, ctl));
+    /// <summary>0.3.42 (v0.28, §8, Goldspan; 115.1): `by` with `of: spell` needs a spell (not an ability); `of` player or any, or none,
+    /// takes both. Its `controller` is the spell or ability's controller, relative to the trigger's.</summary>
+    private static bool ByOk(Selector? by, int byPlayer, int ctl, bool bySpell = false)
+    {
+        if (by == null) return true;
+        if (by.Of == "spell" && !bySpell && !TestB4BySpellIgnored) return false;
+        var asPlayer = by.Of is "spell" or "any" ? by with { Of = null } : by;
+        return Selectors.Matches(asPlayer, new Candidate(CandidateKind.Player, byPlayer, new CharView(byPlayer, Array.Empty<string>())), new SelectorContext(-1, ctl));
+    }
+    /// <summary>TEST-ONLY ablation (0.3.42, §8): `by: {of: spell}` takes an ability too.</summary>
+    internal static bool TestB4BySpellIgnored;
 }

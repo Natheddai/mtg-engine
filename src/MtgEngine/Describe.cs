@@ -167,11 +167,11 @@ public static class Describe
 
     /// <summary>0.3.39: a granted activated ability's text (113.10), the same function as a printed one, with "this creature" as
     /// its source's name.</summary>
-    private static string GrantedText(GrantedAbility g, CardDatabase? db)
+    private static string GrantedText(GrantedAbility g, CardDatabase? db, string self = "this creature")
     {
-        var src = new CardDefinition("", "this creature", "", null, null, null, "");
+        var src = new CardDefinition("", self, "", null, null, null, "");
         if (g.Trigger != null) return TriggerSentence(src, g.Trigger, db);
-        if (g.Activated != null) return ActivatedSentence(src, g.Activated, db, "this creature");
+        if (g.Activated != null) return ActivatedSentence(src, g.Activated, db, self);
         return Marker;
     }
 
@@ -488,6 +488,7 @@ public static class Describe
     private static string RuleStaticSentence(RuleStaticDef rs) => rs.Node switch
     {
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
+        "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
         "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
         _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
     };
@@ -511,6 +512,13 @@ public static class Describe
         return $"{def.Name}{cost} — {def.TypeLine}";
     }
 
+    private static string? GrantAffectedWho(string json)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(json);
+        var subs = d.RootElement.TryGetProperty("subtypes", out var se) ? se.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
+        return subs.Count == 1 ? subs[0] + "s you control" : null;
+    }
+
     private static string StaticSentence(CardDefinition def, StaticDef s, CardDatabase? db)
     {
         string? who = s.Target switch
@@ -520,6 +528,7 @@ public static class Describe
             "eachCreature" => "All creatures",
             "equippedCreature" => "Equipped creature", // AE (301.5a)
             "self" => def.Name, // 0.3.36 (Konda's Hatamoto)
+            { } j when j.StartsWith("{", StringComparison.Ordinal) => GrantAffectedWho(j), // 0.3.42 (§8): "Treasures you control"
             _ => null,
         };
         if (who == null) return Marker;
@@ -540,7 +549,7 @@ public static class Describe
                 => $"{who} {s.Keyword switch { Keywords.CantBeBlocked => "can't be blocked", Keywords.CantAttack => "can't attack", _ => "can't block" }}{tail}.",
             "grantKeyword" => $"{who} {V("has", "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
-                GrantedText(ga[gi], db) is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
+                GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
             "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
             "definePT" => $"{who} {V("has", "have")} base power and toughness {s.Power}/{s.Toughness}{tail}.",
             "setPT" => $"{who} {V("becomes", "become")} {s.Power}/{s.Toughness}{tail}.",
@@ -833,6 +842,7 @@ public static class Describe
             if (e == TriggerEvent.DealsDamage && t.Combat) v = plural ? "deal combat damage" : "deals combat damage";
             if (e == TriggerEvent.DealsDamage && t.AmountAtLeast > 0) v = $"{(plural ? "deal" : "deals")} {t.AmountAtLeast} or more {(t.Combat ? "combat " : "")}damage"; // 0.3.42
             if (e == TriggerEvent.DealsDamage && t.Recipient is { } rc) v += " to " + RecipientPhrase(rc);
+            if (e == TriggerEvent.BecomesTarget && t.By is { Of: "spell" }) v = v.Replace(" a spell or ability", " a spell"); // 0.3.42 (§8)
             if (e == TriggerEvent.BecomesTarget && t.By is { } by)
                 v += by.Controller switch { "opponent" => " an opponent controls", "you" => " you control", _ => "" };
             if (e == TriggerEvent.EntersBattlefield && t.EnterState != null) v += " " + t.EnterState;
