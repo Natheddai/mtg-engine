@@ -34,6 +34,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ManaSourcesRequest), "manaSources")]
 [JsonDerivedType(typeof(EntryChoiceRequest), "entryChoice")]
 [JsonDerivedType(typeof(ChooseSourceRequest), "chooseSource")]
+[JsonDerivedType(typeof(AttackCostRequest), "attackCost")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
     /// <summary>0.3.40 (PlayerApi 1.4.0, D75): true when this request belongs to a cast or activation not yet committed, so a
@@ -238,7 +239,22 @@ public sealed record DiscardRequest(int RequestId, int PlayerIndex, int CountToD
     : DecisionRequest(RequestId, PlayerIndex, "Discard");
 
 /// <summary>Declare attackers (508.1). One request to the active player.</summary>
-public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray<int> CanAttackPlayerIndices);
+public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray<int> CanAttackPlayerIndices)
+{
+    /// <summary>0.3.42 (PlayerApi 1.6.0, D77; 508.1d, 508.1h): what this creature adds to the attack's cost when it attacks each
+    /// player, parallel to CanAttackPlayerIndices (a zero cost where that player has no attackCost); null when no player has one.
+    /// Never serialized.</summary>
+    [JsonIgnore] public ImmutableArray<ManaCost>? AttackCosts { get; init; }
+}
+
+/// <summary>0.3.42 (PlayerApi 1.6.0, D77; 508.1d-j): attacking with the declared creatures costs <paramref name="Cost"/> (the total
+/// of every attackCost, locked in, 508.1h). Answer with an AttackCostResponse that names the mana sources to use (indices into
+/// <paramref name="Options"/>, 508.1i; <paramref name="Suggested"/> is the engine's plan) and, for a hybrid or Phyrexian symbol, the
+/// halves (HybridAs; "P" pays 2 life, 119.4), or with a CancelResponse to declare again (Cancelable is always true). The pool and
+/// options exclude the creatures the declaration taps (508.1f; vigilance taps none). Nothing is committed until it is paid.</summary>
+public sealed record AttackCostRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackAssignment> Assignments, ManaCost Cost,
+    ManaPool Pool, int Life, ImmutableArray<ManaSourceOption> Options, ImmutableArray<int> Suggested)
+    : DecisionRequest(RequestId, PlayerIndex, "AttackCost");
 
 public sealed record DeclareAttackersRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackerOption> LegalAttackers)
     : DecisionRequest(RequestId, PlayerIndex, "DeclareAttackers");
@@ -282,6 +298,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(OptionalEffectResponse), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesResponse), "manaSources")]
 [JsonDerivedType(typeof(CancelResponse), "cancel")]
+[JsonDerivedType(typeof(AttackCostResponse), "attackCost")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -295,6 +312,11 @@ public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, Immutab
 /// <summary>0.3.40 (PlayerApi 1.4.0, D75): back out of the cast or activation the pending request belongs to. Accepted only when the
 /// request has Cancelable = true; nothing is committed, and the same player gets priority again (734.2). Logged (I8).</summary>
 public sealed record CancelResponse(int RequestId, int PlayerIndex) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.42 (PlayerApi 1.6.0, D77): pay an AttackCostRequest. Sources: indices into its Options (each object once); GenericFrom
+/// and HybridAs as on ManaPaymentResponse (HybridAs left out: mana where the pool pays that half, else life).</summary>
+public sealed record AttackCostResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Sources,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<ManaColor, int>? GenericFrom = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? HybridAs = null) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.42 (D76): Chosen is one of the request's Options (an object id).</summary>
 public sealed record ChooseSourceResponse(int RequestId, int PlayerIndex, int Chosen) : DecisionResponse(RequestId, PlayerIndex);

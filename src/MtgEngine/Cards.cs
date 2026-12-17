@@ -279,6 +279,11 @@ public sealed record TriggerDef(
 /// constant Power/Toughness; grantKeyword/removeKeyword carry Keyword;
 /// removeAllAbilities carries none; changeTypes carries type lists;
 /// changeColors carries Colors; setController carries Player.</summary>
+/// <summary>0.3.42 (v0.28, D77): a static ability that changes a game rule for players rather than an object's characteristics, so it
+/// has no layer (613): the rule that it changes reads it from the permanents on the battlefield (EffectHooks.EffectiveRuleStatics,
+/// which removeAllAbilities wipes). attackCost (508.1d, 508.1h): each creature attacking its controller (Player "you") costs Cost.</summary>
+public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0);
+
 public sealed record StaticDef(
     string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
     string Target, // team, e.g. "otherCreaturesYouControl"
@@ -418,7 +423,8 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null, // 0.3.36: abilities its grantAbility statics give (113.10)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BackFaceId = null, // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card's back face, a second registered definition (the D46 pattern)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FrontFaceOf = null, // 0.3.38: on a back face, its front face (712.8: only the front exists outside the battlefield and the stack)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null, // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<RuleStaticDef>? RuleStatics = null // 0.3.42 (v0.28, D77): statics the turn rules read directly (no layer), through EffectHooks.EffectiveRuleStatics
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;

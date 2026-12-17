@@ -144,6 +144,8 @@ public static class TestHelpers
     public static bool? AutoOptionalUse = true;
     /// <summary>0.3.42 (609.7a): answer a ChooseSourceRequest with the first source listed; false leaves it pending.</summary>
     public static bool AutoAnswerChooseSource = true;
+    /// <summary>0.3.42 (D77): answer an AttackCostRequest with its suggested sources; false leaves it pending.</summary>
+    public static bool AutoAnswerAttackCost = true;
     /// <summary>0.3.42: the order AutoHandleNonPriority gives a ReplacementOrderRequest (null = the proposed order).</summary>
     public static Func<ReplacementOrderRequest, ImmutableArray<int>>? ReplacementOrderPicker;
     /// <summary>0.3.30: answers to "you may" questions, in order (then <see cref="AutoOptionalUse"/>): a chain that asks twice.</summary>
@@ -187,6 +189,12 @@ public static class TestHelpers
                 string pick = EntryPick(ecr, rng);
                 var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick));
                 if (!r.Ok) throw new Exception("EntryChoice failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerAttackCost && eng.Pending is AttackCostRequest acq) // 0.3.42 (D77): the suggested sources, default halves
+            {
+                var r = eng.SubmitDecision(AttackCostBot.Respond(acq, null));
+                if (!r.Ok) throw new Exception("AttackCost failed: " + r.Rejection?.Reason);
                 continue;
             }
             if (AutoAnswerChooseSource && eng.Pending is ChooseSourceRequest csq && !csq.Options.IsEmpty)

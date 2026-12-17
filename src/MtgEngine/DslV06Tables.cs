@@ -564,8 +564,11 @@ public sealed record V06Tables(
                     ["power"] = Int(),
                     ["removeSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
-                    ["static"] = Enum(DslVocabulary.DefinedStaticEffects.OrderBy(s => s, StringComparer.Ordinal).ToArray(), true, DslVocabulary.StaticEffects)
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since } },
+                    ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
+                            DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since } }, // 0.3.42 (D77): rule statics
+                    // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack; no planeswalker attacks).
+                    ["defender"] = Enum(new[] { "you" }) with { Since = DslVocabulary.Batch4Since },
                     // 0.3.36 (v0.25, 113.10): grantAbility's ability, a triggered or activated ability judged as a card's.
                     ["ability"] = new("ability", Since: DslVocabulary.Batch1Since),
                     ["toughness"] = Int(),
@@ -610,6 +613,7 @@ public sealed record V06Tables(
             ["setController"] = new(new[] { "player" }, new[] { "player" }, false),
             ["grantAbility"] = new(new[] { "ability" }, new[] { "ability" }, false, true), // 0.3.36: layer 6, equipped creature
             ["setPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
+            ["attackCost"] = new(new[] { "cost", "defender" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
         };
 
         // Trigger effect target words the pre-0.6 loader accepts, per node (TryTrigger reads this table).
@@ -827,6 +831,10 @@ public sealed record V06Tables(
         // 0.3.38 (v0.27, 107.4e, D72): mana costs and mana amounts may hold hybrid symbols ({R/W}, {2/W}) from 0.27; Phyrexian
         // symbols and any other symbol are Unimplemented by name (O-45).
         ["manaPatternHybrid"] = new Dictionary<string, object> { ["pattern"] = ManaPatternHybrid, ["since"] = DslVocabulary.Batch3Since },
+        // 0.3.42 (v0.28, 107.4f, D77): single-colour Phyrexian symbols, in a card's or an Adventure's manaCost and an attackCost's
+        // cost only; a spell's may be paid with 2 life each (119.4), an attack cost's too. Elsewhere they stay Unimplemented.
+        ["manaPatternPhyrexian"] = new Dictionary<string, object> { ["pattern"] = ManaPatternPhyrexian, ["since"] = DslVocabulary.Batch4Since,
+            ["where"] = new[] { "manaCost", "attackCost.cost" } },
         // 0.3.21 (W5, 107.3a): a card or Adventure `manaCost` holding one of these symbols is Unimplemented by name.
         ["manaCostUnimplementedSymbols"] = DslVocabulary.ManaCostUnimplementedSymbols,
         // 0.3.38 (F1): in a mana cost or a mana amount, a symbol outside `manaPattern` (a hybrid symbol before manaPatternHybrid's
@@ -1122,6 +1130,9 @@ public sealed record V06Tables(
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
     /// <summary>0.3.38 (v0.27, 107.4e): ManaPattern plus the hybrid symbols ({R/W}, {2/W}). A file before 0.27 is held to ManaPattern.</summary>
     public const string ManaPatternHybrid = "^(\\{([0-9]+|[WUBRGC]|[WUBRG]/[WUBRG]|2/[WUBRG])\\})+$";
+    /// <summary>0.3.42 (v0.28, 107.4f, D77): ManaPatternHybrid plus single-colour Phyrexian symbols ({W/P}): a card's or an
+    /// Adventure's mana cost and an attackCost's cost only.</summary>
+    public const string ManaPatternPhyrexian = "^(\\{([0-9]+|[WUBRGC]|[WUBRG]/[WUBRG]|2/[WUBRG]|[WUBRG]/P)\\})+$";
 
     public static readonly JsonSerializerOptions ManifestJson = new()
     {

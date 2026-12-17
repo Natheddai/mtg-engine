@@ -217,7 +217,7 @@ public sealed partial class GameEngine
         [typeof(PriorityActionRequest)] = true, [typeof(DeclareAttackersRequest)] = true, [typeof(DeclareBlockersRequest)] = true,
         [typeof(OrderBlockersRequest)] = true, [typeof(TriggerOrderRequest)] = true, [typeof(ReplacementOrderRequest)] = true,
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
-        [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true,
+        [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
         [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = false, [typeof(ManaChoiceRequest)] = false,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
@@ -375,6 +375,10 @@ public sealed partial class GameEngine
                         resp = new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick);
                         break;
                     }
+                case AttackCostRequest acq: // 0.3.42 (D77): the suggested sources, each Phyrexian half as mana where the pool pays it, else life
+                    run.Choose(acq.PlayerIndex, "508.1h", $"the attack's cost {acq.Cost} → paid with the suggested sources");
+                    resp = new AttackCostResponse(acq.RequestId, acq.PlayerIndex, acq.Suggested);
+                    break;
                 case ChooseSourceRequest csq when !csq.Options.IsEmpty:
                     run.Choose(csq.PlayerIndex, "609.7a", $"{csq.Description} → the first source listed: #{csq.Options[0]}");
                     resp = new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[0]);

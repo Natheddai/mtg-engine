@@ -654,6 +654,12 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: source choice: {r.Rejection}");
                         break;
                     }
+                case AttackCostRequest acq: // 0.3.42 (D77): pay with the suggested sources, or take the attack back one time in eight
+                    {
+                        var r = eng.SubmitDecision(AttackCostBot.Respond(acq, rng));
+                        if (!r.Ok) throw new Exception($"seed {seed}: attack cost: {r.Rejection}");
+                        break;
+                    }
                 case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
                     {
                         var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
@@ -1075,6 +1081,12 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: source choice: {r.Rejection}");
                     break;
                 }
+            case AttackCostRequest acq: // 0.3.42 (D77): pay with the suggested sources, or take the attack back one time in eight
+                {
+                    var r = eng.SubmitDecision(AttackCostBot.Respond(acq, rng));
+                    if (!r.Ok) throw new Exception($"seed {seed}: attack cost: {r.Rejection}");
+                    break;
+                }
             case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
                 {
                     var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
@@ -1110,7 +1122,7 @@ public static partial class FuzzTests
                             asg.Add(new AttackAssignment(o.CreatureId,
                                 o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)]));
                     }
-                    var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, asg.ToImmutableArray()));
+                    var r = AttackCostBot.Declare(eng, dar, asg.ToImmutableArray()); // 0.3.42: an attack no one can pay for is declared empty
                     if (!r.Ok) throw new Exception($"seed {seed}: attackers: {r.Rejection}");
                     break;
                 }

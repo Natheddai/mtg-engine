@@ -42,7 +42,12 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
         }
     }
 
-    private static ManaCost Half(string h) => int.TryParse(h, out int n) ? Zero with { Generic = n } : Parse("{" + h + "}");
+    private static ManaCost Half(string h) => int.TryParse(h, out int n) ? Zero with { Generic = n }
+        : string.Equals(h, "P", StringComparison.OrdinalIgnoreCase) ? Zero : Parse("{" + h + "}"); // 0.3.42 (107.4f): the life half pays no mana
+
+    /// <summary>0.3.42 (107.4f, 119.4, D77): the life a payment's named halves cost, 2 per Phyrexian symbol paid with life ("P").</summary>
+    public static int LifeFor(IReadOnlyList<string>? hybridAs)
+        => hybridAs == null || hybridAs is ImmutableArray<string> { IsDefault: true } ? 0 : 2 * hybridAs.Count(h => string.Equals(h, "P", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The concrete costs this cost can be paid as (one half per hybrid symbol, 107.4e), in the fixed order: the first
     /// symbol's first half before its second, then the next symbol's. The first payable one is the default payment (D72).</summary>
@@ -89,13 +94,18 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
             if (ForColor(c) > 0 || HybridSymbols.Any(h => h.First.ForColor(c) > 0 || h.Second.ForColor(c) > 0)) yield return c;
     }
 
-    /// <summary>Whether a symbol is a hybrid symbol the engine implements: two different colours, or {2/colour}.</summary>
+    /// <summary>Whether a symbol is a hybrid symbol the engine implements: two different colours, {2/colour}, or (0.3.42, 107.4f)
+    /// a single-colour Phyrexian symbol {colour/P}, whose halves are the colour and 2 life ("P"). Hybrid Phyrexian stays unknown.</summary>
     public static bool IsHybridSymbol(string tok)
     {
         var p = tok.ToUpperInvariant().Split('/');
+        if (p.Length == 2 && p[1] == "P") return p[0].Length == 1 && "WUBRG".Contains(p[0][0]);
         if (p.Length != 2 || p[1].Length != 1 || !"WUBRG".Contains(p[1][0])) return false;
         return p[0] == "2" || (p[0].Length == 1 && "WUBRG".Contains(p[0][0]) && p[0] != p[1]);
     }
+
+    /// <summary>0.3.42 (107.4f): holds a Phyrexian symbol ({W/P}).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasPhyrexian => Hybrid != null && Hybrid.Contains("/P}", StringComparison.OrdinalIgnoreCase);
 
     public bool IsZero => Total == 0;
 
@@ -241,11 +251,15 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
     public bool CanPay(ManaCost cost) => CanPay(cost, p => !p.Restricted);
 
     /// <summary>As CanPay, with <paramref name="legal"/> saying which piles may pay (601.2h for a spell).</summary>
-    public bool CanPay(ManaCost cost, Func<ManaPile, bool> legal)
+    public bool CanPay(ManaCost cost, Func<ManaPile, bool> legal) => CanPay(cost, legal, 0);
+
+    /// <summary>0.3.42 (D77): as CanPay, where a Phyrexian symbol's life half is open only while the payer has that much life
+    /// (<paramref name="life"/>, 119.4: 2 per symbol). Callers that pass no life (abilities, ward, attack costs) pay mana only.</summary>
+    public bool CanPay(ManaCost cost, Func<ManaPile, bool> legal, int life)
     {
         var f = Flatten(legal);
         if (cost.Hybrid == null) return f.CanPayPlain(cost);
-        foreach (var r in cost.Resolutions()) if (f.CanPayPlain(r.Cost)) return true;
+        foreach (var r in cost.Resolutions()) if (ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && f.CanPayPlain(r.Cost)) return true;
         return false;
     }
 
@@ -270,17 +284,17 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
     /// (<paramref name="genericFrom"/> when given, else the largest remaining plain amounts first, ties in WUBRGC order), then the
     /// late piles. With no tagged mana this is the rule before 0.3.38, unchanged.</summary>
     public ManaPaid? Pay(ManaCost cost, Dictionary<ManaColor, int>? genericFrom, IReadOnlyList<string>? hybridAs,
-        IReadOnlyList<PileUse>? fromPiles, Func<ManaPile, int> rank)
+        IReadOnlyList<PileUse>? fromPiles, Func<ManaPile, int> rank, int life = 0)
     {
         if (hybridAs is { Count: > 0 } || cost.Hybrid != null)
         {
             if (hybridAs is { Count: > 0 })
             {
-                if (cost.Resolve(hybridAs) is not ManaCost named) return null;
+                if (cost.Resolve(hybridAs) is not ManaCost named || ManaCost.LifeFor(hybridAs) > Math.Max(0, life)) return null;
                 return PayConcrete(named, genericFrom, fromPiles, rank) is { } p1 ? new ManaPaid(p1.After, hybridAs.ToImmutableArray(), p1.Spent) : null;
             }
             foreach (var r in cost.Resolutions())
-                if (PayConcrete(r.Cost, genericFrom, fromPiles, rank) is { } p2) return new ManaPaid(p2.After, r.HybridAs, p2.Spent);
+                if (ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && PayConcrete(r.Cost, genericFrom, fromPiles, rank) is { } p2) return new ManaPaid(p2.After, r.HybridAs, p2.Spent);
             return null;
         }
         return PayConcrete(cost, genericFrom, fromPiles, rank) is { } p3 ? new ManaPaid(p3.After, ImmutableArray<string>.Empty, p3.Spent) : null;

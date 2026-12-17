@@ -99,9 +99,10 @@ public static class LeaveTests
             OptionalEffectRequest oe => eng.SubmitDecision(new OptionalEffectResponse(oe.RequestId, oe.PlayerIndex, rng.NextDouble() < 0.75)), // 0.3.29
             SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest => eng.SubmitDecision(SearchBot.Respond(pend, rng)!),
             DiscardRequest dr => eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray())),
-            DeclareAttackersRequest da => eng.SubmitDecision(new DeclareAttackersResponse(da.RequestId, da.PlayerIndex, da.LegalAttackers
+            DeclareAttackersRequest da => AttackCostBot.Declare(eng, da, da.LegalAttackers
                 .Where(o => !o.CanAttackPlayerIndices.IsEmpty && rng.NextDouble() < 0.5)
-                .Select(o => new AttackAssignment(o.CreatureId, o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)])).ToImmutableArray())),
+                .Select(o => new AttackAssignment(o.CreatureId, o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)])).ToImmutableArray()),
+            AttackCostRequest ac => eng.SubmitDecision(AttackCostBot.Respond(ac, rng)), // 0.3.42 (D77)
             DeclareBlockersRequest db => AnswerBlockers(eng, db, rng),
             OrderBlockersRequest ob => eng.SubmitDecision(new OrderBlockersResponse(ob.RequestId, ob.PlayerIndex, ob.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
             _ => throw new Exception("leave test: unknown request " + pend.GetType().Name),

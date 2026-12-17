@@ -18,7 +18,8 @@ internal sealed record StagedSourcesTail(int Player, ImmutableArray<(ManaColor C
 /// <summary>0.3.40 (D75): a cast's payment after its staged sources (601.2h), then the move to the stack with its CastTail. The
 /// allocation answer is stored; the pool is read live (it equals the projected pool the answer was checked against).</summary>
 internal sealed record CastPayTail(int Player, int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, ManaCost Cost,
-    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string>? HybridAs, ImmutableArray<PileUse>? FromPiles) : ReplacementTail;
+    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string>? HybridAs, ImmutableArray<PileUse>? FromPiles,
+    bool LifePaid = false) : ReplacementTail; // 0.3.42 (D77): the Phyrexian life part was paid (re-entry pays the mana)
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
 internal sealed record ActivationPayTail(int Player, int SourceId, int StackId, AbilityCosts Costs, ManaCost Cost,
     Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, ImmutableArray<int>? DiscardIds, ReplacementTail Tail) : ReplacementTail;
@@ -38,8 +39,9 @@ public sealed partial class GameEngine
         var req = Pending;
         if (req == null) return null;
         bool staged = _cast != null || _activation != null;
-        bool cancelable = staged && req is TargetSelectionRequest or ManaSourcesRequest or ManaPaymentRequest
-            or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null };
+        bool cancelable = (staged && req is TargetSelectionRequest or ManaSourcesRequest or ManaPaymentRequest
+            or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null })
+            || req is AttackCostRequest; // 0.3.42 (D77): always cancelable (back to the declaration)
         if (req.Cancelable != cancelable)
             return $"{req.GetType().Name} #{req.RequestId}: Cancelable is {req.Cancelable}, but a cast or activation is {(staged ? "" : "not ")}staged";
         if ((TestMpAblation & MpAblation.NoSourcesStep) != 0) return null;
@@ -51,7 +53,7 @@ public sealed partial class GameEngine
                 if (_cast == null) return $"ManaPaymentRequest #{mp.RequestId} with no staged cast";
                 projected = Projected(live, _cast.ManaSources);
                 shown = mp.Available;
-                pays = projected.CanPay(mp.Cost, SpendLegal(mp.PlayerIndex, Cards.Get(mp.DefinitionId)));
+                pays = projected.CanPay(mp.Cost, SpendLegal(mp.PlayerIndex, Cards.Get(mp.DefinitionId)), State.Players[mp.PlayerIndex].Life);
                 break;
             case AbilityManaPaymentRequest amp:
                 if (_activation == null) return $"AbilityManaPaymentRequest #{amp.RequestId} with no staged activation";
@@ -124,7 +126,8 @@ public sealed partial class GameEngine
         var live = State.Players[pi].Mana;
         pool = live.HasTagged ? live.Flatten(SpendLegal(pi, def)) : live;
         sources = PaymentSources(pi, null);
-        return live.CanPay(cost, SpendLegal(pi, def)) || Feasible(pool, cost, sources);
+        int life = State.Players[pi].Life; // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life
+        return live.CanPay(cost, SpendLegal(pi, def), life) || Feasible(pool, cost, sources, life);
     }
 
     /// <summary>0.3.40 (D75; ruling 0848ff3, plain words): the one refusal message for a cast, an Adventure or an activation that
@@ -168,7 +171,9 @@ public sealed partial class GameEngine
         if ((TestMpAblation & MpAblation.NoSourcesStep) != 0) return null;
         var pool = State.Players[pi].Mana;
         var sources = PaymentSources(pi, exclude);
-        if (PlanFor(pool, cost, sources) is not { } plan) return null;
+        int life = handCardId != null ? State.Players[pi].Life : 0; // 0.3.42 (D77): only a spell's Phyrexian symbols take life
+        if (PlannedPreferringMana(pool, cost, sources, life) is not { } plan) return null;
+        if (plan.IsEmpty) return null; // 0.3.42: no source pays in mana and the pool pays with life: straight to the payment step
         var opts = SourceOptions(sources);
         var sug = ImmutableArray.CreateBuilder<int>(plan.Length);
         foreach (var st in plan)
@@ -192,7 +197,7 @@ public sealed partial class GameEngine
             if (!seen.Add(req.Options[i].ObjectId)) return $"Object {req.Options[i].ObjectId} can be used for mana only once ({{T}}).";
             pool = Plus(pool, req.Options[i].Produced);
         }
-        if (!pool.CanPay(req.Cost))
+        if (!pool.CanPay(req.Cost, p => !p.Restricted, req.HandCardId != null ? State.Players[req.PlayerIndex].Life : 0))
             return $"With these sources the pool would be {FormatPool(pool)}, which can't pay {req.Cost} (601.2h: no partial payment).";
         return null;
     }

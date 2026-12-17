@@ -18,7 +18,7 @@ public static class Describe
     public const string Marker = "(an ability this text doesn't describe yet)";
 
     /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
-    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated }
+    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic }
     public readonly record struct AbilityRef(PartKind Kind, int Index)
     {
         public override string ToString() => Kind switch
@@ -26,7 +26,7 @@ public static class Describe
             PartKind.EntersTapped => "enters tapped", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
             PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
             PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
-            PartKind.Spell => "spell", _ => $"activated {Index}",
+            PartKind.Spell => "spell", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
         };
     }
 
@@ -59,6 +59,8 @@ public static class Describe
         if (def.Statics != null)
             for (int i = 0; i < def.Statics.Count; i++) o.Add((new(PartKind.Static, i), StaticSentence(def, def.Statics[i], db)));
         for (int i = 0; i < printedCm.Statics.Count; i++) o.Add((new(PartKind.CostModifier, i), CostModifierSentence(def, printedCm.Statics[i])));
+        if (def.RuleStatics != null) // 0.3.42 (D77)
+            for (int i = 0; i < def.RuleStatics.Count; i++) o.Add((new(PartKind.RuleStatic, i), RuleStaticSentence(def.RuleStatics[i])));
         // H1 (0.3.15, walkthrough 2026-11-27 §5): basic land types print their intrinsic mana as Oracle reminder text, in printed
         // order ("({T}: Add {R} or {W}.)"); a folded spelled-out copy is not printed twice; any other printed mana ability is.
         var basicColors = (def.Types ?? new List<string>()).Contains("Land", StringComparer.OrdinalIgnoreCase)
@@ -473,6 +475,13 @@ public static class Describe
         }
         return Cap($"{Noun(af with { Controller = null }, true, false)}{cast} cost {amount} {dir} to cast{per}{turn}{x}.");
     }
+
+    /// <summary>0.3.42 (D77): a rule static's line (Ghostly Prison's Oracle wording for attackCost).</summary>
+    private static string RuleStaticSentence(RuleStaticDef rs) => rs.Node switch
+    {
+        "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
+        _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
+    };
 
     /// <summary>"This spell costs {1} less to cast for each attacking creature you control."</summary>
     private static string SelfCostSentence(CostModifierDef m, string what, string verb, string name)

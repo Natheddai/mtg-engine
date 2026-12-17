@@ -245,7 +245,9 @@ public sealed class V06Checker
     private void AbilityBody(JsonElement obj, string kind, JsonElement owner)
     {
         var spec = T.AbilityKinds[kind];
+        _attackCostField = kind == "static" && obj.TryGetProperty("static", out var acs) && acs.ValueKind == JsonValueKind.String && acs.GetString() == "attackCost";
         Fields(obj, spec.Fields, new Ctx(kind, null, null), skip: "kind");
+        _attackCostField = false;
         Constraints("ability", obj);
         if (kind == "static") StaticParams(obj);
         if (kind == "costModifier") CostModifierParams(obj);
@@ -289,18 +291,28 @@ public sealed class V06Checker
         foreach (var sym in DslVocabulary.ManaCostUnimplementedSymbols)
             if (mc.GetString()!.Contains("{" + sym + "}", StringComparison.Ordinal))
                 Fail(RejectionCauses.Unimplemented, $"{where}{{{sym}}} in a mana cost not implemented (107.3a)");
-        ManaSymbols(mc.GetString()!, where);
+        ManaSymbols(mc.GetString()!, where, phyrexianOk: true);
     }
 
     /// <summary>0.3.38 (F1): Unimplemented by name for each symbol of <paramref name="text"/> the engine can't read; true when it
     /// named one.</summary>
-    private bool ManaSymbols(string text, string where)
+    private bool ManaSymbols(string text, string where, bool phyrexianOk = false)
     {
         bool named = false;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\\{([^}]*)\\}"))
         {
             var tok = m.Groups[1].Value.Trim().ToUpperInvariant();
             if (tok.Length == 0 || int.TryParse(tok, out _) || tok is "W" or "U" or "B" or "R" or "G" or "C" || DslVocabulary.ManaCostUnimplementedSymbols.Contains(tok)) continue;
+            // 0.3.42 (v0.28, 107.4f, D77): a single-colour Phyrexian symbol in a card's or an Adventure's mana cost, or in an
+            // attackCost's cost; anywhere else (activation costs, ward, cost modifiers) and before 0.28 it stays Unimplemented.
+            if (tok.Split('/') is [var pc, "P"] && pc.Length == 1 && "WUBRG".Contains(pc[0]))
+            {
+                if (phyrexianOk && _minor >= DslVocabulary.Batch4Minor) continue;
+                Fail(RejectionCauses.Unimplemented, phyrexianOk ? $"{where}Phyrexian mana symbol {{{tok}}} needs schema 0.28 (107.4f)"
+                    : $"{where}Phyrexian mana symbol {{{tok}}} not implemented here (107.4f, O-45)");
+                named = true;
+                continue;
+            }
             if (ManaCost.IsHybridSymbol(tok))
             {
                 if (_minor >= DslVocabulary.Batch3Minor) continue;
@@ -312,6 +324,9 @@ public sealed class V06Checker
         }
         return named;
     }
+
+    /// <summary>0.3.42 (D77): set while an attackCost static's fields are checked, whose `cost` may hold Phyrexian symbols.</summary>
+    private bool _attackCostField;
 
     private void StaticParams(JsonElement a)
     {
@@ -326,7 +341,7 @@ public sealed class V06Checker
         }
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
-        KeywordParams(a, s.GetString() == "grantKeyword");
+        if (s.GetString() != "attackCost") KeywordParams(a, s.GetString() == "grantKeyword"); // 0.3.42: attackCost's own `cost` (its field table)
         // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
         // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
         if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
@@ -433,8 +448,9 @@ public sealed class V06Checker
                 break;
             case "mana":
                 if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
-                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern) && !ManaSymbols(v.GetString()!, $"'{name}': ")
-                    && !System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPatternHybrid)) Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
+                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern) && !ManaSymbols(v.GetString()!, $"'{name}': ", _attackCostField && name == "cost")
+                    && !System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, _attackCostField && name == "cost" ? V06Tables.ManaPatternPhyrexian : V06Tables.ManaPatternHybrid))
+                    Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
                 break;
             case "strlist":
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); break; }

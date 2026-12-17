@@ -777,6 +777,13 @@ public static class EffectHooks
         return AbilityWiped(obj, state, cards) ? Array.Empty<CostModifierDef>() : def.CostModifiers;
     }
 
+    /// <summary>0.3.42 (D77): the rule statics this permanent has (none once layer 6 removes its abilities).</summary>
+    public static IReadOnlyList<RuleStaticDef> EffectiveRuleStatics(GameObject obj, GameState state, CardDatabase cards)
+    {
+        if (!TryEffectiveDef(obj, state, cards, out var def) || def?.RuleStatics == null) return Array.Empty<RuleStaticDef>();
+        return AbilityWiped(obj, state, cards) ? Array.Empty<RuleStaticDef>() : def.RuleStatics;
+    }
+
     /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>
     public static ManaCost? EffectiveWard(GameObject obj, GameState state, CardDatabase cards)
     {

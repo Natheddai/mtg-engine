@@ -844,6 +844,8 @@ public sealed partial class GameEngine
                 return RunStagedSourcesTail(sst); // 0.3.40 (D75)
             case CastPayTail cpt:
                 return RunCastPay(cpt); // 0.3.40 (D75)
+            case AttackPayTail atp:
+                return RunAttackPay(atp); // 0.3.42 (D77)
             case ActivationPayTail apt:
                 return RunActivationPay(apt); // 0.3.40 (D75)
             case SearchFinishTail sft:
@@ -1235,6 +1237,7 @@ public sealed partial class GameEngine
             (EntryChoiceRequest ecr, EntryChoiceResponse ecresp) => SubmitEntryChoice(ecr, ecresp), // 0.3.38 (D71)
             (OptionalEffectRequest oer, OptionalEffectResponse oeresp) => SubmitOptionalEffect(oer, oeresp), // 0.3.29
             (ManaSourcesRequest msr, ManaSourcesResponse msresp) => SubmitManaSources(msr, msresp), // 0.3.34 (601.2g)
+            (AttackCostRequest acq, AttackCostResponse acqresp) => SubmitAttackCost(acq, acqresp), // 0.3.42 (D77; 508.1h-j)
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
@@ -1252,6 +1255,7 @@ public sealed partial class GameEngine
     {
         if (!req.Cancelable)
             return SubmitResult.Fail($"This request can't be cancelled: a {req.GetType().Name} is not part of a cast or activation that can still be backed out of.");
+        if (req is AttackCostRequest) { Pending = null; AutoAdvance(); return SubmitResult.Success(); } // 0.3.42 (D77): declare again (nothing was committed)
         if (_cast == null && _activation == null)
             throw new InvalidOperationException($"cancelable {req.GetType().Name} with nothing staged (Cancelable is set only while a cast or activation is staged)");
         if (State.PriorityPlayer != req.PlayerIndex)
@@ -2378,17 +2382,21 @@ public sealed partial class GameEngine
         if (cost.IsZero) paid = new ManaPaid(pool, default, default);
         else
         {
-            if (!pool.CanPay(cost, SpendLegal(req.PlayerIndex, def)))
+            int life = State.Players[req.PlayerIndex].Life; // 0.3.42 (D77, 119.4): a Phyrexian symbol's life half needs 2 life
+            if (!pool.CanPay(cost, SpendLegal(req.PlayerIndex, def), life))
                 return SubmitResult.Fail($"Insufficient mana to pay {cost} (pool {FormatPool(pool)}). Activate mana abilities first.");
+            if (resp.HybridAs is { Length: > 0 } named && ManaCost.LifeFor(named) > life)
+                return SubmitResult.Fail($"Paying {cost} that way costs {ManaCost.LifeFor(named)} life; you have {life} (119.4).");
             // 0.3.38 (D72): hybrid halves and tagged piles, as named or by the default rule (ManaPool.Pay; ruling 41a321a Q5)
-            paid = pool.Pay(cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles, SpendRank(req.PlayerIndex, def));
+            paid = pool.Pay(cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles, SpendRank(req.PlayerIndex, def), life);
             if (paid == null)
                 return SubmitResult.Fail($"Invalid mana allocation for {cost} (pool {FormatPool(pool)}).");
         }
         // 601.2g then 601.2h: the staged sources are committed first (0.3.40, D75: a sacrificed source's routed move can pause, so
         // the payment and the move to the stack ride CastPayTail), then the cost is paid from the live pool with this answer.
         _castMove = null;
-        var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles);
+        var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom,
+            ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles); // 0.3.42: the halves chosen now are kept
         CommitSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume pays, moves and announces the cast
         var mv = _castMove;
@@ -2410,8 +2418,12 @@ public sealed partial class GameEngine
     {
         var def = Cards.Get(t.DefinitionId);
         var pool = State.Players[t.Player].Mana;
+        // 0.3.42 (D77, 601.2h, 119.4): a Phyrexian symbol paid with life is paid first, as a life loss (routed, I6); the halves
+        // are fixed before it, so the mana payment that follows names them and the lower life total cannot change the choice.
+        int lifeDue = t.HybridAs is { Length: > 0 } ha ? ManaCost.LifeFor(ha) : 0;
+        if (lifeDue > 0 && !t.LifePaid) return LoseLifeNPausable(t.Player, lifeDue, t with { LifePaid = true });
         ManaPaid paid = t.Cost.IsZero ? new ManaPaid(pool, default, default)
-            : pool.Pay(t.Cost, t.GenericFrom, t.HybridAs, t.FromPiles, SpendRank(t.Player, def))
+            : pool.Pay(t.Cost, t.GenericFrom, t.HybridAs, t.FromPiles, SpendRank(t.Player, def), t.LifePaid ? int.MaxValue : 0)
               ?? throw new InvalidOperationException($"cast mana {t.Cost} unpayable at commit (pool {FormatPool(pool)}; checked at choice time)");
         var riders = (TestManaTagAblation & ManaTagAblation.NoRiderGrant) != 0 ? default : RidersFor(pool, paid, def, t.Player);
         Append(new ManaPoolSetEvent(0, t.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
@@ -2673,7 +2685,7 @@ public sealed partial class GameEngine
             if (o.Tapped) continue; // 508.1a
             if (HasKeyword(o, Keywords.Defender) || HasKeyword(o, Keywords.CantAttack)) continue;
             if (IsSick(o)) continue; // 302.6 summoning sickness
-            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes));
+            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes) { AttackCosts = AttackCostsFor(foes) }); // 0.3.42 (D77)
         }
         return list;
     }
@@ -2849,17 +2861,35 @@ public sealed partial class GameEngine
             string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex);
             if (err != null) return SubmitResult.Fail(err);
         }
+        // 0.3.42 (D77; 508.1d, 508.1h): a declaration that costs something is paid before anything is committed.
+        var attackCost = AttackCostTotal(resp.Assignments);
+        if (!attackCost.IsZero) return RequestAttackCost(req.PlayerIndex, resp.Assignments, attackCost);
         Pending = null;
-        var dev = (AttackersDeclaredEvent)Append(new AttackersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
+        var dev = DeclareAndTap(req.PlayerIndex, resp.Assignments);
+        AttackTriggers(req.PlayerIndex, resp.Assignments, dev.Seq);
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>508.1a-f committed: the declaration, then the taps (508.1f; vigilance taps none).</summary>
+    private AttackersDeclaredEvent DeclareAndTap(int player, ImmutableArray<AttackAssignment> assignments)
+    {
+        var dev = (AttackersDeclaredEvent)Append(new AttackersDeclaredEvent(0, player, assignments));
         // 508.1f: tap attackers unless vigilance.
-        foreach (var a in resp.Assignments)
+        foreach (var a in assignments)
         {
             if (!State.Objects.TryGetValue(a.AttackerId, out var o)) continue;
             if (!HasKeyword(o, Keywords.Vigilance) && !o.Tapped)
                 Append(new ObjectTappedEvent(0, a.AttackerId, true));
         }
+        return dev;
+    }
+
+    /// <summary>508.2a: the attack triggers and the attack watchers of one declaration.</summary>
+    private void AttackTriggers(int player, ImmutableArray<AttackAssignment> assignments, int declSeq)
+    {
         // 508.2a: attacks triggers.
-        foreach (var a in resp.Assignments)
+        foreach (var a in assignments)
         {
             if (!State.Objects.TryGetValue(a.AttackerId, out var o)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
@@ -2867,14 +2897,12 @@ public sealed partial class GameEngine
             {
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (!tr.On(TriggerEvent.Attacks)) continue;
-                if (tr.Alone && resp.Assignments.Length != 1 && (GameEngine.TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5)
-                QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                if (tr.Alone && assignments.Length != 1 && (GameEngine.TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5)
+                QueueTrigger(player, def.Id, a.AttackerId, $"{def.Name} attacks",
+                    tr.Effect, tr.EffectValue, declSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
             }
         }
-        DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
-        AutoAdvance();
-        return SubmitResult.Success();
+        DetectAttackWatchers(assignments.Select(a => a.AttackerId).ToList(), declSeq); // E2: one declaration, one event (INT-4)
     }
 
     /// <summary>0.3.41 (ask 2): a CastAdventure entry's target count, the Adventure's (716.3a). The TEST-ONLY ablation reports the

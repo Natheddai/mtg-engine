@@ -225,7 +225,7 @@ public static class DslVocabulary
         if (kw == MtgEngine.Keywords.ProtectionOutsideCommanderIdentity) return true;
         if (kw.StartsWith(MtgEngine.Keywords.ProtectionPrefix, StringComparison.Ordinal)) return kw.Length == MtgEngine.Keywords.ProtectionPrefix.Length + 1 && "WUBRG".Contains(kw[^1]);
         if (kw.StartsWith(MtgEngine.Keywords.LandwalkPrefix, StringComparison.Ordinal)) return kw.Length > MtgEngine.Keywords.LandwalkPrefix.Length + 1;
-        if (kw.StartsWith(MtgEngine.Keywords.WardPrefix, StringComparison.Ordinal)) { try { ManaCost.Parse(kw.Substring(MtgEngine.Keywords.WardPrefix.Length)); return true; } catch { return false; } }
+        if (kw.StartsWith(MtgEngine.Keywords.WardPrefix, StringComparison.Ordinal)) { try { return !ManaCost.Parse(kw.Substring(MtgEngine.Keywords.WardPrefix.Length)).HasPhyrexian; } catch { return false; } } // 0.3.42: no Phyrexian ward
         return false;
     }
     public const string TriggerTargetSince = "0.21";    // 0.3.28: a triggered ability's chosen target (603.3d): triggered attach, mode/stats at attachment
@@ -314,6 +314,8 @@ public static class DslVocabulary
     public static readonly string[] DefinedStaticEffects =
         { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
+    /// <summary>0.3.42 (v0.28, D77): static nodes that change a game rule and have no layer (Dsl.TryRuleStatic; RuleStaticDef).</summary>
+    public static readonly string[] RuleStaticNodes = { "attackCost" };
     // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
     // consults this table before dispatching (parameter guards stay in the switch); the manifest
     // "spellTriples" key is this table (I12). "you"/"eachOpponent"/"eachPlayer" are the fixed player sets.
@@ -820,6 +822,8 @@ public static partial class DslLoader
             try { cost = ManaCost.Parse(costEl.GetString()!); }
             catch (Exception ex) when (bad != null) { _ = ex; cost = null; } // 0.3.21 (W5): already rejected by name (e.g. {X}, 107.3a): loads unsupported
             catch (Exception ex) { throw new InvalidDataException($"Card '{id}': bad manaCost: {ex.Message}"); }
+            // 0.3.42 (D77, 107.4f): a Phyrexian symbol in a card's cost is read from schema 0.28 on
+            if (cost is { HasPhyrexian: true } && dslMinor < DslVocabulary.Batch4Minor) bad ??= "Phyrexian mana symbol in a mana cost needs schema 0.28 (107.4f)";
         }
 
         // 0.3.22 (ruling 11dcff7 P1, v0.17): the colour indicator (204), the printed colours when present (else the mana cost, 202.2a).
@@ -859,6 +863,7 @@ public static partial class DslLoader
         List<ReplacementDef>? rdefs = null;
         List<ActivatedDef>? acts = null;
         List<GrantedAbility>? granted = null; // 0.3.36: abilities this card's grantAbility statics give
+        List<RuleStaticDef>? ruleStatics = null; // 0.3.42 (D77): attackCost and the other rule statics
         List<CostModifierDef>? cmods = null; // 0.3.21
         CostModifierDef? selfCm = null;      // 0.3.21: card field costModifier (W4)
         if (bad == null && c.TryGetProperty("costModifier", out var scmEl))
@@ -894,6 +899,11 @@ public static partial class DslLoader
                         if (td == null) bad = twhy;
                         else trigs.Add(a.TryGetProperty("effects", out var tes) && tes.ValueKind == JsonValueKind.Array && tes.GetArrayLength() == 1
                             ? td with { Amount = ComputedOfAny(tes[0]) } : td); // 0.3.25 (v0.18)
+                        break;
+                    case "static" when a.TryGetProperty("static", out var rsEl) && rsEl.ValueKind == JsonValueKind.String
+                                       && DslVocabulary.RuleStaticNodes.Contains(rsEl.GetString()!):
+                        if (!TryRuleStatic(a, dslMinor, out var rsd, out string rswhy)) bad = rswhy;
+                        else (ruleStatics ??= new List<RuleStaticDef>()).Add(rsd!);
                         break;
                     case "static":
                         if (!TryStatic(a, out StaticDef? sd, out string swhy, v06Words)) bad = swhy;
@@ -1055,7 +1065,34 @@ public static partial class DslLoader
             copyExceptKw, copyExceptTy, copyPlus, copyNewTargets, bad != null ? forcedCause : null, acts, adventureId, GrantedKeywords: grantedKeywords, GrantedAbilities: granted,
             Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, SelfCostModifier: selfCm,
             ColorIdentity: StrList(c, "colorIdentity"), EffectAmount: effectAmount,
-            SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0, EffectGroupSelector: effectGroupSelector);
+            SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0, EffectGroupSelector: effectGroupSelector,
+            RuleStatics: ruleStatics);
+    }
+
+    /// <summary>0.3.42 (v0.28, D77): a rule static (no layer). attackCost: "creatures can't attack you unless their controller pays
+    /// [cost] for each creature they control that's attacking you" (508.1d, 508.1h): affected each creature, defender you, while the
+    /// source remains; the cost may hold Phyrexian symbols (107.4f).</summary>
+    private static bool TryRuleStatic(JsonElement a, int dslMinor, out RuleStaticDef? rs, out string why)
+    {
+        rs = null; why = "";
+        string node = a.GetProperty("static").GetString()!;
+        if (dslMinor < DslVocabulary.Batch4Minor) { why = $"static '{node}' needs schema 0.28"; return false; }
+        string Str(string f) => a.TryGetProperty(f, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString()! : "";
+        switch (node)
+        {
+            case "attackCost":
+                if (Str("target") != "eachCreature") { why = "attackCost affects each creature only (its affected selector)"; return false; }
+                if (Str("defender") != "you") { why = "attackCost: defender 'you' only (attacks on planeswalkers are not implemented)"; return false; }
+                if (Str("duration") != "whileSourceRemains") { why = "attackCost: duration whileSourceRemains only"; return false; }
+                if (a.TryGetProperty("while", out _) || a.TryGetProperty("whileV06", out _)) { why = "attackCost with a while condition not implemented"; return false; }
+                ManaCost cost;
+                try { cost = ManaCost.Parse(Str("cost")); } catch (FormatException fe) { why = $"attackCost cost: {fe.Message}"; return false; }
+                if (cost.IsZero) { why = "attackCost needs a non-zero cost"; return false; }
+                rs = new RuleStaticDef("attackCost", cost, "you");
+                return true;
+            default:
+                why = $"static '{node}' not implemented"; return false;
+        }
     }
 
     /// <summary>0.3.25 (v0.18): the computed amount the reducer moved out of <paramref name="slot"/> (`computedAmounts.&lt;slot&gt;`), if any.</summary>
@@ -1091,6 +1128,7 @@ public static partial class DslLoader
             var mEl = am.GetProperty("mana");
             if (mEl.ValueKind != JsonValueKind.String) { why = "costModifier mana must be a string"; return false; }
             try { amt = ManaCost.Parse(mEl.GetString()!); } catch (FormatException) { why = $"costModifier mana '{mEl.GetString()}' unparseable"; return false; }
+            if (amt.HasPhyrexian) { why = "Phyrexian mana symbol in a cost modifier not implemented (107.4f, O-45)"; return false; }
             if (dir == "reduce" && DslVocabulary.CostReductionGenericOnly && amt.Total != amt.Generic) { why = "coloured cost reduction not implemented"; return false; }
         }
         Selector? Counted(string k)
@@ -1405,6 +1443,7 @@ public static partial class DslLoader
                 case "mana":
                     string amt = co.TryGetProperty("amount", out var am) && am.ValueKind == JsonValueKind.String ? am.GetString()! : "";
                     try { k = k with { Mana = ManaCost.Parse(amt) }; } catch (FormatException) { why = $"mana cost '{amt}' unparseable"; return null; }
+                    if (k.Mana.HasPhyrexian) { why = $"Phyrexian mana symbol in an activation cost not implemented (107.4f, O-45)"; return null; }
                     break;
                 case "tap": k = k with { Tap = true }; break;
                 case "untap": k = k with { Untap = true }; break;
@@ -2889,6 +2928,7 @@ public static partial class DslLoader
         { why = "ward costs other than a single mana amount not implemented in Phase 2"; return false; }
         try { cost = ManaCost.Parse(amt); }
         catch (Exception ex) { why = $"bad ward amount: {ex.Message}"; return false; }
+        if (cost.HasPhyrexian) { why = "Phyrexian mana symbol in a ward cost not implemented (107.4f, O-45)"; return false; }
         return true;
     }
 }
