@@ -1033,7 +1033,8 @@ public sealed record V06Tables(
     public static readonly string[] StaticCommonFields = { "affected", "duration", "while", "zone" };
     /// <summary>0.3.37 (B1): multi-effect triggered shapes, node sequence -> first MINOR (manifest `triggerEffectSequences`).</summary>
     public static readonly Dictionary<string, object>[] TriggerEffectSequences =
-        { new() { ["effects"] = new[] { "attach", "grantKeyword" }, ["since"] = DslVocabulary.Batch1Since } };
+        { new() { ["effects"] = new[] { "attach", "grantKeyword" }, ["since"] = DslVocabulary.Batch1Since },
+          new() { ["effects"] = new[] { "untap", "additionalCombatPhase" }, ["since"] = DslVocabulary.Batch4Since } }; // 0.3.42: Genji Glove (was checker-only)
     /// <summary>0.3.37 (B1): a triggered group target's fields (IsGroupPumpShape) and the nodes taking one (manifest `triggerGroups`).</summary>
     public static readonly string[] TriggerGroupFields = { "controller", "mode", "of", "other", "subtypes", "types" };
     public static readonly Dictionary<string, string> TriggerGroupNodes = new(StringComparer.Ordinal) { ["addCounters"] = DslVocabulary.Batch2Since, ["pump"] = DslVocabulary.Batch1Since };
@@ -1151,10 +1152,10 @@ public sealed record V06Tables(
                && gt.TryGetProperty("ref", out var rf) && rf.ValueKind == System.Text.Json.JsonValueKind.String && rf.GetString() == "chosenTarget";
     }
 
-    /// <summary>0.3.42 (v0.28, §5): Genji Glove's two effects: untap the trigger object, then an additional combat phase.</summary>
     /// <summary>0.3.42 (v0.28, §9): the keyword abilities a grantAbility may give (its expansion is the granted ability).</summary>
     public static readonly string[] GrantedKeywordAbilities = { "myriad" };
 
+    /// <summary>0.3.42 (v0.28, §5): Genji Glove's two effects: untap the trigger object, then an additional combat phase.</summary>
     public static bool IsUntapThenExtraCombatShape(System.Text.Json.JsonElement effects)
     {
         if (effects.ValueKind != System.Text.Json.JsonValueKind.Array || effects.GetArrayLength() != 2) return false;

@@ -1,0 +1,7 @@
+{"schemaVersion":"0.28","cards":[{"id":"genji_glove","oracleId":"Genji Glove","name":"Genji Glove","manaCost":"{5}","types":["Artifact"],"subtypes":["Equipment"],"text":"",
+"abilities":[
+{"kind":"static","static":"grantKeyword","keyword":"double_strike","affected":{"of":"permanent","relation":"host"},"duration":"whileSourceRemains"},
+{"kind":"triggered","trigger":{"on":"attacks","source":{"of":"permanent","relation":"host"}},"interveningIf":{"condition":"firstCombatPhase"},
+ "effects":[{"node":"untap","target":{"of":"permanent","ref":"triggerObject"}},{"node":"additionalCombatPhase"}]},
+{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{3}"}]}
+]}]}
