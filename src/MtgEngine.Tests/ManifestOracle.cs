@@ -77,6 +77,31 @@ public sealed class ManifestOracle
         return false;
     }
 
+    /// <summary>0.3.42 (manifest v06.combatTarget, 506.4): of, mode and types as given, fields among `fields`, and exactly one more
+    /// field: `state` of `states` values, or `anyOf` of at least two members, each `{state: [one of states]}`.</summary>
+    private bool CombatTarget(JsonElement v, JsonElement owner, string kind)
+    {
+        if (!V.TryGetProperty("combatTarget", out var ct) || !InVersion(ct) || Str(owner, "node") is not string node) return false;
+        if (!Prop(ct.GetProperty("nodes"), node, out var kinds) || !Has(kinds, kind)) return false;
+        if (Str(v, "of") != Str(ct, "of") || Str(v, "mode") != Str(ct, "mode") || !v.EnumerateObject().All(x => Has(ct.GetProperty("fields"), x.Name))) return false;
+        if (!Prop(v, "types", out var ty) || Canon(ty) != Canon(ct.GetProperty("types"))) return false;
+        var states = ct.GetProperty("states");
+        bool st = Prop(v, "state", out var sv), any = Prop(v, "anyOf", out var av);
+        if (st == any) return false;
+        if (st) return sv.ValueKind == JsonValueKind.Array && sv.GetArrayLength() > 0 && sv.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String && Has(states, x.GetString()!));
+        return av.ValueKind == JsonValueKind.Array && av.GetArrayLength() >= 2 && av.EnumerateArray().All(m => m.ValueKind == JsonValueKind.Object
+            && m.EnumerateObject().Count() == 1 && Prop(m, "state", out var ms) && ms.ValueKind == JsonValueKind.Array && ms.GetArrayLength() == 1
+            && ms[0].ValueKind == JsonValueKind.String && Has(states, ms[0].GetString()!));
+    }
+
+    private bool GraveyardCard(JsonElement v, JsonElement owner)
+    {
+        if (!V.GetProperty("triggerTarget").TryGetProperty("graveyardCard", out var g) || !InVersion(g) || Str(owner, "node") is not string node) return false;
+        if (!Has(g.GetProperty("nodes"), node)) return false;
+        foreach (var k in new[] { "of", "mode", "controller", "zone" }) if (Str(v, k) != Str(g, k)) return false;
+        return v.EnumerateObject().All(x => Has(g.GetProperty("fields"), x.Name));
+    }
+
     private void ChosenEntry(JsonElement e, string field, string position)
     {
         if (!V.GetProperty("selector").TryGetProperty("chosen", out var ch) || !InVersion(ch)) { Bad("Vocabulary"); return; }
@@ -529,6 +554,10 @@ public sealed class ManifestOracle
                         && v.EnumerateObject().All(x => Has(tta.GetProperty("fields"), x.Name))) break;
                     // 0.3.38 (manifest v06.eachTarget / randomTarget): damage to each [selector], a [selector] chosen at random: no word.
                     if (ok && pos == "target" && kind != null && ModeTarget(v, owner, kind)) break;
+                    // 0.3.42 (manifest v06.combatTarget): an attacking / blocking creature chosen as a target of these nodes: no word.
+                    if (ok && pos == "target" && kind != null && CombatTarget(v, owner, kind)) break;
+                    // 0.3.42 (manifest v06.triggerTarget.graveyardCard): a triggered node's chosen card in your graveyard: no word.
+                    if (ok && pos == "target" && kind == "triggered" && GraveyardCard(v, owner)) break;
                     if (ok && w == null && !watcher && !trigTarget && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource") Bad("Unimplemented");
                     if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`)
                     break;
@@ -871,6 +900,9 @@ public sealed class ManifestOracle
             if (Str(c, "scope") != scope) continue;
             bool all = c.GetProperty("if").EnumerateArray().All(m => Holds(m, obj));
             bool violated = Str(c, "kind") == "forbids" ? all : all && !c.GetProperty("then").EnumerateArray().All(m => Holds(m, obj));
+            // 0.3.42 (v0.28): `except` lifts the constraint from `exceptSince` on when all its matchers hold.
+            if (violated && Prop(c, "exceptSince", out var es) && int.Parse(es.GetString()!.Split('.')[1]) <= minor
+                && c.GetProperty("except").EnumerateArray().All(m => Holds(m, obj))) violated = false;
             if (violated) Bad("Constraint");
         }
     }

@@ -1420,7 +1420,9 @@ public static partial class DslLoader
         if (!TrySpellEffect(e, DslVocabulary.ActivatedSpellTargets(node, word), true, cardId, oracleId, extra,
             out CardEffect eff, out int val, out int treq, out string sttype, out string? tplayer, out _, out string? ckind,
             out _, out _, out _, out _, out _, out _, out string? ewhy)) { why = ewhy; return null; }
-        return new AbilityEffect(eff, val, treq, sttype, tplayer, ckind, word);
+        // 0.3.42 (v0.28, §7): "target attacking or blocking creature": the reduced word plus its state, ANDed by the target check.
+        string? cq = v06Words && node == "damage" && word == "targetCreature" && e.TryGetProperty("targetQuality", out var cqEl) && cqEl.ValueKind == JsonValueKind.String ? cqEl.GetString() : null;
+        return new AbilityEffect(eff, val, treq, sttype, tplayer, ckind, word, TargetQuality: cq);
     }
 
     /// <summary>0.3.38 (v0.27, §5): an effect's `target` that is a `mode: each` set or a `mode: random` pick, as selector JSON: the

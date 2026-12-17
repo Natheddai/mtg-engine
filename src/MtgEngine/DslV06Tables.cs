@@ -222,7 +222,8 @@ public sealed record V06Tables(
             ["stats"] = new("stats", null, new[] { "attachment", "conditionObject", "effectCount", "target" },
                 new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } },
                 PositionsSince: new() { ["attachment"] = DslVocabulary.TriggerTargetSince }),
-            ["state"] = new("enumlist", new[] { "attached", "tapped", "unattached", "untapped" }, notStatic),
+            ["state"] = new("enumlist", new[] { "attached", "attacking", "blocking", "tapped", "unattached", "untapped" }, notStatic,
+                ValuesSince: new() { ["attacking"] = DslVocabulary.Batch4Since, ["blocking"] = DslVocabulary.Batch4Since }), // 0.3.42 (v0.28, §7): "attacking or blocking creature" (506.4; engine-read at target)
             ["zone"] = new("enum", new[] { "battlefield", "exile", "graveyard", "hand", "library", "stack" }, new[] { "conditionObject", "effectCount", "target" }),
             // 0.3.28 (v0.21): `mode` and `stats` at `attachment`: a triggered attach's chosen target (Frodo, walkthrough 2026-12-03 §B)
             ["mode"] = new("enum", new[] { "chosen", "each", "random", "target" }, new[] { "attachment", "resolutionAffected", "staticAffected", "target" },
@@ -279,7 +280,8 @@ public sealed record V06Tables(
         JoinSince(b3, "revealCard", "types", "subtypes", "anySubtypes", "supertypes");                           // §2.3: a card in hand that may be revealed
         JoinSince(b3, "entryAffected", "of", "types", "notTypes", "subtypes", "controller", "token");             // §2.4: the object as it would exist on the battlefield
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
-        JoinSince(b3, "conditionObject", "anySubtypes");                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
+        JoinSince(b3, "conditionObject", "anySubtypes");
+        JoinSince(DslVocabulary.Batch4Since, "anyOfMember", "state");                                            // 0.3.42 (§7): "attacking or blocking" members                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
 
         // v0.5 target words, as selectors. The word -> selector map is the whole of the shorthand lowering.
         var shorthands = new Dictionary<string, Dictionary<string, string>>
@@ -392,6 +394,8 @@ public sealed record V06Tables(
             ["is"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "interveningIf" }, true, Since: DslVocabulary.Batch2Since),
             // 0.3.42 (v0.28, §5; 603.4): "if it's the first combat phase of the turn" (Genji Glove).
             ["firstCombatPhase"] = new(new(), new[] { "interveningIf" }, true, Since: DslVocabulary.Batch4Since),
+            // 0.3.42 (v0.28, §7; 602.5, O-33): "Activate only during the end of combat step" (Desert).
+            ["step"] = new(new() { ["step"] = Enum(new[] { "endOfCombat" }, true) }, new[] { "activateIf" }, true, Since: DslVocabulary.Batch4Since),
             ["not"] = new(new() { ["of"] = Cond("nested") with { Required = true } }, allCond, false),
             ["all"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
             ["any"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
@@ -869,6 +873,10 @@ public sealed record V06Tables(
         // the selector has `of` permanent, `mode` each / random, and only `fields` (no shorthand word; not targeting).
         ["eachTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch3Since, ["mode"] = "each", ["of"] = "permanent", ["fields"] = DamageEachFields, ["nodes"] = DamageEachNodes },
         ["randomTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch3Since, ["mode"] = "random", ["of"] = "permanent", ["fields"] = DamageEachFields, ["nodes"] = RandomTargetNodes },
+        // 0.3.42 (v0.28, §7): "target attacking (or blocking) creature" in an activated damage: types [Creature] and `state`, or `anyOf` of
+        // one-value `state` members (Eiganjo, Desert); the target word targetCreature ANDed with the state (targetQuality).
+        ["combatTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["mode"] = "target", ["of"] = "permanent", ["types"] = new[] { "Creature" },
+            ["fields"] = new[] { "anyOf", "mode", "of", "state", "types" }, ["states"] = CombatStates, ["nodes"] = CombatTargetNodes },
         // 0.3.21 (W4): the card's self `costModifier` (since 0.16): these fields; the same rules as the ability kind's.
         ["selfCostModifier"] = new Dictionary<string, object> { ["since"] = "0.16", ["fields"] = CostModifierFields(withAffected: false) },
         ["costModifier"] = new Dictionary<string, object>
@@ -1134,6 +1142,33 @@ public sealed record V06Tables(
         return Node(u) == "untap" && u.TryGetProperty("target", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.Object
                && t.TryGetProperty("ref", out var rf) && rf.ValueKind == System.Text.Json.JsonValueKind.String && rf.GetString() == "triggerObject"
                && Node(x) == "additionalCombatPhase";
+    }
+
+    /// <summary>0.3.42 (v0.28, §7): an activated damage's "target attacking or blocking creature" (manifest `combatTarget`): of permanent,
+    /// mode target, types [Creature], and either `state` (attacking/blocking, all must hold) or `anyOf` whose members are each one
+    /// one-value `state`. <see cref="CombatQuality"/> is the part the target word doesn't say.</summary>
+    public static readonly string[] CombatStates = { "attacking", "blocking" };
+    public static readonly Dictionary<string, string[]> CombatTargetNodes = new(StringComparer.Ordinal) { ["damage"] = new[] { "activated" } };
+    public static bool IsCombatTargetShape(System.Text.Json.JsonElement s)
+    {
+        static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        static bool States(System.Text.Json.JsonElement o, bool one) => o.TryGetProperty("state", out var st) && st.ValueKind == System.Text.Json.JsonValueKind.Array
+            && st.GetArrayLength() >= 1 && (!one || st.GetArrayLength() == 1)
+            && st.EnumerateArray().All(x => x.ValueKind == System.Text.Json.JsonValueKind.String && CombatStates.Contains(x.GetString()!, StringComparer.Ordinal));
+        if (s.ValueKind != System.Text.Json.JsonValueKind.Object || S(s, "of") != "permanent" || S(s, "mode") != "target") return false;
+        if (!(s.TryGetProperty("types", out var ty) && ty.ValueKind == System.Text.Json.JsonValueKind.Array && ty.GetArrayLength() == 1 && ty[0].GetString() == "Creature")) return false;
+        var names = s.EnumerateObject().Select(p => p.Name).Where(n => n is not ("of" or "mode" or "types")).ToList();
+        if (names.Count != 1) return false;
+        if (names[0] == "state") return States(s, false);
+        return names[0] == "anyOf" && s.GetProperty("anyOf") is var ao && ao.ValueKind == System.Text.Json.JsonValueKind.Array && ao.GetArrayLength() >= 2
+               && ao.EnumerateArray().All(m => m.ValueKind == System.Text.Json.JsonValueKind.Object && m.EnumerateObject().Count() == 1 && States(m, true));
+    }
+    /// <summary>The selector JSON of a combat target's state part (`state` or `anyOf`), ANDed with targetCreature by the engine.</summary>
+    public static string CombatQuality(System.Text.Json.Nodes.JsonObject s)
+    {
+        var q = new System.Text.Json.Nodes.JsonObject();
+        foreach (var k in new[] { "anyOf", "state" }) if (s[k] is { } v) q[k] = v.DeepClone();
+        return q.ToJsonString();
     }
 
     /// <summary>0.3.42 (v0.28, §6): a chosen card in your graveyard (manifest `triggerTarget.graveyardCard`).</summary>

@@ -1867,6 +1867,7 @@ public sealed partial class GameEngine
         if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
         if (k == "controlsCommander") return ControlsCommander(controller);
         if (k == "firstCombatPhase") return State.CombatPhasesThisTurn <= 1; // 0.3.42 (v0.28, §5; 603.4): Genji Glove
+        if (k == "step") return r.GetProperty("step").GetString() == "endOfCombat" && State.Step == TurnStep.EndOfCombat; // 0.3.42 (v0.28, §7; 602.5): Desert
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
         int? host = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.HostOf(so, State)?.Id : null;
         var ctx = new SelectorContext(sourceId, controller, host);

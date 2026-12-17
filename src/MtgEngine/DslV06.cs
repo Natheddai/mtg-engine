@@ -505,6 +505,11 @@ public sealed class V06Checker
                         && ((V06Tables.DamageEachNodes.TryGetValue(mn.GetString()!, out var dek) && dek.Contains(ctx.Kind) && V06Tables.IsDamageEachShape(v))
                             || (V06Tables.RandomTargetNodes.TryGetValue(mn.GetString()!, out var rtk) && rtk.Contains(ctx.Kind) && V06Tables.IsRandomShape(v))))
                         break;
+                    // 0.3.42 (v0.28, §7): an activated damage's "target attacking or blocking creature" (manifest combatTarget).
+                    if (ok && word == null && spec.Position == "target" && ctx.Kind == "activated" && InVersion(DslVocabulary.Batch4Since)
+                        && ctx.Owner is System.Text.Json.JsonElement cte && cte.TryGetProperty("node", out var ctn) && ctn.ValueKind == JsonValueKind.String
+                        && V06Tables.CombatTargetNodes.TryGetValue(ctn.GetString()!, out var ctk) && ctk.Contains("activated") && V06Tables.IsCombatTargetShape(v))
+                        break;
                     // 0.3.21: a selector slot defined but not implemented yet (cost modifier amount per/totalManaValue, part 2).
                     if (ok && spec.Implemented is { Length: 0 }) { Fail(RejectionCauses.Unimplemented, $"'{name}' not implemented"); break; }
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
@@ -1084,6 +1089,8 @@ public sealed class V06Checker
         return V06Tables.IsAlsoTargetSlot(d.RootElement, slot) && d.RootElement.TryGetProperty(slot, out var v) && V06Tables.IsTriggerTargetShape(v);
     }
 
+    private static bool IsCombatNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsCombatTargetShape(d.RootElement); }
+
     private void ReduceEffects(JsonObject owner, bool triggered = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
@@ -1100,6 +1107,8 @@ public sealed class V06Checker
                 else if (spec.Type == "selector" && triggered && slot == "target" && (TryWordNode(spec.Position!, v) == null || (V06Tables.TriggerGroupNodes.ContainsKey((string)e["node"]!) && IsGroupNode(v)))) e[slot] = v.DeepClone(); // 0.3.36: a group; 0.3.37: or a chosen target of any controller
                 else if (spec.Type == "selector" && !_wordByCanon.ContainsKey(spec.Position!)) e[slot] = v.DeepClone(); // 0.3.38: a position with no shorthand words (spellSpent, couldProduce) rides whole
                 else if (spec.Type == "selector" && slot == "target" && TryWordNode(spec.Position!, v) == null && IsEachOrRandomNode(v)) e[slot] = v.DeepClone(); // 0.3.38 (§5): each / random rides whole
+                else if (spec.Type == "selector" && slot == "target" && !triggered && v is JsonObject cto && TryWordNode(spec.Position!, v) == null && IsCombatNode(cto))
+                { e[slot] = "targetCreature"; e["targetQuality"] = V06Tables.CombatQuality(cto); } // 0.3.42 (§7): the word plus its state
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {
@@ -1120,7 +1129,7 @@ public sealed class V06Checker
     {
         if (a["activateIf"] is not JsonObject ai) return;
         string? c = (string?)ai["condition"];
-        bool whole = c == "opponents" || (c == "controls" && ai["atLeast"] is JsonNode al && (int)al != 1);
+        bool whole = c == "opponents" || c == "step" || (c == "controls" && ai["atLeast"] is JsonNode al && (int)al != 1);
         if (c == "controls" && !whole && ai["selector"] is JsonNode s) { using var d = JsonDocument.Parse(s.ToJsonString()); whole = ControlsDefinition(d.RootElement) == null; }
         if (whole) { a["activateIfV06"] = ai.ToJsonString(); a.Remove("activateIf"); }
         else a["activateIf"] = ReduceCondition(ai);

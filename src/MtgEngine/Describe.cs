@@ -157,7 +157,7 @@ public static class Describe
         if (a.OncePerTurn) tail.Add("Activate only once each turn.");
         if (a.IfControlsDef != null) tail.Add($"Activate only if you control {DefNoun(a.IfControlsDef, db)}.");
         if (a.IfControlsCommander) tail.Add("Activate only if you control your commander.");
-        if (a.IfCondV06 != null) tail.Add("Activate only if " + CondPhrase(a.IfCondV06) + ".");
+        if (a.IfCondV06 != null) tail.Add((CondIsStep(a.IfCondV06) ? "Activate only " : "Activate only if ") + CondPhrase(a.IfCondV06) + ".");
         if (Costs.PrintedModifier(a) is { } scm) tail.Add(SelfCostSentence(scm, "ability", "activate", name));
         return head + string.Join(" ", sentences.Concat(tail));
     }
@@ -302,6 +302,14 @@ public static class Describe
         return tail != null ? c + ". " + tail[..^1] : c; // "… X damage to each opponent. X is the number of …"
     }
 
+    /// <summary>0.3.42 (§7): "attacking", "attacking or blocking" (a combat target's state, manifest combatTarget).</summary>
+    private static string CombatWords(string quality)
+    {
+        var q = ParseSelector(quality);
+        return !q.AnyOf.IsDefaultOrEmpty ? string.Join(" or ", q.AnyOf.SelectMany(m => L(m.State)))
+             : string.Join(" and ", L(q.State));
+    }
+
     private static string? QualityTargetOrNull(string? q) => q == null ? null : QualityTarget(ParseSelector(q));
     /// <summary>"legendary creature", "commander", "Human creature" (the equip quality as the target's noun).</summary>
     private static string QualityTarget(Selector q)
@@ -349,7 +357,7 @@ public static class Describe
         string? to = (e.Word != "" ? e.Word : e.TargetPlayer) switch
         {
             "targetAny" => "any target",
-            "targetCreature" => "target creature",
+            "targetCreature" => e.TargetQuality is { } cq ? $"target {CombatWords(cq)} creature" : "target creature", // 0.3.42 (§7)
             "targetPlayer" => "target player",
             "targetOpponent" => "target opponent",
             "you" => "you",
@@ -577,6 +585,13 @@ public static class Describe
     private static bool OnlySupertypes(Selector s) => !L(s.Supertypes).IsEmpty && L(s.Types).IsEmpty && L(s.Subtypes).IsEmpty
         && L(s.AnyTypes).IsEmpty && L(s.AnySubtypes).IsEmpty && L(s.Colors).IsEmpty && L(s.Stats).IsEmpty && L(s.Keywords).IsEmpty;
 
+    /// <summary>0.3.42 (§7): a `step` activateIf reads "Activate only during …" (no "if").</summary>
+    private static bool CondIsStep(string json)
+    {
+        using var d = JsonDocument.Parse(json);
+        return d.RootElement.TryGetProperty("condition", out var c) && c.GetString() == "step";
+    }
+
     /// <summary>0.3.39: a v0.6 condition (activateIf, trigger `condition`): controls, opponents, controlsCommander, is.</summary>
     private static string CondPhrase(string json)
     {
@@ -591,6 +606,7 @@ public static class Describe
             "opponents" => "you have " + (atLeast <= 1 ? "an opponent" : NumberWord(atLeast) + " or more opponents"),
             "controlsCommander" => "you control your commander",
             "firstCombatPhase" => "it's the first combat phase of the turn", // 0.3.42 (§5)
+            "step" => "during the end of combat step", // 0.3.42 (§7)
             "is" when sel != null => "it's " + IsPhrase(sel),
             _ => Marker,
         };
