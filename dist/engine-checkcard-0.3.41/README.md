@@ -1,9 +1,10 @@
-# engine-checkcard-0.3.40
+# engine-checkcard-0.3.41
 
 The MTG engine's card checker (`check-card`), published for the compiler's CI (reviewer item R-5). This folder is a
 framework-dependent `dotnet publish -c Release` (`-p:UseAppHost=false -p:DebugType=none`) of `src/MtgEngine.Tests`, built
-from the commit `BUILD.txt` names (the commit that adds this folder changes no code): engine 0.3.40 / Card DSL 0.27. No new
-card vocabulary; the manifest changes only its engine version (see `COMPILER_README.md` "Engine 0.3.40"). Run it with the
+from the commit `BUILD.txt` names (the commit that adds this folder changes no code): engine 0.3.41 / Card DSL 0.27. No new
+card vocabulary; the manifest changes only its engine version, and one verdict moves: `loyal_squire` fail → pass (see
+`COMPILER_README.md` "Engine 0.3.41"). Run it with the
 **.NET 10 runtime**: `dotnet MtgEngine.Tests.dll check-card <file.json>`. It prints a JSON report and exits **0** when every
 card passes, **2** when at least one card is unsupported (the reason names the construct) and none fails, **1** when any card
 fails or the file cannot be read. It reads no file but its argument, never the network or the clock (I1). Verify the files
