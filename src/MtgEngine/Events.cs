@@ -74,6 +74,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
 [JsonDerivedType(typeof(CastProhibitedEvent), "castProhibited")]
 [JsonDerivedType(typeof(ExtraPhaseAddedEvent), "extraPhaseAdded")]
+[JsonDerivedType(typeof(AttackerAddedEvent), "attackerAdded")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
@@ -295,6 +296,9 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
 public sealed record CastProhibitedEvent(int Seq, int PlayerIndex, int SourceStackId) : GameEvent(Seq);
 /// <summary>0.3.42 (v0.28, §5; 500.8): an additional combat phase will follow this one (Genji Glove), made by the resolving ability.</summary>
 public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEvent(Seq);
+/// <summary>0.3.42 (v0.28, §9; 508.4, 702.116a): a permanent was put onto the battlefield attacking DefenderPlayerIndex (myriad): it
+/// joins the combat's attackers without being declared (no attack triggers, no attack costs, not counted for "attacks alone").</summary>
+public sealed record AttackerAddedEvent(int Seq, int AttackerId, int DefenderPlayerIndex) : GameEvent(Seq);
 
 public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
@@ -378,6 +382,8 @@ public static class EventApplier
             DecisionLoggedEvent e => s,
             CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
             ExtraPhaseAddedEvent => s with { ExtraCombats = s.ExtraCombats + 1 },
+            AttackerAddedEvent e => s.Combat == null ? throw new InvalidOperationException($"AttackerAdded: no combat for {e.AttackerId}.")
+                : s with { Combat = s.Combat with { Attackers = s.Combat.Attackers.Add(new AttackerDecl(e.AttackerId, e.DefenderPlayerIndex)) } },
             BlockRequirementCreatedEvent e => s with { BlockRequirements = (s.BlockRequirements ?? ImmutableList<BlockAssignment>.Empty).Add(new BlockAssignment(e.BlockerId, e.AttackerId)) },
             CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only

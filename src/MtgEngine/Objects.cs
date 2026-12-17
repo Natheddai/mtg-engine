@@ -63,7 +63,10 @@ public sealed record GameObject(
     // choose ..."), set on the move event's new object by the entry replacement pass. Not a copiable value (707.2); a new object
     // (400.7) starts with none. Serialized only when set.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenType = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null,
+    // 0.3.42 (v0.28, §9; 702.116a): a myriad token: the id of the delayed trigger that exiles it at end of combat. Set on the token as
+    // it is created; a new object (400.7) has none. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExileMark = 0
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has

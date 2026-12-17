@@ -211,7 +211,10 @@ public sealed record EntryChoiceRequest(int RequestId, int PlayerIndex, int Entr
 /// <summary>0.3.29 (603.5, 608.2c, 608.2d; walkthrough 2026-12-03 §A, ruling 55a36c4): "you may" — the controller of the resolving
 /// ability (or of the spell) chooses whether to perform effect EffectIndex of stack item SourceStackId. Asked as the effect is
 /// reached during resolution; one type for every optional effect. Description: the effect's sentence.</summary>
-public sealed record OptionalEffectRequest(int RequestId, int PlayerIndex, int SourceStackId, int EffectIndex, string Description)
+/// 0.3.42 (v0.28, §9; 702.116a): ForPlayer = myriad's opponent: "create a token attacking this player?" (one request per opponent other
+/// than the defending player, in turn order from the controller); omitted otherwise.
+public sealed record OptionalEffectRequest(int RequestId, int PlayerIndex, int SourceStackId, int EffectIndex, string Description,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ForPlayer = null)
     : DecisionRequest(RequestId, PlayerIndex, "OptionalEffect");
 
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>

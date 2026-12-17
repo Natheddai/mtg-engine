@@ -857,6 +857,8 @@ public sealed partial class GameEngine
                 if (!AliveCheck(dpt.Players[0])) return RunTail(dpt with { Players = dpt.Players.RemoveAt(0) }, null); // §B4a: not dealt to a player who left
                 return DealAbilityDamage(dpt.SourceId, dpt.Controller, dpt.Amount, dpt.Players[0], null, dpt.Cause, dpt.Lki,
                     dpt.Players.Length == 1 ? dpt.Next : dpt with { Players = dpt.Players.RemoveAt(0) });
+            case ExileMarkedTail em:
+                return RunExileMarked(em, main); // 0.3.42 (§9; 702.116a)
             default: throw new InvalidOperationException($"bad tail {tail.GetType().Name}");
         }
     }
@@ -1378,6 +1380,10 @@ public sealed partial class GameEngine
             }
             else Pending = asked;
         }
+        else if (_myriad != null)
+        {
+            ran = MyriadAfterLeave(L, asked); // 0.3.42 (§9; 800.4a)
+        }
         else if (_triggerTargets != null)
         {
             // 0.3.28 (walkthrough §B): the placement is recomputed from state. The leaver's queued triggers left with them
@@ -1418,7 +1424,7 @@ public sealed partial class GameEngine
     private void ClearStaging()
     {
         _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
-        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; Pending = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; _myriad = null; Pending = null;
     }
 
     /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
@@ -3503,7 +3509,7 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sourceChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sourceChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; _myriad = null; return; }
             if (Pending is ReplacementOrderRequest or EntryChoiceRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest or CommanderZoneChoiceRequest) return; // unwound from a pause or a resolution-time choice (I)
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
@@ -4209,6 +4215,8 @@ public sealed partial class GameEngine
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }
+            if (top.Effect == CardEffect.AttackingCopies) { ResolveAttackingCopies(top); return; } // 0.3.42 (§9; 702.116a): myriad
+            if (top.Effect == CardEffect.ExileMarkedTokens) { ResolveExileMarked(top); return; } // 0.3.42 (§9): its end-of-combat exile
             if (top.Effect is CardEffect.ExtraCombat or CardEffect.UntapTriggerObject)
             {
                 ResolveExtraCombat(top); // 0.3.42 (§5; 500.8, 701.26b): Genji Glove

@@ -88,6 +88,12 @@ public enum CardEffect
     ExtraCombat,
     /// <summary>0.3.42 (v0.28, §5; 701.26b): a triggered "untap it" (the trigger object) on its own.</summary>
     UntapTriggerObject,
+    /// <summary>0.3.42 (v0.28, §9; 702.116a): myriad's "for each opponent other than defending player, you may create a token that's a
+    /// copy of that creature, tapped and attacking that player; exile the tokens at end of combat" (Blade of Selves).</summary>
+    AttackingCopies,
+    /// <summary>0.3.42 (§9; 702.116a): the delayed "exile the tokens at end of combat": every permanent whose ExileMark equals the
+    /// trigger's EffectValue.</summary>
+    ExileMarkedTokens,
     /// <summary>0.3.42 (v0.28, §6; 601.3): "you may cast target [card] from your graveyard this turn" (Norika): the trigger's chosen
     /// target is a card in its controller's graveyard; resolution grants a PlayPermission (from the graveyard, cast only, until end
     /// of turn). The "you may" is the permission itself.</summary>

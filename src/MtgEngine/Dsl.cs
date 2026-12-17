@@ -111,7 +111,7 @@ public static class DslVocabulary
             or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.AttachSourceTo or CardEffect.TapTarget or CardEffect.Transform
             or CardEffect.MoveZoneTo or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
-            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard => false, // 0.3.42
+            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard or CardEffect.AttackingCopies or CardEffect.ExileMarkedTokens => false, // 0.3.42
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to ReadsHiddenOrRandom"),
     };
     /// <summary>TEST-ONLY (0.3.41): 1 = the table without Search (the 605.1a ablation). Never set by engine code.</summary>
@@ -1668,6 +1668,7 @@ public static partial class DslLoader
         if (td0 != null && delayed != null && EffectFlag(e, "optional") && (TestDelayedAblation & DelayedAblation.AcceptOptional) == 0)
         { why = "delayed trigger optional (\"you may\") not implemented"; return null; }
         if (td0 != null && EffectFlag(e, "optional")) td0 = td0 with { Optional = true }; // 0.3.29 (v0.22): "you may" (603.5)
+        if (td0 is { Effect: CardEffect.AttackingCopies }) td0 = td0 with { Optional = false }; // 0.3.42 (§9): myriad asks once per opponent
         if (td0 != null && attachThenGrant)
         {
             if (td0.Effect != CardEffect.AttachSourceTo || delayed != null) { why = "trigger attach-then-grant not implemented in this shape"; return null; }
@@ -1796,6 +1797,16 @@ public static partial class DslLoader
             if (tgt != "triggerObject") { why = $"trigger untap '{tgt}' not implemented (the trigger object only)"; return null; }
             return new TriggerDef(ev, CardEffect.UntapTriggerObject, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
                 Pump: new AbilityEffect(CardEffect.UntapTriggerObject, 0, 0, "", null, null, "triggerObject"));
+        }
+        if (node == "attackingCopies") // 0.3.42 (v0.28, §9; 702.116a): myriad's expansion (Blade of Selves)
+        {
+            if (!v06Words) { why = "trigger effect 'attackingCopies' needs a v0.28 file"; return null; }
+            if (delayed != null || ev != TriggerEvent.Attacks || watch != null) { why = "attackingCopies needs a self 'attacks' trigger"; return null; }
+            if (!(e.TryGetProperty("for", out var acf) && acf.ValueKind == JsonValueKind.String && acf.GetString() == "otherOpponents")
+                || !(e.TryGetProperty("exileAtEndOfCombat", out var acx) && acx.ValueKind == JsonValueKind.True) || !EffectFlag(e, "optional")
+                || EffectFlag(e, "ifYouDid") || e.EnumerateObject().Any(p => p.Name is not ("node" or "for" or "exileAtEndOfCombat" or "optional")))
+            { why = "attackingCopies takes for otherOpponents, exileAtEndOfCombat true and optional true only"; return null; }
+            return new TriggerDef(ev, CardEffect.AttackingCopies, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope);
         }
         if (node == "additionalCombatPhase") // 0.3.42 (v0.28, §5; 500.8): "after this phase, there is an additional combat phase"
         {

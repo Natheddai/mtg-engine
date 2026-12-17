@@ -461,6 +461,9 @@ public sealed record V06Tables(
             // additional combat phase"; triggered only.
             ["untap"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch4Since),
             ["additionalCombatPhase"] = new(new(), DslVocabulary.Batch4Since),
+            // 0.3.42 (v0.28, §9; 702.116a): myriad's expansion: "for each opponent other than defending player, you may create a token
+            // that's a copy of that creature, tapped and attacking that player; exile the tokens at end of combat". Triggered (attacks) only.
+            ["attackingCopies"] = new(new() { ["for"] = Enum(new[] { "otherOpponents" }, true), ["exileAtEndOfCombat"] = new("bool", true) }, DslVocabulary.Batch4Since),
             // 0.3.42 (v0.28, §6; 601.3): "you may cast target enchantment card from your graveyard this turn" (Norika): `target` a
             // card in your graveyard (manifest triggerTarget.graveyardCard), cast only, until end of turn; triggered only.
             ["castFromGraveyard"] = new(new() { ["target"] = tgt, ["duration"] = Enum(new[] { "untilEndOfTurn" }, true) }, DslVocabulary.Batch4Since),
@@ -512,7 +515,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard" }; // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies" }; // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -549,7 +552,7 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
+                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since }),
             ["activated"] = new(true, false,
@@ -616,8 +619,8 @@ public sealed record V06Tables(
                 {
                     ["costs"] = new("costs"),
                     // 0.3.26 (v0.19): bushido N (702.45a); its expansion is the triggered ability (blocks or becomes blocked, pump).
-                    ["keyword"] = Enum(new[] { "bushido", "enchant", "equip", "landwalk", "livingWeapon", "protection", "reconfigure" }, true, new[] { "bushido", "equip", "landwalk", "protection" })
-                        with { ValuesSince = new() { ["bushido"] = DslVocabulary.BushidoSince, ["landwalk"] = DslVocabulary.Batch1Since, ["protection"] = DslVocabulary.Batch1Since } },
+                    ["keyword"] = Enum(new[] { "bushido", "enchant", "equip", "landwalk", "livingWeapon", "myriad", "protection", "reconfigure" }, true, new[] { "bushido", "equip", "landwalk", "myriad", "protection" })
+                        with { ValuesSince = new() { ["bushido"] = DslVocabulary.BushidoSince, ["landwalk"] = DslVocabulary.Batch1Since, ["myriad"] = DslVocabulary.Batch4Since, ["protection"] = DslVocabulary.Batch1Since } }, // 0.3.42: myriad (702.116)
                     ["from"] = ProtectionFrom with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.16a)
                     ["walk"] = Sel("landwalk") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.14a)
                     ["n"] = Int(false, 1) with { Since = DslVocabulary.BushidoSince }, // 0.3.26: a keyword's number (bushido N)
@@ -659,6 +662,8 @@ public sealed record V06Tables(
             ["bushido"] = "[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"blocks\",\"orOn\":[\"becomesBlocked\"],\"source\":{\"self\":true}},\"effects\":[{\"node\":\"pump\",\"target\":{\"self\":true},\"power\":\"$n\",\"toughness\":\"$n\",\"duration\":\"untilEndOfTurn\"}]}]",
             ["equip"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]}]",
             ["enchant"] = "[]",
+            // 0.3.42 (v0.28, §9; 702.116a): myriad is an attacks trigger; each instance triggers separately (702.116b).
+            ["myriad"] = "[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"attackingCopies\",\"for\":\"otherOpponents\",\"exileAtEndOfCombat\":true,\"optional\":true}]}]",
             ["livingWeapon"] = "[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"createToken\",\"name\":\"Phyrexian Germ\",\"types\":[\"Creature\"],\"power\":0,\"toughness\":0,\"target\":{\"controller\":\"you\",\"of\":\"player\"}},{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"ref\":\"createdByPreviousEffect\"}}]}]",
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
@@ -744,6 +749,7 @@ public sealed record V06Tables(
             new("bushidoNeedsN", "ability", "implies", new[] { M("kind", "eq", "\"keyword\""), M("keyword", "eq", "\"bushido\"") }, new[] { M("n", "present") }),
             new("nNeedsBushido", "ability", "forbids", new[] { M("n", "present"), M("keyword", "ne", "\"bushido\"") }, Array.Empty<Match>()),
             new("bushidoTakesNoCosts", "ability", "forbids", new[] { M("keyword", "eq", "\"bushido\""), M("costs", "present") }, Array.Empty<Match>()),
+            new("myriadTakesNoCosts", "ability", "forbids", new[] { M("keyword", "eq", "\"myriad\""), M("costs", "present") }, Array.Empty<Match>()), // 0.3.42 (702.116a)
             // E1: a permanent-watching source exists only for the object events above.
             new("watcherSourceNeedsWatcherEvent", "ability", "forbids",
                 new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, // 0.3.26 fix: + firstMainPhase (the tables over-promised it)
@@ -882,6 +888,7 @@ public sealed record V06Tables(
         // 0.3.42 (v0.28, §7): "target attacking (or blocking) creature" in an activated damage: types [Creature] and `state`, or `anyOf` of
         // one-value `state` members (Eiganjo, Desert); the target word targetCreature ANDed with the state (targetQuality).
         ["grantedManaAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since }, // 0.3.42 (§8): grantAbility of a mana ability (605.1a)
+        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities }, // 0.3.42 (§9): "equipped creature has myriad"
         ["grantAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", // 0.3.42 (§8)
             ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
@@ -1145,6 +1152,9 @@ public sealed record V06Tables(
     }
 
     /// <summary>0.3.42 (v0.28, §5): Genji Glove's two effects: untap the trigger object, then an additional combat phase.</summary>
+    /// <summary>0.3.42 (v0.28, §9): the keyword abilities a grantAbility may give (its expansion is the granted ability).</summary>
+    public static readonly string[] GrantedKeywordAbilities = { "myriad" };
+
     public static bool IsUntapThenExtraCombatShape(System.Text.Json.JsonElement effects)
     {
         if (effects.ValueKind != System.Text.Json.JsonValueKind.Array || effects.GetArrayLength() != 2) return false;

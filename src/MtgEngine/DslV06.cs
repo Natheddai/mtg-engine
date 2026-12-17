@@ -572,8 +572,12 @@ public sealed class V06Checker
             case "costs": Costs(v, ctx.Kind); break;
             case "ability": // 0.3.36 (v0.25, 113.10): a granted ability: activated or triggered, judged as a card's
                 if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an ability object"); break; }
-                if (!(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
-                { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated or triggered not implemented"); break; }
+                // 0.3.42 (v0.28, §9; manifest v06.grantedKeywordAbility): a keyword ability whose expansion is granted ("has myriad").
+                bool gkw = v.TryGetProperty("kind", out var gk0) && gk0.ValueKind == JsonValueKind.String && gk0.GetString() == "keyword"
+                           && InVersion(DslVocabulary.Batch4Since) && v.TryGetProperty("keyword", out var gkn) && gkn.ValueKind == JsonValueKind.String
+                           && V06Tables.GrantedKeywordAbilities.Contains(gkn.GetString());
+                if (!gkw && !(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
+                { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated, triggered or a granted keyword ability not implemented"); break; }
                 { var keep = _lastTarget; Ability(v, 1); _lastTarget = keep; }
                 break;
             case "abilities": // 0.3.27 (v0.20, 111.3): a token's own abilities, judged as a card's (one ability vocabulary)
@@ -1052,6 +1056,15 @@ public sealed class V06Checker
                     case "static":
                         if (a["ability"] is JsonObject ga) // 0.3.36: a granted ability is reduced like a card's own
                         {
+                            // 0.3.42 (v0.28, §9): a granted keyword ability is its expansion ("equipped creature has myriad"), one ability.
+                            if ((string?)ga["kind"] == "keyword" && (string?)ga["keyword"] is string gkw && t.KeywordExpansions.TryGetValue(gkw, out var gtmpl))
+                            {
+                                var gexp = JsonNode.Parse(ExpandTemplate(gtmpl, ga["costs"]?.ToJsonString() ?? "[]", ga["n"]?.ToJsonString()))!.AsArray();
+                                if (gexp.Count != 1 || gexp[0] is not JsonObject gea) throw new InvalidOperationException($"granted keyword '{gkw}' expansion is not one ability (not implemented)");
+                                ga.Clear();
+                                foreach (var (k, v) in gea.ToList()) { gea.Remove(k); ga[k] = v; }
+                                ga["expandedFrom"] = gkw;
+                            }
                             if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
                             else { ReduceActivateIf(ga); chk.ReduceEffects(ga); }
                         }

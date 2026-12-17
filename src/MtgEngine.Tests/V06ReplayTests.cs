@@ -45,8 +45,10 @@ public static class V06ReplayTests
     }
 
     // Fields added after 0.2.19 that the old logs' events now set, reset to their defaults. Add a field here only with a DECISIONS entry.
+    // 0.3.42 (D78): Player.SpellsCastThisTurn and GameState.CombatPhasesThisTurn fold from the old logs' own cast and step facts.
     internal static GameState WithoutPost0219Fields(GameState s)
-        => s with { Objects = s.Objects.ToImmutableDictionary(kv => kv.Key, kv => kv.Value with { AttackedTurn = 0 }) };
+        => s with { Objects = s.Objects.ToImmutableDictionary(kv => kv.Key, kv => kv.Value with { AttackedTurn = 0 }),
+            Players = s.Players.Select(p => p with { SpellsCastThisTurn = 0 }).ToImmutableArray(), CombatPhasesThisTurn = 0 };
 
     [MtgTest]
     public static void Test_CheckCard_ReportsCauseOnlyForRejectedV06Cards()

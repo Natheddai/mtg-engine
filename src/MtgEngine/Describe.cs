@@ -548,6 +548,8 @@ public static class Describe
             "grantKeyword" when s.Keyword is Keywords.CantBeBlocked or Keywords.CantAttack or Keywords.CantBlock
                 => $"{who} {s.Keyword switch { Keywords.CantBeBlocked => "can't be blocked", Keywords.CantAttack => "can't attack", _ => "can't block" }}{tail}.",
             "grantKeyword" => $"{who} {V("has", "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
+            "grantAbility" when s.GrantIndex is int mgi && def.GrantedAbilities is { } mga && mgi < mga.Count && mga[mgi].Trigger is { Effect: CardEffect.AttackingCopies }
+                => $"{who} {V("has", "have")} myriad{tail}.", // 0.3.42 (702.116a): a granted keyword reads as the keyword
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
                 GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
             "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
@@ -956,6 +958,7 @@ public static class Describe
             CardEffect.MustBlock when t.TargetSpec != null => $"have {TargetPhrase(t.TargetSpec)} block it this turn if able", // 0.3.42 (509.1c, D78)
             CardEffect.CastFromGraveyard when t.TargetSpec != null => $"you may cast target {Noun(ParseSelector(t.TargetSpec) with { Controller = null }, false)} from your graveyard this turn", // 0.3.42 (§6, 601.3)
             CardEffect.UntapTriggerObject => "untap it", // 0.3.42 (701.26b)
+            CardEffect.AttackingCopies => "for each opponent other than defending player, you may create a token that's a copy of this creature that's tapped and attacking that player. Exile the tokens at end of combat", // 0.3.42 (702.116a)
             CardEffect.ExtraCombat => (t.Pump is { Effect: CardEffect.UntapTriggerObject } ? "untap it. " : "") + "After this phase, there is an additional combat phase", // 0.3.42 (500.8)
             CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
                 + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"

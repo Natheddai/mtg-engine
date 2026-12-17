@@ -368,6 +368,8 @@ public static class V06GridTests
             // 0.3.26: bushido is a v0.19 value (valuesSince); this grid writes v0.6 files, so it is Vocabulary here. Its expansion
             // and the oracle at v0.19 are pinned in CommanderTriggerTests (Test_CT_Loader_*, Test_CT_Manifest_And_OracleGrid).
             if (kw.Name == "bushido") { Assert.Equal("rejected:Vocabulary", V06Grid.Show(lv), "keyword 'bushido' is v0.19 vocabulary"); continue; }
+            // 0.3.42: myriad is a v0.28 value (and its attackingCopies node a v0.28 node); pinned in Batch4MyriadTests.
+            if (kw.Name == "myriad") { Assert.Equal("rejected:Vocabulary", V06Grid.Show(lv), "keyword 'myriad' is v0.28 vocabulary"); continue; }
             if (kw.Name == "equip") Assert.Equal("supported", V06Grid.Show(lv), "keyword 'equip' is implemented (0.3.5 AE)");
             else Assert.Equal("rejected:Unimplemented", V06Grid.Show(lv), $"keyword '{kw.Name}' is structurally valid and not yet implemented");
             // the expanded abilities, written out by hand, take the same path
