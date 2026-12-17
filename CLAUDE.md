@@ -66,6 +66,7 @@ see "Hard rules" below.)
 - I21 — Selector evaluation reads only the characteristics view
 - I22 — Watcher triggers fire once per trigger group
 - I23 — Who controls a permanent is its derived controller
+- I24 — A preview never changes the game
 
 ## Rules interpretations
 When the CR is vague, silent or seems to conflict, the reviewer supplies a

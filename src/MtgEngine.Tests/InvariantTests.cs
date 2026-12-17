@@ -1274,6 +1274,33 @@ public static class InvariantTests
         Assert.True(Bad(typeof(I22Decoy).GetMethod("Leaves", BindingFlags.Public | BindingFlags.Static)!) != null, "decoy: a leaves arm calling HostOf is caught");
     }
 
+    /// <summary>I24 (0.3.41, D67): a preview never changes the game. Structural: the preview entry points (PreviewCombatFor,
+    /// PreviewBlocksFor, PreviewNotAllowed, OpenStaging, Refused, Norm) store no GameEngine field and call no state, pending, log
+    /// or submit writer; SandboxFor and EndRun store only `_preview` (the TEST-ONLY ablation path that runs on the real engine).
+    /// Control: SubmitDecision does write. Behavioural: after previews of a bushido combat the real state, log, sequence, pending
+    /// request and random stream are unchanged (PreviewTests checks this after every preview it makes); ablation OnRealEngine
+    /// grows the real log (Test_PS15_Ablation_OnRealEngine_Fails).</summary>
+    [MtgTest]
+    public static void Test_Inv24_PreviewNeverChangesTheGame()
+    {
+        const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly;
+        var writers = new HashSet<string> { "set_State", "set_Pending", "Append", "CommitLogged", "SubmitDecision", "AutoAdvance", "EmitPriorityRequest" };
+        IEnumerable<string> Writes(MethodBase m) => IlOps(m).Where(x =>
+            ((x.Op == OpCodes.Stfld || x.Op == OpCodes.Stsfld) && x.Member is FieldInfo f && f.DeclaringType == typeof(GameEngine))
+            || (x.Op == OpCodes.Call || x.Op == OpCodes.Callvirt) && x.Member is MethodInfo mi && mi.DeclaringType == typeof(GameEngine) && writers.Contains(mi.Name))
+            .Select(x => x.Member.Name);
+        MethodBase M(string n) => typeof(GameEngine).GetMethods(all).Single(x => x.Name == n);
+        foreach (var n in new[] { "PreviewCombatFor", "PreviewBlocksFor", "PreviewNotAllowed", "OpenStaging", "Refused", "Norm" })
+        {
+            var w = Writes(M(n)).ToList();
+            Assert.True(w.Count == 0, $"I24: {n} writes {string.Join(", ", w)}");
+        }
+        foreach (var n in new[] { "SandboxFor", "EndRun" })
+            Assert.True(Writes(M(n)).All(x => x == "_preview"), $"I24: {n} writes only _preview: {string.Join(", ", Writes(M(n)))}");
+        Assert.True(Writes(M("SubmitDecision")).Any(), "control: SubmitDecision writes (the scan is not blind)");
+        PreviewTests.Test_PS15_Preview_RealGameUntouched(); // the behavioural half
+    }
+
     /// <summary>I23 (ruling 7a205ad): outside the allowlist no engine method reads the
     /// stored GameObject.ControllerIndex; everything else goes through
     /// EffectHooks.DerivedController (CR 613.1b, layer 2). Allowlist: GameObject's own
@@ -1368,6 +1395,39 @@ public static class InvariantTests
     /// <summary>Members and types a method body references (call/callvirt/newobj/
     /// ldftn targets, field refs, and isinst/castclass/box/ldtoken types),
     /// read from its IL. Minimal ECMA-335 operand walker; test-only.</summary>
+    /// <summary>Like IlReferences, with each reference's opcode (stfld vs ldfld).</summary>
+    internal static IEnumerable<(OpCode Op, MemberInfo Member)> IlOps(MethodBase m)
+    {
+        byte[]? il = m.GetMethodBody()?.GetILAsByteArray();
+        if (il == null) yield break;
+        Type[]? typeArgs = m.DeclaringType != null && m.DeclaringType.IsGenericType ? m.DeclaringType.GetGenericArguments() : null;
+        Type[]? methodArgs = m.IsGenericMethod ? m.GetGenericArguments() : null;
+        int i = 0;
+        while (i < il.Length)
+        {
+            short v = il[i++];
+            if (v == 0xFE) v = unchecked((short)(0xFE00 | il[i++]));
+            var op = OpCodesByValue[v];
+            int size = op.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, i),
+                _ => 4,
+            };
+            if (op.OperandType is OperandType.InlineMethod or OperandType.InlineField)
+            {
+                MemberInfo? r = null;
+                try { r = m.Module.ResolveMember(BitConverter.ToInt32(il, i), typeArgs, methodArgs); }
+                catch (ArgumentException) { }
+                if (r != null) yield return (op, r);
+            }
+            i += size;
+        }
+    }
+
     internal static IEnumerable<MemberInfo> IlReferences(MethodBase m)
     {
         byte[]? il = m.GetMethodBody()?.GetILAsByteArray();

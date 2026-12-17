@@ -39,6 +39,8 @@ public static partial class FuzzTests
     public const int LogCap = 20000;
     /// <summary>0.3.32: called with each finished game (the `fuzz-digest` command). Null in the suite.</summary>
     internal static Action<ulong, GameEngine>? OnGameEnd;
+    /// <summary>0.3.41: called at each DeclareBlockersRequest the fuzz agent answers, before it answers (test-only; null in the suite).</summary>
+    internal static Action<GameEngine, DeclareBlockersRequest>? OnBlockersRequest;
     /// <summary>0.3.32: called at each decision of RunOneManaAwareSeed's loop, before the bot answers (PlayerSurfaceTests). Null in the suite.</summary>
     internal static Action<ulong, GameEngine>? OnStep;
     /// <summary>Per-run reach: number of games that hit each commit-path feature the fuzz
@@ -1095,6 +1097,7 @@ public static partial class FuzzTests
                 }
             case DeclareBlockersRequest dbr:
                 {
+                    OnBlockersRequest?.Invoke(eng, dbr); // 0.3.41: the menace-diff proof's seam (test-only; null in the suite)
                     var asg = new List<BlockAssignment>();
                     foreach (var o in dbr.LegalBlockers)
                     {
@@ -1230,8 +1233,10 @@ public static partial class FuzzTests
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
     internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
     internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false,
-        bool restore0339 = false)
+        bool restore0339 = false, bool restore0340 = false)
     {
+        // 0.3.41 (O-48): the 0.3.40 block legality (D7 M1 and menace attackers listed for a lone blocker), for the digest proof.
+        GameEngine.TestBlockAblation = restore0340 ? GameEngine.BlockAblation.AcceptShortMenace | GameEngine.BlockAblation.ListShortMenace : GameEngine.BlockAblation.None;
         // 0.3.40 (D75): the 0.3.39 source set and order, and no cast refusal (the digest proof).
         GameEngine.TestTreasureAblation = restore0339 ? GameEngine.TreasureAblation.Restore0339 : GameEngine.TreasureAblation.None;
         TestExcludeMultiType = excludeMultiType;
@@ -1253,10 +1258,87 @@ public static partial class FuzzTests
                 try { RunOneManaAwareSeed(seed); }
                 catch (Exception e) { throw new InvalidOperationException($"fuzz-digest: seed {seed} threw", e); } // name the seed
         }
-        finally { OnGameEnd = null; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; }
+        finally { OnGameEnd = null; GameEngine.TestBlockAblation = GameEngine.BlockAblation.None; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
         Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");
         return 0;
+    }
+
+    /// <summary>0.3.41 (O-48, review change 2): runs each of the 1000 digest games with the 0.3.40 block legality and with 0.3.41's,
+    /// and for each game whose log differs, names the first differing log index and checks that it is a blocker declaration at
+    /// which the 0.3.40 run had a "menace-short" point: an attacker needing N blockers with 1..N-1 creatures able to block it, or a
+    /// lone block on it left standing. Everything after that index follows from it (the game is deterministic from its log).
+    /// Prints one line per changed game and a RESULT line; exit 1 if any changed game's first difference is anywhere else.</summary>
+    internal static int RunMenaceDiff(string? path, ulong first = 0, ulong count = 1000, bool verbose = false)
+    {
+        var lines = new System.Text.StringBuilder();
+        int changed = 0, bad = 0;
+        static List<string> Ser(List<GameEvent> log) => log.Select(ev => GameSerialization.LogToJson(new List<GameEvent> { ev })).ToList();
+        List<GameEvent>? oldEv = null, newEv = null;
+        for (ulong seed = first; seed < first + count; seed++)
+        {
+            var points = new Dictionary<int, (int ReqId, string What)>(); // log count at the request -> (its request id, why)
+            List<string>? oldLog = null, newLog = null; oldEv = newEv = null;
+            try
+            {
+                GameEngine.TestBlockAblation = GameEngine.BlockAblation.AcceptShortMenace | GameEngine.BlockAblation.ListShortMenace;
+                OnBlockersRequest = (eng, dbr) =>
+                {
+                    var c = eng.State.Combat;
+                    if (c == null) return;
+                    foreach (var a in c.Attackers)
+                    {
+                        if (a.RemovedFromCombat || !eng.State.Objects.TryGetValue(a.AttackerId, out var ao)) continue;
+                        int min = eng.MinimumBlockers(ao);
+                        if (min < 2) continue;
+                        int standing = c.Blockers.Count(b => b.AttackerId == a.AttackerId);
+                        int able = a.DefenderPlayerIndex == dbr.PlayerIndex ? eng.AbleBlockerCount(a.AttackerId, dbr.PlayerIndex) : 0;
+                        if ((standing >= 1 && standing < min) || (able >= 1 && able < min))
+                            points[eng.Log.Count] = (dbr.RequestId, $"attacker #{a.AttackerId} needs {min}: {able} able, {standing} standing; defender seat {dbr.PlayerIndex}");
+                    }
+                };
+                OnGameEnd = (_, e) => oldEv = e.Log.ToList();
+                RunOneManaAwareSeed(seed);
+                GameEngine.TestBlockAblation = GameEngine.BlockAblation.None;
+                OnBlockersRequest = null;
+                OnGameEnd = (_, e) => newEv = e.Log.ToList();
+                RunOneManaAwareSeed(seed);
+            }
+            finally { OnGameEnd = null; OnBlockersRequest = null; GameEngine.TestBlockAblation = GameEngine.BlockAblation.None; }
+            if (GameSerialization.LogToJson(oldEv!) == GameSerialization.LogToJson(newEv!)) continue;
+            oldLog = Ser(oldEv!); newLog = Ser(newEv!);
+            changed++;
+            int i = 0;
+            while (i < oldLog!.Count && i < newLog!.Count && oldLog[i] == newLog[i]) i++;
+            string Kind(List<string> l) => i < l.Count ? System.Text.RegularExpressions.Regex.Match(l[i], "\"(\\$type|kind|Kind|type)\"\\s*:\\s*\"([^\"]+)\"").Groups[2].Value : "(end)";
+            // A menace block's events: from the request (its log count) to the DecisionLoggedEvent of that request, the blockers
+            // declaration and that decision record are the only events whose difference counts as "at the menace block".
+            static bool BlockEvent(List<GameEvent> l, int k, int reqId) => k < l.Count && (l[k] is BlockersDeclaredEvent
+                || l[k] is DecisionLoggedEvent { Request: DeclareBlockersRequest r } && r.RequestId == reqId);
+            string? at = null;
+            foreach (var (p0, pt) in points)
+            {
+                if (p0 > i) continue;
+                int end = oldEv!.FindIndex(p0, ev => ev is DecisionLoggedEvent { Request: DeclareBlockersRequest r } && r.RequestId == pt.ReqId);
+                if (end >= i && BlockEvent(oldEv!, i, pt.ReqId) && BlockEvent(newEv!, i, pt.ReqId)) { at = pt.What; break; }
+            }
+            bool ok = at != null;
+            if (!ok) bad++;
+            if (verbose)
+            {
+                lines.Append($"points: {string.Join("; ", points.Select(kv => kv.Key + "=" + kv.Value.What))}\n");
+                for (int k = Math.Max(0, i - 3); k <= i + 1; k++)
+                {
+                    if (k < oldLog.Count) lines.Append($"old[{k}] {oldLog[k][..Math.Min(600, oldLog[k].Length)]}\n");
+                    if (k < newLog.Count) lines.Append($"new[{k}] {newLog[k][..Math.Min(600, newLog[k].Length)]}\n");
+                }
+            }
+            lines.Append($"{seed} first-diff {i} of {oldLog.Count}/{newLog!.Count} old={Kind(oldLog)} new={Kind(newLog)} {(ok ? "menace-short: " + at : "NOT AT A MENACE-SHORT BLOCK")}\n");
+        }
+        lines.Append($"RESULT menace-diff: {changed} of {count} games changed, {changed - bad} first differ at a menace-short blocker declaration, {bad} elsewhere\n");
+        if (path != null) System.IO.File.WriteAllText(path, lines.ToString());
+        Console.Write(lines.ToString());
+        return bad == 0 ? 0 : 1;
     }
 }

@@ -74,6 +74,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D64 | 0.3.32, the player surface | Hidden information is enforced at the surface, not in state: a player program holds a `PlayerSeat` (its view, its request, a submit for its seat only, card facts it may know); views and `Payable`/`Affordable`/`ManaPlan` are computed on demand, never stored or logged; a rejection naming an id the seat may not see is one generic message; `State` and the test hooks are internal; the log text uses `\n` everywhere. |
 | D65 | 0.3.33, multi-type cards | A card is the set of its printed types (300.2): `CardKind` is removed, `CardDefinition.Types` is the one source, the `Is*` predicates mean "has this printed type" and every in-game check reads the derived view; the implemented sets are one table (`DslVocabulary.TypeSetProblem`, manifest `v06.cardTypeSets`) |
 | D66 | 0.3.33, .NET 10 (no version cut) | The engine, its tests and the single-assembly gate target `net10.0` (LTS); .NET 8 is out of support. Behaviour, logs and the manifest are unchanged; frozen `dist/` folders keep their .NET 8 builds |
+| D67 | 0.3.41, combat preview | `PreviewCombat`/`PreviewBlocks` run on a sandbox `GameEngine` (redacted state, log copy, fixed random stream, staging must be clear) that never changes the real game (I24); defaults are the first option listed and named in `Choices`; hidden or random reads, unanswered requests and budget stops are `Flags`, never exceptions; menace minimums generalised to every "N or more" rule (802.4b-style, retires D7) |
 | D68 | 0.3.34, mana abilities while paying | Targets are chosen before paying (601.2c) and a short pool is topped up by the payer's {T}-only mana sources at 601.2g (`ManaSourcesRequest`, staged, committed first); an activation offers the targets those sources can pay for (declared approximation until cancel exists); other mana abilities stay "float first" (D67 is reserved for the combat preview) |
 | D69 | 0.3.36, card batch 1 (Equipment and keyword grants) | Protection, shroud, landwalk and granted ward are keywords (canonical `protection:<C>`, `landwalk:<selector>`, `ward:<mana>`), so layer 6 grants and "loses all abilities" handle them; every target path asks one `WhyUntargetable`, blocking one `WhyCantBlock`; a granted ability lives on its source's definition and reaches the host by a layer-6 entry; static `while` conditions read "you" as the source's controller (109.5) |
 | D70 | 0.3.37, card batch 2 (triggers, counters, conditions) | Cast, tapped and target triggers are detected from the logged event in `Append` (never in replay); "that player" / "that much" / the trigger object are stamped on the queued trigger (I7); a triggered chosen target of any controller (players too) goes through one legality path (`TriggerTargetLegal`) with ward paid from the pool at placement; hone counters are a rule of the counter read in `LayeredPT`; a v0.6 intervening-if rides whole and is read at trigger, placement and resolution; new keyword values carry `keywordsSince` |
@@ -110,6 +111,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   or more"; the fuzz blocker auto-adds a second eligible blocker when one is
   missing, returns false when illegal). Keeps random games legal without a
   full constraint solver.
+  *Retired by 0.3.41 (D67 (5)): the engine itself enforces every "can't be blocked except by N or more" minimum.*
 - 2026-11-11 (0.2.12) — Spell-position shields are controller-anchored
   (`ControllerIndex` snapshot on the entry; `ControllerOf` prefers it). The
   granting spell object may cease to exist (Twincast copies), so derivation
@@ -887,3 +889,17 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   random agent now pays with sacrifice sources, so the digest moves; `fuzz-digest - restore-0.3.39` (the ablation switch set to
   0.3.39's behaviour) gives the 0.3.39 digest, shown in the report. The random agent tries other targets after a target
   refusal and cancels when every target is refused.
+- 2026-12-17 (0.3.41, combat preview, ruling ENGINE-2026-12-17-combat-preview + credit-rules, review bb8ae06) — **D67.**
+  (1) *Sandbox.* `PreviewCombat` and `PreviewBlocks` (PlayerApi 1.5.0) build a second `GameEngine` with a private constructor:
+  the real state with every card the asking seat may not see replaced by a placeholder definition (a commander keeps its
+  identity, 903.3), a copy of the log, fresh engine memory, and a fixed random stream. Every engine field is classified in
+  `SandboxFieldTable` (copied, fresh, staging, scratch); a preview is refused while any staging field is set. The real engine is
+  only read (I24). (2) *Driving.* The sandbox plays the proposal to the end of combat with everyone passing; each other question
+  takes the first option listed and is named in `Choices` with its rule (review Q2). A trigger whose effect reads a hidden zone or
+  a random number (`DslVocabulary.ReadsHiddenOrRandom`) is left out and flagged; a request the sandbox never answers ends the run
+  with the `Unexpected` flag, never an exception (review Q3). (3) *Result.* Per creature: power and toughness when damage
+  begins, damage dealt and taken per step, dies, left to, removed from combat; per player: life, commander damage, poison,
+  would-lose. (4) *Cost.* A preview on the asking seat's own turn meets the 1 s p95 target; one that advances to the next turn
+  does not (engine per-pass cost; report finding). (5) *Menace.* `Keywords.BlockMinimums` gives every "can't be blocked except
+  by N or more" minimum; `CanBlock`, `MinimumBlockers` and `SubmitDeclareBlockers` enforce it (retires D7). The fuzz digest
+  moves at 2 of 1000 games, both first differing at a menace-short block (`menace-diff`); `restore-0.3.40` gives 0.3.40's digest.

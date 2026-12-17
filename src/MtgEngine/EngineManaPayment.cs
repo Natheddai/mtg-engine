@@ -85,14 +85,14 @@ public sealed partial class GameEngine
             try { def = Cards.Get(bo.DefinitionId); } catch { continue; }
             if (ManaTapSick(bo)) continue; // 302.6
             var mana = ManaAbilitiesOf(bo);
-            for (int mi = 0; mi < mana.Count; mi++) res.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id, mi));
+            for (int mi = 0; mi < mana.Count; mi++) res.Add(new AvailableAction(PriorityActionType.ActivateManaAbility, bid, def.Id, mi) { IsManaAbility = true });
         }
         foreach (var id in State.Battlefield.Concat(State.Players[pi].Hand))
         {
             if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
             foreach (var ab in def.Activated)
                 if (ab.IsManaAbility && ab.TargetsRequired == 0 && WhyCannotActivate(pi, id, ab.Index) == null)
-                    res.Add(new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards) });
+                    res.Add(new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards), IsManaAbility = ab.IsManaAbility, TargetsRequired = ab.TargetsRequired });
         }
         return res;
     }

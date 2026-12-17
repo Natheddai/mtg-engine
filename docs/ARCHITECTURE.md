@@ -193,6 +193,10 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   (`AbilityOfItem`). Trigger subjects: `TriggerDef.Partner` (`DetectBlockTriggers`), `AbilityEffect.TriggerObject` on the trigger's `Pump` slot,
   stamped when it is queued (`EngineWatchers.cs`), resolved with `GrantToObject` in `Engine.cs`.
 - Dice (0.3.30, D62: 706): `EngineDice.cs` (`RollDiceNow`, `DetectRollTriggers`, `TestRollDice`); `DiceRolledEvent` in `Events.cs`; `CardEffect.RollDice` runs in `EngineActivated.cs` (`RunAbilityEffect`) and, for a trigger, from `Engine.cs` via the stack item's `Pump` slot.
+- Combat preview (0.3.41, D67, I24): `EnginePreview.cs` (`PreviewCombatFor`, `PreviewBlocksFor`, the sandbox constructor
+  `GameEngine(real, seat)`, `Redact`, `SandboxFieldTable`, the driver and result records); hooks in `Engine.cs` read
+  `_preview` (log floor, trigger drop, damage start, priority). Block minimums: `Keywords.BlockMinimums` (`Cards.cs`), enforced
+  in `CanBlock`/`MinimumBlockers`/`SubmitDeclareBlockers` (`Engine.cs`).
 - Controller reads (0.3.9, I23): rules code asks `EffectHooks.DerivedController` (via `EffectHooks.Ctl(o, state, cards,
   StoredCtl group)`); the stored `GameObject.ControllerIndex` is the layer-2 base, read only by appliers, the derivation and
   construction sites.

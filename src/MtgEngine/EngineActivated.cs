@@ -89,6 +89,9 @@ public sealed partial class GameEngine
         return true;
     }
 
+    /// <summary>TEST-ONLY (0.3.41, ask 1's agreement test): the engine's own 605.1a answer for this object's ability, or null.</summary>
+    internal bool? AbilityIsManaForTest(int objId, int idx) => TryAbility(objId, idx, out _, out _, out var ab) ? ab.IsManaAbility : null;
+
     private bool TryAbility(int objId, int idx, out GameObject obj, out CardDefinition def, out ActivatedDef ab)
     {
         obj = null!; def = null!; ab = null!;
@@ -224,7 +227,7 @@ public sealed partial class GameEngine
             if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
             foreach (var ab in def.Activated)
             {
-                var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards) };
+                var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards), IsManaAbility = ab.IsManaAbility, TargetsRequired = ab.TargetsRequired };
                 if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && PoolPayableTargetOptions(id, def, ab, pi).IsEmpty))
                 {
                     yield return (act, false);

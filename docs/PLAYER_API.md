@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.4.0)
+# Player surface (`PlayerApi` 1.5.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -21,7 +21,13 @@ d4d8d32-treasure-cancel, review 0848ff3, D75):** a mana ability that taps and/or
 source (§4), sacrificed last and marked `Sacrifices` on `ManaStep` and `ManaSourceOption`; a cast or activation nothing can
 pay for is refused at its start, and a target that makes a cast unpayable is refused at the target prompt (§4a);
 `DecisionRequest.Cancelable` and `CancelResponse` back out of a cast or activation (§4b). The flags are never serialized;
-`CancelResponse` is a logged response, so a 1.3.0 program reads every log that has none; additive.
+`CancelResponse` is a logged response, so a 1.3.0 program reads every log that has none; additive. **1.5.0 (engine 0.3.41,
+rulings combat-preview and credit-rules, review bb8ae06, D67):** the combat preview, `PlayerSeat.PreviewCombat` and
+`PlayerSeat.PreviewBlocks` (§4c), which never change the game (I24); `AvailableAction.IsManaAbility` and `TargetsRequired`,
+`CardFactsView.TargetsRequired`, `AdventureTargetsRequired` and `EntersTapped` (§1); none of them goes into a log, so 1.4.0
+records and logs read the same; additive. The engine now enforces every "can't be blocked except by N or more" minimum (menace:
+2) when blocks are declared (802.4b; D7 retired), so a program that declared one blocker for a menace attacker now gets a
+rejection naming the minimum; `PreviewBlocks` says the minimum.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -64,6 +70,9 @@ every listed member's shape and meaning unchanged is a **patch**. Only the membe
 | `PlayerSeat.CardFacts(string definitionId) → CardFactsView?` | A card's printed facts, only for cards this seat may know (section 2a). | Bots need costs, types and P/T of what they see. |
 | every `DecisionRequest` / `DecisionResponse` record in `Decisions.cs`, and the records they carry (`AvailableAction`, `ManaStep`, `TargetOption`, `Target`, `ManaAllocation`, `AttackerOption`, `AttackerInfo`, `BlockerOption`, `AttackAssignment`, `BlockAssignment`) | The decision protocol: each request lists every legal answer; the program picks one. | Already shaped for this. |
 | `AvailableAction.Payable`, `.Affordable`, `.ManaPlan`; `ManaStep` | Section 4. | So no program re-derives costs. |
+| `AvailableAction.IsManaAbility`, `.TargetsRequired` (1.5.0, never serialized) | Whether the entry is a mana ability by the engine's own test (605.1a); how many targets its next target request asks for (0 or 1 today). | So a bot needn't guess either from the card. |
+| `CardFactsView.TargetsRequired`, `.AdventureTargetsRequired`, `.EntersTapped` (1.5.0) | Targets of the card's spell and of its Adventure; true when it always enters tapped (a conditional one is false: the engine decides as it enters). | Planning a turn. |
+| `PlayerSeat.PreviewCombat`, `.PreviewBlocks` (1.5.0) | Section 4c. | So a bot can weigh attacks and blocks with the engine's own rules. |
 | `PlayerView` and the records it carries; `CardFactsView`; `GameStatusView` | Sections 2, 2a, 5. | |
 | `SubmitResult`, `Rejection` | The answer's outcome (I15: rejected, never thrown). | |
 | the value types those records use: `TurnStep`, `PriorityActionType`, `TargetType`, `Zone`, `StackItemKind`, `ManaColor`, `ManaCost`, `ManaPool` (fields, `Total`, `CanPay`, `ForColor`) | | |
@@ -319,6 +328,43 @@ public sealed record CancelResponse(int RequestId, int PlayerIndex) : DecisionRe
 - Backing out of a cast that could be completed is not a CR action; it is a declared digital-play choice (D75), allowed only
   while nothing is committed, so it is 734.1's result with nothing to reverse.
 
+## 4c. Combat preview (1.5.0: `PreviewCombat`, `PreviewBlocks`; D67, I24)
+```csharp
+public CombatPreview PreviewCombat(CombatProposal proposal);                       // on PlayerSeat
+public BlocksPreview PreviewBlocks(int attackingSeat, ImmutableArray<AttackAssignment> attacks);
+public sealed record CombatProposal(int AttackingSeat, ImmutableArray<AttackAssignment> Attacks,
+    ImmutableArray<BlockAssignment> Blocks, ImmutableArray<BlockerOrderProposal> Orders);
+public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvanced, ImmutableArray<CreatureOutcome> Creatures,
+    ImmutableArray<PlayerOutcome> Players, ImmutableArray<PreviewChoice> Choices, ImmutableArray<PreviewFlag> Flags, bool Complete);
+```
+- **What it answers:** "if these creatures attack and those block, what happens?" The engine copies the game into a private
+  sandbox engine and plays the combat through its own code from the attacks on: attack triggers, blocks (509.1), bushido and
+  other block triggers, first-strike and regular damage steps (510.4), state-based actions after each step (704), commander
+  damage (704.6c), lifelink, trample, deathtouch, removal from combat (506.4). The real game (state, log, sequence, pending
+  request, random stream) is only read (I24).
+- **When:** while a priority, declare attackers or declare blockers request is pending and nothing is staged (a cast,
+  activation, payment, search, 616.1 pause or trigger target being chosen): otherwise a rejection (I15). Any seat may ask about
+  any seat's combat: from another point the run passes priority (and turns, `TurnsAdvanced`) to reach it. Once the attacking
+  seat has declared attackers, the proposal must name exactly those attacks.
+- **Defaults, each named in `Choices` with its rule:** every priority is a pass (nobody casts or activates; flag
+  `NoOtherActions`); seats other than the attacker declare no attackers (508.1); a defending seat blocks with the proposal's
+  blocks it controls, else none (509.1a); damage assignment order as given, else listed (510.1c); triggers in listed order
+  (603.3b); 616.1 replacements in listed order; a trigger's target is the first option (603.3d); "you may" is yes (603.5); the
+  command zone is yes; a discard is the first cards listed (514.1); an entry choice is the first option.
+- **Hidden information:** the sandbox replaces every card the asking seat may not see (libraries, other seats' hands; a
+  commander keeps its identity, 903.3) with a placeholder and fixes the random stream, so the answer depends only on what the
+  seat may see. A trigger that would draw, search or roll (`DslVocabulary.ReadsHiddenOrRandom`) is left out (flag
+  `LeftOutHidden` or `Random`); anything else that touches a hidden zone runs on placeholders (flag `HiddenZoneTouched`).
+- **Outcomes:** each combatant's power and toughness as the first combat damage step begins, the damage it deals and is dealt
+  (`DamageLine.Step`: 1 first strike, 2 regular, 0 another step), whether it dies or leaves and where, removal from combat;
+  each player's life before and after, combat damage taken, life gained, commander damage after, poison, and whether they
+  would lose (with the rule; the engine's own SBAs, so life and 21 commander damage, not yet ten poison: O-40). `Complete` is false when the run stopped early: a budget (flag `Budget`) or a request the sandbox
+  never answers (flag `Unexpected`, naming it).
+- **`PreviewBlocks`:** for each attacker, the creatures of its defending seat that could block it (the engine's own
+  `DeclareBlockersRequest` list) and `MinimumBlockers` (2 for menace, 702.111b; every "N or more" rule).
+- Not promised: the text of `Choices` and `Flags` (for humans); the time a preview takes (it plays the turn through: a preview
+  of the next seat's combat costs more than one of your own).
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -439,5 +485,14 @@ What the engine promises to a player program and a runner:
 - The new offers' log change, bounded (fuzz seeds 0–49, each run with the offers hidden and shown): the same events, except
   logged priority requests that list extra `ActivateAbility` entries (each offered with a plan); without them the request
   and its response are byte-identical.
+- **Combat preview** (`PreviewTests`, 1.5.0): bushido (Konda, Devoted Retainer), first strike with SBA after each step and
+  removal from combat, double strike, trample, deathtouch and lifelink, commander damage (704.6c), 616.1 both orders, another
+  seat's combat next turn, an attack trigger's target, hidden triggers left out, an unexpected request stopping honestly,
+  rejections (a hidden id named generically), `PreviewBlocks` against the engine's own request; each compared with the game
+  played with the same defaults, and the real engine checked unchanged after every preview (I24). Non-interference: the same
+  answer with every hidden card permuted. Every engine field named by reflection; staging clear at every allowed point of the
+  four-deck and fuzz games; the log readers listed (IL). Ablations: the run on the real engine, no redaction and no drop, the
+  drop off, bushido dropped, the first-strike step skipped, the last-listed 616.1 order, commander damage read early, the
+  flying check removed.
 - `VerifyReplay` and `Status` on fuzz games (and a changed life total found as `players`); the log text without `\r`
   (ablation: the OS newline kept); the version and the handle.

@@ -13,7 +13,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.4.0"; // 1.4.0 (engine 0.3.40, D75): DecisionRequest.Cancelable and CancelResponse, ManaStep.Sacrifices and ManaSourceOption.Sacrifices, sacrifice sources in Affordable, ManaPlan and the sources step, the start and target refusals; flags never serialized; additive. 1.3.0 (engine 0.3.39, D74): AvailableAction.Sentence, AbilityTargetsRequest.Sentence, SearchLibraryRequest.Sentence, CardDefinitions on the search, arrange and assign requests, CardFactsView.Abilities; never serialized; additive. 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
+    public const string Version = "1.5.0"; // 1.5.0 (engine 0.3.41, D67): PreviewCombat and PreviewBlocks (CombatProposal, CombatPreview, BlocksPreview, flags and named defaults), AvailableAction.IsManaAbility and TargetsRequired, CardFactsView.TargetsRequired, AdventureTargetsRequired and EntersTapped; additive. 1.4.0 (engine 0.3.40, D75): DecisionRequest.Cancelable and CancelResponse, ManaStep.Sacrifices and ManaSourceOption.Sacrifices, sacrifice sources in Affordable, ManaPlan and the sources step, the start and target refusals; flags never serialized; additive. 1.3.0 (engine 0.3.39, D74): AvailableAction.Sentence, AbilityTargetsRequest.Sentence, SearchLibraryRequest.Sentence, CardDefinitions on the search, arrange and assign requests, CardFactsView.Abilities; never serialized; additive. 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -85,6 +85,14 @@ public sealed record CardFactsView(string DefinitionId, string Name, ManaCost? M
     /// <summary>1.3.0 (engine 0.3.39, D74): Abilities[i] is the sentence of the definition's printed activated ability i (CardDefinition
     /// .Activated, the AbilityIndex of an ActivateAbility entry). Granted abilities are not the definition's: AvailableAction.Sentence names them.</summary>
     public ImmutableArray<string> Abilities { get; init; } = ImmutableArray<string>.Empty;
+    /// <summary>1.5.0 (engine 0.3.41, ask 2): how many targets casting this card's spell asks for (0 or 1).</summary>
+    public int TargetsRequired { get; init; }
+    /// <summary>1.5.0 (ask 2): how many targets casting its Adventure asks for; 0 when it has none.</summary>
+    public int AdventureTargetsRequired { get; init; }
+    /// <summary>1.5.0 (ask 4; 614.1c-d): true when the card always enters tapped: its card-level entersTapped flag, or a self
+    /// entersBattlefield replacement enterTapped with no unless, reveal or while condition. False for a conditional one (a check
+    /// land), whose application the engine decides as the card enters.</summary>
+    public bool EntersTapped { get; init; }
 }
 
 /// <summary>What a player program holds (ruling f6653ff item 1): one seat's view, that seat's pending request, a submit that
@@ -116,6 +124,16 @@ public sealed class PlayerSeat
     /// <summary>The printed facts of <paramref name="definitionId"/> if this seat may know that card (it is in this seat's own
     /// decklist, or appears in its current view or pending request), else null (the same null for an unknown id).</summary>
     public CardFactsView? CardFacts(string definitionId) => _engine.CardFactsFor(Seat, definitionId);
+
+    /// <summary>1.5.0 (D67, I24): what would happen if this combat were fought, as this seat may know it. Plays the fight out on a
+    /// private copy in which nobody casts or activates anything and the cards this seat can't see are placeholders; every choice
+    /// made for a player is named in Choices. The game is not changed. Allowed while a priority, declare attackers or declare
+    /// blockers request is pending, for any seat's combat (the run passes turns to reach it, named in Flags).</summary>
+    public CombatPreview PreviewCombat(CombatProposal proposal) => _engine.PreviewCombatFor(Seat, proposal);
+
+    /// <summary>1.5.0: for these attacks, which creatures each defending seat could block each attacker with, and how many
+    /// blockers each attacker needs (2 for menace, 702.111b). The game is not changed.</summary>
+    public BlocksPreview PreviewBlocks(int attackingSeat, ImmutableArray<AttackAssignment> attacks) => _engine.PreviewBlocksFor(Seat, attackingSeat, attacks);
 }
 
 public sealed partial class GameEngine
@@ -212,7 +230,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>TEST-ONLY ablations of the player surface (each shown failing in PlayerSurfaceTests). Never set by engine code.</summary>
-    [Flags] internal enum ViewAblation { None = 0, LeakOpponentHandDef = 1, NamedHiddenRejection = 2, CardFactsForAnyLoaded = 4, PlanDropsStep = 8, SearchToOtherSeats = 16 }
+    [Flags] internal enum ViewAblation { None = 0, LeakOpponentHandDef = 1, NamedHiddenRejection = 2, CardFactsForAnyLoaded = 4, PlanDropsStep = 8, SearchToOtherSeats = 16, AdventureTargetsFromCard = 32, EntersTappedFlagOnly = 64 }
     internal static ViewAblation TestViewAblation { get; set; }
 
     /// <summary>A commander card's definition id by its key (903.3: which cards are commanders is public), or "" if none is found.</summary>
@@ -287,8 +305,19 @@ public sealed partial class GameEngine
         return new CardFactsView(def.Id, def.Name, def.Cost, def.Cost?.Total ?? 0, types, (def.Subtypes ?? new List<string>()).ToImmutableArray(),
             (def.Colors ?? new List<string>()).ToImmutableArray(), def.Power, def.Toughness,
             (def.Keywords ?? new List<string>()).ToImmutableArray(), def.AdventureId, Describe.Card(def, Cards))
-            { Abilities = (def.Activated ?? new List<ActivatedDef>()).Select(a => Describe.ActivatedSentence(def, a, Cards)).ToImmutableArray() };
+            {
+                Abilities = (def.Activated ?? new List<ActivatedDef>()).Select(a => Describe.ActivatedSentence(def, a, Cards)).ToImmutableArray(),
+                TargetsRequired = def.TargetsRequired,
+                AdventureTargetsRequired = def.AdventureId is string aid && Cards.TryGet(aid, out var adv) && adv != null ? adv.TargetsRequired : 0,
+                EntersTapped = AlwaysEntersTapped(def),
+            };
     }
+
+    /// <summary>0.3.41 (ask 4): the card always enters tapped (614.1c-d). The TEST-ONLY ablation reads only the card-level flag.</summary>
+    internal bool AlwaysEntersTapped(CardDefinition def)
+        => def.EntersTapped || ((TestViewAblation & ViewAblation.EntersTappedFlagOnly) == 0 && (def.Replacements ?? new List<ReplacementDef>()).Any(r =>
+            r.ReplacesEvent == DslVocabulary.EntryEvent && r.Scope == "self" && r.InsteadNode == "enterTapped" && r.Unless == null
+            && r.RevealCard == null && r.Duration == "indefinite" && r.WhileControlsDef == null && !r.WhileRequiresCommander && r.WhileTurn == null));
 
     /// <summary>The definitions seat <paramref name="seat"/> may know: its own decklist and commanders, everything in its current view,
     /// and everything its pending request names (with each named card's Adventure and an Adventure's card, 716.2c: one card).</summary>

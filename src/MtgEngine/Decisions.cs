@@ -65,6 +65,13 @@ public sealed record AvailableAction(PriorityActionType Type, int CardObjectId, 
     /// <summary>0.3.39 (PlayerApi 1.3.0, D74): for an ActivateAbility entry, printed or granted, the ability as a player reads it
     /// ("{2}, Sacrifice Wrench: Draw a card."); null for every other entry. Never serialized: null on a request read back from a log.</summary>
     [JsonIgnore] public string? Sentence { get; init; }
+    /// <summary>0.3.41 (PlayerApi 1.5.0, ask 1; 605.1a): true for every ActivateManaAbility entry and for an ActivateAbility entry
+    /// whose ability is a mana ability by the engine's own test (ActivatedDef.IsManaAbility); false otherwise. Never serialized.</summary>
+    [JsonIgnore] public bool IsManaAbility { get; init; }
+    /// <summary>0.3.41 (PlayerApi 1.5.0, ask 2; 601.2c, 115.1): how many targets the next target request asks for: a CastSpell's
+    /// definition's, a CastAdventure's Adventure's, an ActivateAbility's ability's; 0 for every other entry. Exact today (0 or 1;
+    /// no modes, kicker or "up to N" exist). Never serialized.</summary>
+    [JsonIgnore] public int TargetsRequired { get; init; }
 }
 
 /// <summary>0.3.32 (ruling f6653ff item 3): one step of a mana plan. Type and AbilityIndex name the exact offered action
