@@ -120,6 +120,10 @@ public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int S
     /// <summary>0.3.39 (PlayerApi 1.3.0, D74): what a player reads: "Choose the target for Wrench: {3}, {T}: Tap target creature."
     /// Description stays the log's text (its 0.3.38 bytes). Never serialized: null on a request read back from a log.</summary>
     [JsonIgnore] public string? Sentence { get; init; }
+    /// <summary>0.3.42 (PlayerApi 1.6.0, walkthrough 2026-12-17 §10; 115.1d): for a target group that isn't exactly one target ("any number
+    /// of target Equipment", "up to one target creature"), how many to choose, inclusive. Both absent: exactly one (old logs keep their bytes).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Min { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Max { get; init; }
 }
 
 /// <summary>Choose which cards pay a "discard N cards" activation cost (601.2h). Options are every legal set of exactly

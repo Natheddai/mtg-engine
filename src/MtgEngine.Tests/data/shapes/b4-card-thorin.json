@@ -1,0 +1,6 @@
+{"schemaVersion":"0.28","cards":[{"id":"thorin_mountain_king","oracleId":"Thorin, Mountain-king","name":"Thorin, Mountain-king","manaCost":"{3}{R}","types":["Creature"],"supertypes":["Legendary"],"subtypes":["Dwarf","Noble"],"power":3,"toughness":4,"keywords":["trample"],"text":"",
+"abilities":[
+{"kind":"triggered","trigger":{"on":"entersBattlefield","source":{"self":true}},"effects":[
+ {"node":"attach","attachment":{"mode":"target","of":"permanent","controller":"you","subtypes":["Equipment"],"quantity":{"kind":"upTo"}},"to":{"mode":"target","of":"permanent","controller":"you","types":["Creature"]}},
+ {"node":"reflexive","when":{"attachedThisWay":{"atLeast":1}},"ability":{"effects":[{"node":"damage","source":{"of":"permanent","ref":"triggerObject"},"amount":{"kind":"statOf","stat":"power","of":"triggerObject"},"target":{"mode":"target","of":"permanent","types":["Creature"],"quantity":{"kind":"upTo","n":1}}}]}}]}
+]}]}

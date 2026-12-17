@@ -94,6 +94,11 @@ public enum CardEffect
     /// <summary>0.3.42 (§9; 702.116a): the delayed "exile the tokens at end of combat": every permanent whose ExileMark equals the
     /// trigger's EffectValue.</summary>
     ExileMarkedTokens,
+    /// <summary>0.3.42 (v0.28, §10; 603.12, 701.3): Thorin, Mountain-king: "attach any number of target Equipment you control to target
+    /// creature you control" (Pump.GroupTargetSpec the Equipment's selector, TargetSpec the creature's; the chosen targets are the
+    /// Equipment, then the creature last), then, if one or more became attached this way, the reflexive trigger Pump.Reflexive (its
+    /// target chosen as it is put on the stack, Pump.ReflexiveTargetSpec) with that creature as its trigger object.</summary>
+    AttachManyThenReflexive,
     /// <summary>0.3.42 (v0.28, §6; 601.3): "you may cast target [card] from your graveyard this turn" (Norika): the trigger's chosen
     /// target is a card in its controller's graveyard; resolution grants a PlayPermission (from the graveyard, cast only, until end
     /// of turn). The "you may" is the permission itself.</summary>
@@ -186,7 +191,13 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderSpentOn = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderKeyword = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouldProduce = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null,
+    // 0.3.42 (v0.28, §10; 603.12, 115.1d): Thorin's attach-then-reflexive. GroupTargetSpec: the selector of a group of chosen targets asked
+    // before the trigger's own TargetSpec (with its `quantity`); Reflexive: the reflexive trigger's one effect; ReflexiveTargetSpec: its
+    // chosen target's selector (with its `quantity`), chosen as it is put on the stack (603.3d).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupTargetSpec = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Reflexive = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReflexiveTargetSpec = null);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>

@@ -849,6 +849,8 @@ public sealed class V06Checker
         var ak = T.AbilityKinds[kind];
         int count = v.GetArrayLength();
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
+        // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
                  && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v)) // 0.3.36 (§8.3)
@@ -987,6 +989,8 @@ public sealed class V06Checker
             if (whole) { a["interveningIfV06"] = ii.ToJsonString(); a.Remove("interveningIf"); }
             else a["interveningIf"] = ReduceCondition(ii);
         }
+        // 0.3.42 (v0.28, §10): Thorin's attach-then-reflexive rides whole; the loader reads its selectors as chosen-target specs.
+        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement)) return; }
         chk.ReduceEffects(a, triggered: true);
     }
 

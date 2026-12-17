@@ -922,7 +922,7 @@ public static class Describe
     {
         string name = def.Name;
         string? eventKind = t.Event == TriggerEvent.BecomesTarget ? "player" : t.Source != null || t.Partner != null ? "object" : "player";
-        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice or CardEffect.MustBlock or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject))
+        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice or CardEffect.MustBlock or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.AttachManyThenReflexive))
         {
             // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
             if (p.Word == "self" && t.Source == null && p.Effect is CardEffect.Pump or CardEffect.GrantKeyword
@@ -960,6 +960,8 @@ public static class Describe
             CardEffect.UntapTriggerObject => "untap it", // 0.3.42 (701.26b)
             CardEffect.AttackingCopies => "for each opponent other than defending player, you may create a token that's a copy of this creature that's tapped and attacking that player. Exile the tokens at end of combat", // 0.3.42 (702.116a)
             CardEffect.ExtraCombat => (t.Pump is { Effect: CardEffect.UntapTriggerObject } ? "untap it. " : "") + "After this phase, there is an additional combat phase", // 0.3.42 (500.8)
+            CardEffect.AttachManyThenReflexive when t.TargetSpec != null && t.Pump is { GroupTargetSpec: string ag, ReflexiveTargetSpec: string rt } => // 0.3.42 (§10; 603.12)
+                $"attach any number of {TargetPhrase(ag)} to {TargetPhrase(t.TargetSpec)}. When one or more {Noun(ParseSelector(ag) with { Controller = null }, true)} become attached to that creature this way, that creature deals damage equal to its power to up to one {TargetPhrase(rt)}",
             CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
                 + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
                     + (cg.Duration == "indefinite" ? "" : " until end of turn") : ""), // 0.3.35 (301.5b); 0.3.36 attach-then-grant

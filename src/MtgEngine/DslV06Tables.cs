@@ -461,6 +461,10 @@ public sealed record V06Tables(
             // additional combat phase"; triggered only.
             ["untap"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch4Since),
             ["additionalCombatPhase"] = new(new(), DslVocabulary.Batch4Since),
+            // 0.3.42 (v0.28, §10; 603.12): a reflexive triggered ability created as this ability resolves ("When one or more Equipment become
+            // attached to that creature this way, ..."): `when` what happened this way, `ability` its effects. Implemented only as the second
+            // effect of the attach-then-reflexive shape (manifest attachThenReflexive).
+            ["reflexive"] = new(new() { ["when"] = new("object", true), ["ability"] = new("object", true) }, DslVocabulary.Batch4Since),
             // 0.3.42 (v0.28, §9; 702.116a): myriad's expansion: "for each opponent other than defending player, you may create a token
             // that's a copy of that creature, tapped and attacking that player; exile the tokens at end of combat". Triggered (attacks) only.
             ["attackingCopies"] = new(new() { ["for"] = Enum(new[] { "otherOpponents" }, true), ["exileAtEndOfCombat"] = new("bool", true) }, DslVocabulary.Batch4Since),
@@ -515,7 +519,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies" }; // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -552,7 +556,7 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
+                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since }),
             ["activated"] = new(true, false,
@@ -893,6 +897,13 @@ public sealed record V06Tables(
             ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
             ["fields"] = PlayerAffectedFields, ["nodes"] = PlayerAffectedNodes },
+        // 0.3.42 (v0.28, §10; 603.12): Thorin's attach-then-reflexive pair, the one shape of node `reflexive` (IsAttachThenReflexiveShape).
+        ["attachThenReflexive"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["kinds"] = new[] { "triggered" },
+            ["attachment"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "target", ["controller"] = "you", ["fields"] = ReflexiveAttachmentFields, ["quantity"] = new[] { "upTo" } },
+            ["to"] = "triggerTarget", ["when"] = ReflexiveWhen, ["atLeast"] = 1,
+            ["damage"] = new Dictionary<string, object> { ["source"] = new Dictionary<string, object> { ["of"] = "permanent", ["ref"] = "triggerObject" },
+                ["amount"] = new Dictionary<string, object> { ["kind"] = "statOf", ["stat"] = "power", ["of"] = "triggerObject" },
+                ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "target", ["fields"] = ReflexiveDamageTargetFields, ["quantity"] = new Dictionary<string, object> { ["kind"] = "upTo", ["n"] = 1 } } } },
         ["combatTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["mode"] = "target", ["of"] = "permanent", ["types"] = new[] { "Creature" },
             ["fields"] = new[] { "anyOf", "mode", "of", "state", "types" }, ["states"] = CombatStates, ["nodes"] = CombatTargetNodes },
         // 0.3.21 (W4): the card's self `costModifier` (since 0.16): these fields; the same rules as the ability kind's.
@@ -1150,6 +1161,55 @@ public sealed record V06Tables(
                && a.TryGetProperty("to", out var to) && IsTriggerTargetShape(to)
                && Node(g) == "grantKeyword" && g.TryGetProperty("target", out var gt) && gt.ValueKind == System.Text.Json.JsonValueKind.Object
                && gt.TryGetProperty("ref", out var rf) && rf.ValueKind == System.Text.Json.JsonValueKind.String && rf.GetString() == "chosenTarget";
+    }
+
+    /// <summary>0.3.42 (v0.28, §10; 603.12, 115.1d): Thorin, Mountain-king's two effects (manifest `attachThenReflexive`): attach any
+    /// number of target Equipment you control (`attachment` a chosen-target selector with `quantity` upTo) to target creature you
+    /// control (`to`, a triggerTarget shape), then a reflexive trigger "when one or more Equipment become attached to that creature this
+    /// way" whose one effect is "that creature deals damage equal to its power to up to one target creature". The whole pair is this
+    /// one shape; neither part is implemented alone.</summary>
+    public static readonly string[] ReflexiveAttachmentFields = { "controller", "mode", "of", "quantity", "subtypes", "types" };
+    public static readonly string[] ReflexiveDamageTargetFields = { "mode", "of", "quantity", "subtypes", "types" };
+    public static readonly string[] ReflexiveWhen = { "attachedThisWay" };
+    public static bool IsAttachThenReflexiveShape(System.Text.Json.JsonElement effects)
+    {
+        const System.Text.Json.JsonValueKind O = System.Text.Json.JsonValueKind.Object, A = System.Text.Json.JsonValueKind.Array, S = System.Text.Json.JsonValueKind.String;
+        static string? Str(System.Text.Json.JsonElement o, string k) => o.ValueKind == O && o.TryGetProperty(k, out var v) && v.ValueKind == S ? v.GetString() : null;
+        static bool Keys(System.Text.Json.JsonElement o, params string[] ks) => o.ValueKind == O && o.EnumerateObject().All(p => ks.Contains(p.Name, StringComparer.Ordinal))
+            && ks.All(k => o.TryGetProperty(k, out _));
+        static bool Strings(System.Text.Json.JsonElement o, string k, string[]? only)
+            => !o.TryGetProperty(k, out var v) || (v.ValueKind == A && v.GetArrayLength() > 0 && v.EnumerateArray().All(x => x.ValueKind == S && (only == null || only.Contains(x.GetString()!, StringComparer.Ordinal))));
+        static bool UpTo(System.Text.Json.JsonElement o, int? exactN)
+        {
+            if (!o.TryGetProperty("quantity", out var q) || q.ValueKind != O || Str(q, "kind") != "upTo" || q.EnumerateObject().Any(p => p.Name is not ("kind" or "n"))) return false;
+            bool hasN = q.TryGetProperty("n", out var n);
+            if (exactN is int en) return hasN && n.TryGetInt32(out int nv) && nv == en;
+            return !hasN || (n.TryGetInt32(out int m) && m >= 1);
+        }
+        if (effects.ValueKind != A || effects.GetArrayLength() != 2) return false;
+        var at = effects[0]; var rf = effects[1];
+        if (!Keys(at, "node", "attachment", "to") || Str(at, "node") != "attach") return false;
+        var am = at.GetProperty("attachment");
+        if (am.ValueKind != O || Str(am, "of") != "permanent" || Str(am, "mode") != "target" || Str(am, "controller") != "you"
+            || !am.EnumerateObject().All(p => ReflexiveAttachmentFields.Contains(p.Name, StringComparer.Ordinal))
+            || !Strings(am, "subtypes", null) || !Strings(am, "types", DslVocabulary.CardTypeNames.ToArray()) || !UpTo(am, null)) return false;
+        if (!IsTriggerTargetShape(at.GetProperty("to"))) return false;
+        if (!Keys(rf, "node", "when", "ability") || Str(rf, "node") != "reflexive") return false;
+        var wh = rf.GetProperty("when");
+        if (!Keys(wh, "attachedThisWay") || !Keys(wh.GetProperty("attachedThisWay"), "atLeast")
+            || !wh.GetProperty("attachedThisWay").GetProperty("atLeast").TryGetInt32(out int al) || al != 1) return false;
+        var ab = rf.GetProperty("ability");
+        if (!Keys(ab, "effects") || ab.GetProperty("effects").ValueKind != A || ab.GetProperty("effects").GetArrayLength() != 1) return false;
+        var d = ab.GetProperty("effects")[0];
+        if (!Keys(d, "node", "source", "amount", "target") || Str(d, "node") != "damage") return false;
+        var src = d.GetProperty("source");
+        if (!Keys(src, "of", "ref") || Str(src, "of") != "permanent" || Str(src, "ref") != "triggerObject") return false;
+        var amt = d.GetProperty("amount");
+        if (!Keys(amt, "kind", "stat", "of") || Str(amt, "kind") != "statOf" || Str(amt, "stat") != "power" || Str(amt, "of") != "triggerObject") return false;
+        var t = d.GetProperty("target");
+        return t.ValueKind == O && Str(t, "of") == "permanent" && Str(t, "mode") == "target"
+               && t.EnumerateObject().All(p => ReflexiveDamageTargetFields.Contains(p.Name, StringComparer.Ordinal))
+               && Strings(t, "subtypes", null) && Strings(t, "types", DslVocabulary.CardTypeNames.ToArray()) && UpTo(t, 1);
     }
 
     /// <summary>0.3.42 (v0.28, §9): the keyword abilities a grantAbility may give (its expansion is the granted ability).</summary>

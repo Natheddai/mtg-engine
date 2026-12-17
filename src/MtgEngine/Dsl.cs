@@ -111,7 +111,7 @@ public static class DslVocabulary
             or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.AttachSourceTo or CardEffect.TapTarget or CardEffect.Transform
             or CardEffect.MoveZoneTo or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
-            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard or CardEffect.AttackingCopies or CardEffect.ExileMarkedTokens => false, // 0.3.42
+            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard or CardEffect.AttackingCopies or CardEffect.ExileMarkedTokens or CardEffect.AttachManyThenReflexive => false, // 0.3.42
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to ReadsHiddenOrRandom"),
     };
     /// <summary>TEST-ONLY (0.3.41): 1 = the table without Search (the 605.1a ablation). Never set by engine code.</summary>
@@ -1211,6 +1211,7 @@ public static partial class DslLoader
             {
                 if (p.Name == "expect") continue;
                 if (p.Name == "abilities" && el.TryGetProperty("node", out _)) continue; // 0.3.27: a token's own v0.6 abilities, checked when the token parses
+                if (p.Name == "ability" && el.TryGetProperty("node", out var rfn) && rfn.ValueKind == JsonValueKind.String && rfn.GetString() == "reflexive") continue; // 0.3.42 (§10): checked whole by V06Tables.IsAttachThenReflexiveShape
                 if (p.Name == "target" && p.Value.ValueKind == JsonValueKind.Object && el.TryGetProperty("node", out var gpn) && gpn.ValueKind == JsonValueKind.String
                     && ((gpn.GetString() == "pump" && V06Tables.IsGroupPumpShape(p.Value))
                         || (V06Tables.TriggerGroupNodes.ContainsKey(gpn.GetString()!) && V06Tables.IsGroupPumpShape(p.Value))
@@ -1657,12 +1658,29 @@ public static partial class DslLoader
         // V06Tables.IsUntapThenExtraCombatShape).
         bool untapThenExtra = v06Words && a.TryGetProperty("effects", out var ef3) && ef3.ValueKind == JsonValueKind.Array && ef3.GetArrayLength() == 2
             && ef3[0].TryGetProperty("node", out var u0) && u0.GetString() == "untap" && ef3[1].TryGetProperty("node", out var u1) && u1.GetString() == "additionalCombatPhase";
-        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || (ef.GetArrayLength() != DslVocabulary.EffectsFor("trigger") && !attachThenGrant && !untapThenExtra))
+        // 0.3.42 (v0.28, §10; 603.12): Thorin's attach any number of Equipment, then a reflexive trigger (V06Tables.IsAttachThenReflexiveShape).
+        bool attachThenReflexive = v06Words && a.TryGetProperty("effects", out var ef4) && V06Tables.IsAttachThenReflexiveShape(ef4);
+        if (!a.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array || (ef.GetArrayLength() != DslVocabulary.EffectsFor("trigger") && !attachThenGrant && !untapThenExtra && !attachThenReflexive))
         { why = "trigger needs exactly 1 effect in Phase 2"; return null; }
         var e = ef[0];
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
-        var td0 = TryTriggerEffect(e, node, tgt, ev, ifControls, delayed, requiresCommander, watch, oneOrMore, combat, recipient, scope, v06Words, out why, cardId, oracleId, extra);
+        TriggerDef? td0;
+        if (attachThenReflexive)
+        {
+            // 0.3.42 (v0.28, §10): the Equipment group and the creature are chosen targets (603.3d); the reflexive trigger's damage is
+            // dealt by that creature (DamageSource triggerObject) and is its power on resolution (608.2h, statOf of the trigger object).
+            if (delayed != null || watch != null || partner != null) { why = "attach-then-reflexive needs a self trigger, not delayed"; return null; }
+            var dmg = ef[1].GetProperty("ability").GetProperty("effects")[0];
+            var reflex = new AbilityEffect(CardEffect.DamageAny, 0, 0, "", null, null, "chosenTarget",
+                Amount: new ComputedAmount("statOf", Stat: "power", Ref: "triggerObject"), DamageSource: "triggerObject");
+            td0 = new TriggerDef(ev, CardEffect.AttachManyThenReflexive, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                TargetSpec: e.GetProperty("to").GetRawText(),
+                Pump: new AbilityEffect(CardEffect.AttachManyThenReflexive, 0, 0, "", null, null, "",
+                    GroupTargetSpec: e.GetProperty("attachment").GetRawText(), Reflexive: reflex, ReflexiveTargetSpec: dmg.GetProperty("target").GetRawText()));
+            why = null;
+        }
+        else td0 = TryTriggerEffect(e, node, tgt, ev, ifControls, delayed, requiresCommander, watch, oneOrMore, combat, recipient, scope, v06Words, out why, cardId, oracleId, extra);
         // 0.3.31 (ruling 767b7d2, Second Opinion finding 1): a delayed trigger carries no "you may" (DelayedTrigger has no Optional
         // and FireDueDelayed passes none: the question would never be asked). Named, like createToken/attach/sacrifice/pump/rollDice.
         if (td0 != null && delayed != null && EffectFlag(e, "optional") && (TestDelayedAblation & DelayedAblation.AcceptOptional) == 0)

@@ -262,6 +262,9 @@ public sealed partial class GameEngine
         if (d == null) return $"Choose the target for {name}.";
         TriggerDef? t = (d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.TargetSpec == q.TargetSpec && x.Effect == q.Effect);
         if (t != null) return $"Choose the target for {name}: {Describe.TriggerText(d, t, Cards)}";
+        // 0.3.42 (§10; 603.12): a reflexive trigger's target: the sentence of the ability it came from.
+        if ((d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.Pump?.ReflexiveTargetSpec is string rs && rs == q.TargetSpec) is { } rt)
+            return $"Choose the target for {name}'s reflexive trigger: {Describe.TriggerText(d, rt, Cards)}";
         foreach (var g in Cards.All.Where(c => c.GrantedAbilities != null).SelectMany(c => c.GrantedAbilities!))
             if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
                 return $"Choose the target for {name}: {Describe.TriggerText(d with { Name = name }, gt, Cards)}";

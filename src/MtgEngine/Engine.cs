@@ -1934,7 +1934,8 @@ public sealed partial class GameEngine
             return RunTail(tail, null);
         }
         // Damage.
-        int amount = e.AmountFromEvent ? e.EventAmount ?? 0 : e.Amount is ComputedAmount da ? AmountNow(da, top.ControllerIndex, top.SourceObjectId, null, null) : e.Value;
+        int amount = e.AmountFromEvent ? e.EventAmount ?? 0 : e.Amount is ComputedAmount da
+            ? AmountNow(da, top.ControllerIndex, top.SourceObjectId, da.Ref == "triggerObject" ? e.TriggerObject : null, null) : e.Value; // 0.3.42 (§10): "its power"
         int src = e.DamageSource == "triggerObject" && e.TriggerObject is int dso ? dso : top.SourceObjectId;
         LastKnownInfo? lki = OnBf(src, out _) ? null : (LastKnownFromLog(src) ?? (src == top.SourceObjectId ? FallbackLKI(def.Id, top.ControllerIndex) : null));
         if (lki == null && !OnBf(src, out _)) return RunTail(tail, null);
@@ -1945,6 +1946,49 @@ public sealed partial class GameEngine
         if ((rp == null && ro == null) || (rp is int p && !State.Players[p].IsAlive) || (ro is int r && !OnBf(r, out _)) || amount <= 0) return RunTail(tail, null);
         return DealAbilityDamage(src, top.ControllerIndex, amount, rp, ro, top.StackId, lki, tail);
     }
+
+    /// <summary>0.3.42 (v0.28, walkthrough 2026-12-17 §10; 701.3a-c, 301.5c, 608.2b, 603.12, 603.12a): Thorin, Mountain-king. The targets are
+    /// the Equipment, then the creature last. Each is rechecked; if every one is illegal the ability does nothing (608.2b). If the creature
+    /// is legal, each legal Equipment is attached to it through the one attach writer (I20); one already attached to it, or one 301.5c
+    /// forbids, isn't attached this way (701.3b). If one or more became attached this way, the reflexive trigger triggers now and is queued
+    /// in state (I7) with that creature as its trigger object; its target is chosen as it is put on the stack (603.3d).</summary>
+    private void ResolveAttachManyThenReflexive(StackItem top, CardDefinition def, AbilityEffect e, string groupSpec)
+    {
+        var tail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects);
+        if (top.Targets.IsDefaultOrEmpty) { RunTail(tail, null); return; }
+        var hostT = top.Targets[^1];
+        var equipment = top.Targets.RemoveAt(top.Targets.Length - 1);
+        var gsel = ParseTargetSpec(groupSpec);
+        var hsel = ParseTargetSpec(top.TargetSpec!);
+        bool recheck = (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0;
+        bool hostOk = !recheck || TriggerTargetLegal(hsel, hostT, top.ControllerIndex, top.SourceObjectId);
+        var legalEq = equipment.Where(t => !recheck || TriggerTargetLegal(gsel, t, top.ControllerIndex, top.SourceObjectId)).ToList();
+        if (!hostOk && legalEq.Count == 0)
+        {
+            Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
+            return;
+        }
+        int attached = 0;
+        if (hostOk && State.Objects.TryGetValue(hostT.Id, out var host0) && host0.Zone == Zone.Battlefield)
+            foreach (var t in legalEq)
+            {
+                if (!State.Objects.TryGetValue(t.Id, out var eq0) || eq0.Zone != Zone.Battlefield) continue;
+                bool before = EffectHooks.HostOf(eq0, State)?.Id == hostT.Id;
+                ResolveAttach(t.Id, State.Objects[hostT.Id], top.StackId);
+                if (!before && State.Objects.TryGetValue(t.Id, out var eq1) && EffectHooks.HostOf(eq1, State)?.Id == hostT.Id) attached++;
+            }
+        if (attached >= 1 && e.Reflexive is AbilityEffect r && (TestThorinAblation & ThorinAblation.NoReflexive) == 0)
+        {
+            var lki = State.Objects.TryGetValue(top.SourceObjectId, out var so) ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
+            QueueTrigger(top.ControllerIndex, def.Id, top.SourceObjectId, $"{def.Name} reflexive", CardEffect.DamageAny, 0, _log[^1].Seq, lki, null,
+                pump: r with { TriggerObject = hostT.Id }, targetSpec: e.ReflexiveTargetSpec);
+        }
+        RunTail(tail, null);
+    }
+
+    /// <summary>TEST-ONLY ablations (0.3.42, Batch4ThorinTests).</summary>
+    [Flags] internal enum ThorinAblation { None = 0, NoReflexive = 1 }
+    internal static ThorinAblation TestThorinAblation { get; set; }
 
     /// <summary>TEST-ONLY ablation (0.3.37): v0.6 intervening-if conditions always hold.</summary>
     internal static bool TestTriggerConditionIgnored;
@@ -2474,7 +2518,14 @@ public sealed partial class GameEngine
 
     /// <summary>0.3.28 (walkthrough 2026-12-03 §B): the triggers still to be put on the stack, in their 603.3b order, while the
     /// controller of the first chooses its target (603.3d). Null unless that AbilityTargetsRequest (TriggerId set) is pending.</summary>
-    private sealed record PendingTriggerTargets(int RequestId, int TriggerId, ImmutableArray<int> Rest, bool ResetPriority);
+    private sealed record PendingTriggerTargets(int RequestId, int TriggerId, ImmutableArray<int> Rest, bool ResetPriority)
+    {
+        /// <summary>0.3.42 (v0.28, §10): for a trigger with target groups, the group being asked and the targets already chosen.</summary>
+        public int Group { get; init; }
+        public ImmutableArray<Target> Chosen { get; init; } = ImmutableArray<Target>.Empty;
+        public int Min { get; init; } = 1;
+        public int Max { get; init; } = 1;
+    }
     private PendingTriggerTargets? _triggerTargets;
 
     /// <summary>0.3.28: put these queued triggers on the stack in this order. False when one of them asks for its target: the rest
@@ -2487,7 +2538,9 @@ public sealed partial class GameEngine
             if (q == null) continue;
             if (!PlaceOneTrigger(q, null))
             {
-                _triggerTargets = new PendingTriggerTargets(Pending!.RequestId, q.TriggerId, ids.RemoveRange(0, i + 1), resetPriority);
+                _triggerTargets = new PendingTriggerTargets(Pending!.RequestId, q.TriggerId, ids.RemoveRange(0, i + 1), resetPriority)
+                    { Group = _groupAsk?.Group ?? 0, Chosen = _groupAsk?.Chosen ?? ImmutableArray<Target>.Empty, Min = _groupAsk?.Min ?? 1, Max = _groupAsk?.Max ?? 1 };
+                _groupAsk = null;
                 return false;
             }
         }
@@ -2500,6 +2553,7 @@ public sealed partial class GameEngine
     {
         var pt = _triggerTargets;
         if (pt == null || pt.RequestId != req.RequestId || pt.TriggerId != req.TriggerId) return SubmitResult.Fail("No matching trigger target choice (stale request).");
+        if (req.Min != null || req.Max != null) return SubmitTriggerTargetGroup(req, resp, pt);
         if (resp.Targets.Length != 1) return SubmitResult.Fail("This ability needs exactly 1 target.");
         var t = resp.Targets[0];
         if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
@@ -2541,6 +2595,9 @@ public sealed partial class GameEngine
 
     private static Selector ParseTargetSpec(string spec)
     {
+        // 0.3.42 (§10): a chosen target's `quantity` is how many are chosen (TargetQuantity), not something each one must match.
+        if (spec.Contains("\"quantity\"", StringComparison.Ordinal) && System.Text.Json.Nodes.JsonNode.Parse(spec) is System.Text.Json.Nodes.JsonObject qo && qo.Remove("quantity"))
+            spec = qo.ToJsonString();
         using var doc = System.Text.Json.JsonDocument.Parse(spec);
         return Selectors.Parse(doc.RootElement);
     }
@@ -2610,6 +2667,7 @@ public sealed partial class GameEngine
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
             return true;
         }
+        if (chosen == null && TriggerTargetGroups(q) is { } groups) return PlaceTargetGroups(q, groups, 0, ImmutableArray<Target>.Empty);
         var targets = chosen ?? ImmutableArray<Target>.Empty;
         if (q.TargetSpec != null && chosen == null)
         {
@@ -2627,6 +2685,19 @@ public sealed partial class GameEngine
             }
             targets = ImmutableArray.Create(new Target(opts[0].Type, opts[0].Id));
         }
+        CommitTriggerPlacement(q, targets);
+        return true;
+    }
+
+    /// <summary>Put a queued trigger on the stack with these chosen targets (its ward costs paid now, D70).</summary>
+    private void CommitTriggerPlacement(QueuedTrigger q, ImmutableArray<Target> targets)
+    {
+        // 0.3.42 (§10): a trigger with target groups pays ward for each chosen permanent (offered only if payable on its own).
+        if (q.TargetSpec != null && targets.Length > 1)
+            foreach (var t in targets)
+                if (t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var gwo) && TriggerWard(gwo, q.Controller) is ManaCost gwc
+                    && State.Players[q.Controller].Mana.TryPay(gwc) is ManaPool gafter)
+                    Append(new ManaPoolSetEvent(0, q.Controller, gafter));
         // 0.3.37 (702.21a, D70): ward on the chosen target is paid now, by the trigger's controller, from their pool (offered only if payable).
         if (q.TargetSpec != null && targets.Length == 1 && targets[0].Type == TargetType.Permanent && State.Objects.TryGetValue(targets[0].Id, out var wo)
             && TriggerWard(wo, q.Controller) is ManaCost wc && State.Players[q.Controller].Mana.TryPay(wc) is ManaPool after)
@@ -2635,7 +2706,86 @@ public sealed partial class GameEngine
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
             q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec, q.Optional, q.Condition));
+    }
+
+    /// <summary>0.3.42 (v0.28, walkthrough 2026-12-17 §10; 601.2c, 603.3d, 115.1d): a trigger's target groups, asked in order, when it
+    /// has more than one or a group whose count isn't exactly 1 ("any number of target", "up to one target"). Null for the plain one
+    /// chosen target. Thorin: the Equipment (0..n), then the creature (1); its reflexive trigger: the creature it damages (0..1).</summary>
+    private static ImmutableArray<(string Spec, int Min, int Max)>? TriggerTargetGroups(QueuedTrigger q)
+    {
+        if (q.TargetSpec == null) return null;
+        if (q.Pump is { GroupTargetSpec: string g })
+        {
+            var (gmin, gmax) = TargetQuantity(g);
+            var (tmin, tmax) = TargetQuantity(q.TargetSpec);
+            return ImmutableArray.Create((g, gmin, gmax), (q.TargetSpec, tmin, tmax));
+        }
+        var (min, max) = TargetQuantity(q.TargetSpec);
+        return min == 1 && max == 1 ? null : ImmutableArray.Create((q.TargetSpec, min, max));
+    }
+
+    /// <summary>0.3.42 (§10): a chosen target's count from its selector's `quantity`: absent is exactly one; {kind:"upTo", n} is 0..n,
+    /// and with no n any number (0..unbounded).</summary>
+    internal static (int Min, int Max) TargetQuantity(string spec)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(spec);
+        if (!d.RootElement.TryGetProperty("quantity", out var qn) || qn.ValueKind != System.Text.Json.JsonValueKind.Object) return (1, 1);
+        if (qn.TryGetProperty("kind", out var k) && k.GetString() == "upTo")
+            return (0, qn.TryGetProperty("n", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.Number ? n.GetInt32() : int.MaxValue);
+        return (1, 1);
+    }
+
+    private sealed record GroupAsk(int Group, ImmutableArray<Target> Chosen, int Min, int Max);
+    private GroupAsk? _groupAsk; // set only between PlaceTargetGroups asking and PlaceInOrder/SubmitTriggerTargetGroup recording it
+
+    /// <summary>0.3.42 (§10; 603.3d): choose each target group in order. A group whose minimum can't be met drops the trigger (603.3d); a
+    /// group with no options and minimum 0 chooses none; a group with exactly its minimum of options takes them (a forced choice is not
+    /// asked); otherwise the controller is asked with Min/Max and this returns false. Targets are kept in group order.</summary>
+    private bool PlaceTargetGroups(QueuedTrigger q, ImmutableArray<(string Spec, int Min, int Max)> groups, int from, ImmutableArray<Target> chosen)
+    {
+        for (int g = from; g < groups.Length; g++)
+        {
+            var (spec, min, max) = groups[g];
+            var opts = TriggerTargetOptions(spec, q.Controller, q.SourceObjectId);
+            if (opts.Length < min)
+            {
+                Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
+                return true;
+            }
+            if (opts.IsEmpty) continue;
+            if (opts.Length == min) { chosen = chosen.AddRange(opts.Select(o => new Target(o.Type, o.Id))); continue; }
+            int cap = Math.Min(max, opts.Length);
+            Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1,
+                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")} for {q.TriggerName} (603.3d).", opts, q.TriggerId)
+                { Sentence = TriggerTargetSentence(q), Min = min, Max = cap };
+            _groupAsk = new GroupAsk(g, chosen, min, cap);
+            return false;
+        }
+        CommitTriggerPlacement(q, chosen);
         return true;
+    }
+
+    /// <summary>0.3.42 (§10): an answer for one target group: between Min and Max distinct offered targets.</summary>
+    private SubmitResult SubmitTriggerTargetGroup(AbilityTargetsRequest req, AbilityTargetsResponse resp, PendingTriggerTargets pt)
+    {
+        int min = req.Min ?? 1, max = req.Max ?? 1;
+        if (resp.Targets.Length < min || resp.Targets.Length > max) return SubmitResult.Fail($"This choice needs {min} to {max} targets.");
+        if (resp.Targets.Distinct().Count() != resp.Targets.Length) return SubmitResult.Fail("The same target was chosen twice.");
+        foreach (var t in resp.Targets)
+            if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
+        var q = State.QueuedTriggers.FirstOrDefault(x => x.TriggerId == pt.TriggerId) ?? throw new InvalidOperationException("the asked trigger left the queue while frozen");
+        _triggerTargets = null;
+        Pending = null;
+        var groups = TriggerTargetGroups(q) ?? throw new InvalidOperationException("a group answer for a trigger with no target groups");
+        if (!PlaceTargetGroups(q, groups, pt.Group + 1, pt.Chosen.AddRange(resp.Targets)))
+        {
+            _triggerTargets = pt with { RequestId = Pending!.RequestId, Group = _groupAsk!.Group, Chosen = _groupAsk.Chosen, Min = _groupAsk.Min, Max = _groupAsk.Max };
+            _groupAsk = null;
+            return SubmitResult.Success();
+        }
+        if (!PlaceInOrder(pt.Rest, pt.ResetPriority)) return SubmitResult.Success();
+        AutoAdvance();
+        return SubmitResult.Success();
     }
 
     private SubmitResult SubmitDiscard(DiscardRequest req, DiscardResponse resp)
@@ -4172,6 +4322,11 @@ public sealed partial class GameEngine
                     top.SourceObjectId, top.TriggerName ?? $"{def.Name} delayed", top.Effect, top.EffectValue,
                     fireTurn, top.DelayedUntilStep.Value, lki, top.EffectTargetPlayer) { Amount = top.Amount }));
                 Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Delayed, null, null));
+                return;
+            }
+            if (top.Effect == CardEffect.AttachManyThenReflexive && top.Pump is { GroupTargetSpec: string amrGroup } amr && top.TargetSpec != null)
+            {
+                ResolveAttachManyThenReflexive(top, def, amr, amrGroup); // 0.3.42 (§10): Thorin
                 return;
             }
             // 0.3.28 (608.2b, walkthrough §B): a chosen target is checked again; if every target is illegal the ability does nothing.
