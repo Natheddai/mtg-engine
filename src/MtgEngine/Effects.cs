@@ -929,7 +929,16 @@ public static class EffectHooks
 }
 
 /// <summary>One application of a replacement entry to a proposed event.</summary>
-public sealed record ReplacementApplication(int Id, string Kind, int? NewRemaining, bool Exhausted, string Note);
+public sealed record ReplacementApplication(int Id, string Kind, int? NewRemaining, bool Exhausted, string Note, int? Dealing = null);
+
+/// <summary>0.3.42 (D76, O-26, 616.1): the damage step loop met two or more applicable replacements and has no staged order that
+/// covers them for this affected player: nothing is committed; the engine stages the inputs and asks (ReplacementOrderRequest).</summary>
+public sealed record OrderAsk(int AffectedPlayer, ImmutableArray<int> Ids);
+
+/// <summary>0.3.42 (D76): one answered 616.1 order of a damage event, in the order the loop asked them (the affected player then,
+/// and the ids ordered). The loop reads them in turn; one that no longer covers the set (a new candidate, another affected player)
+/// is passed over and the next one is read, or a new order is asked (616.2 re-ask).</summary>
+public sealed record DamageOrder(int Affected, ImmutableArray<int> Ids);
 
 /// <summary>C1 (ruling 5a5c02b): what the hook needs to know about the object a proposed zone move would put onto the
 /// battlefield. DefinitionId: the definition it would have there (CR 614.12: "check the permanent's characteristics as it would
@@ -992,7 +1001,8 @@ public sealed record ReplacementEmission(string Kind, int PlayerIndex, int Amoun
 /// when a skip/instead dropped it, plus one record per entry that applied
 /// and at most one instead-emission (the pass stops at the first null).</summary>
 public sealed record ReplacementOutcome(GameEvent? Event, List<ReplacementApplication> Applied,
-    ReplacementEmission? Emission, CommanderAsk? Ask = null, EntryAsk? EntryAsk = null, IReadOnlyList<EntryReveal>? Revealed = null);
+    ReplacementEmission? Emission, CommanderAsk? Ask = null, EntryAsk? EntryAsk = null, IReadOnlyList<EntryReveal>? Revealed = null,
+    OrderAsk? OrderAsk = null);
 
 /// <summary>CZ part B (903.9b, walkthrough 2026-11-29-command-zone §3.2): the pass reached 903.9b's candidate with no answer left,
 /// so it committed nothing; the engine stages the inputs and asks the owner. Each answer re-runs the pass from the rebuilt base
@@ -1424,7 +1434,7 @@ public static class ReplacementEngine
     /// emits a ReplacementOrderRequest when this yields ≥2 (0/1 keep the
     /// synchronous fast path through Apply).</summary>
     public static List<ReplacementEntry> CandidatesFor(GameEvent proposed, GameState state, CardDatabase cards,
-        ImmutableArray<int>? excluded = null, GameState? lookBack = null, EntryContext? entry = null, CommanderContext? cz = null)
+        ImmutableArray<int>? excluded = null, GameState? lookBack = null, EntryContext? entry = null, CommanderContext? cz = null, int? dealing = null)
     {
         var list = new List<ReplacementEntry>();
         foreach (var e in Active(state))
@@ -1463,6 +1473,8 @@ public static class ReplacementEngine
                         : e.InsteadNode == "draw" ? e.InsteadAmount >= 1
                         : e.InsteadNode == "gainLife" ? e.InsteadAmount >= 1 && !e.InsteadDoubles
                         : e.InsteadNode == "createToken" ? e.InsteadAmount >= 1 && e.InsteadTokenId != null
+                        : e.InsteadNode == "addDamage" ? e.InsteadAmount >= 1 && SourcePasses(e, dd, controller, es, cards)
+                        : e.InsteadNode == "redirectDamage" ? RedirectApplies(e, dd, es, cards, dealing)
                         : e.InsteadNode == "skip"):
                     list.Add(e);
                     break;
@@ -1538,7 +1550,7 @@ public static class ReplacementEngine
     /// <summary>One entry's application arm (shared by Apply and ApplyOrdered).</summary>
     private static void TryApplyOne(ReplacementEntry e, int controller, ref GameEvent? cur,
         GameState state, CardDatabase cards, List<ReplacementApplication> applied,
-        ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission, EntryPass? ep = null)
+        ImmutableArray<int>? excluded, int depth, ref ReplacementEmission? emission, EntryPass? ep = null, int? dealing = null)
     {
         switch (cur)
         {
@@ -1691,6 +1703,29 @@ public static class ReplacementEngine
                             ChainExcluded(excluded, applied), depth + 1, e.InsteadTokenId);
                         break;
                     }
+                    if (e.InsteadNode == "addDamage" && e.InsteadAmount >= 1)
+                    {
+                        // 0.3.42 (D76, Torbran, 616.1/120.4b): "deals that much damage plus N instead". Re-checked at its turn: a fully
+                        // prevented event no longer meets it (ruling 2019-10-04); the NoRecheck ablation skips that check.
+                        if (dd.Amount <= 0 && (TestDamageAblation & DamageAblation.NoRecheck) == 0) break;
+                        if (!SourcePasses(e, dd, controller, state, cards)) break;
+                        int amt = dd.Amount + e.InsteadAmount;
+                        cur = dd with { Amount = amt, LifeGained = dd.LifeGained > 0 ? amt : 0 }; // lifelink: damage dealt (702.15b)
+                        applied.Add(new ReplacementApplication(e.Id, "addDamage", null, false,
+                            $"replacement #{e.Id} ({e.SourceDefId}) added {e.InsteadAmount} damage ({amt})"));
+                        break;
+                    }
+                    if (e.InsteadNode == "redirectDamage")
+                    {
+                        // 0.3.42 (D76, Opal-Eye, 614.9/609.7a): the chosen source's damage is dealt to the redirect's creature instead;
+                        // it does nothing (and is not used) when that creature is gone or no longer a creature.
+                        if (!RedirectApplies(e, dd, state, cards, dealing)) break;
+                        int to = e.RedirectTo!.Value;
+                        cur = dd with { RecipientPlayerIndex = null, RecipientObjectId = to, CommanderKey = null };
+                        applied.Add(new ReplacementApplication(e.Id, "redirectDamage", null, dealing == null,
+                            $"replacement #{e.Id} ({e.SourceDefId}) redirected {dd.Amount} damage to #{to}", dealing));
+                        break;
+                    }
                     if (e.InsteadNode != "preventDamage") break; // cross-kind only above; anything else does not apply
                     // 0.3.31 (ruling 767b7d2 change 1): one rule, whether it wears out depends on where it came from. A
                     // shield made by a resolving spell counts down and retires at 0 (615.7); a static ability's prevention
@@ -1817,9 +1852,141 @@ public static class ReplacementEngine
         if (e.Duration == "asLongAs")
         {
             if (!ControllerOf(e, state, cards, out int controller)) return false;
-            return EffectHooks.ReplacementHolds(e, controller, state, cards);
+            if (!EffectHooks.ReplacementHolds(e, controller, state, cards)) return false;
+            // 0.3.42 (v0.28, D76): `controls` with a selector (Worship), read now through the shared condition evaluator (INT-6's).
+            return DefOf(e, cards)?.WhileCond is not { } wc || UnlessHolds(wc, -1, controller, state, cards);
         }
         return true; // indefinite | whileSourceRemains | untilEndOfTurn read true until retired/expired
+    }
+
+    /// <summary>0.3.42: the replacement ability a stored entry stands for (DefIndex; set when the ability carries fields the entry
+    /// does not copy: an entry modification, a damage source filter, a `controls` gate). Null otherwise.</summary>
+    internal static ReplacementDef? DefOf(ReplacementEntry e, CardDatabase cards)
+        => e.DefIndex is int i && cards.TryGet(e.SourceDefId, out var def) && def?.Replacements != null && i >= 0 && i < def.Replacements.Count
+            ? def.Replacements[i] : null;
+
+    // ------------------------------------------------------------------ 0.3.42 (D76): damage stages, O-26 step loop
+
+    /// <summary>TEST-ONLY ablations (walkthrough §1.5). NoRecheck: a staged order is followed without re-checking each entry
+    /// (Torbran still adds after a full prevention). NoReask: no new order is asked after a redirect (the new candidate is never
+    /// offered). WorshipAsAmount: the life floor lowers the damage instead of the life loss. NoRedirectGate: 614.9 ignored.</summary>
+    [Flags] internal enum DamageAblation { None = 0, NoRecheck = 1, NoReask = 2, WorshipAsAmount = 4, NoRedirectGate = 8 }
+    internal static DamageAblation TestDamageAblation { get; set; }
+
+    /// <summary>The damage source as a selector reads it (I21): the event's source controller (I23, stated by the engine), its
+    /// types through the view and its colours (live on the battlefield or the stack, else printed: O-42).</summary>
+    private static CharView DamageSourceView(DamageDealtEvent dd, GameState state, CardDatabase cards)
+    {
+        IReadOnlyList<string> types = Array.Empty<string>();
+        if (state.Objects.TryGetValue(dd.SourceObjectId, out var o)) types = EffectHooks.DerivedTypes(o, state, cards).types;
+        return new CharView(dd.SourceController, types, Colors: EffectHooks.SourceColors(dd.SourceObjectId, state, cards));
+    }
+
+    /// <summary>A damage replacement's source filter (`replaces.source`): null passes everything.</summary>
+    private static bool SourcePasses(ReplacementEntry e, DamageDealtEvent dd, int controller, GameState state, CardDatabase cards)
+    {
+        var sel = DefOf(e, cards)?.Source;
+        if (sel == null) return true;
+        return Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, dd.SourceObjectId, DamageSourceView(dd, state, cards)),
+            new SelectorContext(e.SourceObjectId, controller));
+    }
+
+    /// <summary>Opal-Eye's redirect applies to this damage event: its source is the chosen object (400.7: a new object is another
+    /// source), the creature it redirects to is still a creature on the battlefield (614.9), the event deals damage, and the
+    /// redirect is unused or was used in this same simultaneous dealing (Q1: every event of that source in one dealing).</summary>
+    private static bool RedirectApplies(ReplacementEntry e, DamageDealtEvent dd, GameState state, CardDatabase cards, int? dealing)
+    {
+        if (e.SourceObjectFilter is not int src || e.RedirectTo is not int to) return false;
+        if (dd.SourceObjectId != src || dd.Amount <= 0) return false;
+        if (e.ConsumedDealing is int used && used != dealing) return false;
+        if (dd.RecipientObjectId == to) return false; // already dealt to it
+        if ((TestDamageAblation & DamageAblation.NoRedirectGate) != 0) return true;
+        return state.Objects.TryGetValue(to, out var o) && o.Zone == Zone.Battlefield && EffectHooks.IsCreatureDerived(o, state, cards);
+    }
+
+    /// <summary>0.3.42 (D76, O-26, walkthrough §1.5; 616.1, 616.1e, 616.2): the replacement pass of one damage event, one application
+    /// at a time. Each step recomputes the applicable entries from the event as it now stands (614.5: one applied to it is never
+    /// one again). None: done. One: applied (616.1e). Two or more: the affected player's staged order is used while it covers the
+    /// set and that player is still the affected one; else the next staged order; else nothing is committed and an order is asked
+    /// (OrderAsk). Then the result stage (120.4c, Worship). Pure: reads state, never mutates (I4); the engine commits.</summary>
+    public static ReplacementOutcome DamageSteps(DamageDealtEvent ev, ImmutableArray<DamageOrder> orders, GameState state, CardDatabase cards,
+        ImmutableArray<int>? excluded, int depth, GameState? lookBack, int? dealing)
+    {
+        var applied = new List<ReplacementApplication>();
+        ReplacementEmission? emission = null;
+        GameEvent? cur = ev;
+        var passed = new HashSet<int>(); // picked but no longer applicable at its turn (defensive: the candidate check agrees)
+        int k = 0;
+        bool noRecheck = (TestDamageAblation & DamageAblation.NoRecheck) != 0;
+        List<ReplacementEntry>? first = null;
+        for (int guard = 0; guard < 256; guard++)
+        {
+            if (cur is not DamageDealtEvent dd) break;
+            var ex = new HashSet<int>(passed);
+            if (excluded.HasValue) ex.UnionWith(excluded.Value);
+            foreach (var a in applied) ex.Add(a.Id);
+            List<ReplacementEntry> cands;
+            if (noRecheck && first != null) cands = first.Where(c => !ex.Contains(c.Id)).ToList();
+            else cands = CandidatesFor(dd, state, cards, ex.ToImmutableArray(), lookBack, null, null, dealing);
+            first ??= cands;
+            if (cands.Count == 0) break;
+            ReplacementEntry pick;
+            if (cands.Count == 1) pick = cands[0];
+            else
+            {
+                int affected = ReplacementOrderSupport.AffectedPlayerOf(dd, state, cards);
+                var ids = new HashSet<int>(cands.Select(c => c.Id));
+                ReplacementEntry? chosen = null;
+                bool noReask = (TestDamageAblation & DamageAblation.NoReask) != 0;
+                while (k < orders.Length)
+                {
+                    var o = orders[k];
+                    bool covers = ids.All(o.Ids.Contains) && o.Affected == affected;
+                    if (covers || (noReask && o.Ids.Any(ids.Contains)))
+                    {
+                        int id = o.Ids.First(ids.Contains);
+                        chosen = cands.First(c => c.Id == id);
+                        break;
+                    }
+                    k++;
+                }
+                if (chosen == null) return new ReplacementOutcome(null, applied, null, OrderAsk: new OrderAsk(affected, cands.Select(c => c.Id).ToImmutableArray()));
+                pick = chosen;
+            }
+            int before = applied.Count;
+            var es = pick.Id < 0 ? state : EvalState(pick, state, lookBack);
+            int controller = pick.Id < 0 ? pick.ControllerIndex : (ControllerOf(pick, es, cards, out int c0) ? c0 : -1);
+            if (controller < 0) { passed.Add(pick.Id); continue; }
+            TryApplyOne(pick, controller, ref cur, es, cards, applied, excluded, depth, ref emission, null, dealing);
+            if (applied.Count == before) passed.Add(pick.Id);
+        }
+        if (cur is DamageDealtEvent fin) cur = LifeFloorStage(fin, state, cards, applied, excluded);
+        return new ReplacementOutcome(cur, applied, emission);
+    }
+
+    /// <summary>0.3.42 (D76, 120.4c; Worship ruling 2004-10-04): the result stage. Damage that would reduce a player's life below a
+    /// `lifeFloor` entry's floor reduces it to the floor instead: the event's LifeLoss says so; Amount stays the damage dealt. A life
+    /// already below the floor is left unchanged (Q2, declared approximation). Never a 616.1 candidate. The first entry that applies
+    /// is applied; after it the life no longer goes below the floor.</summary>
+    private static GameEvent LifeFloorStage(DamageDealtEvent dd, GameState state, CardDatabase cards, List<ReplacementApplication> applied,
+        ImmutableArray<int>? excluded)
+    {
+        if (dd.Amount <= 0 || dd.RecipientPlayerIndex is not int p || p < 0 || p >= state.Players.Length) return dd;
+        foreach (var e in Active(state))
+        {
+            if (e.InsteadNode != "lifeFloor" || e.ReplacesEvent != "damage" || excluded?.Contains(e.Id) == true) continue;
+            if (!GateHolds(e, state, cards) || !ControllerOf(e, state, cards, out int controller) || controller != p) continue;
+            int life = state.Players[p].Life, floor = e.InsteadAmount;
+            int loss = dd.LifeLoss ?? dd.Amount;
+            if (life - loss >= floor) continue;
+            int newLoss = life >= floor ? life - floor : 0;
+            applied.Add(new ReplacementApplication(e.Id, "lifeFloor", null, false,
+                $"replacement #{e.Id} ({e.SourceDefId}) left {floor} life ({dd.Amount} damage dealt, {newLoss} life lost)"));
+            if ((TestDamageAblation & DamageAblation.WorshipAsAmount) != 0)
+                return dd with { Amount = newLoss, LifeGained = dd.LifeGained > 0 ? newLoss : 0 };
+            return dd with { LifeLoss = newLoss };
+        }
+        return dd;
     }
 
     private static bool ScopePlayer(string scope, int controller, int player)

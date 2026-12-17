@@ -33,6 +33,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(OptionalEffectRequest), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesRequest), "manaSources")]
 [JsonDerivedType(typeof(EntryChoiceRequest), "entryChoice")]
+[JsonDerivedType(typeof(ChooseSourceRequest), "chooseSource")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
     /// <summary>0.3.40 (PlayerApi 1.4.0, D75): true when this request belongs to a cast or activation not yet committed, so a
@@ -159,6 +160,13 @@ public sealed record ManaChoiceRequest(int RequestId, int PlayerIndex, int Sourc
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null)
     : DecisionRequest(RequestId, PlayerIndex, "ManaChoice");
 
+/// <summary>0.3.42 (PlayerApi 1.6.0, D76; 609.7a): choose a source as an ability resolves (Opal-Eye: "the next time a source of
+/// your choice would deal damage this turn"). Options: the object ids of the battlefield's permanents, the stack's spells and the
+/// command zone's objects, in id order (objects only "referred to by" another object are left out: a declared approximation).
+/// Recomputed from the live state when answered (I18). Logged (I8).</summary>
+public sealed record ChooseSourceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ImmutableArray<int> Options, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseSource");
+
 /// <summary>I (0.3.16, CR 701.23a/b/d): the searcher looks at every card of the library (Cards, library order) and finds
 /// Min..Max of the Eligible ones (the filter's matches). Sent to the searcher only; the log holds the truth (I8).</summary>
 public sealed record SearchLibraryRequest(int RequestId, int PlayerIndex, int SourceStackId, int LibraryOwner,
@@ -270,6 +278,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
 [JsonDerivedType(typeof(CommanderZoneChoiceResponse), "commanderZoneChoice")]
 [JsonDerivedType(typeof(EntryChoiceResponse), "entryChoice")]
+[JsonDerivedType(typeof(ChooseSourceResponse), "chooseSource")]
 [JsonDerivedType(typeof(OptionalEffectResponse), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesResponse), "manaSources")]
 [JsonDerivedType(typeof(CancelResponse), "cancel")]
@@ -287,6 +296,8 @@ public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, Immutab
 /// request has Cancelable = true; nothing is committed, and the same player gets priority again (734.2). Logged (I8).</summary>
 public sealed record CancelResponse(int RequestId, int PlayerIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.42 (D76): Chosen is one of the request's Options (an object id).</summary>
+public sealed record ChooseSourceResponse(int RequestId, int PlayerIndex, int Chosen) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Found) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>Order: the found cards, top first.</summary>
 public sealed record ArrangeLibraryTopResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Order) : DecisionResponse(RequestId, PlayerIndex);

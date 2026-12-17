@@ -289,6 +289,8 @@ public static class Describe
             CardEffect.Attach => e.Word == "targetCreatureYouControl"
                 ? $"attach {name} to target {(e.TargetQuality is { } tq ? QualityTarget(ParseSelector(tq)) : "creature")} you control" : null,
             CardEffect.Search when e.Search != null => SearchCardClause(e.Search),
+            CardEffect.PreventDamageShield => $"prevent the next {(e.Value == 1 ? "1" : NumberWord(e.Value))} damage that would be dealt to {name} this turn", // 0.3.42 (615.7)
+            CardEffect.RedirectNextDamage => $"the next time a source of your choice would deal damage this turn, that damage is dealt to {name} instead", // 0.3.42 (609.7a)
             CardEffect.RollDice => e.Value == 1 ? $"roll a d{e.Sides}" : $"roll {NumberWord(e.Value)} d{e.Sides}",
             CardEffect.AddCounters => CounterTarget(e, name, targetSpec) is { } ct
                 ? $"put {CounterCount(e, amount)} on {ct}" : null,
@@ -660,6 +662,10 @@ public static class Describe
             if (how == null) return Marker;
             return $"{def.Name} enters {how}{(r.Unless != null ? " unless " + UnlessPhrase(r.Unless) : "")}.";
         }
+        if (r.ReplacesEvent == "damage" && r.InsteadNode == "addDamage") // 0.3.42 (614.1a, Torbran)
+            return $"If {DamageSourcePhrase(r.Source)} would deal damage to {(r.InsteadTarget == "eachOpponent" ? "an opponent or a permanent an opponent controls" : DamageShieldPhrase(def, r))}, it deals that much damage plus {r.InsteadAmount} instead.";
+        if (r.ReplacesEvent == "damage" && r.InsteadNode == "lifeFloor") // 0.3.42 (614.1a, Worship)
+            return $"{(r.WhileCond is { } wc ? $"If you control {EntryNoun(wc)}, d" : "D")}amage that would reduce your life total to less than {r.InsteadAmount} reduces it to {r.InsteadAmount} instead.";
         string? trigger = r.ReplacesEvent switch
         {
             "draw" => (r.Scope == "each" ? "a player" : "you") + " would draw a card",
@@ -707,6 +713,18 @@ public static class Describe
         "opponents" => "you have " + (c.AtLeast == 1 ? "an opponent" : NumberWord(c.AtLeast) + " or more opponents"), // 0.3.38 (800.4a)
         _ => "you control " + (c.AtLeast == 1 ? ANoun(c.Selector!, false, false) : NumberWord(c.AtLeast) + " or more " + Noun(c.Selector!, true, false)),
     };
+
+    /// <summary>0.3.42: "a red source you control" from a replacement's source selector (v0.28).</summary>
+    private static string DamageSourcePhrase(Selector? s)
+    {
+        if (s == null) return "a source";
+        var cs = !s.Colors.IsDefaultOrEmpty ? s.Colors : !s.AnyColors.IsDefaultOrEmpty ? s.AnyColors : ImmutableArray<string>.Empty;
+        string col = cs.IsEmpty ? "" : string.Join(" or ", cs.Select(ColorWord)) + " ";
+        string own = s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" };
+        return (col.Length > 0 && "aeiou".Contains(col[0]) ? "an " : "a ") + col + "source" + own;
+    }
+
+    private static string EntryNoun(EntryCondition wc) => wc.Selector is { Types.IsDefaultOrEmpty: false } ws ? "a " + ws.Types[0].ToLowerInvariant() : "a permanent";
 
     private static string DamageShieldPhrase(CardDefinition def, ReplacementDef r)
         => r.InsteadTarget switch

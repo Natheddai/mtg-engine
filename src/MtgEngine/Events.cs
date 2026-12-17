@@ -198,7 +198,9 @@ public sealed record ReplacementRetiredEvent(int Seq, int EffectId, string Reaso
 /// applications cite the dropped event's reserved Seq). NewRemaining carries
 /// the shield's unspent amount after this application (preventDamage only);
 /// the applier installs it, so shield state is purely a fold of logged facts.</summary>
-public sealed record ReplacementAppliedEvent(int Seq, int ReplacementId, int TargetEventSeq, string Kind, int? NewRemaining, string Note) : GameEvent(Seq);
+/// 0.3.42 (D76): Dealing = the simultaneous dealing a redirect was applied in (stored on the entry as ConsumedDealing; omitted otherwise).
+public sealed record ReplacementAppliedEvent(int Seq, int ReplacementId, int TargetEventSeq, string Kind, int? NewRemaining, string Note,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Dealing = null) : GameEvent(Seq);
 /// <summary>A permanent entered as a copy of another (CR 707; copy slice).
 /// Appends the entry — carrying its engine-allocated id, timestamp (= entering
 /// event's Seq), ultimate copied definition, and 707.2 exceptions — to state
@@ -233,7 +235,10 @@ public sealed record CardRevealedEvent(int Seq, int PlayerIndex, int CardObjectI
 public sealed record DamageDealtEvent(int Seq, int SourceObjectId, int SourceController, int Amount, int? RecipientPlayerIndex, int? RecipientObjectId, bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStackId,
     // CZ (0.3.23, CR 903.10a): combat damage dealt by the commander card with this key, stated by the engine from the source's own
     // object (the key is not a characteristic). Only on combat damage (ValidateState). Serialized only when set.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CommanderKey = null) : GameEvent(Seq);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CommanderKey = null,
+    // 0.3.42 (D76, 120.4c): the life a player recipient loses when a result-stage replacement changed it (Worship); Amount stays the
+    // damage dealt (lifelink, commander damage and dealt-damage triggers read it). Omitted when null: life loss = Amount.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LifeLoss = null) : GameEvent(Seq);
 /// <summary>
 /// A token entered the battlefield under a player's control (one-shot createToken).
 /// Tokens have no previous zone, so they are created (not moved) by this additive fact.
@@ -918,6 +923,8 @@ public static class EventApplier
         if (i < 0) throw new InvalidOperationException($"ReplacementApplied: effect {e.ReplacementId} missing.");
         if (e.NewRemaining.HasValue)
             return s with { ReplacementEffects = s.ReplacementEffects.SetItem(i, s.ReplacementEffects[i] with { ShieldRemaining = e.NewRemaining.Value }) };
+        if (e.Dealing.HasValue) // 0.3.42 (D76): a redirect used in this dealing
+            return s with { ReplacementEffects = s.ReplacementEffects.SetItem(i, s.ReplacementEffects[i] with { ConsumedDealing = e.Dealing.Value }) };
         return s;
     }
 
@@ -1022,7 +1029,7 @@ public static class EventApplier
         else if (e.RecipientPlayerIndex.HasValue)
         {
             var pl = players[e.RecipientPlayerIndex.Value];
-            pl = pl with { Life = pl.Life - e.Amount };
+            pl = pl with { Life = pl.Life - (e.LifeLoss ?? e.Amount) }; // 0.3.42 (120.4c): a result-stage change (Worship)
             if (e.CommanderKey is int key && e.Amount > 0) // CZ (903.10a): add what the event states
                 pl = pl with { CommanderDamage = CommanderFolds.AddDamage(pl.CommanderDamage, key, e.Amount) };
             players = players.SetItem(e.RecipientPlayerIndex.Value, pl);

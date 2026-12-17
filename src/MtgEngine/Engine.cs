@@ -244,6 +244,7 @@ public sealed partial class GameEngine
     {
         tail ??= NoTail.Instance;
         tailConsumed = false;
+        if (proposed0 is DamageDealtEvent pdd && !TestRestore0341) return AppendDamage(pdd, tail, excluded, depth, out tailConsumed); // 0.3.42 (D76)
         var lookBack = LookBackFor(proposed0);
         // C1: the entering object as it would exist on the battlefield (614.12): the copied definition when a copy applies as it
         // enters, and the player it enters under (110.2a; read here, an I23 construction site).
@@ -336,6 +337,83 @@ public sealed partial class GameEngine
         _pendingReplacement = new PendingReplacementSlot(resume);
         Pending = new ReplacementOrderRequest(reqId, affected, 0, ids, desc);
         return null;
+    }
+
+    /// <summary>TEST-ONLY (0.3.42, the digest proof): the 0.3.41 damage pass (one order for the whole initial set, no re-check, no
+    /// re-ask, no result stage). Never set by engine code.</summary>
+    internal static bool TestRestore0341;
+
+    /// <summary>0.3.42 (D76, O-26, walkthrough §1.5): a damage event's replacement pass, one application at a time (the step loop,
+    /// ReplacementEngine.DamageSteps). It commits, or stages its inputs and asks the affected player for an order (nothing
+    /// committed, the Seq given back); the resume re-runs the loop from the rebuilt base event with every order so far (I18).</summary>
+    private GameEvent? AppendDamage(DamageDealtEvent dd0, ReplacementTail tail, ImmutableArray<int>? excluded, int depth, out bool tailConsumed)
+    {
+        tailConsumed = false;
+        int seq = _seq++;
+        var outcome = ReplacementEngine.DamageSteps(dd0 with { Seq = seq }, ImmutableArray<DamageOrder>.Empty, State, Cards, excluded, depth, LookBackFor(dd0), CurrentDealing);
+        if (outcome.OrderAsk is OrderAsk oa)
+        {
+            _seq = seq;
+            var resume = new DamageResume(0, oa.AffectedPlayer, "", oa.Ids, tail, null, excluded ?? ImmutableArray<int>.Empty, depth,
+                dd0.SourceObjectId, dd0.SourceController, dd0.Amount, dd0.RecipientPlayerIndex, dd0.RecipientObjectId,
+                dd0.IsCombat, dd0.LifeGained, dd0.Deathtouch, dd0.CauseStackId);
+            AskDamageOrder(resume, oa, dd0);
+            return null;
+        }
+        CommitApplications(seq, outcome);
+        var emission = outcome.Emission ?? TestEmitHook?.Invoke(dd0);
+        if (emission != null)
+        {
+            RunEmission(emission, tail);
+            tailConsumed = true;
+            if (Paused()) return null;
+        }
+        return outcome.Event;
+    }
+
+    /// <summary>0.3.42 (D76): stage a damage event's inputs and ask its affected player for a 616.1 order over the current set.</summary>
+    private void AskDamageOrder(DamageResume resume, OrderAsk oa, GameEvent shown)
+    {
+        int reqId = NextReq();
+        string desc = $"Choose the order {State.Players[oa.AffectedPlayer].Name} applies {oa.Ids.Length} replacements to {ReplacementOrderSupport.DescribeProposed(shown, State, Cards)} (616.1).";
+        _pendingReplacement = new PendingReplacementSlot(resume with { RequestId = reqId, AffectedPlayer = oa.AffectedPlayer, CandidateIds = oa.Ids, Description = desc });
+        Pending = new ReplacementOrderRequest(reqId, oa.AffectedPlayer, 0, oa.Ids, desc);
+    }
+
+    /// <summary>Commit a pass's event (if any), then one ReplacementAppliedEvent per application (and its retirement when used up).</summary>
+    private void CommitApplications(int seq, ReplacementOutcome outcome)
+    {
+        if (outcome.Event != null) CommitLogged(outcome.Event);
+        foreach (var a in outcome.Applied)
+        {
+            CommitLogged(new ReplacementAppliedEvent(_seq++, a.Id, seq, a.Kind, a.NewRemaining, a.Note, a.Dealing));
+            if (a.Exhausted) CommitLogged(new ReplacementRetiredEvent(_seq++, a.Id, a.Kind == "redirectDamage" ? "redirect used" : "shield exhausted"));
+        }
+    }
+
+    /// <summary>0.3.42 (D76): a damage event's 616.1 resume: the step loop with every order so far (this answer added), re-run from
+    /// the rebuilt base event on live state (I18). It commits, or asks again (616.2: a new candidate, or another affected player).</summary>
+    private void CommitDamageResume(DamageResume staged, IList<int>? order)
+    {
+        if (RebuildProposed(staged) is not DamageDealtEvent main0) { ContinueRemainder(staged, null); return; }
+        var orders = order == null ? staged.Orders : staged.Orders.Add(new DamageOrder(staged.AffectedPlayer, order.ToImmutableArray()));
+        int seq = _seq++;
+        var outcome = ReplacementEngine.DamageSteps(main0 with { Seq = seq }, orders, State, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(main0), CurrentDealing);
+        if (outcome.OrderAsk is OrderAsk oa)
+        {
+            _seq = seq;
+            AskDamageOrder(staged with { Orders = orders }, oa, main0);
+            return;
+        }
+        CommitApplications(seq, outcome);
+        var main = outcome.Event as DamageDealtEvent;
+        if (main != null && main.Amount > 0) QueueDealsDamageTriggers(main);
+        if (outcome.Emission != null)
+        {
+            ContinueRemainderInner(new InsteadEmissionRemainder(outcome.Emission, staged.Tail, staged.Remainder));
+            return;
+        }
+        ContinueRemainder(staged, main);
     }
 
     /// <summary>TEST-ONLY seam (ablation of MoveZone's loud failure): forces an instead-emission on
@@ -535,6 +613,7 @@ public sealed partial class GameEngine
     /// <param name="order">The chosen 616.1 order; null for a pass staged from the 0/1-candidate path (CZ part B, 903.9b).</param>
     private void CommitReplacementResume(ReplacementResume staged, IList<int>? order)
     {
+        if (staged is DamageResume dres && !TestRestore0341) { CommitDamageResume(dres, order); return; } // 0.3.42 (D76)
         GameEvent? main0 = RebuildProposed(staged, out var entry, out var cz);
         if (main0 == null)
         {
@@ -1148,6 +1227,7 @@ public sealed partial class GameEngine
             (AbilityCostChoiceRequest acr, AbilityCostChoiceResponse acresp) => SubmitAbilityCostChoice(acr, acresp),
             (AbilityManaPaymentRequest amr, AbilityManaPaymentResponse amresp) => SubmitAbilityMana(amr, amresp),
             (ManaChoiceRequest mcr, ManaChoiceResponse mcresp) => SubmitManaChoice(mcr, mcresp),
+            (ChooseSourceRequest csr, ChooseSourceResponse csresp) => SubmitChooseSource(csr, csresp), // 0.3.42 (D76)
             (SearchLibraryRequest slr, SearchLibraryResponse slresp) => SubmitSearchLibrary(slr, slresp), // I
             (ArrangeLibraryTopRequest alr, ArrangeLibraryTopResponse alresp) => SubmitArrangeLibraryTop(alr, alresp),
             (AssignFoundCardsRequest afr, AssignFoundCardsResponse afresp) => SubmitAssignFoundCards(afr, afresp),
@@ -1241,6 +1321,18 @@ public sealed partial class GameEngine
             if (asksL) _activation = null; // nothing was logged (800.4a)
             else { Pending = RecheckTargets(asked!, () => _activation = null); RecheckPaymentAfterLeave(); }
         }
+        else if (_sourceChoice != null)
+        {
+            var sc = _sourceChoice;
+            if (asksL) { _sourceChoice = null; ran = true; RunTail(sc.Next, null); } // INT-11: the rest resolves; no redirect for L
+            else
+            {
+                // I18: the options are recomputed; one that left the game is gone. None left: nothing is chosen.
+                var opts = ChooseSourceOptions();
+                if (opts.IsEmpty) { _sourceChoice = null; ran = true; RunTail(sc.Next, null); }
+                else Pending = asked is ChooseSourceRequest cs && !cs.Options.SequenceEqual(opts) ? cs with { Options = opts } : asked;
+            }
+        }
         else if (_manaChoice != null)
         {
             var mc = _manaChoice;
@@ -1320,7 +1412,7 @@ public sealed partial class GameEngine
     private void ClearStaging()
     {
         _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
-        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; _triggerTargets = null; _optional = null; Pending = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; Pending = null;
     }
 
     /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
@@ -1373,6 +1465,21 @@ public sealed partial class GameEngine
         {
             _pendingReplacement = null;
             ContinueRemainder(staged, null);
+            return true;
+        }
+        if (staged is DamageResume dres && main0 is DamageDealtEvent dmain && !TestRestore0341)
+        {
+            // 0.3.42 (D76): the step loop with the orders so far, recomputed on live state (pure); asked again, or committed.
+            var o = ReplacementEngine.DamageSteps(dmain, dres.Orders, State, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(dmain), CurrentDealing);
+            if (o.OrderAsk is OrderAsk oa)
+            {
+                if (oa.AffectedPlayer == staged.AffectedPlayer && oa.Ids.ToHashSet().SetEquals(staged.CandidateIds) && asked != null)
+                { Pending = asked; return false; }
+                AskDamageOrder(dres, oa, dmain);
+                return false;
+            }
+            _pendingReplacement = null;
+            CommitReplacementResume(staged, null);
             return true;
         }
         var view = BeforeBatch((staged as MoveResume)?.Batch);
@@ -1602,7 +1709,7 @@ public sealed partial class GameEngine
         {
             if (r.ReplacesEvent == DslVocabulary.EntryEvent && r.Scope != "other") continue; // C1: a self entry acts only as its object enters (614.12), synthesised then
             int id = State.NextReplacementId;
-            int? defIndex = r.ReplacesEvent == DslVocabulary.EntryEvent ? def.Replacements.IndexOf(r) : null; // 0.3.38 (D71): its `affected` is read there
+            int? defIndex = r.ReplacesEvent == DslVocabulary.EntryEvent || r.Source != null || r.WhileCond != null ? def.Replacements.IndexOf(r) : null; // 0.3.38 (D71): its `affected` is read there; 0.3.42: a source filter or a controls gate
             Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
                 id, entered.Id, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
                 r.InsteadNode, r.InsteadAmount, r.InsteadDoubles, r.InsteadTarget, r.InsteadDestination,
@@ -3356,7 +3463,7 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sourceChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; return; }
             if (Pending is ReplacementOrderRequest or EntryChoiceRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest or CommanderZoneChoiceRequest) return; // unwound from a pause or a resolution-time choice (I)
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 

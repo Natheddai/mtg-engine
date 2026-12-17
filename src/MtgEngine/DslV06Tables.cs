@@ -424,6 +424,7 @@ public sealed record V06Tables(
                 ["plusCounters"] = new("object", Fields: new() { ["kind"] = Enum(new[] { "p1p1" }, true), ["count"] = Int(true, 1) }),
             }),
             ["copySpell"] = new(new() { ["newTargets"] = Enum(DslVocabulary.CopyNewTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray()), ["target"] = tgt }),
+            ["chooseSource"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch4Since), // 0.3.42 (609.7a): Opal-Eye, activated, self
             ["counter"] = new(new() { ["target"] = tgt }),
             ["createToken"] = new(new()
             {
@@ -490,7 +491,7 @@ public sealed record V06Tables(
 
         string[] spellDefined = { "addCounters", "attach", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
         string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "sacrifice", "search", "transform", "unattach" }; // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
-        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
+        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
@@ -542,7 +543,7 @@ public sealed record V06Tables(
                 actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").ToArray(), 2, 1,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
-                EffectsSince: new() { ["destroy"] = DslVocabulary.Batch3Since }, // 0.3.38: destroy (v0.27, §5; a Slot before it)
+                EffectsSince: new() { ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since }, // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
                 EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince }),
             ["static"] = new(true, false,
                 new()

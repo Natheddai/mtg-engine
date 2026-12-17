@@ -93,6 +93,7 @@ public static class LeaveTests
             AbilityCostChoiceRequest ac => eng.SubmitDecision(new AbilityCostChoiceResponse(ac.RequestId, ac.PlayerIndex, rng.Next(ac.Options.Length))),
             AbilityManaPaymentRequest am => eng.SubmitDecision(new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, rng.Next(am.Options.Length))),
             ManaChoiceRequest mc => eng.SubmitDecision(new ManaChoiceResponse(mc.RequestId, mc.PlayerIndex, rng.Next(mc.Options.Length))),
+            ChooseSourceRequest cs => eng.SubmitDecision(new ChooseSourceResponse(cs.RequestId, cs.PlayerIndex, cs.Options[rng.Next(cs.Options.Length)])), // 0.3.42 (609.7a)
             ManaSourcesRequest ms => eng.SubmitDecision(ManaSourcesBot.Respond(ms, rng)), // 0.3.34 (601.2g)
             CommanderZoneChoiceRequest cz => eng.SubmitDecision(new CommanderZoneChoiceResponse(cz.RequestId, cz.PlayerIndex, rng.NextDouble() < 0.75)),
             OptionalEffectRequest oe => eng.SubmitDecision(new OptionalEffectResponse(oe.RequestId, oe.PlayerIndex, rng.NextDouble() < 0.75)), // 0.3.29

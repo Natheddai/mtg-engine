@@ -247,7 +247,13 @@ public sealed record ReplacementEntry(
     string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise; legacy logs fold to null)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31: preventDamage "all" (never counted, never exhausted); omitted when false
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null, // 0.3.31: asLongAs gate "turn" (you | opponent), read at the event (615.1, I23); omitted when null
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DefIndex = null // 0.3.38 (D71): an other-scope entersBattlefield entry's ability index in its source definition (its `affected` is read there); omitted when null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DefIndex = null, // 0.3.38 (D71): an other-scope entersBattlefield entry's ability index in its source definition (its `affected` is read there); omitted when null. 0.3.42: also a damage entry with a source filter or a `controls` gate (read there)
+    // 0.3.42 (D76, 609.7a, 614.9): a redirect made at resolution (Opal-Eye): SourceObjectFilter = the chosen source's object id (a new
+    // object after a zone change is another source, 400.7), RedirectTo = the object the damage is dealt to instead. ConsumedDealing =
+    // the simultaneous dealing it was first applied in (it applies to that dealing's other events, then retires; reviewer Q1).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SourceObjectFilter = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RedirectTo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ConsumedDealing = null
 );
 
 /// <summary>One active copy effect (CR 707; copy slice). Lives in

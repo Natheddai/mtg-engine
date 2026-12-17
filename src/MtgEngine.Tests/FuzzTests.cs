@@ -319,8 +319,12 @@ public static partial class FuzzTests
                 // Spell-anchored (0.2.12): controller-anchored, no battlefield
                 // source required (the granting spell resolved and left, or
                 // ceased entirely for copies). The source def must be a spell.
-                if (!eng.Cards.TryGet(e.SourceDefId, out var sdef) || sdef == null || !sdef.IsSpell)
+                // 0.3.42 (Opal-Eye): or an activated ability that creates a resolution entry (615.7 shield, 609.7a redirect).
+                if (!eng.Cards.TryGet(e.SourceDefId, out var sdef) || sdef == null
+                    || !(sdef.IsSpell || (sdef.Activated ?? new List<ActivatedDef>()).Any(a => a.Effects.Any(x => x.Effect is CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage))))
                     throw new Exception($"Replacement {e.Id} explicit controller cites non-spell source {e.SourceDefId}.");
+                if (e.RedirectTo is int rt && (e.SourceObjectFilter == null || e.InsteadNode != "redirectDamage"))
+                    throw new Exception($"Replacement {e.Id} redirect without a chosen source.");
                 continue;
             }
             // 614 analog of 611.2a: entries retire when their source leaves,
@@ -430,6 +434,9 @@ public static partial class FuzzTests
         var mcReq = eng.Pending is ManaChoiceRequest mcr ? (mcr.SourceObjectId, mcr.AbilityIndex, mcr.PlayerIndex) : ((int, int, int)?)null;
         if (mcReq != eng.StagedManaChoice)
             throw new Exception($"Staging/pending mismatch: mana choice request {mcReq} vs staged {eng.StagedManaChoice}.");
+        var scReq = eng.Pending is ChooseSourceRequest csr ? (csr.SourceObjectId, csr.AbilityIndex, csr.PlayerIndex) : ((int, int, int)?)null; // 0.3.42
+        if (scReq != eng.StagedSourceChoice)
+            throw new Exception($"Staging/pending mismatch: source choice request {scReq} vs staged {eng.StagedSourceChoice}.");
         // choose-target staging sanity: a ChooseCopyTargetsRequest pending holds
         // staged inputs only (matching request/player/stack ids, copied spell
         // still on the stack, non-empty options, target count consistent);
@@ -639,6 +646,12 @@ public static partial class FuzzTests
                     {
                         var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
                         if (!r.Ok) throw new Exception($"seed {seed}: mana choice rejected: {r.Rejection}");
+                        break;
+                    }
+                case ChooseSourceRequest csq:
+                    {
+                        var r = eng.SubmitDecision(new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[rng.Next(csq.Options.Length)]));
+                        if (!r.Ok) throw new Exception($"seed {seed}: source choice: {r.Rejection}");
                         break;
                     }
                 case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
@@ -1054,6 +1067,12 @@ public static partial class FuzzTests
                 {
                     var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
                     if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
+                    break;
+                }
+            case ChooseSourceRequest csq:
+                {
+                    var r = eng.SubmitDecision(new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[rng.Next(csq.Options.Length)]));
+                    if (!r.Ok) throw new Exception($"seed {seed}: source choice: {r.Rejection}");
                     break;
                 }
             case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four

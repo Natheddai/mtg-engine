@@ -27,6 +27,17 @@ public sealed partial class GameEngine
         public List<ObjectMovedZoneEvent> Moves { get; } = new();
         public List<TokenCreatedEvent> Created { get; } = new();
         public List<DamageDealtEvent> Damage { get; } = new(); // E2: combat | damage groups
+        public int DealingId { get; init; } // 0.3.42 (D76): one simultaneous dealing (combat | damage groups): the Seq at its open
+    }
+    /// <summary>0.3.42 (D76, Q1): the simultaneous dealing now under way (a combat damage step or one damage instruction), or null.</summary>
+    private int? CurrentDealing => _group is { Kind: "combat" or "damage" } g ? g.DealingId : null;
+
+    /// <summary>0.3.42 (D76, Q1): a redirect used in this dealing has been used: it is retired when the dealing ends.</summary>
+    private void RetireDealing(TriggerGroup g)
+    {
+        if (g.Kind is not ("combat" or "damage")) return;
+        foreach (var e in State.ReplacementEffects.Where(r => r.ConsumedDealing == g.DealingId).OrderBy(r => r.Id).ToList())
+            CommitLogged(new ReplacementRetiredEvent(_seq++, e.Id, "redirect used"));
     }
     private TriggerGroup? _group;
 
@@ -44,7 +55,7 @@ public sealed partial class GameEngine
     private void OpenGroup(string kind, GameState s0, ImmutableHashSet<int>? lookBack = null)
     {
         if (_group != null) throw new InvalidOperationException($"E1: trigger group '{kind}' opened inside group '{_group.Kind}'.");
-        _group = new TriggerGroup { Kind = kind, S0 = s0, LookBack = lookBack ?? ImmutableHashSet<int>.Empty };
+        _group = new TriggerGroup { Kind = kind, S0 = s0, LookBack = lookBack ?? ImmutableHashSet<int>.Empty, DealingId = _seq };
     }
 
     private void CloseGroup(string kind)
@@ -52,6 +63,7 @@ public sealed partial class GameEngine
         var g = _group ?? throw new InvalidOperationException($"E1: trigger group '{kind}' closed without being open.");
         if (g.Kind != kind) throw new InvalidOperationException($"E1: closing trigger group '{kind}' but '{g.Kind}' is open.");
         _group = null;
+        RetireDealing(g);
         DetectWatchers(g);
     }
 
@@ -205,7 +217,7 @@ public sealed partial class GameEngine
     {
         if (_group == null || _group.Kind != "combat") return;
         if (firstStrikeStep && (TestWatcherAblation & WatcherAblation.OneGroupForBothSteps) != 0)
-        { _carriedDamage = _group.Damage.ToList(); _group = null; return; }
+        { _carriedDamage = _group.Damage.ToList(); var cg = _group; _group = null; RetireDealing(cg); return; }
         CloseGroup("combat");
     }
 

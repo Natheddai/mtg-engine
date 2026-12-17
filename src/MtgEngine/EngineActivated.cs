@@ -39,6 +39,8 @@ internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementT
 /// <summary>Ability damage to a fixed player set from a gone source (LKI keywords), one player per step.</summary>
 internal sealed record DamagePlayersTail(int SourceId, int Controller, int Amount, int Cause, LastKnownInfo Lki, ImmutableArray<int> Players, ReplacementTail Next) : ReplacementTail;
 internal sealed record PendingManaChoice(AbilityRun Run, AbilityEffect Effect, ReplacementTail Next);
+/// <summary>0.3.42 (D76): a pending source choice (609.7a) of a resolving ability: the run, what follows.</summary>
+internal sealed record PendingSourceChoice(AbilityRun Run, ReplacementTail Next);
 
 public sealed partial class GameEngine
 {
@@ -69,7 +71,13 @@ public sealed partial class GameEngine
     /// runs on the resume path. Null in production; never set by engine code (I1 IL scan).</summary>
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
-    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest;
+    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest;
+
+    private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
+
+    /// <summary>Test/ValidateState accessor (0.3.42): the ability whose source choice is pending, if any.</summary>
+    internal (int SourceObjectId, int AbilityIndex, int Player)? StagedSourceChoice
+        => _sourceChoice == null ? null : (_sourceChoice.Run.SourceId, _sourceChoice.Run.AbilityIndex, _sourceChoice.Run.Controller);
 
     private PendingManaChoice? _manaChoice; // non-null iff Pending is a ManaChoiceRequest
 
@@ -669,6 +677,22 @@ public sealed partial class GameEngine
             case CardEffect.GainControl:
                 CreateResolutionEffect(run, e, tgt);
                 return RunTail(next, null);
+            case CardEffect.PreventDamageShield:
+                // 0.3.42 (v0.28, D76, 615.7): a shield on the ability's source (this object; a new object after a zone change is not it,
+                // 400.7), counted down by the activator's entry, until end of turn.
+                CreateAbilityEntry(run, "preventDamage", e.Value, "self", "self", null, null);
+                return RunTail(next, null);
+            case CardEffect.RedirectNextDamage:
+                {
+                    // 0.3.42 (v0.28, D76, 609.7a): the source is chosen as the ability resolves. One option: no choice to make.
+                    var opts = ChooseSourceOptions();
+                    if (opts.IsEmpty) return RunTail(next, null);
+                    if (opts.Length == 1) { CreateAbilityEntry(run, "redirectDamage", 0, "each", null, opts[0], src); return RunTail(next, null); }
+                    _sourceChoice = new PendingSourceChoice(run, next);
+                    Pending = new ChooseSourceRequest(NextReq(), ctl, src, run.AbilityIndex, opts,
+                        $"{Cards.Get(run.DefId).Name}: choose a source; the next time it would deal damage this turn, that damage is dealt to {Cards.Get(run.DefId).Name} instead (609.7a).");
+                    return false;
+                }
             case CardEffect.TapTarget:
                 // 0.3.36 (701.26a): tap it; an already-tapped permanent stays tapped (nothing happens).
                 if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var tt) && tt.Zone == Zone.Battlefield && !tt.Tapped)
@@ -681,6 +705,50 @@ public sealed partial class GameEngine
             default:
                 throw new InvalidOperationException($"activated effect {e.Effect} has no resolution (loader should have rejected it)");
         }
+    }
+
+    /// <summary>0.3.42 (D76, 609.7a): the sources a player may choose, read now: the battlefield's permanents, the stack's spells
+    /// and the command zone's objects, in id order. Objects only "referred to by" another object are left out (declared approximation;
+    /// a card in a graveyard is never a source here).</summary>
+    private ImmutableArray<int> ChooseSourceOptions()
+    {
+        var ids = new SortedSet<int>(State.Battlefield);
+        foreach (var it in State.Stack)
+            if (it.Kind == StackItemKind.Spell && State.Objects.ContainsKey(it.SourceObjectId)) ids.Add(it.SourceObjectId);
+        foreach (var o in State.Objects.Values)
+            if (o.Zone == Zone.Command) ids.Add(o.Id);
+        return ids.ToImmutableArray();
+    }
+
+    /// <summary>0.3.42 (D76): a replacement entry made by a resolving activated ability (615.7 shield, 609.7a redirect): its controller
+    /// is the ability's (never retired by the source leaving: the object it names is what it watches), until end of turn.</summary>
+    private void CreateAbilityEntry(AbilityRun run, string node, int amount, string scope, string? target, int? sourceFilter, int? redirectTo)
+    {
+        int id = State.NextReplacementId;
+        Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
+            id, run.SourceId, run.DefId, "damage", scope, null, null, node, amount, false, target, null,
+            "untilEndOfTurn", null, false, _seq, amount, run.Controller, "all", null,
+            SourceObjectFilter: sourceFilter, RedirectTo: redirectTo)));
+    }
+
+    /// <summary>TEST-ONLY (0.3.42, walkthrough §15): ignore a ChooseSourceResponse and redirect the first option's damage.</summary>
+    internal static bool TestIgnoreChooseSource;
+
+    private SubmitResult SubmitChooseSource(ChooseSourceRequest req, ChooseSourceResponse resp)
+    {
+        var sc = _sourceChoice;
+        if (sc == null || sc.Run.SourceId != req.SourceObjectId || sc.Run.AbilityIndex != req.AbilityIndex)
+            return SubmitResult.Fail("No matching source choice in progress (stale request).");
+        var opts = ChooseSourceOptions(); // I18: recomputed from the live state
+        if (!opts.Contains(resp.Chosen)) return SubmitResult.Fail($"Object {resp.Chosen} is not a source you can choose (609.7a).");
+        _sourceChoice = null;
+        Pending = null;
+        int chosen = TestIgnoreChooseSource ? opts.Min() : resp.Chosen; // TEST-ONLY ablation: the response ignored
+        CreateAbilityEntry(sc.Run, "redirectDamage", 0, "each", null, chosen, sc.Run.SourceId);
+        RunTail(sc.Next, null);
+        if (Pending != null) return SubmitResult.Success();
+        AutoAdvance();
+        return SubmitResult.Success();
     }
 
     private SubmitResult SubmitManaChoice(ManaChoiceRequest req, ManaChoiceResponse resp)

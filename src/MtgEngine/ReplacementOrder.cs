@@ -136,7 +136,12 @@ internal sealed record DamageResume(
     ImmutableArray<int> ExcludedIds, int Depth,
     int SourceId, int SourceController, int Amount, int? RecipPlayer, int? RecipObj,
     bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStack)
-    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
+    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth)
+{
+    /// <summary>0.3.42 (D76, O-26): the 616.1 orders answered so far for this event, in the order they were asked; the step loop
+    /// re-runs from the rebuilt base event with all of them (I18).</summary>
+    public ImmutableArray<DamageOrder> Orders { get; init; } = ImmutableArray<DamageOrder>.Empty;
+}
 internal sealed record LifeResume(
     int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
     ReplacementTail Tail, ReplacementRemainder? Remainder,

@@ -72,7 +72,7 @@ public sealed partial class GameEngine
         ["_log"] = "prefix", ["_seq"] = "copied", ["_nextRequestId"] = "copied", ["_damageDealtFor"] = "copied", ["_preMove"] = "fresh",
         ["_preview"] = "sandbox",
         ["_cast"] = "staging", ["_castMove"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
-        ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
+        ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
@@ -91,6 +91,7 @@ public sealed partial class GameEngine
         if (_pendingCopyChoice != null) return "_pendingCopyChoice";
         if (_activation != null) return "_activation";
         if (_manaChoice != null) return "_manaChoice";
+        if (_sourceChoice != null) return "_sourceChoice";
         if (_optional != null) return "_optional";
         if (_optionalAccepted != null) return "_optionalAccepted";
         if (_search != null) return "_search";
@@ -216,7 +217,7 @@ public sealed partial class GameEngine
         [typeof(PriorityActionRequest)] = true, [typeof(DeclareAttackersRequest)] = true, [typeof(DeclareBlockersRequest)] = true,
         [typeof(OrderBlockersRequest)] = true, [typeof(TriggerOrderRequest)] = true, [typeof(ReplacementOrderRequest)] = true,
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
-        [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true,
+        [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true,
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
         [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = false, [typeof(ManaChoiceRequest)] = false,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
@@ -374,6 +375,10 @@ public sealed partial class GameEngine
                         resp = new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick);
                         break;
                     }
+                case ChooseSourceRequest csq when !csq.Options.IsEmpty:
+                    run.Choose(csq.PlayerIndex, "609.7a", $"{csq.Description} → the first source listed: #{csq.Options[0]}");
+                    resp = new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[0]);
+                    break;
                 case SearchLibraryRequest slr when (TestPreviewAblation & PreviewAblation.AnswerSearchFirst) != 0:
                     {
                         // TEST-ONLY (the non-interference ablation, walkthrough 2026-12-05 §3.3 (a)): with the drop off and no

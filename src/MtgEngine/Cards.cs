@@ -71,6 +71,12 @@ public enum CardEffect
     /// permanent, it is a transforming double-faced card, and it has not transformed since the ability was put on the stack
     /// (701.27g).</summary>
     Transform,
+    /// <summary>0.3.42 (v0.28, D76; 615.7): an activated "prevent the next N damage that would be dealt to ~ this turn": a shield
+    /// on the ability's source, counted down, made at resolution (Opal-Eye's {1}{W}).</summary>
+    PreventDamageShield,
+    /// <summary>0.3.42 (v0.28, D76; 609.7a, 614.9): "the next time a source of your choice would deal damage this turn, that damage
+    /// is dealt to ~ instead": the controller chooses a source as it resolves (ChooseSourceRequest); a redirect entry follows.</summary>
+    RedirectNextDamage,
 }
 
 public enum TriggerEvent
@@ -343,7 +349,11 @@ public sealed record ReplacementDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChooseKind = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? CopyOf = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CopyOptional = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Affected = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Affected = null,
+    // 0.3.42 (v0.28, D76): Source: a damage replacement's source filter (`replaces.source`, read through the view, I21; Torbran's
+    // "a red source you control"). WhileCond: an asLongAs gate `controls` with a selector (Worship's "if you control a creature").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Source = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EntryCondition? WhileCond = null
 );
 
 /// <summary>C1 (schema 0.11): the `unless` of an entersBattlefield self replacement ("this enters tapped unless you control
