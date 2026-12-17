@@ -78,6 +78,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
 [JsonDerivedType(typeof(PlayPermissionGrantedEvent), "playPermissionGranted")]
+[JsonDerivedType(typeof(PlayPermissionEndedEvent), "playPermissionEnded")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
@@ -155,7 +156,11 @@ public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default) : GameEvent(Seq);
 /// <summary>F (0.3.13, CR 716.3d): as an Adventure spell resolved, its controller exiled it; Player may play the exiled card
 /// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
-public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule) : GameEvent(Seq);
+public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false, // 0.3.42 (§6, 601.3): Norika
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false) : GameEvent(Seq);
+/// <summary>0.3.42 (v0.28, §6; 514.2): an until-end-of-turn play permission ended at cleanup. Removes the entry.</summary>
+public sealed record PlayPermissionEndedEvent(int Seq, int ObjectId, int Player, string Reason) : GameEvent(Seq);
 /// <summary>A trigger was created (603.2). Appends to state QueuedTriggers. Never re-detected on replay.</summary>
 public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEvent(Seq);
 /// <summary>A queued trigger goes on the stack (603.3). Consumes the queue entry.</summary>
@@ -382,6 +387,7 @@ public static class EventApplier
                 ? s with { Objects = s.Objects.SetItem(e.ObjectId, cdo with { CommanderReturnDeclined = true }) }
                 : throw new InvalidOperationException($"CommanderReturnDeclined: {e.ObjectId} is not a commander."),
             PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
+            PlayPermissionEndedEvent e => ApplyPermissionEnded(s, e),
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
             ManaAbilityActivatedEvent e => e.OncePerTurn
@@ -611,9 +617,20 @@ public static class EventApplier
     /// <summary>F (716.3d): record the permission; the exiled object must exist in exile.</summary>
     private static GameState ApplyPermissionGranted(GameState s, PlayPermissionGrantedEvent e)
     {
-        if (!s.Objects.TryGetValue(e.ObjectId, out var o) || o.Zone != Zone.Exile)
-            throw new InvalidOperationException($"PlayPermissionGranted: object {e.ObjectId} is not in exile.");
-        return s with { PlayPermissions = (s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Add(new PlayPermission(e.ObjectId, e.Player, e.Rule)) };
+        var zone = e.FromGraveyard ? Zone.Graveyard : Zone.Exile; // 0.3.42 (§6): or a graveyard card (Norika, 601.3)
+        if (!s.Objects.TryGetValue(e.ObjectId, out var o) || o.Zone != zone)
+            throw new InvalidOperationException($"PlayPermissionGranted: object {e.ObjectId} is not in {(e.FromGraveyard ? "a graveyard" : "exile")}.");
+        return s with { PlayPermissions = (s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Add(new PlayPermission(e.ObjectId, e.Player, e.Rule, e.FromGraveyard, e.UntilEndOfTurn)) };
+    }
+
+    /// <summary>0.3.42 (§6, 514.2): remove this player's until-end-of-turn permission for the object; it must exist.</summary>
+    private static GameState ApplyPermissionEnded(GameState s, PlayPermissionEndedEvent e)
+    {
+        var l = s.PlayPermissions;
+        if (l == null || !l.Any(p => p.ObjectId == e.ObjectId && p.Player == e.Player && p.UntilEndOfTurn))
+            throw new InvalidOperationException($"PlayPermissionEnded: no until-end-of-turn permission for object {e.ObjectId}, player {e.Player}.");
+        var r = l.RemoveAll(p => p.ObjectId == e.ObjectId && p.Player == e.Player && p.UntilEndOfTurn);
+        return s with { PlayPermissions = r.IsEmpty ? null : r };
     }
 
     /// <summary>F: an object that leaves its zone (or ceases) takes no permission with it (400.7); null when none remain.</summary>

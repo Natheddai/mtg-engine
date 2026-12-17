@@ -81,7 +81,7 @@ public static class DslVocabulary
 {
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "cantCast", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
-    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform", "untap", "additionalCombatPhase" }; // 0.3.42: mustBlock, untap, additionalCombatPhase (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
+    public static readonly string[] TriggerEffectNodes = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform", "untap", "additionalCombatPhase", "castFromGraveyard" }; // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
     public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.41 (O-39, walkthrough 2026-12-05 F1; 605.1a): can this effect move a card to or from a library? Read by the
     /// loader's mana-ability test. Every <see cref="CardEffect"/> is classified here (a new member throws until it is; the
@@ -111,7 +111,7 @@ public static class DslVocabulary
             or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.AttachSourceTo or CardEffect.TapTarget or CardEffect.Transform
             or CardEffect.MoveZoneTo or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
-            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject => false, // 0.3.42
+            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard => false, // 0.3.42
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to ReadsHiddenOrRandom"),
     };
     /// <summary>TEST-ONLY (0.3.41): 1 = the table without Search (the 605.1a ablation). Never set by engine code.</summary>
@@ -1209,7 +1209,8 @@ public static partial class DslLoader
                         || (V06Tables.TriggerGroupNodes.ContainsKey(gpn.GetString()!) && V06Tables.IsGroupPumpShape(p.Value))
                         || (V06Tables.TriggerTargetAnyNodes.Contains(gpn.GetString()!) && V06Tables.IsTriggerTargetAnyShape(p.Value))
                         || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
-                        || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value)))) continue; // 0.3.36: a triggered group pump rides whole (Nagao); 0.3.37: a group or chosen target of addCounters/damage; 0.3.38: damage to each [selector], destroy at random
+                        || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value))
+                        || (gpn.GetString() == "castFromGraveyard" && V06Tables.IsGraveyardCardTargetShape(p.Value)))) continue; // 0.3.36: a triggered group pump rides whole (Nagao); 0.3.37: a group or chosen target of addCounters/damage; 0.3.38: damage to each [selector], destroy at random; 0.3.42: castFromGraveyard's graveyard card
                 var v = p.Value;
                 if (DslVocabulary.EnumStringFieldSet.Contains(p.Name))
                 {
@@ -1805,6 +1806,18 @@ public static partial class DslLoader
             if (mspec == null) { why = "mustBlock needs a chosen target creature"; return null; }
             var mbe = new AbilityEffect(CardEffect.MustBlock, 0, 0, "", null, null, "triggerObject");
             return new TriggerDef(ev, CardEffect.MustBlock, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, Pump: mbe, TargetSpec: mspec);
+        }
+        if (node == "castFromGraveyard") // 0.3.42 (v0.28, §6; 601.3): "you may cast target enchantment card from your graveyard this turn"
+        {
+            if (!v06Words) { why = "trigger effect 'castFromGraveyard' needs a v0.28 file"; return null; }
+            if (delayed != null) { why = "delayed trigger castFromGraveyard not implemented"; return null; }
+            if (EffectFlag(e, "optional")) { why = "castFromGraveyard is itself a permission: 'optional' not implemented"; return null; }
+            if (!e.TryGetProperty("target", out var gtEl) || !V06Tables.IsGraveyardCardTargetShape(gtEl))
+            { why = "castFromGraveyard needs a chosen target card in your graveyard"; return null; }
+            // The engine reads `zone` from the shape (of card = a graveyard card); Selectors has no zone field, so it is left out.
+            var gsel = new System.Text.Json.Nodes.JsonObject();
+            foreach (var p in gtEl.EnumerateObject()) if (p.Name != "zone") gsel[p.Name] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+            return new TriggerDef(ev, CardEffect.CastFromGraveyard, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope, TargetSpec: gsel.ToJsonString());
         }
         if (node == "sacrifice") // 0.3.27 (v0.20, 701.21a): "sacrifice it" / "sacrifice ~", the ability's own source
         {

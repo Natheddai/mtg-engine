@@ -88,6 +88,10 @@ public enum CardEffect
     ExtraCombat,
     /// <summary>0.3.42 (v0.28, §5; 701.26b): a triggered "untap it" (the trigger object) on its own.</summary>
     UntapTriggerObject,
+    /// <summary>0.3.42 (v0.28, §6; 601.3): "you may cast target [card] from your graveyard this turn" (Norika): the trigger's chosen
+    /// target is a card in its controller's graveyard; resolution grants a PlayPermission (from the graveyard, cast only, until end
+    /// of turn). The "you may" is the permission itself.</summary>
+    CastFromGraveyard,
 }
 
 public enum TriggerEvent

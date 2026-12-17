@@ -864,7 +864,20 @@ public static class CheckCard
             .OrderBy(c => c.Id == "grizzly" ? 0 : 1).ThenBy(c => c.Cost!.Total).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault();
         if (probeDef == null) return "; watcher trigger(s) not driven (no probe creature matches their source)";
         string land = LandFor(def.Cost), pland = LandFor(probeDef.Cost);
+        // 0.3.42 (§6): a castFromGraveyard trigger needs a matching card in its controller's graveyard to be put on the stack (603.3d).
+        var gyTrig = drivable.FirstOrDefault(t => t.Effect == CardEffect.CastFromGraveyard && t.TargetSpec != null);
+        CardDefinition? gyDef = null;
+        if (gyTrig != null)
+        {
+            using var gd = System.Text.Json.JsonDocument.Parse(gyTrig.TargetSpec!);
+            var gsel = Selectors.Parse(gd.RootElement) with { Controller = null };
+            gyDef = db.All.Where(c => c.Supported && !c.IsLand && c.Cost != null && c.Cost.Total <= 4 && Selectors.Matches(gsel, new Candidate(CandidateKind.Card, -1,
+                    new CharView(0, c.Types ?? new List<string>(), c.Subtypes ?? new List<string>(), c.IsLegendary ? new[] { "Legendary" } : Array.Empty<string>(), false, c.Name)), new SelectorContext(-1, 0)))
+                .OrderBy(c => c.Cost!.Total).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (gyDef == null) return "; watcher trigger(s) not driven (no card matches the graveyard target)";
+        }
         var mine = LandDeck(def.Cost, 12).Concat(TestHelpers.Deck((pland, 6), ("swamp", 6), (def.Id, 3), (probeDef.Id, 6), ("murder", 4))).ToList();
+        if (gyDef != null) mine.AddRange(TestHelpers.Deck((gyDef.Id, 4)));
         var opp = TestHelpers.Deck((pland, 8), ("swamp", 12), (probeDef.Id, 6), ("murder", 4));
         var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Decklists = new List<List<string>> { mine, opp }, Seed = 2003, Cards = db });
         TestHelpers.KeepAllMulligans(eng);
@@ -890,6 +903,12 @@ public static class CheckCard
         // own creature attack, block, become blocked, deal and be dealt damage).
         var combatEvents = new[] { TriggerEvent.Attacks, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.DealsDamage, TriggerEvent.IsDealtDamage,
             TriggerEvent.BecomesTapped }; // 0.3.38 (§7.1): an attacking probe becomes tapped
+        if (gyDef != null)
+        {
+            TestHelpers.GoToMainFor(eng, 0);
+            TestHelpers.DrawUntilHas(eng, 0, gyDef.Id, 1);
+            eng.TestMoveObject(TestHelpers.HandCardOf(eng, 0, gyDef.Id), Zone.Graveyard);
+        }
         if (drivable.Any(t => combatEvents.Any(t.On)))
             foreach (int ap in new[] { 0, 1 })
             {
@@ -900,6 +919,8 @@ public static class CheckCard
             if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id && eng.Log.OfType<TriggerQueuedEvent>()
                     .Any(q => q.Trigger.TriggerId == e.TriggerId && q.Trigger.TriggerName.Contains("(watcher"))))
                 throw new Exception($"watcher trigger ({t.Event}) never placed on the stack (probe {probeDef.Id})");
+        if (gyDef != null && !eng.Log.OfType<PlayPermissionGrantedEvent>().Any(e => e.FromGraveyard))
+            throw new Exception($"castFromGraveyard granted no permission (card {gyDef.Id})");
         Validate(eng);
         return $"; watcher trigger(s) driven with probe {probeDef.Id}" + (drivable.Count < watchers.Count ? " (some not drivable: relation host or token-only)" : "");
     }

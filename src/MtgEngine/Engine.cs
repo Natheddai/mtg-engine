@@ -2228,11 +2228,13 @@ public sealed partial class GameEngine
         // F (716.3d): from exile only with this player's permission, and never as an Adventure.
         bool fromExile = !asAdventure && State.Exile.Contains(handCardId)
             && (State.PlayPermissions?.Any(p => p.ObjectId == handCardId && p.Player == req.PlayerIndex) ?? false);
+        // 0.3.42 (§6, 601.3): or from a graveyard, with this player's permission (Norika); never as an Adventure.
+        bool fromGraveyard = !asAdventure && GraveyardCastAllowed(handCardId, req.PlayerIndex);
         // CZ (903.8): a commander its owner owns, from the command zone (never as an Adventure: not in this slice).
         bool fromCommand = !asAdventure && State.Command.Contains(handCardId) && ho.CommanderKey != null && ho.OwnerIndex == req.PlayerIndex;
         if (State.Command.Contains(handCardId) && !fromCommand)
             return SubmitResult.Fail($"Card {handCardId} is in the command zone but is not a commander you own (903.8).");
-        if (!pl.Hand.Contains(handCardId) && !fromExile && !fromCommand) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
+        if (!pl.Hand.Contains(handCardId) && !fromExile && !fromCommand && !fromGraveyard) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
         CardDefinition def;
         try { def = Cards.Get(ho.DefinitionId); }
         catch { return SubmitResult.Fail($"Unknown card {ho.DefinitionId}."); }
@@ -2510,6 +2512,7 @@ public sealed partial class GameEngine
     private ImmutableArray<TargetOption> TriggerTargetOptions(string spec, int controller, int sourceId)
     {
         var sel = ParseTargetSpec(spec);
+        if (sel.Of == "card") return GraveyardTargetOptions(sel, controller, sourceId); // 0.3.42 (§6): a card in a graveyard
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         foreach (var id in State.Battlefield)
             if (State.Objects.TryGetValue(id, out var o) && TriggerTargetLegal(sel, new Target(TargetType.Permanent, id), controller, sourceId))
@@ -2567,6 +2570,7 @@ public sealed partial class GameEngine
         var ctx = new SelectorContext(sourceId, controller);
         if (t.Type == TargetType.Player)
             return t.Id >= 0 && t.Id < State.Players.Length && State.Players[t.Id].IsAlive && Selectors.Matches(sel, PlayerCandidate(t.Id), ctx);
+        if (t.Type == TargetType.Card) return GraveyardTargetLegal(sel, t.Id, controller); // 0.3.42 (§6)
         if (t.Type != TargetType.Permanent || !State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield) return false;
         if ((TestTriggerTargetAblation & TriggerTargetAblation.SkipUntargetable) == 0
             && WhyUntargetable(o, controller, EffectHooks.SourceColors(sourceId, State, Cards)) != null) return false; // 702.18a, 702.11b, 702.16b
@@ -3545,6 +3549,9 @@ public sealed partial class GameEngine
                             Append(new ContinuousExpiredEvent(0, e.Id, "514.2: until-end-of-turn effects end"));
                         foreach (var e in State.ReplacementEffects.Where(e => e.Duration == "untilEndOfTurn").ToArray())
                             Append(new ReplacementExpiredEvent(0, e.Id, "514.2: until-end-of-turn replacements end"));
+                        if ((TestGraveyardCastAblation & GraveyardCastAblation.NoTurnEnd) == 0)
+                        foreach (var pp in (State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Where(p => p.UntilEndOfTurn).ToArray())
+                            Append(new PlayPermissionEndedEvent(0, pp.ObjectId, pp.Player, "514.2: \"this turn\" ends")); // 0.3.42 (§6)
                         foreach (var id in State.Battlefield.ToArray())
                             if (State.Objects.TryGetValue(id, out var o) && o.Damage > 0)
                                 Append(new DamageMarkedEvent(0, id, 0)); // 514.2 (+ clears deathtouch marking)
@@ -4017,10 +4024,11 @@ public sealed partial class GameEngine
         // F (CR 716.3d): an exiled card this player may play: cast with its normal characteristics, never as an Adventure.
         foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
         {
-            if (perm.Player != pi || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
+            if (perm.Player != pi || perm.FromGraveyard || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
             if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef)) continue;
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id) { TargetsRequired = xdef.TargetsRequired });
         }
+        AddGraveyardCastOffers(pi, avail); // 0.3.42 (§6, 601.3): Norika's "cast target card from your graveyard this turn"
         // CZ (CR 903.8): a commander this player owns, from the command zone, at its normal timing.
         foreach (var cid in State.Command)
         {
@@ -4191,6 +4199,12 @@ public sealed partial class GameEngine
                 // permanent (400.7); ResolveAttach does nothing for an attachment already there (701.3b) or an illegal pairing (301.5c).
                 if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.SourceObjectId, out var host) && host.Zone == Zone.Battlefield)
                     ResolveAttach(top.Targets[0].Id, host, top.StackId);
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
+            if (top.Effect == CardEffect.CastFromGraveyard && top.TargetSpec != null)
+            {
+                ResolveCastFromGraveyard(top); // 0.3.42 (§6, 601.3): Norika
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }

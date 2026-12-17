@@ -61,6 +61,17 @@ internal static class CheckCardHelpers
         => (def.Replacements ?? new List<ReplacementDef>()).FirstOrDefault(x => x.ReplacesEvent == DslVocabulary.EntryEvent && x.CopyOf != null)?.CopyOf;
     private static List<string> L(System.Collections.Immutable.ImmutableArray<string> a) => a.IsDefault ? new List<string>() : a.ToList();
 
+    /// <summary>0.3.42 (§6): a card with a castFromGraveyard trigger gets a helper card of the target's types ({2}; never a land), which
+    /// the smoke puts in the graveyard so the trigger has a legal target.</summary>
+    internal static string GraveyardId(CardDefinition def) => "smoke_graveyard__" + def.Id;
+    internal static List<string>? GraveyardTypes(CardDefinition def)
+    {
+        var t = (def.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.Effect == CardEffect.CastFromGraveyard && x.TargetSpec != null);
+        if (t == null) return null;
+        var types = Strs(JsonDocument.Parse(t.TargetSpec!).RootElement, "types").Where(x => x != "Land").ToList();
+        return types.Count > 0 ? types : new List<string> { "Sorcery" };
+    }
+
     /// <summary>0.3.38 (§7.1, K3): the helper instant the smoke casts at a card with a self becomesTarget trigger ({1}, target creature
     /// gets +1/+0 until end of turn).</summary>
     internal const string NudgeId = "smoke_nudge";
@@ -110,6 +121,18 @@ internal static class CheckCardHelpers
                     ["id"] = CopyId(def), ["oracleId"] = CopyId(def), ["name"] = CopyId(def), ["manaCost"] = "{2}",
                     ["types"] = new JsonArray(more.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
                     ["subtypes"] = new JsonArray(subs.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()), ["text"] = "check-card helper",
+                });
+            }
+        foreach (var def in defs)
+            if (GraveyardTypes(def) is { } gt)
+            {
+                bool creature = gt.Contains("Creature");
+                var more = gt.Where(t => t != "Creature").ToList();
+                if (creature) cards.Add(Creature(GraveyardId(def), new List<string>(), new List<string> { "Scout" }, more));
+                else cards.Add(new JsonObject
+                {
+                    ["id"] = GraveyardId(def), ["oracleId"] = GraveyardId(def), ["name"] = GraveyardId(def), ["manaCost"] = "{2}",
+                    ["types"] = new JsonArray(more.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()), ["text"] = "check-card helper",
                 });
             }
         if (defs.Any(d => NudgedBy(d) != null))

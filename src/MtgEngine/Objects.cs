@@ -11,7 +11,7 @@ namespace MtgEngine;
 
 public enum Zone { Library, Hand, Battlefield, Graveyard, Stack, Exile, Command }
 
-public enum TargetType { Player, Permanent, StackItem }
+public enum TargetType { Player, Permanent, StackItem, Card } // 0.3.42 (§6): Card = a card in a graveyard (a triggered ability's chosen target)
 
 /// <summary>An object in a zone. Identity = Id; moving zones creates a NEW GameObject with a new Id.
 /// IsCopy marks a 707.10 spell copy on the stack: when it would leave the
@@ -67,8 +67,13 @@ public sealed record GameObject(
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has
-/// no entry: the applier drops the entry when the object leaves exile.</summary>
-public sealed record PlayPermission(int ObjectId, int Player, string Rule);
+/// no entry: the applier drops the entry when the object leaves exile.
+/// 0.3.42 (v0.28, walkthrough 2026-12-17-batch4 §6; 601.3): FromGraveyard = "you may cast target card from your graveyard this
+/// turn" (Norika): cast only, never a land play; it ends when the card leaves the graveyard (400.7) and, with UntilEndOfTurn, at
+/// cleanup (514.2). Both default false and are omitted from logs and state (older bytes unchanged).</summary>
+public sealed record PlayPermission(int ObjectId, int Player, string Rule,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false);
 
 public sealed record Target(TargetType Type, int Id);
 

@@ -532,6 +532,10 @@ public sealed class V06Checker
                     else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch2Since)
                              && ctx.Owner is System.Text.Json.JsonElement ae && ae.TryGetProperty("node", out var an) && an.ValueKind == JsonValueKind.String
                              && V06Tables.TriggerTargetAnyNodes.Contains(an.GetString()!, StringComparer.Ordinal) && V06Tables.IsTriggerTargetAnyShape(v)) { }
+                    // 0.3.42 (v0.28, §6): castFromGraveyard's chosen card in your graveyard (manifest triggerTarget.graveyardCard).
+                    else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch4Since)
+                             && ctx.Owner is System.Text.Json.JsonElement ge && ge.TryGetProperty("node", out var gn) && gn.ValueKind == JsonValueKind.String
+                             && gn.GetString() == "castFromGraveyard" && V06Tables.IsGraveyardCardTargetShape(v)) { }
                     else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
                     // 0.3.37 (v0.26): a group of a group node that happens to have a word ("creatures you control") rides whole too.
@@ -891,6 +895,7 @@ public sealed class V06Checker
         foreach (var c in T.Constraints)
         {
             if (c.Scope != scope) continue;
+            if (c.ExceptSince != null && InVersion(c.ExceptSince) && c.Except!.All(m => Holds(m, obj))) continue; // 0.3.42 (§6)
             bool allIf = c.If.All(m => Holds(m, obj));
             bool violated = c.Kind == "forbids" ? allIf : allIf && !c.Then.All(m => Holds(m, obj));
             if (violated) Fail(RejectionCauses.Constraint, $"constraint {c.Id}");

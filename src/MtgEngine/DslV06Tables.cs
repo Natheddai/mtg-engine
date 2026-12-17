@@ -81,7 +81,11 @@ public sealed record AbilityKind(
     Dictionary<string, string>? EffectsSince = null, // 0.3.26: an effect node legal in this kind from a later MINOR (Slot before it; triggered pump: 0.19)
     Dictionary<string, string>? EffectsImplementedSince = null); // 0.3.27: a legal node implemented in this kind from a later MINOR (Unimplemented before it; triggered createToken: 0.20)
 public sealed record Match(string Path, string Op, JsonElement? Value = null);
-public sealed record Constraint(string Id, string Scope, string Kind, Match[] If, Match[] Then);
+/// <summary>0.3.42 (v0.28, §6): ExceptSince/Except: from that schema MINOR the constraint does not apply when every Except match holds
+/// (targetModeNotOnCard: a chosen card in a graveyard, castFromGraveyard). Older files keep the constraint whole.</summary>
+public sealed record Constraint(string Id, string Scope, string Kind, Match[] If, Match[] Then,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ExceptSince = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Match[]? Except = null);
 
 public sealed record V06Tables(
     string[] Positions,
@@ -453,6 +457,9 @@ public sealed record V06Tables(
             // additional combat phase"; triggered only.
             ["untap"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch4Since),
             ["additionalCombatPhase"] = new(new(), DslVocabulary.Batch4Since),
+            // 0.3.42 (v0.28, §6; 601.3): "you may cast target enchantment card from your graveyard this turn" (Norika): `target` a
+            // card in your graveyard (manifest triggerTarget.graveyardCard), cast only, until end of turn; triggered only.
+            ["castFromGraveyard"] = new(new() { ["target"] = tgt, ["duration"] = Enum(new[] { "untilEndOfTurn" }, true) }, DslVocabulary.Batch4Since),
             // 0.3.42 (v0.28, §4; 101.2): "Your opponents can't cast spells this turn" (Silence); spell only, no target.
             ["cantCast"] = new(new() { ["players"] = Enum(new[] { "opponents" }, true), ["duration"] = Enum(new[] { "untilEndOfTurn" }, true) }, DslVocabulary.Batch4Since),
             ["sacrifice"] = new(new() { ["target"] = tgt }, DslVocabulary.TokenAbilitiesSince), // 0.3.27 (701.21a): "sacrifice it"; triggered, self only
@@ -501,7 +508,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase" }; // 0.3.42: mustBlock, untap, additionalCombatPhase // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard" }; // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -538,7 +545,7 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase // 0.3.36
+                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since }),
             ["activated"] = new(true, false,
@@ -751,7 +758,9 @@ public sealed record V06Tables(
             new("costModifierActivatedAffectsPermanents", "ability", "implies", new[] { M("kind", "eq", "\"costModifier\""), M("appliesTo", "eq", "\"activated\"") }, new[] { M("affected.of", "eq", "\"permanent\"") }),
             new("costModifierKeywordActivatedOnly", "ability", "forbids", new[] { M("kind", "eq", "\"costModifier\""), M("appliesTo", "eq", "\"spell\""), M("keywordAbility", "present") }, Array.Empty<Match>()),
             // selector scope
-            new("targetModeNotOnCard", "selector", "forbids", new[] { M("mode", "eq", "\"target\""), M("of", "eq", "\"card\"") }, Array.Empty<Match>()),
+            // 0.3.42 (v0.28, §6): from v0.28 a chosen card in a graveyard is a legal shape (implemented: castFromGraveyard's target).
+            new("targetModeNotOnCard", "selector", "forbids", new[] { M("mode", "eq", "\"target\""), M("of", "eq", "\"card\"") }, Array.Empty<Match>(),
+                DslVocabulary.Batch4Since, new[] { M("zone", "eq", "\"graveyard\"") }),
         };
         // "self" excludes every other field except mode (generated from the field table, so a new field joins it).
         // 0.3.3 (ruling 9be8fc7 F4): only for fields that can share a position with `self`; a pair with no common position
@@ -959,7 +968,11 @@ public sealed record V06Tables(
             // holds the given selector ("attach this Equipment to target creature you control": attachment {self: true}, `to` the target).
             // `since` is the ENGINE version (no schema change: `to` was already a selector).
             ["implementsAlso"] = TriggerTargetImplementsAlso.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object>
-                { ["slot"] = k.Value.Slot, ["with"] = new Dictionary<string, object> { [k.Value.WithSlot] = new Dictionary<string, object> { ["self"] = true } }, ["since"] = "0.3.35" }) },
+                { ["slot"] = k.Value.Slot, ["with"] = new Dictionary<string, object> { [k.Value.WithSlot] = new Dictionary<string, object> { ["self"] = true } }, ["since"] = "0.3.35" }),
+            // 0.3.42 (v0.28, §6; 601.3): a chosen card in your graveyard (Norika): at `target` of the listed nodes, a selector with
+            // these exact values and only the listed fields (stats excluded: a card's view outside the battlefield has none here).
+            ["graveyardCard"] = new Dictionary<string, object> { ["of"] = "card", ["mode"] = "target", ["controller"] = "you", ["zone"] = "graveyard",
+                ["fields"] = GraveyardCardTargetFields, ["nodes"] = new[] { "castFromGraveyard" }, ["since"] = DslVocabulary.Batch4Since } },
         // 0.3.29 (v0.22): "you may" / "if you do" effect flags: the kinds implementing each, and the ordering constraint's name
         // (an `ifYouDid` effect needs an earlier `optional` effect in the same ability's `effects`).
         ["optionalEffects"] = new Dictionary<string, object> { ["flags"] = new[] { "ifYouDid", "optional" }, ["since"] = DslVocabulary.OptionalSince,
@@ -1123,6 +1136,14 @@ public sealed record V06Tables(
                && Node(x) == "additionalCombatPhase";
     }
 
+    /// <summary>0.3.42 (v0.28, §6): a chosen card in your graveyard (manifest `triggerTarget.graveyardCard`).</summary>
+    public static readonly string[] GraveyardCardTargetFields = { "anyTypes", "controller", "mode", "notTypes", "of", "subtypes", "supertypes", "types", "zone" };
+    public static bool IsGraveyardCardTargetShape(System.Text.Json.JsonElement s)
+    {
+        static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "card" && S(s, "mode") == "target" && S(s, "controller") == "you"
+               && S(s, "zone") == "graveyard" && s.EnumerateObject().All(p => GraveyardCardTargetFields.Contains(p.Name, StringComparer.Ordinal));
+    }
     public static bool IsTriggerTargetShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"

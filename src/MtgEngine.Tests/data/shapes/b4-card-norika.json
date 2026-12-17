@@ -1,0 +1,35 @@
+{
+ "schemaVersion": "0.28",
+ "cards": [
+  {
+   "id": "norika_yamazaki_the_poet",
+   "oracleId": "Norika Yamazaki, the Poet",
+   "name": "Norika Yamazaki, the Poet",
+   "manaCost": "{2}{W}",
+   "types": ["Creature"],
+   "supertypes": ["Legendary"],
+   "subtypes": ["Human", "Samurai"],
+   "power": 3,
+   "toughness": 2,
+   "keywords": ["vigilance"],
+   "text": "",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "attacks",
+      "source": {"of": "permanent", "controller": "you", "anySubtypes": ["Samurai", "Warrior"]},
+      "alone": true
+     },
+     "effects": [
+      {
+       "node": "castFromGraveyard",
+       "target": {"of": "card", "mode": "target", "controller": "you", "zone": "graveyard", "types": ["Enchantment"]},
+       "duration": "untilEndOfTurn"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

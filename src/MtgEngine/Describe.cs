@@ -928,6 +928,7 @@ public static class Describe
             CardEffect.Search when t.Search != null => SearchCardClause(t.Search),
             CardEffect.Attach when t.TargetSpec != null => $"attach {TargetPhrase(t.TargetSpec)} to {name}", // 0.3.28 (603.3d)
             CardEffect.MustBlock when t.TargetSpec != null => $"have {TargetPhrase(t.TargetSpec)} block it this turn if able", // 0.3.42 (509.1c, D78)
+            CardEffect.CastFromGraveyard when t.TargetSpec != null => $"you may cast target {Noun(ParseSelector(t.TargetSpec) with { Controller = null }, false)} from your graveyard this turn", // 0.3.42 (§6, 601.3)
             CardEffect.UntapTriggerObject => "untap it", // 0.3.42 (701.26b)
             CardEffect.ExtraCombat => (t.Pump is { Effect: CardEffect.UntapTriggerObject } ? "untap it. " : "") + "After this phase, there is an additional combat phase", // 0.3.42 (500.8)
             CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
