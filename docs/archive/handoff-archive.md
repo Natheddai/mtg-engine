@@ -211,3 +211,26 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
   environment). Never force-push.
 
 - 2026-12-17 (0.3.41, PR 16): **O-48** closed (every "N or more" block minimum enforced, D67 (5)); **O-39** closed (605.1a library clause covers any effect that moves a library card).
+
+---
+
+**Block 2026-12-18, from 8aa7440:** the State section and the O-26 and O-45 lines of `HANDOFF.md` as they stood before 0.3.42 replaced them, verbatim.
+
+## State <!-- budget 2000 -->
+- **Version:** engine 0.3.41, DSL schema v0.27, `PlayerApi` 1.5.0, .NET 10 (D66). `dist/engine-player-0.3.41/`,
+  `dist/engine-checkcard-0.3.41/` with `BUILD.txt`; CI `dist-check` rebuilds the newest folders.
+- **Last slice:** PR 16 (rulings `ENGINE-2026-12-17-combat-preview`, `credit-rules`, review bb8ae06): combat preview (D67, I24),
+  menace "N or more" minimums (D7 retired), surface asks, O-39, F4; report in `reports/` (2026-12-17). Waits on its build review.
+- **Next 3 slices** (stop at milestone 2's finish for the user):
+  1. Build review and merge of PR 16; reviewer relays `engine-player-0.3.41`. Goal: Play can call `PreviewCombat`.
+  2. Play bot v1 step 2b on 0.3.41 (not this repo). Goal: bot attacks and blocks with the preview, 1,000-game finish line.
+  3. After Sir's go: card batch 4, engine half (Opus, ruling needed). Goal: batch 4's deck cards load and play.
+- **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); report F1.
+- **Milestone 1:** all four commanders run from the compiler's cards (`DeckGameTests`, seeds 0-9, relay `compiler-decks-cb453d1`).
+- **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
+  "costs N", "historic").
+- **Queued (no work now):** spell pump/grantKeyword on a group; computed spell pumps; `stats` in `watcherSource`; O-44; O-15;
+  PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
+
+- **O-45** Phyrexian and unknown mana symbols are a named `Unimplemented`.
+- **O-26** 616.1f for every non-entry event.
