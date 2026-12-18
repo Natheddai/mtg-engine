@@ -6,8 +6,8 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.48, DSL schema v0.32, `PlayerApi` 1.7.0, .NET 10 (D66). `dist/` at 0.3.48 (built from the
   E6a part 2 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E6a part 2 (ruling `ENGINE-2026-12-18-batch6a-part2`): spell `additionalCosts` discard, effect `discard`,
-  `ChooseObjectsRequest` (Gruul Turf), tokens and destroy in spell lists, O-50 (D83). Report in `reports/`.
+- **Last slice:** E6a part 2 (ruling `ENGINE-2026-12-18-batch6a-part2`, report `reports/2026-12-18-7f80568.md`): spell `additionalCosts` discard, effect `discard`,
+  `ChooseObjectsRequest` (Gruul Turf), tokens and destroy in spell lists, O-50 (D83).
 - **Next:** E6a-3 (walkthrough §4: zone returns, blinks, delayed return, linked exile), then §5 (scry), each an Opus slice
   with its own minor. Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
 - **Play:** a re-pin brings `ChooseObjectsRequest` and `DiscardRequest.Reason` (an effect's discard); bots must answer both.
