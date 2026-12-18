@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
 // Five scripted scenarios (acceptance criteria).
-using System.Collections.Immutable;
 using System.Linq;
 
 namespace MtgEngine.Tests;

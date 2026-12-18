@@ -91,7 +91,7 @@ public static class Batch4AttackCostTests
         Assert.Equal("{2}", prison.RuleStatics![0].Cost!.ToString(), "its cost");
         Assert.True(Describe.Card(prison).Contains("Creatures can't attack you unless their controller pays {2} for each creature they control that's attacking you."), "the Oracle sentence");
         var annex = db.Get("b4_annex");
-        Assert.True(annex.Supported && annex.Cost.HasPhyrexian, "Norn's Annex: a Phyrexian card cost");
+        Assert.True(annex.Supported && annex.Cost is { HasPhyrexian: true }, "Norn's Annex: a Phyrexian card cost");
         Assert.True(Describe.Card(annex).Contains("pays {W/P} for each creature"), "Annex's sentence");
         string old(string c) => "{\"schemaVersion\":\"0.27\",\"cards\":[" + c + "]}";
         var p27 = DslLoader.LoadFromJson(old(Prison)).Get("b4_prison");

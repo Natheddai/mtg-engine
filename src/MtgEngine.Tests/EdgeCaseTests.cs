@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
 // Edge cases from the spec (each also cites its CR).
-using System.Collections.Immutable;
 
 namespace MtgEngine.Tests;
 

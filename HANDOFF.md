@@ -4,17 +4,17 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 2000 -->
-- **Version:** engine 0.3.42, DSL schema v0.28, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/engine-player-0.3.42/`,
-  `dist/engine-checkcard-0.3.42/` with `BUILD.txt`; CI `dist-check` rebuilds the newest folders.
-- **Last slice:** PR 17 (ruling `ENGINE-2026-12-17-batch4`, walkthrough review 3e69875): card batch 4, 17 cards (D76-D78,
-  INT-37 to INT-45); report in `reports/` (2026-12-18). Waits on its build review.
+- **Version:** engine 0.3.43, DSL schema v0.28, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` stays at 0.3.42 (W1 changes no
+  behaviour or API; the next feature release builds 0.3.44's folders). CI `dist-check` rebuilds the newest folders.
+- **Last slice:** W1 (ruling `ENGINE-2026-12-18-warnings-cleanup`): build warnings 54 to 0, `TreatWarningsAsErrors` in all
+  three `.csproj` files; fuzz digest byte-identical to 0.3.42. Report in `reports/` (2026-12-18). Waits on its review.
 - **Next 3 slices** (milestone 3, plan in the reviewer repo `notes/milestone-3-plan.md`):
-  1. Build review and merge of PR 17. Goal: batch 4's deck cards load and play.
-  2. C4, compiler step for batch 4 (not this repo; reads `contract/`, DSL v0.28). Goal: the compiler emits batch 4's shapes.
-  3. E5, card batch 5, engine half (ruling needed; Reaver Cleaver joins it). Goal: batch 5's deck cards load and play.
-- **Play O-8:** no engine part is left of Play O-8 after 0.3.41's `IsManaAbility` (review Q5).
-- **Play O-23:** no engine defect: Mauler's equip ability makes equip {0}, Dain needs {2} (`Test_B4_PlayO23_*`).
-- **Moved:** Reaver Cleaver to E5, Lorehold Archivist to E8 (review Q6).
+  1. Review and merge of W1. Goal: 0 warnings, CI fails on a new one.
+  2. C4, compiler step for batch 4 (not this repo). Goal: the compiler emits batch 4's shapes.
+  3. E5, card batch 5, engine half (ruling needed; walkthrough first; Reaver Cleaver joins it).
+- **W1 finding:** `GameEngine.TestRestore0341` and `TestTriggerConditionIgnored` are never set by any code; the
+  `restore-0.3.41` digest leaves batch 4's cards out but does not run the 0.3.41 damage pass. Reviewer to rule.
+- **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
   "costs N", "historic").

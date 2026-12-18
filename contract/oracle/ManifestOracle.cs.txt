@@ -913,16 +913,16 @@ public sealed class ManifestOracle
                 var oe = V.GetProperty("optionalEffects");
                 bool opt = Prop(e, "optional", out var ov) && ov.ValueKind == JsonValueKind.True;
                 bool iyd = Prop(e, "ifYouDid", out var iv) && iv.ValueKind == JsonValueKind.True;
-                if (opt && !Has(oe.GetProperty("kinds").GetProperty("optional"), kind ?? "")) Bad("Unimplemented");
+                if (opt && !Has(oe.GetProperty("kinds").GetProperty("optional"), kind)) Bad("Unimplemented");
                 if (iyd && !sawOptional) Bad("Constraint");
-                else if (iyd && !Has(oe.GetProperty("kinds").GetProperty("ifYouDid"), kind ?? "")) Bad("Unimplemented");
+                else if (iyd && !Has(oe.GetProperty("kinds").GetProperty("ifYouDid"), kind)) Bad("Unimplemented");
                 if (opt) sawOptional = true;
             }
             // 0.3.37 (manifest v06.counterKindsImplemented, v06.effectSlotKinds): kinds a counter kind or an effect slot is implemented in.
             if (node == "addCounters" && Str(e, "kind") is string ckn && V.TryGetProperty("counterKindsImplemented", out var cki) && Prop(cki, ckn, out var ckv)
-                && !Has(ckv.GetProperty("kinds"), kind ?? "")) { Bad("Unimplemented"); continue; }
+                && !Has(ckv.GetProperty("kinds"), kind)) { Bad("Unimplemented"); continue; }
             if (V.TryGetProperty("effectSlotKinds", out var esk) && Prop(esk, node, out var eskn)
-                && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind ?? ""))) { Bad("Unimplemented"); continue; }
+                && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
             // 0.3.27 (manifest abilityKinds.<kind>.effectsImplementedSince): a legal node implemented from a later MINOR is Unimplemented before it.
             if (!Has(ak.GetProperty("effectsImplemented"), node)
                 || (Prop(ak, "effectsImplementedSince", out var eis) && Prop(eis, node, out var eisv) && int.Parse(eisv.GetString()!.Split('.')[1]) > minor)) { Bad("Unimplemented"); continue; }
@@ -931,7 +931,7 @@ public sealed class ManifestOracle
                 var tt = V.GetProperty("triggerTarget");
                 bool alsoOk = tt.TryGetProperty("implementsAlso", out var ia) && Prop(ia, node, out var iaa) && Prop(e, Str(iaa, "slot")!, out var iav)
                     && TriggerTargetShape(iav, tt) && AlsoSlot(e, Str(iaa, "slot")!, tt); // 0.3.35
-                if (kind != null && Has(tt.GetProperty("kinds"), kind) && Prop(tt.GetProperty("implements"), node, out var tslot)
+                if (Has(tt.GetProperty("kinds"), kind) && Prop(tt.GetProperty("implements"), node, out var tslot)
                     && !(Prop(e, tslot.GetString()!, out var tsv) && TriggerTargetShape(tsv, tt)) && !alsoOk) { Bad("Unimplemented"); continue; }
             }
             if (bad.Count != before || lastWord == null) continue;

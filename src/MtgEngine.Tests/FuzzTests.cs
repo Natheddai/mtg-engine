@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
 // 1,000 seeded random-action games: no illegal state, no exception (acceptance criteria).
-using System.Collections.Immutable;
 
 namespace MtgEngine.Tests;
 
@@ -743,7 +742,7 @@ public static partial class FuzzTests
             spells = spells.Concat(AeEquipmentTests.Ids).ToArray(); // 0.3.5 (slice AE): artifacts and Equipment (in the pool db)
             spells = spells.Concat(PerchanceTriggerTests.FuzzIds).ToArray(); // 0.3.7 (slice E1): watchers, tokens, a destroyAll
             var exampleSet = pool == null ? new HashSet<string>() : pool.Value.exampleIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool castExample = false, sawStolen = false;
+            bool sawStolen = false;
             var seen = new LoopSeen(); // 0.3.31 slice 6: the decision switch is shared with the four-deck game (DeckGameTests)
             var decks = new List<List<string>>();
             for (int p = 0; p < nPlayers; p++)

@@ -21,33 +21,33 @@ public sealed class SkipException : Exception
 
 public static class Assert
 {
-    public static void True(bool cond, string msg = "expected true")
+    public static void True(bool cond, string? msg = "expected true")
     {
         if (!cond) throw new Exception("Assert.True failed: " + msg);
     }
-    public static void False(bool cond, string msg = "expected false")
+    public static void False(bool cond, string? msg = "expected false")
     {
         if (cond) throw new Exception("Assert.False failed: " + msg);
     }
-    public static void Equal<T>(T expected, T actual, string msg = "")
+    public static void Equal<T>(T expected, T actual, string? msg = "")
     {
         if (!Equals(expected, actual))
             throw new Exception($"Assert.Equal failed: expected <{expected}> actual <{actual}> {msg}");
     }
-    public static void NotEqual<T>(T a, T b, string msg = "")
+    public static void NotEqual<T>(T a, T b, string? msg = "")
     {
         if (Equals(a, b)) throw new Exception($"Assert.NotEqual failed: both <{a}> {msg}");
     }
-    public static void NotNull(object? o, string msg = "expected non-null")
+    public static void NotNull([System.Diagnostics.CodeAnalysis.NotNull] object? o, string? msg = "expected non-null")
     {
         if (o == null) throw new Exception("Assert.NotNull failed: " + msg);
     }
-    public static void Null(object? o, string msg = "expected null")
+    public static void Null(object? o, string? msg = "expected null")
     {
         if (o != null) throw new Exception($"Assert.Null failed: got <{o}> {msg}");
     }
     public static void Fail(string msg) => throw new Exception("Assert.Fail: " + msg);
-    public static void Contains(string hay, string needle, string msg = "")
+    public static void Contains(string hay, string needle, string? msg = "")
     {
         if (!hay.Contains(needle, StringComparison.OrdinalIgnoreCase))
             throw new Exception($"Assert.Contains failed: '{hay}' lacks '{needle}' {msg}");

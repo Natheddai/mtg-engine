@@ -274,9 +274,10 @@ public sealed class V06Checker
                         Fail(RejectionCauses.Unimplemented, $"costModifier count selector field '{p.Name}' not implemented");
             }
         }
-        if (!DslVocabulary.CostReductionGenericOnly) return;
-        if (!(a.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.String && d.GetString() == "reduce")) return;
-        if (a.TryGetProperty("amount", out var am) && am.ValueKind == JsonValueKind.Object && am.TryGetProperty("mana", out var m)
+        // W1: the const folded into the condition (an early `return` on it was unreachable, CS0162); same check if it changes
+        if (DslVocabulary.CostReductionGenericOnly
+            && a.TryGetProperty("direction", out var d) && d.ValueKind == JsonValueKind.String && d.GetString() == "reduce"
+            && a.TryGetProperty("amount", out var am) && am.ValueKind == JsonValueKind.Object && am.TryGetProperty("mana", out var m)
             && m.ValueKind == JsonValueKind.String && System.Text.RegularExpressions.Regex.IsMatch(m.GetString()!, V06Tables.ManaPattern)
             && System.Text.RegularExpressions.Regex.IsMatch(m.GetString()!, "\\{[WUBRGC]\\}"))
             Fail(RejectionCauses.Unimplemented, "coloured cost reduction not implemented");

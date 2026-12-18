@@ -227,7 +227,7 @@ public static class VocabularyTests
             "commander-gated trigger must not place without the commander");
         // With the commander designated (itself) and controlled, it places and draws.
         var eng1 = Fresh2P(db, TestHelpers.Deck(("plains", 20), ("t_fierce", 4)),
-            TestHelpers.Deck(("forest", 24)), 606, new List<string> { "t_fierce", null });
+            TestHelpers.Deck(("forest", 24)), 606, new List<string> { "t_fierce", null! /* W1: seat 1 has no commander; NewGame skips a null entry (name mode, O-24) */ });
         int handBefore = eng1.State.Players[0].Hand.Length;
         int me1 = TestHelpers.SetupCreature(eng1, 0, "t_fierce");
         Assert.True(eng1.State.Battlefield.Contains(me1));

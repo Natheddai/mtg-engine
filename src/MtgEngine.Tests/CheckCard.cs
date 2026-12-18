@@ -202,7 +202,7 @@ public static class CheckCard
         => (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.RequiresCommander)
             || (def.Statics ?? Enumerable.Empty<StaticDef>()).Any(s => s.WhileRequiresCommander)
             || (def.Replacements ?? Enumerable.Empty<ReplacementDef>()).Any(r => r.WhileRequiresCommander)
-            ? new List<string> { def.Id, null } : null;
+            ? new List<string> { def.Id, null! /* W1: seat 1 has no commander; NewGame skips a null entry (name mode, O-24) */ } : null;
 
     // --- J item 4 (ruling a47c668): smoke mana for the card's own cost ---
     // The stage used to stock one basic (the cost's first colour) and cast after a fixed ramp, so a multicolour, {C} or
@@ -294,7 +294,7 @@ public static class CheckCard
     /// <summary>0.3.38 (§7.1, 307.1): an instant or a card with flash may be cast any time the smoke holds priority; anything else
     /// only in its controller's main phase with an empty stack.</summary>
     private static bool CanCastAnyTime(CardDefinition d)
-        => d.Types.Contains("Instant") || (d.Keywords != null && d.Keywords.Contains(Keywords.Flash));
+        => d.Types?.Contains("Instant") == true || (d.Keywords != null && d.Keywords.Contains(Keywords.Flash));
     /// <summary>0.3.38 (§7.1, 307.1): resolve the stack, staying in (or returning to) <paramref name="player"/>'s main phase with
     /// priority. Mana already in the pool stays if the step does not change.</summary>
     private static void SorceryTime(GameEngine eng, int player)
