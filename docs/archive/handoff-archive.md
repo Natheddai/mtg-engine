@@ -238,3 +238,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-18, from 0fdeb28 (0.3.44, E5a):** the O-26 line of `HANDOFF.md` as it stood before 0.3.44 closed it (D79), verbatim.
 
 - **O-26** 616.1f for non-entry, non-damage events (draws, life, moves); damage done in D76.
+
+**Block 2026-12-18, from c1516b5 (0.3.46, E5b part 2):** the O-31 line of `HANDOFF.md` as it stood before 0.3.46 closed it (D81), verbatim.
+
+- **O-31** "If you don't", "you may" in spells, multi-effect triggers (but attach-then-grant).

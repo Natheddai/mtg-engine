@@ -2224,7 +2224,7 @@ public static class CheckCard
                 if (moved.NewObject.Zone != dest) throw new Exception($"victim zone {moved.NewObject.Zone} != {dest}");
                 if (dest == Zone.Library && def.MoveToLibraryTop && eng.State.Players[moved.NewObject.OwnerIndex].Library[0] != moved.NewObject.Id)
                     throw new Exception("libraryTop did not land on top");
-                if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.ZoneChange))
+                if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == (def.SpellEffects != null ? SpellOutcome.AbilityEffects : SpellOutcome.ZoneChange))) // 0.3.46: an effect list resolves through the runner
                     throw new Exception("no ZoneChange resolution in log");
             }
             else if (def.Effect == CardEffect.CopyPermanent)

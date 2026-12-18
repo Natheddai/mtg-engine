@@ -4551,8 +4551,9 @@ public sealed partial class GameEngine
             else if (top.Effect == CardEffect.CreateToken && top.TokenId is string ttid)
             {
                 // 0.3.27 (v0.20, ruling 708cf4d item 2): the one token path (I19: a replacement sink). The count is read now (608.2h).
+                if (top.Pump is { AmountFromEvent: true } tpe) tv = tpe.EventAmount ?? 0; // 0.3.46: "that many" (stamped, D70)
                 foreach (int p in PlayerSet(top.EffectTargetPlayer ?? "you", top.ControllerIndex))
-                    CreateTokens(ttid, p, tv, top.StackId, $"{def.Name} creates tokens");
+                    if (tv > 0) CreateTokens(ttid, p, tv, top.StackId, $"{def.Name} creates tokens");
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.Token), null)) return;
             }
             else if (top.Effect == CardEffect.Transform)
@@ -4613,6 +4614,8 @@ public sealed partial class GameEngine
                         Origin: "resolution", AffectedIds: ids, CreatedTurn: State.TurnNumber)));
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
             }
+            else if (top.Effect == CardEffect.EffectList && top.Pump is { List: { } tlist })
+                ResolveTriggerList(top, def, tlist); // 0.3.46 (v0.30, D81; 608.2c): a triggered effect list, through the one runner
             else if (top.Effect == CardEffect.RollDice && top.Pump is AbilityEffect re)
             {
                 // 0.3.30 (706): a triggered "roll a dN" is the activated roll effect (one code path, RunAbilityEffect); the effect rides the
@@ -4642,6 +4645,7 @@ public sealed partial class GameEngine
         // abilities BEFORE its own effect and tail move — after the fizzle
         // checks above, so fizzled/countered spells create nothing.
         if (def.IsSpell && def.Replacements?.Count > 0) CreateSpellShields(top, def);
+        if (def.SpellEffects is { } slist) { ResolveSpellList(top, def, slist); return; } // 0.3.46 (v0.30, D81; 608.2b-c)
         // 0.3.25 (v0.18, 608.2h): a computed amount is read now, once, as the spell's effect is applied; else the fixed value.
         int sv = def.EffectAmount is ComputedAmount sca
             ? AmountNow(sca, top.ControllerIndex, top.SourceObjectId, top.Targets.FirstOrDefault(t => t.Type == TargetType.Permanent)?.Id, def)
