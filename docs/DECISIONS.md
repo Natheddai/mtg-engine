@@ -83,6 +83,9 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D73 | 0.3.38, card batch 3 (faces, transform, Path of Mettle pieces) | A transforming double-faced card is two linked definitions (D46's pattern); `Transformed` on the object picks the printed definition the view starts from (I10); `TransformedEvent` flips it and 701.27g is a stamp on the stack item; "attacked this turn" is `GameObject.AttackedTurn`, which moves the full hash of the 0.2.19 golden logs, so gate 3 zeroes that one field; a random choice draws the engine's seeded stream (I8); `eachCreatureOpponentsControl` is an alias of its selector in every position |
 | D74 | 0.3.39, card text and search names | Sentences shown to a player (`AvailableAction.Sentence`, `AbilityTargetsRequest.Sentence`, `SearchLibraryRequest.Sentence`, `CardFactsView.Abilities`) and a searcher's card names (`CardDefinitions`) are `[JsonIgnore]` init properties built from the definitions by `Describe` (one phrase table, I9), never serialized; `Purpose` and every `Description` keep their 0.3.38 bytes as log text, so logs, golden logs and the fuzz digest do not move; release folders carry `BUILD.txt` and a CI job rebuilds the newest from its commit |
 | D75 | 0.3.40, Treasure, refusal and cancel | A mana ability whose costs are {T} and/or sacrificing its source is a planned and offered source, sacrificed last (narrows D68 (3)); a cast or activation that the pool plus those sources can't pay is refused at its start (a cast with a target-dependent reduction: at its chosen target) with one message, never left on a payment request it can't pay; every request of a staged, uncommitted cast or activation is `Cancelable` and `CancelResponse` drops it as a declared digital-play choice (734.1 with nothing to reverse); the flags are `[JsonIgnore]`; the fuzz digest moves, proven by the `restore-0.3.39` switch |
+| D76 | 0.3.42, card batch 4 (damage stages) | Damage has an amount stage (prevention, `addDamage`, redirect: they meet in the 616.1 order the affected player chooses, re-checked and re-asked after each applied effect) and a result stage (`lifeFloor`, Worship: never in an order request); "the next time" covers one simultaneous dealing; source choices leave out "referred to by" objects; Worship below 1 leaves life unchanged; narrows O-26 to non-damage events |
+| D77 | 0.3.42, card batch 4 (attack costs, Phyrexian) | Attack costs are a staged, cancelable `AttackCostRequest` after attackers are declared (508.1h); Phyrexian symbols are a hybrid half paid with mana or 2 life (`HybridAs` "P"); the sandbox and the random agent pay mana when the pool can, a seat always chooses; narrows O-45 to hybrid Phyrexian |
+| D78 | 0.3.42, card batch 4 (combat and cast rules) | Extra combat phases are counted in state by `ExtraPhaseAddedEvent`; block requirements are obeyed to the maximum by a bounded search whose path is logged; cast prohibitions are rule statics checked when a cast is offered and when it starts; myriad tokens are an `AttackerAddedEvent` with declared approximations |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -903,3 +906,35 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   next turn 8.9 s median, 10.0 s p95 (engine per-pass cost; report finding F1). (5) *Menace.* `Keywords.BlockMinimums` gives every "can't be blocked except
   by N or more" minimum; `CanBlock`, `MinimumBlockers` and `SubmitDeclareBlockers` enforce it (retires D7). The fuzz digest
   moves at 2 of 1000 games, both first differing at a menace-short block (`menace-diff`); `restore-0.3.40` gives 0.3.40's digest.
+- 2026-12-17 (0.3.42, card batch 4, ruling ENGINE-2026-12-17-batch4, walkthrough review 3e69875) — **D76.** (1) *Two stages.*
+  120.4b/c: prevention (615), Torbran's `addDamage` and Opal-Eye's `redirectDamage` change the damage event and meet in the 616.1
+  order its affected player (or the affected permanent's controller) chooses; after each applied effect the engine re-checks every
+  candidate against the modified event and asks again when two or more still apply (616.1e). Worship's `lifeFloor` changes only the
+  life loss and applies after the amount is final; it is never offered in an order request. The step loop covers damage events;
+  draws, life and zone moves keep D71's single pass, so O-26 is narrowed to those. (2) *"The next time" (review Q1, declared
+  interpretation).* Opal-Eye's redirect applies to every damage event of the chosen source in one simultaneous dealing (one combat
+  damage step or one resolving instruction; each event carries its dealing), then retires. (3) *Source options (review change 3,
+  declared approximation).* `ChooseSourceRequest` offers battlefield permanents, stack spells and command-zone objects in id order;
+  objects only "referred to by" an object on the stack or a waiting effect (609.7a) are left out; a graveyard card is never
+  offered. (4) *Worship below 1 (review Q2, declared approximation).* If life is already below 1, damage leaves it unchanged; no
+  card in the pool can reach that branch, so its test pins only the code path (`Test_B4_Worship_LoseLife_Bypasses` and the floor
+  tests). (5) *Fuzz.* The batch-4 cards join the pool on seed % 8 == 5; `restore-0.3.41` (pool and paths) gives 0.3.41's digest.
+- 2026-12-17 (0.3.42, card batch 4) — **D77.** (1) *Attack costs (508.1g–h).* After attackers are declared, the total of every
+  attack cost (Ghostly Prison's {2} each, Norn's Annex's {W/P} each) is one `AttackCostRequest` naming each attacker's share
+  (`AttackerOption.AttackCosts`); the player pays or cancels back to the declaration. A vigilant creature that taps for mana may
+  pay (review Q4). (2) *Phyrexian (107.4f).* `{C/P}` is a hybrid symbol whose second half is 2 life; `HybridAs` gains "P". Defaults
+  (review change 5): the combat preview's sandbox and the fuzz random agent pay the mana half when the pool can, else life; a real
+  seat always gets the choice in `HybridAs`. Hybrid Phyrexian (`{G/U/P}`) stays a named `Unimplemented`, so O-45 is narrowed to it.
+- 2026-12-17 (0.3.42, card batch 4) — **D78.** (1) *Extra combat (500.8).* `additionalCombatPhase` logs an
+  `ExtraPhaseAddedEvent`, which raises the state's count of extra combats; the turn structure reads it; `firstCombatPhase` reads the phases begun this turn. (2) *Block
+  requirements (509.1c).* `mustBlock` logs a
+  `BlockRequirementCreatedEvent` and the requirement lives in state (`BlockRequirements`) until the turn ends; `DeclareBlockersRequest` lists them
+  (`Requirements`, `Suggested`); a declaration must obey the maximum number possible without breaking a restriction. The maximum is
+  found by a bounded search (review Q3); when the bound is reached the greedy path is used and named in `DecisionLoggedEvent.Note`.
+  (3) *Can't cast (101.2).* `cantCast` statics (Rule of Law's count of spells cast this turn, counting cast copies 707.12 but not
+  707.10 copies; Silence's prohibition until the turn ends, logged by `CastProhibitedEvent`) are checked when a cast is offered and
+  when it starts; a can't wins over a permission (Norika). (4) *Myriad (702.116a).* A granted keyword ability; each token is an
+  `AttackerAddedEvent` (never declared, so no attack triggers or costs) and is exiled at end of combat. Declared approximations: no
+  tokens if the source has left (the CR uses last known information); players only, no planeswalker choice; the tokens are exiled
+  one at a time. (5) *Own bug.* The golden pre-0.3.0 replay failed once `SpellsCastThisTurn` and `CombatPhasesThisTurn` were folded
+  from old facts; both are zeroed in `WithoutPost0219Fields`.

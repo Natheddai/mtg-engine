@@ -29,7 +29,7 @@ public static class Batch4ChannelTests
     internal static readonly string[] All = { Eiganjo, Desert, Legend, Big };
 
     private static CardDatabase? _db;
-    private static CardDatabase Db() => _db ??= Build();
+    internal static CardDatabase Db() => _db ??= Build();
     private static CardDatabase Build()
     {
         var merged = CostModifierTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);

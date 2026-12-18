@@ -173,7 +173,9 @@ public sealed partial class GameEngine
         var sources = PaymentSources(pi, exclude);
         int life = handCardId != null ? State.Players[pi].Life : 0; // 0.3.42 (D77): only a spell's Phyrexian symbols take life
         if (PlannedPreferringMana(pool, cost, sources, life) is not { } plan) return null;
-        if (plan.IsEmpty) return null; // 0.3.42: no source pays in mana and the pool pays with life: straight to the payment step
+        // 0.3.42: no source pays in mana and the pool pays with life: straight to the payment step (only then: an empty plan for a
+        // pool that can't pay is still a sources request with no suggestion, as before 0.3.42)
+        if (plan.IsEmpty && pool.CanPay(cost, p => !p.Restricted, life)) return null;
         var opts = SourceOptions(sources);
         var sug = ImmutableArray.CreateBuilder<int>(plan.Length);
         foreach (var st in plan)

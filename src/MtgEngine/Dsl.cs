@@ -96,7 +96,10 @@ public static class DslVocabulary
             or CardEffect.LoseLife or CardEffect.CreateToken or CardEffect.AddCounters or CardEffect.CopyPermanent or CardEffect.CopySpell
             or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.RollDice or CardEffect.AttachSourceTo or CardEffect.TapTarget
-            or CardEffect.Transform or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage => false,
+            or CardEffect.Transform or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
+            // 0.3.42 (batch 4): none moves a library card
+            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.AttackingCopies
+            or CardEffect.ExileMarkedTokens or CardEffect.AttachManyThenReflexive or CardEffect.CastFromGraveyard => false,
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
     };
     /// <summary>0.3.41 (D67, I24): does a triggered ability with this effect read a card the asking seat may not see, or use a
@@ -365,7 +368,7 @@ public static class DslVocabulary
     // positions (they are instead-only nodes, never cast effects).
     // C1 (schema 0.11): the three entry modifications (enterTapped / enterUntapped / enterWithCounters) on entersBattlefield.
     public static readonly string[] InsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters", "enterAsCopy", "choose", "addDamage", "lifeFloor" };
-    public static readonly string[] DefinedInsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters", "enterAsCopy", "choose", "addDamage", "lifeFloor", "redirectDamage" };
+    public static readonly string[] DefinedInsteadNodes = { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters", "enterAsCopy", "choose", "addDamage", "lifeFloor" }; // 0.3.42: redirectDamage is an engine entry (Opal-Eye resolution), not a card node
     /// <summary>0.3.42 (v0.28, D76): damage instead nodes new in card batch 4. addDamage (Torbran, 614.1a) and lifeFloor (Worship,
     /// 120.4c: the result stage) load from a v0.28 file only; redirectDamage (Opal-Eye, 609.7a) is made at resolution only and never
     /// loads from a replacement ability. Manifest `insteadNodesSince`.</summary>

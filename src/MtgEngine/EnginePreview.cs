@@ -75,6 +75,7 @@ public sealed partial class GameEngine
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
+        ["_myriad"] = "staging", ["_groupAsk"] = "scratch", // 0.3.42: myriad's pending question; a target group asked and recorded in one call
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
@@ -102,6 +103,7 @@ public sealed partial class GameEngine
         if (_sbaMark != null) return "_sbaMark";
         if (_sbaMarkRequest != null) return "_sbaMarkRequest";
         if (_czAnswers != null) return "_czAnswers";
+        if (_myriad != null) return "_myriad"; // 0.3.42
         return null;
     }
 

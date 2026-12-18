@@ -26,7 +26,7 @@ public static class Batch4MyriadTests
     internal static readonly string[] All = { Blade, Bear };
 
     private static CardDatabase? _db;
-    private static CardDatabase Db() => _db ??= Build();
+    internal static CardDatabase Db() => _db ??= Build();
     private static CardDatabase Build()
     {
         var merged = CostModifierTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);

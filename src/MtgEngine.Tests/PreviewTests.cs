@@ -659,7 +659,7 @@ public static class PreviewTests
 
     /// <summary>The sandbox constructor's table names every instance field of GameEngine, by name, and the staging fields are
     /// exactly: _cast, _pendingReplacement, _pendingCopyChoice, _activation, _manaChoice, _sourceChoice (0.3.42), _optional, _optionalAccepted,
-    /// _search, _triggerTargets, _group, _carriedDamage, _sbaBatch, _sbaMark, _sbaMarkRequest, _czAnswers. `_castMove` is scratch:
+    /// _search, _triggerTargets, _group, _carriedDamage, _sbaBatch, _sbaMark, _sbaMarkRequest, _czAnswers, _myriad (0.3.42). `_castMove` is scratch:
     /// SubmitMana sets it (through RunCastPay) and reads it in the same call, so it is never read stale; so is `_decisionNote` (0.3.42):
     /// SubmitDecision clears it, the block check writes it, and the same call logs and clears it.</summary>
     [MtgTest]
@@ -669,7 +669,7 @@ public static class PreviewTests
         var table = GameEngine.SandboxFieldTable.Keys.ToHashSet();
         Assert.True(names.SetEquals(table), "the table names every field; unnamed: " + string.Join(", ", names.Except(table)) + "; stale: " + string.Join(", ", table.Except(names)));
         var want = new[] { "_cast", "_pendingReplacement", "_pendingCopyChoice", "_activation", "_manaChoice", "_sourceChoice", "_optional", "_optionalAccepted",
-            "_search", "_triggerTargets", "_group", "_carriedDamage", "_sbaBatch", "_sbaMark", "_sbaMarkRequest", "_czAnswers" };
+            "_search", "_triggerTargets", "_group", "_carriedDamage", "_sbaBatch", "_sbaMark", "_sbaMarkRequest", "_czAnswers", "_myriad" };
         Assert.True(Staging.OrderBy(x => x).SequenceEqual(want.OrderBy(x => x)), "the staging fields, by name: " + string.Join(", ", Staging));
     }
 
@@ -796,6 +796,8 @@ public static class PreviewTests
             "CommitLogged", "get_Log", ".ctor", "SandboxFor",
             // the sandbox's own (D67): reads its suffix
             "Drive", "FlagSuffix", "RunCombat",
+            // 0.3.42 (Thorin, 603.12): reads only the Seq of the event it appended just before, in the same call (the sandbox's own)
+            "ResolveAttachManyThenReflexive",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();
