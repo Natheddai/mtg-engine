@@ -1,0 +1,7 @@
+{"schemaVersion":"0.28","cards":[{"id":"eiganjo_seat_of_the_empire","oracleId":"Eiganjo, Seat of the Empire","name":"Eiganjo, Seat of the Empire","manaCost":"","types":["Land"],"supertypes":["Legendary"],"text":"",
+"abilities":[
+{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","target":{"of":"player","controller":"you"},"color":"W","amount":1}]},
+{"kind":"activated","zone":"hand","costs":[{"cost":"mana","amount":"{2}{W}"},{"cost":"discard","selector":{"self":true}}],
+ "costModifier":{"direction":"reduce","amount":{"mana":"{1}","per":{"of":"permanent","controller":"you","types":["Creature"],"supertypes":["Legendary"]}}},
+ "effects":[{"node":"damage","amount":4,"target":{"of":"permanent","mode":"target","types":["Creature"],"anyOf":[{"state":["attacking"]},{"state":["blocking"]}]}}]}
+]}]}

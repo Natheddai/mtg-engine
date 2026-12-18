@@ -11,7 +11,7 @@ namespace MtgEngine;
 
 public enum Zone { Library, Hand, Battlefield, Graveyard, Stack, Exile, Command }
 
-public enum TargetType { Player, Permanent, StackItem }
+public enum TargetType { Player, Permanent, StackItem, Card } // 0.3.42 (§6): Card = a card in a graveyard (a triggered ability's chosen target)
 
 /// <summary>An object in a zone. Identity = Id; moving zones creates a NEW GameObject with a new Id.
 /// IsCopy marks a 707.10 spell copy on the stack: when it would leave the
@@ -63,12 +63,20 @@ public sealed record GameObject(
     // choose ..."), set on the move event's new object by the entry replacement pass. Not a copiable value (707.2); a new object
     // (400.7) starts with none. Serialized only when set.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenType = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null,
+    // 0.3.42 (v0.28, §9; 702.116a): a myriad token: the id of the delayed trigger that exiles it at end of combat. Set on the token as
+    // it is created; a new object (400.7) has none. Serialized only when set.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExileMark = 0
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has
-/// no entry: the applier drops the entry when the object leaves exile.</summary>
-public sealed record PlayPermission(int ObjectId, int Player, string Rule);
+/// no entry: the applier drops the entry when the object leaves exile.
+/// 0.3.42 (v0.28, walkthrough 2026-12-17-batch4 §6; 601.3): FromGraveyard = "you may cast target card from your graveyard this
+/// turn" (Norika): cast only, never a land play; it ends when the card leaves the graveyard (400.7) and, with UntilEndOfTurn, at
+/// cleanup (514.2). Both default false and are omitted from logs and state (older bytes unchanged).</summary>
+public sealed record PlayPermission(int ObjectId, int Player, string Rule,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false);
 
 public sealed record Target(TargetType Type, int Id);
 
@@ -247,7 +255,13 @@ public sealed record ReplacementEntry(
     string? InsteadTokenId = null, // 0.2.16: createToken token definition (loader-registered extra def; null otherwise; legacy logs fold to null)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PreventAll = false, // 0.3.31: preventDamage "all" (never counted, never exhausted); omitted when false
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileTurn = null, // 0.3.31: asLongAs gate "turn" (you | opponent), read at the event (615.1, I23); omitted when null
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DefIndex = null // 0.3.38 (D71): an other-scope entersBattlefield entry's ability index in its source definition (its `affected` is read there); omitted when null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DefIndex = null, // 0.3.38 (D71): an other-scope entersBattlefield entry's ability index in its source definition (its `affected` is read there); omitted when null. 0.3.42: also a damage entry with a source filter or a `controls` gate (read there)
+    // 0.3.42 (D76, 609.7a, 614.9): a redirect made at resolution (Opal-Eye): SourceObjectFilter = the chosen source's object id (a new
+    // object after a zone change is another source, 400.7), RedirectTo = the object the damage is dealt to instead. ConsumedDealing =
+    // the simultaneous dealing it was first applied in (it applies to that dealing's other events, then retires; reviewer Q1).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SourceObjectFilter = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RedirectTo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ConsumedDealing = null
 );
 
 /// <summary>One active copy effect (CR 707; copy slice). Lives in

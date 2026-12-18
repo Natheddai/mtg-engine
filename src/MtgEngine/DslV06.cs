@@ -245,7 +245,9 @@ public sealed class V06Checker
     private void AbilityBody(JsonElement obj, string kind, JsonElement owner)
     {
         var spec = T.AbilityKinds[kind];
+        _attackCostField = kind == "static" && obj.TryGetProperty("static", out var acs) && acs.ValueKind == JsonValueKind.String && acs.GetString() == "attackCost";
         Fields(obj, spec.Fields, new Ctx(kind, null, null), skip: "kind");
+        _attackCostField = false;
         Constraints("ability", obj);
         if (kind == "static") StaticParams(obj);
         if (kind == "costModifier") CostModifierParams(obj);
@@ -289,18 +291,28 @@ public sealed class V06Checker
         foreach (var sym in DslVocabulary.ManaCostUnimplementedSymbols)
             if (mc.GetString()!.Contains("{" + sym + "}", StringComparison.Ordinal))
                 Fail(RejectionCauses.Unimplemented, $"{where}{{{sym}}} in a mana cost not implemented (107.3a)");
-        ManaSymbols(mc.GetString()!, where);
+        ManaSymbols(mc.GetString()!, where, phyrexianOk: true);
     }
 
     /// <summary>0.3.38 (F1): Unimplemented by name for each symbol of <paramref name="text"/> the engine can't read; true when it
     /// named one.</summary>
-    private bool ManaSymbols(string text, string where)
+    private bool ManaSymbols(string text, string where, bool phyrexianOk = false)
     {
         bool named = false;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\\{([^}]*)\\}"))
         {
             var tok = m.Groups[1].Value.Trim().ToUpperInvariant();
             if (tok.Length == 0 || int.TryParse(tok, out _) || tok is "W" or "U" or "B" or "R" or "G" or "C" || DslVocabulary.ManaCostUnimplementedSymbols.Contains(tok)) continue;
+            // 0.3.42 (v0.28, 107.4f, D77): a single-colour Phyrexian symbol in a card's or an Adventure's mana cost, or in an
+            // attackCost's cost; anywhere else (activation costs, ward, cost modifiers) and before 0.28 it stays Unimplemented.
+            if (tok.Split('/') is [var pc, "P"] && pc.Length == 1 && "WUBRG".Contains(pc[0]))
+            {
+                if (phyrexianOk && _minor >= DslVocabulary.Batch4Minor) continue;
+                Fail(RejectionCauses.Unimplemented, phyrexianOk ? $"{where}Phyrexian mana symbol {{{tok}}} needs schema 0.28 (107.4f)"
+                    : $"{where}Phyrexian mana symbol {{{tok}}} not implemented here (107.4f, O-45)");
+                named = true;
+                continue;
+            }
             if (ManaCost.IsHybridSymbol(tok))
             {
                 if (_minor >= DslVocabulary.Batch3Minor) continue;
@@ -312,6 +324,9 @@ public sealed class V06Checker
         }
         return named;
     }
+
+    /// <summary>0.3.42 (D77): set while an attackCost static's fields are checked, whose `cost` may hold Phyrexian symbols.</summary>
+    private bool _attackCostField;
 
     private void StaticParams(JsonElement a)
     {
@@ -326,7 +341,7 @@ public sealed class V06Checker
         }
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
-        KeywordParams(a, s.GetString() == "grantKeyword");
+        if (s.GetString() != "attackCost") KeywordParams(a, s.GetString() == "grantKeyword"); // 0.3.42: attackCost's own `cost` (its field table)
         // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
         // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
         if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
@@ -433,8 +448,9 @@ public sealed class V06Checker
                 break;
             case "mana":
                 if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
-                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern) && !ManaSymbols(v.GetString()!, $"'{name}': ")
-                    && !System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPatternHybrid)) Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
+                else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern) && !ManaSymbols(v.GetString()!, $"'{name}': ", _attackCostField && name == "cost")
+                    && !System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, _attackCostField && name == "cost" ? V06Tables.ManaPatternPhyrexian : V06Tables.ManaPatternHybrid))
+                    Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");
                 break;
             case "strlist":
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of strings"); break; }
@@ -489,6 +505,21 @@ public sealed class V06Checker
                         && ((V06Tables.DamageEachNodes.TryGetValue(mn.GetString()!, out var dek) && dek.Contains(ctx.Kind) && V06Tables.IsDamageEachShape(v))
                             || (V06Tables.RandomTargetNodes.TryGetValue(mn.GetString()!, out var rtk) && rtk.Contains(ctx.Kind) && V06Tables.IsRandomShape(v))))
                         break;
+                    // 0.3.42 (v0.28, §7): an activated damage's "target attacking or blocking creature" (manifest combatTarget).
+                    if (ok && word == null && spec.Position == "target" && ctx.Kind == "activated" && InVersion(DslVocabulary.Batch4Since)
+                        && ctx.Owner is System.Text.Json.JsonElement cte && cte.TryGetProperty("node", out var ctn) && ctn.ValueKind == JsonValueKind.String
+                        && V06Tables.CombatTargetNodes.TryGetValue(ctn.GetString()!, out var ctk) && ctk.Contains("activated") && V06Tables.IsCombatTargetShape(v))
+                        break;
+                    // 0.3.42 (v0.28, §8): a grantAbility static's "[subtype]s you control" (manifest grantAffected) rides whole.
+                    if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
+                        && ctx.Owner is System.Text.Json.JsonElement gae && gae.TryGetProperty("static", out var gan) && gan.ValueKind == JsonValueKind.String
+                        && V06Tables.GrantAffectedNodes.Contains(gan.GetString()!, StringComparer.Ordinal) && V06Tables.IsGrantAffectedShape(v))
+                        break;
+                    // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
+                    if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
+                        && ctx.Owner is System.Text.Json.JsonElement pae && pae.TryGetProperty("static", out var pan) && pan.ValueKind == JsonValueKind.String
+                        && V06Tables.PlayerAffectedNodes.Contains(pan.GetString()!, StringComparer.Ordinal) && V06Tables.IsPlayerAffectedShape(v))
+                        break;
                     // 0.3.21: a selector slot defined but not implemented yet (cost modifier amount per/totalManaValue, part 2).
                     if (ok && spec.Implemented is { Length: 0 }) { Fail(RejectionCauses.Unimplemented, $"'{name}' not implemented"); break; }
                     // E1: a watcher source (of permanent, WatcherSourceFields only) is implemented without a word; the constraints
@@ -496,6 +527,9 @@ public sealed class V06Checker
                     if (ok && word == null && spec.Position == "triggerSource" && V06Tables.IsWatcherShape(v, InVersion(DslVocabulary.Batch2Since))) { }
                     // 0.3.37 (v0.26, §2.1): castSpell's source is the spell as cast; the constraints pair `of: spell` with castSpell.
                     else if (ok && word == null && spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch2Since) && V06Tables.IsCastSourceShape(v)) { }
+                    // 0.3.42 (v0.28, §1.6): dealsDamage's "a source you control" (any source, spells too); the constraints pair `of: any`
+                    // with amountAtLeast.
+                    else if (ok && word == null && spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAmountSourceShape(v)) { }
                     // 0.3.28 (v0.21): a triggered ability's chosen target (manifest `triggerTarget`) needs no word.
                     else if (ok && word == null && spec.Position == "attachment" && ctx.Kind == "triggered" && InVersion(DslVocabulary.TriggerTargetSince)
                              && V06Tables.IsTriggerTargetShape(v)) { }
@@ -513,6 +547,10 @@ public sealed class V06Checker
                     else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch2Since)
                              && ctx.Owner is System.Text.Json.JsonElement ae && ae.TryGetProperty("node", out var an) && an.ValueKind == JsonValueKind.String
                              && V06Tables.TriggerTargetAnyNodes.Contains(an.GetString()!, StringComparer.Ordinal) && V06Tables.IsTriggerTargetAnyShape(v)) { }
+                    // 0.3.42 (v0.28, §6): castFromGraveyard's chosen card in your graveyard (manifest triggerTarget.graveyardCard).
+                    else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch4Since)
+                             && ctx.Owner is System.Text.Json.JsonElement ge && ge.TryGetProperty("node", out var gn) && gn.ValueKind == JsonValueKind.String
+                             && gn.GetString() == "castFromGraveyard" && V06Tables.IsGraveyardCardTargetShape(v)) { }
                     else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
                     // 0.3.37 (v0.26): a group of a group node that happens to have a word ("creatures you control") rides whole too.
@@ -534,8 +572,12 @@ public sealed class V06Checker
             case "costs": Costs(v, ctx.Kind); break;
             case "ability": // 0.3.36 (v0.25, 113.10): a granted ability: activated or triggered, judged as a card's
                 if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an ability object"); break; }
-                if (!(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
-                { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated or triggered not implemented"); break; }
+                // 0.3.42 (v0.28, §9; manifest v06.grantedKeywordAbility): a keyword ability whose expansion is granted ("has myriad").
+                bool gkw = v.TryGetProperty("kind", out var gk0) && gk0.ValueKind == JsonValueKind.String && gk0.GetString() == "keyword"
+                           && InVersion(DslVocabulary.Batch4Since) && v.TryGetProperty("keyword", out var gkn) && gkn.ValueKind == JsonValueKind.String
+                           && V06Tables.GrantedKeywordAbilities.Contains(gkn.GetString());
+                if (!gkw && !(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
+                { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated, triggered or a granted keyword ability not implemented"); break; }
                 { var keep = _lastTarget; Ability(v, 1); _lastTarget = keep; }
                 break;
             case "abilities": // 0.3.27 (v0.20, 111.3): a token's own abilities, judged as a card's (one ability vocabulary)
@@ -807,9 +849,12 @@ public sealed class V06Checker
         var ak = T.AbilityKinds[kind];
         int count = v.GetArrayLength();
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
+        // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
         if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
-                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v))) // 0.3.36 (§8.3)
+                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v)) // 0.3.36 (§8.3)
+                 && !(kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsUntapThenExtraCombatShape(v))) // 0.3.42 (§5)
             Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
         int targeted = 0; bool hasTarget = false, sawOptional = false;
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
@@ -871,6 +916,7 @@ public sealed class V06Checker
         foreach (var c in T.Constraints)
         {
             if (c.Scope != scope) continue;
+            if (c.ExceptSince != null && InVersion(c.ExceptSince) && c.Except!.All(m => Holds(m, obj))) continue; // 0.3.42 (§6)
             bool allIf = c.If.All(m => Holds(m, obj));
             bool violated = c.Kind == "forbids" ? allIf : allIf && !c.Then.All(m => Holds(m, obj));
             if (violated) Fail(RejectionCauses.Constraint, $"constraint {c.Id}");
@@ -928,7 +974,8 @@ public sealed class V06Checker
         {
             // E1: a watcher source has no word; the reduced card carries it whole (scope "watcher").
             using var sd = JsonDocument.Parse(src.ToJsonString());
-            if (chk.TryWord("triggerSource", sd.RootElement) is string sw) tr["scope"] = sw;
+            // 0.3.42 (v0.28, §1.6): amountAtLeast's "a source you control" ({controller: you, of: any}) is a source, not the player word.
+            if (tr["amountAtLeast"] == null && chk.TryWord("triggerSource", sd.RootElement) is string sw) tr["scope"] = sw;
             else { tr["scope"] = "watcher"; tr["watcherSource"] = src.DeepClone(); }
             tr.Remove("source");
         }
@@ -937,11 +984,13 @@ public sealed class V06Checker
             // 0.3.37 (v0.26, §6): `is`, controls with any selector, and atLeast > 1 ride whole (`interveningIfV06`); the engine reads
             // them when the trigger would be queued, placed and resolved (603.4).
             string? ic = (string?)ii["condition"];
-            bool whole = ic == "is" || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
+            bool whole = ic == "is" || ic == "firstCombatPhase" || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
             if (ic == "controls" && !whole && ii["selector"] is JsonNode isel) { using var id = JsonDocument.Parse(isel.ToJsonString()); whole = ControlsDefinition(id.RootElement) == null; }
             if (whole) { a["interveningIfV06"] = ii.ToJsonString(); a.Remove("interveningIf"); }
             else a["interveningIf"] = ReduceCondition(ii);
         }
+        // 0.3.42 (v0.28, §10): Thorin's attach-then-reflexive rides whole; the loader reads its selectors as chosen-target specs.
+        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement)) return; }
         chk.ReduceEffects(a, triggered: true);
     }
 
@@ -1011,10 +1060,27 @@ public sealed class V06Checker
                     case "static":
                         if (a["ability"] is JsonObject ga) // 0.3.36: a granted ability is reduced like a card's own
                         {
+                            // 0.3.42 (v0.28, §9): a granted keyword ability is its expansion ("equipped creature has myriad"), one ability.
+                            if ((string?)ga["kind"] == "keyword" && (string?)ga["keyword"] is string gkw && t.KeywordExpansions.TryGetValue(gkw, out var gtmpl))
+                            {
+                                var gexp = JsonNode.Parse(ExpandTemplate(gtmpl, ga["costs"]?.ToJsonString() ?? "[]", ga["n"]?.ToJsonString()))!.AsArray();
+                                if (gexp.Count != 1 || gexp[0] is not JsonObject gea) throw new InvalidOperationException($"granted keyword '{gkw}' expansion is not one ability (not implemented)");
+                                ga.Clear();
+                                foreach (var (k, v) in gea.ToList()) { gea.Remove(k); ga[k] = v; }
+                                ga["expandedFrom"] = gkw;
+                            }
                             if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
                             else { ReduceActivateIf(ga); chk.ReduceEffects(ga); }
                         }
-                        if (a["affected"] is JsonNode aff) { a["target"] = chk.Word("staticAffected", aff); a.Remove("affected"); }
+                        if (a["affected"] is JsonNode aff)
+                        {
+                            // 0.3.42 (§8): a grantAffected selector has no word: the static's target is the selector itself.
+                            string? aw = chk.TryWordNode("staticAffected", aff);
+                            if (aw == null && (string?)a["static"] == "grantAbility" && aff is JsonObject afo && IsGrantAffectedNode(afo)) aw = afo.ToJsonString();
+                            if (aw == null && V06Tables.PlayerAffectedNodes.Contains((string?)a["static"] ?? "", StringComparer.Ordinal) && aff is JsonObject pao
+                                && (string?)pao["of"] == "player" && (string?)pao["controller"] == "you" && pao.Count == 2) aw = "you"; // 0.3.42 (§8)
+                            a["target"] = aw; a.Remove("affected");
+                        }
                         if (a["while"] is JsonObject w)
                         {
                             // 0.3.36 (v0.25, §5): host, turn and controls-with-a-selector ride whole (`whileV06`); the static's entry
@@ -1036,7 +1102,7 @@ public sealed class V06Checker
     private string? TryWord(string position, JsonElement sel)
         => _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(sel), out var w) ? w : null;
 
-    private string? TryWordNode(string position, JsonNode sel)
+    internal string? TryWordNode(string position, JsonNode sel)
     {
         using var d = JsonDocument.Parse(sel.ToJsonString());
         return TryWord(position, d.RootElement);
@@ -1058,6 +1124,9 @@ public sealed class V06Checker
         return V06Tables.IsAlsoTargetSlot(d.RootElement, slot) && d.RootElement.TryGetProperty(slot, out var v) && V06Tables.IsTriggerTargetShape(v);
     }
 
+    private static bool IsGrantAffectedNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGrantAffectedShape(d.RootElement); }
+    private static bool IsCombatNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsCombatTargetShape(d.RootElement); }
+
     private void ReduceEffects(JsonObject owner, bool triggered = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
@@ -1074,6 +1143,8 @@ public sealed class V06Checker
                 else if (spec.Type == "selector" && triggered && slot == "target" && (TryWordNode(spec.Position!, v) == null || (V06Tables.TriggerGroupNodes.ContainsKey((string)e["node"]!) && IsGroupNode(v)))) e[slot] = v.DeepClone(); // 0.3.36: a group; 0.3.37: or a chosen target of any controller
                 else if (spec.Type == "selector" && !_wordByCanon.ContainsKey(spec.Position!)) e[slot] = v.DeepClone(); // 0.3.38: a position with no shorthand words (spellSpent, couldProduce) rides whole
                 else if (spec.Type == "selector" && slot == "target" && TryWordNode(spec.Position!, v) == null && IsEachOrRandomNode(v)) e[slot] = v.DeepClone(); // 0.3.38 (§5): each / random rides whole
+                else if (spec.Type == "selector" && slot == "target" && !triggered && v is JsonObject cto && TryWordNode(spec.Position!, v) == null && IsCombatNode(cto))
+                { e[slot] = "targetCreature"; e["targetQuality"] = V06Tables.CombatQuality(cto); } // 0.3.42 (§7): the word plus its state
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {
@@ -1094,7 +1165,7 @@ public sealed class V06Checker
     {
         if (a["activateIf"] is not JsonObject ai) return;
         string? c = (string?)ai["condition"];
-        bool whole = c == "opponents" || (c == "controls" && ai["atLeast"] is JsonNode al && (int)al != 1);
+        bool whole = c == "opponents" || c == "step" || (c == "controls" && ai["atLeast"] is JsonNode al && (int)al != 1);
         if (c == "controls" && !whole && ai["selector"] is JsonNode s) { using var d = JsonDocument.Parse(s.ToJsonString()); whole = ControlsDefinition(d.RootElement) == null; }
         if (whole) { a["activateIfV06"] = ai.ToJsonString(); a.Remove("activateIf"); }
         else a["activateIf"] = ReduceCondition(ai);

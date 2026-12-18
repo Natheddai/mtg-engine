@@ -71,10 +71,15 @@ public static class EventSchema
 [JsonDerivedType(typeof(ExtraTurnAddedEvent), "extraTurn")]
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
+[JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
+[JsonDerivedType(typeof(CastProhibitedEvent), "castProhibited")]
+[JsonDerivedType(typeof(ExtraPhaseAddedEvent), "extraPhaseAdded")]
+[JsonDerivedType(typeof(AttackerAddedEvent), "attackerAdded")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
 [JsonDerivedType(typeof(PlayPermissionGrantedEvent), "playPermissionGranted")]
+[JsonDerivedType(typeof(PlayPermissionEndedEvent), "playPermissionEnded")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
 [JsonDerivedType(typeof(PlayerTurnBeganEvent), "turnBegan")]
@@ -152,7 +157,11 @@ public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default) : GameEvent(Seq);
 /// <summary>F (0.3.13, CR 716.3d): as an Adventure spell resolved, its controller exiled it; Player may play the exiled card
 /// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
-public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule) : GameEvent(Seq);
+public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false, // 0.3.42 (§6, 601.3): Norika
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false) : GameEvent(Seq);
+/// <summary>0.3.42 (v0.28, §6; 514.2): an until-end-of-turn play permission ended at cleanup. Removes the entry.</summary>
+public sealed record PlayPermissionEndedEvent(int Seq, int ObjectId, int Player, string Reason) : GameEvent(Seq);
 /// <summary>A trigger was created (603.2). Appends to state QueuedTriggers. Never re-detected on replay.</summary>
 public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEvent(Seq);
 /// <summary>A queued trigger goes on the stack (603.3). Consumes the queue entry.</summary>
@@ -198,7 +207,9 @@ public sealed record ReplacementRetiredEvent(int Seq, int EffectId, string Reaso
 /// applications cite the dropped event's reserved Seq). NewRemaining carries
 /// the shield's unspent amount after this application (preventDamage only);
 /// the applier installs it, so shield state is purely a fold of logged facts.</summary>
-public sealed record ReplacementAppliedEvent(int Seq, int ReplacementId, int TargetEventSeq, string Kind, int? NewRemaining, string Note) : GameEvent(Seq);
+/// 0.3.42 (D76): Dealing = the simultaneous dealing a redirect was applied in (stored on the entry as ConsumedDealing; omitted otherwise).
+public sealed record ReplacementAppliedEvent(int Seq, int ReplacementId, int TargetEventSeq, string Kind, int? NewRemaining, string Note,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Dealing = null) : GameEvent(Seq);
 /// <summary>A permanent entered as a copy of another (CR 707; copy slice).
 /// Appends the entry — carrying its engine-allocated id, timestamp (= entering
 /// event's Seq), ultimate copied definition, and 707.2 exceptions — to state
@@ -233,7 +244,10 @@ public sealed record CardRevealedEvent(int Seq, int PlayerIndex, int CardObjectI
 public sealed record DamageDealtEvent(int Seq, int SourceObjectId, int SourceController, int Amount, int? RecipientPlayerIndex, int? RecipientObjectId, bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStackId,
     // CZ (0.3.23, CR 903.10a): combat damage dealt by the commander card with this key, stated by the engine from the source's own
     // object (the key is not a characteristic). Only on combat damage (ValidateState). Serialized only when set.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CommanderKey = null) : GameEvent(Seq);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CommanderKey = null,
+    // 0.3.42 (D76, 120.4c): the life a player recipient loses when a result-stage replacement changed it (Worship); Amount stays the
+    // damage dealt (lifelink, commander damage and dealt-damage triggers read it). Omitted when null: life loss = Amount.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LifeLoss = null) : GameEvent(Seq);
 /// <summary>
 /// A token entered the battlefield under a player's control (one-shot createToken).
 /// Tokens have no previous zone, so they are created (not moved) by this additive fact.
@@ -269,7 +283,24 @@ public sealed record TransformedEvent(int Seq, int ObjectId, string DefinitionId
 public sealed record ExtraTurnAddedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record StepSkippedEvent(int Seq, TurnStep Step) : GameEvent(Seq);
 /// <summary>Audit trail: every answered decision request is logged with request + response. No state change.</summary>
-public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, DecisionResponse Response) : GameEvent(Seq);
+public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, DecisionResponse Response) : GameEvent(Seq)
+{
+    /// <summary>0.3.42 (ruling dc162a4 review Q3): a note on how the engine judged the answer, e.g. that the 509.1c maximum was found by
+    /// the bounded greedy search (a declared approximation). Null almost always; never serialized when null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Note { get; init; }
+}
+/// <summary>0.3.42 (v0.28, D78; 509.1c): "target creature blocks it this turn if able" (Grappling Hook): a requirement that
+/// <paramref name="BlockerId"/> block <paramref name="AttackerId"/> this turn. Folded into GameState.BlockRequirements; cleared at turn start.</summary>
+/// <summary>0.3.42 (v0.28, §4; 101.2): <paramref name="PlayerIndex"/> can't cast spells for the rest of this turn (Silence), made by
+/// the resolution of stack object <paramref name="SourceStackId"/>; the player set ("your opponents") is fixed at resolution.</summary>
+public sealed record CastProhibitedEvent(int Seq, int PlayerIndex, int SourceStackId) : GameEvent(Seq);
+/// <summary>0.3.42 (v0.28, §5; 500.8): an additional combat phase will follow this one (Genji Glove), made by the resolving ability.</summary>
+public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEvent(Seq);
+/// <summary>0.3.42 (v0.28, §9; 508.4, 702.116a): a permanent was put onto the battlefield attacking DefenderPlayerIndex (myriad): it
+/// joins the combat's attackers without being declared (no attack triggers, no attack costs, not counted for "attacks alone").</summary>
+public sealed record AttackerAddedEvent(int Seq, int AttackerId, int DefenderPlayerIndex) : GameEvent(Seq);
+
+public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
 /// <summary>D1 Part C (704.3, ruling 368d9d7 Q4): the start of one simultaneous state-based-action event. Lists every action the
@@ -349,6 +380,11 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
+            ExtraPhaseAddedEvent => s with { ExtraCombats = s.ExtraCombats + 1 },
+            AttackerAddedEvent e => s.Combat == null ? throw new InvalidOperationException($"AttackerAdded: no combat for {e.AttackerId}.")
+                : s with { Combat = s.Combat with { Attackers = s.Combat.Attackers.Add(new AttackerDecl(e.AttackerId, e.DefenderPlayerIndex)) } },
+            BlockRequirementCreatedEvent e => s with { BlockRequirements = (s.BlockRequirements ?? ImmutableList<BlockAssignment>.Empty).Add(new BlockAssignment(e.BlockerId, e.AttackerId)) },
             CardRevealedEvent => s, // 0.3.38: a public fact (701.20a); the card stays where it is
             CardsRevealedEvent => s, // I: a logged fact only
             StateBasedActionsEvent e => s, // audit marker (D1 Part C)
@@ -357,6 +393,7 @@ public static class EventApplier
                 ? s with { Objects = s.Objects.SetItem(e.ObjectId, cdo with { CommanderReturnDeclined = true }) }
                 : throw new InvalidOperationException($"CommanderReturnDeclined: {e.ObjectId} is not a commander."),
             PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
+            PlayPermissionEndedEvent e => ApplyPermissionEnded(s, e),
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
             ManaAbilityActivatedEvent e => e.OncePerTurn
@@ -478,7 +515,7 @@ public static class EventApplier
         for (int i = 0; i < players.Length; i++)
         {
             var pl = players[i];
-            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0 });
+            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, CantCastThisTurn = false }); // 0.3.42 (§4)
         }
         var extra = s.ExtraTurns;
         if (extra.Count > 0 && extra[0] == e.ActivePlayer) extra = extra.RemoveAt(0);
@@ -496,6 +533,8 @@ public static class EventApplier
             Combat = null,
             Mulligan = null,
             ActivationsThisTurn = null, // 602.5b: "once each turn" uses end with the turn
+            BlockRequirements = null, // 0.3.42 (509.1c): "this turn" requirements end with the turn
+            CombatPhasesThisTurn = 0, ExtraCombats = 0, // 0.3.42 (500.8)
         };
     }
 
@@ -507,7 +546,15 @@ public static class EventApplier
             players = players.SetItem(i, players[i] with { Mana = ManaPool.Empty });
         var combat = s.Combat;
         if (!TurnStructure.IsCombatStep(e.NewStep)) combat = null;
-        return s with { Step = e.NewStep, PriorityPlayer = -1, PassCount = 0, Players = players, Combat = combat };
+        // 0.3.42 (§5; 500.8, 505.1): entering BeginningOfCombat begins a combat phase, with a fresh combat (an additional phase
+        // follows EndOfCombat directly, so the old combat would otherwise carry over); leaving EndOfCombat for it uses one up.
+        int phases = s.CombatPhasesThisTurn, extra = s.ExtraCombats;
+        if (e.NewStep == TurnStep.BeginningOfCombat)
+        {
+            combat = null; phases++;
+            if (s.Step == TurnStep.EndOfCombat && extra > 0) extra--;
+        }
+        return s with { Step = e.NewStep, PriorityPlayer = -1, PassCount = 0, Players = players, Combat = combat, CombatPhasesThisTurn = phases, ExtraCombats = extra };
     }
 
     private static GameState ApplyManaAdded(GameState s, ManaAddedEvent e)
@@ -576,9 +623,20 @@ public static class EventApplier
     /// <summary>F (716.3d): record the permission; the exiled object must exist in exile.</summary>
     private static GameState ApplyPermissionGranted(GameState s, PlayPermissionGrantedEvent e)
     {
-        if (!s.Objects.TryGetValue(e.ObjectId, out var o) || o.Zone != Zone.Exile)
-            throw new InvalidOperationException($"PlayPermissionGranted: object {e.ObjectId} is not in exile.");
-        return s with { PlayPermissions = (s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Add(new PlayPermission(e.ObjectId, e.Player, e.Rule)) };
+        var zone = e.FromGraveyard ? Zone.Graveyard : Zone.Exile; // 0.3.42 (§6): or a graveyard card (Norika, 601.3)
+        if (!s.Objects.TryGetValue(e.ObjectId, out var o) || o.Zone != zone)
+            throw new InvalidOperationException($"PlayPermissionGranted: object {e.ObjectId} is not in {(e.FromGraveyard ? "a graveyard" : "exile")}.");
+        return s with { PlayPermissions = (s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Add(new PlayPermission(e.ObjectId, e.Player, e.Rule, e.FromGraveyard, e.UntilEndOfTurn)) };
+    }
+
+    /// <summary>0.3.42 (§6, 514.2): remove this player's until-end-of-turn permission for the object; it must exist.</summary>
+    private static GameState ApplyPermissionEnded(GameState s, PlayPermissionEndedEvent e)
+    {
+        var l = s.PlayPermissions;
+        if (l == null || !l.Any(p => p.ObjectId == e.ObjectId && p.Player == e.Player && p.UntilEndOfTurn))
+            throw new InvalidOperationException($"PlayPermissionEnded: no until-end-of-turn permission for object {e.ObjectId}, player {e.Player}.");
+        var r = l.RemoveAll(p => p.ObjectId == e.ObjectId && p.Player == e.Player && p.UntilEndOfTurn);
+        return s with { PlayPermissions = r.IsEmpty ? null : r };
     }
 
     /// <summary>F: an object that leaves its zone (or ceases) takes no permission with it (400.7); null when none remain.</summary>
@@ -751,6 +809,7 @@ public static class EventApplier
             int key = so.CommanderKey ?? throw new InvalidOperationException($"Cast: {e.StackObjectId} from the command zone is not a commander.");
             p = p with { CommanderCasts = CommanderFolds.Bump(p.CommanderCasts, key) };
         }
+        p = p with { SpellsCastThisTurn = p.SpellsCastThisTurn + 1 }; // 0.3.42 (§4): every cast counts, countered or not
         var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets, ManaRiders: e.ManaRiders);
         return s with
         {
@@ -918,6 +977,8 @@ public static class EventApplier
         if (i < 0) throw new InvalidOperationException($"ReplacementApplied: effect {e.ReplacementId} missing.");
         if (e.NewRemaining.HasValue)
             return s with { ReplacementEffects = s.ReplacementEffects.SetItem(i, s.ReplacementEffects[i] with { ShieldRemaining = e.NewRemaining.Value }) };
+        if (e.Dealing.HasValue) // 0.3.42 (D76): a redirect used in this dealing
+            return s with { ReplacementEffects = s.ReplacementEffects.SetItem(i, s.ReplacementEffects[i] with { ConsumedDealing = e.Dealing.Value }) };
         return s;
     }
 
@@ -1022,7 +1083,7 @@ public static class EventApplier
         else if (e.RecipientPlayerIndex.HasValue)
         {
             var pl = players[e.RecipientPlayerIndex.Value];
-            pl = pl with { Life = pl.Life - e.Amount };
+            pl = pl with { Life = pl.Life - (e.LifeLoss ?? e.Amount) }; // 0.3.42 (120.4c): a result-stage change (Worship)
             if (e.CommanderKey is int key && e.Amount > 0) // CZ (903.10a): add what the event states
                 pl = pl with { CommanderDamage = CommanderFolds.AddDamage(pl.CommanderDamage, key, e.Amount) };
             players = players.SetItem(e.RecipientPlayerIndex.Value, pl);

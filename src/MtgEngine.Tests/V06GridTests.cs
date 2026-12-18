@@ -279,7 +279,7 @@ public static class V06GridTests
         Assert.True(threw, "an effect node listed for an ability kind with no slot signature throws in SelfCheck");
     }
 
-    private const int AblationDraws = 100000;
+    private const int AblationDraws = 200000;
 
     [MtgTest]
     public static void Test_V06_Ablation_DeleteConstraint_RandomLayerFails()
@@ -293,6 +293,8 @@ public static class V06GridTests
             });
             // 0.3.38: 100,000 draws, stopping at the first disagreement (batch 3's new selector fields and effect nodes dilute the
             // slot pool, so a deleted constraint was first caught past draw 20,000).
+        // 0.3.42: 200,000 draws (batch 4's attachThenReflexive shape and reflexive node dilute it again; asLongAsNeedsWhile is
+        // caught at draw 152,258 on the fixed seed).
             var t = Random(new ManifestOracle(lie), AblationDraws, 0x6A09E667F3BCC908UL, stopAtFirstMismatch: true);
             Assert.True(t.Mismatches.Count > 0, $"deleting constraint '{id}' must fail the random layer within {AblationDraws} draws");
             Console.WriteLine($"  v06 ablation delete {id}: caught at draw {t.Cells}");
@@ -368,6 +370,8 @@ public static class V06GridTests
             // 0.3.26: bushido is a v0.19 value (valuesSince); this grid writes v0.6 files, so it is Vocabulary here. Its expansion
             // and the oracle at v0.19 are pinned in CommanderTriggerTests (Test_CT_Loader_*, Test_CT_Manifest_And_OracleGrid).
             if (kw.Name == "bushido") { Assert.Equal("rejected:Vocabulary", V06Grid.Show(lv), "keyword 'bushido' is v0.19 vocabulary"); continue; }
+            // 0.3.42: myriad is a v0.28 value (and its attackingCopies node a v0.28 node); pinned in Batch4MyriadTests.
+            if (kw.Name == "myriad") { Assert.Equal("rejected:Vocabulary", V06Grid.Show(lv), "keyword 'myriad' is v0.28 vocabulary"); continue; }
             if (kw.Name == "equip") Assert.Equal("supported", V06Grid.Show(lv), "keyword 'equip' is implemented (0.3.5 AE)");
             else Assert.Equal("rejected:Unimplemented", V06Grid.Show(lv), $"keyword '{kw.Name}' is structurally valid and not yet implemented");
             // the expanded abilities, written out by hand, take the same path
@@ -397,8 +401,8 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.41", m.GetProperty("engine").GetString());
-        Assert.Equal("0.27", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.42", m.GetProperty("engine").GetString());
+        Assert.Equal("0.28", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");

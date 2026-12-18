@@ -23,7 +23,8 @@ public readonly record struct CharView(int Controller, IReadOnlyList<string> Typ
     int? ManaValue = null, int? Power = null, int? Toughness = null, // 0.3.28
     bool IsCommander = false, // 0.3.36: (see below)
     IReadOnlyCollection<string>? Keywords = null, // 0.3.37: see below
-    IReadOnlyList<CharView>? Attached = null, bool AttackedThisTurn = false); // 0.3.38 (v0.27): declared as an attacker this turn (FullCandidate fills it). 0.3.37 (v0.26, §3.2): the permanents attached to it (their types/subtypes), for `attachedBy`; callers that read `attachedBy` fill it. 0.3.36: the permanent's keywords (layer 6); only the trigger partner view fills them. IsCommander: 0.3.36: a commander object (903.3; CommanderKey); Amounts.PermanentCandidate and equip targets fill it. 0.3.28: `stats` (202.3, 208); only a triggered ability's target view fills them
+    IReadOnlyList<CharView>? Attached = null, bool AttackedThisTurn = false,
+    bool IsBlocking = false); // 0.3.42 (v0.28, §7): a blocking creature (509.1; declared as a blocker this combat, not removed); PermanentCandidate fills it with IsAttacking. // 0.3.38 (v0.27): declared as an attacker this turn (FullCandidate fills it). 0.3.37 (v0.26, §3.2): the permanents attached to it (their types/subtypes), for `attachedBy`; callers that read `attachedBy` fill it. 0.3.36: the permanent's keywords (layer 6); only the trigger partner view fills them. IsCommander: 0.3.36: a commander object (903.3; CommanderKey); Amounts.PermanentCandidate and equip targets fill it. 0.3.28: `stats` (202.3, 208); only a triggered ability's target view fills them
 
 public readonly record struct Candidate(CandidateKind Kind, int Id, CharView View);
 
@@ -60,13 +61,18 @@ public sealed record Selector(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     ImmutableArray<string> NotKeywords = default, // 0.3.38 (v0.27, §5): has none of these keywords ("doesn't have first strike, ...")
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    bool? AttackedThisTurn = null); // 0.3.38 (v0.27, §5): true = declared as an attacker this turn (508.1; removal from combat keeps it)
+    bool? AttackedThisTurn = null, // 0.3.38 (v0.27, §5): true = declared as an attacker this turn (508.1; removal from combat keeps it)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<string> State = default); // 0.3.42 (v0.28, §7): each of "attacking", "blocking" holds (506.4, 509.1); the other `state` values stay unhandled
 
 /// <summary>0.3.28: one `stats` entry: the candidate's stat compared with Value by Op ("&lt;=", "=", "&gt;=").</summary>
 public sealed record StatTest(string Stat, string Op, int Value);
 
 public static class Selectors
 {
+    /// <summary>TEST-ONLY ablation (0.3.42, §7): the `state` attacking/blocking test is ignored.</summary>
+    internal static bool TestIgnoreCombatState;
+
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
         { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats", "notSupertypes", "commander", "keywords", "attachedBy", "anyOf", "anyKeywords", "notKeywords", "attackedThisTurn" };
@@ -108,7 +114,9 @@ public static class Selectors
                 .Where(x => x != null).Select(x => x!).ToImmutableArray()
             : ImmutableArray<string>.Empty;
         ImmutableArray<string> Sub(string k) => List(k).Select(SubtypeTable.Normalize).ToImmutableArray();
-        var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n)).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();
+        bool combatState = e.TryGetProperty("state", out var stv) && stv.ValueKind == JsonValueKind.Array && stv.GetArrayLength() > 0
+            && stv.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String && x.GetString() is "attacking" or "blocking"); // 0.3.42 (§7)
+        var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n) && !(n == "state" && combatState)).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();
         return new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
             List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
             e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null,
@@ -127,7 +135,8 @@ public static class Selectors
                 ? ao.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(Parse).ToImmutableArray() : default,
             e.TryGetProperty("anyKeywords", out _) ? List("anyKeywords") : default,
             e.TryGetProperty("notKeywords", out _) ? List("notKeywords") : default,
-            e.TryGetProperty("attackedThisTurn", out var att) && att.ValueKind is JsonValueKind.True or JsonValueKind.False ? att.GetBoolean() : null);
+            e.TryGetProperty("attackedThisTurn", out var att) && att.ValueKind is JsonValueKind.True or JsonValueKind.False ? att.GetBoolean() : null,
+            combatState ? List("state") : default);
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -203,6 +212,9 @@ public static class Selectors
             || !atts.Any(a => Matches(s.AttachedBy, new Candidate(CandidateKind.Permanent, -1, a), ctx)))) return false;
         if (s.Token is bool tok && (c.Kind != CandidateKind.Permanent || c.View.IsToken != tok)) return false;
         if (s.Attacking is bool atk && (c.Kind != CandidateKind.Permanent || c.View.IsAttacking != atk)) return false; // 0.3.22
+        if (!s.State.IsDefaultOrEmpty && !TestIgnoreCombatState) // 0.3.42 (v0.28, §7): an attacking / blocking creature (506.4, 509.1)
+            foreach (var st in s.State)
+                if (c.Kind != CandidateKind.Permanent || !(st == "attacking" ? c.View.IsAttacking : st == "blocking" && c.View.IsBlocking)) return false;
         // 0.3.28 (v0.21): stats read the caller's view (I21); a view without the stat (a player, or a caller that doesn't fill it) fails.
         if (!s.Stats.IsDefaultOrEmpty)
             foreach (var t in s.Stats)

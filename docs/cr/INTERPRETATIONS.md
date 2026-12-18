@@ -543,3 +543,75 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling 72e517c-batch3 (rule 10) and ruling 41a321a, 2026-12-12; coded in 0.3.38.
 - **Level.** 2.
 - **Tests.** `B3FacesTests.Test_B3_Faces_TwoDefinitionsLinked`, `Test_B3_Faces_PathOfMettle_TransformsAfterTwoQualifyingAttackers`, `Test_B3_Faces_SecondTransformTrigger_DoesNothing` (ablation `TransformIgnoresStamp`), `Test_B3_Faces_LeavingTheBattlefield_FrontUp`, `Test_B3_Faces_Gates`; `B3PathOfMettleTests.Test_B3_PathOfMettle_EntersDamagesEachCreatureWithoutTheFourKeywords`, `Test_B3_PathOfMettle_AttackWithAtLeastTwo_Threshold` (ablation `AtLeastIgnored`), `Test_B3_PathOfMettle_RandomDestroy_HitsHexproof_SkipsNonAttackers`, `Test_B3_PathOfMettle_RandomDestroy_IndestructibleSurvives`, `Test_B3_PathOfMettle_RandomPick_IsTheSeededStreamsNext` (ablation `RandomFreshStream`).
+
+## INT-37 — Damage has an amount stage and a result stage (Worship)
+- **Question.** Where does Worship ("damage that would reduce your life total to less than 1 reduces it to 1 instead") apply, and what reads the dealt amount?
+- **Ruling.** 120.4b/120.4c: replacement and prevention effects change the damage event (amount stage); effects that interact with its results, such as life loss, apply after the amount is final (result stage). Worship is a result-stage effect: "It reduces your life total to 1, not the damage to 1." The damage is still dealt and counted (lifelink, Dragonborn Champion, commander damage 903.10a read the full amount), and loss of life bypasses Worship. Worship is never offered in a 616.1 order request. Below 1 already: life unchanged (declared approximation, DECISIONS D76).
+- **Sources.** Level 2: Worship https://scryfall.com/card/ss2/7 (rulings 2004-10-04), fetched 2026-12-17 and again 2026-12-18. Level 1: CR 120.4, 616.1.
+- **Date.** Ruling ENGINE-2026-12-17-batch4, review 3e69875 (Q2); coded in 0.3.42.
+- **Level.** 2.
+- **Tests.** `Batch4DamageTests.Test_B4_Worship_FloorsLife_DamageStaysDealt_GateNeedsCreature`, `Test_B4_Worship_Lifelink_GainsTheFullAmount`, `Test_B4_Worship_LoseLife_Bypasses`, `Test_B4_Dragonborn_Worship_StillFive` (ablations `WorshipAsAmount`).
+
+## INT-38 — Torbran adds 2 per damage event, the affected player orders it
+- **Question.** How does Torbran's "+2" meet prevention and redirection, and divided damage?
+- **Ruling.** Rulings 2019-10-04: the extra 2 is dealt by the original source; the affected player or the affected permanent's controller chooses the order of Torbran and other replacement or prevention effects (616.1); if all the damage is prevented, Torbran no longer applies; divided or assigned damage is divided first, then each part gets +2 (a 5/5 trampler assigning 2 and 3 deals 4 and 5). The engine re-checks applicability after each applied effect and re-asks the order (616.1e).
+- **Sources.** Level 2: Torbran https://scryfall.com/card/sld/463 (rulings 2019-10-04), fetched 2026-12-17 and 2026-12-18. Level 1: CR 616.1, 510.1.
+- **Date.** Ruling ENGINE-2026-12-17-batch4; coded in 0.3.42.
+- **Level.** 2.
+- **Tests.** `Test_B4_Torbran_AddsTwo_ToOpponentsAndTheirPermanents_RedSourcesYouControlOnly`, `Test_B4_Torbran_DividedCombatDamage_FourAndFive`, `Test_B4_TwoTorbrans_AddFour_BothOrders`, `Test_B4_Pair_Torbran*` (both orders each), ablations `NoRecheck`, `NoReask`.
+
+## INT-39 — Choosing a source, and a redirect whose new recipient is gone (Opal-Eye)
+- **Question.** What can be chosen for "a source of your choice", and what happens to the redirect if Opal-Eye is gone?
+- **Ruling.** 609.7a: the source chosen is an object (a permanent, a spell on the stack, an object in the command zone, or an object referred to by an object on the stack or a waiting effect); it does not target. The engine offers permanents, stack spells and command-zone objects; the "referred to by" objects are left out (declared, DECISIONS D76). 614.9: a redirect to a creature that is no longer on the battlefield or no longer a creature does nothing, and the entry stays unused. "The next time" covers every damage event of the chosen source in one simultaneous dealing, then retires (declared interpretation, review Q1, D76). No official ruling was found for Opal-Eye.
+- **Sources.** Level 1: CR 609.7a, 614.9, 400.7. Searched Scryfall bok/17 and two FAQ pages on 2026-12-17: no ruling.
+- **Date.** Review 3e69875 (Q1, change 3); coded in 0.3.42.
+- **Level.** 1, with a declared interpretation.
+- **Tests.** `Test_B4_OpalEye_RedirectsTheChosenSourceOnce_ThenRetires`, `Test_B4_OpalEye_Trampler_BothEventsOfOneDealing_Redirected`, `Test_B4_OpalEye_Gone_DamageStays`, `Test_B4_OpalEye_SourceOptions_NoGraveyardCard_AndTheResponseMatters`, `Test_B4_OpalEye_Shield_PreventsTheNextOne`, ablation `NoRedirectGate`.
+
+## INT-40 — Attack costs are paid per attacker; Phyrexian mana is mana or 2 life
+- **Question.** How do Ghostly Prison and Norn's Annex charge, and how is a Phyrexian symbol paid?
+- **Ruling.** 508.1g–h: costs to attack are totalled over the declared attackers and paid at once; a player may decline and redeclare. Ghostly Prison: "{2} for each creature they control that's attacking you"; a creature that can't attack you can still attack your planeswalker (ruling 2014-02-01); in Two-Headed Giant the cost is paid once per creature (2007-02-01). 107.4f: each Phyrexian symbol is paid with one mana of its colour or 2 life. Vigilance does not exempt a creature that taps for mana to pay (review Q4).
+- **Sources.** Level 2: Ghostly Prison https://scryfall.com/card/f10/2 (rulings 2007-02-01, 2014-02-01), fetched 2026-12-17 and 2026-12-18; Norn's Annex https://scryfall.com/card/cmm/829 (ruling 2011-06-01, fetched 2026-12-17; the re-fetch on 2026-12-18 failed at the site). Level 1: CR 508.1g, 508.1h, 107.4f, 119.4.
+- **Date.** Ruling ENGINE-2026-12-17-batch4, review 3e69875 (Q4, change 5); coded in 0.3.42.
+- **Level.** 2.
+- **Tests.** `Batch4AttackCostTests.*` (`Test_B4_GhostlyPrison_PerAttacker`, `Test_B4_NornsAnnex_AttackPaidWithLife`, `Test_B4_NornsAnnex_Cast_LifeOrMana`, `Test_B4_AttackCost_VigilantManaCreature_Pays`, ablation `NoAttackCost`).
+
+## INT-41 — Spells cast this turn (Rule of Law) and can't cast (Silence)
+- **Question.** What does "each player can't cast more than one spell each turn" count, and when does Silence stop?
+- **Ruling.** Rulings 2019-07-12: Rule of Law counts every spell cast that turn, including spells cast before it entered, and a countered spell still counts. Copies created by a cast (707.12) count; copies put on the stack another way (707.10) are not cast and don't count. 101.2: a "can't" wins over a permission (Norika). Silence's "this turn" ends at the turn's end.
+- **Sources.** Level 2: Rule of Law https://scryfall.com/card/m20/35 (rulings 2019-07-12), fetched 2026-12-17 and 2026-12-18. Level 1: CR 101.2, 601.2, 707.10, 707.12.
+- **Date.** Review 3e69875 (change 2); coded in 0.3.42.
+- **Level.** 2.
+- **Tests.** `Batch4CastTests.*`, `Test_B4_Norika_CantCastStillApplies`.
+
+## INT-42 — Block requirements are obeyed as far as possible (Grappling Hook)
+- **Question.** How is "target creature blocks it this combat if able" checked when other restrictions (menace) apply?
+- **Ruling.** 509.1c: the defending player's declaration must obey the maximum number of requirements possible without breaking a restriction. A menace attacker's lone required blocker is not required unless a second creature can join it. The engine searches declarations with a bound and logs the path it took (review Q3, DECISIONS D78).
+- **Sources.** Level 1: CR 509.1c, 702.110b.
+- **Date.** Review 3e69875 (Q3); coded in 0.3.42.
+- **Level.** 1.
+- **Tests.** `Batch4BlockTests.*` (`Test_B4_GrapplingHook_GreedyPath_Noted`, ablation `NoBlockRequirement`).
+
+## INT-43 — An additional combat phase (Genji Glove)
+- **Question.** What does "after this phase, there is an additional combat phase" add?
+- **Ruling.** 500.8: the added phase comes directly after the current one, with all its steps; no main phase is added unless the effect says so. Genji Glove's first-combat condition reads the combat phases already begun this turn.
+- **Sources.** Level 1: CR 500.8, 505.1. No Level 2 ruling found.
+- **Date.** Ruling ENGINE-2026-12-17-batch4; coded in 0.3.42.
+- **Level.** 1.
+- **Tests.** `Test_B4_GenjiGlove_SecondCombat_UntappedDoubleStrike`, ablation `NoExtraCombat`.
+
+## INT-44 — Myriad (Blade of Selves)
+- **Question.** Who gets token copies, and what do they do?
+- **Ruling.** 702.116a and rulings 2015-11-04: for each opponent other than the defending player you may create a token copy tapped and attacking that player; the tokens are exiled at end of combat; each instance triggers separately; with one opponent no tokens; the tokens were never declared as attackers, so attack triggers and attack costs don't apply. Approximations (DECISIONS D78): no tokens if the source has left (the CR uses last known information), players only (no planeswalker choice), the tokens are exiled one at a time.
+- **Sources.** Level 2: Blade of Selves https://scryfall.com/card/c15/51 (rulings 2015-11-04), fetched 2026-12-17 and 2026-12-18. Level 1: CR 702.116a, 508.3.
+- **Date.** Ruling ENGINE-2026-12-17-batch4; coded in 0.3.42.
+- **Level.** 2.
+- **Tests.** `Batch4MyriadTests.*`.
+
+## INT-45 — Reflexive trigger (Thorin)
+- **Question.** When does "When you do, …" trigger, and on what?
+- **Ruling.** 603.12: a reflexive triggered ability triggers once the earlier part of the resolving ability is done, if it was done, and is put on the stack the next time a player would receive priority. Thorin's counts only Equipment attached by that resolution.
+- **Sources.** Level 1: CR 603.12. No Level 2 ruling found.
+- **Date.** Ruling ENGINE-2026-12-17-batch4; coded in 0.3.42.
+- **Level.** 1.
+- **Tests.** `Batch4ThorinTests.*` (`Test_B4_Thorin_AlreadyAttached_DoesNotCount`, ablation `NoReflexive`).

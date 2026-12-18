@@ -131,7 +131,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27,0.28", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -139,15 +139,15 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.28", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.27 (need MAJOR 0, MINOR <= 27).", VersionError(v));
+        foreach (var v in new[] { "0.29", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.28 (need MAJOR 0, MINOR <= 28).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.27 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.28 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28).", VersionError(v));
     }
 
     [MtgTest]
@@ -214,9 +214,10 @@ public static class HardeningTests
         Assert.Equal("skip:draw=[],damage=[],dies=[],zoneChange=[],lifeGain=[],lifeLoss=[];moveZone:dies=[],zoneChange=[];"
             + "preventDamage:damage=[];draw:draw=[],damage=[];gainLife:damage=[],lifeGain=[double];createToken:draw=[],damage=[];"
             + "enterTapped:entersBattlefield=[];enterUntapped:entersBattlefield=[];enterWithCounters:entersBattlefield=[];" // C1 (0.3.10)
-            + "enterAsCopy:entersBattlefield=[];choose:entersBattlefield=[]", // batch 3 (0.3.38)
+            + "enterAsCopy:entersBattlefield=[];choose:entersBattlefield=[];" // batch 3 (0.3.38)
+            + "addDamage:damage=[];lifeFloor:damage=[]", // batch 4 (0.3.42, v0.28: Torbran 616.1, Worship 615)
             Flat(root.GetProperty("insteadPairings")));
-        Assert.Equal(20, DslVocabulary.InsteadPairings.Length);
+        Assert.Equal(22, DslVocabulary.InsteadPairings.Length);
         Assert.Equal(string.Join(",", DslVocabulary.InsteadTargets), string.Join(",", root.GetProperty("insteadTargets").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal("same,choose", string.Join(",", root.GetProperty("copyNewTargets").EnumerateArray().Select(e => e.GetString())));
         // Table sanity: nodes/events come from their own tables; every node pairs somewhere; no duplicate rows.
@@ -229,7 +230,10 @@ public static class HardeningTests
             Assert.True(DslVocabulary.InsteadPairings.Any(p => p.Node == n), "implemented node with no pairing: " + n);
         // C1 (0.3.10): the entersBattlefield rows load only from 0.11 files and have their own shape; this triangle (0.5 files)
         // covers the legacy table, and C1Tests.Test_C1_Loader_* covers the entry rows.
-        var legacyPairs = DslVocabulary.InsteadPairings.Where(p => p.Event != DslVocabulary.EntryEvent).ToArray();
+        // 0.3.42 (v0.28, D76): addDamage and lifeFloor load only from 0.28 files, with their own shape (a source and amount, a
+        // floor); like the entry rows they stay out of this legacy triangle, and Batch4DamageTests covers them.
+        var v028Nodes = new HashSet<string>(StringComparer.Ordinal) { "addDamage", "lifeFloor" };
+        var legacyPairs = DslVocabulary.InsteadPairings.Where(p => p.Event != DslVocabulary.EntryEvent && !v028Nodes.Contains(p.Node)).ToArray();
         Assert.Equal(15, legacyPairs.Select(p => p.Node + ">" + p.Event).Distinct().Count());
 
         // Triangle 1: every listed pairing loads Supported flat, and with each listed mode.
@@ -253,7 +257,7 @@ public static class HardeningTests
             _ => throw new Exception("node " + node + " has an unpaired event; add its rejection text"),
         };
         int complement = 0;
-        foreach (var n in DslVocabulary.InsteadNodes.Where(n => !DslVocabulary.EntryNodeSet.Contains(n)))
+        foreach (var n in DslVocabulary.InsteadNodes.Where(n => !DslVocabulary.EntryNodeSet.Contains(n) && !v028Nodes.Contains(n)))
             foreach (var ev in DslVocabulary.ReplacesEvents.Where(e => e != DslVocabulary.EntryEvent && !DslVocabulary.Pairs(n, e)))
             {
                 string id = "ix_" + n + "_" + ev;
@@ -865,7 +869,10 @@ public static class HardeningTests
         var listed = DslVocabulary.SpellTriples.ToHashSet();
         var effectTargets = DslVocabulary.EffectTargets.Concat(new[] { "eachCreature" }).Distinct().ToArray();
         int accepted = 0, rejected = 0, n = 0;
-        foreach (var node in DslVocabulary.SpellEffectNodes)
+        // 0.3.42 (v0.28, §4): cantCast is a spell node with no target (Silence), so it has no triple: a pre-0.6 file naming
+        // it with a target is refused by name for the dropped field, checked after the grid.
+        var gridNodes = DslVocabulary.SpellEffectNodes.Where(x => x != "cantCast").ToArray();
+        foreach (var node in gridNodes)
             foreach (var tgt in effectTargets)
                 foreach (var targets in DslVocabulary.SpellTargets)
                 {
@@ -887,7 +894,11 @@ public static class HardeningTests
                     }
                 }
         Assert.Equal(DslVocabulary.SpellTriples.Length, accepted);
-        Assert.Equal(DslVocabulary.SpellEffectNodes.Length * effectTargets.Length * DslVocabulary.SpellTargets.Length, accepted + rejected);
+        Assert.Equal(gridNodes.Length * effectTargets.Length * DslVocabulary.SpellTargets.Length, accepted + rejected);
+        Assert.False(DslVocabulary.SpellTriples.Any(t => t.Item1 == "cantCast"));
+        var cc = DslLoader.LoadFromJson(Doc(Mini("grid_cc", "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"cantCast\",\"target\":\"opponent\"}]}"))).Get("grid_cc");
+        Assert.False(cc.Supported);
+        Assert.True(cc.UnsupportedReason!.Contains("not implemented"), "cantCast in a pre-0.6 file: " + cc.UnsupportedReason);
         // Parameter rejection is a different cause: a listed triple with count 0 is rejected, and not as a triple.
         var p = DslLoader.LoadFromJson(Doc(Mini("grid_p", "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"amount\":0}]}"))).Get("grid_p"); // T1: amount, damage's own field
         Assert.False(p.Supported);

@@ -135,9 +135,10 @@ public static class Amounts
         var supers = leg && basic ? new[] { "Basic", "Legendary" } : leg ? new[] { "Legendary" } : basic ? new[] { "Basic" } : Array.Empty<string>();
         var c = state.Combat;
         bool attacking = c != null && c.Attackers.Any(a => a.AttackerId == o.Id && !a.RemovedFromCombat) && !c.RemovedFromCombat.Contains(o.Id);
+        bool blocking = c != null && c.Blockers.Any(b => b.BlockerId == o.Id) && !c.RemovedFromCombat.Contains(o.Id); // 0.3.42 (§7; 509.1)
         return new Candidate(CandidateKind.Permanent, o.Id, new CharView(EffectHooks.DerivedController(o, state, cards), types,
             subs.Select(SubtypeTable.Normalize).ToList(), supers, o.IsToken, Colors: colors ? EffectHooks.EffectiveColors(o, state, cards) : null, IsAttacking: attacking,
-            IsCommander: EffectHooks.IsCommander(o)));
+            IsCommander: EffectHooks.IsCommander(o), IsBlocking: blocking));
     }
 
     /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11 §3, I21): a permanent as every selector position outside the layer pass reads it:

@@ -663,15 +663,15 @@ public static class ReplacementTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.41", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.42", root.GetProperty("engine").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
-        Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters", "enterAsCopy", "choose" }), "instead nodes must be exactly the hook six + C1's three entry modifications + batch 3's enterAsCopy and choose (v0.27)");
+        Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters", "enterAsCopy", "choose", "addDamage", "lifeFloor" }), "instead nodes must be exactly the hook six + C1's three entry modifications + batch 3's enterAsCopy and choose (v0.27) + batch 4's addDamage and lifeFloor (v0.28, D76)");
         Assert.Equal(0, root.GetProperty("insteadNodesDefinedNotImplemented").GetArrayLength());
         var events = root.GetProperty("replacesEvents").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(events.SetEquals(new[] { "draw", "damage", "dies", "zoneChange", "lifeGain", "lifeLoss", "entersBattlefield" }), "the six replaces events + C1's entersBattlefield route");
         // One-shot positions still report the instead-only nodes as not implemented (manifest hygiene).
         var oneShot = root.GetProperty("effectNodesDefinedNotImplemented").EnumerateArray().Select(e => e.GetString()).ToHashSet();
-        Assert.True(oneShot.SetEquals(new[] { "preventDamage", "skip" }), "one-shot set drops the copy nodes in 0.2.8");
+        Assert.True(oneShot.SetEquals(new[] { "skip" }), "one-shot set drops the copy nodes in 0.2.8, and preventDamage in 0.3.42 (D76)");
         // Triangle: every implemented instead node binds in replacement position;
         // unlisted cross pairs (e.g. draw→gainLife) stay rejected naming the pairing.
         var okEach = DslLoader.LoadFromJson(Doc(Rip("t_tri", "Tri"))).Get("t_tri");

@@ -40,6 +40,22 @@ internal static class CheckCardHelpers
         return list;
     }
 
+    /// <summary>0.3.42 (§11, Mox Jasper): the selector of an activated ability's v0.6 `activateIf` controls gate ("activate only if
+    /// you control a Dragon"), when one helper permanent meets it (no `atLeast` above 1, no opponents' count), else null.</summary>
+    internal static JsonElement? ActivateGateSelector(ActivatedDef a)
+    {
+        if (a.IfCondV06 == null) return null;
+        var c = JsonDocument.Parse(a.IfCondV06).RootElement;
+        if (!c.TryGetProperty("condition", out var k) || k.GetString() != "controls" || !c.TryGetProperty("selector", out var sel)) return null;
+        if (c.TryGetProperty("atLeast", out var al) && al.ValueKind == JsonValueKind.Number && al.GetInt32() > 1) return null;
+        if (c.TryGetProperty("player", out var pl) && pl.ValueKind == JsonValueKind.String && pl.GetString() != "you") return null;
+        if (sel.ValueKind != JsonValueKind.Object) return null;
+        if (sel.TryGetProperty("controller", out var ct) && ct.ValueKind == JsonValueKind.String && ct.GetString() != "you") return null;
+        return sel.Clone();
+    }
+    /// <summary>The synthesized helper that meets activated ability <paramref name="index"/>'s activateIf gate.</summary>
+    internal static string ActivateGateId(CardDefinition def, int index) => "smoke_activate__" + def.Id + "_" + index;
+
     /// <summary>The basic land that meets a gate selector (types Land or none, subtypes a basic land type), else null.</summary>
     internal static string? BasicFor(JsonElement sel)
     {
@@ -60,6 +76,26 @@ internal static class CheckCardHelpers
     internal static Selector? CopySelector(CardDefinition def)
         => (def.Replacements ?? new List<ReplacementDef>()).FirstOrDefault(x => x.ReplacesEvent == DslVocabulary.EntryEvent && x.CopyOf != null)?.CopyOf;
     private static List<string> L(System.Collections.Immutable.ImmutableArray<string> a) => a.IsDefault ? new List<string>() : a.ToList();
+
+    /// <summary>0.3.42 (§6): a card with a castFromGraveyard trigger gets a helper card of the target's types ({2}; never a land), which
+    /// the smoke puts in the graveyard so the trigger has a legal target.</summary>
+    internal static string GraveyardId(CardDefinition def) => "smoke_graveyard__" + def.Id;
+    internal static List<string>? GraveyardTypes(CardDefinition def)
+    {
+        var t = (def.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.Effect == CardEffect.CastFromGraveyard && x.TargetSpec != null);
+        if (t == null) return null;
+        var types = Strs(JsonDocument.Parse(t.TargetSpec!).RootElement, "types").Where(x => x != "Land").ToList();
+        return types.Count > 0 ? types : new List<string> { "Sorcery" };
+    }
+
+    /// <summary>0.3.42 (§8, Goldspan): a grantAbility static whose `affected` is a selector (grantAffected) gets a helper artifact
+    /// creature of the selector's subtypes ({2}), which the smoke casts as the static's buddy.</summary>
+    internal static string AffectedId(CardDefinition def) => "smoke_affected__" + def.Id;
+    internal static List<string>? AffectedSubtypes(CardDefinition def)
+    {
+        var st = (def.Statics ?? new List<StaticDef>()).FirstOrDefault(x => x.Target != null && x.Target.StartsWith("{", StringComparison.Ordinal));
+        return st == null ? null : Strs(JsonDocument.Parse(st.Target!).RootElement, "subtypes");
+    }
 
     /// <summary>0.3.38 (§7.1, K3): the helper instant the smoke casts at a card with a self becomesTarget trigger ({1}, target creature
     /// gets +1/+0 until end of turn).</summary>
@@ -98,6 +134,11 @@ internal static class CheckCardHelpers
             }
         }
         foreach (var def in defs)
+            foreach (var a in def.Activated ?? new List<ActivatedDef>())
+                if (ActivateGateSelector(a) is { } asel && BasicFor(asel) == null && !Strs(asel, "types").Contains("Land"))
+                    cards.Add(Creature(ActivateGateId(def, a.Index), Strs(asel, "supertypes"),
+                        Strs(asel, "subtypes") is { Count: > 0 } s2 ? s2 : new List<string> { "Scout" }, Strs(asel, "types").Where(t => t != "Creature").ToList()));
+        foreach (var def in defs)
             if (CopySelector(def) is { } cs)
             {
                 var types = L(cs.Types);
@@ -112,6 +153,20 @@ internal static class CheckCardHelpers
                     ["subtypes"] = new JsonArray(subs.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()), ["text"] = "check-card helper",
                 });
             }
+        foreach (var def in defs)
+            if (GraveyardTypes(def) is { } gt)
+            {
+                bool creature = gt.Contains("Creature");
+                var more = gt.Where(t => t != "Creature").ToList();
+                if (creature) cards.Add(Creature(GraveyardId(def), new List<string>(), new List<string> { "Scout" }, more));
+                else cards.Add(new JsonObject
+                {
+                    ["id"] = GraveyardId(def), ["oracleId"] = GraveyardId(def), ["name"] = GraveyardId(def), ["manaCost"] = "{2}",
+                    ["types"] = new JsonArray(more.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()), ["text"] = "check-card helper",
+                });
+            }
+        foreach (var def in defs)
+            if (AffectedSubtypes(def) is { } asubs) cards.Add(Creature(AffectedId(def), new List<string>(), asubs, new List<string> { "Artifact" }));
         if (defs.Any(d => NudgedBy(d) != null))
             cards.Add(JsonNode.Parse("{\"id\":\"" + NudgeId + "\",\"oracleId\":\"" + NudgeId + "\",\"name\":\"" + NudgeId + "\",\"manaCost\":\"{1}\",\"types\":[\"Instant\"],"
                 + "\"text\":\"check-card helper\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":0,\"duration\":\"untilEndOfTurn\","

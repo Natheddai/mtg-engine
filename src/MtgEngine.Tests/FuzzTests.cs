@@ -83,6 +83,7 @@ public static partial class FuzzTests
         foreach (var d in B1GrantTests.Db().All.Where(d => Batch1FuzzIds.Contains(d.Id))) merged[d.Id] = d; // 0.3.36: card batch 1
         foreach (var d in B2TriggerTests.Db().All.Where(d => Batch2FuzzIds.Contains(d.Id))) merged[d.Id] = d; // 0.3.37: card batch 2
         foreach (var d in B3FacesTests.Db().All.Where(d => Batch3FuzzIds.Concat(Batch3SeatIds).Contains(d.Id.Split("::")[0]))) merged[d.Id] = d; // 0.3.38: batch 3 (and back faces)
+        foreach (var d in Batch4Pool()) merged[d.Id] = d; // 0.3.42: card batch 4
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -319,8 +320,12 @@ public static partial class FuzzTests
                 // Spell-anchored (0.2.12): controller-anchored, no battlefield
                 // source required (the granting spell resolved and left, or
                 // ceased entirely for copies). The source def must be a spell.
-                if (!eng.Cards.TryGet(e.SourceDefId, out var sdef) || sdef == null || !sdef.IsSpell)
+                // 0.3.42 (Opal-Eye): or an activated ability that creates a resolution entry (615.7 shield, 609.7a redirect).
+                if (!eng.Cards.TryGet(e.SourceDefId, out var sdef) || sdef == null
+                    || !(sdef.IsSpell || (sdef.Activated ?? new List<ActivatedDef>()).Any(a => a.Effects.Any(x => x.Effect is CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage))))
                     throw new Exception($"Replacement {e.Id} explicit controller cites non-spell source {e.SourceDefId}.");
+                if (e.RedirectTo is int rt && (e.SourceObjectFilter == null || e.InsteadNode != "redirectDamage"))
+                    throw new Exception($"Replacement {e.Id} redirect without a chosen source.");
                 continue;
             }
             // 614 analog of 611.2a: entries retire when their source leaves,
@@ -430,6 +435,9 @@ public static partial class FuzzTests
         var mcReq = eng.Pending is ManaChoiceRequest mcr ? (mcr.SourceObjectId, mcr.AbilityIndex, mcr.PlayerIndex) : ((int, int, int)?)null;
         if (mcReq != eng.StagedManaChoice)
             throw new Exception($"Staging/pending mismatch: mana choice request {mcReq} vs staged {eng.StagedManaChoice}.");
+        var scReq = eng.Pending is ChooseSourceRequest csr ? (csr.SourceObjectId, csr.AbilityIndex, csr.PlayerIndex) : ((int, int, int)?)null; // 0.3.42
+        if (scReq != eng.StagedSourceChoice)
+            throw new Exception($"Staging/pending mismatch: source choice request {scReq} vs staged {eng.StagedSourceChoice}.");
         // choose-target staging sanity: a ChooseCopyTargetsRequest pending holds
         // staged inputs only (matching request/player/stack ids, copied spell
         // still on the stack, non-empty options, target count consistent);
@@ -641,6 +649,18 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: mana choice rejected: {r.Rejection}");
                         break;
                     }
+                case ChooseSourceRequest csq:
+                    {
+                        var r = eng.SubmitDecision(new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[rng.Next(csq.Options.Length)]));
+                        if (!r.Ok) throw new Exception($"seed {seed}: source choice: {r.Rejection}");
+                        break;
+                    }
+                case AttackCostRequest acq: // 0.3.42 (D77): pay with the suggested sources, or take the attack back one time in eight
+                    {
+                        var r = eng.SubmitDecision(AttackCostBot.Respond(acq, rng));
+                        if (!r.Ok) throw new Exception($"seed {seed}: attack cost: {r.Rejection}");
+                        break;
+                    }
                 case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
                     {
                         var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
@@ -788,6 +808,11 @@ public static partial class FuzzTests
                 // on odd ones, so other-scope entries and entry choices meet; added without drawing from any random stream.
                 // TestExcludeBatch3 (fuzz-digest exclude-batch3) leaves them out: the old digest is reproduced (the report's proof).
                 if (seed % 8 == 3 && !TestExcludeBatch3) { d.AddRange(Batch3FuzzIds); d.AddRange(p % 2 == 0 ? new[] { "b3_authority" } : new[] { "b3_rland", "b3_rland" }); }
+                // 0.3.42 (card batch 4, walkthrough §16): the batch's cards in seed % 8 == 5 (beside the "you may" cards), damage, attack
+                // tax and cast limits on even seats and combat, equipment and mana on odd ones, so a taxed attack meets Genji's extra
+                // combat and Thorin's equip; added without drawing from any random stream. TestExcludeBatch4 (fuzz-digest exclude-batch4,
+                // or restore-0.3.41) leaves them out.
+                if (seed % 8 == 5 && !TestExcludeBatch4) d.AddRange(p % 2 == 0 ? Batch4EvenIds : Batch4OddIds);
                 decks.Add(d);
             }
             GameEngine eng;
@@ -1056,6 +1081,18 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: mana choice: {r.Rejection}");
                     break;
                 }
+            case ChooseSourceRequest csq:
+                {
+                    var r = eng.SubmitDecision(new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[rng.Next(csq.Options.Length)]));
+                    if (!r.Ok) throw new Exception($"seed {seed}: source choice: {r.Rejection}");
+                    break;
+                }
+            case AttackCostRequest acq: // 0.3.42 (D77): pay with the suggested sources, or take the attack back one time in eight
+                {
+                    var r = eng.SubmitDecision(AttackCostBot.Respond(acq, rng));
+                    if (!r.Ok) throw new Exception($"seed {seed}: attack cost: {r.Rejection}");
+                    break;
+                }
             case OptionalEffectRequest oeq: // 0.3.29: "you may", yes three times in four
                 {
                     var r = eng.SubmitDecision(new OptionalEffectResponse(oeq.RequestId, oeq.PlayerIndex, rng.NextDouble() < 0.75));
@@ -1091,7 +1128,7 @@ public static partial class FuzzTests
                             asg.Add(new AttackAssignment(o.CreatureId,
                                 o.CanAttackPlayerIndices[rng.Next(o.CanAttackPlayerIndices.Length)]));
                     }
-                    var r = eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, dar.PlayerIndex, asg.ToImmutableArray()));
+                    var r = AttackCostBot.Declare(eng, dar, asg.ToImmutableArray()); // 0.3.42: an attack no one can pay for is declared empty
                     if (!r.Ok) throw new Exception($"seed {seed}: attackers: {r.Rejection}");
                     break;
                 }
@@ -1116,8 +1153,9 @@ public static partial class FuzzTests
                     }
                     if (!r.Ok)
                     {
-                        // Empty is always legal (no evasion/menace violation possible): fall back.
-                        r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                        // Empty is always legal (no evasion/menace violation possible) unless a block requirement binds (509.1c, 0.3.42):
+                        // then the engine's suggested declaration, which obeys the most that can be obeyed.
+                        r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty));
                         if (!r.Ok) throw new Exception($"seed {seed}: even empty block rejected: {r.Rejection}");
                     }
                     break;
@@ -1225,7 +1263,18 @@ public static partial class FuzzTests
     /// hideNewOffers, the activations 0.3.32 offers only with a mana plan are not offered (the switch that shows the old digest).</summary>
     /// <summary>0.3.33: leave the multi-type cards out of the 1000 games (the digest proof). Test-only; false in the suite.</summary>
     internal static bool TestExcludeMultiType;
-    internal static bool TestExcludeBatch1, TestExcludeBatch2, TestExcludeBatch3;
+    internal static bool TestExcludeBatch1, TestExcludeBatch2, TestExcludeBatch3, TestExcludeBatch4;
+    /// <summary>0.3.42: card batch 4's fuzz cards (one of each real card's test definition), split by seat parity.</summary>
+    internal static readonly string[] Batch4EvenIds = { "b4_worship", "b4_torbran", "b4_opaleye", "b4_annex", "b4_prison", "b4_law", "b4_silence", "b4_tower" };
+    internal static readonly string[] Batch4OddIds = { "b4_genji", "b4_thorin", "b4_norika", "b4_eiganjo", "b4_desert", "b4_goldspan", "b4_blade", "b4_hook" };
+    internal static IEnumerable<CardDefinition> Batch4Pool()
+    {
+        var want = new HashSet<string>(Batch4EvenIds.Concat(Batch4OddIds), StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var db in new[] { Batch4DamageTests.Db(), Batch4AttackCostTests.Db(), Batch4CastTests.Db(), Batch4ManaTests.Db(), Batch4CombatTests.Db(),
+                     Batch4ThorinTests.Db(), Batch4GraveyardTests.Db(), Batch4ChannelTests.Db(), Batch4MyriadTests.Db(), Batch4BlockTests.Db() })
+            foreach (var d in db.All.Where(d => want.Contains(d.Id.Split("::")[0]) && seen.Add(d.Id))) yield return d;
+    }
     /// <summary>0.3.38: card batch 3 in the 1000 games (seed % 8 == 3); `Batch3SeatIds` go on alternate seats.</summary>
     internal static readonly string[] Batch3FuzzIds = { "b3_dwalin", "b3_fili", "b3_orb", "b3_dragon", "b3_dwarf", "b3_incubator", "b3_orchard", "b3_prairie",
         "b3_verge", "b3_temple", "b3_seating", "b3_masterwork", "b3_path", "b3_pm_fs", "b3_pm_haste" };
@@ -1233,8 +1282,9 @@ public static partial class FuzzTests
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
     internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
     internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false,
-        bool restore0339 = false, bool restore0340 = false)
+        bool restore0339 = false, bool restore0340 = false, bool excludeBatch4 = false, bool restore0341 = false)
     {
+        TestExcludeBatch4 = excludeBatch4 || restore0341; // 0.3.42: 0.3.41's pool (its paths are unchanged without the batch's cards)
         // 0.3.41 (O-48): the 0.3.40 block legality (D7 M1 and menace attackers listed for a lone blocker), for the digest proof.
         GameEngine.TestBlockAblation = restore0340 ? GameEngine.BlockAblation.AcceptShortMenace | GameEngine.BlockAblation.ListShortMenace : GameEngine.BlockAblation.None;
         // 0.3.40 (D75): the 0.3.39 source set and order, and no cast refusal (the digest proof).
@@ -1258,7 +1308,7 @@ public static partial class FuzzTests
                 try { RunOneManaAwareSeed(seed); }
                 catch (Exception e) { throw new InvalidOperationException($"fuzz-digest: seed {seed} threw", e); } // name the seed
         }
-        finally { OnGameEnd = null; GameEngine.TestBlockAblation = GameEngine.BlockAblation.None; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; }
+        finally { OnGameEnd = null; GameEngine.TestBlockAblation = GameEngine.BlockAblation.None; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; TestExcludeBatch4 = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
         Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");

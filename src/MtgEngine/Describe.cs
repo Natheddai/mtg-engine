@@ -18,7 +18,7 @@ public static class Describe
     public const string Marker = "(an ability this text doesn't describe yet)";
 
     /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
-    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated }
+    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic }
     public readonly record struct AbilityRef(PartKind Kind, int Index)
     {
         public override string ToString() => Kind switch
@@ -26,7 +26,7 @@ public static class Describe
             PartKind.EntersTapped => "enters tapped", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
             PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
             PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
-            PartKind.Spell => "spell", _ => $"activated {Index}",
+            PartKind.Spell => "spell", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
         };
     }
 
@@ -59,6 +59,8 @@ public static class Describe
         if (def.Statics != null)
             for (int i = 0; i < def.Statics.Count; i++) o.Add((new(PartKind.Static, i), StaticSentence(def, def.Statics[i], db)));
         for (int i = 0; i < printedCm.Statics.Count; i++) o.Add((new(PartKind.CostModifier, i), CostModifierSentence(def, printedCm.Statics[i])));
+        if (def.RuleStatics != null) // 0.3.42 (D77)
+            for (int i = 0; i < def.RuleStatics.Count; i++) o.Add((new(PartKind.RuleStatic, i), RuleStaticSentence(def.RuleStatics[i])));
         // H1 (0.3.15, walkthrough 2026-11-27 §5): basic land types print their intrinsic mana as Oracle reminder text, in printed
         // order ("({T}: Add {R} or {W}.)"); a folded spelled-out copy is not printed twice; any other printed mana ability is.
         var basicColors = (def.Types ?? new List<string>()).Contains("Land", StringComparer.OrdinalIgnoreCase)
@@ -155,7 +157,7 @@ public static class Describe
         if (a.OncePerTurn) tail.Add("Activate only once each turn.");
         if (a.IfControlsDef != null) tail.Add($"Activate only if you control {DefNoun(a.IfControlsDef, db)}.");
         if (a.IfControlsCommander) tail.Add("Activate only if you control your commander.");
-        if (a.IfCondV06 != null) tail.Add("Activate only if " + CondPhrase(a.IfCondV06) + ".");
+        if (a.IfCondV06 != null) tail.Add((CondIsStep(a.IfCondV06) ? "Activate only " : "Activate only if ") + CondPhrase(a.IfCondV06) + ".");
         if (Costs.PrintedModifier(a) is { } scm) tail.Add(SelfCostSentence(scm, "ability", "activate", name));
         return head + string.Join(" ", sentences.Concat(tail));
     }
@@ -165,11 +167,11 @@ public static class Describe
 
     /// <summary>0.3.39: a granted activated ability's text (113.10), the same function as a printed one, with "this creature" as
     /// its source's name.</summary>
-    private static string GrantedText(GrantedAbility g, CardDatabase? db)
+    private static string GrantedText(GrantedAbility g, CardDatabase? db, string self = "this creature")
     {
-        var src = new CardDefinition("", "this creature", "", null, null, null, "");
+        var src = new CardDefinition("", self, "", null, null, null, "");
         if (g.Trigger != null) return TriggerSentence(src, g.Trigger, db);
-        if (g.Activated != null) return ActivatedSentence(src, g.Activated, db, "this creature");
+        if (g.Activated != null) return ActivatedSentence(src, g.Activated, db, self);
         return Marker;
     }
 
@@ -289,6 +291,8 @@ public static class Describe
             CardEffect.Attach => e.Word == "targetCreatureYouControl"
                 ? $"attach {name} to target {(e.TargetQuality is { } tq ? QualityTarget(ParseSelector(tq)) : "creature")} you control" : null,
             CardEffect.Search when e.Search != null => SearchCardClause(e.Search),
+            CardEffect.PreventDamageShield => $"prevent the next {(e.Value == 1 ? "1" : NumberWord(e.Value))} damage that would be dealt to {name} this turn", // 0.3.42 (615.7)
+            CardEffect.RedirectNextDamage => $"the next time a source of your choice would deal damage this turn, that damage is dealt to {name} instead", // 0.3.42 (609.7a)
             CardEffect.RollDice => e.Value == 1 ? $"roll a d{e.Sides}" : $"roll {NumberWord(e.Value)} d{e.Sides}",
             CardEffect.AddCounters => CounterTarget(e, name, targetSpec) is { } ct
                 ? $"put {CounterCount(e, amount)} on {ct}" : null,
@@ -296,6 +300,14 @@ public static class Describe
         };
         if (c == null) return null;
         return tail != null ? c + ". " + tail[..^1] : c; // "… X damage to each opponent. X is the number of …"
+    }
+
+    /// <summary>0.3.42 (§7): "attacking", "attacking or blocking" (a combat target's state, manifest combatTarget).</summary>
+    private static string CombatWords(string quality)
+    {
+        var q = ParseSelector(quality);
+        return !q.AnyOf.IsDefaultOrEmpty ? string.Join(" or ", q.AnyOf.SelectMany(m => L(m.State)))
+             : string.Join(" and ", L(q.State));
     }
 
     private static string? QualityTargetOrNull(string? q) => q == null ? null : QualityTarget(ParseSelector(q));
@@ -345,7 +357,7 @@ public static class Describe
         string? to = (e.Word != "" ? e.Word : e.TargetPlayer) switch
         {
             "targetAny" => "any target",
-            "targetCreature" => "target creature",
+            "targetCreature" => e.TargetQuality is { } cq ? $"target {CombatWords(cq)} creature" : "target creature", // 0.3.42 (§7)
             "targetPlayer" => "target player",
             "targetOpponent" => "target opponent",
             "you" => "you",
@@ -472,6 +484,15 @@ public static class Describe
         return Cap($"{Noun(af with { Controller = null }, true, false)}{cast} cost {amount} {dir} to cast{per}{turn}{x}.");
     }
 
+    /// <summary>0.3.42 (D77): a rule static's line (Ghostly Prison's Oracle wording for attackCost).</summary>
+    private static string RuleStaticSentence(RuleStaticDef rs) => rs.Node switch
+    {
+        "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
+        "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
+        "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
+        _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
+    };
+
     /// <summary>"This spell costs {1} less to cast for each attacking creature you control."</summary>
     private static string SelfCostSentence(CostModifierDef m, string what, string verb, string name)
     {
@@ -491,6 +512,13 @@ public static class Describe
         return $"{def.Name}{cost} — {def.TypeLine}";
     }
 
+    private static string? GrantAffectedWho(string json)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(json);
+        var subs = d.RootElement.TryGetProperty("subtypes", out var se) ? se.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
+        return subs.Count == 1 ? subs[0] + "s you control" : null;
+    }
+
     private static string StaticSentence(CardDefinition def, StaticDef s, CardDatabase? db)
     {
         string? who = s.Target switch
@@ -500,6 +528,7 @@ public static class Describe
             "eachCreature" => "All creatures",
             "equippedCreature" => "Equipped creature", // AE (301.5a)
             "self" => def.Name, // 0.3.36 (Konda's Hatamoto)
+            { } j when j.StartsWith("{", StringComparison.Ordinal) => GrantAffectedWho(j), // 0.3.42 (§8): "Treasures you control"
             _ => null,
         };
         if (who == null) return Marker;
@@ -519,8 +548,10 @@ public static class Describe
             "grantKeyword" when s.Keyword is Keywords.CantBeBlocked or Keywords.CantAttack or Keywords.CantBlock
                 => $"{who} {s.Keyword switch { Keywords.CantBeBlocked => "can't be blocked", Keywords.CantAttack => "can't attack", _ => "can't block" }}{tail}.",
             "grantKeyword" => $"{who} {V("has", "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
+            "grantAbility" when s.GrantIndex is int mgi && def.GrantedAbilities is { } mga && mgi < mga.Count && mga[mgi].Trigger is { Effect: CardEffect.AttackingCopies }
+                => $"{who} {V("has", "have")} myriad{tail}.", // 0.3.42 (702.116a): a granted keyword reads as the keyword
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
-                GrantedText(ga[gi], db) is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
+                GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
             "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
             "definePT" => $"{who} {V("has", "have")} base power and toughness {s.Power}/{s.Toughness}{tail}.",
             "setPT" => $"{who} {V("becomes", "become")} {s.Power}/{s.Toughness}{tail}.",
@@ -565,6 +596,13 @@ public static class Describe
     private static bool OnlySupertypes(Selector s) => !L(s.Supertypes).IsEmpty && L(s.Types).IsEmpty && L(s.Subtypes).IsEmpty
         && L(s.AnyTypes).IsEmpty && L(s.AnySubtypes).IsEmpty && L(s.Colors).IsEmpty && L(s.Stats).IsEmpty && L(s.Keywords).IsEmpty;
 
+    /// <summary>0.3.42 (§7): a `step` activateIf reads "Activate only during …" (no "if").</summary>
+    private static bool CondIsStep(string json)
+    {
+        using var d = JsonDocument.Parse(json);
+        return d.RootElement.TryGetProperty("condition", out var c) && c.GetString() == "step";
+    }
+
     /// <summary>0.3.39: a v0.6 condition (activateIf, trigger `condition`): controls, opponents, controlsCommander, is.</summary>
     private static string CondPhrase(string json)
     {
@@ -578,6 +616,8 @@ public static class Describe
             "controls" when sel != null => "you control " + (atLeast <= 1 ? ANoun(sel, false, false) : $"{NumberWord(atLeast)} or more {Noun(sel, true, false)}"),
             "opponents" => "you have " + (atLeast <= 1 ? "an opponent" : NumberWord(atLeast) + " or more opponents"),
             "controlsCommander" => "you control your commander",
+            "firstCombatPhase" => "it's the first combat phase of the turn", // 0.3.42 (§5)
+            "step" => "during the end of combat step", // 0.3.42 (§7)
             "is" when sel != null => "it's " + IsPhrase(sel),
             _ => Marker,
         };
@@ -660,6 +700,10 @@ public static class Describe
             if (how == null) return Marker;
             return $"{def.Name} enters {how}{(r.Unless != null ? " unless " + UnlessPhrase(r.Unless) : "")}.";
         }
+        if (r.ReplacesEvent == "damage" && r.InsteadNode == "addDamage") // 0.3.42 (614.1a, Torbran)
+            return $"If {DamageSourcePhrase(r.Source)} would deal damage to {(r.InsteadTarget == "eachOpponent" ? "an opponent or a permanent an opponent controls" : DamageShieldPhrase(def, r))}, it deals that much damage plus {r.InsteadAmount} instead.";
+        if (r.ReplacesEvent == "damage" && r.InsteadNode == "lifeFloor") // 0.3.42 (614.1a, Worship)
+            return $"{(r.WhileCond is { } wc ? $"If you control {EntryNoun(wc)}, d" : "D")}amage that would reduce your life total to less than {r.InsteadAmount} reduces it to {r.InsteadAmount} instead.";
         string? trigger = r.ReplacesEvent switch
         {
             "draw" => (r.Scope == "each" ? "a player" : "you") + " would draw a card",
@@ -707,6 +751,18 @@ public static class Describe
         "opponents" => "you have " + (c.AtLeast == 1 ? "an opponent" : NumberWord(c.AtLeast) + " or more opponents"), // 0.3.38 (800.4a)
         _ => "you control " + (c.AtLeast == 1 ? ANoun(c.Selector!, false, false) : NumberWord(c.AtLeast) + " or more " + Noun(c.Selector!, true, false)),
     };
+
+    /// <summary>0.3.42: "a red source you control" from a replacement's source selector (v0.28).</summary>
+    private static string DamageSourcePhrase(Selector? s)
+    {
+        if (s == null) return "a source";
+        var cs = !s.Colors.IsDefaultOrEmpty ? s.Colors : !s.AnyColors.IsDefaultOrEmpty ? s.AnyColors : ImmutableArray<string>.Empty;
+        string col = cs.IsEmpty ? "" : string.Join(" or ", cs.Select(ColorWord)) + " ";
+        string own = s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" };
+        return (col.Length > 0 && "aeiou".Contains(col[0]) ? "an " : "a ") + col + "source" + own;
+    }
+
+    private static string EntryNoun(EntryCondition wc) => wc.Selector is { Types.IsDefaultOrEmpty: false } ws ? "a " + ws.Types[0].ToLowerInvariant() : "a permanent";
 
     private static string DamageShieldPhrase(CardDefinition def, ReplacementDef r)
         => r.InsteadTarget switch
@@ -786,7 +842,9 @@ public static class Describe
             string v = VerbOf(e, creature, plural);
             if (e == TriggerEvent.EntersBattlefield && t.AllEvents().Skip(1).Any()) v = plural ? "enter" : "enters"; // "enters or attacks" (current Oracle wording)
             if (e == TriggerEvent.DealsDamage && t.Combat) v = plural ? "deal combat damage" : "deals combat damage";
+            if (e == TriggerEvent.DealsDamage && t.AmountAtLeast > 0) v = $"{(plural ? "deal" : "deals")} {t.AmountAtLeast} or more {(t.Combat ? "combat " : "")}damage"; // 0.3.42
             if (e == TriggerEvent.DealsDamage && t.Recipient is { } rc) v += " to " + RecipientPhrase(rc);
+            if (e == TriggerEvent.BecomesTarget && t.By is { Of: "spell" }) v = v.Replace(" a spell or ability", " a spell"); // 0.3.42 (§8)
             if (e == TriggerEvent.BecomesTarget && t.By is { } by)
                 v += by.Controller switch { "opponent" => " an opponent controls", "you" => " you control", _ => "" };
             if (e == TriggerEvent.EntersBattlefield && t.EnterState != null) v += " " + t.EnterState;
@@ -835,6 +893,8 @@ public static class Describe
             string who = s.Controller switch { "you" => "you cast", "opponent" => "an opponent casts", _ => "a player casts" };
             return $"Whenever {who} {ANoun(s with { Controller = null }, false)}";
         }
+        if (t.AmountAtLeast > 0) // 0.3.42 (v0.28): "Whenever a source you control deals 5 or more damage to a player"
+            return $"Whenever a source{s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" }} {EventVerbs(t, false, false)}";
         bool creature = CreatureNoun(s);
         if (t.AtLeast > 0) return $"Whenever {NumberWord(t.AtLeast)} or more {Noun(s, true)} {EventVerbs(t, creature, true)}";
         if (t.OneOrMore) return $"Whenever one or more {Noun(s, true)} {EventVerbs(t, creature, true)} at once";
@@ -862,7 +922,7 @@ public static class Describe
     {
         string name = def.Name;
         string? eventKind = t.Event == TriggerEvent.BecomesTarget ? "player" : t.Source != null || t.Partner != null ? "object" : "player";
-        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice))
+        if (t.Pump is { } p && t.Effect is not (CardEffect.AttachSourceTo or CardEffect.RollDice or CardEffect.MustBlock or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.AttachManyThenReflexive))
         {
             // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
             if (p.Word == "self" && t.Source == null && p.Effect is CardEffect.Pump or CardEffect.GrantKeyword
@@ -895,6 +955,13 @@ public static class Describe
             CardEffect.Transform => $"transform {name}", // 0.3.38 (701.27a)
             CardEffect.Search when t.Search != null => SearchCardClause(t.Search),
             CardEffect.Attach when t.TargetSpec != null => $"attach {TargetPhrase(t.TargetSpec)} to {name}", // 0.3.28 (603.3d)
+            CardEffect.MustBlock when t.TargetSpec != null => $"have {TargetPhrase(t.TargetSpec)} block it this turn if able", // 0.3.42 (509.1c, D78)
+            CardEffect.CastFromGraveyard when t.TargetSpec != null => $"you may cast target {Noun(ParseSelector(t.TargetSpec) with { Controller = null }, false)} from your graveyard this turn", // 0.3.42 (§6, 601.3)
+            CardEffect.UntapTriggerObject => "untap it", // 0.3.42 (701.26b)
+            CardEffect.AttackingCopies => "for each opponent other than defending player, you may create a token that's a copy of this creature that's tapped and attacking that player. Exile the tokens at end of combat", // 0.3.42 (702.116a)
+            CardEffect.ExtraCombat => (t.Pump is { Effect: CardEffect.UntapTriggerObject } ? "untap it. " : "") + "After this phase, there is an additional combat phase", // 0.3.42 (500.8)
+            CardEffect.AttachManyThenReflexive when t.TargetSpec != null && t.Pump is { GroupTargetSpec: string ag, ReflexiveTargetSpec: string rt } => // 0.3.42 (§10; 603.12)
+                $"attach any number of {TargetPhrase(ag)} to {TargetPhrase(t.TargetSpec)}. When one or more {Noun(ParseSelector(ag) with { Controller = null }, true)} become attached to that creature this way, that creature deals damage equal to its power to up to one {TargetPhrase(rt)}",
             CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
                 + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
                     + (cg.Duration == "indefinite" ? "" : " until end of turn") : ""), // 0.3.35 (301.5b); 0.3.36 attach-then-grant
@@ -914,19 +981,20 @@ public static class Describe
             CardEffect.DrawCards => def.EffectAmount != null ? "Draw X cards." : def.EffectValue == 1 ? "Draw a card." : $"Draw {v} cards.",
             CardEffect.DestroyTargetCreature => "Destroy target creature.",
             CardEffect.DestroyAll => "Destroy all creatures.",
+            CardEffect.CantCast => "Your opponents can't cast spells this turn.", // 0.3.42 (§4)
             CardEffect.CounterTargetSpell => "Counter target spell.",
             CardEffect.GainLife => $"You gain {life} life.",
             CardEffect.DamageAny when def.TargetsRequired > 0 => def.TargetType switch
             {
-                "any" => $"Deal {v} damage to any target.",
-                "player" => $"Deal {v} damage to target player.",
-                "opponent" => $"Deal {v} damage to target opponent.",
-                _ => $"Deal {v} damage to target creature.",
+                "any" => $"{def.Name} deals {v} damage to any target.", // 0.3.42 (N1): a damage spell names its subject
+                "player" => $"{def.Name} deals {v} damage to target player.",
+                "opponent" => $"{def.Name} deals {v} damage to target opponent.",
+                _ => $"{def.Name} deals {v} damage to target creature.",
             },
-            CardEffect.DamageAny when def.EffectGroupSelector != null => $"Deal {v} damage to {EachNoun(ParseSelector(def.EffectGroupSelector))}.", // 0.3.38
+            CardEffect.DamageAny when def.EffectGroupSelector != null => $"{def.Name} deals {v} damage to {EachNoun(ParseSelector(def.EffectGroupSelector))}.", // 0.3.38
             CardEffect.DamageAny when def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl // G1: Easy Pickings
-                => $"Deal {v} damage to each creature your opponents control.",
-            CardEffect.DamageAny => $"Deal {v} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
+                => $"{def.Name} deals {v} damage to each creature your opponents control.",
+            CardEffect.DamageAny => $"{def.Name} deals {v} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
             CardEffect.GrantKeyword when def.GrantedKeywords is { Count: > 0 } gk // G1: Concerted Care; 0.3.35 target creature
                 => $"Target {(def.TargetType == "creature" ? "creature" : "artifact or creature you control")} gains {AndList(gk.Select(KeywordPhrase).ToList())} until end of turn.",
             CardEffect.Pump => $"Target creature gets {Signed(def.SpellPumpPower)}/{Signed(def.SpellPumpToughness)} until end of turn.", // 0.3.35

@@ -142,6 +142,12 @@ public static class TestHelpers
     public static bool AutoAnswerSearch = true;
     /// <summary>0.3.29: the answer AutoHandleNonPriority gives an OptionalEffectRequest ("you may"); null leaves it pending.</summary>
     public static bool? AutoOptionalUse = true;
+    /// <summary>0.3.42 (609.7a): answer a ChooseSourceRequest with the first source listed; false leaves it pending.</summary>
+    public static bool AutoAnswerChooseSource = true;
+    /// <summary>0.3.42 (D77): answer an AttackCostRequest with its suggested sources; false leaves it pending.</summary>
+    public static bool AutoAnswerAttackCost = true;
+    /// <summary>0.3.42: the order AutoHandleNonPriority gives a ReplacementOrderRequest (null = the proposed order).</summary>
+    public static Func<ReplacementOrderRequest, ImmutableArray<int>>? ReplacementOrderPicker;
     /// <summary>0.3.30: answers to "you may" questions, in order (then <see cref="AutoOptionalUse"/>): a chain that asks twice.</summary>
     public static System.Collections.Generic.Queue<bool>? AutoOptionalScript = null;
 
@@ -169,8 +175,8 @@ public static class TestHelpers
             }
             if (AutoAnswerReplacementOrder && eng.Pending is ReplacementOrderRequest ror)
             {
-                // Default = proposed order (today's deterministic application order).
-                ImmutableArray<int> order = ror.CandidateReplacementIds;
+                // Default = proposed order (today's deterministic application order); a test may supply its own (0.3.42).
+                ImmutableArray<int> order = ReplacementOrderPicker?.Invoke(ror) ?? ror.CandidateReplacementIds;
                 if (rng != null) order = order.OrderBy(_ => rng.Next()).ToImmutableArray();
                 var r = eng.SubmitDecision(new ReplacementOrderResponse(ror.RequestId, ror.PlayerIndex, order));
                 if (!r.Ok) throw new Exception("ReplacementOrder failed: " + r.Rejection?.Reason);
@@ -183,6 +189,19 @@ public static class TestHelpers
                 string pick = EntryPick(ecr, rng);
                 var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick));
                 if (!r.Ok) throw new Exception("EntryChoice failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerAttackCost && eng.Pending is AttackCostRequest acq) // 0.3.42 (D77): the suggested sources, default halves
+            {
+                var r = eng.SubmitDecision(AttackCostBot.Respond(acq, null));
+                if (!r.Ok) throw new Exception("AttackCost failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerChooseSource && eng.Pending is ChooseSourceRequest csq && !csq.Options.IsEmpty)
+            {
+                var pickSrc = rng != null ? csq.Options[rng.Next(csq.Options.Length)] : csq.Options[0];
+                var r = eng.SubmitDecision(new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, pickSrc));
+                if (!r.Ok) throw new Exception("ChooseSource failed: " + r.Rejection?.Reason);
                 continue;
             }
             if (AutoAnswerSearch && SearchBot.Respond(eng.Pending, null) is DecisionResponse sresp) // I: deterministic search answers
@@ -245,7 +264,7 @@ public static class TestHelpers
                     }
                 case DeclareBlockersRequest dbr:
                     {
-                        var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                        var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty));
                         if (!r.Ok) throw new Exception("AutoDeclareBlockers failed: " + r.Rejection?.Reason);
                         continue;
                     }
@@ -464,7 +483,7 @@ public static class TestHelpers
             }
             if (p is DeclareBlockersRequest dbr)
             {
-                var r0 = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, ImmutableArray<BlockAssignment>.Empty));
+                var r0 = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty));
                 if (!r0.Ok) throw new Exception("PassToDeclare auto-block failed: " + r0.Rejection?.Reason);
                 continue;
             }
@@ -501,7 +520,7 @@ public static class TestHelpers
             if (p == null) return;
             if (p is DeclareBlockersRequest dbr)
             {
-                var a = pickBlockers != null ? pickBlockers(dbr) : ImmutableArray<BlockAssignment>.Empty;
+                var a = pickBlockers != null ? pickBlockers(dbr) : dbr.Suggested ?? ImmutableArray<BlockAssignment>.Empty; // 0.3.42: obeys 509.1c
                 var r = eng.SubmitDecision(new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, a));
                 if (!r.Ok) throw new Exception("FinishCombat block failed: " + r.Rejection?.Reason);
                 continue;

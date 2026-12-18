@@ -473,6 +473,8 @@ public static class CheckCard
     /// any other first activated ability is activated once and resolved. ValidateState throughout.</summary>
     /// <summary>G2: a colorless creature from the stage set ({2}), payable from any basic.</summary>
     internal const string EquipHelper = "fleeing_scout";
+    /// <summary>0.3.42 (§11) test ablation: no activateIf gate helper and no not-applicable verdict (Mox Jasper fails again).</summary>
+    internal static bool TestActivateGateAblation;
 
     private static string SmokeArtifact(CardDatabase db, CardDefinition def)
     {
@@ -485,7 +487,12 @@ public static class CheckCard
         string helper = quality ? CheckCardHelpers.HostId(def) : EquipHelper;
         bool cz = quality && CheckCardHelpers.HostIsCommander(def);
         string? copyHelper = CheckCardHelpers.CopySelector(def) != null ? CheckCardHelpers.CopyId(def) : null; // 0.3.38 (D71)
-        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4), (copyHelper ?? helper, copyHelper != null ? 3 : 0))).ToList(), 2101,
+        // 0.3.42 (§11, Mox Jasper): an activateIf controls gate gets its helper in the deck (a synthesized creature or a basic).
+        var gates = acts.Select(a => (a, sel: CheckCardHelpers.ActivateGateSelector(a))).Where(x => x.sel != null && TestActivateGateAblation == false).ToList();
+        var gateCards = gates.Select(x => CheckCardHelpers.BasicFor(x.sel!.Value) ?? CheckCardHelpers.ActivateGateId(def, x.a.Index))
+            .Where(id => id.StartsWith("smoke_", StringComparison.Ordinal) ? db.TryGet(id, out _) : true).Distinct().ToList();
+        var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4), (copyHelper ?? helper, copyHelper != null ? 3 : 0)))
+            .Concat(gateCards.SelectMany(g => Enumerable.Repeat(g, 4))).ToList(), 2101,
             cz ? null : CommandersFor(def), commandZoneCommander: cz ? helper : null);
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
@@ -501,6 +508,12 @@ public static class CheckCard
         bool creatureTarget = !equip && acts[0].TargetsRequired > 0 && acts[0].Primary.TargetType is "creature" or "any";
         int bear = cz && equip ? SetupCommanderFromCommandZone(eng, helper) : equip || creatureTarget ? TestHelpers.SetupCreature(eng, 0, helper) : -1;
         var order = equip ? equips : new List<int> { 0 };
+        var metGates = new HashSet<int>();
+        foreach (var g in gates.Where(x => order.Contains(x.a.Index)))
+        {
+            if (CheckCardHelpers.BasicFor(g.sel!.Value) is string basic && gateCards.Contains(basic)) { PlayBasic(eng, basic); metGates.Add(g.a.Index); }
+            else if (gateCards.Contains(CheckCardHelpers.ActivateGateId(def, g.a.Index))) { SetupNamed(eng, db, 0, CheckCardHelpers.ActivateGateId(def, g.a.Index)); metGates.Add(g.a.Index); }
+        }
         foreach (int idx in order)
         {
             ActivatedAbilityTests.NextMain(eng, 0);
@@ -508,6 +521,10 @@ public static class CheckCard
             else ActivatedAbilityTests.Mana(eng, 0);
             int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
+            // 0.3.42 (§11): an activateIf no helper can meet (a step, an opponents' count) is not applicable to the smoke; a met one must pass.
+            if (!r.Ok && acts[idx].IfCondV06 != null && !metGates.Contains(idx) && TestActivateGateAblation == false
+                && (r.Rejection?.Reason ?? "").EndsWith("activation condition not met (602.5).", StringComparison.Ordinal))
+                return "smoke scenario completed (cast; activation not applicable: its activateIf condition can't be met here); state valid" + entry;
             if (!r.Ok) throw new Exception((equips.Count > 1 ? $"equip ability {idx}: " : "") + "activation: " + r.Rejection?.Reason);
             AnswerManaChoices(eng, acts[idx], since);
             TestHelpers.ResolveAll(eng);
@@ -550,9 +567,13 @@ public static class CheckCard
     /// <summary>TEST-ONLY (0.3.41): 1 = the 0.3.40 smoke deck (no intervening-if permanent stocked); Loyal Squire fails again.</summary>
     internal static int TestF4Ablation;
 
+    /// <summary>TEST-ONLY (0.3.42, walkthrough §5): the 0.3.41 main basic (hybrid pips ignored); Sun-Spider fails again.</summary>
+    internal static bool TestSunSpiderOldLand;
+
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
     {
-        string land = LandFor(def.Cost);
+        // 0.3.42 (§5, compiler finding): the main basic from the stockable cost, so a hybrid pip ({W/U}) picks a colour it can pay.
+        string land = TestSunSpiderOldLand ? LandFor(def.Cost) : LandFor(Stockable(def.Cost));
         var deck = new List<string>();
         var statics = def.Statics ?? Enumerable.Empty<StaticDef>().ToList();
         var need = statics.Where(s => s.Duration == "asLongAs" && s.WhileControlsDef != null)
@@ -583,6 +604,7 @@ public static class CheckCard
             int bears = (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0 ? 3 : (def.IsLegendary || statics.Any(s => s.Zone == "graveyard")) && statics.Count > 0 ? 2 : 0; // 0.3.31: a legendary card's buddy; 0.3.37: a graveyard static's
             deck.AddRange(LandDeck(def.Cost, lands - bears)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
+            if (CheckCardHelpers.AffectedSubtypes(def) != null) deck.AddRange(TestHelpers.Deck((CheckCardHelpers.AffectedId(def), 2))); // 0.3.42 (§8)
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
         }
         else if (TestF4Ablation == 0 && IfControlsNeeds(def) is { Count: > 0 } trig)
@@ -860,7 +882,20 @@ public static class CheckCard
             .OrderBy(c => c.Id == "grizzly" ? 0 : 1).ThenBy(c => c.Cost!.Total).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault();
         if (probeDef == null) return "; watcher trigger(s) not driven (no probe creature matches their source)";
         string land = LandFor(def.Cost), pland = LandFor(probeDef.Cost);
+        // 0.3.42 (§6): a castFromGraveyard trigger needs a matching card in its controller's graveyard to be put on the stack (603.3d).
+        var gyTrig = drivable.FirstOrDefault(t => t.Effect == CardEffect.CastFromGraveyard && t.TargetSpec != null);
+        CardDefinition? gyDef = null;
+        if (gyTrig != null)
+        {
+            using var gd = System.Text.Json.JsonDocument.Parse(gyTrig.TargetSpec!);
+            var gsel = Selectors.Parse(gd.RootElement) with { Controller = null };
+            gyDef = db.All.Where(c => c.Supported && !c.IsLand && c.Cost != null && c.Cost.Total <= 4 && Selectors.Matches(gsel, new Candidate(CandidateKind.Card, -1,
+                    new CharView(0, c.Types ?? new List<string>(), c.Subtypes ?? new List<string>(), c.IsLegendary ? new[] { "Legendary" } : Array.Empty<string>(), false, c.Name)), new SelectorContext(-1, 0)))
+                .OrderBy(c => c.Cost!.Total).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault();
+            if (gyDef == null) return "; watcher trigger(s) not driven (no card matches the graveyard target)";
+        }
         var mine = LandDeck(def.Cost, 12).Concat(TestHelpers.Deck((pland, 6), ("swamp", 6), (def.Id, 3), (probeDef.Id, 6), ("murder", 4))).ToList();
+        if (gyDef != null) mine.AddRange(TestHelpers.Deck((gyDef.Id, 4)));
         var opp = TestHelpers.Deck((pland, 8), ("swamp", 12), (probeDef.Id, 6), ("murder", 4));
         var eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Decklists = new List<List<string>> { mine, opp }, Seed = 2003, Cards = db });
         TestHelpers.KeepAllMulligans(eng);
@@ -886,6 +921,12 @@ public static class CheckCard
         // own creature attack, block, become blocked, deal and be dealt damage).
         var combatEvents = new[] { TriggerEvent.Attacks, TriggerEvent.Blocks, TriggerEvent.BecomesBlocked, TriggerEvent.DealsDamage, TriggerEvent.IsDealtDamage,
             TriggerEvent.BecomesTapped }; // 0.3.38 (§7.1): an attacking probe becomes tapped
+        if (gyDef != null)
+        {
+            TestHelpers.GoToMainFor(eng, 0);
+            TestHelpers.DrawUntilHas(eng, 0, gyDef.Id, 1);
+            eng.TestMoveObject(TestHelpers.HandCardOf(eng, 0, gyDef.Id), Zone.Graveyard);
+        }
         if (drivable.Any(t => combatEvents.Any(t.On)))
             foreach (int ap in new[] { 0, 1 })
             {
@@ -896,6 +937,8 @@ public static class CheckCard
             if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id && eng.Log.OfType<TriggerQueuedEvent>()
                     .Any(q => q.Trigger.TriggerId == e.TriggerId && q.Trigger.TriggerName.Contains("(watcher"))))
                 throw new Exception($"watcher trigger ({t.Event}) never placed on the stack (probe {probeDef.Id})");
+        if (gyDef != null && !eng.Log.OfType<PlayPermissionGrantedEvent>().Any(e => e.FromGraveyard))
+            throw new Exception($"castFromGraveyard granted no permission (card {gyDef.Id})");
         Validate(eng);
         return $"; watcher trigger(s) driven with probe {probeDef.Id}" + (drivable.Count < watchers.Count ? " (some not drivable: relation host or token-only)" : "");
     }
@@ -1540,6 +1583,20 @@ public static class CheckCard
         bool legendary = def.IsLegendary;
         int buddy = SetupPaid(eng, 0, legendary ? "grizzly" : def.Id);
         if (legendary) note += "; buddy: a grizzly (legendary)";
+        // 0.3.42 (§8, Goldspan): a selector-affected grant (grantAffected) is checked on a helper of the selector's subtypes, and
+        // must not apply to the plain buddy.
+        if (CheckCardHelpers.AffectedSubtypes(def) != null)
+        {
+            int ab = SetupPaid(eng, 0, CheckCardHelpers.AffectedId(def));
+            var sel = statics.Where(s => s.Target != null && s.Target.StartsWith("{", StringComparison.Ordinal)).ToList();
+            foreach (var e in eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && sel.Any(s => s.Node == e.Node && s.Target == e.Target)))
+            {
+                if (!EffectHooks.EntryAppliesTo(e, eng.State.Objects[ab], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) does not apply to its affected helper");
+                if (e.SourceObjectId != buddy && EffectHooks.EntryAppliesTo(e, eng.State.Objects[buddy], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) applies to a buddy outside its selector");
+            }
+            statics = statics.Except(sel).ToList();
+            note += "; affected helper ok";
+        }
         AssertStaticsLive(db, eng, def, statics, buddy, "live", sourceId);
         note += $"; live ok";
         if (statics.Any(s => s.Duration == "whileSourceRemains"))
@@ -2227,6 +2284,14 @@ public static class CheckCard
                     throw new Exception("shield spell created no replacement entry");
                 if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.StackId == cast.StackId))
                     throw new Exception("no SpellResolvedEvent for the shield spell");
+            }
+            else if (def.Effect == CardEffect.CantCast) // 0.3.42 (§4): Silence; each opponent alive at resolution can't cast this turn
+            {
+                TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                foreach (var p in eng.State.Players)
+                    if (p.IsAlive && p.CantCastThisTurn != (p.Index != 0))
+                        throw new Exception($"cantCast: seat {p.Index} {(p.CantCastThisTurn ? "can't" : "can")} cast after the spell");
             }
             else throw new Exception($"spell effect {def.Effect} has no smoke driver");
         }

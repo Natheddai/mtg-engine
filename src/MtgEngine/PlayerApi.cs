@@ -13,7 +13,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.5.0"; // 1.5.0 (engine 0.3.41, D67): PreviewCombat and PreviewBlocks (CombatProposal, CombatPreview, BlocksPreview, flags and named defaults), AvailableAction.IsManaAbility and TargetsRequired, CardFactsView.TargetsRequired, AdventureTargetsRequired and EntersTapped; additive. 1.4.0 (engine 0.3.40, D75): DecisionRequest.Cancelable and CancelResponse, ManaStep.Sacrifices and ManaSourceOption.Sacrifices, sacrifice sources in Affordable, ManaPlan and the sources step, the start and target refusals; flags never serialized; additive. 1.3.0 (engine 0.3.39, D74): AvailableAction.Sentence, AbilityTargetsRequest.Sentence, SearchLibraryRequest.Sentence, CardDefinitions on the search, arrange and assign requests, CardFactsView.Abilities; never serialized; additive. 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
+    public const string Version = "1.6.0"; // 1.6.0 (engine 0.3.42, D76-D78): AttackCostRequest/AttackCostResponse and AttackerOption.AttackCosts, ChooseSourceRequest/ChooseSourceResponse, HybridAs "P" (Phyrexian: 2 life), DeclareBlockersRequest.Requirements/MustObey/Suggested, OptionalEffectRequest.ForPlayer, AbilityTargetsRequest.Min/Max; additive. 1.5.0 (engine 0.3.41, D67): PreviewCombat and PreviewBlocks (CombatProposal, CombatPreview, BlocksPreview, flags and named defaults), AvailableAction.IsManaAbility and TargetsRequired, CardFactsView.TargetsRequired, AdventureTargetsRequired and EntersTapped; additive. 1.4.0 (engine 0.3.40, D75): DecisionRequest.Cancelable and CancelResponse, ManaStep.Sacrifices and ManaSourceOption.Sacrifices, sacrifice sources in Affordable, ManaPlan and the sources step, the start and target refusals; flags never serialized; additive. 1.3.0 (engine 0.3.39, D74): AvailableAction.Sentence, AbilityTargetsRequest.Sentence, SearchLibraryRequest.Sentence, CardDefinitions on the search, arrange and assign requests, CardFactsView.Abilities; never serialized; additive. 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -262,6 +262,16 @@ public sealed partial class GameEngine
         if (d == null) return $"Choose the target for {name}.";
         TriggerDef? t = (d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.TargetSpec == q.TargetSpec && x.Effect == q.Effect);
         if (t != null) return $"Choose the target for {name}: {Describe.TriggerText(d, t, Cards)}";
+        // 0.3.42 (§10; 603.12): a reflexive trigger's target: the sentence of the ability it came from.
+        if ((d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.Pump?.ReflexiveTargetSpec is string rs && rs == q.TargetSpec) is { } rt)
+            return $"Choose the target for {name}'s reflexive trigger: {Describe.TriggerText(d, rt, Cards)}";
+        // 0.3.42 (N2, review 2381390): a granted trigger's wording comes from the grant on its own source object (the granting card
+        // that gives it now), not the first card in the database with an equal trigger; the database scan stays only for a source
+        // that has left the battlefield.
+        if (State.Objects.TryGetValue(q.SourceObjectId, out var so))
+            foreach (var (g, _, _) in EffectHooks.GrantedAbilitiesOf(so, State, Cards))
+                if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
+                    return $"Choose the target for {name}: {Describe.TriggerText(d with { Name = name }, gt, Cards)}";
         foreach (var g in Cards.All.Where(c => c.GrantedAbilities != null).SelectMany(c => c.GrantedAbilities!))
             if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
                 return $"Choose the target for {name}: {Describe.TriggerText(d with { Name = name }, gt, Cards)}";

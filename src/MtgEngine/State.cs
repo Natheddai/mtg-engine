@@ -66,7 +66,14 @@ public sealed record PlayerState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderCount>? CommanderCasts = null,
     // CZ (903.10a, 704.6c): combat damage this player has been dealt by each commander card (by key) over the game. Folded
     // from DamageDealtEvent.CommanderKey. Null when empty.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderDamageTaken>? CommanderDamage = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderDamageTaken>? CommanderDamage = null,
+    // 0.3.42 (v0.28, walkthrough §4): spells this player has cast this turn, folded from SpellCastEvent (a copy put on the stack is
+    // not cast, 707.10, and logs no SpellCastEvent) and reset at each turn's start. Rule of Law's ruling (2019-07-12): spells cast
+    // before it arrived and spells that were countered count. Omitted at 0.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellsCastThisTurn = 0,
+    // 0.3.42 (§4): "can't cast spells this turn" (Silence), set by CastProhibitedEvent, ended at the next turn's start (the engine
+    // gives no priority in cleanup, so nothing is cast between 514.2 and then). Omitted when false.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CantCastThisTurn = false
 )
 {
     public bool IsAlive => !HasLost && !HasLeft;
@@ -130,7 +137,16 @@ public sealed record GameState(
     // CZ (0.3.23): the game was created in command-zone mode (GameCreatedEvent.CommandZone). Commanders are cards (903.3); the
     // name mode's def-id readings are off. Serialized only when true.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool CommandZoneMode = false
+    bool CommandZoneMode = false,
+    // 0.3.42 (v0.28, D78; 509.1c): this turn's block requirements (Grappling Hook); null when none, so older logs keep their hash.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableList<BlockAssignment>? BlockRequirements = null,
+    // 0.3.42 (v0.28, §5; 500.8, 505.1): combat phases begun this turn (entering BeginningOfCombat) and additional combat phases still
+    // to come (ExtraPhaseAddedEvent). Both fold from facts, reset at turn start, and are omitted when 0.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int CombatPhasesThisTurn = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    int ExtraCombats = 0
 )
 {
     public IEnumerable<int> AliveIndices =>

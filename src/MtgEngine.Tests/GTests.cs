@@ -127,7 +127,7 @@ public static class GTests
         Assert.True(tr.Event == TriggerEvent.FirstMainPhase && tr.Effect == CardEffect.AddMana && tr.EffectValue == 2 && tr.ManaColor == ManaColor.Red, "Glóin's trigger");
         // describe reads the same Oracle sentences back (Easy Pickings once described as "damage to you").
         Assert.Contains(Describe.Card(care, db), "Target artifact or creature you control gains hexproof and indestructible until end of turn.");
-        Assert.Contains(Describe.Card(pick, db), "Deal one damage to each creature your opponents control.");
+        Assert.Contains(Describe.Card(pick, db), "Easy Pickings deals one damage to each creature your opponents control."); // 0.3.42 (N1)
         Assert.Contains(Describe.Card(g, db), "At the beginning of your first main phase, add {R}{R}.");
         foreach (var (card, id, why) in new[] { (Bofur, BofurId, "keywords"), (Gloin, GloinId, "firstMainPhase") })
         {

@@ -72,9 +72,10 @@ public sealed partial class GameEngine
         ["_log"] = "prefix", ["_seq"] = "copied", ["_nextRequestId"] = "copied", ["_damageDealtFor"] = "copied", ["_preMove"] = "fresh",
         ["_preview"] = "sandbox",
         ["_cast"] = "staging", ["_castMove"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
-        ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
+        ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
+        ["_myriad"] = "staging", ["_groupAsk"] = "scratch", // 0.3.42: myriad's pending question; a target group asked and recorded in one call
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
@@ -91,6 +92,7 @@ public sealed partial class GameEngine
         if (_pendingCopyChoice != null) return "_pendingCopyChoice";
         if (_activation != null) return "_activation";
         if (_manaChoice != null) return "_manaChoice";
+        if (_sourceChoice != null) return "_sourceChoice";
         if (_optional != null) return "_optional";
         if (_optionalAccepted != null) return "_optionalAccepted";
         if (_search != null) return "_search";
@@ -101,6 +103,7 @@ public sealed partial class GameEngine
         if (_sbaMark != null) return "_sbaMark";
         if (_sbaMarkRequest != null) return "_sbaMarkRequest";
         if (_czAnswers != null) return "_czAnswers";
+        if (_myriad != null) return "_myriad"; // 0.3.42
         return null;
     }
 
@@ -216,7 +219,7 @@ public sealed partial class GameEngine
         [typeof(PriorityActionRequest)] = true, [typeof(DeclareAttackersRequest)] = true, [typeof(DeclareBlockersRequest)] = true,
         [typeof(OrderBlockersRequest)] = true, [typeof(TriggerOrderRequest)] = true, [typeof(ReplacementOrderRequest)] = true,
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
-        [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true,
+        [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
         [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = false, [typeof(ManaChoiceRequest)] = false,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
@@ -311,9 +314,15 @@ public sealed partial class GameEngine
                                 && Ctl(bo, StoredCtl.Combat) == dbr.PlayerIndex).ToImmutableArray()
                             : ImmutableArray<BlockAssignment>.Empty;
                         foreach (var b in mine) usedBlocks.Add(b);
-                        if (mine.IsEmpty) run.Choose(dbr.PlayerIndex, "509.1a", $"seat {dbr.PlayerIndex} declares no blockers (turn {State.TurnNumber})");
-                        resp = new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, mine);
                         proposalAnswer = !mine.IsEmpty;
+                        if (mine.IsEmpty && dbr.Suggested is { IsEmpty: false } sug)
+                        {
+                            // 0.3.42 (509.1c, D78): a defender bound by block requirements declares the engine's suggested blocks.
+                            run.Choose(dbr.PlayerIndex, "509.1c", $"seat {dbr.PlayerIndex} declares the blocks its requirements need (turn {State.TurnNumber})");
+                            mine = sug;
+                        }
+                        else if (mine.IsEmpty) run.Choose(dbr.PlayerIndex, "509.1a", $"seat {dbr.PlayerIndex} declares no blockers (turn {State.TurnNumber})");
+                        resp = new DeclareBlockersResponse(dbr.RequestId, dbr.PlayerIndex, mine);
                         break;
                     }
                 case OrderBlockersRequest obr:
@@ -374,6 +383,14 @@ public sealed partial class GameEngine
                         resp = new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick);
                         break;
                     }
+                case AttackCostRequest acq: // 0.3.42 (D77): the suggested sources, each Phyrexian half as mana where the pool pays it, else life
+                    run.Choose(acq.PlayerIndex, "508.1h", $"the attack's cost {acq.Cost} → paid with the suggested sources");
+                    resp = new AttackCostResponse(acq.RequestId, acq.PlayerIndex, acq.Suggested);
+                    break;
+                case ChooseSourceRequest csq when !csq.Options.IsEmpty:
+                    run.Choose(csq.PlayerIndex, "609.7a", $"{csq.Description} → the first source listed: #{csq.Options[0]}");
+                    resp = new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[0]);
+                    break;
                 case SearchLibraryRequest slr when (TestPreviewAblation & PreviewAblation.AnswerSearchFirst) != 0:
                     {
                         // TEST-ONLY (the non-interference ablation, walkthrough 2026-12-05 §3.3 (a)): with the drop off and no

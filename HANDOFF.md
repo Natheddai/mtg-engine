@@ -4,16 +4,18 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 2000 -->
-- **Version:** engine 0.3.41, DSL schema v0.27, `PlayerApi` 1.5.0, .NET 10 (D66). `dist/engine-player-0.3.41/`,
-  `dist/engine-checkcard-0.3.41/` with `BUILD.txt`; CI `dist-check` rebuilds the newest folders.
-- **Last slice:** PR 16 (rulings `ENGINE-2026-12-17-combat-preview`, `credit-rules`, review bb8ae06): combat preview (D67, I24),
-  menace "N or more" minimums (D7 retired), surface asks, O-39, F4; report in `reports/` (2026-12-17). Waits on its build review.
-- **Next 3 slices** (stop at milestone 2's finish for the user):
-  1. Build review and merge of PR 16; reviewer relays `engine-player-0.3.41`. Goal: Play can call `PreviewCombat`.
-  2. Play bot v1 step 2b on 0.3.41 (not this repo). Goal: bot attacks and blocks with the preview, 1,000-game finish line.
-  3. After Sir's go: card batch 4, engine half (Opus, ruling needed). Goal: batch 4's deck cards load and play.
-- **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); report F1.
-- **Milestone 1:** all four commanders run from the compiler's cards (`DeckGameTests`, seeds 0-9, relay `compiler-decks-cb453d1`).
+- **Version:** engine 0.3.42, DSL schema v0.28, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/engine-player-0.3.42/`,
+  `dist/engine-checkcard-0.3.42/` with `BUILD.txt`; CI `dist-check` rebuilds the newest folders.
+- **Last slice:** PR 17 (ruling `ENGINE-2026-12-17-batch4`, walkthrough review 3e69875): card batch 4, 17 cards (D76-D78,
+  INT-37 to INT-45); report in `reports/` (2026-12-18). Waits on its build review.
+- **Next 3 slices** (milestone 3, plan in the reviewer repo `notes/milestone-3-plan.md`):
+  1. Build review and merge of PR 17. Goal: batch 4's deck cards load and play.
+  2. C4, compiler step for batch 4 (not this repo; reads `contract/`, DSL v0.28). Goal: the compiler emits batch 4's shapes.
+  3. E5, card batch 5, engine half (ruling needed; Reaver Cleaver joins it). Goal: batch 5's deck cards load and play.
+- **Play O-8:** no engine part is left of Play O-8 after 0.3.41's `IsManaAbility` (review Q5).
+- **Play O-23:** no engine defect: Mauler's equip ability makes equip {0}, Dain needs {2} (`Test_B4_PlayO23_*`).
+- **Moved:** Reaver Cleaver to E5, Lorehold Archivist to E8 (review Q6).
+- **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
   "costs N", "historic").
 - **Queued (no work now):** spell pump/grantKeyword on a group; computed spell pumps; `stats` in `watcherSource`; O-44; O-15;
@@ -25,7 +27,7 @@ One line each; full text in the archive block.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).
 - **O-47** Entry choices are not asked for tokens (D71).
 - **O-46** A card revealed as an entry cost is logged but not in `PlayerView`.
-- **O-45** Phyrexian and unknown mana symbols are a named `Unimplemented`.
+- **O-45** Hybrid Phyrexian (`{G/U/P}`) and unknown mana symbols are a named `Unimplemented` (Phyrexian built, D77).
 - **O-44** `becomesTarget` from copies' targets and changed targets: refused, needs a ruling.
 - **O-43** `attachedBy`/host conditions read an attachment's printed types.
 - **O-42** Protection reads a gone source's printed colours (declared approximation, D69).
@@ -37,7 +39,7 @@ One line each; full text in the archive block.
 - **O-34** 704.5h deathtouch damage is kept until cleanup (SBA, walkthrough first).
 - **O-35** 615.12 "damage can't be prevented" not built.
 - **O-36** `optional` and `search` through delayed triggers.
-- **O-26** 616.1f for every non-entry event.
+- **O-26** 616.1f for non-entry, non-damage events (draws, life, moves); damage done in D76.
 - **O-27** Computed amounts not yet: X, dice, "this way", `triggerObject`, statics/replacements, non-permanent counts.
 - **O-1** Faithful Aura entry (host chosen before 616.1 ordering; declared approximation).
 - **O-2** Retire the pre-Foundations damage-assignment order (510.1c-d); combat + decision type, walkthrough first.

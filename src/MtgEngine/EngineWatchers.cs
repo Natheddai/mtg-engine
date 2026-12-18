@@ -27,6 +27,17 @@ public sealed partial class GameEngine
         public List<ObjectMovedZoneEvent> Moves { get; } = new();
         public List<TokenCreatedEvent> Created { get; } = new();
         public List<DamageDealtEvent> Damage { get; } = new(); // E2: combat | damage groups
+        public int DealingId { get; init; } // 0.3.42 (D76): one simultaneous dealing (combat | damage groups): the Seq at its open
+    }
+    /// <summary>0.3.42 (D76, Q1): the simultaneous dealing now under way (a combat damage step or one damage instruction), or null.</summary>
+    private int? CurrentDealing => _group is { Kind: "combat" or "damage" } g ? g.DealingId : null;
+
+    /// <summary>0.3.42 (D76, Q1): a redirect used in this dealing has been used: it is retired when the dealing ends.</summary>
+    private void RetireDealing(TriggerGroup g)
+    {
+        if (g.Kind is not ("combat" or "damage")) return;
+        foreach (var e in State.ReplacementEffects.Where(r => r.ConsumedDealing == g.DealingId).OrderBy(r => r.Id).ToList())
+            CommitLogged(new ReplacementRetiredEvent(_seq++, e.Id, "redirect used"));
     }
     private TriggerGroup? _group;
 
@@ -44,7 +55,7 @@ public sealed partial class GameEngine
     private void OpenGroup(string kind, GameState s0, ImmutableHashSet<int>? lookBack = null)
     {
         if (_group != null) throw new InvalidOperationException($"E1: trigger group '{kind}' opened inside group '{_group.Kind}'.");
-        _group = new TriggerGroup { Kind = kind, S0 = s0, LookBack = lookBack ?? ImmutableHashSet<int>.Empty };
+        _group = new TriggerGroup { Kind = kind, S0 = s0, LookBack = lookBack ?? ImmutableHashSet<int>.Empty, DealingId = _seq };
     }
 
     private void CloseGroup(string kind)
@@ -52,6 +63,7 @@ public sealed partial class GameEngine
         var g = _group ?? throw new InvalidOperationException($"E1: trigger group '{kind}' closed without being open.");
         if (g.Kind != kind) throw new InvalidOperationException($"E1: closing trigger group '{kind}' but '{g.Kind}' is open.");
         _group = null;
+        RetireDealing(g);
         DetectWatchers(g);
     }
 
@@ -205,7 +217,7 @@ public sealed partial class GameEngine
     {
         if (_group == null || _group.Kind != "combat") return;
         if (firstStrikeStep && (TestWatcherAblation & WatcherAblation.OneGroupForBothSteps) != 0)
-        { _carriedDamage = _group.Damage.ToList(); _group = null; return; }
+        { _carriedDamage = _group.Damage.ToList(); var cg = _group; _group = null; RetireDealing(cg); return; }
         CloseGroup("combat");
     }
 
@@ -267,6 +279,18 @@ public sealed partial class GameEngine
             {
                 if (tr.Source == null || !tr.On(TriggerEvent.DealsDamage)) continue;
                 var hits = new List<int>();
+                if (tr.AmountAtLeast > 0)
+                {
+                    // 0.3.42 (v0.28, §1.6): any source (a spell too), combat or not. The source's controller is the one the event states
+                    // (I23, read when the damage was dealt); one trigger per (source, recipient) whose committed final amount is at least
+                    // N (603.2c; Torbran and prevention already applied, Worship leaves Amount alone, 120.4c). Unqualified: per source (INT-5).
+                    foreach (var g in members.Where(d => (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, wctl)
+                                 && (tr.Source.Controller switch { "you" => d.SourceController == wctl, "opponent" => d.SourceController != wctl, _ => true }))
+                             .GroupBy(d => tr.Recipient == null ? (d.SourceObjectId, (int?)null, (int?)null) : (d.SourceObjectId, d.RecipientPlayerIndex, d.RecipientObjectId)))
+                        if (g.Sum(d => d.Amount) >= tr.AmountAtLeast) hits.Add(g.First().Seq);
+                    QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals damage");
+                    continue;
+                }
                 foreach (var sid in sources)
                 {
                     if (!State.Objects.TryGetValue(sid, out var so) || so.Zone != Zone.Battlefield) continue;
@@ -494,7 +518,7 @@ public sealed partial class GameEngine
     /// <summary>becomesTarget (601.2i spells, 602.2b activated, 603.3d triggered; INT-24): once per targeted permanent per spell or
     /// ability (603.2c), if the spell or ability's controller matches `by` (relative to the trigger's controller). The trigger player is
     /// that controller. A copy given targets and a changed target never fire it (D70: no source yet; SpellCopiedEvent is not watched).</summary>
-    private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets)
+    private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets, bool bySpell = false)
     {
         if (targets.IsDefaultOrEmpty) return;
         var ids = targets.Where(t => t.Type == TargetType.Permanent).Select(t => t.Id).Distinct().ToList();
@@ -505,7 +529,7 @@ public sealed partial class GameEngine
             {
                 int ctl = Ctl(o, StoredCtl.Triggers);
                 foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
-                    if (tr.Source == null && tr.On(TriggerEvent.BecomesTarget) && ByOk(tr.By, byPlayer, ctl))
+                    if (tr.Source == null && tr.On(TriggerEvent.BecomesTarget) && ByOk(tr.By, byPlayer, ctl, bySpell))
                         QueueOne(tr, def, tid, ctl, seq, EffectHooks.LastKnownOf(o, State, Cards), "becomes the target", tid, byPlayer);
             }
         }
@@ -517,7 +541,7 @@ public sealed partial class GameEngine
             int? host = EffectHooks.HostOf(w, State)?.Id;
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
-                if (tr.Source == null || !tr.On(TriggerEvent.BecomesTarget) || !ByOk(tr.By, byPlayer, WatcherController(w, wctl, host))) continue;
+                if (tr.Source == null || !tr.On(TriggerEvent.BecomesTarget) || !ByOk(tr.By, byPlayer, WatcherController(w, wctl, host), bySpell)) continue;
                 foreach (var tid in ids)
                     if (State.Objects.TryGetValue(tid, out var o) && o.Zone == Zone.Battlefield
                         && Selectors.Matches(tr.Source, Amounts.FullCandidate(o, State, Cards), new SelectorContext(wid, wctl, host)))
@@ -526,6 +550,15 @@ public sealed partial class GameEngine
         }
     }
 
-    private static bool ByOk(Selector? by, int byPlayer, int ctl)
-        => by == null || Selectors.Matches(by, new Candidate(CandidateKind.Player, byPlayer, new CharView(byPlayer, Array.Empty<string>())), new SelectorContext(-1, ctl));
+    /// <summary>0.3.42 (v0.28, §8, Goldspan; 115.1): `by` with `of: spell` needs a spell (not an ability); `of` player or any, or none,
+    /// takes both. Its `controller` is the spell or ability's controller, relative to the trigger's.</summary>
+    private static bool ByOk(Selector? by, int byPlayer, int ctl, bool bySpell = false)
+    {
+        if (by == null) return true;
+        if (by.Of == "spell" && !bySpell && !TestB4BySpellIgnored) return false;
+        var asPlayer = by.Of is "spell" or "any" ? by with { Of = null } : by;
+        return Selectors.Matches(asPlayer, new Candidate(CandidateKind.Player, byPlayer, new CharView(byPlayer, Array.Empty<string>())), new SelectorContext(-1, ctl));
+    }
+    /// <summary>TEST-ONLY ablation (0.3.42, §8): `by: {of: spell}` takes an ability too.</summary>
+    internal static bool TestB4BySpellIgnored;
 }

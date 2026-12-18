@@ -1027,10 +1027,10 @@ public static class CopyTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.41", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.42", root.GetProperty("engine").GetString());
         var nodes = root.GetProperty("effectNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.Contains("copyPermanent") && nodes.Contains("copySpell"), "copy nodes implemented");
         var notImpl = root.GetProperty("effectNodesDefinedNotImplemented").EnumerateArray().Select(e => e.GetString()).ToHashSet();
-        Assert.True(notImpl.SetEquals(new[] { "preventDamage", "skip" }), "one-shot deferred set is now exactly preventDamage/skip");
+        Assert.True(notImpl.SetEquals(new[] { "skip" }), "one-shot deferred set is now exactly skip (0.3.42: preventDamage built as a one-shot shield, D76)");
     }
 }

@@ -3,6 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.42, ruling ENGINE-2026-12-17-batch4, review 3e69875: card batch 4 (schema v0.28, D76–D78)
+- 17 cards: Torbran, Opal-Eye, Worship, Dragonborn Champion (damage stages, 616.1 re-check and re-ask; O-26 narrowed),
+  Ghostly Prison, Norn's Annex (attack costs 508.1h; Phyrexian mana 107.4f; O-45 narrowed), Grappling Hook (block
+  requirements 509.1c), Rule of Law, Silence (can't cast), Genji Glove (extra combat 500.8), Norika (cast from graveyard),
+  Eiganjo, Desert, Goldspan Dragon, Reliquary Tower, Blade of Selves (myriad 702.116a), Thorin (reflexive trigger 603.12).
+- PlayerApi 1.6.0: `AttackCostRequest`, `ChooseSourceRequest`, HybridAs "P", block `Requirements`/`MustObey`/`Suggested`,
+  `OptionalEffectRequest.ForPlayer`, `AbilityTargetsRequest` Min/Max (PLAYER_API §4d).
+- Fuzz: batch-4 cards join the pool (seed % 8 == 5); digest moves; `restore-0.3.41` gives 0.3.41's. Reaver Cleaver → E5,
+  Lorehold Archivist → E8. Tests: `Batch4*Tests`.
+
 ## [Unreleased] — 0.3.41, ruling ENGINE-2026-12-17-combat-preview + credit-rules, review bb8ae06: combat preview (schema unchanged, D67, I24)
 - PlayerApi 1.5.0: `PreviewCombat` / `PreviewBlocks` play a proposed combat in a sandbox engine (redacted state, log copy,
   fixed random stream) and return damage, deaths, life, commander damage and poison per creature and player; defaults named

@@ -26,6 +26,9 @@ internal static class LeaveForced
         new("DeclareBlockersRequest", _ => D(("forest", 16), ("grizzly", 16)), e => e.Pending is DeclareBlockersRequest),
         // 2026-12-10: random games stopped reaching this once multiplayer first turns draw (103.8c); two colours and a {1} ability.
         new("AbilityManaPaymentRequest", _ => D(("forest", 12), ("mountain", 12), ("zorvax_harp", 12)), e => e.Pending is AbilityManaPaymentRequest),
+        // 0.3.42 (batch 4): Ghostly Prison's attack cost (508.1h) and Opal-Eye's source choice (609.7a).
+        new("AttackCostRequest", _ => D(("plains", 10), ("forest", 8), ("b4_prison", 6), ("grizzly", 12)), e => e.Pending is AttackCostRequest),
+        new("ChooseSourceRequest", _ => D(("plains", 18), ("b4_opaleye", 14), ("grizzly", 4)), e => e.Pending is ChooseSourceRequest),
         new("AbilityCostChoiceRequest", _ => D(("forest", 14), ("mountain", 4)).Concat(BCards.Ids.SelectMany(id => Enumerable.Repeat(id, 2))).ToList(), e => e.Pending is AbilityCostChoiceRequest),
     };
 

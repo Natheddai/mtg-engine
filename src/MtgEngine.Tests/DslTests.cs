@@ -22,7 +22,7 @@ public static class DslTests
     {
         // Wrong major, higher minor, missing, and malformed versions all fail the file.
         // DSL 0.5 is the current vocabulary slice (0.1/0.2/0.3/0.4 stay compatible).
-        foreach (var v in new[] { "1.0", "0.28", "9.9" })
+        foreach (var v in new[] { "1.0", "0.29", "9.9" })
         {
             var doc = "{\"schemaVersion\":\"" + v + "\",\"cards\":[]}";
             try { DslLoader.LoadFromJson(doc); Assert.Fail("version " + v + " should be rejected"); }
@@ -151,9 +151,9 @@ public static class DslTests
         foreach (var n in new[] { "draw", "destroy", "destroyAll", "counter", "gainLife", "addMana", "damage", "loseLife", "createToken", "addCounters", "moveZone" })
             Assert.True(nodes.Contains(n), "capabilities must list " + n);
         var notImpl = root.GetProperty("effectNodesDefinedNotImplemented").EnumerateArray().Select(e => e.GetString()).ToList();
-        // Copy slice: copyPermanent + copySpell bind now, so only the two
-        // instead-only nodes remain deferred in one-shot position — exactly.
-        Assert.Equal("preventDamage,skip",
+        // Copy slice: copyPermanent + copySpell bind now; 0.3.42 (batch 4) binds preventDamage
+        // one-shot (Opal-Eye's shield), so only the instead-only skip remains deferred — exactly.
+        Assert.Equal("skip",
             string.Join(",", notImpl.OrderBy(n => n, StringComparer.Ordinal)));
         var targets = root.GetProperty("spellTargets").EnumerateArray().Select(e => e.GetString()).ToList();
         foreach (var t in new[] { "none", "targetCreature", "targetSpell", "targetAny", "targetPlayer", "targetOpponent" })

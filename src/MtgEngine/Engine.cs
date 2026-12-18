@@ -52,7 +52,7 @@ public sealed partial class GameEngine
     private PendingReplacementSlot? _pendingReplacement; // 616.1 staging; non-null iff Paused() (a ReplacementOrderRequest or a 903.9b CommanderZoneChoiceRequest)
     private PendingCopyChoice? _pendingCopyChoice; // choose staging; non-null iff Pending is ChooseCopyTargetsRequest
     private int _nextRequestId = 1;
-    private (int Turn, TurnStep Step)? _damageDealtFor; // engine-memory: combat damage auto-action already done
+    private (int Turn, int Phase, TurnStep Step)? _damageDealtFor; // engine-memory: combat damage auto-action already done
     // D1 (INT-1, 704.3, 104.4b): engine memory, never state, never logged. The state at the start of the last SBA pass that
     // acted, so the next pass can see a fixed point (SbaStep); _sbaMarkRequest is the 616.1 request id when that pass paused.
     // It exists only across a 616.1 pause, and 616.1 staging is not logged (I18): CheckSbaMark makes it null whenever
@@ -202,7 +202,7 @@ public sealed partial class GameEngine
                 break;
             case SpellCastEvent sc:
                 DetectCastTriggers(sc.Seq, sc.Controller, CastSpellCandidate(sc));
-                DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets);
+                DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets, bySpell: true);
                 break;
             case SpellCopiedEvent cp when (TestB2Ablation & B2Ablation.CopyIsCast) != 0:
                 DetectCastTriggers(cp.Seq, cp.Controller, CastSpellCandidate(new SpellCastEvent(cp.Seq, cp.CopyStackId, cp.Controller, cp.Copy.DefinitionId, cp.Copy.Id, cp.Targets)));
@@ -244,6 +244,7 @@ public sealed partial class GameEngine
     {
         tail ??= NoTail.Instance;
         tailConsumed = false;
+        if (proposed0 is DamageDealtEvent pdd && !TestRestore0341) return AppendDamage(pdd, tail, excluded, depth, out tailConsumed); // 0.3.42 (D76)
         var lookBack = LookBackFor(proposed0);
         // C1: the entering object as it would exist on the battlefield (614.12): the copied definition when a copy applies as it
         // enters, and the player it enters under (110.2a; read here, an I23 construction site).
@@ -336,6 +337,83 @@ public sealed partial class GameEngine
         _pendingReplacement = new PendingReplacementSlot(resume);
         Pending = new ReplacementOrderRequest(reqId, affected, 0, ids, desc);
         return null;
+    }
+
+    /// <summary>TEST-ONLY (0.3.42, the digest proof): the 0.3.41 damage pass (one order for the whole initial set, no re-check, no
+    /// re-ask, no result stage). Never set by engine code.</summary>
+    internal static bool TestRestore0341;
+
+    /// <summary>0.3.42 (D76, O-26, walkthrough §1.5): a damage event's replacement pass, one application at a time (the step loop,
+    /// ReplacementEngine.DamageSteps). It commits, or stages its inputs and asks the affected player for an order (nothing
+    /// committed, the Seq given back); the resume re-runs the loop from the rebuilt base event with every order so far (I18).</summary>
+    private GameEvent? AppendDamage(DamageDealtEvent dd0, ReplacementTail tail, ImmutableArray<int>? excluded, int depth, out bool tailConsumed)
+    {
+        tailConsumed = false;
+        int seq = _seq++;
+        var outcome = ReplacementEngine.DamageSteps(dd0 with { Seq = seq }, ImmutableArray<DamageOrder>.Empty, State, Cards, excluded, depth, LookBackFor(dd0), CurrentDealing);
+        if (outcome.OrderAsk is OrderAsk oa)
+        {
+            _seq = seq;
+            var resume = new DamageResume(0, oa.AffectedPlayer, "", oa.Ids, tail, null, excluded ?? ImmutableArray<int>.Empty, depth,
+                dd0.SourceObjectId, dd0.SourceController, dd0.Amount, dd0.RecipientPlayerIndex, dd0.RecipientObjectId,
+                dd0.IsCombat, dd0.LifeGained, dd0.Deathtouch, dd0.CauseStackId);
+            AskDamageOrder(resume, oa, dd0);
+            return null;
+        }
+        CommitApplications(seq, outcome);
+        var emission = outcome.Emission ?? TestEmitHook?.Invoke(dd0);
+        if (emission != null)
+        {
+            RunEmission(emission, tail);
+            tailConsumed = true;
+            if (Paused()) return null;
+        }
+        return outcome.Event;
+    }
+
+    /// <summary>0.3.42 (D76): stage a damage event's inputs and ask its affected player for a 616.1 order over the current set.</summary>
+    private void AskDamageOrder(DamageResume resume, OrderAsk oa, GameEvent shown)
+    {
+        int reqId = NextReq();
+        string desc = $"Choose the order {State.Players[oa.AffectedPlayer].Name} applies {oa.Ids.Length} replacements to {ReplacementOrderSupport.DescribeProposed(shown, State, Cards)} (616.1).";
+        _pendingReplacement = new PendingReplacementSlot(resume with { RequestId = reqId, AffectedPlayer = oa.AffectedPlayer, CandidateIds = oa.Ids, Description = desc });
+        Pending = new ReplacementOrderRequest(reqId, oa.AffectedPlayer, 0, oa.Ids, desc);
+    }
+
+    /// <summary>Commit a pass's event (if any), then one ReplacementAppliedEvent per application (and its retirement when used up).</summary>
+    private void CommitApplications(int seq, ReplacementOutcome outcome)
+    {
+        if (outcome.Event != null) CommitLogged(outcome.Event);
+        foreach (var a in outcome.Applied)
+        {
+            CommitLogged(new ReplacementAppliedEvent(_seq++, a.Id, seq, a.Kind, a.NewRemaining, a.Note, a.Dealing));
+            if (a.Exhausted) CommitLogged(new ReplacementRetiredEvent(_seq++, a.Id, a.Kind == "redirectDamage" ? "redirect used" : "shield exhausted"));
+        }
+    }
+
+    /// <summary>0.3.42 (D76): a damage event's 616.1 resume: the step loop with every order so far (this answer added), re-run from
+    /// the rebuilt base event on live state (I18). It commits, or asks again (616.2: a new candidate, or another affected player).</summary>
+    private void CommitDamageResume(DamageResume staged, IList<int>? order)
+    {
+        if (RebuildProposed(staged) is not DamageDealtEvent main0) { ContinueRemainder(staged, null); return; }
+        var orders = order == null ? staged.Orders : staged.Orders.Add(new DamageOrder(staged.AffectedPlayer, order.ToImmutableArray()));
+        int seq = _seq++;
+        var outcome = ReplacementEngine.DamageSteps(main0 with { Seq = seq }, orders, State, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(main0), CurrentDealing);
+        if (outcome.OrderAsk is OrderAsk oa)
+        {
+            _seq = seq;
+            AskDamageOrder(staged with { Orders = orders }, oa, main0);
+            return;
+        }
+        CommitApplications(seq, outcome);
+        var main = outcome.Event as DamageDealtEvent;
+        if (main != null && main.Amount > 0) QueueDealsDamageTriggers(main);
+        if (outcome.Emission != null)
+        {
+            ContinueRemainderInner(new InsteadEmissionRemainder(outcome.Emission, staged.Tail, staged.Remainder));
+            return;
+        }
+        ContinueRemainder(staged, main);
     }
 
     /// <summary>TEST-ONLY seam (ablation of MoveZone's loud failure): forces an instead-emission on
@@ -535,6 +613,7 @@ public sealed partial class GameEngine
     /// <param name="order">The chosen 616.1 order; null for a pass staged from the 0/1-candidate path (CZ part B, 903.9b).</param>
     private void CommitReplacementResume(ReplacementResume staged, IList<int>? order)
     {
+        if (staged is DamageResume dres && !TestRestore0341) { CommitDamageResume(dres, order); return; } // 0.3.42 (D76)
         GameEvent? main0 = RebuildProposed(staged, out var entry, out var cz);
         if (main0 == null)
         {
@@ -765,6 +844,8 @@ public sealed partial class GameEngine
                 return RunStagedSourcesTail(sst); // 0.3.40 (D75)
             case CastPayTail cpt:
                 return RunCastPay(cpt); // 0.3.40 (D75)
+            case AttackPayTail atp:
+                return RunAttackPay(atp); // 0.3.42 (D77)
             case ActivationPayTail apt:
                 return RunActivationPay(apt); // 0.3.40 (D75)
             case SearchFinishTail sft:
@@ -776,6 +857,8 @@ public sealed partial class GameEngine
                 if (!AliveCheck(dpt.Players[0])) return RunTail(dpt with { Players = dpt.Players.RemoveAt(0) }, null); // §B4a: not dealt to a player who left
                 return DealAbilityDamage(dpt.SourceId, dpt.Controller, dpt.Amount, dpt.Players[0], null, dpt.Cause, dpt.Lki,
                     dpt.Players.Length == 1 ? dpt.Next : dpt with { Players = dpt.Players.RemoveAt(0) });
+            case ExileMarkedTail em:
+                return RunExileMarked(em, main); // 0.3.42 (§9; 702.116a)
             default: throw new InvalidOperationException($"bad tail {tail.GetType().Name}");
         }
     }
@@ -1124,6 +1207,7 @@ public sealed partial class GameEngine
     {
         if (State.IsGameOver) return SubmitResult.Fail("Game is over; no decisions accepted.");
         if (Pending == null) return SubmitResult.Fail("No pending decision; engine is not waiting for input.");
+        _decisionNote = null; // 0.3.42 (Q3): a note belongs to this answer only
         if (resp.RequestId != Pending.RequestId)
             return SubmitResult.Fail($"Stale request {resp.RequestId}; current is {Pending.RequestId}.");
         if (resp.PlayerIndex != Pending.PlayerIndex)
@@ -1148,6 +1232,7 @@ public sealed partial class GameEngine
             (AbilityCostChoiceRequest acr, AbilityCostChoiceResponse acresp) => SubmitAbilityCostChoice(acr, acresp),
             (AbilityManaPaymentRequest amr, AbilityManaPaymentResponse amresp) => SubmitAbilityMana(amr, amresp),
             (ManaChoiceRequest mcr, ManaChoiceResponse mcresp) => SubmitManaChoice(mcr, mcresp),
+            (ChooseSourceRequest csr, ChooseSourceResponse csresp) => SubmitChooseSource(csr, csresp), // 0.3.42 (D76)
             (SearchLibraryRequest slr, SearchLibraryResponse slresp) => SubmitSearchLibrary(slr, slresp), // I
             (ArrangeLibraryTopRequest alr, ArrangeLibraryTopResponse alresp) => SubmitArrangeLibraryTop(alr, alresp),
             (AssignFoundCardsRequest afr, AssignFoundCardsResponse afresp) => SubmitAssignFoundCards(afr, afresp),
@@ -1155,10 +1240,12 @@ public sealed partial class GameEngine
             (EntryChoiceRequest ecr, EntryChoiceResponse ecresp) => SubmitEntryChoice(ecr, ecresp), // 0.3.38 (D71)
             (OptionalEffectRequest oer, OptionalEffectResponse oeresp) => SubmitOptionalEffect(oer, oeresp), // 0.3.29
             (ManaSourcesRequest msr, ManaSourcesResponse msresp) => SubmitManaSources(msr, msresp), // 0.3.34 (601.2g)
+            (AttackCostRequest acq, AttackCostResponse acqresp) => SubmitAttackCost(acq, acqresp), // 0.3.42 (D77; 508.1h-j)
             _ => SubmitResult.Fail($"Response type {resp.GetType().Name} does not match pending {Pending.GetType().Name}."),
         };
         // Every answered request is logged with request + response (audit trail; applier no-op).
-        if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp));
+        if (r.Ok) Append(new DecisionLoggedEvent(0, req, resp) { Note = _decisionNote });
+        _decisionNote = null;
         CheckSbaMark(); // D1 Part C: a resume that pauses again returns without AutoAdvance; the trap holds here too
         return r;
     }
@@ -1172,6 +1259,7 @@ public sealed partial class GameEngine
     {
         if (!req.Cancelable)
             return SubmitResult.Fail($"This request can't be cancelled: a {req.GetType().Name} is not part of a cast or activation that can still be backed out of.");
+        if (req is AttackCostRequest) { Pending = null; AutoAdvance(); return SubmitResult.Success(); } // 0.3.42 (D77): declare again (nothing was committed)
         if (_cast == null && _activation == null)
             throw new InvalidOperationException($"cancelable {req.GetType().Name} with nothing staged (Cancelable is set only while a cast or activation is staged)");
         if (State.PriorityPlayer != req.PlayerIndex)
@@ -1241,6 +1329,18 @@ public sealed partial class GameEngine
             if (asksL) _activation = null; // nothing was logged (800.4a)
             else { Pending = RecheckTargets(asked!, () => _activation = null); RecheckPaymentAfterLeave(); }
         }
+        else if (_sourceChoice != null)
+        {
+            var sc = _sourceChoice;
+            if (asksL) { _sourceChoice = null; ran = true; RunTail(sc.Next, null); } // INT-11: the rest resolves; no redirect for L
+            else
+            {
+                // I18: the options are recomputed; one that left the game is gone. None left: nothing is chosen.
+                var opts = ChooseSourceOptions();
+                if (opts.IsEmpty) { _sourceChoice = null; ran = true; RunTail(sc.Next, null); }
+                else Pending = asked is ChooseSourceRequest cs && !cs.Options.SequenceEqual(opts) ? cs with { Options = opts } : asked;
+            }
+        }
         else if (_manaChoice != null)
         {
             var mc = _manaChoice;
@@ -1279,6 +1379,10 @@ public sealed partial class GameEngine
                 else if (State.Stack.Any(it => it.StackId == op.StackId)) RunTail(new ResolveTriggerTail(op.StackId, SpellOutcome.AbilityEffects), null);
             }
             else Pending = asked;
+        }
+        else if (_myriad != null)
+        {
+            ran = MyriadAfterLeave(L, asked); // 0.3.42 (§9; 800.4a)
         }
         else if (_triggerTargets != null)
         {
@@ -1320,7 +1424,7 @@ public sealed partial class GameEngine
     private void ClearStaging()
     {
         _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
-        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _search = null; _triggerTargets = null; _optional = null; Pending = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; _myriad = null; Pending = null;
     }
 
     /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
@@ -1373,6 +1477,21 @@ public sealed partial class GameEngine
         {
             _pendingReplacement = null;
             ContinueRemainder(staged, null);
+            return true;
+        }
+        if (staged is DamageResume dres && main0 is DamageDealtEvent dmain && !TestRestore0341)
+        {
+            // 0.3.42 (D76): the step loop with the orders so far, recomputed on live state (pure); asked again, or committed.
+            var o = ReplacementEngine.DamageSteps(dmain, dres.Orders, State, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(dmain), CurrentDealing);
+            if (o.OrderAsk is OrderAsk oa)
+            {
+                if (oa.AffectedPlayer == staged.AffectedPlayer && oa.Ids.ToHashSet().SetEquals(staged.CandidateIds) && asked != null)
+                { Pending = asked; return false; }
+                AskDamageOrder(dres, oa, dmain);
+                return false;
+            }
+            _pendingReplacement = null;
+            CommitReplacementResume(staged, null);
             return true;
         }
         var view = BeforeBatch((staged as MoveResume)?.Batch);
@@ -1602,7 +1721,7 @@ public sealed partial class GameEngine
         {
             if (r.ReplacesEvent == DslVocabulary.EntryEvent && r.Scope != "other") continue; // C1: a self entry acts only as its object enters (614.12), synthesised then
             int id = State.NextReplacementId;
-            int? defIndex = r.ReplacesEvent == DslVocabulary.EntryEvent ? def.Replacements.IndexOf(r) : null; // 0.3.38 (D71): its `affected` is read there
+            int? defIndex = r.ReplacesEvent == DslVocabulary.EntryEvent || r.Source != null || r.WhileCond != null ? def.Replacements.IndexOf(r) : null; // 0.3.38 (D71): its `affected` is read there; 0.3.42: a source filter or a controls gate
             Append(new ReplacementCreatedEvent(0, new ReplacementEntry(
                 id, entered.Id, def.Id, r.ReplacesEvent, r.Scope, r.FromZone, r.ToZone,
                 r.InsteadNode, r.InsteadAmount, r.InsteadDoubles, r.InsteadTarget, r.InsteadDestination,
@@ -1753,6 +1872,8 @@ public sealed partial class GameEngine
         string k = r.GetProperty("condition").GetString()!;
         if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
         if (k == "controlsCommander") return ControlsCommander(controller);
+        if (k == "firstCombatPhase") return State.CombatPhasesThisTurn <= 1; // 0.3.42 (v0.28, §5; 603.4): Genji Glove
+        if (k == "step") return r.GetProperty("step").GetString() == "endOfCombat" && State.Step == TurnStep.EndOfCombat; // 0.3.42 (v0.28, §7; 602.5): Desert
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
         int? host = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.HostOf(so, State)?.Id : null;
         var ctx = new SelectorContext(sourceId, controller, host);
@@ -1813,7 +1934,8 @@ public sealed partial class GameEngine
             return RunTail(tail, null);
         }
         // Damage.
-        int amount = e.AmountFromEvent ? e.EventAmount ?? 0 : e.Amount is ComputedAmount da ? AmountNow(da, top.ControllerIndex, top.SourceObjectId, null, null) : e.Value;
+        int amount = e.AmountFromEvent ? e.EventAmount ?? 0 : e.Amount is ComputedAmount da
+            ? AmountNow(da, top.ControllerIndex, top.SourceObjectId, da.Ref == "triggerObject" ? e.TriggerObject : null, null) : e.Value; // 0.3.42 (§10): "its power"
         int src = e.DamageSource == "triggerObject" && e.TriggerObject is int dso ? dso : top.SourceObjectId;
         LastKnownInfo? lki = OnBf(src, out _) ? null : (LastKnownFromLog(src) ?? (src == top.SourceObjectId ? FallbackLKI(def.Id, top.ControllerIndex) : null));
         if (lki == null && !OnBf(src, out _)) return RunTail(tail, null);
@@ -1824,6 +1946,49 @@ public sealed partial class GameEngine
         if ((rp == null && ro == null) || (rp is int p && !State.Players[p].IsAlive) || (ro is int r && !OnBf(r, out _)) || amount <= 0) return RunTail(tail, null);
         return DealAbilityDamage(src, top.ControllerIndex, amount, rp, ro, top.StackId, lki, tail);
     }
+
+    /// <summary>0.3.42 (v0.28, walkthrough 2026-12-17 §10; 701.3a-c, 301.5c, 608.2b, 603.12, 603.12a): Thorin, Mountain-king. The targets are
+    /// the Equipment, then the creature last. Each is rechecked; if every one is illegal the ability does nothing (608.2b). If the creature
+    /// is legal, each legal Equipment is attached to it through the one attach writer (I20); one already attached to it, or one 301.5c
+    /// forbids, isn't attached this way (701.3b). If one or more became attached this way, the reflexive trigger triggers now and is queued
+    /// in state (I7) with that creature as its trigger object; its target is chosen as it is put on the stack (603.3d).</summary>
+    private void ResolveAttachManyThenReflexive(StackItem top, CardDefinition def, AbilityEffect e, string groupSpec)
+    {
+        var tail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects);
+        if (top.Targets.IsDefaultOrEmpty) { RunTail(tail, null); return; }
+        var hostT = top.Targets[^1];
+        var equipment = top.Targets.RemoveAt(top.Targets.Length - 1);
+        var gsel = ParseTargetSpec(groupSpec);
+        var hsel = ParseTargetSpec(top.TargetSpec!);
+        bool recheck = (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0;
+        bool hostOk = !recheck || TriggerTargetLegal(hsel, hostT, top.ControllerIndex, top.SourceObjectId);
+        var legalEq = equipment.Where(t => !recheck || TriggerTargetLegal(gsel, t, top.ControllerIndex, top.SourceObjectId)).ToList();
+        if (!hostOk && legalEq.Count == 0)
+        {
+            Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
+            return;
+        }
+        int attached = 0;
+        if (hostOk && State.Objects.TryGetValue(hostT.Id, out var host0) && host0.Zone == Zone.Battlefield)
+            foreach (var t in legalEq)
+            {
+                if (!State.Objects.TryGetValue(t.Id, out var eq0) || eq0.Zone != Zone.Battlefield) continue;
+                bool before = EffectHooks.HostOf(eq0, State)?.Id == hostT.Id;
+                ResolveAttach(t.Id, State.Objects[hostT.Id], top.StackId);
+                if (!before && State.Objects.TryGetValue(t.Id, out var eq1) && EffectHooks.HostOf(eq1, State)?.Id == hostT.Id) attached++;
+            }
+        if (attached >= 1 && e.Reflexive is AbilityEffect r && (TestThorinAblation & ThorinAblation.NoReflexive) == 0)
+        {
+            var lki = State.Objects.TryGetValue(top.SourceObjectId, out var so) ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
+            QueueTrigger(top.ControllerIndex, def.Id, top.SourceObjectId, $"{def.Name} reflexive", CardEffect.DamageAny, 0, _log[^1].Seq, lki, null,
+                pump: r with { TriggerObject = hostT.Id }, targetSpec: e.ReflexiveTargetSpec);
+        }
+        RunTail(tail, null);
+    }
+
+    /// <summary>TEST-ONLY ablations (0.3.42, Batch4ThorinTests).</summary>
+    [Flags] internal enum ThorinAblation { None = 0, NoReflexive = 1 }
+    internal static ThorinAblation TestThorinAblation { get; set; }
 
     /// <summary>TEST-ONLY ablation (0.3.37): v0.6 intervening-if conditions always hold.</summary>
     internal static bool TestTriggerConditionIgnored;
@@ -2028,6 +2193,7 @@ public sealed partial class GameEngine
                             var d2 = Cards.Get(ho2.DefinitionId);
                             if (!CanCastNow(req.PlayerIndex, d2))
                                 return SubmitResult.Fail($"{d2.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
+                            if (CastProhibited(req.PlayerIndex) is string cp2) return SubmitResult.Fail($"{d2.Name} can't be cast: {cp2}"); // 0.3.42 (§4)
                             if (d2.NeedsTargets && LegalTargetOptions(d2, req.PlayerIndex).IsEmpty)
                                 return SubmitResult.Fail($"{d2.Name} needs a legal target but none exist; cannot cast (601.2).");
                         }
@@ -2113,11 +2279,13 @@ public sealed partial class GameEngine
         // F (716.3d): from exile only with this player's permission, and never as an Adventure.
         bool fromExile = !asAdventure && State.Exile.Contains(handCardId)
             && (State.PlayPermissions?.Any(p => p.ObjectId == handCardId && p.Player == req.PlayerIndex) ?? false);
+        // 0.3.42 (§6, 601.3): or from a graveyard, with this player's permission (Norika); never as an Adventure.
+        bool fromGraveyard = !asAdventure && GraveyardCastAllowed(handCardId, req.PlayerIndex);
         // CZ (903.8): a commander its owner owns, from the command zone (never as an Adventure: not in this slice).
         bool fromCommand = !asAdventure && State.Command.Contains(handCardId) && ho.CommanderKey != null && ho.OwnerIndex == req.PlayerIndex;
         if (State.Command.Contains(handCardId) && !fromCommand)
             return SubmitResult.Fail($"Card {handCardId} is in the command zone but is not a commander you own (903.8).");
-        if (!pl.Hand.Contains(handCardId) && !fromExile && !fromCommand) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
+        if (!pl.Hand.Contains(handCardId) && !fromExile && !fromCommand && !fromGraveyard) return SubmitResult.Fail($"Card {handCardId} is not in your hand.");
         CardDefinition def;
         try { def = Cards.Get(ho.DefinitionId); }
         catch { return SubmitResult.Fail($"Unknown card {ho.DefinitionId}."); }
@@ -2133,6 +2301,7 @@ public sealed partial class GameEngine
         if (def.IsLand) return SubmitResult.Fail($"{def.Name} is a land: play via PlayLand, not cast (116.2a).");
         if (!CanCastNow(req.PlayerIndex, def))
             return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
+        if (CastProhibited(req.PlayerIndex) is string cpw) return SubmitResult.Fail($"{def.Name} can't be cast: {cpw}"); // 0.3.42 (§4; 101.2, I15)
         if (def.NeedsTargets && LegalTargetOptions(def, req.PlayerIndex).IsEmpty)
             return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
         // 0.3.40 (D75; ruling d4d8d32-treasure-cancel item 5, 601.2h, 734.1, I15): refuse a cast nothing can pay for, with nothing
@@ -2271,17 +2440,21 @@ public sealed partial class GameEngine
         if (cost.IsZero) paid = new ManaPaid(pool, default, default);
         else
         {
-            if (!pool.CanPay(cost, SpendLegal(req.PlayerIndex, def)))
+            int life = State.Players[req.PlayerIndex].Life; // 0.3.42 (D77, 119.4): a Phyrexian symbol's life half needs 2 life
+            if (!pool.CanPay(cost, SpendLegal(req.PlayerIndex, def), life))
                 return SubmitResult.Fail($"Insufficient mana to pay {cost} (pool {FormatPool(pool)}). Activate mana abilities first.");
+            if (resp.HybridAs is { Length: > 0 } named && ManaCost.LifeFor(named) > life)
+                return SubmitResult.Fail($"Paying {cost} that way costs {ManaCost.LifeFor(named)} life; you have {life} (119.4).");
             // 0.3.38 (D72): hybrid halves and tagged piles, as named or by the default rule (ManaPool.Pay; ruling 41a321a Q5)
-            paid = pool.Pay(cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles, SpendRank(req.PlayerIndex, def));
+            paid = pool.Pay(cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles, SpendRank(req.PlayerIndex, def), life);
             if (paid == null)
                 return SubmitResult.Fail($"Invalid mana allocation for {cost} (pool {FormatPool(pool)}).");
         }
         // 601.2g then 601.2h: the staged sources are committed first (0.3.40, D75: a sacrificed source's routed move can pause, so
         // the payment and the move to the stack ride CastPayTail), then the cost is paid from the live pool with this answer.
         _castMove = null;
-        var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom, resp.HybridAs, resp.FromPiles);
+        var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom,
+            ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles); // 0.3.42: the halves chosen now are kept
         CommitSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume pays, moves and announces the cast
         var mv = _castMove;
@@ -2303,8 +2476,12 @@ public sealed partial class GameEngine
     {
         var def = Cards.Get(t.DefinitionId);
         var pool = State.Players[t.Player].Mana;
+        // 0.3.42 (D77, 601.2h, 119.4): a Phyrexian symbol paid with life is paid first, as a life loss (routed, I6); the halves
+        // are fixed before it, so the mana payment that follows names them and the lower life total cannot change the choice.
+        int lifeDue = t.HybridAs is { Length: > 0 } ha ? ManaCost.LifeFor(ha) : 0;
+        if (lifeDue > 0 && !t.LifePaid) return LoseLifeNPausable(t.Player, lifeDue, t with { LifePaid = true });
         ManaPaid paid = t.Cost.IsZero ? new ManaPaid(pool, default, default)
-            : pool.Pay(t.Cost, t.GenericFrom, t.HybridAs, t.FromPiles, SpendRank(t.Player, def))
+            : pool.Pay(t.Cost, t.GenericFrom, t.HybridAs, t.FromPiles, SpendRank(t.Player, def), t.LifePaid ? int.MaxValue : 0)
               ?? throw new InvalidOperationException($"cast mana {t.Cost} unpayable at commit (pool {FormatPool(pool)}; checked at choice time)");
         var riders = (TestManaTagAblation & ManaTagAblation.NoRiderGrant) != 0 ? default : RidersFor(pool, paid, def, t.Player);
         Append(new ManaPoolSetEvent(0, t.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
@@ -2341,7 +2518,14 @@ public sealed partial class GameEngine
 
     /// <summary>0.3.28 (walkthrough 2026-12-03 §B): the triggers still to be put on the stack, in their 603.3b order, while the
     /// controller of the first chooses its target (603.3d). Null unless that AbilityTargetsRequest (TriggerId set) is pending.</summary>
-    private sealed record PendingTriggerTargets(int RequestId, int TriggerId, ImmutableArray<int> Rest, bool ResetPriority);
+    private sealed record PendingTriggerTargets(int RequestId, int TriggerId, ImmutableArray<int> Rest, bool ResetPriority)
+    {
+        /// <summary>0.3.42 (v0.28, §10): for a trigger with target groups, the group being asked and the targets already chosen.</summary>
+        public int Group { get; init; }
+        public ImmutableArray<Target> Chosen { get; init; } = ImmutableArray<Target>.Empty;
+        public int Min { get; init; } = 1;
+        public int Max { get; init; } = 1;
+    }
     private PendingTriggerTargets? _triggerTargets;
 
     /// <summary>0.3.28: put these queued triggers on the stack in this order. False when one of them asks for its target: the rest
@@ -2354,7 +2538,9 @@ public sealed partial class GameEngine
             if (q == null) continue;
             if (!PlaceOneTrigger(q, null))
             {
-                _triggerTargets = new PendingTriggerTargets(Pending!.RequestId, q.TriggerId, ids.RemoveRange(0, i + 1), resetPriority);
+                _triggerTargets = new PendingTriggerTargets(Pending!.RequestId, q.TriggerId, ids.RemoveRange(0, i + 1), resetPriority)
+                    { Group = _groupAsk?.Group ?? 0, Chosen = _groupAsk?.Chosen ?? ImmutableArray<Target>.Empty, Min = _groupAsk?.Min ?? 1, Max = _groupAsk?.Max ?? 1 };
+                _groupAsk = null;
                 return false;
             }
         }
@@ -2367,6 +2553,7 @@ public sealed partial class GameEngine
     {
         var pt = _triggerTargets;
         if (pt == null || pt.RequestId != req.RequestId || pt.TriggerId != req.TriggerId) return SubmitResult.Fail("No matching trigger target choice (stale request).");
+        if (req.Min != null || req.Max != null) return SubmitTriggerTargetGroup(req, resp, pt);
         if (resp.Targets.Length != 1) return SubmitResult.Fail("This ability needs exactly 1 target.");
         var t = resp.Targets[0];
         if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
@@ -2386,6 +2573,7 @@ public sealed partial class GameEngine
     private ImmutableArray<TargetOption> TriggerTargetOptions(string spec, int controller, int sourceId)
     {
         var sel = ParseTargetSpec(spec);
+        if (sel.Of == "card") return GraveyardTargetOptions(sel, controller, sourceId); // 0.3.42 (§6): a card in a graveyard
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         foreach (var id in State.Battlefield)
             if (State.Objects.TryGetValue(id, out var o) && TriggerTargetLegal(sel, new Target(TargetType.Permanent, id), controller, sourceId))
@@ -2407,6 +2595,9 @@ public sealed partial class GameEngine
 
     private static Selector ParseTargetSpec(string spec)
     {
+        // 0.3.42 (§10): a chosen target's `quantity` is how many are chosen (TargetQuantity), not something each one must match.
+        if (spec.Contains("\"quantity\"", StringComparison.Ordinal) && System.Text.Json.Nodes.JsonNode.Parse(spec) is System.Text.Json.Nodes.JsonObject qo && qo.Remove("quantity"))
+            spec = qo.ToJsonString();
         using var doc = System.Text.Json.JsonDocument.Parse(spec);
         return Selectors.Parse(doc.RootElement);
     }
@@ -2443,6 +2634,7 @@ public sealed partial class GameEngine
         var ctx = new SelectorContext(sourceId, controller);
         if (t.Type == TargetType.Player)
             return t.Id >= 0 && t.Id < State.Players.Length && State.Players[t.Id].IsAlive && Selectors.Matches(sel, PlayerCandidate(t.Id), ctx);
+        if (t.Type == TargetType.Card) return GraveyardTargetLegal(sel, t.Id, controller); // 0.3.42 (§6)
         if (t.Type != TargetType.Permanent || !State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield) return false;
         if ((TestTriggerTargetAblation & TriggerTargetAblation.SkipUntargetable) == 0
             && WhyUntargetable(o, controller, EffectHooks.SourceColors(sourceId, State, Cards)) != null) return false; // 702.18a, 702.11b, 702.16b
@@ -2475,6 +2667,7 @@ public sealed partial class GameEngine
             Append(new TriggerDroppedEvent(0, q.TriggerId, $"intervening-if failed at placement: {q.TriggerName}"));
             return true;
         }
+        if (chosen == null && TriggerTargetGroups(q) is { } groups) return PlaceTargetGroups(q, groups, 0, ImmutableArray<Target>.Empty);
         var targets = chosen ?? ImmutableArray<Target>.Empty;
         if (q.TargetSpec != null && chosen == null)
         {
@@ -2492,6 +2685,19 @@ public sealed partial class GameEngine
             }
             targets = ImmutableArray.Create(new Target(opts[0].Type, opts[0].Id));
         }
+        CommitTriggerPlacement(q, targets);
+        return true;
+    }
+
+    /// <summary>Put a queued trigger on the stack with these chosen targets (its ward costs paid now, D70).</summary>
+    private void CommitTriggerPlacement(QueuedTrigger q, ImmutableArray<Target> targets)
+    {
+        // 0.3.42 (§10): a trigger with target groups pays ward for each chosen permanent (offered only if payable on its own).
+        if (q.TargetSpec != null && targets.Length > 1)
+            foreach (var t in targets)
+                if (t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var gwo) && TriggerWard(gwo, q.Controller) is ManaCost gwc
+                    && State.Players[q.Controller].Mana.TryPay(gwc) is ManaPool gafter)
+                    Append(new ManaPoolSetEvent(0, q.Controller, gafter));
         // 0.3.37 (702.21a, D70): ward on the chosen target is paid now, by the trigger's controller, from their pool (offered only if payable).
         if (q.TargetSpec != null && targets.Length == 1 && targets[0].Type == TargetType.Permanent && State.Objects.TryGetValue(targets[0].Id, out var wo)
             && TriggerWard(wo, q.Controller) is ManaCost wc && State.Players[q.Controller].Mana.TryPay(wc) is ManaPool after)
@@ -2500,7 +2706,86 @@ public sealed partial class GameEngine
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
             q.Effect, q.EffectValue, q.DelayedUntilStep, q.EffectTargetPlayer, q.RequiresCommander, q.ManaColor, q.Search, q.Amount, q.Pump, q.TokenId, q.TargetSpec, q.Optional, q.Condition));
+    }
+
+    /// <summary>0.3.42 (v0.28, walkthrough 2026-12-17 §10; 601.2c, 603.3d, 115.1d): a trigger's target groups, asked in order, when it
+    /// has more than one or a group whose count isn't exactly 1 ("any number of target", "up to one target"). Null for the plain one
+    /// chosen target. Thorin: the Equipment (0..n), then the creature (1); its reflexive trigger: the creature it damages (0..1).</summary>
+    private static ImmutableArray<(string Spec, int Min, int Max)>? TriggerTargetGroups(QueuedTrigger q)
+    {
+        if (q.TargetSpec == null) return null;
+        if (q.Pump is { GroupTargetSpec: string g })
+        {
+            var (gmin, gmax) = TargetQuantity(g);
+            var (tmin, tmax) = TargetQuantity(q.TargetSpec);
+            return ImmutableArray.Create((g, gmin, gmax), (q.TargetSpec, tmin, tmax));
+        }
+        var (min, max) = TargetQuantity(q.TargetSpec);
+        return min == 1 && max == 1 ? null : ImmutableArray.Create((q.TargetSpec, min, max));
+    }
+
+    /// <summary>0.3.42 (§10): a chosen target's count from its selector's `quantity`: absent is exactly one; {kind:"upTo", n} is 0..n,
+    /// and with no n any number (0..unbounded).</summary>
+    internal static (int Min, int Max) TargetQuantity(string spec)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(spec);
+        if (!d.RootElement.TryGetProperty("quantity", out var qn) || qn.ValueKind != System.Text.Json.JsonValueKind.Object) return (1, 1);
+        if (qn.TryGetProperty("kind", out var k) && k.GetString() == "upTo")
+            return (0, qn.TryGetProperty("n", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.Number ? n.GetInt32() : int.MaxValue);
+        return (1, 1);
+    }
+
+    private sealed record GroupAsk(int Group, ImmutableArray<Target> Chosen, int Min, int Max);
+    private GroupAsk? _groupAsk; // set only between PlaceTargetGroups asking and PlaceInOrder/SubmitTriggerTargetGroup recording it
+
+    /// <summary>0.3.42 (§10; 603.3d): choose each target group in order. A group whose minimum can't be met drops the trigger (603.3d); a
+    /// group with no options and minimum 0 chooses none; a group with exactly its minimum of options takes them (a forced choice is not
+    /// asked); otherwise the controller is asked with Min/Max and this returns false. Targets are kept in group order.</summary>
+    private bool PlaceTargetGroups(QueuedTrigger q, ImmutableArray<(string Spec, int Min, int Max)> groups, int from, ImmutableArray<Target> chosen)
+    {
+        for (int g = from; g < groups.Length; g++)
+        {
+            var (spec, min, max) = groups[g];
+            var opts = TriggerTargetOptions(spec, q.Controller, q.SourceObjectId);
+            if (opts.Length < min)
+            {
+                Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
+                return true;
+            }
+            if (opts.IsEmpty) continue;
+            if (opts.Length == min) { chosen = chosen.AddRange(opts.Select(o => new Target(o.Type, o.Id))); continue; }
+            int cap = Math.Min(max, opts.Length);
+            Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1,
+                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")} for {q.TriggerName} (603.3d).", opts, q.TriggerId)
+                { Sentence = TriggerTargetSentence(q), Min = min, Max = cap };
+            _groupAsk = new GroupAsk(g, chosen, min, cap);
+            return false;
+        }
+        CommitTriggerPlacement(q, chosen);
         return true;
+    }
+
+    /// <summary>0.3.42 (§10): an answer for one target group: between Min and Max distinct offered targets.</summary>
+    private SubmitResult SubmitTriggerTargetGroup(AbilityTargetsRequest req, AbilityTargetsResponse resp, PendingTriggerTargets pt)
+    {
+        int min = req.Min ?? 1, max = req.Max ?? 1;
+        if (resp.Targets.Length < min || resp.Targets.Length > max) return SubmitResult.Fail($"This choice needs {min} to {max} targets.");
+        if (resp.Targets.Distinct().Count() != resp.Targets.Length) return SubmitResult.Fail("The same target was chosen twice.");
+        foreach (var t in resp.Targets)
+            if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
+        var q = State.QueuedTriggers.FirstOrDefault(x => x.TriggerId == pt.TriggerId) ?? throw new InvalidOperationException("the asked trigger left the queue while frozen");
+        _triggerTargets = null;
+        Pending = null;
+        var groups = TriggerTargetGroups(q) ?? throw new InvalidOperationException("a group answer for a trigger with no target groups");
+        if (!PlaceTargetGroups(q, groups, pt.Group + 1, pt.Chosen.AddRange(resp.Targets)))
+        {
+            _triggerTargets = pt with { RequestId = Pending!.RequestId, Group = _groupAsk!.Group, Chosen = _groupAsk.Chosen, Min = _groupAsk.Min, Max = _groupAsk.Max };
+            _groupAsk = null;
+            return SubmitResult.Success();
+        }
+        if (!PlaceInOrder(pt.Rest, pt.ResetPriority)) return SubmitResult.Success();
+        AutoAdvance();
+        return SubmitResult.Success();
     }
 
     private SubmitResult SubmitDiscard(DiscardRequest req, DiscardResponse resp)
@@ -2566,7 +2851,7 @@ public sealed partial class GameEngine
             if (o.Tapped) continue; // 508.1a
             if (HasKeyword(o, Keywords.Defender) || HasKeyword(o, Keywords.CantAttack)) continue;
             if (IsSick(o)) continue; // 302.6 summoning sickness
-            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes));
+            list.Add(new AttackerOption(id, $"{def.Name} #{id}", foes) { AttackCosts = AttackCostsFor(foes) }); // 0.3.42 (D77)
         }
         return list;
     }
@@ -2742,17 +3027,35 @@ public sealed partial class GameEngine
             string? err = ValidateAttacker(req.PlayerIndex, a.AttackerId, a.DefenderPlayerIndex);
             if (err != null) return SubmitResult.Fail(err);
         }
+        // 0.3.42 (D77; 508.1d, 508.1h): a declaration that costs something is paid before anything is committed.
+        var attackCost = AttackCostTotal(resp.Assignments);
+        if (!attackCost.IsZero) return RequestAttackCost(req.PlayerIndex, resp.Assignments, attackCost);
         Pending = null;
-        var dev = (AttackersDeclaredEvent)Append(new AttackersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
+        var dev = DeclareAndTap(req.PlayerIndex, resp.Assignments);
+        AttackTriggers(req.PlayerIndex, resp.Assignments, dev.Seq);
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>508.1a-f committed: the declaration, then the taps (508.1f; vigilance taps none).</summary>
+    private AttackersDeclaredEvent DeclareAndTap(int player, ImmutableArray<AttackAssignment> assignments)
+    {
+        var dev = (AttackersDeclaredEvent)Append(new AttackersDeclaredEvent(0, player, assignments));
         // 508.1f: tap attackers unless vigilance.
-        foreach (var a in resp.Assignments)
+        foreach (var a in assignments)
         {
             if (!State.Objects.TryGetValue(a.AttackerId, out var o)) continue;
             if (!HasKeyword(o, Keywords.Vigilance) && !o.Tapped)
                 Append(new ObjectTappedEvent(0, a.AttackerId, true));
         }
+        return dev;
+    }
+
+    /// <summary>508.2a: the attack triggers and the attack watchers of one declaration.</summary>
+    private void AttackTriggers(int player, ImmutableArray<AttackAssignment> assignments, int declSeq)
+    {
         // 508.2a: attacks triggers.
-        foreach (var a in resp.Assignments)
+        foreach (var a in assignments)
         {
             if (!State.Objects.TryGetValue(a.AttackerId, out var o)) continue;
             if (!Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
@@ -2760,14 +3063,12 @@ public sealed partial class GameEngine
             {
                 if (tr.Source != null) continue; // E1: watcher abilities are detected per group (EngineWatchers)
                 if (!tr.On(TriggerEvent.Attacks)) continue;
-                if (tr.Alone && resp.Assignments.Length != 1 && (GameEngine.TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5)
-                QueueTrigger(req.PlayerIndex, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, dev.Seq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                if (tr.Alone && assignments.Length != 1 && (GameEngine.TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5)
+                QueueTrigger(player, def.Id, a.AttackerId, $"{def.Name} attacks",
+                    tr.Effect, tr.EffectValue, declSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
             }
         }
-        DetectAttackWatchers(resp.Assignments.Select(a => a.AttackerId).ToList(), dev.Seq); // E2: one declaration, one event (INT-4)
-        AutoAdvance();
-        return SubmitResult.Success();
+        DetectAttackWatchers(assignments.Select(a => a.AttackerId).ToList(), declSeq); // E2: one declaration, one event (INT-4)
     }
 
     /// <summary>0.3.41 (ask 2): a CastAdventure entry's target count, the Adventure's (716.3a). The TEST-ONLY ablation reports the
@@ -2808,7 +3109,7 @@ public sealed partial class GameEngine
                 Append(new BlockersDeclaredEvent(0, pi, ImmutableArray<BlockAssignment>.Empty));
                 continue; // keep looking for more defenders
             }
-            Pending = new DeclareBlockersRequest(NextReq(), pi, attackers, blockers);
+            Pending = WithRequirements(new DeclareBlockersRequest(NextReq(), pi, attackers, blockers)); // 0.3.42 (509.1c)
             return false;
         }
         return true;
@@ -2852,6 +3153,8 @@ public sealed partial class GameEngine
                     : $"Attacker #{a.AttackerId} can't be blocked except by {min} or more creatures (509.1b).");
             }
         }
+        // 0.3.42 (v0.28, §3, D78; 509.1c): obey as many block requirements as can be obeyed.
+        if (CheckBlockRequirements(req.PlayerIndex, resp.Assignments) is string rq) return SubmitResult.Fail(rq);
         Pending = null;
         var bdev = (BlockersDeclaredEvent)Append(new BlockersDeclaredEvent(0, req.PlayerIndex, resp.Assignments));
         DetectBlockTriggers(bdev); // 0.3.26 (509.3a/c/f): blocks / becomes blocked, from the logged declaration (I3, I7)
@@ -3010,7 +3313,7 @@ public sealed partial class GameEngine
         else EmitCombatBlockersFrom(cr.FirstStrikeStep, cr.AttackerIds, cr.BlockerBackIdx);
         if (Paused()) return;
         CloseCombatGroup(cr.FirstStrikeStep);
-        _damageDealtFor = (State.TurnNumber, State.Step);
+        _damageDealtFor = (State.TurnNumber, State.CombatPhasesThisTurn, State.Step);
     }
 
     /// <summary>Attacker damage loop. (startAi, startBi, startRemaining) is the
@@ -3168,7 +3471,7 @@ public sealed partial class GameEngine
 
     /// <summary>Sorcery-speed check with flash (702.8): flash cards cast any time an instant could.</summary>
     private bool CastableNow(int player, CardDefinition def)
-        => CanCastNow(player, def) && !(def.NeedsTargets && LegalTargetOptions(def, player).IsEmpty);
+        => CanCastNow(player, def) && CastProhibited(player) == null && !(def.NeedsTargets && LegalTargetOptions(def, player).IsEmpty); // 0.3.42 (§4)
 
     private bool CanCastNow(int player, CardDefinition def)
     {
@@ -3356,7 +3659,7 @@ public sealed partial class GameEngine
         int guard = 0;
         while (guard++ < 5000)
         {
-            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; return; }
+            if (State.IsGameOver) { Pending = null; _cast = null; _pendingReplacement = null; _pendingCopyChoice = null; _search = null; _activation = null; _manaChoice = null; _sourceChoice = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null; _triggerTargets = null; _optional = null; _myriad = null; return; }
             if (Pending is ReplacementOrderRequest or EntryChoiceRequest or ChooseCopyTargetsRequest or SearchLibraryRequest or ArrangeLibraryTopRequest or AssignFoundCardsRequest or CommanderZoneChoiceRequest) return; // unwound from a pause or a resolution-time choice (I)
             if (IsAbilityRequest(Pending)) return; // an activation's choice is open
 
@@ -3391,7 +3694,7 @@ public sealed partial class GameEngine
                 case TurnStep.Cleanup:
                     {
                         var ap = State.Players[State.ActivePlayer];
-                        int excess = ap.Hand.Length - 7;
+                        int excess = MaxHandSize(ap.Index) is int mh ? ap.Hand.Length - mh : 0; // 0.3.42 (§8; 402.2, 514.1)
                         if (excess > 0)
                         {
                             Pending = new DiscardRequest(NextReq(), ap.Index, excess, ap.Hand);
@@ -3403,6 +3706,9 @@ public sealed partial class GameEngine
                             Append(new ContinuousExpiredEvent(0, e.Id, "514.2: until-end-of-turn effects end"));
                         foreach (var e in State.ReplacementEffects.Where(e => e.Duration == "untilEndOfTurn").ToArray())
                             Append(new ReplacementExpiredEvent(0, e.Id, "514.2: until-end-of-turn replacements end"));
+                        if ((TestGraveyardCastAblation & GraveyardCastAblation.NoTurnEnd) == 0)
+                        foreach (var pp in (State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Where(p => p.UntilEndOfTurn).ToArray())
+                            Append(new PlayPermissionEndedEvent(0, pp.ObjectId, pp.Player, "514.2: \"this turn\" ends")); // 0.3.42 (§6)
                         foreach (var id in State.Battlefield.ToArray())
                             if (State.Objects.TryGetValue(id, out var o) && o.Damage > 0)
                                 Append(new DamageMarkedEvent(0, id, 0)); // 514.2 (+ clears deathtouch marking)
@@ -3424,7 +3730,7 @@ public sealed partial class GameEngine
             }
             if ((State.Step == TurnStep.FirstStrikeDamage || State.Step == TurnStep.CombatDamage) && State.Combat != null)
             {
-                if (_damageDealtFor != (State.TurnNumber, State.Step))
+                if (_damageDealtFor != (State.TurnNumber, State.CombatPhasesThisTurn, State.Step))
                 {
                     // Blocker order (pre-Foundations 509.2) is declared before damage is assigned.
                     int? needOrder = FirstAttackerNeedingOrder();
@@ -3444,7 +3750,7 @@ public sealed partial class GameEngine
                     if (State.Step == TurnStep.FirstStrikeDamage) RecordFirstStepStrikers(); // 0.3.38 (510.4)
                     DealCombatDamage(State.Step == TurnStep.FirstStrikeDamage);
                     if (Paused()) return; // remainder staged; resume sets the flag and continues
-                    _damageDealtFor = (State.TurnNumber, State.Step);
+                    _damageDealtFor = (State.TurnNumber, State.CombatPhasesThisTurn, State.Step);
                     continue;
                 }
             }
@@ -3504,6 +3810,8 @@ public sealed partial class GameEngine
 
     private static TurnStep? NextUnskipped(GameState s, TurnStep from)
     {
+        // 0.3.42 (§5; 500.8): an additional combat phase comes directly after this one (no main phase between).
+        if (from == TurnStep.EndOfCombat && s.ExtraCombats > 0 && !TestNoExtraCombat) return TurnStep.BeginningOfCombat;
         var next = TurnStructure.Next(from);
         while (next.HasValue && s.StepsSkippedThisTurn.Contains(next.Value))
             next = TurnStructure.Next(next.Value);
@@ -3873,10 +4181,11 @@ public sealed partial class GameEngine
         // F (CR 716.3d): an exiled card this player may play: cast with its normal characteristics, never as an Adventure.
         foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
         {
-            if (perm.Player != pi || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
+            if (perm.Player != pi || perm.FromGraveyard || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
             if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef)) continue;
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id) { TargetsRequired = xdef.TargetsRequired });
         }
+        AddGraveyardCastOffers(pi, avail); // 0.3.42 (§6, 601.3): Norika's "cast target card from your graveyard this turn"
         // CZ (CR 903.8): a commander this player owns, from the command zone, at its normal timing.
         foreach (var cid in State.Command)
         {
@@ -4015,6 +4324,11 @@ public sealed partial class GameEngine
                 Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Delayed, null, null));
                 return;
             }
+            if (top.Effect == CardEffect.AttachManyThenReflexive && top.Pump is { GroupTargetSpec: string amrGroup } amr && top.TargetSpec != null)
+            {
+                ResolveAttachManyThenReflexive(top, def, amr, amrGroup); // 0.3.42 (§10): Thorin
+                return;
+            }
             // 0.3.28 (608.2b, walkthrough §B): a chosen target is checked again; if every target is illegal the ability does nothing.
             if (top.TargetSpec != null && !top.Targets.IsEmpty && (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0)
             {
@@ -4047,6 +4361,30 @@ public sealed partial class GameEngine
                 // permanent (400.7); ResolveAttach does nothing for an attachment already there (701.3b) or an illegal pairing (301.5c).
                 if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.SourceObjectId, out var host) && host.Zone == Zone.Battlefield)
                     ResolveAttach(top.Targets[0].Id, host, top.StackId);
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
+            if (top.Effect == CardEffect.CastFromGraveyard && top.TargetSpec != null)
+            {
+                ResolveCastFromGraveyard(top); // 0.3.42 (§6, 601.3): Norika
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
+            if (top.Effect == CardEffect.AttackingCopies) { ResolveAttackingCopies(top); return; } // 0.3.42 (§9; 702.116a): myriad
+            if (top.Effect == CardEffect.ExileMarkedTokens) { ResolveExileMarked(top); return; } // 0.3.42 (§9): its end-of-combat exile
+            if (top.Effect is CardEffect.ExtraCombat or CardEffect.UntapTriggerObject)
+            {
+                ResolveExtraCombat(top); // 0.3.42 (§5; 500.8, 701.26b): Genji Glove
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
+            if (top.Effect == CardEffect.MustBlock && top.Pump is { Word: "triggerObject" } mbe)
+            {
+                // 0.3.42 (v0.28, §3, D78; 509.1c): "target creature blocks it this turn if able": a requirement for the chosen creature
+                // (rechecked above, 608.2b) and the trigger object, if that is still the same permanent (400.7). Read at blocks (509.1c).
+                if (!top.Targets.IsEmpty && State.Objects.TryGetValue(top.Targets[0].Id, out var mbb) && mbb.Zone == Zone.Battlefield
+                    && mbe.TriggerObject is int mba && State.Objects.TryGetValue(mba, out var mbo) && mbo.Zone == Zone.Battlefield)
+                    Append(new BlockRequirementCreatedEvent(0, mbb.Id, mba, top.StackId));
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }
@@ -4429,6 +4767,12 @@ public sealed partial class GameEngine
                     if (Paused()) return;
                     break;
                 }
+            case CardEffect.CantCast: // 0.3.42 (§4; 101.2): Silence
+                    ApplyCantCast(top);
+                    MoveSpellToGraveyardOrCeasePausable(top.SourceObjectId, top.StackId, "spell resolved",
+                        new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.None, null, null));
+                    if (Paused()) return;
+                    break;
             case CardEffect.Pump:
                 {
                     // 0.3.35 (ruling deb93ed-card-pool; 611.2c, 613.4c, 514.2): the target gets +P/+T until end of turn: one

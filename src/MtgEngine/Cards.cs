@@ -71,6 +71,38 @@ public enum CardEffect
     /// permanent, it is a transforming double-faced card, and it has not transformed since the ability was put on the stack
     /// (701.27g).</summary>
     Transform,
+    /// <summary>0.3.42 (v0.28, D76; 615.7): an activated "prevent the next N damage that would be dealt to ~ this turn": a shield
+    /// on the ability's source, counted down, made at resolution (Opal-Eye's {1}{W}).</summary>
+    PreventDamageShield,
+    /// <summary>0.3.42 (v0.28, D76; 609.7a, 614.9): "the next time a source of your choice would deal damage this turn, that damage
+    /// is dealt to ~ instead": the controller chooses a source as it resolves (ChooseSourceRequest); a redirect entry follows.</summary>
+    RedirectNextDamage,
+    /// <summary>0.3.42 (v0.28, D78; 509.1c): a triggered "[you may have] target creature block it this turn if able" (Grappling Hook):
+    /// a block requirement for the chosen creature and the trigger object (the attacking creature), made at resolution.</summary>
+    MustBlock,
+    /// <summary>0.3.42 (v0.28, §4; 101.2): a spell's "your opponents can't cast spells this turn" (Silence): one CastProhibitedEvent
+    /// per opponent alive at resolution.</summary>
+    CantCast,
+    /// <summary>0.3.42 (v0.28, §5; 500.8): a triggered "after this phase, there is an additional combat phase" (Genji Glove): one
+    /// ExtraPhaseAddedEvent at resolution. Its optional first part, "untap it" (the trigger object), rides in the trigger's Pump.</summary>
+    ExtraCombat,
+    /// <summary>0.3.42 (v0.28, §5; 701.26b): a triggered "untap it" (the trigger object) on its own.</summary>
+    UntapTriggerObject,
+    /// <summary>0.3.42 (v0.28, §9; 702.116a): myriad's "for each opponent other than defending player, you may create a token that's a
+    /// copy of that creature, tapped and attacking that player; exile the tokens at end of combat" (Blade of Selves).</summary>
+    AttackingCopies,
+    /// <summary>0.3.42 (§9; 702.116a): the delayed "exile the tokens at end of combat": every permanent whose ExileMark equals the
+    /// trigger's EffectValue.</summary>
+    ExileMarkedTokens,
+    /// <summary>0.3.42 (v0.28, §10; 603.12, 701.3): Thorin, Mountain-king: "attach any number of target Equipment you control to target
+    /// creature you control" (Pump.GroupTargetSpec the Equipment's selector, TargetSpec the creature's; the chosen targets are the
+    /// Equipment, then the creature last), then, if one or more became attached this way, the reflexive trigger Pump.Reflexive (its
+    /// target chosen as it is put on the stack, Pump.ReflexiveTargetSpec) with that creature as its trigger object.</summary>
+    AttachManyThenReflexive,
+    /// <summary>0.3.42 (v0.28, §6; 601.3): "you may cast target [card] from your graveyard this turn" (Norika): the trigger's chosen
+    /// target is a card in its controller's graveyard; resolution grants a PlayPermission (from the graveyard, cast only, until end
+    /// of turn). The "you may" is the permission itself.</summary>
+    CastFromGraveyard,
 }
 
 public enum TriggerEvent
@@ -159,7 +191,13 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderSpentOn = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderKeyword = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouldProduce = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null,
+    // 0.3.42 (v0.28, §10; 603.12, 115.1d): Thorin's attach-then-reflexive. GroupTargetSpec: the selector of a group of chosen targets asked
+    // before the trigger's own TargetSpec (with its `quantity`); Reflexive: the reflexive trigger's one effect; ReflexiveTargetSpec: its
+    // chosen target's selector (with its `quantity`), chosen as it is put on the stack (603.3d).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupTargetSpec = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Reflexive = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReflexiveTargetSpec = null);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -249,7 +287,9 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EnterState = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null,
     // 0.3.38 (v0.27, §5; 508.3d): attacks with at least this many matching attackers (0 = no threshold); implies one trigger.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0,
+    // 0.3.42 (v0.28, §1.6): dealsDamage watcher over any source: one source's final damage to one recipient is at least this (0 = none).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AmountAtLeast = 0
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
@@ -271,6 +311,12 @@ public sealed record TriggerDef(
 /// constant Power/Toughness; grantKeyword/removeKeyword carry Keyword;
 /// removeAllAbilities carries none; changeTypes carries type lists;
 /// changeColors carries Colors; setController carries Player.</summary>
+/// <summary>0.3.42 (v0.28, D77): a static ability that changes a game rule for players rather than an object's characteristics, so it
+/// has no layer (613): the rule that it changes reads it from the permanents on the battlefield (EffectHooks.EffectiveRuleStatics,
+/// which removeAllAbilities wipes). attackCost (508.1d, 508.1h): each creature attacking its controller (Player "you") costs Cost.
+/// cantCast (§4, 101.2): each player (Player "eachPlayer") can't cast more than N spells each turn (Rule of Law, N = 1).</summary>
+public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0);
+
 public sealed record StaticDef(
     string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
     string Target, // team, e.g. "otherCreaturesYouControl"
@@ -343,7 +389,11 @@ public sealed record ReplacementDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChooseKind = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? CopyOf = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CopyOptional = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Affected = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Affected = null,
+    // 0.3.42 (v0.28, D76): Source: a damage replacement's source filter (`replaces.source`, read through the view, I21; Torbran's
+    // "a red source you control"). WhileCond: an asLongAs gate `controls` with a selector (Worship's "if you control a creature").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Source = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EntryCondition? WhileCond = null
 );
 
 /// <summary>C1 (schema 0.11): the `unless` of an entersBattlefield self replacement ("this enters tapped unless you control
@@ -406,7 +456,8 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<GrantedAbility>? GrantedAbilities = null, // 0.3.36: abilities its grantAbility statics give (113.10)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BackFaceId = null, // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card's back face, a second registered definition (the D46 pattern)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FrontFaceOf = null, // 0.3.38: on a back face, its front face (712.8: only the front exists outside the battlefield and the stack)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null, // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<RuleStaticDef>? RuleStatics = null // 0.3.42 (v0.28, D77): statics the turn rules read directly (no layer), through EffectHooks.EffectiveRuleStatics
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;

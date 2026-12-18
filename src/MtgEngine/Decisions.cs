@@ -33,6 +33,8 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(OptionalEffectRequest), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesRequest), "manaSources")]
 [JsonDerivedType(typeof(EntryChoiceRequest), "entryChoice")]
+[JsonDerivedType(typeof(ChooseSourceRequest), "chooseSource")]
+[JsonDerivedType(typeof(AttackCostRequest), "attackCost")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
     /// <summary>0.3.40 (PlayerApi 1.4.0, D75): true when this request belongs to a cast or activation not yet committed, so a
@@ -118,6 +120,10 @@ public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int S
     /// <summary>0.3.39 (PlayerApi 1.3.0, D74): what a player reads: "Choose the target for Wrench: {3}, {T}: Tap target creature."
     /// Description stays the log's text (its 0.3.38 bytes). Never serialized: null on a request read back from a log.</summary>
     [JsonIgnore] public string? Sentence { get; init; }
+    /// <summary>0.3.42 (PlayerApi 1.6.0, walkthrough 2026-12-17 §10; 115.1d): for a target group that isn't exactly one target ("any number
+    /// of target Equipment", "up to one target creature"), how many to choose, inclusive. Both absent: exactly one (old logs keep their bytes).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Min { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Max { get; init; }
 }
 
 /// <summary>Choose which cards pay a "discard N cards" activation cost (601.2h). Options are every legal set of exactly
@@ -158,6 +164,13 @@ public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost
 public sealed record ManaChoiceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Amount, ImmutableArray<ManaColor> Options,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null)
     : DecisionRequest(RequestId, PlayerIndex, "ManaChoice");
+
+/// <summary>0.3.42 (PlayerApi 1.6.0, D76; 609.7a): choose a source as an ability resolves (Opal-Eye: "the next time a source of
+/// your choice would deal damage this turn"). Options: the object ids of the battlefield's permanents, the stack's spells and the
+/// command zone's objects, in id order (objects only "referred to by" another object are left out: a declared approximation).
+/// Recomputed from the live state when answered (I18). Logged (I8).</summary>
+public sealed record ChooseSourceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ImmutableArray<int> Options, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseSource");
 
 /// <summary>I (0.3.16, CR 701.23a/b/d): the searcher looks at every card of the library (Cards, library order) and finds
 /// Min..Max of the Eligible ones (the filter's matches). Sent to the searcher only; the log holds the truth (I8).</summary>
@@ -202,7 +215,10 @@ public sealed record EntryChoiceRequest(int RequestId, int PlayerIndex, int Entr
 /// <summary>0.3.29 (603.5, 608.2c, 608.2d; walkthrough 2026-12-03 §A, ruling 55a36c4): "you may" — the controller of the resolving
 /// ability (or of the spell) chooses whether to perform effect EffectIndex of stack item SourceStackId. Asked as the effect is
 /// reached during resolution; one type for every optional effect. Description: the effect's sentence.</summary>
-public sealed record OptionalEffectRequest(int RequestId, int PlayerIndex, int SourceStackId, int EffectIndex, string Description)
+/// 0.3.42 (v0.28, §9; 702.116a): ForPlayer = myriad's opponent: "create a token attacking this player?" (one request per opponent other
+/// than the defending player, in turn order from the controller); omitted otherwise.
+public sealed record OptionalEffectRequest(int RequestId, int PlayerIndex, int SourceStackId, int EffectIndex, string Description,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ForPlayer = null)
     : DecisionRequest(RequestId, PlayerIndex, "OptionalEffect");
 
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>
@@ -230,7 +246,22 @@ public sealed record DiscardRequest(int RequestId, int PlayerIndex, int CountToD
     : DecisionRequest(RequestId, PlayerIndex, "Discard");
 
 /// <summary>Declare attackers (508.1). One request to the active player.</summary>
-public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray<int> CanAttackPlayerIndices);
+public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray<int> CanAttackPlayerIndices)
+{
+    /// <summary>0.3.42 (PlayerApi 1.6.0, D77; 508.1d, 508.1h): what this creature adds to the attack's cost when it attacks each
+    /// player, parallel to CanAttackPlayerIndices (a zero cost where that player has no attackCost); null when no player has one.
+    /// Never serialized.</summary>
+    [JsonIgnore] public ImmutableArray<ManaCost>? AttackCosts { get; init; }
+}
+
+/// <summary>0.3.42 (PlayerApi 1.6.0, D77; 508.1d-j): attacking with the declared creatures costs <paramref name="Cost"/> (the total
+/// of every attackCost, locked in, 508.1h). Answer with an AttackCostResponse that names the mana sources to use (indices into
+/// <paramref name="Options"/>, 508.1i; <paramref name="Suggested"/> is the engine's plan) and, for a hybrid or Phyrexian symbol, the
+/// halves (HybridAs; "P" pays 2 life, 119.4), or with a CancelResponse to declare again (Cancelable is always true). The pool and
+/// options exclude the creatures the declaration taps (508.1f; vigilance taps none). Nothing is committed until it is paid.</summary>
+public sealed record AttackCostRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackAssignment> Assignments, ManaCost Cost,
+    ManaPool Pool, int Life, ImmutableArray<ManaSourceOption> Options, ImmutableArray<int> Suggested)
+    : DecisionRequest(RequestId, PlayerIndex, "AttackCost");
 
 public sealed record DeclareAttackersRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackerOption> LegalAttackers)
     : DecisionRequest(RequestId, PlayerIndex, "DeclareAttackers");
@@ -241,7 +272,16 @@ public sealed record AttackerInfo(int AttackerId, string Label, int AttackingPla
 public sealed record BlockerOption(int CreatureId, string Label, ImmutableArray<int> CanBlockAttackerIds);
 
 public sealed record DeclareBlockersRequest(int RequestId, int PlayerIndex, ImmutableArray<AttackerInfo> Attackers, ImmutableArray<BlockerOption> LegalBlockers)
-    : DecisionRequest(RequestId, PlayerIndex, "DeclareBlockers");
+    : DecisionRequest(RequestId, PlayerIndex, "DeclareBlockers")
+{
+    /// <summary>0.3.42 (PlayerApi 1.6.0, D78; 509.1c): the block requirements on this defender's creatures ("target creature blocks
+    /// it this turn if able"), as (blocker, attacker) pairs; null when none. The declaration must obey <see cref="MustObey"/> of them
+    /// (the most that can be obeyed without breaking a restriction such as menace, 509.1b); <see cref="Suggested"/> is one legal
+    /// declaration that does. A declaration obeying fewer is rejected.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<BlockAssignment>? Requirements { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MustObey { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<BlockAssignment>? Suggested { get; init; }
+}
 
 /// <summary>Order multiple blockers of one attacker (pre-Foundations 509.2; not in the current CR, see HANDOFF). Asked of the attacking player.</summary>
 public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int AttackerId, ImmutableArray<int> BlockerIds)
@@ -270,9 +310,11 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
 [JsonDerivedType(typeof(CommanderZoneChoiceResponse), "commanderZoneChoice")]
 [JsonDerivedType(typeof(EntryChoiceResponse), "entryChoice")]
+[JsonDerivedType(typeof(ChooseSourceResponse), "chooseSource")]
 [JsonDerivedType(typeof(OptionalEffectResponse), "optionalEffect")]
 [JsonDerivedType(typeof(ManaSourcesResponse), "manaSources")]
 [JsonDerivedType(typeof(CancelResponse), "cancel")]
+[JsonDerivedType(typeof(AttackCostResponse), "attackCost")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -286,7 +328,14 @@ public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, Immutab
 /// <summary>0.3.40 (PlayerApi 1.4.0, D75): back out of the cast or activation the pending request belongs to. Accepted only when the
 /// request has Cancelable = true; nothing is committed, and the same player gets priority again (734.2). Logged (I8).</summary>
 public sealed record CancelResponse(int RequestId, int PlayerIndex) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.42 (PlayerApi 1.6.0, D77): pay an AttackCostRequest. Sources: indices into its Options (each object once); GenericFrom
+/// and HybridAs as on ManaPaymentResponse (HybridAs left out: mana where the pool pays that half, else life).</summary>
+public sealed record AttackCostResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Sources,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<ManaColor, int>? GenericFrom = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? HybridAs = null) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.42 (D76): Chosen is one of the request's Options (an object id).</summary>
+public sealed record ChooseSourceResponse(int RequestId, int PlayerIndex, int Chosen) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Found) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>Order: the found cards, top first.</summary>
 public sealed record ArrangeLibraryTopResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Order) : DecisionResponse(RequestId, PlayerIndex);
