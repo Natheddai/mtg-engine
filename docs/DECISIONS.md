@@ -90,6 +90,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D80 | 0.3.45, E5b part 1 (static computed amounts) | A `modifyPT` static may carry an amount evaluated in layer 7c on every read (never cached); `keywordValue` sums every bushido instance (declared approximation, Takeno); a static may affect a filtered group of permanents |
 | D81 | 0.3.46, E5b part 2 (effect lists) | A spell's or triggered ability's list of up to 2 effects runs through the one effect runner (as activated lists do); `ifYouDidNot`; "its controller" is the target's last-known controller; an optional action that can't be done when reached counts as not done |
 | D82 | 0.3.47, E6a part 1 (destroy any permanent type) | `destroy` is one effect for every permanent type: the type is the chosen target's selector word (`targetPermanent`, `targetArtifact`, `targetEnchantment`, v0.31), read by the same target legality as `targetCreature`; the spell, activated and triggered paths share the one resolution; the words are version-gated by `targetWordsSince` (checker, loader and manifest oracle) |
+| D83 | 0.3.48, E6a part 2 (discard as a cost and an effect) | A spell's discard cost is chosen after targets and paid first, before mana, through the routed move (it can pause, 616.1), and an unpayable one is refused; effect choices (an effect's discard, choosing permanents without targeting) share one staging field `_effectChoice`; a trigger may move only a chosen permanent; activations offer every legal target and refuse an unaffordable one at its choice (O-50) |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -979,3 +980,17 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   triggered ability (`TriggerDef.TargetSpec`, resolved in `ResolveB2Effect`) all take legal targets and check them on resolution
   through the one selector. The words are v0.31-only: the checker, the pre-0.6 loader (named refusal) and the manifest oracle
   (`v06.targetWordsSince`) refuse them before it. Ablation: `GameEngine.TestDestroyCreatureOnly`. No per-card code (I9).
+- 2026-12-18 (0.3.48, E6a part 2) — **D83.** *Discard as a cost and an effect; choosing permanents (601.2a-i, 701.9, 608.2c).*
+  (1) A spell's `additionalCosts` (one `discard`, `count`) is part of the total cost (601.2f). After targets (601.2c) the player
+  is asked which cards pay it only when there is more than one set (`AbilityCostChoiceRequest` with `SpellObjectId`, never a
+  sentinel ability index); the card being cast is never a candidate (601.2a). `RunCastPay` pays the discards first, one routed
+  move each with the rest of the payment as its tail, so a 616.1 order or another pause stages the cast and resumes it (I18);
+  then life, mana and the move to the stack. A hand that can't pay is refused at the offer and at the announce with one text
+  (I15, 601.2h); cancel before the commit leaves nothing done (734, D75). The card selector of a discard cost is engine data
+  (`SpellDiscardSelector`) but the checker and loader refuse it until a card needs it.
+  (2) The effect `discard` (701.9a-b, the player chooses) and the triggered `moveZone` of a `chosen` permanent (608.2c, hand only)
+  wait on a `DiscardRequest` with `Reason` or the new `ChooseObjectsRequest`; both are staged in one field, `_effectChoice`
+  (preview sandbox, leave handling 800.4a, `IsAbilityRequest`), and the options are recomputed at the answer. A trigger moves an
+  object only this way: it picks among permanents on the battlefield as it resolves, so D45's 111.8 argument holds.
+  (3) O-50: an activation's target request lists every legal target (601.2c); a target whose total the pool and the payer's
+  sources can't pay is refused at its choice, as a spell's is; D68 (2) is retired. No per-card code (I9).

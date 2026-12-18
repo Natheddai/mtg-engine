@@ -68,10 +68,11 @@ public sealed class ManifestOracle
     /// isn't exactly that, Parameter for a kind the field doesn't hold, Unimplemented outside `positions`.</summary>
     private bool ModeTarget(JsonElement v, JsonElement owner, string kind)
     {
-        foreach (var key in new[] { "eachTarget", "randomTarget" })
+        foreach (var key in new[] { "eachTarget", "randomTarget", "chosenObjects" }) // 0.3.48: chosenObjects (608.2c), its `destinations` too
         {
             if (!V.TryGetProperty(key, out var sp) || !InVersion(sp) || Str(owner, "node") is not string node) continue;
             if (!Prop(sp.GetProperty("nodes"), node, out var kinds) || !Has(kinds, kind)) continue;
+            if (Prop(sp, "destinations", out var dests) && !(Str(owner, "destination") is string dst && Has(dests, dst))) continue;
             if (Str(v, "of") == Str(sp, "of") && Str(v, "mode") == Str(sp, "mode") && v.EnumerateObject().All(x => Has(sp.GetProperty("fields"), x.Name))) return true;
         }
         return false;
@@ -640,6 +641,7 @@ public sealed class ManifestOracle
                 else foreach (var e in v.EnumerateArray()) Condition(e, condPos);
                 break;
             case "costs": Costs(v, kind); break;
+            case "additionalCosts": AdditionalCosts(v); break; // 0.3.48 (manifest v06.spellAdditionalCosts)
             case "effects": Effects(v, kind, owner); break;
             case "abilities": // 0.3.27 (manifest type "abilities"): a token's own abilities, judged as a card's
                 if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
@@ -858,6 +860,25 @@ public sealed class ManifestOracle
         }
     }
 
+    /// <summary>0.3.48 (manifest v06.spellAdditionalCosts): a spell's additional costs, each a known cost with its params; implemented
+    /// when its kind is in `costs`, its fields are among `fields` (plus `cost`), and there are at most `max`.</summary>
+    private void AdditionalCosts(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() == 0) { Bad("Structure"); return; }
+        var sac = V.GetProperty("spellAdditionalCosts");
+        foreach (var c in v.EnumerateArray())
+        {
+            var cn = c.ValueKind == JsonValueKind.Object ? Str(c, "cost") : null;
+            if (cn == null) { Bad("Structure"); return; }
+            if (!V.GetProperty("costs").GetProperty("kinds").TryGetProperty(cn, out var ck)) { Bad("Vocabulary"); return; }
+            int before = bad.Count;
+            Fields(c, ck.GetProperty("params"), "cost", null, c, "cost");
+            if (bad.Count != before) return;
+            if (!Has(sac.GetProperty("costs"), cn) || !c.EnumerateObject().All(x => x.Name == "cost" || Has(sac.GetProperty("fields"), x.Name))) { Bad("Unimplemented"); return; }
+        }
+        if (v.GetArrayLength() > sac.GetProperty("max").GetInt32()) Bad("Unimplemented");
+    }
+
     private void Costs(JsonElement v, string kind)
     {
         if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); return; }
@@ -962,7 +983,7 @@ public sealed class ManifestOracle
             if (V.TryGetProperty("effectSlotKinds", out var esk) && Prop(esk, node, out var eskn)
                 && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
             // 0.3.27 (manifest abilityKinds.<kind>.effectsImplementedSince): a legal node implemented from a later MINOR is Unimplemented before it.
-            if (!Has(ak.GetProperty("effectsImplemented"), node)
+            if (!isList && !Has(ak.GetProperty("effectsImplemented"), node) // 0.3.48: a list effect is judged by its listed shape (discard)
                 || (Prop(ak, "effectsImplementedSince", out var eis) && Prop(eis, node, out var eisv) && int.Parse(eisv.GetString()!.Split('.')[1]) > minor)) { Bad("Unimplemented"); continue; }
             // 0.3.28 (manifest triggerTarget.implements): in those kinds, the node needs a chosen target (triggerTarget's shape) in the named slot.
             {

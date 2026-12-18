@@ -208,14 +208,21 @@ public static class ETests
     [MtgTest]
     public static void Test_SliceE_111_8_Approximation_NoShippedDoubleMove()
     {
-        Assert.False(DslVocabulary.TriggerEffectNodes.Contains("moveZone"), "D45: no trigger effect moves an object");
+        // 0.3.48 (D83): a trigger may move only by "chosen" mode, which picks among permanents still on the battlefield when it
+        // resolves, so it can't move an object that has already left; a token it returns ceases at the next SBA check (704.5d).
+        Assert.Equal("triggered", string.Join(",", V06Tables.ChosenObjectNodes["moveZone"]), "D45/D83: only a trigger moves, by chosen mode");
+        foreach (var d in TestHelpers.Cards().All.Concat(Db().All))
+            foreach (var t in d.Triggers ?? new())
+                if (t.Effect == CardEffect.EffectList)
+                    foreach (var e in t.Pump?.List ?? ImmutableArray<AbilityEffect>.Empty)
+                        if (e.Effect == CardEffect.MoveZoneTo) Assert.Equal("chosen", e.Word, $"D45/D83: {d.Id}'s trigger moves only a chosen permanent");
         Assert.False(DslVocabulary.ActivatedEffectNodes.Contains("moveZone"), "D45: no activated effect moves an object (sacrifice is a cost, one move)");
         foreach (var d in TestHelpers.Cards().All.Concat(Db().All))
             if (d.Supported && d.Effect == CardEffect.MoveZoneTo)
                 Assert.True(d.Activated == null || d.Activated.All(a => a.Effects.All(e => e.Effect != CardEffect.MoveZoneTo)), $"D45: {d.Id} moves once");
         using var m = System.Text.Json.JsonDocument.Parse(DslCapabilities.ToJson());
         var trig = m.RootElement.GetProperty("v06").GetProperty("abilityKinds").GetProperty("triggered").GetProperty("effectsImplemented");
-        Assert.False(trig.EnumerateArray().Any(e => e.GetString() == "moveZone"), "D45: the manifest offers no triggered moveZone");
+        Assert.True(trig.EnumerateArray().Any(e => e.GetString() == "moveZone"), "D83: the manifest offers triggered moveZone (chosen mode only)");
     }
 
     // ------------------------------------------------------------------ mana pool pin (user, 2026-11-26): CR 106.4, 500.4

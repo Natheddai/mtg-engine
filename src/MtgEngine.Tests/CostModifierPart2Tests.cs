@@ -246,7 +246,12 @@ public static class CostModifierPart2Tests
         int bear = Mine(eng, 0, "t_bear").Single();
         bool landLeft = eng.State.Battlefield.Any(x => eng.State.Objects[x].DefinitionId == "mountain" && eng.State.Objects[x].ControllerIndex == 0 && !eng.State.Objects[x].Tapped);
         Assert.True(tr.Options.Any(o => o.Id == mauler), "Mauler is offered (pool pays {1})");
-        Assert.Equal(landLeft, tr.Options.Any(o => o.Id == bear), "the bear ({3}) is offered exactly when an untapped land tops up the pool");
+        Assert.True(tr.Options.Any(o => o.Id == bear), "O-50 (601.2c): the bear ({3}) is offered, a legal target");
+        if (!landLeft)
+        {
+            var refused = eng.SubmitDecision(new AbilityTargetsResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, bear))));
+            Assert.False(refused.Ok, "the bear's {3} is refused at its choice when no untapped land tops up the pool");
+        }
         LeaveForced.Ok(eng.SubmitDecision(new AbilityTargetsResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, mauler)))));
         if (eng.Pending is AbilityManaPaymentRequest mp)
         {

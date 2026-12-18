@@ -242,3 +242,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-18, from c1516b5 (0.3.46, E5b part 2):** the O-31 line of `HANDOFF.md` as it stood before 0.3.46 closed it (D81), verbatim.
 
 - **O-31** "If you don't", "you may" in spells, multi-effect triggers (but attach-then-grant).
+
+**Block 2026-12-18, from 0a41cdf (0.3.48, E6a part 2):** the O-50 line of `HANDOFF.md` as it stood before 0.3.48 closed it (D83), verbatim.
+
+- **O-50** Activations could offer every legal target now that cancel exists (601.2c); target-dependent reduction offer.

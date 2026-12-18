@@ -313,7 +313,10 @@ public static class ManaDuringPaymentTests
         Assert.Equal(0, eng.State.Players[0].Mana.Total, "setup: the pool emptied");
         var tr = StartEquip(eng, collar);
         Assert.True(tr.Options.Any(o => o.Id == mauler), "Mauler (free) is offered");
-        Assert.False(tr.Options.Any(o => o.Id == dain), "D68: the {1},{T} source is not used while paying, so Dáin is not offered");
+        Assert.True(tr.Options.Any(o => o.Id == dain), "O-50 (601.2c): Dáin is offered, a legal target");
+        var refused = eng.SubmitDecision(new AbilityTargetsResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, dain))));
+        Assert.False(refused.Ok, "D68: the {1},{T} source is not used while paying, so Dáin's total is refused at its choice");
+        Assert.True(ReferenceEquals(eng.Pending, tr), "the same target request stays");
         Target(eng, tr, mauler);
         TestHelpers.ResolveAll(eng);
         Assert.Equal(mauler, EffectHooks.HostOf(eng.State.Objects[collar], eng.State)?.Id, "the Collar is on Mauler");

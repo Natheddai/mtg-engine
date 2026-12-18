@@ -242,6 +242,12 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("Discard failed: " + r.Rejection?.Reason);
                 continue;
             }
+            if (eng.Pending is ChooseObjectsRequest cor) // 0.3.48: the first Count options
+            {
+                var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.Take(cor.Count).ToImmutableArray()));
+                if (!r.Ok) throw new Exception("ChooseObjects failed: " + r.Rejection?.Reason);
+                continue;
+            }
             return;
         }
         throw new Exception("AutoHandleNonPriority guard tripped.");
@@ -390,6 +396,12 @@ public static class TestHelpers
             if (!rt.Ok) throw new Exception("Cast targets failed: " + rt.Rejection?.Reason);
         }
         AutoHandleNonPriority(eng);
+        if (eng.Pending is AbilityCostChoiceRequest { SpellObjectId: not null } sc) // 0.3.48: a spell's discard cost, the first option
+        {
+            var rc = eng.SubmitDecision(new AbilityCostChoiceResponse(sc.RequestId, player, 0));
+            if (!rc.Ok) throw new Exception("Cast cost choice failed: " + rc.Rejection?.Reason);
+            AutoHandleNonPriority(eng);
+        }
         if (eng.Pending is ManaPaymentRequest mr)
         {
             var rm = eng.SubmitDecision(new ManaPaymentResponse(mr.RequestId, player, null));

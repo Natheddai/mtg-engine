@@ -71,7 +71,9 @@ public static class Batch4CheckerTests
         Assert.True(eq.Payable, "equip is payable with no mana: onto the Mauler it costs {0}");
         var tr2 = ManaDuringPaymentTests.StartEquip(eng, collar);
         Assert.True(tr2.Options.Any(o => o.Id == mauler), "the Mauler (its host) is a legal target (702.6a)");
-        Assert.True(!tr2.Options.Any(o => o.Id == dain), "Dáin is not offered: equip onto him costs {2} and nothing pays it (601.2c, D68)");
+        Assert.True(tr2.Options.Any(o => o.Id == dain), "O-50 (0.3.48, 601.2c): Dáin is offered, a legal target");
+        Assert.False(eng.SubmitDecision(new AbilityTargetsResponse(tr2.RequestId, 0, System.Collections.Immutable.ImmutableArray.Create(new Target(TargetType.Permanent, dain)))).Ok,
+            "Dáin is refused at its choice: equip onto him costs {2} and nothing pays it (601.2h)");
         int mark = eng.Log.Count;
         ManaDuringPaymentTests.Target(eng, tr2, mauler);
         ManaDuringPaymentTests.PayRest(eng);

@@ -510,7 +510,8 @@ public sealed class V06Checker
                     if (ok && spec.Position == "target" && ctx.Kind != null && InVersion(DslVocabulary.Batch3Since)
                         && ctx.Owner is System.Text.Json.JsonElement me && me.TryGetProperty("node", out var mn) && mn.ValueKind == JsonValueKind.String
                         && ((V06Tables.DamageEachNodes.TryGetValue(mn.GetString()!, out var dek) && dek.Contains(ctx.Kind) && V06Tables.IsDamageEachShape(v))
-                            || (V06Tables.RandomTargetNodes.TryGetValue(mn.GetString()!, out var rtk) && rtk.Contains(ctx.Kind) && V06Tables.IsRandomShape(v))))
+                            || (V06Tables.RandomTargetNodes.TryGetValue(mn.GetString()!, out var rtk) && rtk.Contains(ctx.Kind) && V06Tables.IsRandomShape(v))
+                            || (InVersion(DslVocabulary.Batch6a2Since) && V06Tables.ChosenObjectNodes.TryGetValue(mn.GetString()!, out var cok) && cok.Contains(ctx.Kind) && V06Tables.IsChosenShape(v)))) // 0.3.48
                         break;
                     // 0.3.42 (v0.28, §7): an activated damage's "target attacking or blocking creature" (manifest combatTarget).
                     if (ok && word == null && spec.Position == "target" && ctx.Kind == "activated" && InVersion(DslVocabulary.Batch4Since)
@@ -584,6 +585,7 @@ public sealed class V06Checker
                 else foreach (var e in v.EnumerateArray()) Condition(name, e, ctx.CondPos);
                 break;
             case "costs": Costs(v, ctx.Kind); break;
+            case "additionalCosts": SpellAdditionalCosts(v); break; // 0.3.48 (v0.32, D83)
             case "ability": // 0.3.36 (v0.25, 113.10): a granted ability: activated or triggered, judged as a card's
                 if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an ability object"); break; }
                 // 0.3.42 (v0.28, §9; manifest v06.grantedKeywordAbility): a keyword ability whose expansion is granted ("has myriad").
@@ -799,6 +801,26 @@ public sealed class V06Checker
         }
     }
 
+    /// <summary>0.3.48 (v0.32, D83; 601.2b, 601.2f, 118.8): a spell's additional costs. Defined: a list of cost objects; implemented: exactly
+    /// one `discard` with `count` (no selector).</summary>
+    private void SpellAdditionalCosts(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "additionalCosts must be an array"); return; }
+        if (v.GetArrayLength() == 0) { Fail(RejectionCauses.Structure, "additionalCosts must not be empty"); return; }
+        foreach (var c in v.EnumerateArray())
+        {
+            if (c.ValueKind != JsonValueKind.Object || !c.TryGetProperty("cost", out var ck) || ck.ValueKind != JsonValueKind.String)
+            { Fail(RejectionCauses.Structure, "an additional cost needs a string 'cost'"); return; }
+            if (!T.CostKinds.TryGetValue(ck.GetString()!, out var kind0)) { Fail(RejectionCauses.Vocabulary, $"cost '{ck.GetString()}' unknown"); return; }
+            int before = F.Count;
+            Fields(c, kind0.Params, new Ctx("cost", null, null), skip: "cost");
+            if (F.Count != before) return;
+            if (ck.GetString() != "discard" || c.TryGetProperty("selector", out _))
+            { Fail(RejectionCauses.Unimplemented, $"spell additional cost '{ck.GetString()}'{(c.TryGetProperty("selector", out _) ? " with a selector" : "")} not implemented"); return; }
+        }
+        if (v.GetArrayLength() != 1) Fail(RejectionCauses.Unimplemented, "more than one spell additional cost not implemented");
+    }
+
     private void Costs(JsonElement v, string kind)
     {
         if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, "costs must be an array"); return; }
@@ -871,7 +893,8 @@ public sealed class V06Checker
         // 0.3.46 (v0.30, D81; manifest effectLists): a spell's or triggered ability's list of effects, each a listed node.word.
         bool isList = InVersion(DslVocabulary.Batch5bSince) && DslVocabulary.EffectListShapes.TryGetValue(kind, out var lshapes) && count == DslVocabulary.EffectListMax
             && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("node", out var xn) && xn.ValueKind == JsonValueKind.String
-                && x.TryGetProperty("target", out var xt) && ListWord(xt) is { } xw && lshapes.Contains(xn.GetString() + "." + xw));
+                && x.TryGetProperty("target", out var xt) && ListWord(xt) is { } xw && lshapes.Contains(xn.GetString() + "." + xw)
+                && !(DslVocabulary.EffectListShapesSince.TryGetValue(xn.GetString() + "." + xw, out var lss) && !InVersion(lss))); // 0.3.48 (v0.32)
         if (count > ak.MaxEffects && !isList) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if (isList) { }
         else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
@@ -913,13 +936,17 @@ public sealed class V06Checker
             { Fail(RejectionCauses.Unimplemented, $"addCounters kind '{ckEl.GetString()}' not implemented in a {kind}"); continue; }
             if (V06Tables.EffectSlotKinds.TryGetValue(node, out var esk) && esk.FirstOrDefault(x => e.TryGetProperty(x.Key, out _) && !x.Value.Contains(kind)) is { Key: not null } bsk)
             { Fail(RejectionCauses.Unimplemented, $"{node} '{bsk.Key}' not implemented in a {kind}"); continue; }
-            if (!ak.EffectsImplemented.Contains(node)
-                || (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
+            if (!isList && !ak.EffectsImplemented.Contains(node) // 0.3.48: a list effect is implemented by its listed shape (v06.effectLists)
+                || !isList && (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
             // 0.3.28 (manifest triggerTarget.implements): implemented in a triggered ability only with a chosen target in that slot.
             // 0.3.35: or as the other slot of `triggerTarget.implementsAlso` (`to`, with attachment {self: true}).
             if (kind == "triggered" && V06Tables.TriggerTargetSlotOk(node, e) == false)
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind} without a chosen target as its {V06Tables.TriggerTargetImplements.GetValueOrDefault(node, "target")}"); continue; }
+            // 0.3.48 (v0.32, D83): a triggered moveZone of a chosen permanent (manifest chosenObjects) goes to its owner's hand only.
+            if (node == "moveZone" && kind == "triggered" && F.Count == before && e.TryGetProperty("target", out var cmt) && V06Tables.IsChosenShape(cmt)
+                && !(e.TryGetProperty("destination", out var cmd) && cmd.ValueKind == JsonValueKind.String && cmd.GetString() == "hand"))
+            { Fail(RejectionCauses.Unimplemented, "moveZone of a chosen permanent: only destination 'hand' is implemented"); continue; }
             if (F.Count != before || _lastTarget == null) continue;
             string w = _lastTarget;
             if (w.StartsWith("target", StringComparison.Ordinal) && ak.MaxTargetedEffects is int mt && ++targeted > mt)

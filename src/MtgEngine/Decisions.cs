@@ -35,6 +35,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(EntryChoiceRequest), "entryChoice")]
 [JsonDerivedType(typeof(ChooseSourceRequest), "chooseSource")]
 [JsonDerivedType(typeof(AttackCostRequest), "attackCost")]
+[JsonDerivedType(typeof(ChooseObjectsRequest), "chooseObjects")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
     /// <summary>0.3.40 (PlayerApi 1.4.0, D75): true when this request belongs to a cast or activation not yet committed, so a
@@ -127,10 +128,24 @@ public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int S
 }
 
 /// <summary>Choose which cards pay a "discard N cards" activation cost (601.2h). Options are every legal set of exactly
-/// N cards from the activator's own hand; asked only when more than one set exists.</summary>
+/// N cards from the activator's own hand; asked only when more than one set exists.
+/// 0.3.48 (PlayerApi 1.7.0, D83): also a spell's additional cost (601.2b, 601.2h): then <see cref="SpellObjectId"/> names the card being
+/// cast (SourceObjectId is the same card and AbilityIndex is 0 and means nothing); it is never among the options (601.2a).</summary>
 public sealed record AbilityCostChoiceRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, string CostKind, int Count,
     ImmutableArray<ImmutableArray<int>> Options)
-    : DecisionRequest(RequestId, PlayerIndex, "AbilityCostChoice");
+    : DecisionRequest(RequestId, PlayerIndex, "AbilityCostChoice")
+{
+    /// <summary>0.3.48 (PlayerApi 1.7.0): the card being cast when this is a spell's additional cost; null for an activation (old logs
+    /// keep their bytes).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
+}
+
+/// <summary>0.3.48 (PlayerApi 1.7.0, D83): choose exactly <paramref name="Count"/> of <paramref name="Options"/> (object ids) for an effect
+/// that names no target ("return a land you control to its owner's hand": 608.2c, not targeting, so hexproof does not matter).
+/// <paramref name="SourceObjectId"/> is the resolving ability's source; <paramref name="Description"/> says what happens to the chosen
+/// objects. Asked only when there are more options than Count. Answer with a ChooseObjectsResponse.</summary>
+public sealed record ChooseObjectsRequest(int RequestId, int PlayerIndex, int SourceObjectId, int Count, ImmutableArray<int> Options, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseObjects");
 
 /// <summary>Choose how the activator's own mana pays an activation's mana cost (ward included). Options are every distinct
 /// pool-after-payment allocation of the generic part; asked only when more than one exists (ruling 50fa442 ask 6).</summary>
@@ -243,7 +258,12 @@ public sealed record TriggerOrderRequest(int RequestId, int PlayerIndex, Immutab
     : DecisionRequest(RequestId, PlayerIndex, "TriggerOrder");
 
 public sealed record DiscardRequest(int RequestId, int PlayerIndex, int CountToDiscard, ImmutableArray<int> HandCardIds)
-    : DecisionRequest(RequestId, PlayerIndex, "Discard");
+    : DecisionRequest(RequestId, PlayerIndex, "Discard")
+{
+    /// <summary>0.3.48 (PlayerApi 1.7.0, D83): why the player discards. Null: the cleanup step's discard to maximum hand size (514.1;
+    /// old logs keep their bytes). Otherwise the resolving effect, e.g. "Mask of Memory: discard 1 card (701.9)".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Reason { get; init; }
+}
 
 /// <summary>Declare attackers (508.1). One request to the active player.</summary>
 public sealed record AttackerOption(int CreatureId, string Label, ImmutableArray<int> CanAttackPlayerIndices)
@@ -315,6 +335,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(ManaSourcesResponse), "manaSources")]
 [JsonDerivedType(typeof(CancelResponse), "cancel")]
 [JsonDerivedType(typeof(AttackCostResponse), "attackCost")]
+[JsonDerivedType(typeof(ChooseObjectsResponse), "chooseObjects")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -334,6 +355,8 @@ public sealed record AttackCostResponse(int RequestId, int PlayerIndex, Immutabl
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<ManaColor, int>? GenericFrom = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? HybridAs = null) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.48 (PlayerApi 1.7.0, D83): exactly the request's Count distinct ids from its Options.</summary>
+public sealed record ChooseObjectsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.42 (D76): Chosen is one of the request's Options (an object id).</summary>
 public sealed record ChooseSourceResponse(int RequestId, int PlayerIndex, int Chosen) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Found) : DecisionResponse(RequestId, PlayerIndex);

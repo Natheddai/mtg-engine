@@ -280,6 +280,8 @@ public static class Describe
             CardEffect.GainLife when e.Word == "targetController" => $"its controller gains {LifeAmount(e)} life", // 0.3.46 (INT-48)
             CardEffect.GainLife => $"you gain {LifeAmount(e)} life",
             CardEffect.Sacrifice when e.Word == "self" => $"sacrifice {name}", // 0.3.46 (v0.30): in an effect list
+            CardEffect.MoveZoneTo when e.Word == "chosen" && e.GroupSelector != null => e.Destination == Zone.Hand // 0.3.48 (608.2c): a chosen permanent
+                ? $"return {Article(Noun(ParseSelector(e.GroupSelector), false))} {Noun(ParseSelector(e.GroupSelector), false)} to its owner's hand" : null,
             CardEffect.MoveZoneTo => e.Destination switch // 0.3.46 (v0.30): in an effect list
             {
                 Zone.Exile => "exile target creature",
@@ -287,6 +289,9 @@ public static class Describe
                 _ => "put target creature into its owner's graveyard",
             },
             CardEffect.EffectList when e.List is { } el => ListText(el, name, db, targetSpec, eventKind), // 0.3.46 (v0.30, D81)
+            CardEffect.Discard => e.Value == 1 ? "discard a card" : $"discard {NumberWord(e.Value)} cards", // 0.3.48 (701.9)
+            CardEffect.CreateToken when e.TokenId != null => (e.Word == "targetController" ? "its controller creates " : "create ") // 0.3.48: in a list
+                + TappedToken(TokenPhrase(e.TokenId, e.Amount != null ? int.MinValue : e.Value, db), e.Tapped),
             CardEffect.LoseLife => PlayerWord(e.Word != "" ? e.Word : e.TargetPlayer) switch
             {
                 null => null,
@@ -296,6 +301,9 @@ public static class Describe
             CardEffect.DestroyTargetCreature => e.Word switch
             {
                 "targetCreature" => "destroy target creature",
+                "targetPermanent" => "destroy target permanent", // 0.3.48 (v0.32): in a spell list (part 1's words, 701.8a)
+                "targetArtifact" => "destroy target artifact",
+                "targetEnchantment" => "destroy target enchantment",
                 "triggerObject" => "destroy that creature",
                 "random" when e.GroupSelector != null => $"destroy one {Noun(ParseSelector(e.GroupSelector), false)} chosen at random",
                 _ => null,
@@ -996,7 +1004,9 @@ public static class Describe
 
     private static string SpellSentence(CardDefinition def, CardDatabase? db)
     {
-        if (def.SpellEffects is { } sl) return ListText(sl, def.Name, db, null, null) is { } lt ? Cap(lt) + "." : Marker; // 0.3.46 (v0.30, D81)
+        string addl = def.SpellDiscardCount <= 0 ? "" // 0.3.48 (601.2b): the additional cost comes first, as printed
+            : $"As an additional cost to cast this spell, discard {(def.SpellDiscardCount == 1 ? "a card" : NumberWord(def.SpellDiscardCount) + " cards")}. ";
+        if (def.SpellEffects is { } sl) return ListText(sl, def.Name, db, null, null) is { } lt ? addl + Cap(lt) + "." : Marker; // 0.3.46 (v0.30, D81)
         string v = def.EffectAmount != null ? "X" : NumberWord(def.EffectValue);
         string life = def.EffectAmount != null ? "X" : def.EffectValue == 1 ? "1" : NumberWord(def.EffectValue);
         string? s = def.Effect switch
@@ -1056,7 +1066,7 @@ public static class Describe
         };
         if (s == null) return Marker;
         if (def.EffectAmount != null && s != "") s += " " + AmountTail(def.EffectAmount, def.Name);
-        return s;
+        return addl + s;
     }
 
     private static string CopyExceptions(CardDefinition def)
@@ -1075,6 +1085,10 @@ public static class Describe
 
     /// <summary>"a Treasure token", "two Treasure tokens", "a 5/4 red and green Dragon Spirit creature token with "When this creature
     /// deals damage, sacrifice it."" (111.4). The token's own loaded definition says what it is.</summary>
+    /// <summary>0.3.48: "two tapped Treasure tokens" (the count word stays first).</summary>
+    private static string TappedToken(string phrase, bool tapped)
+        => !tapped ? phrase : phrase.IndexOf(' ') is int i && i > 0 ? phrase[..i] + " tapped" + phrase[i..] : "tapped " + phrase;
+
     private static string TokenPhrase(string? tokenId, int count, CardDatabase? db)
     {
         string n = count == int.MinValue ? "X" : count == 1 ? "a" : NumberWord(count);

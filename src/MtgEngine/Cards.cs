@@ -106,6 +106,10 @@ public enum CardEffect
     /// <summary>0.3.46 (v0.30, walkthrough 2026-12-18-batch5 §4, D81; 608.2c): a triggered ability's list of effects (Pump.List), run in
     /// order through the one effect runner (RunAbilityEffects), as an activated ability's list is.</summary>
     EffectList,
+    /// <summary>0.3.48 (v0.32, D83; 701.9a-b): "discard N cards": the affected player (Word "you": the ability's controller) chooses N
+    /// cards from their hand as the effect is applied (asked with a DiscardRequest only when the hand holds more than N); each card's
+    /// move is routed (I6) and may pause (I18).</summary>
+    Discard,
 }
 
 public enum TriggerEvent
@@ -205,7 +209,10 @@ public sealed record AbilityEffect(
     // performed, 608.2c, CR 118.12); a moveZone effect's destination; a triggered ability's effect list (Effect EffectList).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IfYouDidNot = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Zone? Destination = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? List = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? List = null,
+    // 0.3.48 (v0.32, D83): createToken's "tapped" (the token is created tapped, 111.1 with 110.5b).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Tapped = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null); // 0.3.48: a listed createToken's registered token definition
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -472,6 +479,13 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? SpellEffects = null // 0.3.46 (v0.30, D81; 608.2c): a spell's list of effects, run through the one effect runner; Effect/TargetType stay the first effect's (targets, 608.2b)
 )
 {
+    /// <summary>0.3.48 (v0.32, D83; 601.2b, 601.2f, 601.2h, 118.8): a spell's additional cost "discard N cards" (N; 0 = none). The cards are
+    /// chosen while the spell is cast (after its targets) from the caster's hand, never the card being cast (601.2a), and discarded as the
+    /// cost is paid; a hand that can't pay it means the spell can't be cast (I15).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int SpellDiscardCount { get; init; }
+    /// <summary>0.3.48: the cards a spell's discard cost may use (a card selector, JSON), or null for any card.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellDiscardSelector { get; init; }
+
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
     // `Types` is the one source and is never empty after load. In-game checks read the derived view (EffectHooks.DerivedTypes).
     private bool HasType(string t) => Types != null && ((TestMultiTypeAblation & MultiTypeAblation.PrintedFirstTypeOnly) != 0

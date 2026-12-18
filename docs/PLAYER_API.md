@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.6.0)
+# Player surface (`PlayerApi` 1.7.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -35,6 +35,10 @@ life); events `CastProhibitedEvent`, `ExtraPhaseAddedEvent` (and a second `Decla
 `AttackerAddedEvent`, `BlockRequirementCreatedEvent`, `PlayPermissionGrantedEvent`/`PlayPermissionEndedEvent` (a card cast from a
 graveyard: `TargetType.Card`). New requests and fields are additive; a 1.5.0 program that never meets the batch 4 cards sees no
 difference. A damage spell's sentence now names its card ("Bolt deals three damage to any target"), as card text does.
+**1.7.0 (engine 0.3.48, ruling ENGINE-2026-12-18-batch6a-part2, D83):** a new request, `ChooseObjectsRequest` (§4e), and two
+fields: `AbilityCostChoiceRequest.SpellObjectId` (a spell's discard cost, §4e) and `DiscardRequest.Reason` (an effect's discard).
+An activation's `AbilityTargetsRequest` now lists every legal target; one the seat can't pay for is refused when chosen (O-50).
+Additive; a 1.6.0 program that never meets these cards sees no difference.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -396,6 +400,15 @@ public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvan
 - **Can't cast** (101.2; Rule of Law, Silence): a cast the rule forbids is not in `AvailableActions` and is refused with a
   rejection if tried; `CastProhibitedEvent` logs Silence's prohibition as it resolves.
 
+## 4e. Batch 6a requests (1.7.0: discard costs and effects, chosen objects; D83)
+- **A spell's discard cost** (601.2h; Thrill of Possibility): after the targets, an `AbilityCostChoiceRequest` with `CostKind`
+  "discard" and `SpellObjectId` = the card being cast (its `AbilityIndex` means nothing then) offers every set of cards that pays;
+  answer `AbilityCostChoiceResponse(OptionIndex)` or `CancelResponse`. Asked only when there is more than one set. A cast whose
+  hand can't pay is not offered and is refused if tried.
+- **An effect's discard** (701.9): a `DiscardRequest` whose `Reason` names the effect (null for cleanup, 514.1); answer as always.
+- **`ChooseObjectsRequest`** (608.2c; Gruul Turf): choose exactly `Count` distinct ids from `Options` (not targets). Answer
+  `ChooseObjectsResponse(Chosen)`.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -438,14 +451,15 @@ its submit path says about an object id the caller sends that the seat may not s
 | `TargetSelectionRequest` | the card being cast (id, definition), legal targets: permanents, players, stack items, each with ward cost | yes: the spell is announced (601.2a) and every option is public | `ValidateTarget` checks the battlefield (or the stack) first: "Target permanent N is no longer on the battlefield." (id only) |
 | `ChooseCopyTargetsRequest` | the copied spell, public options | yes | as `TargetSelectionRequest` |
 | `ManaPaymentRequest` | the spell's total cost, own pool, the card being cast | yes | no ids taken |
-| `AbilityTargetsRequest` | source, description (log text), public options (only affordable ones, 1.1.0); 1.3.0: `Sentence` ("Choose the target for X: <the ability's sentence>") | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
-| `AbilityCostChoiceRequest` | sets of own hand ids (a "discard N" cost) | yes | an option index |
+| `AbilityTargetsRequest` | source, description (log text), public options (every legal one, 1.7.0; only affordable ones 1.1.0-1.6.0); 1.3.0: `Sentence` ("Choose the target for X: <the ability's sentence>") | yes | checked against the offered options: "Target … N is not one of the offered legal targets." (id only) |
+| `AbilityCostChoiceRequest` | sets of own hand ids (a "discard N" cost; 1.7.0: of an activation or, with `SpellObjectId`, of the spell being cast) | yes | an option index |
 | `AbilityManaPaymentRequest` | cost, own pool, allocations | yes | an option index |
 | `ManaSourcesRequest` (1.1.0) | the locked total, own pool, own mana sources ({T} and/or sacrifice-self, 1.4.0) with what each makes, a suggestion | yes (own permanents) | option indices only |
 | `ManaChoiceRequest` | colors | yes | an option index |
 | `TriggerOrderRequest` | ids of own queued triggers, a fixed sentence | yes (opaque ids, no card information) | "Trigger N is not yours to order." (id only) |
 | `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card) | yes today; see A-3 | "Replacement N is not a candidate…" (id only) |
-| `DiscardRequest` | own hand ids | yes | "Card N is not in hand." (id only) |
+| `DiscardRequest` | own hand ids; 1.7.0: `Reason`, the effect's sentence (null for cleanup) | yes | "Card N is not in hand." (id only) |
+| `ChooseObjectsRequest` (1.7.0) | the resolving source's id, public battlefield ids, a count, a sentence | yes (public) | "Object N is not one you can choose." (id only) |
 | `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |
 | `OrderBlockersRequest` | public creatures | yes (slated for removal) | the current blockers' ids only |
 | `SearchLibraryRequest` | every card of the searched library in order, which are eligible; 1.3.0: `CardDefinitions` (each card's definition id, same order) and `Sentence` ("Find up to one basic Plains card. Reveal it and put it into your hand, then shuffle.") | yes: the searcher looks at the whole library (701.23a); `library` accepts `you` only today (O-21); only the searcher is sent it, and only while it is pending | checked against `Eligible`: "Card #N doesn't match the search (701.23a)." (id only) |

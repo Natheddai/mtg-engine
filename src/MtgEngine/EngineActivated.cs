@@ -71,7 +71,8 @@ public sealed partial class GameEngine
     /// runs on the resume path. Null in production; never set by engine code (I1 IL scan).</summary>
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
-    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest;
+    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
+        or ChooseObjectsRequest or DiscardRequest { Reason: not null }; // 0.3.48 (D83): an effect's choice is open
 
     private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
 
@@ -280,8 +281,10 @@ public sealed partial class GameEngine
             throw new InvalidOperationException("activation source vanished during choices (state is frozen between requests)");
         if (!a.TargetsChosen)
         {
+            // 0.3.48 (O-50, 601.2c; retires D68 (2)): every legal target is offered, priced or not; a target whose total the pool and
+            // the payer's sources can't pay is refused at its choice (SubmitAbilityTargets), as a spell's is (D75), and cancel backs out.
             Pending = new AbilityTargetsRequest(NextReq(), a.Player, o.Id, ab.Index, $"Choose the target for {def.Name}: {ab.Text}.",
-                AbilityTargetOptions(o.Id, def, ab, a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}", Cancelable = true };
+                (TestMpAblation & MpAblation.PoolOnlyTargets) != 0 ? AbilityTargetOptions(o.Id, def, ab, a.Player) : LegalTargetOptions(AbilityAsSpell(def, ab, o.Id), a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}", Cancelable = true };
             return SubmitResult.Success();
         }
         if (ab.Costs.DiscardCount > 0 && a.DiscardIds == null)
@@ -323,17 +326,7 @@ public sealed partial class GameEngine
     }
 
     private ImmutableArray<ImmutableArray<int>> DiscardOptions(int player, int sourceId, ActivatedDef ab)
-    {
-        var cand = DiscardCandidates(player, sourceId, ab);
-        var res = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
-        void Rec(int start, ImmutableArray<int> acc)
-        {
-            if (acc.Length == ab.Costs.DiscardCount) { res.Add(acc); return; }
-            for (int i = start; i < cand.Length; i++) Rec(i + 1, acc.Add(cand[i]));
-        }
-        Rec(0, ImmutableArray<int>.Empty);
-        return res.ToImmutable();
-    }
+        => Subsets(DiscardCandidates(player, sourceId, ab), ab.Costs.DiscardCount); // 0.3.48: the one enumeration, shared with a spell's discard cost
 
     /// <summary>Every distinct way the pool pays the generic part after the colored parts (empty when unpayable).</summary>
     internal static ImmutableArray<ManaAllocation> ManaAllocations(ManaPool pool, ManaCost cost)
@@ -369,12 +362,21 @@ public sealed partial class GameEngine
         if (resp.Targets.Length != 1) return SubmitResult.Fail("This ability needs exactly 1 target.");
         var t = resp.Targets[0];
         if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
+        // 0.3.48 (O-50): the total for this target (601.2f via 602.2b) must be payable by the pool plus the payer's sources (601.2g-h).
+        if (TryAbility(a.SourceObjectId, a.AbilityIndex, out _, out var tdef, out var tab))
+        {
+            var cost = TotalAbilityCost(a.SourceObjectId, tab, resp.Targets, a.Player);
+            var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, tab));
+            if (!Feasible(State.Players[a.Player].Mana, cost, src))
+                return SubmitResult.Fail(CantPayMessage($"activate {tdef.Name} with that target", cost, State.Players[a.Player].Mana, src));
+        }
         _activation = a with { Targets = resp.Targets, TargetsChosen = true };
         return ContinueActivationChoices();
     }
 
     private SubmitResult SubmitAbilityCostChoice(AbilityCostChoiceRequest req, AbilityCostChoiceResponse resp)
     {
+        if (req.SpellObjectId != null) return SubmitSpellCostChoice(req, resp); // 0.3.48 (D83): a spell's additional cost
         var a = _activation;
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale cost request).");
@@ -563,6 +565,7 @@ public sealed partial class GameEngine
         {
             case CardEffect.Sacrifice or CardEffect.MoveZoneTo:
             case CardEffect.GainLife when e.Word == "targetController":
+            case CardEffect.Discard or CardEffect.CreateToken: // 0.3.48 (v0.32, D83)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();

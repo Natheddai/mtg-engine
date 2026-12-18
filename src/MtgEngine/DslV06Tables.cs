@@ -461,6 +461,7 @@ public sealed record V06Tables(
                 ["name"] = Str(true) with { RequiredUnless = "predefined" },
                 ["power"] = Int(true) with { RequiredUnless = "predefined" },
                 ["predefined"] = Enum(new[] { "Treasure" }) with { Since = "0.12" },                           // D2: CR 111.10a
+                ["tapped"] = new("bool", Since: DslVocabulary.Batch6a2Since),                                 // 0.3.48 (v0.32): "create a tapped token"
                 ["subtypes"] = new("strlist", ValuesFrom: "subtypes"),
                 ["target"] = tgt,
                 ["toughness"] = Int(true) with { RequiredUnless = "predefined" },
@@ -492,6 +493,8 @@ public sealed record V06Tables(
             ["transform"] = new(new() { ["target"] = tgt }, DslVocabulary.Batch3Since), // 0.3.38 (v0.27, §4; 701.27a): "transform ~"; triggered, self only
             ["destroyAll"] = new(new() { ["target"] = tgt }),
             ["draw"] = new(new() { ["count"] = Amt("effect", true), ["target"] = tgt }),
+            // 0.3.48 (v0.32, D83; 701.9a-b): "discard N cards" (the player chooses; effect lists only, v06.effectLists).
+            ["discard"] = new(new() { ["count"] = Int(false, 1), ["target"] = tgt }, DslVocabulary.Batch6a2Since),
             ["enterTapped"] = new(new()),
             ["enterWithCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "p1p1" }, true) }),
             ["gainLife"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
@@ -534,17 +537,18 @@ public sealed record V06Tables(
             n.Slots["ifYouDidNot"] = new("bool", Since: DslVocabulary.Batch5bSince); // 0.3.46 (v0.30, INT-49; 608.2c, 118.12): "if you don't"
         }
 
-        string[] spellDefined = { "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] spellDefined = { "discard", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
+        string[] trigDefined = { "discard", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
             ["spell"] = new(true, false,
-                new() { ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
+                new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
+                    ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
                     with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince } } }, // 0.3.47 (v0.31)
                 spellDefined, DslVocabulary.SpellEffectNodes.Append("search").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since }), // 0.3.42 (§4): Silence
+                EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since }), // 0.3.42 (§4): Silence; 0.3.48: discard
             ["triggered"] = new(true, false,
                 new()
                 {
@@ -572,9 +576,10 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
+                EffectsSince: new() { ["discard"] = DslVocabulary.Batch6a2Since, ["moveZone"] = DslVocabulary.Batch6a2Since, ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
-                    ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since }),
+                    ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since,
+                    ["moveZone"] = DslVocabulary.Batch6a2Since }), // 0.3.48: moveZone of a chosen permanent only (chosenObjects)
             ["activated"] = new(true, false,
                 new()
                 {
@@ -1050,7 +1055,16 @@ public sealed record V06Tables(
         // 0.3.46 (v0.30, D81; 608.2c): a spell's or triggered ability's list of effects (node.target word), run in order.
         ["effectLists"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5bSince, ["maxEffects"] = DslVocabulary.EffectListMax, ["maxTargeted"] = 1,
             ["shapes"] = DslVocabulary.EffectListShapes.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
-            ["spellTargets"] = DslVocabulary.EffectListSpellTargets.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value) },
+            ["spellTargets"] = DslVocabulary.EffectListSpellTargets.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
+            ["shapesSince"] = DslVocabulary.EffectListShapesSince.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value) }, // 0.3.48 (v0.32)
+        // 0.3.48 (v0.32, D83; 601.2b, 601.2h, 118.8): a spell's additional costs: one `discard` (`count`, no selector); chosen after the
+        // targets and paid with the mana; the card being cast is never one of them (601.2a).
+        ["spellAdditionalCosts"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6a2Since, ["costs"] = new[] { "discard" }, ["max"] = 1,
+            ["fields"] = new[] { "count" } },
+        // 0.3.48 (v0.32, D83; 608.2c): "return a [selector] to its owner's hand" with no target: `mode: chosen` over permanents, chosen as
+        // the ability resolves (one, asked only when more than one matches); triggered moveZone, destination hand.
+        ["chosenObjects"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6a2Since, ["mode"] = "chosen", ["of"] = "permanent",
+            ["fields"] = DamageEachFields, ["nodes"] = ChosenObjectNodes, ["destinations"] = new[] { "hand" } },
         // H1 (0.3.15, ruling 2b38e8b Q4): every basic land type gives a land its intrinsic mana ability (305.6) at every stamp, so the
         // compiler emits no ability for it; a spelled-out copy in the legacy land shape is folded, never doubled. The engine's table (I12).
         ["intrinsicLandMana"] = new Dictionary<string, object>
@@ -1174,6 +1188,10 @@ public sealed record V06Tables(
     public static readonly Dictionary<string, string[]> DamageEachNodes = new(StringComparer.Ordinal) { ["damage"] = new[] { "activated", "spell", "triggered" } };
     public static readonly Dictionary<string, string[]> RandomTargetNodes = new(StringComparer.Ordinal) { ["destroy"] = new[] { "activated" } };
     public static bool IsDamageEachShape(System.Text.Json.JsonElement s) => IsModeShape(s, "each");
+    /// <summary>0.3.48 (v0.32, D83; 608.2c): "a [selector]" the controller chooses as the effect resolves (not targeting): `mode: chosen`
+    /// over permanents (manifest `chosenObjects`).</summary>
+    public static bool IsChosenShape(System.Text.Json.JsonElement s) => IsModeShape(s, "chosen");
+    public static readonly Dictionary<string, string[]> ChosenObjectNodes = new(StringComparer.Ordinal) { ["moveZone"] = new[] { "triggered" } };
     /// <summary>0.3.38 (§5): "a [selector] chosen at random": one of the permanents matching as it resolves, drawn from the seeded stream
     /// (RandomChosenEvent, I8); not targeting (hexproof does not stop it).</summary>
     public static bool IsRandomShape(System.Text.Json.JsonElement s) => IsModeShape(s, "random");

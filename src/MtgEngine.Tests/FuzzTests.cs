@@ -400,7 +400,7 @@ public static partial class FuzzTests
         var actReq = eng.Pending switch
         {
             AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
-            AbilityCostChoiceRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            AbilityCostChoiceRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // 0.3.48: a spell's cost choice is cast staging
             AbilityManaPaymentRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             ManaSourcesRequest { SourceObjectId: int mso, AbilityIndex: int mai } a => (mso, mai, a.PlayerIndex), // 0.3.34 (601.2g)
             _ => ((int, int, int)?)null,
@@ -417,6 +417,10 @@ public static partial class FuzzTests
             throw new Exception($"Staging/pending mismatch: trigger target request {ttReq} vs staged {eng.StagedTriggerTarget}.");
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
+        // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
+        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, _ => null };
+        if (ecReq != eng.StagedEffectChoicePlayer)
+            throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
             throw new Exception($"Staging/pending mismatch: activation request {actReq} vs staged {eng.StagedActivation}.");
         if (eng.StagedActivationRemainderStackId is int ars && ars >= 0 && !s.Stack.Any(st => st.StackId == ars && st.Kind == StackItemKind.ActivatedAbility))
@@ -619,8 +623,7 @@ public static partial class FuzzTests
                 case AbilityTargetsRequest atr:
                     {
                         if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
-                        var pick = atr.Options[rng.Next(atr.Options.Length)];
-                        var r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                        var r = AnswerAbilityTargets(eng, atr, rng); // 0.3.48 (O-50): a refused (unaffordable) target is retried, as a cast's
                         if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
                         break;
                     }
@@ -677,6 +680,12 @@ public static partial class FuzzTests
                         var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
                         var r = eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, disc));
                         if (!r.Ok) throw new Exception($"seed {seed}: discard rejected: {r.Rejection}");
+                        break;
+                    }
+                case ChooseObjectsRequest cor: // 0.3.48: a seeded choice of Count objects
+                    {
+                        var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));
+                        if (!r.Ok) throw new Exception($"seed {seed}: choose objects rejected: {r.Rejection}");
                         break;
                     }
                 default:
@@ -942,6 +951,22 @@ public static partial class FuzzTests
         return eng.SubmitDecision(new CancelResponse(tr.RequestId, tr.PlayerIndex));
     }
 
+    /// <summary>0.3.48 (O-50): an activation's target as the random agent picks it, the same way as AnswerCastTargets (a trigger's target
+    /// is never refused for its price): one random option; when refused, the others in random order; when all are, CancelResponse.</summary>
+    internal static SubmitResult AnswerAbilityTargets(GameEngine eng, AbilityTargetsRequest atr, Random rng)
+    {
+        var first = atr.Options[rng.Next(atr.Options.Length)];
+        var r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(first.Type, first.Id))));
+        if (r.Ok || atr.TriggerId != null) return r;
+        foreach (var opt in atr.Options.Where(o => o != first).OrderBy(_ => rng.Next()).ToList())
+        {
+            r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(opt.Type, opt.Id))));
+            if (r.Ok) return r;
+        }
+        FuzzTargetCancels++;
+        return eng.SubmitDecision(new CancelResponse(atr.RequestId, atr.PlayerIndex));
+    }
+
     public static void RandomDecision(GameEngine eng, DecisionRequest pend, Random rng, ulong seed, LoopSeen seen)
     {
         switch (pend)
@@ -1051,8 +1076,7 @@ public static partial class FuzzTests
             case AbilityTargetsRequest atr:
                 {
                     if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
-                    var pick = atr.Options[rng.Next(atr.Options.Length)];
-                    var r = eng.SubmitDecision(new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
+                    var r = AnswerAbilityTargets(eng, atr, rng); // 0.3.48 (O-50): a refused (unaffordable) target is retried, as a cast's
                     if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
                     break;
                 }
@@ -1164,6 +1188,12 @@ public static partial class FuzzTests
                     var perm = obr.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
                     var r = eng.SubmitDecision(new OrderBlockersResponse(obr.RequestId, obr.PlayerIndex, perm));
                     if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                    break;
+                }
+            case ChooseObjectsRequest cor: // 0.3.48
+                {
+                    var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));
+                    if (!r.Ok) throw new Exception($"seed {seed}: choose objects rejected: {r.Rejection}");
                     break;
                 }
             default:
