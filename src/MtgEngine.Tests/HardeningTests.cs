@@ -230,7 +230,10 @@ public static class HardeningTests
             Assert.True(DslVocabulary.InsteadPairings.Any(p => p.Node == n), "implemented node with no pairing: " + n);
         // C1 (0.3.10): the entersBattlefield rows load only from 0.11 files and have their own shape; this triangle (0.5 files)
         // covers the legacy table, and C1Tests.Test_C1_Loader_* covers the entry rows.
-        var legacyPairs = DslVocabulary.InsteadPairings.Where(p => p.Event != DslVocabulary.EntryEvent).ToArray();
+        // 0.3.42 (v0.28, D76): addDamage and lifeFloor load only from 0.28 files, with their own shape (a source and amount, a
+        // floor); like the entry rows they stay out of this legacy triangle, and Batch4DamageTests covers them.
+        var v028Nodes = new HashSet<string>(StringComparer.Ordinal) { "addDamage", "lifeFloor" };
+        var legacyPairs = DslVocabulary.InsteadPairings.Where(p => p.Event != DslVocabulary.EntryEvent && !v028Nodes.Contains(p.Node)).ToArray();
         Assert.Equal(15, legacyPairs.Select(p => p.Node + ">" + p.Event).Distinct().Count());
 
         // Triangle 1: every listed pairing loads Supported flat, and with each listed mode.
@@ -254,7 +257,7 @@ public static class HardeningTests
             _ => throw new Exception("node " + node + " has an unpaired event; add its rejection text"),
         };
         int complement = 0;
-        foreach (var n in DslVocabulary.InsteadNodes.Where(n => !DslVocabulary.EntryNodeSet.Contains(n)))
+        foreach (var n in DslVocabulary.InsteadNodes.Where(n => !DslVocabulary.EntryNodeSet.Contains(n) && !v028Nodes.Contains(n)))
             foreach (var ev in DslVocabulary.ReplacesEvents.Where(e => e != DslVocabulary.EntryEvent && !DslVocabulary.Pairs(n, e)))
             {
                 string id = "ix_" + n + "_" + ev;
@@ -866,7 +869,10 @@ public static class HardeningTests
         var listed = DslVocabulary.SpellTriples.ToHashSet();
         var effectTargets = DslVocabulary.EffectTargets.Concat(new[] { "eachCreature" }).Distinct().ToArray();
         int accepted = 0, rejected = 0, n = 0;
-        foreach (var node in DslVocabulary.SpellEffectNodes)
+        // 0.3.42 (v0.28, §4): cantCast is a spell node with no target (Silence), so it has no triple: a pre-0.6 file naming
+        // it with a target is refused by name for the dropped field, checked after the grid.
+        var gridNodes = DslVocabulary.SpellEffectNodes.Where(x => x != "cantCast").ToArray();
+        foreach (var node in gridNodes)
             foreach (var tgt in effectTargets)
                 foreach (var targets in DslVocabulary.SpellTargets)
                 {
@@ -888,7 +894,11 @@ public static class HardeningTests
                     }
                 }
         Assert.Equal(DslVocabulary.SpellTriples.Length, accepted);
-        Assert.Equal(DslVocabulary.SpellEffectNodes.Length * effectTargets.Length * DslVocabulary.SpellTargets.Length, accepted + rejected);
+        Assert.Equal(gridNodes.Length * effectTargets.Length * DslVocabulary.SpellTargets.Length, accepted + rejected);
+        Assert.False(DslVocabulary.SpellTriples.Any(t => t.Item1 == "cantCast"));
+        var cc = DslLoader.LoadFromJson(Doc(Mini("grid_cc", "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"cantCast\",\"target\":\"opponent\"}]}"))).Get("grid_cc");
+        Assert.False(cc.Supported);
+        Assert.True(cc.UnsupportedReason!.Contains("not implemented"), "cantCast in a pre-0.6 file: " + cc.UnsupportedReason);
         // Parameter rejection is a different cause: a listed triple with count 0 is rejected, and not as a triple.
         var p = DslLoader.LoadFromJson(Doc(Mini("grid_p", "\"Instant\"", ",\"manaCost\":\"{1}\",\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"amount\":0}]}"))).Get("grid_p"); // T1: amount, damage's own field
         Assert.False(p.Supported);

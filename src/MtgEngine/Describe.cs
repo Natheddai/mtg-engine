@@ -986,15 +986,15 @@ public static class Describe
             CardEffect.GainLife => $"You gain {life} life.",
             CardEffect.DamageAny when def.TargetsRequired > 0 => def.TargetType switch
             {
-                "any" => $"Deal {v} damage to any target.",
-                "player" => $"Deal {v} damage to target player.",
-                "opponent" => $"Deal {v} damage to target opponent.",
-                _ => $"Deal {v} damage to target creature.",
+                "any" => $"{def.Name} deals {v} damage to any target.", // 0.3.42 (N1): a damage spell names its subject
+                "player" => $"{def.Name} deals {v} damage to target player.",
+                "opponent" => $"{def.Name} deals {v} damage to target opponent.",
+                _ => $"{def.Name} deals {v} damage to target creature.",
             },
-            CardEffect.DamageAny when def.EffectGroupSelector != null => $"Deal {v} damage to {EachNoun(ParseSelector(def.EffectGroupSelector))}.", // 0.3.38
+            CardEffect.DamageAny when def.EffectGroupSelector != null => $"{def.Name} deals {v} damage to {EachNoun(ParseSelector(def.EffectGroupSelector))}.", // 0.3.38
             CardEffect.DamageAny when def.EffectTargetPlayer == DslVocabulary.EachCreatureOpponentsControl // G1: Easy Pickings
-                => $"Deal {v} damage to each creature your opponents control.",
-            CardEffect.DamageAny => $"Deal {v} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
+                => $"{def.Name} deals {v} damage to each creature your opponents control.",
+            CardEffect.DamageAny => $"{def.Name} deals {v} damage to {PlayerSetPhrase(def.EffectTargetPlayer)}.",
             CardEffect.GrantKeyword when def.GrantedKeywords is { Count: > 0 } gk // G1: Concerted Care; 0.3.35 target creature
                 => $"Target {(def.TargetType == "creature" ? "creature" : "artifact or creature you control")} gains {AndList(gk.Select(KeywordPhrase).ToList())} until end of turn.",
             CardEffect.Pump => $"Target creature gets {Signed(def.SpellPumpPower)}/{Signed(def.SpellPumpToughness)} until end of turn.", // 0.3.35

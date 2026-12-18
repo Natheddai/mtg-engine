@@ -265,6 +265,13 @@ public sealed partial class GameEngine
         // 0.3.42 (§10; 603.12): a reflexive trigger's target: the sentence of the ability it came from.
         if ((d.Triggers ?? new List<TriggerDef>()).FirstOrDefault(x => x.Pump?.ReflexiveTargetSpec is string rs && rs == q.TargetSpec) is { } rt)
             return $"Choose the target for {name}'s reflexive trigger: {Describe.TriggerText(d, rt, Cards)}";
+        // 0.3.42 (N2, review 2381390): a granted trigger's wording comes from the grant on its own source object (the granting card
+        // that gives it now), not the first card in the database with an equal trigger; the database scan stays only for a source
+        // that has left the battlefield.
+        if (State.Objects.TryGetValue(q.SourceObjectId, out var so))
+            foreach (var (g, _, _) in EffectHooks.GrantedAbilitiesOf(so, State, Cards))
+                if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
+                    return $"Choose the target for {name}: {Describe.TriggerText(d with { Name = name }, gt, Cards)}";
         foreach (var g in Cards.All.Where(c => c.GrantedAbilities != null).SelectMany(c => c.GrantedAbilities!))
             if (g.Trigger is { } gt && gt.TargetSpec == q.TargetSpec && gt.Effect == q.Effect)
                 return $"Choose the target for {name}: {Describe.TriggerText(d with { Name = name }, gt, Cards)}";

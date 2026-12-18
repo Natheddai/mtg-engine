@@ -244,7 +244,7 @@ sources:
   `ActivateManaAbility` (plain lands, intrinsic land mana) and `ActivateAbility` whose ability is a mana ability (Sol
   Ring, Arcane Signet, Command Tower, Commander's Sphere, Hedron Archive, Clifftop Retreat, The Autonomous Furnace, The
   Hunter Maze in the four decks). **Only abilities whose costs are {T} and/or "sacrifice this"** (1.4.0: a Treasure; total cost zero after modifiers; no
-  sacrifice, life, discard, counters or mana) and whose every effect adds mana (not optional), with at most one colour
+  other sacrifice, life, discard, counters or mana) and whose every effect adds mana (not optional), with at most one colour
   choice. So Mossfire Valley ({1}, {T}) is never in a plan, and a source with no commander identity makes nothing. A
   source that makes two mana counts as two. Each object is used at most once (one {T}), with any one of its abilities
   and any colour choice it allows.

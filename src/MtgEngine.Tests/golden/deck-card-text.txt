@@ -91,6 +91,8 @@ Equip {2}: Attach Basilisk Collar to target creature you control. Activate only 
 == Bofur, Reliable Guardian [bofur_reliable_guardian] (dain)
 Oracle:
 Lifelink
+//
+Target artifact or creature you control gains hexproof and indestructible until end of turn. (Then exile this card. You may cast the creature later from exile.)
 Engine:
 Bofur, Reliable Guardian {W} — Legendary Creature — Dwarf Scout
 Lifelink.
@@ -407,12 +409,14 @@ Whenever Gimli of the Glittering Caves deals combat damage to a player, create a
 == Glóin the Mighty [gloin_the_mighty] (dain)
 Oracle:
 At the beginning of your first main phase, add {R}{R}.
+//
+Easy Pickings deals 1 damage to each creature your opponents control. (Then exile this card. You may cast the creature later from exile.)
 Engine:
 Glóin the Mighty {3}{R} — Legendary Creature — Dwarf Warrior
 At the beginning of your first main phase, add {R}{R}.
 //
 Easy Pickings {2}{R} — Sorcery — Adventure
-Deal one damage to each creature your opponents control.
+Easy Pickings deals one damage to each creature your opponents control.
 
 == Goblin Anarchomancer [goblin_anarchomancer] (vrondiss)
 Oracle:

@@ -311,8 +311,8 @@ public static class NodeWiringTests
         var db = Overlay(Bolt(), Fires(), Edict(), Raise(), Hunger(), Unsummon(), Tuck(), Burn(), Leech());
         var cases = new Dictionary<string, string>
         {
-            ["t_bolt"] = "Bolt {R} — Sorcery\nDeal three damage to target creature.",
-            ["t_fires"] = "Fires {1}{R} — Sorcery\nDeal two damage to each opponent.",
+            ["t_bolt"] = "Bolt {R} — Sorcery\nBolt deals three damage to target creature.",
+            ["t_fires"] = "Fires {1}{R} — Sorcery\nFires deals two damage to each opponent.",
             ["t_edict"] = "Edict {1}{B} — Sorcery\nEach opponent loses two life.",
             ["t_raise"] = "Raise {1}{W} — Instant\nCreate two 1/1 colorless Soldier creature tokens.",
             ["t_hunger"] = "Hunger {1}{G} — Instant\nPut a +1/+1 counter on target creature.",

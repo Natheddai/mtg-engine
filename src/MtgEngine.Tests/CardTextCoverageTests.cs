@@ -39,7 +39,7 @@ public static class CardTextCoverageTests
             {
                 string id = c.GetProperty("id").GetString()!;
                 if (byId.TryGetValue(id, out var prev)) { byId[id] = prev with { Deck = prev.Deck + ", " + seat }; continue; }
-                byId[id] = new DeckCard(id, c.GetProperty("name").GetString()!, c.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "", c.GetRawText(), seat);
+                byId[id] = new DeckCard(id, c.GetProperty("name").GetString()!, OracleOf(c), c.GetRawText(), seat);
             }
         }
         return byId.Values.ToList();
@@ -63,6 +63,15 @@ public static class CardTextCoverageTests
         foreach (var def in DslLoader.LoadFromJson("{\"schemaVersion\":\"" + dsl + "\",\"cards\":[" + string.Join(",", cards.Select(c => c.Raw)) + "]}").All)
             merged[def.Id] = def;
         return new CardDatabase(merged.Values);
+    }
+
+    /// <summary>A deck card's Oracle text; 0.3.42 (N1, review 2381390): an Adventure's own text follows the card's, after "//".</summary>
+    private static string OracleOf(JsonElement c)
+    {
+        string front = c.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
+        if (c.TryGetProperty("adventure", out var a) && a.ValueKind == JsonValueKind.Object && a.TryGetProperty("text", out var at) && at.GetString() is { Length: > 0 } adv)
+            return front + "\n//\n" + adv;
+        return front;
     }
 
     /// <summary>The golden text: one block per deck card, sorted by id: its Oracle text, then the engine's text (an Adventure's or a

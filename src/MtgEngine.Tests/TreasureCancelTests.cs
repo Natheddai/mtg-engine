@@ -319,6 +319,14 @@ public static class TreasureCancelTests
         Cancels(eng, "targets", () => Act(PriorityActionType.CastSpell, Hand("tt_boon")));
         Assert.True(eng.Pending is PriorityActionRequest && eng.State.Stack.IsEmpty, "nothing cast");
         Cancels(eng, "sources", () => Act(PriorityActionType.CastSpell, Hand("tt_glimmer")));
+        // 0.3.42 (N5, review a1ce72f): an activation's ManaSourcesRequest is cancelable too (the same SourcesRequest sets the flag).
+        Cancels(eng, "activation sources", () =>
+        {
+            Act(PriorityActionType.ActivateAbility, blade, EquipOf(eng, blade).AbilityIndex);
+            var at = (AbilityTargetsRequest)eng.Pending!;
+            Ok(eng.SubmitDecision(new AbilityTargetsResponse(at.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, human)))));
+            Assert.True(eng.Pending is ManaSourcesRequest, "setup: the empty pool needs a land for equip: " + eng.Pending?.GetType().Name);
+        });
         TestHelpers.TapForMana(eng, 0, plains[0]);
         Cancels(eng, "payment", () => Act(PriorityActionType.CastSpell, Hand("tt_glimmer")));
         Assert.Equal(1, eng.State.Players[0].Mana.White, "the floated white stays");

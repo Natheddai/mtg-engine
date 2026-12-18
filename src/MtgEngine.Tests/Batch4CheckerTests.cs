@@ -80,4 +80,38 @@ public static class Batch4CheckerTests
         Assert.Equal(mauler, EffectHooks.HostOf(eng.State.Objects[collar], eng.State)?.Id, "still on the Mauler");
         CostModifierTests.Finish(eng);
     }
+
+    // ---------------------------------------------------------------- N2 (review 2381390): a granted trigger's target sentence
+    private static string N2Axe(string id, int n) => B1ProtectionTests.EquipmentCard(id,
+        "{\"kind\":\"static\",\"static\":\"grantAbility\",\"ability\":{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},"
+        + "\"effects\":[{\"node\":\"damage\",\"amount\":" + n + ",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]},"
+        + "\"affected\":{\"of\":\"permanent\",\"relation\":\"host\"},\"duration\":\"whileSourceRemains\"}," + B1ProtectionTests.EquipAbility("{0}"));
+
+    /// <summary>N2: two Equipment grant the same trigger shape with different amounts ("deals 1" / "deals 2"); the bear carries
+    /// only the second. The target request's sentence is the second's (the grant on the trigger's own source), though the first
+    /// comes first in the card database (where the old scan stopped).</summary>
+    [MtgTest]
+    public static void Test_B4_N2_GrantedTriggerSentence_FromItsOwnGrant()
+    {
+        var merged = B1GrantTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        var axes = DslLoader.LoadFromJson(B1ProtectionTests.Doc(N2Axe("n2_axe_a", 1), N2Axe("n2_axe_b", 2)).Replace("\"schemaVersion\":\"" + B1ProtectionTests.V + "\"", "\"schemaVersion\":\"0.28\"")).All.ToList();
+        foreach (var d in axes) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; }
+        var db = new CardDatabase(axes.Concat(merged.Values.Where(d => !d.Id.StartsWith("n2_axe", StringComparison.Ordinal))));
+        Assert.Equal("n2_axe_a", db.All.First(c => c.GrantedAbilities != null && c.Id.StartsWith("n2_axe", StringComparison.Ordinal)).Id,
+            "precondition: the first axe comes first in the database");
+        var eng = CostModifierTests.SetupWith(db, "plateau", 2, 36203, new[] { (0, new[] { "b1_bear", "n2_axe_b" }), (1, new[] { "b1_blackbear" }) }, Array.Empty<(int, string)>());
+        int bear = B1ProtectionTests.One(eng, "b1_bear"), axe = B1ProtectionTests.One(eng, "n2_axe_b");
+        TestHelpers.PlayLandThenTapAll(eng, 0);
+        ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, axe, 0, bear), "equip");
+        TestHelpers.ResolveAll(eng);
+        var dar = TestHelpers.SetupAttack(eng, 0);
+        LeaveForced.Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, System.Collections.Immutable.ImmutableArray.Create(new AttackAssignment(bear, 1)))));
+        for (int i = 0; i < 20 && eng.Pending is not AbilityTargetsRequest; i++) TestHelpers.AutoHandleNonPriority(eng);
+        var t = eng.Pending as AbilityTargetsRequest ?? throw new Exception("no target request for the granted trigger: " + eng.Pending?.GetType().Name);
+        Assert.True(t.Sentence.Contains("two damage") && !t.Sentence.Contains("one damage"), "the sentence is the bear's own grant's: " + t.Sentence);
+        var o = t.Options.First();
+        LeaveForced.Ok(eng.SubmitDecision(new AbilityTargetsResponse(t.RequestId, 0, System.Collections.Immutable.ImmutableArray.Create(new Target(o.Type, o.Id)))));
+        TestHelpers.ResolveAll(eng);
+        CostModifierTests.Finish(eng);
+    }
 }

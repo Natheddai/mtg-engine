@@ -12,7 +12,7 @@ namespace MtgEngine.Tests;
 /// replay-from-log equality (CostModifierTests.Finish).</summary>
 public static class B1ProtectionTests
 {
-    private const string V = "0.25";
+    internal const string V = "0.25";
     private const string You = "{\"controller\":\"you\",\"of\":\"player\"}";
     private const string Host = "{\"of\":\"permanent\",\"relation\":\"host\"}";
     private const string YourCreatures = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}";
