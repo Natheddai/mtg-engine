@@ -515,6 +515,8 @@ public static class Describe
     private static string? GrantAffectedWho(string json)
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);
+        // 0.3.45 (v0.29, filteredAffected): "Other Samurai creatures you control".
+        if (d.RootElement.TryGetProperty("types", out _)) { string n = Noun(ParseSelector(json), true); return char.ToUpperInvariant(n[0]) + n[1..]; }
         var subs = d.RootElement.TryGetProperty("subtypes", out var se) ? se.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
         return subs.Count == 1 ? subs[0] + "s you control" : null;
     }
@@ -552,6 +554,7 @@ public static class Describe
                 => $"{who} {V("has", "have")} myriad{tail}.", // 0.3.42 (702.116a): a granted keyword reads as the keyword
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
                 GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
+            "modifyPT" when s.Amounts != null => StaticAmountSentence(who, V("gets", "get"), s.Amounts, tail), // 0.3.45 (v0.29)
             "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
             "definePT" => $"{who} {V("has", "have")} base power and toughness {s.Power}/{s.Toughness}{tail}.",
             "setPT" => $"{who} {V("becomes", "become")} {s.Power}/{s.Toughness}{tail}.",
@@ -1073,6 +1076,25 @@ public static class Describe
         string noun = subs.Count > 0 ? string.Join(" ", subs) : string.Join(" ", types);
         if (count == 1) n = Article(noun);
         return $"{n} {noun} {tokens}";
+    }
+
+    /// <summary>0.3.45 (v0.29): a static modifyPT whose power and toughness are the same computed amount: "gets +1/+1 for each land
+    /// you control", "gets +1/+1 for each point of bushido it has". Any other pair is the marker.</summary>
+    private static string StaticAmountSentence(string who, string gets, string amountsJson, string tail)
+    {
+        using var d = JsonDocument.Parse(amountsJson);
+        if (!d.RootElement.TryGetProperty("power", out var p) || !d.RootElement.TryGetProperty("toughness", out var t) || p.GetRawText() != t.GetRawText()) return Marker;
+        string kind = p.GetProperty("kind").GetString()!;
+        var a = kind == "count" ? ComputedAmount.FromJson(p) : null;
+        string? each = kind switch
+        {
+            "count" when a!.Of != null => Noun(a.Of, false),
+            "keywordValue" when p.TryGetProperty("keyword", out var k) => $"point of {k.GetString()} it has",
+            _ => null,
+        };
+        if (each == null) return Marker;
+        int n = a?.Times ?? 1;
+        return $"{who} {gets} +{n}/+{n} for each {each}{tail}.";
     }
 
     /// <summary>0.3.39: "X is the number of Dwarves you control." (a computed amount, read when the effect is applied, 608.2h).</summary>

@@ -356,7 +356,7 @@ public static class CostModifierTests
     internal static void OracleAgrees(string card, string version, CardDefinition d)
     {
         var r = (_oracle ??= new ManifestOracle(DslCapabilities.ToJson())).Check(card, version);
-        Assert.Equal(d.Supported, r.Supported, "oracle vs loader: " + card);
+        Assert.Equal(d.Supported, r.Supported, "oracle vs loader (" + r.Cause + "): " + card);
         if (!d.Supported) Assert.Equal(d.UnsupportedCause, r.Cause, "oracle cause: " + card);
     }
     internal static void Rejected(string card, string cause, string reasonPart, string version = "0.16")

@@ -411,10 +411,16 @@ public sealed class ManifestOracle
         var mc = Str(o, "manaCost");
         if (mc == null) return;
         foreach (var sym in syms.EnumerateArray()) if (mc.Contains("{" + sym.GetString() + "}", StringComparison.Ordinal)) Bad("Unimplemented");
+        if (PhyrexianOk(mc, "manaCost")) return;
         NameSymbols(mc);
     }
 
     private bool HybridInVersion() => V.TryGetProperty("manaPatternHybrid", out var h) && InVersion(h);
+    /// <summary>0.3.45 (C4 review finding): manifest `manaPatternPhyrexian` (from its `since`, only where its `where` names): a whole
+    /// mana string the pattern reads holds single-colour Phyrexian symbols the engine accepts there (107.4f, D77).</summary>
+    private bool PhyrexianOk(string text, string where) => V.TryGetProperty("manaPatternPhyrexian", out var ph) && InVersion(ph)
+        && ph.GetProperty("where").EnumerateArray().Any(w => w.GetString() == where)
+        && System.Text.RegularExpressions.Regex.IsMatch(text, ph.GetProperty("pattern").GetString()!);
 
     /// <summary>0.3.38 (manifest `v06.manaSymbolUnknown`, F1): each symbol of <paramref name="text"/> that neither `manaPattern` nor
     /// (from its `since`) `manaPatternHybrid` reads, and that `manaCostUnimplementedSymbols` doesn't already name, is that cause by
@@ -438,6 +444,9 @@ public sealed class ManifestOracle
     {
         var node = Str(a, "static");
         if (node == null || !V.GetProperty("staticNodes").TryGetProperty(node, out var rule)) return;
+        // 0.3.45 (manifest v06.staticAmountNodes): an amount object in power/toughness only on these nodes.
+        if (V.TryGetProperty("staticAmountNodes", out var san) && !Has(san.GetProperty("nodes"), node))
+            foreach (var pf in new[] { "power", "toughness" }) if (Prop(a, pf, out var pv) && pv.ValueKind == JsonValueKind.Object) Bad("Unimplemented");
         var allowed = rule.GetProperty("allowed"); var required = rule.GetProperty("required");
         foreach (var f in V.GetProperty("abilityKinds").GetProperty("static").GetProperty("fields").EnumerateObject().Select(p => p.Name))
         {
@@ -525,6 +534,7 @@ public sealed class ManifestOracle
                 break;
             case "mana":
                 if (v.ValueKind != JsonValueKind.String) Bad("Structure");
+                else if (name == "cost" && Str(owner, "static") == "attackCost" && PhyrexianOk(v.GetString()!, "attackCost.cost")) { }
                 else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("manaPattern").GetString()!) && !NameSymbols(v.GetString()!)
                     && !(HybridInVersion() && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("manaPatternHybrid").GetProperty("pattern").GetString()!))) Bad("Parameter");
                 break;
@@ -609,6 +619,12 @@ public sealed class ManifestOracle
                     if (ok && w == null && pos == "staticAffected" && V.TryGetProperty("playerAffected", out var pa) && InVersion(pa) && Str(owner, "static") is string pst
                         && Has(pa.GetProperty("nodes"), pst) && Str(v, "of") == Str(pa, "of") && Str(v, "controller") == Str(pa, "controller")
                         && v.EnumerateObject().All(x => Has(pa.GetProperty("fields"), x.Name))) break;
+                    // 0.3.45 (manifest v06.filteredAffected): a modifyPT / grantKeyword / grantAbility static's group "other Samurai creatures
+                    // you control": of and mode as given, only `fields`, at least one of `requiredOneOf` non-empty; no word.
+                    if (ok && w == null && pos == "staticAffected" && V.TryGetProperty("filteredAffected", out var fa) && InVersion(fa) && Str(owner, "static") is string fst
+                        && Has(fa.GetProperty("nodes"), fst) && Str(v, "of") == Str(fa, "of") && Str(v, "mode") == Str(fa, "mode")
+                        && v.EnumerateObject().All(x => Has(fa.GetProperty("fields"), x.Name))
+                        && fa.GetProperty("requiredOneOf").EnumerateArray().Any(r => Prop(v, r.GetString()!, out var rv) && rv.ValueKind == JsonValueKind.Array && rv.GetArrayLength() > 0)) break;
                     if (ok && w == null && !watcher && !trigTarget && pos is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource") Bad("Unimplemented");
                     if (ok && w != null && pos == "target" && kind != null) lastWord = w; // T1: by position, not field name (attach names its chosen target `to`)
                     break;
@@ -808,7 +824,8 @@ public sealed class ManifestOracle
         // 0.3.25: `supportedSince` turns a defined kind on from that MINOR; `implementedPositions` limits where.
         bool supported = Flag(kind, "supported") || (Prop(kind, "supportedSince", out var ss) && int.Parse(ss.GetString()!.Split('.')[1]) <= minor);
         if (!supported) Bad("Unimplemented");
-        else if (Prop(kind, "implementedPositions", out var ip) && !Has(ip, Str(spec, "position")!)) Bad("Unimplemented");
+        else if (Prop(kind, "implementedPositions", out var ip) && !Has(ip, Str(spec, "position")!)
+            && !(Prop(kind, "implementedPositionsSince", out var ips) && Prop(ips, Str(spec, "position")!, out var ipv) && int.Parse(ipv.GetString()!.Split('.')[1]) <= minor)) Bad("Unimplemented"); // 0.3.45
     }
 
     /// <summary>0.3.25 (manifest `v06.amount.computedSlots`, `computedOwners`): a computed amount (kind not `fixed`) only in those slots

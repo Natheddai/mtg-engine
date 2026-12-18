@@ -87,6 +87,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D77 | 0.3.42, card batch 4 (attack costs, Phyrexian) | Attack costs are a staged, cancelable `AttackCostRequest` after attackers are declared (508.1h); Phyrexian symbols are a hybrid half paid with mana or 2 life (`HybridAs` "P"); the sandbox and the random agent pay mana when the pool can, a seat always chooses; narrows O-45 to hybrid Phyrexian |
 | D78 | 0.3.42, card batch 4 (combat and cast rules) | Extra combat phases are counted in state by `ExtraPhaseAddedEvent`; block requirements are obeyed to the maximum by a bounded search whose path is logged; cast prohibitions are rule statics checked when a cast is offered and when it starts; myriad tokens are an `AttackerAddedEvent` with declared approximations |
 | D79 | 0.3.44, E5a (616.1f for draws, life, moves) | Draws, life changes and moves that are not entries go through D76's step loop (one application at a time, re-checked, re-asked over a new set, 616.2); entries, 903.9b events and moves a replacement could send onto the battlefield keep their pass; closes O-26 |
+| D80 | 0.3.45, E5b part 1 (static computed amounts) | A `modifyPT` static may carry an amount evaluated in layer 7c on every read (never cached); `keywordValue` sums every bushido instance (declared approximation, Takeno); a static may affect a filtered group of permanents |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -950,3 +951,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   post-pass applies entry modifications and the commander return). (4) *SBA trap.* A re-ask for a death in an SBA pass re-keys
   the D1 mark to the new request (own bug found by `Test_E5a_Move_SecondOrder_Asked_After_Exile`). (5) `TestRestore0341` removed;
   `TestTriggerConditionIgnored` pinned by a test. Ablations: `TestStepAblation` NoRecheck, NoReask.
+- 2026-12-18 (0.3.45, E5b part 1) — **D80.** (1) *Static amounts (613.4c, 604.1).* A `modifyPT` static's `power`/`toughness` may be
+  an amount object (schema v0.29, `staticAmountNodes`). The loader keeps its JSON on `StaticDef.Amounts` and the effect entry;
+  `LayeredPT` evaluates it at each read in layer 7c (`EffectHooks.StaticAmount`), so a land played later counts at once
+  (Blackblade Reforged). Kinds: `count` and the new `keywordValue`. `setPT` still takes an int (a computed set is a CDA, 604.3).
+  (2) *Bushido value (declared approximation, Takeno).* No official ruling (review Q2): `keywordValue` adds up every bushido
+  instance on the affected creature (702.45b, each triggers separately), read from its effective triggers. (3) *Filtered
+  affected.* A static's `affected` may be `{of permanent, mode each, types/subtypes, controller, other, notTypes}` for
+  `grantAbility`, `grantKeyword` and `modifyPT` (manifest `filteredAffected`); it rides to the engine as the selector target.
+  (4) *Manifest.* `replacementSource` names what `replaces.source` reads (colors since 0.28); `amountSource` is unchanged.
+  Ablations: `TestStaticAmountCached`, `TestKeywordValueFirstOnly`.

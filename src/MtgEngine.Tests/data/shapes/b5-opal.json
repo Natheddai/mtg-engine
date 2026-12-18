@@ -1,0 +1,1 @@
+{"schemaVersion":"0.28","cards":[{"id":"opal_eye","oracleId":"oe","name":"Opal-Eye, Konda's Yojimbo","manaCost":"{1}{W}{W}","types":["Creature"],"subtypes":["Fox","Samurai"],"supertypes":["Legendary"],"power":1,"toughness":4,"keywords":["defender"],"abilities":[{"kind":"keyword","keyword":"bushido","n":1}]}]}

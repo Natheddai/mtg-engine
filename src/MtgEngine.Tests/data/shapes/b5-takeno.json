@@ -1,0 +1,3 @@
+{"schemaVersion":"0.29","cards":[{"id":"takeno","oracleId":"tk","name":"Takeno, Samurai General","manaCost":"{5}{W}","types":["Creature"],"subtypes":["Human","Samurai"],"supertypes":["Legendary"],"power":3,"toughness":3,"abilities":[
+{"kind":"keyword","keyword":"bushido","n":2},
+{"kind":"static","static":"modifyPT","affected":{"of":"permanent","mode":"each","controller":"you","types":["Creature"],"subtypes":["Samurai"],"other":true},"duration":"whileSourceRemains","power":{"kind":"keywordValue","keyword":"bushido","of":"affected"},"toughness":{"kind":"keywordValue","keyword":"bushido","of":"affected"}}]}]}

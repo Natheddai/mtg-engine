@@ -3,6 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.45, ruling ENGINE-2026-12-18-batch5, walkthrough go-ahead (PR 20): card batch 5 part 1 (schema v0.29, D80)
+- A `modifyPT` static's power/toughness may be an amount (layer 7c, read on every look): `count` (Blackblade Reforged) and new
+  `keywordValue` (Takeno: the sum of every bushido instance, declared approximation). Static `affected` may be a filtered group
+  ("other Samurai creatures you control"). Manifest: `staticAmountNodes`, `filteredAffected`, `replacementSource` (Torbran's
+  `colors`, already read since 0.28; `amountSource` stays the watcher's).
+- Checker: Opal-Eye (defender) is not sent to attack; a dealsDamage watcher's `amountAtLeast` is driven (Dragonborn Champion);
+  an `addDamage` smoke probe (Torbran); Reliquary Tower's hand size is checked. `ManifestOracle` reads `manaPatternPhyrexian`.
+- CI test job timeout 45 to 75 minutes. O-51 holds D79's limits. INT-48/49 recorded for part 2. Part 2 (lists, "if you do",
+  Swords, Reaver Cleaver, Vrondiss) is left for a fresh session (HANDOFF).
+
 ## [Unreleased] — 0.3.44, ruling ENGINE-2026-12-18-batch5a, walkthrough go-ahead: 616.1f for draws, life and moves (schema unchanged, D79)
 - Draws, life changes and non-entry moves are replaced one application at a time (D76's step loop, now shared): each step
   re-checks what applies, a newly applicable replacement is offered (616.2), and a new set of two or more is asked again.
