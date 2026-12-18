@@ -4,16 +4,16 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 2000 -->
-- **Version:** engine 0.3.43, DSL schema v0.28, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` stays at 0.3.42 (W1 changes no
-  behaviour or API; the next feature release builds 0.3.44's folders). CI `dist-check` rebuilds the newest folders.
-- **Last slice:** W1 (ruling `ENGINE-2026-12-18-warnings-cleanup`): build warnings 54 to 0, `TreatWarningsAsErrors` in all
-  three `.csproj` files; fuzz digest byte-identical to 0.3.42. Report in `reports/` (2026-12-18). Waits on its review.
+- **Version:** engine 0.3.44, DSL schema v0.28, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.44 (built from the
+  E5a code commit). CI `dist-check` rebuilds the newest folders.
+- **Last slice:** E5a (ruling `ENGINE-2026-12-18-batch5a`, walkthrough go-ahead on PR 19): 616.1f for draws, life changes
+  and moves not to the battlefield (D79, O-26 closed); test switch `TestRestore0341` removed; INT-46. Report in `reports/` (2026-12-18). Waits on its review (PR 19).
 - **Next 3 slices** (milestone 3, plan in the reviewer repo `notes/milestone-3-plan.md`):
-  1. Review and merge of W1. Goal: 0 warnings, CI fails on a new one.
-  2. C4, compiler step for batch 4 (not this repo). Goal: the compiler emits batch 4's shapes.
-  3. E5, card batch 5, engine half (ruling needed; walkthrough first; Reaver Cleaver joins it).
-- **W1 finding:** `GameEngine.TestRestore0341` and `TestTriggerConditionIgnored` are never set by any code; the
-  `restore-0.3.41` digest leaves batch 4's cards out but does not run the 0.3.41 damage pass. Reviewer to rule.
+  1. Review and merge of E5a. Goal: every non-entry event re-checked and re-asked per 616.1f, both orders tested.
+  2. E5b, card batch 5 (Reaver Cleaver; engine fixes for C4's held-back Torbran, Dragonborn Champion, Opal-Eye).
+  3. C5, compiler step for batch 5 (not this repo).
+- **D79 limits:** a move redirected onto the battlefield keeps the old single pass (entry path); a nested step order
+  inside an emission is not staged. Detail in D79.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
@@ -22,7 +22,7 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
 ## Open items <!-- budget 5000 -->
-One line each; full text in the archive block.
+One line each; full text in the archive block. Closed: O-26 (0.3.44, D79).
 - **O-50** Activations could offer every legal target now that cancel exists (601.2c); target-dependent reduction offer.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).
 - **O-47** Entry choices are not asked for tokens (D71).
@@ -39,7 +39,6 @@ One line each; full text in the archive block.
 - **O-34** 704.5h deathtouch damage is kept until cleanup (SBA, walkthrough first).
 - **O-35** 615.12 "damage can't be prevented" not built.
 - **O-36** `optional` and `search` through delayed triggers.
-- **O-26** 616.1f for non-entry, non-damage events (draws, life, moves); damage done in D76.
 - **O-27** Computed amounts not yet: X, dice, "this way", `triggerObject`, statics/replacements, non-permanent counts.
 - **O-1** Faithful Aura entry (host chosen before 616.1 ordering; declared approximation).
 - **O-2** Retire the pre-Foundations damage-assignment order (510.1c-d); combat + decision type, walkthrough first.
