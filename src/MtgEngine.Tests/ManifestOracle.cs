@@ -766,7 +766,9 @@ public sealed class ManifestOracle
         ok = true;
         Constraints("selector", s);
         if (bad.Count != before) { ok = false; return null; }
-        return wordOf.TryGetValue(position, out var m) && m.TryGetValue(Canon(s), out var w) ? w : null;
+        if (!(wordOf.TryGetValue(position, out var m) && m.TryGetValue(Canon(s), out var w))) return null;
+        // 0.3.47 (manifest v06.targetWordsSince): a word from a later MINOR is no word before it (the selector has no engine shape yet).
+        return V.TryGetProperty("targetWordsSince", out var tws) && Prop(tws, w, out var twv) && int.Parse(twv.GetString()!.Split('.')[1]) > minor ? null : w;
     }
 
     private void NestedSel(JsonElement v, string position)

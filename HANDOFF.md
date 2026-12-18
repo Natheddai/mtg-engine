@@ -4,16 +4,14 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.46, DSL schema v0.30, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.46 (built from the
-  E5b part 2 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E5b part 2 (ruling `ENGINE-2026-12-18-batch5`, go-ahead 13a79f7): effect lists in spells and triggers
-  (D81), "if you do"/"if you don't" (INT-49), Swords to Plowshares (INT-48), The Reaver Cleaver, Scourge of Valkas,
-  Warstorm Surge, Dragon Tempest, the Vrondiss loop test, the reviewer's three added tests. Report in `reports/`.
-- **Stop:** after this slice merges, all work stops for Sir's reassessment; start nothing until he says go.
-- **Next 3 slices once he does** (milestone 3, plan in the reviewer repo `notes/milestone-3-plan.md`):
-  1. C5, compiler step for batch 5 (not this repo).
-  2. E6a.
-  3. E6b.
+- **Version:** engine 0.3.47, DSL schema v0.31, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.47 (built from the
+  E6a part 1 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E6a part 1 (ruling `ENGINE-2026-12-18-batch6a`): `destroy` on any permanent type by target word
+  (`targetPermanent`/`targetArtifact`/`targetEnchantment`; spell, activated, trigger; D82). Hedge-Mage, Argentum Armor,
+  Hoard-Smelter Dragon. Report in `reports/`.
+- **Waiting:** the E6a part 2 walkthrough `docs/walkthroughs/2026-12-18-batch6a-part2.md` (discard costs, `discard`, scry,
+  zone returns, blinks, linked exile; four reviewer questions at its end). No part 2 code until go-ahead; it needs an Opus
+  builder (decision types, pause/resume). Then E6b.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
@@ -23,9 +21,9 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
 Green Sun's Twilight (E7a, with X); Path to Exile, Mask of Memory, Imperial Oath, Sword of the Animist, Chain Reaction,
-Magmaquake (E6a); Blacksmith's Skill, Tyvar's Stand (E6a/E7a); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
-Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are not an engine card type yet: the Cleaver's
-"or planeswalker" is in the schema and manifest only. Effect lists hold at most 2 effects (`maxEffects`).
+Magmaquake (E6a part 2); Blacksmith's Skill, Tyvar's Stand (E6a part 2/E7a); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
+Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are not an engine card type yet.
+Effect lists hold at most 2 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table.
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81).

@@ -1982,6 +1982,7 @@ public sealed partial class GameEngine
     /// chosen target, or dealt by the trigger object.</summary>
     private static bool IsB2Effect(AbilityEffect e)
         => e.Effect == CardEffect.AddCounters
+           || (e.Effect == CardEffect.DestroyTargetCreature && e.Word == "chosenTarget") // 0.3.47 (v0.31): destroy target [permanent]
            || (e.Effect == CardEffect.DamageAny && (e.Word is "triggerPlayer" or "chosenTarget" or "group" || e.DamageSource != null || e.AmountFromEvent)); // 0.3.38: group (§5)
 
     /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §4-§5): one triggered effect on its subject, read now (608.2h):
@@ -2020,6 +2021,18 @@ public sealed partial class GameEngine
                     Append(e.CounterKind == "hone" ? new CounterChangedEvent(0, id, o.HoneCounters + n, "hone") : new CounterChangedEvent(0, id, o.PlusOneCounters + n));
                 }
             return RunTail(tail, null);
+        }
+        if (e.Effect == CardEffect.DestroyTargetCreature)
+        {
+            // 0.3.47 (v0.31, E6a; 701.8a, 702.12b): the chosen target, rechecked by the caller (608.2b); indestructible permanents are not
+            // destroyed. The move is routed (I6) and may pause; the tail runs after it.
+            var dtail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects);
+            if (chosen is { Type: TargetType.Permanent } dct && OnBf(dct.Id, out var dobj) && !HasKeyword(dobj, Keywords.Indestructible))
+            {
+                MoveZone(dct.Id, Zone.Graveyard, top.StackId, "destroyed", tail: dtail);
+                return !Paused();
+            }
+            return RunTail(dtail, null);
         }
         // Damage.
         int amount = e.AmountFromEvent ? e.EventAmount ?? 0 : e.Amount is ComputedAmount da
@@ -3570,13 +3583,18 @@ public sealed partial class GameEngine
 
     /// <summary>The spell's chosen-target selector (0.3.0, slice A2): its spellTriples target word, read through the
     /// v06 `target` shorthand table. Null for a spell without a chosen target.</summary>
+    /// <summary>TEST-ONLY ablation (0.3.47, Batch6aDestroyTests): a destroy spell's target selector is the creature word whatever its word.</summary>
+    internal static bool TestDestroyCreatureOnly;
     private static Selector? SpellTargetSelector(CardDefinition def) => Selectors.Shorthand("target", def.Effect switch
     {
         CardEffect.DamageAny or CardEffect.LoseLife => def.TargetType switch
         {
             "creature" => "targetCreature", "any" => "targetAny", "player" => "targetPlayer", "opponent" => "targetOpponent", _ => null,
         },
-        CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.AddCounters or CardEffect.MoveZoneTo => "targetCreature",
+        CardEffect.DestroyTargetCreature when TestDestroyCreatureOnly => "targetCreature", // TEST-ONLY ablation (Batch6aDestroyTests)
+        CardEffect.DestroyTargetCreature => def.TargetType switch // 0.3.47 (v0.31, E6a): destroy of any permanent type, by its word
+        { "permanent" => "targetPermanent", "artifact" => "targetArtifact", "enchantment" => "targetEnchantment", _ => "targetCreature" },
+        CardEffect.CopyPermanent or CardEffect.AddCounters or CardEffect.MoveZoneTo => "targetCreature",
         CardEffect.CounterTargetSpell or CardEffect.CopySpell => "targetSpell",
         CardEffect.Attach => "targetCreatureYouControl", // AE: equip (702.6a), the controller read through the derived view (301.5b)
         CardEffect.GrantKeyword => def.TargetType == "creature" ? "targetCreature" : DslVocabulary.TargetArtifactOrCreatureYouControl, // G1: Concerted Care; 0.3.35: target creature
@@ -3622,6 +3640,7 @@ public sealed partial class GameEngine
             // offers players; planeswalkers have no engine kind yet, so "any" = creatures + players.
             bool wantCreatures = def.TargetType is "creature" or "any"
                 || def.Effect == CardEffect.GrantKeyword // G1: permanents, the selector (artifact or creature you control) decides
+                || (def.Effect == CardEffect.DestroyTargetCreature && def.TargetType is "permanent" or "artifact" or "enchantment") // 0.3.47 (v0.31): the word's selector decides
                 || (def.Effect != CardEffect.DamageAny && def.TargetType is "" or null);
             if (wantCreatures) foreach (var id in State.Battlefield)
             {
@@ -3678,6 +3697,7 @@ public sealed partial class GameEngine
                 try { od = Cards.Get(o.DefinitionId); } catch { return $"Unknown target {t.Id}."; }
                 if (!TargetMatches(sel, PermanentCandidate(o), caster))
                     return def.Effect == CardEffect.GrantKeyword && def.TargetType != "creature" ? $"Target {t.Id} ({od.Name}) is not an artifact or creature you control."
+                        : def.Effect == CardEffect.DestroyTargetCreature && def.TargetType is "permanent" or "artifact" or "enchantment" ? $"Target {t.Id} ({od.Name}) is not a legal {def.TargetType} target." // 0.3.47
                         : $"Target {t.Id} ({od.Name}) is not a creature{(def.Effect == CardEffect.Attach ? " you control" : "")}.";
                 if (!QualityMatches(def, o, caster)) return $"Target {t.Id} ({od.Name}) doesn't have this equip ability's quality (702.6c).";
                 if (WhyUntargetable(o, caster, def.Colors) is string why1) return $"Target {od.Name} #{t.Id} {why1}";

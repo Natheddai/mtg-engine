@@ -694,7 +694,9 @@ public sealed class V06Checker
         ok = true;
         Constraints("selector", s);
         if (F.Count != before) { ok = false; return null; }
-        return _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(s), out var w) ? w : null;
+        return _wordByCanon.TryGetValue(position, out var m) && m.TryGetValue(Canon(s), out var w)
+            ? (DslVocabulary.TargetWordsSince.TryGetValue(w, out var wsince) && !InVersion(wsince) ? null : w) // 0.3.47: a word from a later MINOR is no word before it
+            : null;
     }
 
     /// <summary>0.3.37 (v0.26): positions of nested selectors (attachedBy, anyOf members): no `of`/`self` of their own; they read the

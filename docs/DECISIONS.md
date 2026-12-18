@@ -89,6 +89,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D79 | 0.3.44, E5a (616.1f for draws, life, moves) | Draws, life changes and moves that are not entries go through D76's step loop (one application at a time, re-checked, re-asked over a new set, 616.2); entries, 903.9b events and moves a replacement could send onto the battlefield keep their pass; closes O-26 |
 | D80 | 0.3.45, E5b part 1 (static computed amounts) | A `modifyPT` static may carry an amount evaluated in layer 7c on every read (never cached); `keywordValue` sums every bushido instance (declared approximation, Takeno); a static may affect a filtered group of permanents |
 | D81 | 0.3.46, E5b part 2 (effect lists) | A spell's or triggered ability's list of up to 2 effects runs through the one effect runner (as activated lists do); `ifYouDidNot`; "its controller" is the target's last-known controller; an optional action that can't be done when reached counts as not done |
+| D82 | 0.3.47, E6a part 1 (destroy any permanent type) | `destroy` is one effect for every permanent type: the type is the chosen target's selector word (`targetPermanent`, `targetArtifact`, `targetEnchantment`, v0.31), read by the same target legality as `targetCreature`; the spell, activated and triggered paths share the one resolution; the words are version-gated by `targetWordsSince` (checker, loader and manifest oracle) |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -972,3 +973,9 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (4) *Trigger object.* `statOf` of the trigger object (LKI) and `grantKeyword` on it from `entersBattlefield` watchers.
   (5) *Count from the event.* A damage trigger's `createToken` count `eventAmount` is the damage stamped on the trigger.
   Ablations: `ListAblation.FirstEffectOnly`, `AskImpossible`, `TargetControllerLive`, `TestAffectedPrintedSubtypes`.
+- 2026-12-18 (0.3.47, E6a part 1) — **D82.** *Destroy any permanent type (701.8a, 115.1, 702.12b).* A destroy effect's chosen target
+  is named by a word whose selector is a shorthand (`targetPermanent`, `targetArtifact`, `targetEnchantment`); the spell
+  (`CardDefinition.TargetType` "permanent" | "artifact" | "enchantment"), the activated ability (it reuses the spell triple) and the
+  triggered ability (`TriggerDef.TargetSpec`, resolved in `ResolveB2Effect`) all take legal targets and check them on resolution
+  through the one selector. The words are v0.31-only: the checker, the pre-0.6 loader (named refusal) and the manifest oracle
+  (`v06.targetWordsSince`) refuse them before it. Ablation: `GameEngine.TestDestroyCreatureOnly`. No per-card code (I9).

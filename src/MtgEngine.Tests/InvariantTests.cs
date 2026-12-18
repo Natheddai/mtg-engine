@@ -636,7 +636,7 @@ public static class InvariantTests
             string.Join(",", root.GetProperty("spellTriples").EnumerateArray().Select(e => e.GetProperty("node").GetString() + "/" + e.GetProperty("target").GetString() + "/" + e.GetProperty("targets").GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.SpellTriples.Select(x => x.Target).Concat(DslVocabulary.ActivatedShapes.Select(a => a.Target)).Distinct().OrderBy(x => x, StringComparer.Ordinal)),
             string.Join(",", root.GetProperty("effectTargets").EnumerateArray().Select(e => e.GetString())));
-        Assert.False(root.GetProperty("effectTargets").EnumerateArray().Any(e => e.GetString() == "targetPermanent"), "targetPermanent is not an accepted effect target");
+        Assert.True(root.GetProperty("effectTargets").EnumerateArray().Any(e => e.GetString() == "targetPermanent"), "targetPermanent is an accepted effect target from v0.31 (0.3.47: destroy any permanent; manifest v06.targetWordsSince)");
         Assert.Equal(string.Join(",", DslVocabulary.SelfScopedTriggerEvents),
             string.Join(",", root.GetProperty("selfScopedTriggerEvents").EnumerateArray().Select(e => e.GetString())));
         Assert.Equal(string.Join(",", DslVocabulary.EffectsPerAbility.Select(e => e.Kind + "=" + e.Count)),
@@ -680,7 +680,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.31", "9.9" })
+        foreach (var v in new[] { "1.0", "0.32", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }
