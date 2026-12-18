@@ -342,7 +342,11 @@ public sealed class V06Checker
         }
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
-        if (s.GetString() != "attackCost") KeywordParams(a, s.GetString() == "grantKeyword"); // 0.3.42: attackCost's own `cost` (its field table)
+        if (s.GetString() != "attackCost") KeywordParams(a, s.GetString() == "grantKeyword");
+        // 0.3.45 (v0.29, §2): an amount object only in modifyPT (definePT / setPT keep integers: a computed set would be a CDA, 604.3).
+        if (!V06Tables.StaticAmountNodes.Contains(s.GetString()!, StringComparer.Ordinal))
+            foreach (var f in new[] { "power", "toughness" })
+                if (a.TryGetProperty(f, out var pv) && pv.ValueKind == JsonValueKind.Object) Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with an amount object for '{f}' not implemented"); // 0.3.42: attackCost's own `cost` (its field table)
         // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
         // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
         if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
@@ -515,6 +519,11 @@ public sealed class V06Checker
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
                         && ctx.Owner is System.Text.Json.JsonElement gae && gae.TryGetProperty("static", out var gan) && gan.ValueKind == JsonValueKind.String
                         && V06Tables.GrantAffectedNodes.Contains(gan.GetString()!, StringComparer.Ordinal) && V06Tables.IsGrantAffectedShape(v))
+                        break;
+                    // 0.3.45 (v0.29, §3): a modifyPT / grantKeyword / grantAbility static's filtered affected (manifest filteredAffected).
+                    if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch5Since)
+                        && ctx.Owner is System.Text.Json.JsonElement fae && fae.TryGetProperty("static", out var fan) && fan.ValueKind == JsonValueKind.String
+                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v))
                         break;
                     // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
@@ -751,7 +760,8 @@ public sealed class V06Checker
         }
         bool supported = ak.Supported || (ak.SupportedSince != null && InVersion(ak.SupportedSince));
         if (!supported) Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' not implemented");
-        else if (ak.ImplementedPositions != null && !ak.ImplementedPositions.Contains(spec.Position!))
+        else if (ak.ImplementedPositions != null && !ak.ImplementedPositions.Contains(spec.Position!)
+                 && !(ak.ImplementedPositionsSince != null && ak.ImplementedPositionsSince.TryGetValue(spec.Position!, out var ips) && InVersion(ips)))
             Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' not implemented in {spec.Position}");
     }
 
@@ -1073,11 +1083,25 @@ public sealed class V06Checker
                             if ((string?)ga["kind"] == "triggered") ReduceTriggered(ga, chk);
                             else { ReduceActivateIf(ga); chk.ReduceEffects(ga); }
                         }
+                        // 0.3.45 (v0.29, §2): a static modifyPT's amount object: `fixed` is its integer; a computed kind rides whole
+                        // (`computedAmounts.<slot>`, the slot keeps 0); the engine reads it on every read in layer 7c (611.3a).
+                        if ((string?)a["static"] == "modifyPT")
+                            foreach (var slot in new[] { "power", "toughness" })
+                                if (a[slot] is JsonObject sao)
+                                {
+                                    if ((string?)sao["kind"] == "fixed") { a[slot] = (int)sao["n"]!; continue; }
+                                    if (a["computedAmounts"] is not JsonObject scm) a["computedAmounts"] = scm = new JsonObject();
+                                    scm[slot] = sao.DeepClone();
+                                    a[slot] = 0;
+                                }
                         if (a["affected"] is JsonNode aff)
                         {
                             // 0.3.42 (§8): a grantAffected selector has no word: the static's target is the selector itself.
                             string? aw = chk.TryWordNode("staticAffected", aff);
                             if (aw == null && (string?)a["static"] == "grantAbility" && aff is JsonObject afo && IsGrantAffectedNode(afo)) aw = afo.ToJsonString();
+                            // 0.3.45 (v0.29, §3): a filtered affected rides whole too (the checker gated the version and the node).
+                            if (aw == null && V06Tables.FilteredAffectedNodes.Contains((string?)a["static"] ?? "", StringComparer.Ordinal) && aff is JsonObject ffo
+                                && IsFilteredAffectedNode(ffo)) aw = ffo.ToJsonString();
                             if (aw == null && V06Tables.PlayerAffectedNodes.Contains((string?)a["static"] ?? "", StringComparer.Ordinal) && aff is JsonObject pao
                                 && (string?)pao["of"] == "player" && (string?)pao["controller"] == "you" && pao.Count == 2) aw = "you"; // 0.3.42 (§8)
                             a["target"] = aw; a.Remove("affected");
@@ -1125,6 +1149,7 @@ public sealed class V06Checker
         return V06Tables.IsAlsoTargetSlot(d.RootElement, slot) && d.RootElement.TryGetProperty(slot, out var v) && V06Tables.IsTriggerTargetShape(v);
     }
 
+    private static bool IsFilteredAffectedNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsFilteredAffectedShape(d.RootElement); }
     private static bool IsGrantAffectedNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGrantAffectedShape(d.RootElement); }
     private static bool IsCombatNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsCombatTargetShape(d.RootElement); }
 

@@ -289,7 +289,9 @@ public sealed record TriggerDef(
     // 0.3.38 (v0.27, §5; 508.3d): attacks with at least this many matching attackers (0 = no threshold); implies one trigger.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0,
     // 0.3.42 (v0.28, §1.6): dealsDamage watcher over any source: one source's final damage to one recipient is at least this (0 = none).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AmountAtLeast = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AmountAtLeast = 0,
+    // 0.3.45 (v0.29, §2): the keyword ability this trigger is the expansion of ("bushido"; read by a static's keywordValue amount).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeywordOf = null
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>
@@ -334,7 +336,8 @@ public sealed record StaticDef(
     List<string>? RemoveSubtypes = null, // changeTypes removals (subtypes)
     string? WhileCond = null, // 0.3.36 (v0.25): asLongAs host | turn | controls-with-a-selector condition, v0.6 JSON (EffectHooks.StaticConditionHolds)
     string? Zone = null, // 0.3.36 (v0.25): "graveyard" = functions from its owner's graveyard (113.6b); null = battlefield
-    int? GrantIndex = null // 0.3.36 (v0.25): grantAbility: index into the source definition's GrantedAbilities
+    int? GrantIndex = null, // 0.3.36 (v0.25): grantAbility: index into the source definition's GrantedAbilities
+    string? Amounts = null // 0.3.45 (v0.29): modifyPT's computed amounts ({"power":…,"toughness":…}, v0.6 JSON), read in layer 7c (EffectHooks.StaticAmount)
 );
 
 /// <summary>0.3.36 (v0.25, 113.10, 613.1f): one ability a grantAbility static gives ("equipped creature has '...'"): exactly one of an

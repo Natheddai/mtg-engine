@@ -820,7 +820,13 @@ public static class EffectHooks
         var ops = LayerEntriesFor(obj, 7, controller, types, state, cards);
         foreach (var e in ops.Where(e => e.Node == "definePT")) { p = e.Power; t = e.Toughness; }
         foreach (var e in ops.Where(e => e.Node == "setPT")) { p = e.Power; t = e.Toughness; }
-        foreach (var e in ops.Where(e => e.Node is "pump" or "modifyPT")) { p += e.Power; t += e.Toughness; } // "pump": pre-0.2.9 log compat
+        foreach (var e in ops.Where(e => e.Node is "pump" or "modifyPT")) // "pump": pre-0.2.9 log compat
+        {
+            if (e.Amounts == null) { p += e.Power; t += e.Toughness; continue; }
+            // 0.3.45 (v0.29, §2; 611.3a, 613.4c, I10): a static's computed amount is read now, on every read, never stored.
+            p += StaticAmount(e, "power", e.Power, obj, state, cards);
+            t += StaticAmount(e, "toughness", e.Toughness, obj, state, cards);
+        }
         p += obj.PlusOneCounters; t += obj.PlusOneCounters; // 7d: counters
         // 0.3.37 (v0.26, 122.1j, 613.4c, INT-25): +1/+0 per hone counter on each Equipment attached to it. Read from the counters, not from
         // an ability (losing all abilities doesn't stop it); derived, never cached (I10): unattach, leaving, removal change it at once.
@@ -831,6 +837,39 @@ public static class EffectHooks
                     p += eq.HoneCounters;
         return (p, t);
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.Json.JsonElement> _staticAmounts = new(StringComparer.Ordinal);
+    /// <summary>TEST-ONLY ablation (0.3.45, E5b): a static's computed amount is read once, at the entry's first read, and kept (the bug
+    /// 611.3a rules out; Blackblade must see a land played later).</summary>
+    internal static bool TestStaticAmountCached;
+    internal static bool TestKeywordValueFirstOnly; // ablation: only the first bushido instance counts
+    private static readonly Dictionary<(int, string), int> _staticAmountCache = new();
+
+    /// <summary>0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §2): a static modifyPT's amount for one affected object, read in layer 7c.
+    /// `count` counts permanents through the characteristics view (I21; the loader refuses power/toughness in it, so no 613.8 loop) with
+    /// the source's "you" (I23); `keywordValue` sums the N of every instance of the keyword the affected object has (702.45b; DECISIONS
+    /// D80: Takeno's sum is a declared approximation).</summary>
+    internal static int StaticAmount(ContinuousEffectEntry e, string slot, int dflt, GameObject obj, GameState state, CardDatabase cards)
+    {
+        var root = _staticAmounts.GetOrAdd(e.Amounts!, j => { using var d = System.Text.Json.JsonDocument.Parse(j); return d.RootElement.Clone(); });
+        if (!root.TryGetProperty(slot, out var a)) return dflt;
+        if (TestStaticAmountCached && _staticAmountCache.TryGetValue((e.Id, slot), out int cached)) return cached;
+        int v;
+        if (a.GetProperty("kind").GetString() == "keywordValue")
+        {
+            string kw = a.GetProperty("keyword").GetString()!;
+            var inst = EffectiveTriggers(obj, state, cards).Where(tr => tr.KeywordOf == kw && tr.Pump != null).Select(tr => tr.Pump!.Power);
+            v = TestKeywordValueFirstOnly ? inst.FirstOrDefault() : inst.Sum(); // D80: every instance counts (702.45b)
+        }
+        else
+        {
+            if (!state.Objects.TryGetValue(e.SourceObjectId, out var src)) return dflt;
+            v = Amounts.Evaluate(ComputedAmount.FromJson(a), new AmountContext(SourceYou(src, state, cards, StoredCtl.Layers), src.Id, null, null, _ => null), state, cards);
+        }
+        if (TestStaticAmountCached) _staticAmountCache[(e.Id, slot)] = v;
+        return v;
+    }
+    internal static void ResetStaticAmountCache() => _staticAmountCache.Clear();
 
     /// <summary>asLongAs while clause (same shapes as intervening-if): controls
     /// a named permanent, or controls the designated commander.</summary>

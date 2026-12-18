@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.44",
-  "dsl": "0.28",
+  "engine": "0.3.45",
+  "dsl": "0.29",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -29,7 +29,8 @@
     "0.25",
     "0.26",
     "0.27",
-    "0.28"
+    "0.28",
+    "0.29"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -1491,6 +1492,35 @@
       ],
       "nodes": [
         "grantAbility"
+      ]
+    },
+    "staticAmountNodes": {
+      "nodes": [
+        "modifyPT"
+      ],
+      "since": "0.29"
+    },
+    "filteredAffected": {
+      "since": "0.29",
+      "of": "permanent",
+      "mode": "each",
+      "fields": [
+        "controller",
+        "mode",
+        "notTypes",
+        "of",
+        "other",
+        "subtypes",
+        "types"
+      ],
+      "requiredOneOf": [
+        "subtypes",
+        "types"
+      ],
+      "nodes": [
+        "grantAbility",
+        "grantKeyword",
+        "modifyPT"
       ]
     },
     "playerAffected": {
@@ -3201,7 +3231,37 @@
             "token",
             "types"
           ],
-          "countOf": "permanent"
+          "countOf": "permanent",
+          "implementedPositionsSince": {
+            "static": "0.29"
+          }
+        },
+        "keywordValue": {
+          "evaluatedAt": "layer",
+          "positions": [
+            "static"
+          ],
+          "supported": false,
+          "params": {
+            "keyword": {
+              "type": "enum",
+              "required": true,
+              "values": [
+                "bushido"
+              ],
+              "nonEmpty": false
+            },
+            "of": {
+              "type": "enum",
+              "required": true,
+              "values": [
+                "affected"
+              ],
+              "nonEmpty": false
+            }
+          },
+          "since": "0.29",
+          "supportedSince": "0.29"
         },
         "greatest": {
           "evaluatedAt": "resolve",
@@ -4340,9 +4400,11 @@
             "nonEmpty": false
           },
           "power": {
-            "type": "int",
+            "type": "amount",
             "required": false,
-            "nonEmpty": false
+            "position": "static",
+            "nonEmpty": false,
+            "amountObjectSince": "0.29"
           },
           "removeSubtypes": {
             "type": "strlist",
@@ -4435,9 +4497,11 @@
             "since": "0.25"
           },
           "toughness": {
-            "type": "int",
+            "type": "amount",
             "required": false,
-            "nonEmpty": false
+            "position": "static",
+            "nonEmpty": false,
+            "amountObjectSince": "0.29"
           },
           "while": {
             "type": "condition",
@@ -7910,6 +7974,19 @@
       "fields": [
         "controller",
         "of"
+      ],
+      "since": "0.28"
+    },
+    "replacementSource": {
+      "event": "damage",
+      "position": "replaces.source",
+      "of": "any",
+      "fields": [
+        "anyColors",
+        "colors",
+        "controller",
+        "of",
+        "types"
       ],
       "since": "0.28"
     },

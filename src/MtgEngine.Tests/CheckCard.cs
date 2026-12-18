@@ -376,7 +376,18 @@ public static class CheckCard
         if (me < 0) throw new Exception("land did not enter the battlefield");
         Validate(eng);
         string entry = EntryCheck(eng, def, me);
-        return entry + ManaCheck(eng, def, me);
+        return entry + ManaCheck(eng, def, me) + HandSizeCheck(eng, def);
+    }
+
+    /// <summary>0.3.45 (E4 review finding, ruling batch5): a land with `noMaximumHandSize` (Reliquary Tower; 402.2, 514.1): with it on
+    /// the battlefield its controller has no maximum hand size and the opponent keeps seven.</summary>
+    internal static bool TestNoHandSizeCheckAblation;
+    private static string HandSizeCheck(GameEngine eng, CardDefinition def)
+    {
+        if (TestNoHandSizeCheckAblation || def.RuleStatics?.Any(r => r.Node == "noMaximumHandSize") != true) return "";
+        if (eng.MaxHandSize(0) != null) throw new Exception($"noMaximumHandSize: controller's maximum hand size is {eng.MaxHandSize(0)}, expected none (402.2)");
+        if (eng.MaxHandSize(1) != 7) throw new Exception($"noMaximumHandSize: opponent's maximum hand size is {eng.MaxHandSize(1)?.ToString() ?? "none"}, expected 7");
+        return "; no maximum hand size (you), seven (opponent)";
     }
 
     /// <summary>0.3.38 (D73, 712.8, 701.27): a transforming double-faced card's back face: the front is cast, then turned over
@@ -475,6 +486,11 @@ public static class CheckCard
     internal const string EquipHelper = "fleeing_scout";
     /// <summary>0.3.42 (§11) test ablation: no activateIf gate helper and no not-applicable verdict (Mox Jasper fails again).</summary>
     internal static bool TestActivateGateAblation;
+    /// <summary>0.3.45 (E5b) ablations of the three checker fixes for C4's held-back cards: Defender = the self-combat probe
+    /// attacks with a defender again (Opal-Eye); AmountAtLeast = no big-hit probe for a dealsDamage watcher (Dragonborn
+    /// Champion); AddDamage = no addDamage smoke probe (Torbran).</summary>
+    internal enum B5CheckerAblation { None, Defender, AmountAtLeast, AddDamage }
+    internal static B5CheckerAblation TestB5CheckerAblation;
 
     private static string SmokeArtifact(CardDatabase db, CardDefinition def)
     {
@@ -727,7 +743,12 @@ public static class CheckCard
         var selfTrs = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Where(t => t.Source == null).ToList();
         bool blockedOrHurt = selfTrs.Any(t => t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage));
         bool blocks = selfTrs.Any(t => t.On(TriggerEvent.Blocks));
-        if (blockedOrHurt && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: true);
+        // 0.3.45 (C4 review, Opal-Eye): a defender never attacks (702.3b); when the same trigger also fires on blocks (bushido's
+        // blocks-or-becomes-blocked), the blocking combat below places it, so the attacking combat is skipped, not forced.
+        bool cantAttack = TestB5CheckerAblation != B5CheckerAblation.Defender && eng.State.Objects.TryGetValue(me, out var meObj)
+            && eng.State.Battlefield.Contains(me) && EffectHooks.HasKeyword(meObj, Keywords.Defender, eng.State, eng.Cards); // the probe may be gone (a sacrificed token)
+        if (blockedOrHurt && cantAttack && !blocks) throw new Exception("creature has a becomes-blocked/damage trigger but cannot attack");
+        if (blockedOrHurt && !cantAttack && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: true);
         if (blocks && eng.State.Battlefield.Contains(me)) BlockedCombat(eng, me, attackerIsMine: false);
         if ((def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Event is TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase)) // G1: FirstMainPhase
         {
@@ -933,6 +954,19 @@ public static class CheckCard
                 int a = TestHelpers.SetupCreature(eng, ap, probeDef.Id), b = TestHelpers.SetupCreature(eng, 1 - ap, probeDef.Id);
                 MeetInCombat(eng, ap, a, b, $"watcher driver: probe {probeDef.Id} can't attack or be blocked");
             }
+        // 0.3.45 (C4 review, Dragonborn Champion): a dealsDamage watcher with `amountAtLeast` N needs one source to deal N or more in one
+        // event: player 0's probe gets +N/+0 (a test-only resolution effect, logged like every effect, so replay holds) and attacks
+        // player 1 alone, unblocked (a player recipient; the probe pair above only meets in blocked combats).
+        int need = TestB5CheckerAblation == B5CheckerAblation.AmountAtLeast ? 0 : drivable.Where(t => t.On(TriggerEvent.DealsDamage)).Select(t => t.AmountAtLeast).DefaultIfEmpty(0).Max();
+        if (need > 0)
+        {
+            int big = TestHelpers.SetupCreature(eng, 0, probeDef.Id);
+            eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, big, probeDef.Id, "pump", need, 0, "", "indefinite", null, false, seq,
+                Origin: "resolution", AffectedIds: ImmutableArray.Create(big), CreatedTurn: eng.State.TurnNumber));
+            DeclareSingleAttack(eng, 0, big, 1);
+            TestHelpers.FinishCombat(eng);
+            TestHelpers.ResolveAll(eng);
+        }
         foreach (var t in drivable)
             if (!eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == def.Id && eng.Log.OfType<TriggerQueuedEvent>()
                     .Any(q => q.Trigger.TriggerId == e.TriggerId && q.Trigger.TriggerName.Contains("(watcher"))))
@@ -1227,6 +1261,9 @@ public static class CheckCard
             case "damage" when r.InsteadNode == "preventDamage":
                 ProbePreventDamage(db, eng, def, sourceId, r, mark, expectApply);
                 break;
+            case "damage" when r.InsteadNode == "addDamage" && TestB5CheckerAblation != B5CheckerAblation.AddDamage: // 0.3.45 (C4 review finding)
+                ProbeAddDamage(db, eng, def, r, mark, expectApply);
+                break;
             case "dies":
             case "zoneChange" when r.InsteadNode is "skip" or "moveZone":
                 ProbeZoneReplace(eng, sourceId, r, mark, expectApply);
@@ -1433,6 +1470,39 @@ public static class CheckCard
         if (perEventCount > 0 && (byPerEvent < perEventCount || (!perEventAll && byPerEvent > perEventCap)))
             throw new Exception($"static prevention fold {byPerEvent} outside [{perEventCount}, {(perEventAll ? "all" : perEventCap.ToString())}] (raw {raw}, dealt {dev.Amount}, shields {windowTotal})");
         if (perEventAll && dev.Amount != 0) throw new Exception($"prevent-all applied but {dev.Amount} damage was dealt");
+    }
+
+    /// <summary>0.3.45 (C4 review, Torbran): addDamage (614.1a). A vanilla creature of the replacement's source colours, controlled by
+    /// the side `replaces.source.controller` names, attacks the side the instead target names, unblocked; the combat damage it deals
+    /// is its power plus the amount when the replacement applies, its power alone when it doesn't.</summary>
+    private static void ProbeAddDamage(CardDatabase db, GameEngine eng, CardDefinition def, ReplacementDef r, int mark, bool expectApply)
+    {
+        var want = r.Source?.Colors.IsDefault == false ? r.Source.Colors.ToList() : new List<string>();
+        // The attacker is the opponent deck's Grizzly Bears (castable in every probe
+        // game), handed to the source's side by a test-only setController effect when
+        // the source must be the probed card's controller's, and given the source's
+        // colours, when the replacement names any, by a test-only changeColors effect
+        // (layer 2 and layer 5; both logged, so replay holds).
+        const string atkId = "grizzly";
+        int owner = r.Source?.Controller == "opponent" ? 1 : 0;
+        int defender = r.InsteadTarget == "eachOpponent" || r.Scope == "each" ? 1 - owner : owner;
+        if (defender == owner) throw new Exception($"addDamage probe: target '{r.InsteadTarget}' with scope '{r.Scope}' not driven");
+        int attacker = TestHelpers.SetupCreature(eng, 1, atkId);
+        if (owner == 0)
+            eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, attacker, atkId, "setController", 0, 0, "", "indefinite", null, false, seq,
+                Origin: "resolution", AffectedIds: ImmutableArray.Create(attacker), ControllerPlayer: 0, CreatedTurn: eng.State.TurnNumber));
+        if (want.Count > 0)
+            eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, attacker, atkId, "changeColors", 0, 0, "", "indefinite", null, false, seq,
+                Origin: "resolution", AffectedIds: ImmutableArray.Create(attacker), Colors: want.ToImmutableArray(), CreatedTurn: eng.State.TurnNumber));
+        int power = EffectHooks.FullPower(eng.State.Objects[attacker], eng.State, db);
+        int m = eng.Log.Count;
+        DeclareSingleAttack(eng, owner, attacker, defender);
+        TestHelpers.FinishCombat(eng);
+        TestHelpers.ResolveAll(eng);
+        var dev = eng.Log.Skip(m).OfType<DamageDealtEvent>().FirstOrDefault(d => d.SourceObjectId == attacker && d.RecipientPlayerIndex == defender && d.IsCombat)
+            ?? throw new Exception("addDamage probe: no combat damage to the defender");
+        int expect = power + (expectApply ? r.InsteadAmount : 0);
+        if (dev.Amount != expect) throw new Exception($"addDamage probe: {dev.Amount} damage, expected {expect} ({atkId}, power {power})");
     }
 
     private static void DeclareSingleAttack(GameEngine eng, int attackerOwner, int attackerId, int defender)

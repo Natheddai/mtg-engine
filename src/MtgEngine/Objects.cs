@@ -222,7 +222,8 @@ public sealed record ContinuousEffectEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatedTurn = null,       // turn created (302.6 after gain control)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhileCond = null,       // 0.3.36: asLongAs v0.6 condition (StaticConditionHolds)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceZone = null,      // 0.3.36: "graveyard" (113.6b, Anger); null = battlefield
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GrantIndex = null          // 0.3.36: grantAbility: index into the source definition's GrantedAbilities
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GrantIndex = null,         // 0.3.36: grantAbility: index into the source definition's GrantedAbilities
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Amounts = null          // 0.3.45: modifyPT's computed amounts (v0.6 JSON), read in layer 7c
 );
 
 /// <summary>One active replacement effect (CR 614-616; hook slice carries the

@@ -54,7 +54,8 @@ public sealed record SelField(string Type, string[]? Values, string[] Positions,
 /// all of Positions); CountFields/CountOf = the selector `of` and fields a counted kind implements (the same set a counted cost amount
 /// implements, `costModifier.countFields`: one count vocabulary, D57).</summary>
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null,
-    string? Since = null, string? SupportedSince = null, string[]? ImplementedPositions = null, string[]? CountFields = null, string? CountOf = null);
+    string? Since = null, string? SupportedSince = null, string[]? ImplementedPositions = null, string[]? CountFields = null, string? CountOf = null,
+    Dictionary<string, string>? ImplementedPositionsSince = null); // 0.3.45 (v0.29): a position implemented from that MINOR (count in a static)
 public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
 /// <param name="Since">0.3.36: first schema version with the kind (null = always).</param>
 /// <param name="SupportedSince">0.3.36: positions where the kind is implemented although `Supported` is false, with the first schema
@@ -349,7 +350,13 @@ public sealed record V06Tables(
             // effect position only; a negative result is 0 (107.1b). Counted kinds count permanents with CostCountFields (D57).
             ["count"] = new("resolve", new[] { "effect", "static", "trigger" }, false,
                 new() { ["of"] = Sel("effectCount", true), ["times"] = Int(false, 1) },
-                SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
+                SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent",
+                ImplementedPositionsSince: new() { ["static"] = DslVocabulary.Batch5Since }), // 0.3.45 (v0.29, 611.3a, 613.4c): a static modifyPT's count, read on every read
+            // 0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §2, 702.45b): the sum of the N of every instance of the keyword the affected
+            // permanent has (Takeno: "+1/+1 for each point of bushido it has"), read on every read in layer 7c. Static only, bushido only.
+            ["keywordValue"] = new("layer", new[] { "static" }, false,
+                new() { ["keyword"] = Enum(new[] { "bushido" }, true), ["of"] = Enum(new[] { "affected" }, true) },
+                Since: DslVocabulary.Batch5Since, SupportedSince: DslVocabulary.Batch5Since),
             ["greatest"] = new("resolve", new[] { "effect" }, false,
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
                 Since: "0.18", SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
@@ -591,7 +598,7 @@ public sealed record V06Tables(
                     ["walk"] = Sel("landwalk") with { Since = DslVocabulary.Batch1Since },
                     ["cost"] = new("mana", Since: DslVocabulary.Batch1Since),
                     ["player"] = Enum(new[] { "opponent", "you" }),
-                    ["power"] = Int(),
+                    ["power"] = new FieldSpec("amount", Position: "static", AmountObjectSince: DslVocabulary.Batch5Since), // 0.3.45 (v0.29): an amount object (count, keywordValue)
                     ["removeSubtypes"] = new("strlist", ValuesFrom: "subtypes"),
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
@@ -604,7 +611,7 @@ public sealed record V06Tables(
                     ["defender"] = Enum(new[] { "you" }) with { Since = DslVocabulary.Batch4Since },
                     // 0.3.36 (v0.25, 113.10): grantAbility's ability, a triggered or activated ability judged as a card's.
                     ["ability"] = new("ability", Since: DslVocabulary.Batch1Since),
-                    ["toughness"] = Int(),
+                    ["toughness"] = new FieldSpec("amount", Position: "static", AmountObjectSince: DslVocabulary.Batch5Since),
                     ["while"] = Cond("while"),
                     // 0.3.36 (v0.25, 113.6b): the zone the static functions from (Anger: graveyard).
                     ["zone"] = Enum(new[] { "battlefield", "graveyard" }) with { Since = DslVocabulary.Batch1Since },
@@ -895,6 +902,12 @@ public sealed record V06Tables(
         ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities }, // 0.3.42 (§9): "equipped creature has myriad"
         ["grantAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", // 0.3.42 (§8)
             ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
+        // 0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §3): a filtered `affected` for modifyPT, grantKeyword and grantAbility ("each other
+        // Samurai creature you control"): of permanent, mode each, at least one of types/subtypes; read per characteristics read (I10, I21).
+        // 0.3.45 (v0.29, §2): the static nodes whose power/toughness may hold an amount object (static position); others keep integers.
+        ["staticAmountNodes"] = new Dictionary<string, object> { ["nodes"] = StaticAmountNodes, ["since"] = DslVocabulary.Batch5Since },
+        ["filteredAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5Since, ["of"] = "permanent", ["mode"] = "each",
+            ["fields"] = FilteredAffectedFields, ["requiredOneOf"] = new[] { "subtypes", "types" }, ["nodes"] = FilteredAffectedNodes },
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
             ["fields"] = PlayerAffectedFields, ["nodes"] = PlayerAffectedNodes },
         // 0.3.42 (v0.28, §10; 603.12): Thorin's attach-then-reflexive pair, the one shape of node `reflexive` (IsAttachThenReflexiveShape).
@@ -974,6 +987,9 @@ public sealed record V06Tables(
             ["fieldsSince"] = WatcherSourceFieldsSince }, // 0.3.37: fields from a later MINOR
         // 0.3.42 (v0.28, §1.6): dealsDamage's source "a source you control" needs no word: `of` any, only these fields, with amountAtLeast.
         ["amountSource"] = new Dictionary<string, object> { ["event"] = "dealsDamage", ["of"] = "any", ["fields"] = AmountSourceFields, ["since"] = DslVocabulary.Batch4Since },
+        // 0.3.45 (C4 review, Torbran): a damage replacement's `replaces.source` (609.7, "a red source you control"): the fields the loader
+        // reads there (DamageSourceFields; colors since 0.28). amountSource stays the dealsDamage watcher's, which reads controller only.
+        ["replacementSource"] = new Dictionary<string, object> { ["event"] = "damage", ["position"] = "replaces.source", ["of"] = "any", ["fields"] = DslVocabulary.DamageSourceFields.OrderBy(f => f, StringComparer.Ordinal).ToArray(), ["since"] = DslVocabulary.Batch4Since },
         // 0.3.37 (v0.26, §2.1, 601.2i): castSpell's source needs no word: `of` spell and only these fields, read from the spell as cast.
         ["castSource"] = new Dictionary<string, object> { ["event"] = "castSpell", ["of"] = "spell", ["fields"] = CastSourceFields, ["since"] = DslVocabulary.Batch2Since },
         // 0.3.37 (v0.26, §5.1, closes O-30): in a triggered ability, these nodes' `target` may be a chosen target of any controller, or a
@@ -1263,6 +1279,20 @@ public sealed record V06Tables(
         return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "each" && S(s, "controller") == "you"
                && s.TryGetProperty("subtypes", out var st) && st.ValueKind == System.Text.Json.JsonValueKind.Array && st.GetArrayLength() >= 1
                && s.EnumerateObject().All(p => GrantAffectedFields.Contains(p.Name, StringComparer.Ordinal));
+    }
+
+    /// <summary>0.3.45 (v0.29, §3): the filtered static `affected` (manifest `filteredAffected`): of permanent, mode each, at least one of
+    /// types/subtypes, the other fields from FilteredAffectedFields. It rides whole as the static's target (TeamMatches parses it).</summary>
+    public static readonly string[] FilteredAffectedFields = { "controller", "mode", "notTypes", "of", "other", "subtypes", "types" };
+    public static readonly string[] FilteredAffectedNodes = { "grantAbility", "grantKeyword", "modifyPT" };
+    /// <summary>0.3.45 (v0.29): static nodes taking an amount object in power/toughness (manifest `staticAmountNodes`).</summary>
+    public static readonly string[] StaticAmountNodes = { "modifyPT" };
+    public static bool IsFilteredAffectedShape(System.Text.Json.JsonElement s)
+    {
+        static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        static bool L(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Array && v.GetArrayLength() >= 1;
+        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "each" && (L(s, "subtypes") || L(s, "types"))
+               && s.EnumerateObject().All(p => FilteredAffectedFields.Contains(p.Name, StringComparer.Ordinal));
     }
 
     /// <summary>0.3.42 (v0.28, §8, Reliquary Tower): a rule static's affected player "you" (manifest `playerAffected`): exactly

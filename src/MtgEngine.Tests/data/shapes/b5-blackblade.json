@@ -1,0 +1,4 @@
+{"schemaVersion":"0.29","cards":[{"id":"blackblade_reforged","oracleId":"bb","name":"Blackblade Reforged","manaCost":"{2}","types":["Artifact"],"subtypes":["Equipment"],"supertypes":["Legendary"],"abilities":[
+{"kind":"static","static":"modifyPT","affected":{"of":"permanent","relation":"host"},"duration":"whileSourceRemains","power":{"kind":"count","of":{"of":"permanent","controller":"you","types":["Land"]}},"toughness":{"kind":"count","of":{"of":"permanent","controller":"you","types":["Land"]}}},
+{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{3}"}],"target":{"of":"permanent","supertypes":["Legendary"]}},
+{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{7}"}]}]}]}

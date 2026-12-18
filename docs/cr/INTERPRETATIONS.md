@@ -571,7 +571,7 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 ## INT-40 — Attack costs are paid per attacker; Phyrexian mana is mana or 2 life
 - **Question.** How do Ghostly Prison and Norn's Annex charge, and how is a Phyrexian symbol paid?
 - **Ruling.** 508.1g–h: costs to attack are totalled over the declared attackers and paid at once; a player may decline and redeclare. Ghostly Prison: "{2} for each creature they control that's attacking you"; a creature that can't attack you can still attack your planeswalker (ruling 2014-02-01); in Two-Headed Giant the cost is paid once per creature (2007-02-01). 107.4f: each Phyrexian symbol is paid with one mana of its colour or 2 life. Vigilance does not exempt a creature that taps for mana to pay (review Q4).
-- **Sources.** Level 2: Ghostly Prison https://scryfall.com/card/f10/2 (rulings 2007-02-01, 2014-02-01), fetched 2026-12-17 and 2026-12-18; Norn's Annex https://scryfall.com/card/cmm/829 (ruling 2011-06-01, fetched 2026-12-17; the re-fetch on 2026-12-18 failed at the site). Level 1: CR 508.1g, 508.1h, 107.4f, 119.4.
+- **Sources.** Level 2: Ghostly Prison https://scryfall.com/card/f10/2 (rulings 2007-02-01, 2014-02-01), fetched 2026-12-17 and 2026-12-18; Norn's Annex https://scryfall.com/card/cmm/829 (ruling 2011-06-01, fetched 2026-12-17; re-fetches on 2026-12-18, at E4 and again at E5b, failed at the site). Level 1: CR 508.1g, 508.1h, 107.4f, 119.4.
 - **Date.** Ruling ENGINE-2026-12-17-batch4, review 3e69875 (Q4, change 5); coded in 0.3.42.
 - **Level.** 2.
 - **Tests.** `Batch4AttackCostTests.*` (`Test_B4_GhostlyPrison_PerAttacker`, `Test_B4_NornsAnnex_AttackPaidWithLife`, `Test_B4_NornsAnnex_Cast_LifeOrMana`, `Test_B4_AttackCost_VigilantManaCreature_Pays`, ablation `NoAttackCost`).
@@ -623,3 +623,19 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-18-batch5a, review Q1 (2026-12-18); coded in 0.3.44.
 - **Level.** 2.
 - **Tests.** `E5aOrderTests.Test_E5a_Draw_Skip_vs_DrawTwo_BothOrders_ZeroCards` (both orders).
+
+## INT-48 — Swords to Plowshares: life from the exiled creature's last-known power
+- **Question.** Swords to Plowshares exiles target creature and "its controller gains life equal to its power". The creature has left the battlefield when the life is gained: which power, and which controller?
+- **Ruling.** Use the creature's power as it last existed on the battlefield; the player who gains life is its controller as it last existed (608.2h, last-known information).
+- **Sources.** Level 2: Swords to Plowshares, Wizards ruling 2022-12-08: "Use the power of the creature from when it was last on the battlefield to determine how much life is gained." (given by the reviewer, go-ahead on PR 20; not re-fetched by the builder). Level 1: CR 608.2h.
+- **Date.** Ruling ENGINE-2026-12-18-batch5, review Q3 (2026-12-18); recorded in 0.3.45, to be coded in E5b part 2.
+- **Level.** 2.
+- **Tests.** None yet (E5b part 2).
+
+## INT-49 — "If you do": did the player choose to do it
+- **Question.** "You may [action]. If you do, [effect]": does "if you do" check what happened, or what the player chose? And an optional action that can't be done when reached?
+- **Ruling.** It checks whether the player chose to do (or pay) it, regardless of what actually happened (CR 118.12, the Dermoplasm example). An optional action that can't be done when it is reached can't be chosen, so it counts as not done (CR 118.12's Standstill example, 608.2d).
+- **Sources.** Level 1: CR 118.12, 608.2d (review Q4 and addition 1).
+- **Date.** Ruling ENGINE-2026-12-18-batch5, review Q4 (2026-12-18); recorded in 0.3.45, to be coded in E5b part 2.
+- **Level.** 1.
+- **Tests.** None yet (E5b part 2; one test for the can't-be-done case).
