@@ -19,7 +19,11 @@ internal sealed record StagedSourcesTail(int Player, ImmutableArray<(ManaColor C
 /// allocation answer is stored; the pool is read live (it equals the projected pool the answer was checked against).</summary>
 internal sealed record CastPayTail(int Player, int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, ManaCost Cost,
     Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string>? HybridAs, ImmutableArray<PileUse>? FromPiles,
-    bool LifePaid = false) : ReplacementTail; // 0.3.42 (D77): the Phyrexian life part was paid (re-entry pays the mana)
+    bool LifePaid = false) : ReplacementTail // 0.3.42 (D77): the Phyrexian life part was paid (re-entry pays the mana)
+{
+    /// <summary>0.3.48 (D83; 601.2h): the spell's discard cost still to pay, paid before the life and the mana (any order is legal).</summary>
+    public ImmutableArray<int> DiscardIds { get; init; } = ImmutableArray<int>.Empty;
+}
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
 internal sealed record ActivationPayTail(int Player, int SourceId, int StackId, AbilityCosts Costs, ManaCost Cost,
     Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, ImmutableArray<int>? DiscardIds, ReplacementTail Tail) : ReplacementTail;

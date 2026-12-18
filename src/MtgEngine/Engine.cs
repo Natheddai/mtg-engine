@@ -37,7 +37,8 @@ public sealed record SubmitResult(bool Ok, Rejection? Rejection = null)
 }
 
 internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets, ManaCost? LockedCost = null,
-    ImmutableArray<ManaSourceOption>? ManaSources = null); // 0.3.21: LockedCost (601.2f); 0.3.34: ManaSources (601.2g)
+    ImmutableArray<ManaSourceOption>? ManaSources = null, // 0.3.21: LockedCost (601.2f); 0.3.34: ManaSources (601.2g)
+    ImmutableArray<int>? DiscardIds = null); // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
 
 public sealed partial class GameEngine
 {
@@ -1296,7 +1297,8 @@ public sealed partial class GameEngine
             (ManaPaymentRequest mpr, ManaPaymentResponse mpresp) => SubmitMana(mpr, mpresp),
             (TriggerOrderRequest tor, TriggerOrderResponse toresp) => SubmitTriggerOrder(tor, toresp),
             (ReplacementOrderRequest ror, ReplacementOrderResponse roresp) => SubmitReplacementOrder(ror, roresp),
-            (DiscardRequest dr, DiscardResponse dresp) => SubmitDiscard(dr, dresp),
+            (DiscardRequest dr, DiscardResponse dresp) => dr.Reason != null && _effectChoice != null ? SubmitEffectDiscard(dr, dresp) : SubmitDiscard(dr, dresp), // 0.3.48 (D83)
+            (ChooseObjectsRequest cor, ChooseObjectsResponse coresp) => SubmitChooseObjects(cor, coresp), // 0.3.48 (D83)
             (DeclareAttackersRequest dar, DeclareAttackersResponse daresp) => SubmitDeclareAttackers(dar, daresp),
             (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),
             (OrderBlockersRequest obr, OrderBlockersResponse obresp) => SubmitOrderBlockers(obr, obresp),
@@ -1456,6 +1458,10 @@ public sealed partial class GameEngine
         {
             ran = MyriadAfterLeave(L, asked); // 0.3.42 (§9; 800.4a)
         }
+        else if (_effectChoice != null)
+        {
+            ran = RecheckEffectChoiceAfterLeave(asked, L); // 0.3.48 (D83; 800.4a, INT-11)
+        }
         else if (_triggerTargets != null)
         {
             // 0.3.28 (walkthrough §B): the placement is recomputed from state. The leaver's queued triggers left with them
@@ -1496,7 +1502,7 @@ public sealed partial class GameEngine
     private void ClearStaging()
     {
         _cast = null; _pendingReplacement = null; _sbaMark = null; _sbaMarkRequest = null; _sbaBatch = null; _group = null; _czAnswers = null;
-        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; _myriad = null; Pending = null;
+        _pendingCopyChoice = null; _activation = null; _manaChoice = null; _sourceChoice = null; _search = null; _triggerTargets = null; _optional = null; _myriad = null; _effectChoice = null; Pending = null;
     }
 
     /// <summary>B6: a kept target request after a leave. Options that left the game are dropped; identical options keep the
@@ -2297,6 +2303,8 @@ public sealed partial class GameEngine
                             if (CastProhibited(req.PlayerIndex) is string cp2) return SubmitResult.Fail($"{d2.Name} can't be cast: {cp2}"); // 0.3.42 (§4)
                             if (d2.NeedsTargets && LegalTargetOptions(d2, req.PlayerIndex).IsEmpty)
                                 return SubmitResult.Fail($"{d2.Name} needs a legal target but none exist; cannot cast (601.2).");
+                            if (!SpellDiscardPayable(req.PlayerIndex, d2, resp.CardObjectId)) // 0.3.48: BeginCast's text (601.2h)
+                                return SubmitResult.Fail(SpellDiscardRefusal(req.PlayerIndex, d2, resp.CardObjectId));
                         }
                         catch { }
                     }
@@ -2405,6 +2413,8 @@ public sealed partial class GameEngine
         if (CastProhibited(req.PlayerIndex) is string cpw) return SubmitResult.Fail($"{def.Name} can't be cast: {cpw}"); // 0.3.42 (§4; 101.2, I15)
         if (def.NeedsTargets && LegalTargetOptions(def, req.PlayerIndex).IsEmpty)
             return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
+        if (!SpellDiscardPayable(req.PlayerIndex, def, handCardId)) // 0.3.48 (D83; 601.2h, I15): nothing staged, this request stays pending
+            return SubmitResult.Fail(SpellDiscardRefusal(req.PlayerIndex, def, handCardId));
         // 0.3.40 (D75; ruling d4d8d32-treasure-cancel item 5, 601.2h, 734.1, I15): refuse a cast nothing can pay for, with nothing
         // staged and this priority request still pending. The untargeted total (the offer's price) is a lower bound of every
         // target's total unless a target-dependent reduction applies (ruling 0848ff3 Q2); then the chosen target is checked.
@@ -2423,7 +2433,7 @@ public sealed partial class GameEngine
         else
         {
             _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, true);
-            return RequestManaPayment(req.PlayerIndex, handCardId, def, ImmutableArray<Target>.Empty);
+            return ContinueCastCosts(req.PlayerIndex, handCardId, def, ImmutableArray<Target>.Empty);
         }
     }
 
@@ -2446,7 +2456,7 @@ public sealed partial class GameEngine
             && !CastAffordable(req.PlayerIndex, def, tCost, out var tPool, out var tSources))
             return SubmitResult.Fail(CantPayMessage($"cast {def.Name} targeting {TargetsText(resp.Targets)}", tCost, tPool, tSources));
         _cast = _cast with { Targets = resp.Targets, HasTargets = true };
-        return RequestManaPayment(req.PlayerIndex, req.HandCardId, def, resp.Targets);
+        return ContinueCastCosts(req.PlayerIndex, req.HandCardId, def, resp.Targets);
     }
 
     /// <summary>Answer a staged copy-target choice (CR 707.10b): the exact
@@ -2555,7 +2565,8 @@ public sealed partial class GameEngine
         // the payment and the move to the stack ride CastPayTail), then the cost is paid from the live pool with this answer.
         _castMove = null;
         var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom,
-            ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles); // 0.3.42: the halves chosen now are kept
+            ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles) // 0.3.42: the halves chosen now are kept
+            { DiscardIds = (TestSpellDiscardAblation ? null : _cast.DiscardIds) ?? ImmutableArray<int>.Empty }; // 0.3.48 (D83): paid first (601.2h)
         CommitSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume pays, moves and announces the cast
         var mv = _castMove;
@@ -2576,6 +2587,17 @@ public sealed partial class GameEngine
     private bool RunCastPay(CastPayTail t)
     {
         var def = Cards.Get(t.DefinitionId);
+        // 0.3.48 (D83; 601.2h, 701.9a): the discard cost first, one card at a time, each a routed move (I6) that may pause on a replacement;
+        // the rest of the payment rides the move's tail (built from live state when it runs, I18). The card must still be in the
+        // caster's hand: state is frozen while the cast's choices are made, so anything else is an engine bug (I15 fail-hard).
+        if (!t.DiscardIds.IsDefaultOrEmpty)
+        {
+            int did = t.DiscardIds[0];
+            if (!State.Players[t.Player].Hand.Contains(did))
+                throw new InvalidOperationException($"spell discard cost: card {did} is no longer in player {t.Player}'s hand (checked at choice time)");
+            MoveZone(did, Zone.Graveyard, null, "discarded (cost)", tail: t with { DiscardIds = t.DiscardIds.RemoveAt(0) });
+            return !Paused();
+        }
         var pool = State.Players[t.Player].Mana;
         // 0.3.42 (D77, 601.2h, 119.4): a Phyrexian symbol paid with life is paid first, as a life loss (routed, I6); the halves
         // are fixed before it, so the mana payment that follows names them and the lower life total cannot change the choice.
@@ -3365,7 +3387,7 @@ public sealed partial class GameEngine
     internal bool TestSacrificeDoesNothing { get; set; }
 
     /// <summary>One-shot token creation: tokens enter untapped with summoning sickness (302.6).</summary>
-    private void CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason)
+    private void CreateTokens(string tokenDefId, int controller, int count, int? causeStack, string reason, bool tapped = false)
     {
         if (!Cards.TryGet(tokenDefId, out var td) || td == null || !(td.IsCreature || td.IsArtifact)) return; // loader-guaranteed (D2: predefined Treasure is an artifact, 111.10a)
         if (!AliveCheck(controller)) return; // §B4a CreateToken, 800.4b: no token under a player who left
@@ -3375,7 +3397,7 @@ public sealed partial class GameEngine
         {
             int nid = State.NextObjectId;
             var nobj = new GameObject(nid, tokenDefId, controller, controller, Zone.Battlefield,
-                false, 0, 0, State.TurnNumber) { IsToken = true }; // E1: 111.1
+                tapped, 0, 0, State.TurnNumber) { IsToken = true }; // E1: 111.1; 0.3.48: "create a tapped token"
             nobj = ReplacementEngine.TokenEntering(nobj, State, Cards, (TestEntryAblation & EntryAblation.TokenNoSelfEntries) != 0); // 0.3.38 (D41 amended, D71): 614.12
             var s0 = State;
             var tev = (TokenCreatedEvent)Append(new TokenCreatedEvent(0, nobj, reason, causeStack));
@@ -4284,13 +4306,14 @@ public sealed partial class GameEngine
             if (def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv))
                 avail.Add(new AvailableAction(PriorityActionType.CastAdventure, hid, adv.Id) { TargetsRequired = AdventureTargetsOffered(adv, def) }); // F: 716.3, 716.3a (the Adventure's own timing/targets)
             if (!CastableNow(pi, def)) continue;
+            if (!SpellDiscardPayable(pi, def, hid)) continue; // 0.3.48 (D83; 601.2h, I15): a discard cost the hand can't pay
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, hid, def.Id) { TargetsRequired = def.TargetsRequired });
         }
         // F (CR 716.3d): an exiled card this player may play: cast with its normal characteristics, never as an Adventure.
         foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
         {
             if (perm.Player != pi || perm.FromGraveyard || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
-            if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef)) continue;
+            if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef) || !SpellDiscardPayable(pi, xdef, perm.ObjectId)) continue;
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id) { TargetsRequired = xdef.TargetsRequired });
         }
         AddGraveyardCastOffers(pi, avail); // 0.3.42 (§6, 601.3): Norika's "cast target card from your graveyard this turn"
@@ -4298,7 +4321,7 @@ public sealed partial class GameEngine
         foreach (var cid in State.Command)
         {
             if (!State.Objects.TryGetValue(cid, out var co) || co.CommanderKey == null || co.OwnerIndex != pi) continue;
-            if (!Cards.TryGet(co.DefinitionId, out var cdef) || cdef == null || cdef.IsLand || !CastableNow(pi, cdef)) continue;
+            if (!Cards.TryGet(co.DefinitionId, out var cdef) || cdef == null || cdef.IsLand || !CastableNow(pi, cdef) || !SpellDiscardPayable(pi, cdef, cid)) continue;
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, cid, cdef.Id) { TargetsRequired = cdef.TargetsRequired });
         }
         foreach (var bid in State.Battlefield)

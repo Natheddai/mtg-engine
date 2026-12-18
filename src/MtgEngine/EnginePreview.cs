@@ -75,7 +75,7 @@ public sealed partial class GameEngine
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
-        ["_myriad"] = "staging", ["_groupAsk"] = "scratch", // 0.3.42: myriad's pending question; a target group asked and recorded in one call
+        ["_myriad"] = "staging", ["_groupAsk"] = "scratch", ["_effectChoice"] = "staging", // 0.3.48 (D83) // 0.3.42: myriad's pending question; a target group asked and recorded in one call
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
@@ -93,6 +93,7 @@ public sealed partial class GameEngine
         if (_activation != null) return "_activation";
         if (_manaChoice != null) return "_manaChoice";
         if (_sourceChoice != null) return "_sourceChoice";
+        if (_effectChoice != null) return "_effectChoice";
         if (_optional != null) return "_optional";
         if (_optionalAccepted != null) return "_optionalAccepted";
         if (_search != null) return "_search";
@@ -222,6 +223,7 @@ public sealed partial class GameEngine
         [typeof(OrderBlockersRequest)] = true, [typeof(TriggerOrderRequest)] = true, [typeof(ReplacementOrderRequest)] = true,
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
+        [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
         [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = false, [typeof(ManaChoiceRequest)] = false,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
@@ -373,7 +375,7 @@ public sealed partial class GameEngine
                 case DiscardRequest dr:
                     {
                         var disc = dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray();
-                        run.Choose(dr.PlayerIndex, "514.1", $"seat {dr.PlayerIndex} discards the first {disc.Length} card(s) listed (turn {State.TurnNumber})");
+                        run.Choose(dr.PlayerIndex, dr.Reason != null ? "701.9" : "514.1", $"seat {dr.PlayerIndex} discards the first {disc.Length} card(s) listed (turn {State.TurnNumber})");
                         resp = new DiscardResponse(dr.RequestId, dr.PlayerIndex, disc);
                         break;
                     }
@@ -389,6 +391,13 @@ public sealed partial class GameEngine
                     run.Choose(acq.PlayerIndex, "508.1h", $"the attack's cost {acq.Cost} → paid with the suggested sources");
                     resp = new AttackCostResponse(acq.RequestId, acq.PlayerIndex, acq.Suggested);
                     break;
+                case ChooseObjectsRequest cor when cor.Options.Length >= cor.Count: // 0.3.48 (D83)
+                    {
+                        var pick = cor.Options.Take(cor.Count).ToImmutableArray();
+                        run.Choose(cor.PlayerIndex, "608.2c", $"{cor.Description} → the first {pick.Length} listed");
+                        resp = new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, pick);
+                        break;
+                    }
                 case ChooseSourceRequest csq when !csq.Options.IsEmpty:
                     run.Choose(csq.PlayerIndex, "609.7a", $"{csq.Description} → the first source listed: #{csq.Options[0]}");
                     resp = new ChooseSourceResponse(csq.RequestId, csq.PlayerIndex, csq.Options[0]);

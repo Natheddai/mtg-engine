@@ -2059,7 +2059,7 @@ public static class CheckCard
             TestHelpers.Cast(eng, 0, hid, victim);
             TestHelpers.ResolveAll(eng);
             if (eng.State.Battlefield.Contains(victim)) throw new Exception("victim survived destroy spell");
-            if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.Destroy))
+            if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == (def.SpellEffects != null ? SpellOutcome.AbilityEffects : SpellOutcome.Destroy))) // 0.3.48: a list resolves through the runner
                 throw new Exception("no Destroy resolution in log");
         }
         else if (def.Effect == CardEffect.CounterTargetSpell)
@@ -2331,8 +2331,9 @@ public static class CheckCard
                 TestHelpers.Cast(eng, 0, hid);
                 int amt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
-                if (eng.State.Players[0].Hand.Length != handBefore - 1 + amt)
-                    throw new Exception($"draw count mismatch (hand {eng.State.Players[0].Hand.Length}, want {handBefore - 1 + amt})");
+                int paid = def.SpellDiscardCount; // 0.3.48: cards discarded as the spell's additional cost (601.2h)
+                if (eng.State.Players[0].Hand.Length != handBefore - 1 - paid + amt)
+                    throw new Exception($"draw count mismatch (hand {eng.State.Players[0].Hand.Length}, want {handBefore - 1 - paid + amt})");
             }
             else if (def.Effect == CardEffect.GainLife)
             {

@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.47",
-  "dsl": "0.31",
+  "engine": "0.3.48",
+  "dsl": "0.32",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -32,7 +32,8 @@
     "0.28",
     "0.29",
     "0.30",
-    "0.31"
+    "0.31",
+    "0.32"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -3799,6 +3800,12 @@
         "supported": true,
         "passthrough": false,
         "fields": {
+          "additionalCosts": {
+            "type": "additionalCosts",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.32"
+          },
           "effects": {
             "type": "effects",
             "required": true,
@@ -3829,6 +3836,7 @@
           }
         },
         "effects": [
+          "discard",
           "addCounters",
           "attach",
           "cantCast",
@@ -3873,7 +3881,8 @@
         "costsImplemented": [],
         "implementedCosts": 0,
         "effectsSince": {
-          "cantCast": "0.28"
+          "cantCast": "0.28",
+          "discard": "0.32"
         }
       },
       "triggered": {
@@ -4049,6 +4058,8 @@
           }
         },
         "effects": [
+          "discard",
+          "moveZone",
           "addCounters",
           "addMana",
           "attach",
@@ -4073,6 +4084,7 @@
           "reflexive"
         ],
         "effectsImplemented": [
+          "moveZone",
           "addCounters",
           "addMana",
           "attach",
@@ -4099,6 +4111,8 @@
         "costsImplemented": [],
         "implementedCosts": 0,
         "effectsSince": {
+          "discard": "0.32",
+          "moveZone": "0.32",
           "pump": "0.19",
           "destroy": "0.25",
           "grantKeyword": "0.25",
@@ -4115,7 +4129,8 @@
           "rollDice": "0.23",
           "destroy": "0.25",
           "grantKeyword": "0.25",
-          "addCounters": "0.26"
+          "addCounters": "0.26",
+          "moveZone": "0.32"
         }
       },
       "activated": {
@@ -5351,6 +5366,12 @@
             "nonEmpty": false,
             "since": "0.12"
           },
+          "tapped": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.32"
+          },
           "subtypes": {
             "type": "strlist",
             "required": false,
@@ -5837,6 +5858,41 @@
             "since": "0.30"
           }
         }
+      },
+      "discard": {
+        "slots": {
+          "count": {
+            "type": "int",
+            "required": false,
+            "min": 1,
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDidNot": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.30"
+          }
+        },
+        "since": "0.32"
       },
       "enterTapped": {
         "slots": {
@@ -8486,8 +8542,12 @@
       "maxTargeted": 1,
       "shapes": {
         "spell": [
+          "createToken.targetController",
+          "createToken.you",
           "damage.targetAny",
           "destroy.targetCreature",
+          "destroy.targetPermanent",
+          "discard.you",
           "draw.you",
           "gainLife.targetController",
           "gainLife.you",
@@ -8495,6 +8555,7 @@
           "moveZone.targetCreature"
         ],
         "triggered": [
+          "discard.you",
           "draw.you",
           "gainLife.you",
           "loseLife.you",
@@ -8502,11 +8563,58 @@
         ]
       },
       "spellTargets": {
+        "createToken.targetController": "targetPermanent",
         "damage.targetAny": "targetAny",
         "destroy.targetCreature": "targetCreature",
+        "destroy.targetPermanent": "targetPermanent",
         "gainLife.targetController": "targetCreature",
         "moveZone.targetCreature": "targetCreature"
+      },
+      "shapesSince": {
+        "createToken.targetController": "0.32",
+        "createToken.you": "0.32",
+        "destroy.targetPermanent": "0.32",
+        "discard.you": "0.32"
       }
+    },
+    "spellAdditionalCosts": {
+      "since": "0.32",
+      "costs": [
+        "discard"
+      ],
+      "max": 1,
+      "fields": [
+        "count"
+      ]
+    },
+    "chosenObjects": {
+      "since": "0.32",
+      "mode": "chosen",
+      "of": "permanent",
+      "fields": [
+        "anyKeywords",
+        "anyTypes",
+        "attackedThisTurn",
+        "controller",
+        "mode",
+        "notKeywords",
+        "notSubtypes",
+        "notTypes",
+        "of",
+        "other",
+        "stats",
+        "subtypes",
+        "supertypes",
+        "types"
+      ],
+      "nodes": {
+        "moveZone": [
+          "triggered"
+        ]
+      },
+      "destinations": [
+        "hand"
+      ]
     },
     "intrinsicLandMana": {
       "rule": "305.6",

@@ -65,7 +65,7 @@ public sealed partial class GameEngine
         {
             if (perm.Player != pi || !perm.FromGraveyard || !GraveyardCastAllowed(perm.ObjectId, pi)) continue;
             if (!State.Objects.TryGetValue(perm.ObjectId, out var go) || !Cards.TryGet(go.DefinitionId, out var gdef) || gdef == null
-                || gdef.IsLand || !CastableNow(pi, gdef)) continue;
+                || gdef.IsLand || !CastableNow(pi, gdef) || !SpellDiscardPayable(pi, gdef, perm.ObjectId)) continue; // 0.3.48 (D83)
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, gdef.Id) { TargetsRequired = gdef.TargetsRequired });
         }
     }

@@ -193,6 +193,7 @@ resumes rebuild the base event fresh from live state + the actual answer (I18).
   (`AbilityOfItem`). Trigger subjects: `TriggerDef.Partner` (`DetectBlockTriggers`), `AbilityEffect.TriggerObject` on the trigger's `Pump` slot,
   stamped when it is queued (`EngineWatchers.cs`), resolved with `GrantToObject` in `Engine.cs`.
 - Dice (0.3.30, D62: 706): `EngineDice.cs` (`RollDiceNow`, `DetectRollTriggers`, `TestRollDice`); `DiceRolledEvent` in `Events.cs`; `CardEffect.RollDice` runs in `EngineActivated.cs` (`RunAbilityEffect`) and, for a trigger, from `Engine.cs` via the stack item's `Pump` slot.
+- Discard and chosen objects (0.3.48, D83: 601.2h, 701.9, 608.2c): `EngineDiscard.cs` (a spell's discard cost: `ContinueCastCosts`, paid first in `RunCastPay`; the effect `discard` and a trigger's chosen-permanent move, staged in `_effectChoice` and answered by `DiscardRequest` with `Reason` / `ChooseObjectsRequest`); both effects run from `TryRunListEffect` (`EngineLists.cs`).
 - Combat preview (0.3.41, D67, I24): `EnginePreview.cs` (`PreviewCombatFor`, `PreviewBlocksFor`, the sandbox constructor
   `GameEngine(real, seat)`, `Redact`, `SandboxFieldTable`, the driver and result records); hooks in `Engine.cs` read
   `_preview` (log floor, trigger drop, damage start, priority). Block minimums: `Keywords.BlockMinimums` (`Cards.cs`), enforced

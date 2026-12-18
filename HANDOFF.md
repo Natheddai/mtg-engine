@@ -4,14 +4,13 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.47, DSL schema v0.31, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.47 (built from the
-  E6a part 1 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E6a part 1 (ruling `ENGINE-2026-12-18-batch6a`): `destroy` on any permanent type by target word
-  (`targetPermanent`/`targetArtifact`/`targetEnchantment`; spell, activated, trigger; D82). Hedge-Mage, Argentum Armor,
-  Hoard-Smelter Dragon. Report in `reports/`.
-- **Waiting:** the E6a part 2 walkthrough `docs/walkthroughs/2026-12-18-batch6a-part2.md` (discard costs, `discard`, scry,
-  zone returns, blinks, linked exile; four reviewer questions at its end). No part 2 code until go-ahead; it needs an Opus
-  builder (decision types, pause/resume). Then E6b.
+- **Version:** engine 0.3.48, DSL schema v0.32, `PlayerApi` 1.7.0, .NET 10 (D66). `dist/` at 0.3.48 (built from the
+  E6a part 2 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E6a part 2 (ruling `ENGINE-2026-12-18-batch6a-part2`): spell `additionalCosts` discard, effect `discard`,
+  `ChooseObjectsRequest` (Gruul Turf), tokens and destroy in spell lists, O-50 (D83). Report in `reports/`.
+- **Next:** E6a-3 (walkthrough §4: zone returns, blinks, delayed return, linked exile), then §5 (scry), each an Opus slice
+  with its own minor. Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
+- **Play:** a re-pin brings `ChooseObjectsRequest` and `DiscardRequest.Reason` (an effect's discard); bots must answer both.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
@@ -20,15 +19,15 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
-Green Sun's Twilight (E7a, with X); Path to Exile, Mask of Memory, Imperial Oath, Sword of the Animist, Chain Reaction,
-Magmaquake (E6a part 2); Blacksmith's Skill, Tyvar's Stand (E6a part 2/E7a); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
+Green Sun's Twilight (E7a, with X); Path to Exile, Imperial Oath, Sword of the Animist, Chain Reaction (later E6a parts);
+Magmaquake, Tyvar's Stand (E7a: {X}; Magmaquake also `notKeywords` in `anyOf`); Blacksmith's Skill (spell `grantKeyword`
+on `targetPermanent`, and an "if it's an artifact creature" rider); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
 Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are not an engine card type yet.
 Effect lists hold at most 2 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table.
 
 ## Open items <!-- budget 4300 -->
-One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81).
+One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
 - **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.
-- **O-50** Activations could offer every legal target now that cancel exists (601.2c); target-dependent reduction offer.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).
 - **O-47** Entry choices are not asked for tokens (D71).
 - **O-46** A card revealed as an entry cost is logged but not in `PlayerView`.

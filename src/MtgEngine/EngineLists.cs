@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Immutable;
 using System.Linq;
 
@@ -23,6 +24,10 @@ public sealed partial class GameEngine
         {
             case CardEffect.Sacrifice:
                 return State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield && Ctl(so, StoredCtl.Actions) == run.Controller;
+            case CardEffect.MoveZoneTo when e.Word == "chosen": // 0.3.48: possible when something matches
+                return !ChosenObjectOptions(run, e).IsEmpty;
+            case CardEffect.Discard: // 0.3.48 (701.9): an empty hand discards nothing
+                return !State.Players[run.Controller].Hand.IsEmpty;
             case CardEffect.MoveZoneTo:
             case CardEffect.DestroyTargetCreature when e.Word != "random":
                 return run.Target is { Type: TargetType.Permanent } t && State.Objects.TryGetValue(t.Id, out var to) && to.Zone == Zone.Battlefield;
@@ -45,6 +50,18 @@ public sealed partial class GameEngine
                     result = !Paused(); return true;
                 }
                 result = RunTail(next, null); return true;
+            case CardEffect.Discard: // 0.3.48 (v0.32, D83; 701.9)
+                result = RunDiscardEffect(run, e, next); return true;
+            case CardEffect.MoveZoneTo when e.Word == "chosen": // 0.3.48 (v0.32, D83; 608.2c): chosen as it resolves, not targeted
+                result = RunChosenMove(run, e, next); return true;
+            case CardEffect.CreateToken when e.TokenId is string ltok: // 0.3.48 (v0.32, D83): "you" or "its controller" (INT-48)
+                {
+                    int? who = e.Word == "targetController" ? TargetControllerNow(run) : run.Controller;
+                    int n = Math.Max(0, e.Value);
+                    if (who is int tp && State.Players[tp].IsAlive && n > 0)
+                        CreateTokens(ltok, tp, n, run.StackId < 0 ? null : run.StackId, $"{Cards.Get(run.DefId).Name} creates tokens", e.Tapped);
+                    result = RunTail(next, null); return true;
+                }
             case CardEffect.MoveZoneTo: // the ability's target to Destination (exile: Swords to Plowshares)
                 if (run.Target is { Type: TargetType.Permanent } mt && State.Objects.TryGetValue(mt.Id, out var mo) && mo.Zone == Zone.Battlefield)
                 {
@@ -57,18 +74,23 @@ public sealed partial class GameEngine
                 {
                     // 608.2h (INT-48, Wizards ruling 2022-12-08): "its controller": the target's controller now, or as it last existed
                     // on the battlefield if it left (the logged move's last-known information).
-                    int? who = null;
-                    if (run.Target is { Type: TargetType.Permanent } ct)
-                    {
-                        if (State.Objects.TryGetValue(ct.Id, out var co) && co.Zone == Zone.Battlefield) who = Ctl(co);
-                        else if (LastKnownFromLog(ct.Id) is LastKnownInfo lk)
-                            who = (TestListAblation & ListAblation.TargetControllerLive) != 0 ? lk.OwnerIndex : lk.ControllerIndex;
-                    }
+                    int? who = TargetControllerNow(run);
                     if (who is not int p || !State.Players[p].IsAlive) { result = RunTail(next, null); return true; }
                     result = GainLifeNPausable(p, State.Players[p].Life + e.Value, next); return true;
                 }
         }
         return false;
+    }
+
+    /// <summary>608.2h (INT-48, Wizards ruling 2022-12-08): "its controller": the target's controller now, or as it last existed on the
+    /// battlefield if it left (the logged move's last-known information). 0.3.48: shared by gainLife and createToken.</summary>
+    private int? TargetControllerNow(AbilityRun run)
+    {
+        if (run.Target is not { Type: TargetType.Permanent } ct) return null;
+        if (State.Objects.TryGetValue(ct.Id, out var co) && co.Zone == Zone.Battlefield) return Ctl(co);
+        if (LastKnownFromLog(ct.Id) is LastKnownInfo lk)
+            return (TestListAblation & ListAblation.TargetControllerLive) != 0 ? lk.OwnerIndex : lk.ControllerIndex;
+        return null;
     }
 
     /// <summary>A spell with an effect list (608.2c): after the 608.2b check of its target, its effects run in order through the

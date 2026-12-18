@@ -3,6 +3,14 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.48, ruling ENGINE-2026-12-18-batch6a-part2, E6a part 2: discard as a cost and an effect (schema v0.32, D83)
+- Spell field `additionalCosts` (discard, `count`): paid first while casting (601.2h, choice after targets, before mana); unpayable → not offered and refused (I15); cancel undoes it.
+- Effect node `discard` (701.9) in spell and trigger lists; `DiscardRequest.Reason` names it. Triggered `moveZone` of a `chosen` permanent to hand (608.2c) asks the new `ChooseObjectsRequest`.
+- List shapes `destroy.targetPermanent`, `createToken.you` / `.targetController` (and `tapped`) in spells. PlayerApi 1.7.0 (`AbilityCostChoiceRequest.SpellObjectId`).
+- Cards: Big Score, Seize the Spoils, Thrill of Possibility, Tormenting Voice, Mask of Memory, Beast Within, Gruul Turf pass the checker.
+- O-50 closed: activations offer every legal target; an unaffordable one is refused at its choice (retires D68 (2)).
+- 12 new tests (`Batch6a2Tests`, one ablation, two leave scripts); version pins and five older tests updated; manifest keys `spellAdditionalCosts`, `chosenObjects`, `effectLists.shapesSince`.
+
 ## [Unreleased] — 0.3.47, ruling ENGINE-2026-12-18-batch6a, E6a part 1: destroy any permanent type (schema v0.31, D82)
 - `destroy` takes `targetPermanent`, `targetArtifact`, `targetEnchantment` (v0.31) in spells, activated and triggered abilities:
   one rule for every permanent type (701.8a, 115.1; indestructible survives, 702.12b); `optional` works in a trigger.

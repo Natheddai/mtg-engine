@@ -109,6 +109,7 @@ public static class PreviewTests
                     OptionalEffectRequest o => new OptionalEffectResponse(o.RequestId, o.PlayerIndex, true),
                     CommanderZoneChoiceRequest c => new CommanderZoneChoiceResponse(c.RequestId, c.PlayerIndex, true),
                     DiscardRequest dr => new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()),
+                    ChooseObjectsRequest co => new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.Take(co.Count).ToImmutableArray()),
                     EntryChoiceRequest e => new EntryChoiceResponse(e.RequestId, e.PlayerIndex, e.Options.IsEmpty ? "none" : e.Options[0]),
                     _ => throw new Exception("PlayLikePreview: unexpected " + q.GetType().Name),
                 };
@@ -669,7 +670,7 @@ public static class PreviewTests
         var table = GameEngine.SandboxFieldTable.Keys.ToHashSet();
         Assert.True(names.SetEquals(table), "the table names every field; unnamed: " + string.Join(", ", names.Except(table)) + "; stale: " + string.Join(", ", table.Except(names)));
         var want = new[] { "_cast", "_pendingReplacement", "_pendingCopyChoice", "_activation", "_manaChoice", "_sourceChoice", "_optional", "_optionalAccepted",
-            "_search", "_triggerTargets", "_group", "_carriedDamage", "_sbaBatch", "_sbaMark", "_sbaMarkRequest", "_czAnswers", "_myriad" };
+            "_search", "_triggerTargets", "_group", "_carriedDamage", "_sbaBatch", "_sbaMark", "_sbaMarkRequest", "_czAnswers", "_myriad", "_effectChoice" }; // 0.3.48: _effectChoice (D83)
         Assert.True(Staging.OrderBy(x => x).SequenceEqual(want.OrderBy(x => x)), "the staging fields, by name: " + string.Join(", ", Staging));
     }
 
