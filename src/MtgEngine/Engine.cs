@@ -244,7 +244,7 @@ public sealed partial class GameEngine
     {
         tail ??= NoTail.Instance;
         tailConsumed = false;
-        if (proposed0 is DamageDealtEvent pdd && !TestRestore0341) return AppendDamage(pdd, tail, excluded, depth, out tailConsumed); // 0.3.42 (D76)
+        if (proposed0 is DamageDealtEvent pdd) return AppendDamage(pdd, tail, excluded, depth, out tailConsumed); // 0.3.42 (D76)
         var lookBack = LookBackFor(proposed0);
         // C1: the entering object as it would exist on the battlefield (614.12): the copied definition when a copy applies as it
         // enters, and the player it enters under (110.2a; read here, an I23 construction site).
@@ -280,6 +280,27 @@ public sealed partial class GameEngine
             StageEntryAsk(Stage(0, copyAsk.PlayerIndex, $"707.5 for {ReplacementOrderSupport.DescribeProposed(proposed0, State, Cards)}",
                 ImmutableArray<int>.Empty), copyAsk);
             return null;
+        }
+        if (cz == null && SteppedKind(proposed0, view))
+        {
+            // 0.3.44 (D79, O-26): a draw, life change or non-entry move: one application at a time (ReplacementEngine.Steps).
+            int sseq = _seq++;
+            var so = ReplacementEngine.Steps(proposed0 with { Seq = sseq }, ImmutableArray<DamageOrder>.Empty, view, Cards, excluded, depth, lookBack);
+            if (so.OrderAsk is OrderAsk soa)
+            {
+                _seq = sseq; // nothing committed; the inputs staged, the order asked (I18: the resume re-runs the loop)
+                AskStepOrder(Stage(0, soa.AffectedPlayer, "", soa.Ids) with { Stepped = true }, soa, proposed0);
+                return null;
+            }
+            CommitApplications(sseq, so);
+            var semission = so.Emission ?? TestEmitHook?.Invoke(proposed0);
+            if (semission != null)
+            {
+                RunEmission(semission, tail);
+                tailConsumed = true;
+                if (Paused()) return null;
+            }
+            return so.Event;
         }
         if (cands.Count < 2)
         {
@@ -339,9 +360,17 @@ public sealed partial class GameEngine
         return null;
     }
 
-    /// <summary>TEST-ONLY (0.3.42, the digest proof): the 0.3.41 damage pass (one order for the whole initial set, no re-check, no
-    /// re-ask, no result stage). Never set by engine code.</summary>
-    internal static bool TestRestore0341 { get; set; } // W1: a property, as CS0649 flags the never-set field in the single-assembly build (report finding)
+    /// <summary>0.3.44 (D79): the events the step loop handles outside damage: a draw, a life change, or a move that is not to the
+    /// battlefield (an entry keeps D71's pass). The caller also requires no 903.9b context (CommanderPostPass keeps its pass).
+    /// A move is stepped only while no replacement could redirect it onto the battlefield: such a redirect keeps the one-pass path,
+    /// whose post-pass applies the entering object's own entry modifications (614.12; a declared limit of D79).</summary>
+    private static bool SteppedKind(GameEvent ev, GameState view) => ev switch
+    {
+        CardDrawnEvent or LifeChangedEvent => true,
+        ObjectMovedZoneEvent mv => mv.NewObject.Zone != Zone.Battlefield
+            && !view.ReplacementEffects.Any(e => e.InsteadNode == "moveZone" && e.InsteadDestination == "battlefield"),
+        _ => false,
+    };
 
     /// <summary>0.3.42 (D76, O-26, walkthrough §1.5): a damage event's replacement pass, one application at a time (the step loop,
     /// ReplacementEngine.DamageSteps). It commits, or stages its inputs and asks the affected player for an order (nothing
@@ -372,9 +401,15 @@ public sealed partial class GameEngine
     }
 
     /// <summary>0.3.42 (D76): stage a damage event's inputs and ask its affected player for a 616.1 order over the current set.</summary>
-    private void AskDamageOrder(DamageResume resume, OrderAsk oa, GameEvent shown)
+    private void AskDamageOrder(DamageResume resume, OrderAsk oa, GameEvent shown) => AskStepOrder(resume, oa, shown);
+
+    /// <summary>0.3.44 (D79): stage a stepped event's inputs and ask its affected player for a 616.1 order over the current set.</summary>
+    private void AskStepOrder(ReplacementResume resume, OrderAsk oa, GameEvent shown)
     {
         int reqId = NextReq();
+        // 616.2: asked again for the same event: when that event belongs to an SBA pass paused on the answered request, the pass
+        // is now paused on this one (the D1 trap follows it, as ContinueSbaBatch does for the batch's next member).
+        if (resume.RequestId != 0 && _sbaMark != null && _sbaMarkRequest == resume.RequestId) _sbaMarkRequest = reqId;
         string desc = $"Choose the order {State.Players[oa.AffectedPlayer].Name} applies {oa.Ids.Length} replacements to {ReplacementOrderSupport.DescribeProposed(shown, State, Cards)} (616.1).";
         _pendingReplacement = new PendingReplacementSlot(resume with { RequestId = reqId, AffectedPlayer = oa.AffectedPlayer, CandidateIds = oa.Ids, Description = desc });
         Pending = new ReplacementOrderRequest(reqId, oa.AffectedPlayer, 0, oa.Ids, desc);
@@ -408,6 +443,42 @@ public sealed partial class GameEngine
         CommitApplications(seq, outcome);
         var main = outcome.Event as DamageDealtEvent;
         if (main != null && main.Amount > 0) QueueDealsDamageTriggers(main);
+        if (outcome.Emission != null)
+        {
+            ContinueRemainderInner(new InsteadEmissionRemainder(outcome.Emission, staged.Tail, staged.Remainder));
+            return;
+        }
+        ContinueRemainder(staged, main);
+    }
+
+    /// <summary>0.3.44 (D79, O-26): a stepped draw, life change or move's 616.1 resume: the step loop with every order so far (this
+    /// answer added), re-run from the rebuilt base event on live state (I18). It commits, or asks again (616.2, or another affected
+    /// player), then runs the same follow-ups as the one-order resume.</summary>
+    private void CommitStepsResume(ReplacementResume staged, IList<int>? order)
+    {
+        GameEvent? main0 = RebuildProposed(staged);
+        if (main0 == null)
+        {
+            if (staged is DrawResume dr0 && AliveCheck(dr0.DrawPlayer)) Append(new DrawAttemptedEmptyEvent(0, dr0.DrawPlayer));
+            ContinueRemainder(staged, null);
+            return;
+        }
+        var orders = order == null ? staged.Orders : staged.Orders.Add(new DamageOrder(staged.AffectedPlayer, order.ToImmutableArray()));
+        var rview = BeforeBatch((staged as MoveResume)?.Batch);
+        int seq = _seq++;
+        var outcome = ReplacementEngine.Steps(main0 with { Seq = seq }, orders, rview, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(main0));
+        if (outcome.OrderAsk is OrderAsk oa)
+        {
+            _seq = seq;
+            AskStepOrder(staged with { Orders = orders }, oa, main0);
+            return;
+        }
+        CommitApplications(seq, outcome);
+        var main = outcome.Event;
+        if (staged is MoveResume mr && main is ObjectMovedZoneEvent mv)
+            FinishMoveZone(mv, mr.Copy, deferEnter: mr.Batch != null);
+        else if (staged is DrawResume dr && main is CardDrawnEvent dw)
+            DetectDrawTriggers(dr.DrawPlayer, dw.Seq);
         if (outcome.Emission != null)
         {
             ContinueRemainderInner(new InsteadEmissionRemainder(outcome.Emission, staged.Tail, staged.Remainder));
@@ -613,7 +684,8 @@ public sealed partial class GameEngine
     /// <param name="order">The chosen 616.1 order; null for a pass staged from the 0/1-candidate path (CZ part B, 903.9b).</param>
     private void CommitReplacementResume(ReplacementResume staged, IList<int>? order)
     {
-        if (staged is DamageResume dres && !TestRestore0341) { CommitDamageResume(dres, order); return; } // 0.3.42 (D76)
+        if (staged is DamageResume dres) { CommitDamageResume(dres, order); return; } // 0.3.42 (D76)
+        if (staged.Stepped) { CommitStepsResume(staged, order); return; } // 0.3.44 (D79)
         GameEvent? main0 = RebuildProposed(staged, out var entry, out var cz);
         if (main0 == null)
         {
@@ -1479,7 +1551,23 @@ public sealed partial class GameEngine
             ContinueRemainder(staged, null);
             return true;
         }
-        if (staged is DamageResume dres && main0 is DamageDealtEvent dmain && !TestRestore0341)
+        if (staged.Stepped)
+        {
+            // 0.3.44 (D79): as damage below, for a stepped draw, life change or move.
+            var so = ReplacementEngine.Steps(main0, staged.Orders, BeforeBatch((staged as MoveResume)?.Batch), Cards, staged.ExcludedIds,
+                staged.Depth, LookBackFor(main0));
+            if (so.OrderAsk is OrderAsk soa)
+            {
+                if (soa.AffectedPlayer == staged.AffectedPlayer && soa.Ids.ToHashSet().SetEquals(staged.CandidateIds) && asked != null)
+                { Pending = asked; return false; }
+                AskStepOrder(staged, soa, main0);
+                return false;
+            }
+            _pendingReplacement = null;
+            CommitReplacementResume(staged, null);
+            return true;
+        }
+        if (staged is DamageResume dres && main0 is DamageDealtEvent dmain)
         {
             // 0.3.42 (D76): the step loop with the orders so far, recomputed on live state (pure); asked again, or committed.
             var o = ReplacementEngine.DamageSteps(dmain, dres.Orders, State, Cards, staged.ExcludedIds, staged.Depth, LookBackFor(dmain), CurrentDealing);

@@ -615,3 +615,11 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-17-batch4; coded in 0.3.42.
 - **Level.** 1.
 - **Tests.** `Batch4ThorinTests.*` (`Test_B4_Thorin_AlreadyAttached_DoesNotCount`, ablation `NoReflexive`).
+
+## INT-46 — "Draw two instead" and "skip that draw" on one draw (Thought Reflection, Island Sanctuary)
+- **Question.** One draw meets "draw two cards instead" and "skip that draw". Does the drawing player choose the order, and how many cards are drawn in each order?
+- **Ruling.** The drawing player chooses the order (616.1). Skip first: the draw is skipped, 0 cards. Draw-two first: the draw becomes two draws; draw-two never applies to them again (614.5), and the skip applies to each of them, so 0 cards. An optional skip is decided per draw. 0 cards in either order; the order is still asked.
+- **Sources.** Level 2: Thought Reflection, Wizards rulings 2020-08-07: "If two or more replacement effects would apply to a card-drawing event, the player who's drawing the card chooses what order to apply them." and "The effects of multiple Thought Reflections are cumulative." (https://scryfall.com/card/2xm/72/thought-reflection). Island Sanctuary, Wizards ruling 2004-10-04: "If you get multiple draws or you use a spell or ability during the draw step to draw extra cards, you can have the replacement effect apply to any one or all of those." (https://scryfall.com/card/me4/15/island-sanctuary). Level 1: CR 614.5, 616.1.
+- **Date.** Ruling ENGINE-2026-12-18-batch5a, review Q1 (2026-12-18); coded in 0.3.44.
+- **Level.** 2.
+- **Tests.** `E5aOrderTests.Test_E5a_Draw_Skip_vs_DrawTwo_BothOrders_ZeroCards` (both orders).

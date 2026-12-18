@@ -115,6 +115,12 @@ internal abstract record ReplacementResume(
     public ImmutableArray<bool> CommanderAnswers { get; init; } = ImmutableArray<bool>.Empty;
     /// <summary>0.3.38 (D71): the entry choices answered so far (EntryChoiceResponse.Choice), re-read by every re-run of the pass (I18).</summary>
     public ImmutableArray<string> EntryAnswers { get; init; } = ImmutableArray<string>.Empty;
+    /// <summary>0.3.42 (D76) for damage, 0.3.44 (D79, O-26) for draws, life changes and non-entry moves: the 616.1 orders answered so
+    /// far for this event, in the order they were asked; the step loop re-runs from the rebuilt base event with all of them (I18).</summary>
+    public ImmutableArray<DamageOrder> Orders { get; init; } = ImmutableArray<DamageOrder>.Empty;
+    /// <summary>0.3.44 (D79): staged by the step loop (a draw, life change or non-entry move with no entry or 903.9b context), so its
+    /// resume runs the step loop, not the one-order pass.</summary>
+    public bool Stepped { get; init; }
 }
 internal sealed record MoveResume(
     int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
@@ -136,12 +142,7 @@ internal sealed record DamageResume(
     ImmutableArray<int> ExcludedIds, int Depth,
     int SourceId, int SourceController, int Amount, int? RecipPlayer, int? RecipObj,
     bool IsCombat, int LifeGained, bool Deathtouch, int? CauseStack)
-    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth)
-{
-    /// <summary>0.3.42 (D76, O-26): the 616.1 orders answered so far for this event, in the order they were asked; the step loop
-    /// re-runs from the rebuilt base event with all of them (I18).</summary>
-    public ImmutableArray<DamageOrder> Orders { get; init; } = ImmutableArray<DamageOrder>.Empty;
-}
+    : ReplacementResume(RequestId, AffectedPlayer, Description, CandidateIds, Tail, Remainder, ExcludedIds, Depth);
 internal sealed record LifeResume(
     int RequestId, int AffectedPlayer, string Description, ImmutableArray<int> CandidateIds,
     ReplacementTail Tail, ReplacementRemainder? Remainder,

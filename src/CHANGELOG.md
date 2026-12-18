@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.44, ruling ENGINE-2026-12-18-batch5a, walkthrough go-ahead: 616.1f for draws, life and moves (schema unchanged, D79)
+- Draws, life changes and non-entry moves are replaced one application at a time (D76's step loop, now shared): each step
+  re-checks what applies, a newly applicable replacement is offered (616.2), and a new set of two or more is asked again.
+  Closes O-26. Moves a replacement could send onto the battlefield, and commander events, keep their pass (declared limit).
+- INT-46: "draw two instead" and "skip that draw" give 0 cards in either order; the drawing player still chooses.
+- `TestRestore0341` removed; `TestTriggerConditionIgnored` pinned by a test. PlayerApi 1.6.0 and capabilities unchanged.
+- Own bug: a re-ask for a death in an SBA pass tripped the D1 trap; the mark now follows the new request.
+- Tests: `E5aOrderTests` (both orders; ablations `TestStepAblation` NoRecheck, NoReask).
+
 ## [Unreleased] — 0.3.43, ruling ENGINE-2026-12-18-warnings-cleanup: build warnings cleanup (schema unchanged, no behaviour change)
 - 54 build warnings to 0 in both projects and the single-assembly build; all three `.csproj` files now set
   `TreatWarningsAsErrors`, so CI's builds fail on any new warning.

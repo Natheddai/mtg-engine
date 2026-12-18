@@ -1916,39 +1916,71 @@ public static class ReplacementEngine
     }
 
     /// <summary>0.3.42 (D76, O-26, walkthrough §1.5; 616.1, 616.1e, 616.2): the replacement pass of one damage event, one application
-    /// at a time. Each step recomputes the applicable entries from the event as it now stands (614.5: one applied to it is never
-    /// one again). None: done. One: applied (616.1e). Two or more: the affected player's staged order is used while it covers the
-    /// set and that player is still the affected one; else the next staged order; else nothing is committed and an order is asked
-    /// (OrderAsk). Then the result stage (120.4c, Worship). Pure: reads state, never mutates (I4); the engine commits.</summary>
+    /// at a time (StepLoop), then the result stage (120.4c, Worship). Pure: reads state, never mutates (I4); the engine commits.</summary>
     public static ReplacementOutcome DamageSteps(DamageDealtEvent ev, ImmutableArray<DamageOrder> orders, GameState state, CardDatabase cards,
         ImmutableArray<int>? excluded, int depth, GameState? lookBack, int? dealing)
+    {
+        var r = StepLoop(ev, orders, state, cards, excluded, depth, lookBack, dealing,
+            (TestDamageAblation & DamageAblation.NoRecheck) != 0, (TestDamageAblation & DamageAblation.NoReask) != 0);
+        if (r.OrderAsk != null) return r;
+        var cur = r.Event;
+        if (cur is DamageDealtEvent fin) cur = LifeFloorStage(fin, state, cards, r.Applied, excluded);
+        return r with { Event = cur };
+    }
+
+    /// <summary>TEST-ONLY ablations of the 0.3.44 step loop for draws, life changes and moves (D79). NoRecheck: the first set is
+    /// followed, each pick applied to the event as first proposed (a stale entry still applies). NoReask: later steps offer only
+    /// entries of the first set (a newly applicable one, 616.2, is never offered).</summary>
+    [Flags] internal enum StepAblation { None = 0, NoRecheck = 1, NoReask = 2 }
+    internal static StepAblation TestStepAblation { get; set; }
+
+    /// <summary>0.3.44 (D79, O-26 closed; 616.1, 616.1e, 616.1f, 616.2): the replacement pass of one draw, life change or move that is
+    /// not an entry and has no 903.9b context, one application at a time (StepLoop). A move redirected onto the battlefield stops the
+    /// loop there (its entry modifications are not applied, as before 0.3.44: a declared limit). Pure (I4).</summary>
+    public static ReplacementOutcome Steps(GameEvent ev, ImmutableArray<DamageOrder> orders, GameState state, CardDatabase cards,
+        ImmutableArray<int>? excluded, int depth, GameState? lookBack)
+        => StepLoop(ev, orders, state, cards, excluded, depth, lookBack, null,
+            (TestStepAblation & StepAblation.NoRecheck) != 0, (TestStepAblation & StepAblation.NoReask) != 0);
+
+    /// <summary>The step loop (D76, generalized in D79). Each step recomputes the applicable entries from the event as it now stands
+    /// (614.5: one applied to it is never one again). None: done. One: applied (616.1e). Two or more: the affected player's staged
+    /// order is used while it covers the set and that player is still the affected one; else the next staged order; else nothing is
+    /// committed and an order is asked (OrderAsk). The loop ends when the event is dropped or substituted (skip, instead), or becomes
+    /// another kind of event or a move onto the battlefield.</summary>
+    private static ReplacementOutcome StepLoop(GameEvent ev, ImmutableArray<DamageOrder> orders, GameState state, CardDatabase cards,
+        ImmutableArray<int>? excluded, int depth, GameState? lookBack, int? dealing, bool noRecheck, bool noReask)
     {
         var applied = new List<ReplacementApplication>();
         ReplacementEmission? emission = null;
         GameEvent? cur = ev;
         var passed = new HashSet<int>(); // picked but no longer applicable at its turn (defensive: the candidate check agrees)
         int k = 0;
-        bool noRecheck = (TestDamageAblation & DamageAblation.NoRecheck) != 0;
         List<ReplacementEntry>? first = null;
+        bool damage = ev is DamageDealtEvent;
         for (int guard = 0; guard < 256; guard++)
         {
-            if (cur is not DamageDealtEvent dd) break;
+            if (cur == null || cur.GetType() != ev.GetType()) break;
+            if (cur is ObjectMovedZoneEvent cmv && cmv.NewObject.Zone == Zone.Battlefield && ev is ObjectMovedZoneEvent omv0
+                && omv0.NewObject.Zone != Zone.Battlefield) break;
             var ex = new HashSet<int>(passed);
             if (excluded.HasValue) ex.UnionWith(excluded.Value);
             foreach (var a in applied) ex.Add(a.Id);
             List<ReplacementEntry> cands;
             if (noRecheck && first != null) cands = first.Where(c => !ex.Contains(c.Id)).ToList();
-            else cands = CandidatesFor(dd, state, cards, ex.ToImmutableArray(), lookBack, null, null, dealing);
+            else
+            {
+                cands = CandidatesFor(cur, state, cards, ex.ToImmutableArray(), lookBack, null, null, dealing);
+                if (noReask && first != null && !damage) cands = cands.Where(c => first.Any(f => f.Id == c.Id)).ToList();
+            }
             first ??= cands;
             if (cands.Count == 0) break;
             ReplacementEntry pick;
             if (cands.Count == 1) pick = cands[0];
             else
             {
-                int affected = ReplacementOrderSupport.AffectedPlayerOf(dd, state, cards);
+                int affected = ReplacementOrderSupport.AffectedPlayerOf(cur, state, cards);
                 var ids = new HashSet<int>(cands.Select(c => c.Id));
                 ReplacementEntry? chosen = null;
-                bool noReask = (TestDamageAblation & DamageAblation.NoReask) != 0;
                 while (k < orders.Length)
                 {
                     var o = orders[k];
@@ -1968,10 +2000,17 @@ public static class ReplacementEngine
             var es = pick.Id < 0 ? state : EvalState(pick, state, lookBack);
             int controller = pick.Id < 0 ? pick.ControllerIndex : (ControllerOf(pick, es, cards, out int c0) ? c0 : -1);
             if (controller < 0) { passed.Add(pick.Id); continue; }
+            if (noRecheck && !damage && applied.Count > 0)
+            {
+                // the ablation: the pick is applied to the event as first proposed, its result taking the place of the current one
+                GameEvent? stale = ev;
+                TryApplyOne(pick, controller, ref stale, es, cards, applied, excluded, depth, ref emission, null, dealing);
+                if (applied.Count != before) cur = stale; else passed.Add(pick.Id);
+                continue;
+            }
             TryApplyOne(pick, controller, ref cur, es, cards, applied, excluded, depth, ref emission, null, dealing);
             if (applied.Count == before) passed.Add(pick.Id);
         }
-        if (cur is DamageDealtEvent fin) cur = LifeFloorStage(fin, state, cards, applied, excluded);
         return new ReplacementOutcome(cur, applied, emission);
     }
 
