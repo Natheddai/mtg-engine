@@ -442,6 +442,25 @@ public static class B2TriggerTests
         finally { GameEngine.TestTriggerConditionNoRecheck = false; }
     }
 
+    /// <summary>0.3.44 (E5a, Q2): one Samurai, so the intervening "if" is false and the Rally doesn't trigger (603.4). The test switch
+    /// TestTriggerConditionIgnored (the condition read as true) fails it.</summary>
+    [MtgTest]
+    public static void Test_B2_InterveningIf_AtLeast_FalseWhenTriggered_NoTrigger()
+    {
+        void Run()
+        {
+            var eng = Setup(37112, new[] { (0, new[] { "b1_ronin" }) }, null, "b2_rally");
+            CastNow(eng, 0, "b2_rally", resolve: false);
+            ResolveOne(eng);
+            Assert.Equal(0, Placed(eng, "b2_rally"), "one Samurai: it doesn't trigger");
+            CostModifierTests.Finish(eng);
+        }
+        Run();
+        GameEngine.TestTriggerConditionIgnored = true;
+        try { Fails(Run, "switch: condition ignored"); }
+        finally { GameEngine.TestTriggerConditionIgnored = false; }
+    }
+
     // ---------------------------------------------------------------- ward on a trigger's target (D70, ruling §9 Q2)
 
     /// <summary>A trigger's only legal target has ward {2} under an opponent. With {2} floating, the target is offered and ward is paid

@@ -86,6 +86,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D76 | 0.3.42, card batch 4 (damage stages) | Damage has an amount stage (prevention, `addDamage`, redirect: they meet in the 616.1 order the affected player chooses, re-checked and re-asked after each applied effect) and a result stage (`lifeFloor`, Worship: never in an order request); "the next time" covers one simultaneous dealing; source choices leave out "referred to by" objects; Worship below 1 leaves life unchanged; narrows O-26 to non-damage events |
 | D77 | 0.3.42, card batch 4 (attack costs, Phyrexian) | Attack costs are a staged, cancelable `AttackCostRequest` after attackers are declared (508.1h); Phyrexian symbols are a hybrid half paid with mana or 2 life (`HybridAs` "P"); the sandbox and the random agent pay mana when the pool can, a seat always chooses; narrows O-45 to hybrid Phyrexian |
 | D78 | 0.3.42, card batch 4 (combat and cast rules) | Extra combat phases are counted in state by `ExtraPhaseAddedEvent`; block requirements are obeyed to the maximum by a bounded search whose path is logged; cast prohibitions are rule statics checked when a cast is offered and when it starts; myriad tokens are an `AttackerAddedEvent` with declared approximations |
+| D79 | 0.3.44, E5a (616.1f for draws, life, moves) | Draws, life changes and moves that are not entries go through D76's step loop (one application at a time, re-checked, re-asked over a new set, 616.2); entries, 903.9b events and moves a replacement could send onto the battlefield keep their pass; closes O-26 |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -938,3 +939,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   tokens if the source has left (the CR uses last known information); players only, no planeswalker choice; the tokens are exiled
   one at a time. (5) *Own bug.* The golden pre-0.3.0 replay failed once `SpellsCastThisTurn` and `CombatPhasesThisTurn` were folded
   from old facts; both are zeroed in `WithoutPost0219Fields`.
+- 2026-12-18 (0.3.44, E5a) — **D79.** (1) *Step loop.* D76's damage loop is now `ReplacementEngine.StepLoop`, shared by
+  `DamageSteps` (then the result stage) and `Steps`: a draw, a life change, or a move whose destination is not the battlefield,
+  with no 903.9b context, is replaced one application at a time; each step recomputes what still applies (616.1f), a newly
+  applicable replacement is offered (616.2), two or more are a new `ReplacementOrderRequest` for the affected player. The loop
+  stops when the event is dropped or substituted; the substituted events get their own pass with 614.5's exclusion (INT-46).
+  (2) *Resume.* `Orders` moves to `ReplacementResume`; a resume staged by the loop is `Stepped` and re-runs the loop from the
+  rebuilt event with every order so far (I18), also after a leave. Same request text, no API or schema change. (3) *Declared
+  limits.* A move that some replacement could send onto the battlefield, and 903.9b events, keep the one-pass path (its
+  post-pass applies entry modifications and the commander return). (4) *SBA trap.* A re-ask for a death in an SBA pass re-keys
+  the D1 mark to the new request (own bug found by `Test_E5a_Move_SecondOrder_Asked_After_Exile`). (5) `TestRestore0341` removed;
+  `TestTriggerConditionIgnored` pinned by a test. Ablations: `TestStepAblation` NoRecheck, NoReask.
