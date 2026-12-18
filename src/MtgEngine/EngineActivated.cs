@@ -516,16 +516,20 @@ public sealed partial class GameEngine
 
     private bool RunAbilityEffects(AbilityRun run, int i, ReplacementTail final)
     {
-        if (i >= run.Effects.Count) return RunTail(final, null);
+        if (i >= run.Effects.Count || (i > 0 && (TestListAblation & ListAblation.FirstEffectOnly) != 0)) return RunTail(final, null);
         var e = run.Effects[i];
-        // 0.3.29 (608.2c): "if you do" — skipped when the last optional effect before it was declined.
+        // 0.3.29 (608.2c): "if you do" — skipped when the last optional effect before it was declined. 0.3.46 (v0.30): "if you don't" —
+        // skipped when it was performed (CR 118.12: whether the player chose to, not what then happened).
         if (e.IfYouDid && run.LastOptionalDeclined && (TestOptionalAblation & OptionalAblation.IgnoreIfYouDid) == 0)
+            return RunAbilityEffects(run, i + 1, final);
+        if (e.IfYouDidNot && !run.LastOptionalDeclined && (TestOptionalAblation & OptionalAblation.IgnoreIfYouDid) == 0)
             return RunAbilityEffects(run, i + 1, final);
         if (e.Optional)
         {
             // 603.5/608.2d: asked as it is reached. A controller who left can't choose: the effect isn't performed (INT-11: the rest
-            // of the list runs; nothing for the leaver).
-            if (!State.Players[run.Controller].IsAlive) return RunAbilityEffects(run with { LastOptionalDeclined = true }, i + 1, final);
+            // of the list runs; nothing for the leaver). 0.3.46 (INT-49, CR 118.12 Standstill, 608.2d): an action that can't be performed
+            // now isn't offered and counts as not done.
+            if (!State.Players[run.Controller].IsAlive || !OptionalPossible(run, e)) return RunAbilityEffects(run with { LastOptionalDeclined = true }, i + 1, final);
             if ((TestOptionalAblation & OptionalAblation.NeverAsk) == 0)
             {
                 AskOptional(run.Controller, run.StackId, i, $"{Cards.Get(run.DefId).Name}: you may (effect {i + 1}, 603.5).", run, final);
@@ -557,6 +561,9 @@ public sealed partial class GameEngine
         }
         switch (e.Effect)
         {
+            case CardEffect.Sacrifice or CardEffect.MoveZoneTo:
+            case CardEffect.GainLife when e.Word == "targetController":
+                TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();
             case CardEffect.RollDice: // 0.3.30 (706): one instruction, one event; its triggers are queued now and wait for priority

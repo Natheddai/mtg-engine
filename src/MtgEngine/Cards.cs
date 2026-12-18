@@ -103,6 +103,9 @@ public enum CardEffect
     /// target is a card in its controller's graveyard; resolution grants a PlayPermission (from the graveyard, cast only, until end
     /// of turn). The "you may" is the permission itself.</summary>
     CastFromGraveyard,
+    /// <summary>0.3.46 (v0.30, walkthrough 2026-12-18-batch5 §4, D81; 608.2c): a triggered ability's list of effects (Pump.List), run in
+    /// order through the one effect runner (RunAbilityEffects), as an activated ability's list is.</summary>
+    EffectList,
 }
 
 public enum TriggerEvent
@@ -197,7 +200,12 @@ public sealed record AbilityEffect(
     // chosen target's selector (with its `quantity`), chosen as it is put on the stack (603.3d).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupTargetSpec = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Reflexive = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReflexiveTargetSpec = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReflexiveTargetSpec = null,
+    // 0.3.46 (v0.30, walkthrough 2026-12-18-batch5 §4-5, D81): "if you don't" (runs only if the last optional effect before it was not
+    // performed, 608.2c, CR 118.12); a moveZone effect's destination; a triggered ability's effect list (Effect EffectList).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IfYouDidNot = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Zone? Destination = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? List = null);
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -460,7 +468,8 @@ public sealed record CardDefinition(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BackFaceId = null, // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card's back face, a second registered definition (the D46 pattern)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FrontFaceOf = null, // 0.3.38: on a back face, its front face (712.8: only the front exists outside the battlefield and the stack)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectGroupSelector = null, // 0.3.38 (v0.27, §5): a damage spell's "each [selector]" (the set read as it resolves; the eachCreatureOpponentsControl alias too)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<RuleStaticDef>? RuleStatics = null // 0.3.42 (v0.28, D77): statics the turn rules read directly (no layer), through EffectHooks.EffectiveRuleStatics
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<RuleStaticDef>? RuleStatics = null, // 0.3.42 (v0.28, D77): statics the turn rules read directly (no layer), through EffectHooks.EffectiveRuleStatics
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? SpellEffects = null // 0.3.46 (v0.30, D81; 608.2c): a spell's list of effects, run through the one effect runner; Effect/TargetType stay the first effect's (targets, 608.2b)
 )
 {
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;

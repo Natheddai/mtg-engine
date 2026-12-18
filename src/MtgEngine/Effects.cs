@@ -173,7 +173,9 @@ public static class EffectHooks
         // 0.3.42 (§8): a target starting "{" is a grantAffected selector (a layer-6 grant; subtypes read from the layer-4 result).
         var sel = target.StartsWith("{", StringComparison.Ordinal) ? _teamSels.GetOrAdd(target, j => { using var d = System.Text.Json.JsonDocument.Parse(j); return Selectors.Parse(d.RootElement); })
             : Selectors.Shorthand("staticAffected", target);
-        var subs = sel != null && !sel.Subtypes.IsDefaultOrEmpty ? DerivedTypes(obj, state, cards).subtypes.Select(SubtypeTable.Normalize).ToList() : null;
+        var subs = sel != null && !sel.Subtypes.IsDefaultOrEmpty
+            ? (TestAffectedPrintedSubtypes && cards.TryGet(obj.DefinitionId, out var pd) && pd != null ? (pd.Subtypes ?? new List<string>()) : DerivedTypes(obj, state, cards).subtypes).Select(SubtypeTable.Normalize).ToList()
+            : null;
         // I23: a static's "you" is its source's derived controller (a stolen anthem pumps the thief's team); retires the
         // D1 approximation "layers 5-7 read the stored controller".
         return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, subs == null ? new CharView(controller, types) : new CharView(controller, types, subs)),
@@ -843,6 +845,8 @@ public static class EffectHooks
     /// 611.3a rules out; Blackblade must see a land played later).</summary>
     internal static bool TestStaticAmountCached;
     internal static bool TestKeywordValueFirstOnly; // ablation: only the first bushido instance counts
+    /// <summary>TEST-ONLY ablation (0.3.46, reviewer test 3 of 13a79f7; I21): a filtered affected reads printed subtypes, not layer 4's.</summary>
+    internal static bool TestAffectedPrintedSubtypes;
     private static readonly Dictionary<(int, string), int> _staticAmountCache = new();
 
     /// <summary>0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §2): a static modifyPT's amount for one affected object, read in layer 7c.

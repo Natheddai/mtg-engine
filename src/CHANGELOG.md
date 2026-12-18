@@ -3,7 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.45, ruling ENGINE-2026-12-18-batch5, walkthrough go-ahead (PR 20): card batch 5 part 1 (schema v0.29, D80)
+## [Unreleased] — 0.3.46, ruling ENGINE-2026-12-18-batch5, go-ahead 13a79f7: card batch 5 part 2 (schema v0.30, D81)
+- Effect lists of up to 2 in spells and triggered abilities, run by the one effect runner; `ifYouDidNot`; `ref targetController`
+  (last-known). Swords to Plowshares (INT-48), "if you do"/"if you don't" (INT-49, 118.12, 608.2d: impossible = not done).
+- The Reaver Cleaver (player-or-planeswalker recipient; "that many" Treasures from the damage dealt), Scourge of Valkas,
+  Warstorm Surge (`statOf` trigger object, LKI), Dragon Tempest (`grantKeyword` on the entering object). Vrondiss loop test.
+- Fix: a damage trigger's `createToken` count `eventAmount` was read as 1 and not stamped on the self path.
+- Reviewer tests: optional action impossible when reached; Takeno's bonus on a Samurai made by another effect (+ ablation).
+
+## 0.3.45, ruling ENGINE-2026-12-18-batch5, walkthrough go-ahead (PR 20): card batch 5 part 1 (schema v0.29, D80)
 - A `modifyPT` static's power/toughness may be an amount (layer 7c, read on every look): `count` (Blackblade Reforged) and new
   `keywordValue` (Takeno: the sum of every bushido instance, declared approximation). Static `affected` may be a filtered group
   ("other Samurai creatures you control"). Manifest: `staticAmountNodes`, `filteredAffected`, `replacementSource` (Torbran's

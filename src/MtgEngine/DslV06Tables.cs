@@ -44,7 +44,8 @@ public sealed record FieldSpec(
     string? Since = null,           // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
     string? RequiredUnless = null,  // D2 (0.12): Required, unless this sibling field is present (createToken predefined)
     Dictionary<string, string>? ValuesSince = null, // G1 (0.14): enum values that a file must declare a later schema MINOR for
-    string? AmountObjectSince = null); // 0.3.25 (v0.18): an amount slot that took integers only before this MINOR (pump power/toughness)
+    string? AmountObjectSince = null, // 0.3.25 (v0.18): an amount slot that took integers only before this MINOR (pump power/toughness)
+    Dictionary<string, string>? ImplementedSince = null); // 0.3.46 (v0.30): a defined value implemented from that MINOR (Unimplemented before it)
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null, // Since: E1 (0.9)
     Dictionary<string, string>? PositionsSince = null, // 0.3.28: a position this field joined at a later MINOR (Position before it)
@@ -197,7 +198,8 @@ public sealed record V06Tables(
             ["self"] = new("bool", null, new[] { "attachment", "costObject", "staticAffected", "target", "triggerSource", CostTargets },
                 PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch1Since }), // 0.3.36: Konda's Hatamoto ("~ gets ... as long as")
             ["relation"] = new("enum", new[] { "host" }, new[] { "staticAffected", "target", "triggerSource" }), // E1: "whenever equipped creature dies"
-            ["types"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithTgt(WithCost(WithSearch(allPos)))),
+            ["types"] = new("enumlist", DslVocabulary.CardTypeNames.Append("Planeswalker").OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithTgt(WithCost(WithSearch(allPos))),
+                ValuesSince: new() { ["Planeswalker"] = DslVocabulary.Batch5bSince }), // 0.3.46 (v0.30): "or planeswalker" (a damage recipient; no planeswalker card loads yet)
             ["notTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), WithCost(WithSearch(allPos))),
             ["subtypes"] = new("enumlist", SubtypeTable.All, WithTgt(WithCost(WithSearch(allPos)))),
             ["notSubtypes"] = new("enumlist", SubtypeTable.All, WithCost(WithSearch(allPos))),
@@ -232,8 +234,8 @@ public sealed record V06Tables(
                 ValuesSince: new() { ["random"] = DslVocabulary.Batch3Since }), // 0.3.38 (v0.27, §5): chosen at random among the matches (not targeting)
             ["quantity"] = new("quantity", null, new[] { "resolutionAffected", "target" },
                 new() { ["kind"] = new[] { "all", "exactly", "one", "upTo" } }),
-            ["ref"] = new("enum", new[] { "chosenTarget", "createdByPreviousEffect", "movedByPreviousEffect", "triggerObject", "triggerPlayer" }, new[] { "effectSource", "target" }, // 0.3.36: chosenTarget, triggerObject (v0.6-only words)
-                PositionsSince: new() { ["effectSource"] = DslVocabulary.Batch2Since }, ValuesSince: new() { ["triggerPlayer"] = DslVocabulary.Batch2Since }), // 0.3.37: "that player"; damage `source`
+            ["ref"] = new("enum", new[] { "chosenTarget", "createdByPreviousEffect", "movedByPreviousEffect", "targetController", "triggerObject", "triggerPlayer" }, new[] { "effectSource", "target" }, // 0.3.36: chosenTarget, triggerObject (v0.6-only words)
+                PositionsSince: new() { ["effectSource"] = DslVocabulary.Batch2Since }, ValuesSince: new() { ["triggerPlayer"] = DslVocabulary.Batch2Since, ["targetController"] = DslVocabulary.Batch5bSince }), // 0.3.46 (v0.30, INT-48): "its controller"  // 0.3.37: "that player"; damage `source`
             // 0.3.37 (v0.26, §3.2-3.3): "enchanted or equipped" (a permanent attached to it matches) and "creature or Vehicle" (any one).
             ["attachedBy"] = new("selector", null, new[] { "conditionObject", "target", "triggerSource" }, new() { ["position"] = new[] { "attachedBy" } }, Since: DslVocabulary.Batch2Since),
             ["anyOf"] = new("selectors", null, new[] { "conditionObject", "target", "triggerSource" }, new() { ["position"] = new[] { "anyOfMember" } }, Since: DslVocabulary.Batch2Since),
@@ -282,7 +284,8 @@ public sealed record V06Tables(
         JoinSince(b3, "entryAffected", "of", "types", "notTypes", "subtypes", "controller", "token");             // §2.4: the object as it would exist on the battlefield
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
         JoinSince(b3, "conditionObject", "anySubtypes");
-        JoinSince(DslVocabulary.Batch4Since, "anyOfMember", "state");                                            // 0.3.42 (§7): "attacking or blocking" members                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
+        JoinSince(DslVocabulary.Batch4Since, "anyOfMember", "state");
+        JoinSince(DslVocabulary.Batch5bSince, "damageRecipient", "anyOf");                                     // 0.3.46 (v0.30): "to a player or planeswalker" (The Reaver Cleaver)                                            // 0.3.42 (§7): "attacking or blocking" members                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
 
         // v0.5 target words, as selectors. The word -> selector map is the whole of the shorthand lowering.
         var shorthands = new Dictionary<string, Dictionary<string, string>>
@@ -293,6 +296,7 @@ public sealed record V06Tables(
                 ["triggerObject"] = "{\"of\":\"permanent\",\"ref\":\"triggerObject\"}", // 0.3.36 (v0.6-only): the object the trigger saw
                 ["chosenTarget"] = "{\"of\":\"permanent\",\"ref\":\"chosenTarget\"}",   // 0.3.36 (v0.6-only): the trigger's chosen target ("that creature")
                 ["triggerPlayer"] = "{\"of\":\"player\",\"ref\":\"triggerPlayer\"}",   // 0.3.37 (v0.6-only, v0.26): the trigger event's player ("that player")
+                ["targetController"] = "{\"of\":\"player\",\"ref\":\"targetController\"}", // 0.3.46 (v0.6-only, v0.30, INT-48): the spell's target's controller (LKI)
                 ["equippedCreature"] = "{\"of\":\"permanent\",\"relation\":\"host\"}", // 0.3.37 (v0.6-only, v0.26): a triggered addCounters on "equipped creature" 
                 ["targetSpell"] = "{\"mode\":\"target\",\"of\":\"spell\"}",
                 ["targetAny"] = "{\"mode\":\"target\",\"of\":\"any\"}",
@@ -361,7 +365,8 @@ public sealed record V06Tables(
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
                 Since: "0.18", SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
             ["statOf"] = new("resolve", new[] { "effect", "trigger" }, false,
-                new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Enum(new[] { "source", "target", "triggerObject" }, true, new[] { "source", "target" }) },
+                new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Enum(new[] { "source", "target", "triggerObject" }, true, new[] { "source", "target" })
+                    with { ImplementedSince = new() { ["triggerObject"] = DslVocabulary.Batch5bSince } } }, // 0.3.46 (v0.30): Warstorm Surge's "its power" (608.2h, LKI)
                 SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }),
             // 0.3.37 (v0.26, 603.2g, 120.3): "that much": the damage the trigger event dealt (after prevention and replacement), stamped
             // when the trigger is queued. Triggered `damage.amount` on dealsDamage / isDealtDamage only (constraints eventAmount*).
@@ -523,6 +528,7 @@ public sealed record V06Tables(
         {
             n.Slots["optional"] = new("bool", Since: DslVocabulary.OptionalSince);
             n.Slots["ifYouDid"] = new("bool", Since: DslVocabulary.OptionalSince);
+            n.Slots["ifYouDidNot"] = new("bool", Since: DslVocabulary.Batch5bSince); // 0.3.46 (v0.30, INT-49; 608.2c, 118.12): "if you don't"
         }
 
         string[] spellDefined = { "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
@@ -1030,7 +1036,17 @@ public sealed record V06Tables(
         // (an `ifYouDid` effect needs an earlier `optional` effect in the same ability's `effects`).
         ["optionalEffects"] = new Dictionary<string, object> { ["flags"] = new[] { "ifYouDid", "optional" }, ["since"] = DslVocabulary.OptionalSince,
             ["kinds"] = OptionalKinds.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
-            ["constraint"] = IfYouDidConstraint },
+            ["constraint"] = IfYouDidConstraint,
+            // 0.3.46 (v0.30, INT-49, D81): from v0.30 `ifYouDidNot` too, and the kinds below; a spell's flags only inside an effect list.
+            ["kindsSince"] = new Dictionary<string, object> { [DslVocabulary.Batch5bSince] = OptionalKindsBatch5b.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value) },
+            ["flagsSince"] = new Dictionary<string, object> { ["ifYouDidNot"] = DslVocabulary.Batch5bSince } },
+        // 0.3.46 (v0.30): dealsDamage's recipient "a player or planeswalker" (The Reaver Cleaver), at position damageRecipient.
+        ["playerOrPlaneswalker"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5bSince, ["position"] = "damageRecipient",
+            ["selector"] = System.Text.Json.Nodes.JsonNode.Parse(PlayerOrPlaneswalker)! },
+        // 0.3.46 (v0.30, D81; 608.2c): a spell's or triggered ability's list of effects (node.target word), run in order.
+        ["effectLists"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5bSince, ["maxEffects"] = DslVocabulary.EffectListMax, ["maxTargeted"] = 1,
+            ["shapes"] = DslVocabulary.EffectListShapes.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
+            ["spellTargets"] = DslVocabulary.EffectListSpellTargets.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value) },
         // H1 (0.3.15, ruling 2b38e8b Q4): every basic land type gives a land its intrinsic mana ability (305.6) at every stamp, so the
         // compiler emits no ability for it; a spelled-out copy in the legacy land shape is folded, never doubled. The engine's table (I12).
         ["intrinsicLandMana"] = new Dictionary<string, object>
@@ -1106,6 +1122,9 @@ public sealed record V06Tables(
     /// effect needs an earlier `optional` effect in the same ability (constraint `ifYouDidNeedsEarlierOptional`, ruling 55a36c4 A2).</summary>
     public static readonly Dictionary<string, string[]> OptionalKinds = new(StringComparer.Ordinal)
     { ["ifYouDid"] = new[] { "activated" }, ["optional"] = new[] { "activated", "triggered" } };
+    /// <summary>0.3.46 (v0.30, INT-49, D81): the kinds implementing each flag from v0.30 (a spell's flags only inside an effect list).</summary>
+    public static readonly Dictionary<string, string[]> OptionalKindsBatch5b = new(StringComparer.Ordinal)
+    { ["ifYouDid"] = new[] { "activated", "spell", "triggered" }, ["ifYouDidNot"] = new[] { "activated", "spell", "triggered" }, ["optional"] = new[] { "activated", "spell", "triggered" } };
     public const string IfYouDidConstraint = "ifYouDidNeedsEarlierOptional";
     public static readonly string[] TriggerTargetFields = { "anyTypes", "controller", "mode", "notSubtypes", "notTypes", "of", "stats", "subtypes", "supertypes", "token", "types" }; // 0.3.35: + supertypes ("target legendary creature you control")
     /// <summary>0.3.28: node -> the slot that must hold a chosen target for the node to be implemented in a triggered ability
@@ -1339,11 +1358,16 @@ public sealed record V06Tables(
 
     /// <summary>AE (walkthrough §2.4): shorthand rows that exist only for v0.6+ input. `DslLowering.Sel` skips them, so a
     /// v0.1-v0.5 file using one of these words stays rejected both ways (the lowering cross-check stays equal).</summary>
+    /// <summary>0.3.46 (v0.30): the one damage recipient shape with `anyOf`: a player or a planeswalker permanent (manifest
+    /// `playerOrPlaneswalker`; INT-5 once per matching recipient).</summary>
+    public const string PlayerOrPlaneswalker = "{\"anyOf\":[{\"of\":\"player\"},{\"of\":\"permanent\",\"types\":[\"Planeswalker\"]}],\"of\":\"any\"}";
+    public static bool IsPlayerOrPlaneswalkerShape(System.Text.Json.JsonElement v)
+    { using var d = System.Text.Json.JsonDocument.Parse(PlayerOrPlaneswalker); return V06Checker.Canon(v) == V06Checker.Canon(d.RootElement); }
     public static readonly (string Position, string Word)[] V06OnlyShorthands =
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
           ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "triggerObject"), ("target", "chosenTarget"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
           ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl"),
-          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject") }; // 0.3.37   // Concerted Care's target
+          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController") }; // 0.3.46: targetController // 0.3.37   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
     /// <summary>0.3.38 (v0.27, 107.4e): ManaPattern plus the hybrid symbols ({R/W}, {2/W}). A file before 0.27 is held to ManaPattern.</summary>

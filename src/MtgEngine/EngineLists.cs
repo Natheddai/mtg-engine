@@ -1,0 +1,97 @@
+using System.Collections.Immutable;
+using System.Linq;
+
+namespace MtgEngine;
+
+/// <summary>0.3.46 (v0.30, walkthrough 2026-12-18-batch5 §4-5, D81): effect lists in spells and triggered abilities run through the
+/// one effect runner (RunAbilityEffects, as activated lists do); "if you don't"; "its controller" (targetController); an optional
+/// action that can't be performed when it is reached is not performed (CR 118.12, 608.2d).</summary>
+public sealed partial class GameEngine
+{
+    /// <summary>TEST-ONLY ablations (EffectListTests): a list runs only its first effect; an optional action that can't be performed
+    /// is asked anyway (and counts as done on "yes"); "its controller" read from the card now instead of its last-known information.</summary>
+    [System.Flags] internal enum ListAblation { None = 0, FirstEffectOnly = 1, AskImpossible = 2, TargetControllerLive = 4 }
+    internal ListAblation TestListAblation { get; set; }
+
+    /// <summary>608.2d, 118.12: whether the optional action of `e` can be performed now. Only actions that can become impossible are
+    /// checked: sacrificing the source (it must still be that permanent under the ability's controller, 701.21a, 400.7) and acting on
+    /// the ability's target (it must still be there). Drawing from an empty library is not impossible (608.2d).</summary>
+    private bool OptionalPossible(AbilityRun run, AbilityEffect e)
+    {
+        if ((TestListAblation & ListAblation.AskImpossible) != 0) return true;
+        switch (e.Effect)
+        {
+            case CardEffect.Sacrifice:
+                return State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield && Ctl(so, StoredCtl.Actions) == run.Controller;
+            case CardEffect.MoveZoneTo:
+            case CardEffect.DestroyTargetCreature when e.Word != "random":
+                return run.Target is { Type: TargetType.Permanent } t && State.Objects.TryGetValue(t.Id, out var to) && to.Zone == Zone.Battlefield;
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>The list-only effects of the runner (RunAbilityEffect's default branch hands them here); false = not one of them.</summary>
+    private bool TryRunListEffect(AbilityRun run, AbilityEffect e, ReplacementTail next, out bool result)
+    {
+        result = false;
+        int cause = run.StackId < 0 ? -1 : run.StackId;
+        switch (e.Effect)
+        {
+            case CardEffect.Sacrifice: // 701.21a: "sacrifice it" (the source), routed (I6)
+                if (State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield && Ctl(so, StoredCtl.Actions) == run.Controller)
+                {
+                    ContinueMoves(ImmutableArray.Create(new MoveIntent(run.SourceId, Zone.Graveyard, cause, "sacrificed", null, false, false, null)), next);
+                    result = !Paused(); return true;
+                }
+                result = RunTail(next, null); return true;
+            case CardEffect.MoveZoneTo: // the ability's target to Destination (exile: Swords to Plowshares)
+                if (run.Target is { Type: TargetType.Permanent } mt && State.Objects.TryGetValue(mt.Id, out var mo) && mo.Zone == Zone.Battlefield)
+                {
+                    var dest = e.Destination ?? Zone.Graveyard;
+                    MoveZone(mt.Id, dest, cause, dest == Zone.Exile ? "exiled" : dest == Zone.Hand ? "returned to hand" : "put into graveyard", tail: next);
+                    result = !Paused(); return true;
+                }
+                result = RunTail(next, null); return true;
+            case CardEffect.GainLife when e.Word == "targetController":
+                {
+                    // 608.2h (INT-48, Wizards ruling 2022-12-08): "its controller": the target's controller now, or as it last existed
+                    // on the battlefield if it left (the logged move's last-known information).
+                    int? who = null;
+                    if (run.Target is { Type: TargetType.Permanent } ct)
+                    {
+                        if (State.Objects.TryGetValue(ct.Id, out var co) && co.Zone == Zone.Battlefield) who = Ctl(co);
+                        else if (LastKnownFromLog(ct.Id) is LastKnownInfo lk)
+                            who = (TestListAblation & ListAblation.TargetControllerLive) != 0 ? lk.OwnerIndex : lk.ControllerIndex;
+                    }
+                    if (who is not int p || !State.Players[p].IsAlive) { result = RunTail(next, null); return true; }
+                    result = GainLifeNPausable(p, State.Players[p].Life + e.Value, next); return true;
+                }
+        }
+        return false;
+    }
+
+    /// <summary>A spell with an effect list (608.2c): after the 608.2b check of its target, its effects run in order through the
+    /// runner; then the spell's own move (ResolveSpellTail).</summary>
+    private void ResolveSpellList(StackItem top, CardDefinition def, ImmutableArray<AbilityEffect> list)
+    {
+        Target? tgt = null;
+        if (def.TargetsRequired > 0)
+        {
+            foreach (var t in top.Targets)
+                if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
+            if (tgt == null) { FizzleSpell(top); return; } // 608.2b: the whole spell does nothing
+        }
+        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tgt, null, list);
+        RunAbilityEffects(run, 0, new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.AbilityEffects, tgt?.Id, null));
+    }
+
+    /// <summary>A triggered ability with an effect list (Effect EffectList, Pump.List): its effects in order through the runner.</summary>
+    private void ResolveTriggerList(StackItem top, CardDefinition def, ImmutableArray<AbilityEffect> list)
+    {
+        LastKnownInfo lki = State.Objects.TryGetValue(top.SourceObjectId, out var so)
+            ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
+        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, null, lki, list);
+        RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
+    }
+}

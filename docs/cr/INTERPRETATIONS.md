@@ -628,14 +628,14 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Question.** Swords to Plowshares exiles target creature and "its controller gains life equal to its power". The creature has left the battlefield when the life is gained: which power, and which controller?
 - **Ruling.** Use the creature's power as it last existed on the battlefield; the player who gains life is its controller as it last existed (608.2h, last-known information).
 - **Sources.** Level 2: Swords to Plowshares, Wizards ruling 2022-12-08: "Use the power of the creature from when it was last on the battlefield to determine how much life is gained." (given by the reviewer, go-ahead on PR 20; not re-fetched by the builder). Level 1: CR 608.2h.
-- **Date.** Ruling ENGINE-2026-12-18-batch5, review Q3 (2026-12-18); recorded in 0.3.45, to be coded in E5b part 2.
+- **Date.** Ruling ENGINE-2026-12-18-batch5, review Q3 (2026-12-18); recorded in 0.3.45, coded in 0.3.46.
 - **Level.** 2.
-- **Tests.** None yet (E5b part 2).
+- **Tests.** `Batch5ListTests.Test_B5_Swords_ExilesAndControllerGainsLastKnownPower`, `Test_B5_Swords_StolenCreature_ControllerWhenItLeftGains` (each with an ablation).
 
 ## INT-49 — "If you do": did the player choose to do it
 - **Question.** "You may [action]. If you do, [effect]": does "if you do" check what happened, or what the player chose? And an optional action that can't be done when reached?
 - **Ruling.** It checks whether the player chose to do (or pay) it, regardless of what actually happened (CR 118.12, the Dermoplasm example). An optional action that can't be done when it is reached can't be chosen, so it counts as not done (CR 118.12's Standstill example, 608.2d).
 - **Sources.** Level 1: CR 118.12, 608.2d (review Q4 and addition 1).
-- **Date.** Ruling ENGINE-2026-12-18-batch5, review Q4 (2026-12-18); recorded in 0.3.45, to be coded in E5b part 2.
+- **Date.** Ruling ENGINE-2026-12-18-batch5, review Q4 (2026-12-18); recorded in 0.3.45, coded in 0.3.46.
 - **Level.** 1.
-- **Tests.** None yet (E5b part 2; one test for the can't-be-done case).
+- **Tests.** `Batch5ListTests.Test_B5_TriggerList_IfYouDo_YesAndNo`, `Test_B5_TriggerList_IfYouDont_YesAndNo`, `Test_B5_OptionalImpossible_CountsAsNotDone` (with its ablation).

@@ -4,15 +4,16 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.45, DSL schema v0.29, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.45 (built from the
-  E5b code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E5b part 1 (ruling `ENGINE-2026-12-18-batch5`, walkthrough go-ahead on PR 20): static computed amounts
-  and filtered statics (D80; Blackblade Reforged, Takeno), checker fixes for C4's Torbran, Dragonborn Champion, Opal-Eye;
-  Reliquary Tower check; INT-48/49 recorded. Report in `reports/` (2026-12-18). Waits on its review (PR 20).
-- **Next 3 slices** (milestone 3, plan in the reviewer repo `notes/milestone-3-plan.md`):
-  1. E5b part 2, fresh session, same ruling and go-ahead (list below).
-  2. C5, compiler step for batch 5 (not this repo).
-  3. E6a.
+- **Version:** engine 0.3.46, DSL schema v0.30, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.46 (built from the
+  E5b part 2 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E5b part 2 (ruling `ENGINE-2026-12-18-batch5`, go-ahead 13a79f7): effect lists in spells and triggers
+  (D81), "if you do"/"if you don't" (INT-49), Swords to Plowshares (INT-48), The Reaver Cleaver, Scourge of Valkas,
+  Warstorm Surge, Dragon Tempest, the Vrondiss loop test, the reviewer's three added tests. Report in `reports/`.
+- **Stop:** after this slice merges, all work stops for Sir's reassessment; start nothing until he says go.
+- **Next 3 slices once he does** (milestone 3, plan in the reviewer repo `notes/milestone-3-plan.md`):
+  1. C5, compiler step for batch 5 (not this repo).
+  2. E6a.
+  3. E6b.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
@@ -20,19 +21,14 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 - **Queued (no work now):** spell pump/grantKeyword on a group; computed spell pumps; `stats` in `watcherSource`; O-44; O-15;
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
-## E5b part 2 <!-- budget 1000 -->
-Walkthrough `docs/walkthroughs/2026-12-18-batch5.md` and its go-ahead hold. Left: effect lists (O-31); "if you do" /
-"if you don't" in spells and triggers (INT-49, 118.12 tests, the can't-be-done test); Swords to Plowshares (INT-48);
-`statOf` of the trigger object (Warstorm Surge); grantKeyword on the trigger object (Dragon Tempest); recipient anyOf
-player/planeswalker and The Reaver Cleaver; Scourge of Valkas; the Vrondiss loop test. Cards left to later slices:
+## Batch 5 cards left to later slices <!-- budget 1000 -->
 Green Sun's Twilight (E7a, with X); Path to Exile, Mask of Memory, Imperial Oath, Sword of the Animist, Chain Reaction,
 Magmaquake (E6a); Blacksmith's Skill, Tyvar's Stand (E6a/E7a); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
-Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8).
-Reviewer answers: X waits for E7a; Takeno in D80; Swords in INT-48; "if you do" in INT-49. Start from D80's code
-(`EffectHooks.StaticAmount`, `Batch5StaticTests`); run gate 1 locally before each push.
+Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are not an engine card type yet: the Cleaver's
+"or planeswalker" is in the schema and manifest only. Effect lists hold at most 2 effects (`maxEffects`).
 
 ## Open items <!-- budget 4300 -->
-One line each; full text in the archive block. Closed: O-26 (0.3.44, D79).
+One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81).
 - **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.
 - **O-50** Activations could offer every legal target now that cancel exists (601.2c); target-dependent reduction offer.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).
@@ -65,7 +61,6 @@ One line each; full text in the archive block. Closed: O-26 (0.3.44, D79).
 - **O-24** Retire name mode (`CommanderDefIds`/`PartnerDefIds`) for command-zone mode (903.3).
 - **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.
 - **O-32** Dice results tables and roll modifiers (706.2-3) not built.
-- **O-31** "If you don't", "you may" in spells, multi-effect triggers (but attach-then-grant).
 - **O-30** Triggered targets: living weapon still `Unimplemented`; detail in archive.
 - **O-29** `sacrifice` is a trigger's own source only; no chosen sacrifice; no tokens in activated abilities.
 - **O-28** Not yet: a blocker blocking several attackers, "beginning of combat", "put into a graveyard from the battlefield",

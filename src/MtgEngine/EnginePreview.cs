@@ -80,7 +80,7 @@ public sealed partial class GameEngine
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
         ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test",
-        ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
+        ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestListAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
     };
 
     /// <summary>The first staging field that is open, by name, else null. A preview is allowed only when this is null (and the pending
@@ -163,7 +163,9 @@ public sealed partial class GameEngine
     private bool SandboxDropsTrigger(QueuedTrigger q)
     {
         if (_preview is not { } p || (TestPreviewAblation & PreviewAblation.NoDrop) != 0) return false;
-        if (!DslVocabulary.ReadsHiddenOrRandom(q.Effect, q.Pump?.Word) && (TestPreviewAblation & PreviewAblation.DropEveryTrigger) == 0) return false;
+        bool hidden = DslVocabulary.ReadsHiddenOrRandom(q.Effect, q.Pump?.Word)
+            || (q.Effect == CardEffect.EffectList && q.Pump?.List is { } ql && ql.Any(x => DslVocabulary.ReadsHiddenOrRandom(x.Effect, x.Word))); // 0.3.46 (D81)
+        if (!hidden && (TestPreviewAblation & PreviewAblation.DropEveryTrigger) == 0) return false;
         bool random = q.Effect == CardEffect.RollDice || q.Pump?.Word == "random";
         string src = Cards.TryGet(q.DefinitionId, out var d) && d != null ? d.Name : q.DefinitionId;
         p.Flag(random ? "Random" : "LeftOutHidden", $"{q.TriggerName} of {src} #{q.SourceObjectId} was left out");

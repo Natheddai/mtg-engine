@@ -237,9 +237,12 @@ public sealed partial class GameEngine
     private Candidate LiveCandidate(GameObject o) => Amounts.FullCandidate(o, State, Cards);
 
     /// <summary>Recipient filter: a player recipient matching the selector, relative to the trigger's controller.</summary>
-    private static bool RecipientOk(Selector? r, DamageDealtEvent d, int ctl)
-        => r == null || d.RecipientPlayerIndex is int p
-            && Selectors.Matches(r, new Candidate(CandidateKind.Player, p, new CharView(p, Array.Empty<string>())), new SelectorContext(-1, ctl));
+    private bool RecipientOk(Selector? r, DamageDealtEvent d, int ctl)
+        => r == null || (d.RecipientPlayerIndex is int p
+            ? Selectors.Matches(r, new Candidate(CandidateKind.Player, p, new CharView(p, Array.Empty<string>())), new SelectorContext(-1, ctl))
+            // 0.3.46 (v0.30, The Reaver Cleaver): "to a player or planeswalker": a permanent recipient as damage left it (detected before SBA, 704.3)
+            : d.RecipientObjectId is int ro && State.Objects.TryGetValue(ro, out var rob) && rob.Zone == Zone.Battlefield
+              && Selectors.Matches(r, Amounts.PermanentCandidate(rob, State, Cards), new SelectorContext(-1, ctl)));
 
     /// <summary>Damage triggers of one event (603.10: look forward; the sources still exist). INT-5: an unqualified "whenever ~
     /// deals damage" triggers once per (source, event); a recipient-qualified one once per (source, matching recipient).</summary>
@@ -261,11 +264,18 @@ public sealed partial class GameEngine
                 if (mine.Count == 0) continue;
                 var hits = perEvent ? mine
                     : tr.Recipient == null || perSource ? mine.Take(1).ToList()
-                    : mine.GroupBy(d => d.RecipientPlayerIndex).Select(g => g.First()).ToList();
+                    : mine.GroupBy(d => (d.RecipientPlayerIndex, d.RecipientObjectId)).Select(g => g.First()).ToList(); // INT-5; 0.3.46: a planeswalker recipient too
                 foreach (var d in hits)
+                {
+                    // 0.3.46 (The Reaver Cleaver's "that many", 603.2g, 120.3): the damage dealt to this trigger's recipient (or by this
+                    // event, or in all when one trigger covers them), stamped on the queued trigger (D70).
+                    int much = perEvent ? d.Amount : tr.Recipient == null || perSource ? mine.Sum(x => x.Amount)
+                        : mine.Where(x => x.RecipientPlayerIndex == d.RecipientPlayerIndex && x.RecipientObjectId == d.RecipientObjectId).Sum(x => x.Amount);
                     QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
                         EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition,
+                        eventAmount: tr.Pump is { AmountFromEvent: true } ? much : null);
+                }
             }
         }
         // ---- watchers (combat damage only, damageWatcherNeedsCombat)

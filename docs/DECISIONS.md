@@ -88,6 +88,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D78 | 0.3.42, card batch 4 (combat and cast rules) | Extra combat phases are counted in state by `ExtraPhaseAddedEvent`; block requirements are obeyed to the maximum by a bounded search whose path is logged; cast prohibitions are rule statics checked when a cast is offered and when it starts; myriad tokens are an `AttackerAddedEvent` with declared approximations |
 | D79 | 0.3.44, E5a (616.1f for draws, life, moves) | Draws, life changes and moves that are not entries go through D76's step loop (one application at a time, re-checked, re-asked over a new set, 616.2); entries, 903.9b events and moves a replacement could send onto the battlefield keep their pass; closes O-26 |
 | D80 | 0.3.45, E5b part 1 (static computed amounts) | A `modifyPT` static may carry an amount evaluated in layer 7c on every read (never cached); `keywordValue` sums every bushido instance (declared approximation, Takeno); a static may affect a filtered group of permanents |
+| D81 | 0.3.46, E5b part 2 (effect lists) | A spell's or triggered ability's list of up to 2 effects runs through the one effect runner (as activated lists do); `ifYouDidNot`; "its controller" is the target's last-known controller; an optional action that can't be done when reached counts as not done |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -961,3 +962,13 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   `grantAbility`, `grantKeyword` and `modifyPT` (manifest `filteredAffected`); it rides to the engine as the selector target.
   (4) *Manifest.* `replacementSource` names what `replaces.source` reads (colors since 0.28); `amountSource` is unchanged.
   Ablations: `TestStaticAmountCached`, `TestKeywordValueFirstOnly`.
+- 2026-12-18 (0.3.46, E5b part 2) — **D81.** (1) *Effect lists (608.2c).* A spell's `effects` or a triggered ability's
+  `effects` may list up to 2 effects (manifest `effectLists`: shapes, `maxEffects`, `spellTargets`); they are lowered to
+  `AbilityEffect`s and run in order by `RunAbilityEffects`, the runner activated abilities already use, so there is one runner
+  (EngineLists.cs). A spell list is all-or-nothing on its target (608.2b). (2) *If you do / if you don't (118.12, INT-49).*
+  `ifYouDid`/`ifYouDidNot` read whether the player chose to do the earlier optional action; one that can't be done when
+  reached (sacrificing a source that left, acting on a target that left) is not asked and counts as not done (608.2d).
+  (3) *"Its controller" (INT-48).* `ref targetController` is the target's controller as it last existed (608.2h).
+  (4) *Trigger object.* `statOf` of the trigger object (LKI) and `grantKeyword` on it from `entersBattlefield` watchers.
+  (5) *Count from the event.* A damage trigger's `createToken` count `eventAmount` is the damage stamped on the trigger.
+  Ablations: `ListAblation.FirstEffectOnly`, `AskImpossible`, `TargetControllerLive`, `TestAffectedPrintedSubtypes`.

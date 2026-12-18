@@ -438,7 +438,9 @@ public sealed class V06Checker
                 if (!spec.Values!.Contains(v.GetString()!, StringComparer.Ordinal)
                     || (spec.ValuesSince != null && spec.ValuesSince.TryGetValue(v.GetString()!, out var vs) && !InVersion(vs))) // G1: a value from a later MINOR
                     Fail(RejectionCauses.Vocabulary, $"'{name}' value '{v.GetString()}' unknown");
-                else if (spec.Implemented != null && !spec.Implemented.Contains(v.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{v.GetString()}' not implemented");
+                else if (spec.Implemented != null && !spec.Implemented.Contains(v.GetString()!, StringComparer.Ordinal)
+                         && !(spec.ImplementedSince != null && spec.ImplementedSince.TryGetValue(v.GetString()!, out var isn) && InVersion(isn))) // 0.3.46
+                    Fail(RejectionCauses.Unimplemented, $"'{name}' value '{v.GetString()}' not implemented");
                 break;
             case "int":
                 if (v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int n)) { Fail(RejectionCauses.Structure, $"'{name}' must be an integer"); break; }
@@ -561,6 +563,8 @@ public sealed class V06Checker
                     else if (ok && word == null && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch4Since)
                              && ctx.Owner is System.Text.Json.JsonElement ge && ge.TryGetProperty("node", out var gn) && gn.ValueKind == JsonValueKind.String
                              && gn.GetString() == "castFromGraveyard" && V06Tables.IsGraveyardCardTargetShape(v)) { }
+                    // 0.3.46 (v0.30, walkthrough 2026-12-18-batch5 §6): dealsDamage "to a player or planeswalker" (manifest playerOrPlaneswalker).
+                    else if (ok && word == null && spec.Position == "damageRecipient" && InVersion(DslVocabulary.Batch5bSince) && V06Tables.IsPlayerOrPlaneswalkerShape(v)) { }
                     else if (ok && word == null && spec.Position is "target" or "staticAffected" or "triggerSource" or "attachment" or "damageRecipient" or "effectSource")
                         Fail(RejectionCauses.Unimplemented, $"selector '{name}' has no engine shape yet");
                     // 0.3.37 (v0.26): a group of a group node that happens to have a word ("creatures you control") rides whole too.
@@ -862,7 +866,12 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
-        if (count > ak.MaxEffects) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
+        // 0.3.46 (v0.30, D81; manifest effectLists): a spell's or triggered ability's list of effects, each a listed node.word.
+        bool isList = InVersion(DslVocabulary.Batch5bSince) && DslVocabulary.EffectListShapes.TryGetValue(kind, out var lshapes) && count == DslVocabulary.EffectListMax
+            && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("node", out var xn) && xn.ValueKind == JsonValueKind.String
+                && x.TryGetProperty("target", out var xt) && ListWord(xt) is { } xw && lshapes.Contains(xn.GetString() + "." + xw));
+        if (count > ak.MaxEffects && !isList) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
+        else if (isList) { }
         else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
                  && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v)) // 0.3.36 (§8.3)
                  && !(kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsUntapThenExtraCombatShape(v))) // 0.3.42 (§5)
@@ -885,9 +894,15 @@ public sealed class V06Checker
             // 0.3.29 (manifest optionalEffects): "you may" / "if you do" (the slots carry `since`; here: kinds and order).
             bool opt = e.TryGetProperty("optional", out var oEl) && oEl.ValueKind == JsonValueKind.True;
             bool iyd = e.TryGetProperty("ifYouDid", out var iEl) && iEl.ValueKind == JsonValueKind.True;
-            if (opt && !V06Tables.OptionalKinds["optional"].Contains(kind)) Fail(RejectionCauses.Unimplemented, $"an optional effect not implemented in a {kind}");
+            bool iydn = e.TryGetProperty("ifYouDidNot", out var inEl) && inEl.ValueKind == JsonValueKind.True;
+            bool FlagOk(string f) => V06Tables.OptionalKinds.GetValueOrDefault(f, Array.Empty<string>()).Contains(kind)
+                || (InVersion(DslVocabulary.Batch5bSince) && V06Tables.OptionalKindsBatch5b[f].Contains(kind) && (kind != "spell" || isList)); // 0.3.46
+            if (opt && !FlagOk("optional")) Fail(RejectionCauses.Unimplemented, $"an optional effect not implemented in a {kind}");
             if (iyd && !sawOptional) Fail(RejectionCauses.Constraint, $"constraint {V06Tables.IfYouDidConstraint}: 'ifYouDid' needs an earlier 'optional' effect");
-            else if (iyd && !V06Tables.OptionalKinds["ifYouDid"].Contains(kind)) Fail(RejectionCauses.Unimplemented, $"an 'ifYouDid' effect not implemented in a {kind}");
+            else if (iyd && !FlagOk("ifYouDid")) Fail(RejectionCauses.Unimplemented, $"an 'ifYouDid' effect not implemented in a {kind}");
+            if (iydn && !sawOptional) Fail(RejectionCauses.Constraint, $"constraint {V06Tables.IfYouDidConstraint}: 'ifYouDidNot' needs an earlier 'optional' effect");
+            else if (iydn && iyd) Fail(RejectionCauses.Constraint, "an effect is not both 'ifYouDid' and 'ifYouDidNot'");
+            else if (iydn && !FlagOk("ifYouDidNot")) Fail(RejectionCauses.Unimplemented, $"an 'ifYouDidNot' effect not implemented in a {kind}");
             if (opt) sawOptional = true;
             // 0.3.37 (v0.26): a counter kind implemented only in some ability kinds (hone: triggered; manifest counterKindsImplemented),
             // and a damage `source` other than the ability's (triggered only): legal Magic, not implemented elsewhere.
@@ -907,7 +922,7 @@ public sealed class V06Checker
             string w = _lastTarget;
             if (w.StartsWith("target", StringComparison.Ordinal) && ak.MaxTargetedEffects is int mt && ++targeted > mt)
                 Fail(RejectionCauses.Unimplemented, $"{kind} with more than {mt} targeted effect not implemented");
-            bool shapeOk = kind switch
+            bool shapeOk = isList ? ListShapeOk(node, w, spellTargets) : kind switch
             {
                 "spell" => DslVocabulary.SpellTripleSet.Contains((node, w, spellTargets ?? "none")),
                 "triggered" => T.TriggerShapes.TryGetValue(node, out var ws) && ws.Contains(w)
@@ -920,6 +935,13 @@ public sealed class V06Checker
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
     }
+
+    /// <summary>0.3.46 (v0.30, D81): a list effect's shape; a spell's targeted effect uses its `targets`, and "its controller"
+    /// (gainLife.targetController) needs a creature target (INT-48).</summary>
+    private string? ListWord(JsonElement t) => t.ValueKind == JsonValueKind.String ? t.GetString()
+        : t.ValueKind == JsonValueKind.Object && _wordByCanon.TryGetValue("target", out var m) && m.TryGetValue(Canon(t), out var w) ? w : null;
+    private static bool ListShapeOk(string node, string w, string? spellTargets)
+        => DslVocabulary.EffectListSpellTargets.TryGetValue(node + "." + w, out var need) ? spellTargets == need : !w.StartsWith("target", StringComparison.Ordinal);
 
     // ------------------------------------------------------------------ constraint grammar
     private void Constraints(string scope, JsonElement obj)

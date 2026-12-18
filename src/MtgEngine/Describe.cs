@@ -216,7 +216,8 @@ public static class Describe
             }
             else clause = EffectClause(e, name, db, targetSpec, eventKind) ?? Marker;
             if (clause != Marker && e.Optional) clause = MayClause(clause, name);
-            string s = clause == Marker ? Marker : e.IfYouDid && out_.Count > 0 ? "If you do, " + clause + "." : Cap(clause) + ".";
+            string s = clause == Marker ? Marker : e.IfYouDid && out_.Count > 0 ? "If you do, " + clause + "."
+                : e.IfYouDidNot && out_.Count > 0 ? "If you don't, " + clause + "." : Cap(clause) + "."; // 0.3.46 (v0.30, INT-49)
             out_.Add(s);
             out_.AddRange(extra);
         }
@@ -249,6 +250,15 @@ public static class Describe
         return clause;
     }
 
+    /// <summary>0.3.46 (v0.30, D81): an effect list as its sentences, lower-case start and no final full stop (the caller ends it).</summary>
+    private static string? ListText(ImmutableArray<AbilityEffect> list, string name, CardDatabase? db, string? targetSpec, string? eventKind)
+    {
+        var s = EffectSentences(list, name, db, targetSpec, eventKind);
+        if (s.Contains(Marker)) return null;
+        string all = string.Join(" ", s);
+        return char.ToLowerInvariant(all[0]) + all[1..^1];
+    }
+
     /// <summary>"you may draw a card"; "you may have Vrondiss deal one damage to itself" (603.5).</summary>
     private static string MayClause(string clause, string name)
     {
@@ -267,7 +277,16 @@ public static class Describe
         string? c = e.Effect switch
         {
             CardEffect.DrawCards => e.Amount != null ? "draw X cards" : e.Value == 1 ? "draw a card" : $"draw {NumberWord(e.Value)} cards",
+            CardEffect.GainLife when e.Word == "targetController" => $"its controller gains {LifeAmount(e)} life", // 0.3.46 (INT-48)
             CardEffect.GainLife => $"you gain {LifeAmount(e)} life",
+            CardEffect.Sacrifice when e.Word == "self" => $"sacrifice {name}", // 0.3.46 (v0.30): in an effect list
+            CardEffect.MoveZoneTo => e.Destination switch // 0.3.46 (v0.30): in an effect list
+            {
+                Zone.Exile => "exile target creature",
+                Zone.Hand => "return target creature to its owner's hand",
+                _ => "put target creature into its owner's graveyard",
+            },
+            CardEffect.EffectList when e.List is { } el => ListText(el, name, db, targetSpec, eventKind), // 0.3.46 (v0.30, D81)
             CardEffect.LoseLife => PlayerWord(e.Word != "" ? e.Word : e.TargetPlayer) switch
             {
                 null => null,
@@ -977,6 +996,7 @@ public static class Describe
 
     private static string SpellSentence(CardDefinition def, CardDatabase? db)
     {
+        if (def.SpellEffects is { } sl) return ListText(sl, def.Name, db, null, null) is { } lt ? Cap(lt) + "." : Marker; // 0.3.46 (v0.30, D81)
         string v = def.EffectAmount != null ? "X" : NumberWord(def.EffectValue);
         string life = def.EffectAmount != null ? "X" : def.EffectValue == 1 ? "1" : NumberWord(def.EffectValue);
         string? s = def.Effect switch
@@ -1106,7 +1126,7 @@ public static class Describe
             "count" when a.Of != null => (a.Times != 1 ? $"{NumberWord(a.Times)} times " : "") + "the number of " + Noun(a.Of, true),
             "greatest" when a.Of != null => $"the greatest {Stat(a.Stat)} among {Noun(a.Of, true)}",
             "total" when a.Of != null => $"the total {Stat(a.Stat)} of {Noun(a.Of, true)}",
-            "statOf" => a.Ref == "source" ? $"{name}'s {Stat(a.Stat)}" : $"the target's {Stat(a.Stat)}",
+            "statOf" => a.Ref == "source" ? $"{name}'s {Stat(a.Stat)}" : a.Ref == "triggerObject" ? $"that creature's {Stat(a.Stat)}" : $"the target's {Stat(a.Stat)}", // 0.3.46: triggerObject
             _ => null,
         };
         return phrase == null ? Marker : $"X is {phrase}.";
