@@ -3,17 +3,16 @@
 Current state only; budgets: `CLAUDE.md` "State size". Full text of every item below: `docs/archive/handoff-archive.md`
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
-## State <!-- budget 2000 -->
-- **Version:** engine 0.3.44, DSL schema v0.28, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.44 (built from the
-  E5a code commit). CI `dist-check` rebuilds the newest folders.
-- **Last slice:** E5a (ruling `ENGINE-2026-12-18-batch5a`, walkthrough go-ahead on PR 19): 616.1f for draws, life changes
-  and moves not to the battlefield (D79, O-26 closed); test switch `TestRestore0341` removed; INT-46. Report in `reports/` (2026-12-18). Waits on its review (PR 19).
+## State <!-- budget 1700 -->
+- **Version:** engine 0.3.45, DSL schema v0.29, `PlayerApi` 1.6.0, .NET 10 (D66). `dist/` at 0.3.45 (built from the
+  E5b code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E5b part 1 (ruling `ENGINE-2026-12-18-batch5`, walkthrough go-ahead on PR 20): static computed amounts
+  and filtered statics (D80; Blackblade Reforged, Takeno), checker fixes for C4's Torbran, Dragonborn Champion, Opal-Eye;
+  Reliquary Tower check; INT-48/49 recorded. Report in `reports/` (2026-12-18). Waits on its review (PR 20).
 - **Next 3 slices** (milestone 3, plan in the reviewer repo `notes/milestone-3-plan.md`):
-  1. Review and merge of E5a. Goal: every non-entry event re-checked and re-asked per 616.1f, both orders tested.
-  2. E5b, card batch 5 (Reaver Cleaver; engine fixes for C4's held-back Torbran, Dragonborn Champion, Opal-Eye).
-  3. C5, compiler step for batch 5 (not this repo).
-- **D79 limits:** a move redirected onto the battlefield keeps the old single pass (entry path); a nested step order
-  inside an emission is not staged. Detail in D79.
+  1. E5b part 2, fresh session, same ruling and go-ahead (list below).
+  2. C5, compiler step for batch 5 (not this repo).
+  3. E6a.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
@@ -21,8 +20,20 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 - **Queued (no work now):** spell pump/grantKeyword on a group; computed spell pumps; `stats` in `watcherSource`; O-44; O-15;
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
-## Open items <!-- budget 5000 -->
+## E5b part 2 <!-- budget 1000 -->
+Walkthrough `docs/walkthroughs/2026-12-18-batch5.md` and its go-ahead hold. Left: effect lists (O-31); "if you do" /
+"if you don't" in spells and triggers (INT-49, 118.12 tests, the can't-be-done test); Swords to Plowshares (INT-48);
+`statOf` of the trigger object (Warstorm Surge); grantKeyword on the trigger object (Dragon Tempest); recipient anyOf
+player/planeswalker and The Reaver Cleaver; Scourge of Valkas; the Vrondiss loop test. Cards left to later slices:
+Green Sun's Twilight (E7a, with X); Path to Exile, Mask of Memory, Imperial Oath, Sword of the Animist, Chain Reaction,
+Magmaquake (E6a); Blacksmith's Skill, Tyvar's Stand (E6a/E7a); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
+Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8).
+Reviewer answers: X waits for E7a; Takeno in D80; Swords in INT-48; "if you do" in INT-49. Start from D80's code
+(`EffectHooks.StaticAmount`, `Batch5StaticTests`); run gate 1 locally before each push.
+
+## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Closed: O-26 (0.3.44, D79).
+- **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.
 - **O-50** Activations could offer every legal target now that cancel exists (601.2c); target-dependent reduction offer.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).
 - **O-47** Entry choices are not asked for tokens (D71).
@@ -39,7 +50,7 @@ One line each; full text in the archive block. Closed: O-26 (0.3.44, D79).
 - **O-34** 704.5h deathtouch damage is kept until cleanup (SBA, walkthrough first).
 - **O-35** 615.12 "damage can't be prevented" not built.
 - **O-36** `optional` and `search` through delayed triggers.
-- **O-27** Computed amounts not yet: X, dice, "this way", `triggerObject`, statics/replacements, non-permanent counts.
+- **O-27** Computed amounts not yet: X, dice, "this way", `triggerObject`, replacements, statics other than modifyPT, non-permanent counts.
 - **O-1** Faithful Aura entry (host chosen before 616.1 ordering; declared approximation).
 - **O-2** Retire the pre-Foundations damage-assignment order (510.1c-d); combat + decision type, walkthrough first.
 - **O-3** D1 cleanup residual: legendary tokens, three-copy legend batch.
@@ -60,7 +71,7 @@ One line each; full text in the archive block. Closed: O-26 (0.3.44, D79).
 - **O-28** Not yet: a blocker blocking several attackers, "beginning of combat", "put into a graveyard from the battlefield",
   `orOn` with `combat`/`recipient`, `dealsDamage` with `isDealtDamage` in one ability.
 
-## Deferred slices <!-- budget 1600 -->
+## Deferred slices <!-- budget 1200 -->
 Written walkthrough and go-ahead before any code. Closed: O-11 (0.3.31), O-16 (0.3.38), O-19 (0.3.12).
 - **O-9** Legend rule (704.5j): the controller chooses which to keep; needs a decision type.
 - **O-10** Auras / attachment (`enchantedCreature`); walkthrough reviewed and sound, parked.
@@ -71,6 +82,6 @@ Written walkthrough and go-ahead before any code. Closed: O-11 (0.3.31), O-16 (0
 - **O-17** No order choice among self entries made applicable by a redirect (D42); 614.12 vs "lose all abilities".
 - **O-18** Clone `plusCounters` arrive after entry, not on the move (122.6).
 
-## Roles and process <!-- budget 600 -->
+## Roles and process <!-- budget 400 -->
 - Roles: engine builder (this repo); compiler builder (reads `contract/`); Play builder (reads `dist/engine-player-*` via
   the reviewer's relay); reviewer (reads GitHub). Process: `CLAUDE.md` "How work is done here" and `CONTRIBUTING.md`.
