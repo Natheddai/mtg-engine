@@ -234,3 +234,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 
 - **O-45** Phyrexian and unknown mana symbols are a named `Unimplemented`.
 - **O-26** 616.1f for every non-entry event.
+
+**Block 2026-12-18, from 0fdeb28 (0.3.44, E5a):** the O-26 line of `HANDOFF.md` as it stood before 0.3.44 closed it (D79), verbatim.
+
+- **O-26** 616.1f for non-entry, non-damage events (draws, life, moves); damage done in D76.
