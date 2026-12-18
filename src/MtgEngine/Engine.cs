@@ -341,7 +341,7 @@ public sealed partial class GameEngine
 
     /// <summary>TEST-ONLY (0.3.42, the digest proof): the 0.3.41 damage pass (one order for the whole initial set, no re-check, no
     /// re-ask, no result stage). Never set by engine code.</summary>
-    internal static bool TestRestore0341;
+    internal static bool TestRestore0341 { get; set; } // W1: a property, as CS0649 flags the never-set field in the single-assembly build (report finding)
 
     /// <summary>0.3.42 (D76, O-26, walkthrough §1.5): a damage event's replacement pass, one application at a time (the step loop,
     /// ReplacementEngine.DamageSteps). It commits, or stages its inputs and asks the affected player for an order (nothing
@@ -1991,7 +1991,7 @@ public sealed partial class GameEngine
     internal static ThorinAblation TestThorinAblation { get; set; }
 
     /// <summary>TEST-ONLY ablation (0.3.37): v0.6 intervening-if conditions always hold.</summary>
-    internal static bool TestTriggerConditionIgnored;
+    internal static bool TestTriggerConditionIgnored { get; set; } // W1: a property, as CS0649 flags the never-set field in the single-assembly build (report finding)
     /// <summary>TEST-ONLY ablation (0.3.37, ruling 6233943 ablation list): the condition is not rechecked on resolution.</summary>
     internal static bool TestTriggerConditionNoRecheck;
 

@@ -71,6 +71,7 @@ public static class B3FacesTests
         Assert.Equal("b3_path::back", front.BackFaceId, "front links its back");
         Assert.Equal("b3_path", back.FrontFaceOf, "back links its front");
         Assert.Equal("Metzali, Tower of Triumph", back.Name);
+        Assert.NotNull(back.Types); Assert.NotNull(front.Types);
         Assert.True(back.Types.Contains("Land") && !front.Types.Contains("Land"), "each face has its own types");
     }
 

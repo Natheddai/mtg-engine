@@ -612,7 +612,7 @@ public static class ReplacementTests
         // asLongAs-controlsCommander: a buddy copy of the card holds the gate.
         {
             var eng = Fresh2P(db, Mine(("forest", 20), ("t_cmdg", 4)), new List<string>(OppBase), 512,
-                new List<string> { "t_cmdg", null });
+                new List<string> { "t_cmdg", null! /* W1: seat 1 has no commander; NewGame skips a null entry (name mode, O-24) */ });
             int src = TestHelpers.SetupCreature(eng, 0, "t_cmdg");
             int pal = TestHelpers.SetupCreature(eng, 0, "t_cmdg");
             int bear = TestHelpers.SetupCreature(eng, 1, "grizzly");
@@ -663,7 +663,7 @@ public static class ReplacementTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.42", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.43", root.GetProperty("engine").GetString());
         var nodes = root.GetProperty("insteadNodes").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         Assert.True(nodes.SetEquals(new[] { "skip", "moveZone", "preventDamage", "draw", "gainLife", "createToken", "enterTapped", "enterUntapped", "enterWithCounters", "enterAsCopy", "choose", "addDamage", "lifeFloor" }), "instead nodes must be exactly the hook six + C1's three entry modifications + batch 3's enterAsCopy and choose (v0.27) + batch 4's addDamage and lifeFloor (v0.28, D76)");
         Assert.Equal(0, root.GetProperty("insteadNodesDefinedNotImplemented").GetArrayLength());

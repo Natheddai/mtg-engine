@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.43, ruling ENGINE-2026-12-18-warnings-cleanup: build warnings cleanup (schema unchanged, no behaviour change)
+- 54 build warnings to 0 in both projects and the single-assembly build; all three `.csproj` files now set
+  `TreatWarningsAsErrors`, so CI's builds fail on any new warning.
+- Engine: `Costs.cs` three `src?.` on a value TryGetValue just proved non-null (CS8602); `DslV06.cs` the
+  `CostReductionGenericOnly` const folded into the coloured-reduction check (CS0162, same check); `TestRestore0341`
+  and `TestTriggerConditionIgnored` are properties (CS0649 in the single-assembly build; neither is ever set).
+- Tests: `Assert` messages take `string?`, `Assert.NotNull` tells the compiler its value is non-null, duplicate
+  `using`s and the unused `castExample` removed, the rest fixed at the line. Fuzz digest byte-identical to 0.3.42.
+
 ## [Unreleased] — 0.3.42, ruling ENGINE-2026-12-17-batch4, review 3e69875: card batch 4 (schema v0.28, D76–D78)
 - 17 cards: Torbran, Opal-Eye, Worship, Dragonborn Champion (damage stages, 616.1 re-check and re-ask; O-26 narrowed),
   Ghostly Prison, Norn's Annex (attack costs 508.1h; Phyrexian mana 107.4f; O-45 narrowed), Grappling Hook (block

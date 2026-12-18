@@ -311,7 +311,7 @@ public static class DurationTests
             "no holding asLongAs-commander entry without the commander");
         // With the commander designated (itself) and controlled, the gate holds.
         var eng1 = Fresh2P(db, TestHelpers.Deck(("plains", 9), ("forest", 9), ("t_cmd", 4), ("grizzly", 2)),
-            TestHelpers.Deck(("forest", 24)), 707, new List<string> { "t_cmd", null });
+            TestHelpers.Deck(("forest", 24)), 707, new List<string> { "t_cmd", null! /* W1: seat 1 has no commander; NewGame skips a null entry (name mode, O-24) */ });
         TestHelpers.SetupCreature(eng1, 0, "t_cmd");
         int buddy = TestHelpers.SetupCreature(eng1, 0, "grizzly");
         Assert.True(eng1.Log.OfType<ContinuousCreatedEvent>()

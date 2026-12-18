@@ -108,7 +108,7 @@ public static class Batch4CheckerTests
         LeaveForced.Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, System.Collections.Immutable.ImmutableArray.Create(new AttackAssignment(bear, 1)))));
         for (int i = 0; i < 20 && eng.Pending is not AbilityTargetsRequest; i++) TestHelpers.AutoHandleNonPriority(eng);
         var t = eng.Pending as AbilityTargetsRequest ?? throw new Exception("no target request for the granted trigger: " + eng.Pending?.GetType().Name);
-        Assert.True(t.Sentence.Contains("two damage") && !t.Sentence.Contains("one damage"), "the sentence is the bear's own grant's: " + t.Sentence);
+        Assert.True(t.Sentence is { } ts && ts.Contains("two damage") && !ts.Contains("one damage"), "the sentence is the bear's own grant's: " + t.Sentence);
         var o = t.Options.First();
         LeaveForced.Ok(eng.SubmitDecision(new AbilityTargetsResponse(t.RequestId, 0, System.Collections.Immutable.ImmutableArray.Create(new Target(o.Type, o.Id)))));
         TestHelpers.ResolveAll(eng);

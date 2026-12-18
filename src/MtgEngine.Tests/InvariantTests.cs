@@ -1257,9 +1257,9 @@ public static class InvariantTests
     public static void Test_Inv22_LeaveWatchersReadOnlyS0AndLki()
     {
         const BindingFlags f = BindingFlags.NonPublic | BindingFlags.Instance;
-        var leave = typeof(GameEngine).GetMethod("DetectLeaveWatchers", f)!;
-        var enter = typeof(GameEngine).GetMethod("DetectEnterWatchers", f)!;
-        Assert.True(leave != null && enter != null, "both arms exist");
+        var leave = typeof(GameEngine).GetMethod("DetectLeaveWatchers", f);
+        var enter = typeof(GameEngine).GetMethod("DetectEnterWatchers", f);
+        Assert.NotNull(leave, "both arms exist"); Assert.NotNull(enter, "both arms exist");
         Assert.True(leave.GetParameters().Any(p => p.ParameterType == typeof(GameState)), "the leaves arm takes its view (S0) as a parameter");
         byte[]? probe;
         try { probe = leave.GetMethodBody()?.GetILAsByteArray(); }

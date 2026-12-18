@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Immutable;
 // CR 116/117 (priority), 405 (stack LIFO), 601 (casting), 608 (resolution/fizzle), 307 (sorcery).
-using System.Collections.Immutable;
 
 namespace MtgEngine.Tests;
 
@@ -98,7 +97,7 @@ public static class RuleTests_PriorityStack
         else
         {
             Assert.True(eng.Pending is TargetSelectionRequest, "murder must request targets");
-            var tr = (TargetSelectionRequest)eng.Pending;
+            var tr = (TargetSelectionRequest)eng.Pending!; // W1: asserted just above
             Assert.Equal("creature", tr.TargetType);
             Assert.True(tr.Options.Length >= 0, "options listed");
         }

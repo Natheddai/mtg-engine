@@ -42,7 +42,7 @@ public static class RuleTests_Mulligan
         eng.SubmitDecision(new MulliganResponse(m1.RequestId, 1, true));
         // Bottom phase: P0 must bottom 1.
         Assert.True(eng.Pending is BottomCardsRequest, $"expected bottom, got {eng.Pending?.GetType().Name}");
-        var br = (BottomCardsRequest)eng.Pending;
+        var br = (BottomCardsRequest)eng.Pending!; // W1: asserted just above
         Assert.Equal(0, br.PlayerIndex);
         Assert.Equal(1, br.CountToBottom);
         var bottom = br.HandCardIds.Take(1).ToImmutableArray();
