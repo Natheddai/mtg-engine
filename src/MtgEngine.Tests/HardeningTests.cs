@@ -131,7 +131,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27,0.28,0.29,0.30", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27,0.28,0.29,0.30,0.31", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -139,15 +139,15 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.31", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.30 (need MAJOR 0, MINOR <= 30).", VersionError(v));
+        foreach (var v in new[] { "0.32", "1.0", "9.9", "1.5" })
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.31 (need MAJOR 0, MINOR <= 31).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.30 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.30).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.31 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.30, 0.31).", VersionError(v));
     }
 
     [MtgTest]
@@ -865,7 +865,7 @@ public static class HardeningTests
         // T1 (ruling 8f3814e): each node gets only its own v0.6 fields (a field lowering would drop is a named rejection).
         var goodFields = new (string key, string json)[] { ("count", "1"), ("amount", "1"), ("kind", "\"p1p1\""), ("destination", "\"hand\""), ("name", "\"Tok\""), ("types", "[\"Creature\"]"), ("power", "1"), ("toughness", "1") };
         string Good(string node) => string.Concat(goodFields.Where(f => V06Tables.Default.EffectNodes.TryGetValue(node, out var sp) && sp.Slots.TryGetValue(f.key, out var sl) && sl.Since == null).Select(f => ",\"" + f.key + "\":" + f.json));
-        Assert.Equal(28, DslVocabulary.SpellTriples.Length); // pin: the 0.2.19 contract vocabulary (24) + G1's two (0.3.14) + 0.3.35's two (grantKeyword/pump on targetCreature)
+        Assert.Equal(31, DslVocabulary.SpellTriples.Length); // pin: the 0.2.19 contract vocabulary (24) + G1's two (0.3.14) + 0.3.35's two (grantKeyword/pump on targetCreature) + 0.3.47's three (destroy of a permanent, an artifact, an enchantment)
         var listed = DslVocabulary.SpellTriples.ToHashSet();
         var effectTargets = DslVocabulary.EffectTargets.Concat(new[] { "eachCreature" }).Distinct().ToArray();
         int accepted = 0, rejected = 0, n = 0;
@@ -883,6 +883,7 @@ public static class HardeningTests
                     bool inTable = listed.Contains((node, tgt, targets));
                     // G1: a triple naming a v0.6-only word is listed, but a pre-0.6 file (this grid's) rejects it by name.
                     bool v06Only = DslVocabulary.G1SpellWords.Contains(tgt) || DslVocabulary.G1SpellWords.Contains(targets)
+                        || DslVocabulary.TargetWordsSince.ContainsKey(tgt) || DslVocabulary.TargetWordsSince.ContainsKey(targets) // 0.3.47: the destroy words
                         || (inTable && DslVocabulary.V06OnlySpellNodes.Contains(node)); // 0.3.35: v0.7+ nodes
                     if (inTable && v06Only) { accepted++; Assert.True(!c.Supported && c.UnsupportedReason!.Contains("needs a v0.6+ file"), $"{node}/{tgt}/{targets}: v0.6-only: {c.UnsupportedReason}"); }
                     else if (inTable) { accepted++; Assert.True(c.Supported, $"{node}/{tgt}/{targets} is in spellTriples but rejected: {c.UnsupportedReason}"); }

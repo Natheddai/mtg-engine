@@ -298,6 +298,9 @@ public sealed record V06Tables(
                 ["triggerPlayer"] = "{\"of\":\"player\",\"ref\":\"triggerPlayer\"}",   // 0.3.37 (v0.6-only, v0.26): the trigger event's player ("that player")
                 ["targetController"] = "{\"of\":\"player\",\"ref\":\"targetController\"}", // 0.3.46 (v0.6-only, v0.30, INT-48): the spell's target's controller (LKI)
                 ["equippedCreature"] = "{\"of\":\"permanent\",\"relation\":\"host\"}", // 0.3.37 (v0.6-only, v0.26): a triggered addCounters on "equipped creature" 
+                ["targetPermanent"] = "{\"mode\":\"target\",\"of\":\"permanent\"}", // 0.3.47 (v0.31): "destroy target permanent" (Beast Within, Argentum Armor)
+                ["targetArtifact"] = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Artifact\"]}", // 0.3.47 (v0.31): Hoard-Smelter Dragon, Duergar Hedge-Mage
+                ["targetEnchantment"] = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Enchantment\"]}", // 0.3.47 (v0.31): Duergar Hedge-Mage
                 ["targetSpell"] = "{\"mode\":\"target\",\"of\":\"spell\"}",
                 ["targetAny"] = "{\"mode\":\"target\",\"of\":\"any\"}",
                 ["targetPlayer"] = "{\"mode\":\"target\",\"of\":\"player\"}",
@@ -539,7 +542,7 @@ public sealed record V06Tables(
         {
             ["spell"] = new(true, false,
                 new() { ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
-                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14" } } },
+                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince } } }, // 0.3.47 (v0.31)
                 spellDefined, DslVocabulary.SpellEffectNodes.Append("search").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0,
                 EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since }), // 0.3.42 (§4): Silence
             ["triggered"] = new(true, false,
@@ -984,6 +987,7 @@ public sealed record V06Tables(
         ["effects"] = EffectNodes,
         ["staticNodes"] = StaticNodes,
         ["triggerShapes"] = TriggerShapes,
+        ["targetWordsSince"] = DslVocabulary.TargetWordsSince.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => k.Value), // 0.3.47 (v0.31): a target word -> first schema MINOR
         ["triggerShapesSince"] = DslVocabulary.TriggerShapesSince.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => k.Value), // 0.3.30: (node.word) -> first schema MINOR
         ["activatedTargets"] = ActivatedTargets,
         ["keywordExpansions"] = KeywordExpansions,

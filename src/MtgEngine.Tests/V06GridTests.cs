@@ -97,7 +97,7 @@ public static class V06GridTests
                     if (later && triples.Contains((node, w.Name, tg))) laterListed++;
                 }
         Assert.Equal(triples.Count, checkedValid + laterListed, "every manifest triple loads supported through v0.6 (at its own version)");
-        Assert.Equal(3, laterListed, "Concerted Care's triple needs 0.14 (Easy Pickings' set is v0.6 selector vocabulary); 0.3.35's grantKeyword/pump on targetCreature need their nodes (0.7)");
+        Assert.Equal(6, laterListed, "Concerted Care's triple needs 0.14 (Easy Pickings' set is v0.6 selector vocabulary); 0.3.35's grantKeyword/pump on targetCreature need their nodes (0.7); 0.3.47's three destroy words need 0.31");
         Console.WriteLine($"  v06 triple grid: {t.Cells} cells, {checkedValid} supported");
         Expect(t, "spell triple grid");
     }
@@ -401,8 +401,8 @@ public static class V06GridTests
     {
         V06Tables.Default.SelfCheck();
         var m = JsonDocument.Parse(V06Grid.Manifest).RootElement;
-        Assert.Equal("0.3.46", m.GetProperty("engine").GetString());
-        Assert.Equal("0.30", m.GetProperty("dsl").GetString());
+        Assert.Equal("0.3.47", m.GetProperty("engine").GetString());
+        Assert.Equal("0.31", m.GetProperty("dsl").GetString());
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("rejectionCauses").EnumerateArray().Select(x => x.GetString())));
         Assert.Equal(string.Join(",", RejectionCauses.All), string.Join(",", m.GetProperty("v06").GetProperty("causes").EnumerateArray().Select(x => x.GetString())));
         var v = m.GetProperty("v06");

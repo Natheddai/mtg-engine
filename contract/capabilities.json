@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.46",
-  "dsl": "0.30",
+  "engine": "0.3.47",
+  "dsl": "0.31",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -31,7 +31,8 @@
     "0.27",
     "0.28",
     "0.29",
-    "0.30"
+    "0.30",
+    "0.31"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -389,9 +390,12 @@
     "eachOpponent",
     "eachPlayer",
     "targetAny",
+    "targetArtifact",
     "targetArtifactOrCreatureYouControl",
     "targetCreature",
+    "targetEnchantment",
     "targetOpponent",
+    "targetPermanent",
     "targetPlayer",
     "targetSpell",
     "you"
@@ -403,7 +407,10 @@
     "targetAny",
     "targetPlayer",
     "targetOpponent",
-    "targetArtifactOrCreatureYouControl"
+    "targetArtifactOrCreatureYouControl",
+    "targetPermanent",
+    "targetArtifact",
+    "targetEnchantment"
   ],
   "spellTriples": [
     {
@@ -483,8 +490,23 @@
     },
     {
       "node": "destroy",
+      "target": "targetArtifact",
+      "targets": "targetArtifact"
+    },
+    {
+      "node": "destroy",
       "target": "targetCreature",
       "targets": "targetCreature"
+    },
+    {
+      "node": "destroy",
+      "target": "targetEnchantment",
+      "targets": "targetEnchantment"
+    },
+    {
+      "node": "destroy",
+      "target": "targetPermanent",
+      "targets": "targetPermanent"
     },
     {
       "node": "destroyAll",
@@ -3108,6 +3130,9 @@
           "triggerPlayer": "{\u0022of\u0022:\u0022player\u0022,\u0022ref\u0022:\u0022triggerPlayer\u0022}",
           "targetController": "{\u0022of\u0022:\u0022player\u0022,\u0022ref\u0022:\u0022targetController\u0022}",
           "equippedCreature": "{\u0022of\u0022:\u0022permanent\u0022,\u0022relation\u0022:\u0022host\u0022}",
+          "targetPermanent": "{\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
+          "targetArtifact": "{\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Artifact\u0022]}",
+          "targetEnchantment": "{\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Enchantment\u0022]}",
           "targetSpell": "{\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022spell\u0022}",
           "targetAny": "{\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022any\u0022}",
           "targetPlayer": "{\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022player\u0022}",
@@ -3785,15 +3810,21 @@
             "values": [
               "none",
               "targetAny",
+              "targetArtifact",
               "targetArtifactOrCreatureYouControl",
               "targetCreature",
+              "targetEnchantment",
               "targetOpponent",
+              "targetPermanent",
               "targetPlayer",
               "targetSpell"
             ],
             "nonEmpty": false,
             "valuesSince": {
-              "targetArtifactOrCreatureYouControl": "0.14"
+              "targetArtifactOrCreatureYouControl": "0.14",
+              "targetPermanent": "0.31",
+              "targetArtifact": "0.31",
+              "targetEnchantment": "0.31"
             }
           }
         },
@@ -6588,6 +6619,9 @@
         "self"
       ],
       "destroy": [
+        "targetArtifact",
+        "targetEnchantment",
+        "targetPermanent",
         "triggerObject"
       ],
       "grantKeyword": [
@@ -6609,6 +6643,11 @@
         "triggerObject"
       ]
     },
+    "targetWordsSince": {
+      "targetArtifact": "0.31",
+      "targetEnchantment": "0.31",
+      "targetPermanent": "0.31"
+    },
     "triggerShapesSince": {
       "addCounters.equippedCreature": "0.26",
       "addCounters.self": "0.26",
@@ -6617,6 +6656,9 @@
       "damage.targetAny": "0.27",
       "damage.targetCreature": "0.27",
       "damage.triggerPlayer": "0.26",
+      "destroy.targetArtifact": "0.31",
+      "destroy.targetEnchantment": "0.31",
+      "destroy.targetPermanent": "0.31",
       "destroy.triggerObject": "0.25",
       "grantKeyword.chosenTarget": "0.25",
       "grantKeyword.triggerObject": "0.25",
@@ -6651,7 +6693,10 @@
         "you"
       ],
       "destroy": [
-        "targetCreature"
+        "targetArtifact",
+        "targetCreature",
+        "targetEnchantment",
+        "targetPermanent"
       ],
       "draw": [
         "you"

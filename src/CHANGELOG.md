@@ -3,7 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
-## [Unreleased] — 0.3.46, ruling ENGINE-2026-12-18-batch5, go-ahead 13a79f7: card batch 5 part 2 (schema v0.30, D81)
+## [Unreleased] — 0.3.47, ruling ENGINE-2026-12-18-batch6a, E6a part 1: destroy any permanent type (schema v0.31, D82)
+- `destroy` takes `targetPermanent`, `targetArtifact`, `targetEnchantment` (v0.31) in spells, activated and triggered abilities:
+  one rule for every permanent type (701.8a, 115.1; indestructible survives, 702.12b); `optional` works in a trigger.
+- Cards: Duergar Hedge-Mage, Argentum Armor, Hoard-Smelter Dragon pass the checker whole; Beast Within waits for part 2.
+- Part 2 (discard cost and effect, scry, returns and blinks) is a walkthrough, `docs/walkthroughs/2026-12-18-batch6a-part2.md`.
+- 8 new tests (`Batch6aDestroyTests`, one ablation); 11 version pins and 3 tests updated for 0.3.47 / v0.31; manifest key
+  `targetWordsSince`; the manifest oracle gates a word by its first MINOR.
+
+## 0.3.46, ruling ENGINE-2026-12-18-batch5, go-ahead 13a79f7: card batch 5 part 2 (schema v0.30, D81)
 - Effect lists of up to 2 in spells and triggered abilities, run by the one effect runner; `ifYouDidNot`; `ref targetController`
   (last-known). Swords to Plowshares (INT-48), "if you do"/"if you don't" (INT-49, 118.12, 608.2d: impossible = not done).
 - The Reaver Cleaver (player-or-planeswalker recipient; "that many" Treasures from the damage dealt), Scourge of Valkas,
