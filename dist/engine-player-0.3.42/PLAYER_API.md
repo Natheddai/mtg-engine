@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.5.0)
+# Player surface (`PlayerApi` 1.6.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -27,7 +27,14 @@ rulings combat-preview and credit-rules, review bb8ae06, D67):** the combat prev
 `CardFactsView.TargetsRequired`, `AdventureTargetsRequired` and `EntersTapped` (§1); none of them goes into a log, so 1.4.0
 records and logs read the same; additive. The engine now enforces every "can't be blocked except by N or more" minimum (menace:
 2) when blocks are declared (802.4b; D7 retired), so a program that declared one blocker for a menace attacker now gets a
-rejection naming the minimum; `PreviewBlocks` says the minimum.
+rejection naming the minimum; `PreviewBlocks` says the minimum. **1.6.0 (engine 0.3.42, ruling ENGINE-2026-12-17-batch4, review
+3e69875, D76-D78):** new requests a seat must answer: `AttackCostRequest` (§4d), `ChooseSourceRequest` (§4d); new fields
+`AttackerOption.AttackCosts`, `DeclareBlockersRequest.Requirements`, `.MustObey` and `.Suggested`, `OptionalEffectRequest.ForPlayer`,
+`AbilityTargetsRequest.Min` and `.Max`, `DecisionLoggedEvent.Note`; the `HybridAs` value `"P"` (a Phyrexian half paid with 2
+life); events `CastProhibitedEvent`, `ExtraPhaseAddedEvent` (and a second `DeclareAttackersRequest` in the same turn),
+`AttackerAddedEvent`, `BlockRequirementCreatedEvent`, `PlayPermissionGrantedEvent`/`PlayPermissionEndedEvent` (a card cast from a
+graveyard: `TargetType.Card`). New requests and fields are additive; a 1.5.0 program that never meets the batch 4 cards sees no
+difference. A damage spell's sentence now names its card ("Bolt deals three damage to any target"), as card text does.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -244,7 +251,7 @@ sources:
   `ActivateManaAbility` (plain lands, intrinsic land mana) and `ActivateAbility` whose ability is a mana ability (Sol
   Ring, Arcane Signet, Command Tower, Commander's Sphere, Hedron Archive, Clifftop Retreat, The Autonomous Furnace, The
   Hunter Maze in the four decks). **Only abilities whose costs are {T} and/or "sacrifice this"** (1.4.0: a Treasure; total cost zero after modifiers; no
-  sacrifice, life, discard, counters or mana) and whose every effect adds mana (not optional), with at most one colour
+  other sacrifice, life, discard, counters or mana) and whose every effect adds mana (not optional), with at most one colour
   choice. So Mossfire Valley ({1}, {T}) is never in a plan, and a source with no commander identity makes nothing. A
   source that makes two mana counts as two. Each object is used at most once (one {T}), with any one of its abilities
   and any colour choice it allows.
@@ -364,6 +371,30 @@ public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvan
   `DeclareBlockersRequest` list) and `MinimumBlockers` (2 for menace, 702.111b; every "N or more" rule).
 - Not promised: the text of `Choices` and `Flags` (for humans); the time a preview takes (it plays the turn through: a preview
   of the next seat's combat costs more than one of your own).
+
+## 4d. Batch 4 requests (1.6.0: `AttackCostRequest`, `ChooseSourceRequest`, block requirements, myriad; D76-D78)
+- **`AttackCostRequest`** (508.1h-j; Ghostly Prison, Norn's Annex): comes right after a legal `DeclareAttackersResponse` when an
+  attacked player has an attack cost. `Cost` is the total, locked in; `Options`/`Suggested`/`Pool` as on `ManaSourcesRequest`
+  (the creatures the declaration taps are left out, 508.1f; a vigilant attacker's mana ability can pay). Answer
+  `AttackCostResponse(Sources, GenericFrom?, HybridAs?)` to pay all of it (no partial payment, 508.1j), or `CancelResponse` to
+  declare attackers again (`Cancelable` is always true). Nothing is committed until it is paid. `AttackerOption.AttackCosts`
+  gives each creature's share per player before you declare.
+- **Phyrexian mana** (107.4f, 119.4): a `{W/P}` half is paid with W or with 2 life; name it in `HybridAs` (`"W"` or `"P"`), in
+  `ManaPaymentResponse` and `AttackCostResponse` alike. **Default** when `HybridAs` is left out: mana where the pool pays that
+  half, else life; the combat preview and the random agent use it. A real seat always gets the choice.
+- **`ChooseSourceRequest`** (609.7a; Opal-Eye): on resolution, choose one object id from `Options` (the
+  battlefield's, the stack's and the command zone's objects, in id order). Answer `ChooseSourceResponse(Chosen)`.
+- **Block requirements** (509.1c; Grappling Hook): `DeclareBlockersRequest.Requirements` lists (blocker, attacker) pairs; a
+  declaration must obey `MustObey` of them (the most obeyable without breaking a restriction); `Suggested` is one legal
+  declaration that does. A declaration that obeys fewer is rejected. `DecisionLoggedEvent.Note` says when the maximum came from
+  the bounded search (a declared approximation).
+- **Myriad** (702.116a; Blade of Selves): `OptionalEffectRequest.ForPlayer` names the opponent a token copy would attack (one
+  request per other opponent); the tokens enter attacking (`AttackerAddedEvent`, no attack triggers, 508.4).
+- **Thorin's Equipment:** `AbilityTargetsRequest.Min`/`.Max` (null means exactly one): answer with between Min and Max
+  distinct offered targets.
+- **Extra combat** (500.8; Genji Glove): `ExtraPhaseAddedEvent`, then a second combat with its own `DeclareAttackersRequest`.
+- **Can't cast** (101.2; Rule of Law, Silence): a cast the rule forbids is not in `AvailableActions` and is refused with a
+  rejection if tried; `CastProhibitedEvent` logs Silence's prohibition as it resolves.
 
 ## 5. Runner checks without `State`
 ```csharp
