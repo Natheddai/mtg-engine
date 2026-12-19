@@ -503,6 +503,12 @@ public sealed class V06Checker
                 break;
             case "selector":
                 {
+                    // 0.3.49 (v0.33, D84): "this creature or a commander you control" (manifest zoneReturns.triggerSourceAnyOf) rides whole.
+                    if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch6a3Since) && V06Tables.IsSelfOrCommanderSource(v)) break;
+                    // 0.3.49 (v0.33, D84): a zone return's target (manifest zoneReturns) is checked whole by ZoneReturnShape.
+                    if (spec.Position == "target" && ctx.Kind != null && InVersion(DslVocabulary.Batch6a3Since)
+                        && ctx.Owner is System.Text.Json.JsonElement zre && zre.TryGetProperty("node", out var zrn) && zrn.ValueKind == JsonValueKind.String && zrn.GetString() == "moveZone"
+                        && ZoneReturnTargetKind(v, ctx.Kind, zre) is string zk) { _lastTarget = zk == "word" ? ListWord(v) : null; break; }
                     string? word = Selector(v, spec.Position!, out bool ok);
                     // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10): damage to each [selector] in any ability, and a pick at
                     // random among a [selector] (destroy in an activated ability): one general shape, word or not (the alias
@@ -839,7 +845,9 @@ public sealed class V06Checker
             int before = F.Count;
             Fields(c, kind0.Params, new Ctx("cost", null, null), skip: "cost");
             if (kind0.ObjectScope.Length > 0 && c.TryGetProperty("selector", out var cs) && cs.ValueKind == JsonValueKind.Object && F.Count == before
-                && Canon(cs) != "{\"self\":true}") Fail(RejectionCauses.Constraint, $"cost '{cn}' selector must be {{self:true}} (objectScope)");
+                && Canon(cs) != "{\"self\":true}"
+                && !(cn == "sacrifice" && kind == "activated" && InVersion(DslVocabulary.Batch6a3Since) && V06Tables.IsSacrificeChosenShape(cs))) // 0.3.49 (v0.33, D84): "Sacrifice a land"
+                Fail(RejectionCauses.Constraint, $"cost '{cn}' selector must be {{self:true}} (objectScope)");
             if (!spec.CostsImplemented.Contains(cn)) allImpl = false;
             if (!seenKinds.Add(cn) && spec.ImplementedCostsMax != null) allImpl = false; // a kind twice: not implemented
         }
@@ -936,6 +944,16 @@ public sealed class V06Checker
             { Fail(RejectionCauses.Unimplemented, $"addCounters kind '{ckEl.GetString()}' not implemented in a {kind}"); continue; }
             if (V06Tables.EffectSlotKinds.TryGetValue(node, out var esk) && esk.FirstOrDefault(x => e.TryGetProperty(x.Key, out _) && !x.Value.Contains(kind)) is { Key: not null } bsk)
             { Fail(RejectionCauses.Unimplemented, $"{node} '{bsk.Key}' not implemented in a {kind}"); continue; }
+            // 0.3.49 (v0.33, D84): zone returns (manifest zoneReturns), judged whole.
+            if (node == "moveZone" && F.Count == before && InVersion(DslVocabulary.Batch6a3Since) && ZoneReturnShape(e, kind, isList, owner, v) is bool zr)
+            {
+                if (zr && e.TryGetProperty("target", out var zt) && ZoneReturnTargetKind(zt, kind, e) is "graveyardCard" or "exileUntil" or "word" && ListWord(zt) is not "movedByPreviousEffect")
+                { hasTarget = true; if (ak.MaxTargetedEffects is int zmt && ++targeted > zmt) Fail(RejectionCauses.Unimplemented, $"{kind} with more than {zmt} targeted effect not implemented"); }
+                continue;
+            }
+            // a later slot (under / until / delayUntil) outside a zone return is not implemented
+            if (node == "moveZone" && F.Count == before && (e.TryGetProperty("under", out _) || e.TryGetProperty("until", out _) || e.TryGetProperty("delayUntil", out _)))
+            { Fail(RejectionCauses.Unimplemented, "moveZone 'under' / 'until' / 'delayUntil' outside a zone-return shape not implemented"); continue; }
             if (!isList && !ak.EffectsImplemented.Contains(node) // 0.3.48: a list effect is implemented by its listed shape (v06.effectLists)
                 || !isList && (ak.EffectsImplementedSince != null && ak.EffectsImplementedSince.TryGetValue(node, out var eis) && !InVersion(eis))) // 0.3.27
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
@@ -968,7 +986,81 @@ public sealed class V06Checker
     /// <summary>0.3.46 (v0.30, D81): a list effect's shape; a spell's targeted effect uses its `targets`, and "its controller"
     /// (gainLife.targetController) needs a creature target (INT-48).</summary>
     private string? ListWord(JsonElement t) => t.ValueKind == JsonValueKind.String ? t.GetString()
-        : t.ValueKind == JsonValueKind.Object && _wordByCanon.TryGetValue("target", out var m) && m.TryGetValue(Canon(t), out var w) ? w : null;
+        : t.ValueKind == JsonValueKind.Object && _wordByCanon.TryGetValue("target", out var m) && m.TryGetValue(Canon(StripQuantity(t)), out var w)
+            && !(DslVocabulary.TargetWordsSince.TryGetValue(w, out var ws) && !InVersion(ws)) ? w : null;
+    /// <summary>0.3.49 (v0.33): "any number of target ..." (quantity {kind: upTo}, no n) names the same word (manifest zoneReturns.targetQuantity).</summary>
+    private JsonElement StripQuantity(JsonElement t)
+    {
+        if (!InVersion(DslVocabulary.Batch6a3Since) || !t.TryGetProperty("quantity", out var q) || !IsAnyNumber(q)) return t;
+        var o = new System.Text.Json.Nodes.JsonObject();
+        foreach (var p in t.EnumerateObject()) if (p.Name != "quantity") o[p.Name] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+        return JsonDocument.Parse(o.ToJsonString()).RootElement.Clone();
+    }
+    private static bool IsAnyNumber(JsonElement q) => q.ValueKind == JsonValueKind.Object && q.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String
+        && k.GetString() == "upTo" && !q.TryGetProperty("n", out _) && q.EnumerateObject().Count() == 1;
+
+    /// <summary>0.3.49 (v0.33, D84): which zone-return target this is, or null: a graveyard card, {self: true}, Banishing Light's chosen
+    /// target, or a word (targetCreatureYouControl, with or without "any number"; movedByPreviousEffect).</summary>
+    private string? ZoneReturnTargetKind(JsonElement t, string kind, JsonElement effect)
+    {
+        if (t.ValueKind != JsonValueKind.Object) return null;
+        if (V06Tables.IsGraveyardCardTargetShapeV33(t)) return "graveyardCard";
+        if (kind == "activated" && Canon(t) == "{\"self\":true}") return "self";
+        if (kind == "spell" && ListWord(t) is "targetCreatureYouControl" or "movedByPreviousEffect") return "word";
+        if (kind == "triggered" && effect.TryGetProperty("until", out _) && V06Tables.IsExileUntilTargetShape(t)) return "exileUntil";
+        return null;
+    }
+
+    /// <summary>0.3.49 (v0.33, D84; manifest zoneReturns): a moveZone that is one of the zone-return shapes: true (implemented), false
+    /// (a zone-return shape with a fault, already failed), null (not one: the general path judges it).</summary>
+    private bool? ZoneReturnShape(JsonElement e, string kind, bool isList, JsonElement owner, JsonElement list)
+    {
+        if (!e.TryGetProperty("target", out var t) || ZoneReturnTargetKind(t, kind, e) is not string tk) return null;
+        string? S(string f) => e.TryGetProperty(f, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
+        string? dest = S("destination"), under = S("under"), until = S("until"), delay = S("delayUntil");
+        bool flags = e.TryGetProperty("optional", out _) || e.TryGetProperty("ifYouDid", out _) || e.TryGetProperty("ifYouDidNot", out _);
+        bool Bad(string why) { Fail(RejectionCauses.Unimplemented, why); return false; }
+        string w = tk == "word" ? ListWord(t)! : tk;
+        switch (w)
+        {
+            case "graveyardCard":
+                if (!V06Tables.GraveyardCardMoveNodes["moveZone"].TryGetValue(kind, out var gd) || dest == null || !gd.Contains(dest))
+                    return Bad($"moveZone of a graveyard card to '{dest}' not implemented in a {kind}");
+                if (until != null || delay != null || under != null || flags) return Bad("moveZone of a graveyard card takes no under/until/delayUntil/flags");
+                if (kind == "activated" && owner.TryGetProperty("zone", out var gz) && gz.GetString() == "graveyard") return Bad("a graveyard card target from a graveyard ability not implemented");
+                return true;
+            case "self":
+                if (!(owner.TryGetProperty("zone", out var sz) && sz.GetString() == "graveyard") || dest != "hand")
+                    return Bad("moveZone of {self: true} is implemented only from a graveyard ability (zone graveyard) to its owner's hand");
+                if (until != null || delay != null || under != null || flags) return Bad("moveZone of this card from your graveyard takes no under/until/delayUntil/flags");
+                return true;
+            case "exileUntil":
+                if (kind != "triggered" || dest != "exile" || until != "sourceLeaves") return Bad("moveZone of a chosen permanent: only a triggered exile 'until' sourceLeaves is implemented");
+                if (delay != null || under != null || flags) return Bad("exile until ~ leaves takes no under/delayUntil/flags");
+                return true;
+            case "targetCreatureYouControl":
+            case "movedByPreviousEffect":
+                {
+                    if (kind != "spell" || !isList) return Bad($"moveZone '{w}' outside a spell's effect list not implemented");
+                    string? targets = owner.TryGetProperty("targets", out var tg) && tg.ValueKind == JsonValueKind.String ? tg.GetString() : null;
+                    var first = list[0]; var second = list[1];
+                    bool firstOk = first.TryGetProperty("node", out var fn) && fn.GetString() == "moveZone" && first.TryGetProperty("target", out var ft) && ListWord(ft) == "targetCreatureYouControl"
+                        && first.TryGetProperty("destination", out var fd) && fd.GetString() == "exile";
+                    bool secondOk = second.TryGetProperty("node", out var sn) && sn.GetString() == "moveZone" && second.TryGetProperty("target", out var st2) && ListWord(st2) == "movedByPreviousEffect";
+                    if (!firstOk || !secondOk || targets != "targetCreatureYouControl") return Bad("a blink is a spell list: moveZone exile of targetCreatureYouControl (targets of that word), then moveZone of movedByPreviousEffect");
+                    if (flags) return Bad("a blink's effects take no optional flags");
+                    if (w == "targetCreatureYouControl")
+                    {
+                        if (under != null || until != null || delay != null) return Bad("the blink's exile takes no under/until/delayUntil");
+                        if (t.TryGetProperty("quantity", out var q) && !IsAnyNumber(q)) return Bad("a spell target quantity other than {kind: upTo} (any number) not implemented");
+                        return true;
+                    }
+                    if (dest != "battlefield" || under == null || until != null) return Bad("the blink's return needs destination battlefield and 'under'");
+                    return true;
+                }
+        }
+        return null;
+    }
     private static bool ListShapeOk(string node, string w, string? spellTargets)
         => DslVocabulary.EffectListSpellTargets.TryGetValue(node + "." + w, out var need) ? spellTargets == need : !w.StartsWith("target", StringComparison.Ordinal);
 
@@ -1200,6 +1292,8 @@ public sealed class V06Checker
         return V06Tables.IsAlsoTargetSlot(d.RootElement, slot) && d.RootElement.TryGetProperty(slot, out var v) && V06Tables.IsTriggerTargetShape(v);
     }
 
+    private static bool IsZoneReturnWholeNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGraveyardCardTargetShapeV33(d.RootElement); }
+    private static JsonObject WithoutQuantity(JsonObject o) { var c = o.DeepClone().AsObject(); c.Remove("quantity"); return c; }
     private static bool IsFilteredAffectedNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsFilteredAffectedShape(d.RootElement); }
     private static bool IsGrantAffectedNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGrantAffectedShape(d.RootElement); }
     private static bool IsCombatNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsCombatTargetShape(d.RootElement); }
@@ -1222,6 +1316,10 @@ public sealed class V06Checker
                 else if (spec.Type == "selector" && slot == "target" && TryWordNode(spec.Position!, v) == null && IsEachOrRandomNode(v)) e[slot] = v.DeepClone(); // 0.3.38 (§5): each / random rides whole
                 else if (spec.Type == "selector" && slot == "target" && !triggered && v is JsonObject cto && TryWordNode(spec.Position!, v) == null && IsCombatNode(cto))
                 { e[slot] = "targetCreature"; e["targetQuality"] = V06Tables.CombatQuality(cto); } // 0.3.42 (§7): the word plus its state
+                else if (spec.Type == "selector" && slot == "target" && (string?)e["node"] == "moveZone" && IsZoneReturnWholeNode(v)) e[slot] = v.DeepClone(); // 0.3.49 (v0.33): a graveyard card rides whole
+                else if (spec.Type == "selector" && slot == "target" && (string?)e["node"] == "moveZone" && v is JsonObject qo && qo["quantity"] is JsonObject qq
+                         && (string?)qq["kind"] == "upTo" && qq["n"] == null && TryWordNode(spec.Position!, WithoutQuantity(qo)) is string qw)
+                { e[slot] = qw; e["targetQuantity"] = "anyNumber"; } // 0.3.49 (v0.33): "any number of target ..." (the word plus its quantity)
                 else if (spec.Type == "selector") e[slot] = Word(spec.Position!, v);
                 else if (spec.Type == "amount" && v is JsonObject ca && (string?)ca["kind"] != "fixed")
                 {
