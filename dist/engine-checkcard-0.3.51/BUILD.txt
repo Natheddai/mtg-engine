@@ -1,3 +1,3 @@
-commit 7e440acb894a51db2deddfcb9e3c83300e5b5dda
+commit 8e694e9cff231b504a4127b8cb28cbe87101a1e1
 sdk 10.0.116
 command dotnet publish src/MtgEngine.Tests -c Release -p:UseAppHost=false -p:DebugType=none -o <out>
