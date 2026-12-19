@@ -148,6 +148,8 @@ internal static class LeaveForced
         ("EntryChoiceRequest", B3EntryTests.LeaveSetup), // 0.3.38 (D71): an "as this enters" choice; the chooser leaving: the card is gone (800.4a)
         ("ChooseObjectsRequest", Batch6a2Tests.LeaveSetupChoose), // 0.3.48 (D83): a chosen permanent; the chooser leaving skips it, anyone else is re-asked (800.4a)
         ("DiscardRequest (effect, 701.9)", Batch6a2Tests.LeaveSetupDiscard), // 0.3.48 (D83): an effect's discard; the discarding player leaving skips it
+        ("AbilityCostChoiceRequest (sacrifice)", Batch6a3Tests.LeaveSetupSacrifice), // 0.3.49 (D84): "sacrifice a land" from the graveyard; the activator leaving ends it (800.4a)
+        ("TargetSelectionRequest (any number)", Batch6a3Tests.LeaveSetupAnyNumber), // 0.3.49 (D84): Eerie Interlude's target range
         ("TargetSelectionRequest", () =>
         {
             var eng = Game4(Mono("swamp", ("murder", 10)), Filler, Filler, Filler);

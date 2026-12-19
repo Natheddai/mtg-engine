@@ -26,7 +26,11 @@ internal sealed record CastPayTail(int Player, int HandCardId, string Definition
 }
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
 internal sealed record ActivationPayTail(int Player, int SourceId, int StackId, AbilityCosts Costs, ManaCost Cost,
-    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, ImmutableArray<int>? DiscardIds, ReplacementTail Tail) : ReplacementTail;
+    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, ImmutableArray<int>? DiscardIds, ReplacementTail Tail) : ReplacementTail
+{
+    /// <summary>0.3.49 (D84): the permanents chosen for a "sacrifice a [selector]" cost.</summary>
+    public ImmutableArray<int> SacrificeIds { get; init; } = ImmutableArray<int>.Empty;
+}
 
 public sealed partial class GameEngine
 {

@@ -101,7 +101,8 @@ public static class DslVocabulary
             // 0.3.42 (batch 4): none moves a library card
             or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.AttackingCopies
             or CardEffect.ExileMarkedTokens or CardEffect.AttachManyThenReflexive or CardEffect.CastFromGraveyard
-            or CardEffect.Discard => false, // 0.3.48: hand to graveyard
+            or CardEffect.Discard // 0.3.48: hand to graveyard
+            or CardEffect.ReturnLinked => false, // 0.3.49: exile to battlefield
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
     };
     /// <summary>0.3.41 (D67, I24): does a triggered ability with this effect read a card the asking seat may not see, or use a
@@ -118,7 +119,8 @@ public static class DslVocabulary
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.AttachSourceTo or CardEffect.TapTarget or CardEffect.Transform
             or CardEffect.MoveZoneTo or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
             or CardEffect.EffectList // 0.3.46 (D81): the list node itself; the preview checks each listed effect (SandboxDropsTrigger)
-            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard or CardEffect.AttackingCopies or CardEffect.ExileMarkedTokens or CardEffect.AttachManyThenReflexive => false, // 0.3.42
+            or CardEffect.MustBlock or CardEffect.CantCast or CardEffect.ExtraCombat or CardEffect.UntapTriggerObject or CardEffect.CastFromGraveyard or CardEffect.AttackingCopies or CardEffect.ExileMarkedTokens or CardEffect.AttachManyThenReflexive
+            or CardEffect.ReturnLinked => false, // 0.3.42; 0.3.49: ReturnLinked (exiled cards are public)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to ReadsHiddenOrRandom"),
     };
     /// <summary>TEST-ONLY (0.3.41): 1 = the table without Search (the 605.1a ablation). Never set by engine code.</summary>
@@ -1031,6 +1033,7 @@ public static partial class DslLoader
         ComputedAmount? effectAmount = null; // 0.3.25 (v0.18): a computed amount
         string? effectGroupSelector = null; // 0.3.38 (v0.27, §5): damage to each [selector]
         ImmutableArray<AbilityEffect>? spellList = null; // 0.3.46 (v0.30, D81): a spell's effect list
+        bool anyNumberOfTargets = false; // 0.3.49 (v0.33, D84): "any number of target ..." (601.2c)
         if (c.TryGetProperty("spell", out var spEl) && spEl.ValueKind == JsonValueKind.Object)
         {
             if (bad == null && !isSpellCard && !IsCloneShape(types, spEl))
@@ -1056,6 +1059,12 @@ public static partial class DslLoader
                 else if (!v06Words && eEl[0].ValueKind == JsonValueKind.Object && eEl[0].TryGetProperty("node", out var vn0) && vn0.ValueKind == JsonValueKind.String
                          && DslVocabulary.V06OnlySpellNodes.Contains(vn0.GetString()!) && DslVocabulary.SpellTripleSet.Contains((vn0.GetString()!, etgt0, tgt)))
                     bad = $"spell effect node '{vn0.GetString()}' needs a v0.6+ file (schemaVersion 0.7 or later)";
+                else if (spellList != null && etgt0 == "targetCreatureYouControl")
+                { // 0.3.49 (v0.33, D84): the blink list's exile of "[any number of] target creature[s] you control" (Cloudshift, Eerie Interlude)
+                    if (tgt != "targetCreatureYouControl") bad = "the blink list needs spell targets 'targetCreatureYouControl'";
+                    else { effect = CardEffect.MoveZoneTo; targetsRequired = 1; targetType = "creatureYouControl"; moveDestination = Zone.Exile;
+                        anyNumberOfTargets = eEl[0].TryGetProperty("targetQuantity", out var tqEl) && tqEl.ValueKind == JsonValueKind.String && tqEl.GetString() == "anyNumber"; }
+                }
                 else if (eEl[0].ValueKind == JsonValueKind.Object && eEl[0].TryGetProperty("node", out var sn0) && sn0.ValueKind == JsonValueKind.String && sn0.GetString() == "search")
                 { // I (0.3.16, v0.15): a search spell (Cultivate, Rampant Growth, Sylvan Tutor, ...); the node exists only in v0.15+ files
                     if (!v06Words || tgt != "none") bad = "spell effect node 'search' needs a v0.15 file and no spell targets";
@@ -1141,7 +1150,7 @@ public static partial class DslLoader
             Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, SelfCostModifier: selfCm,
             ColorIdentity: StrList(c, "colorIdentity"), EffectAmount: effectAmount,
             SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0, EffectGroupSelector: effectGroupSelector, SpellEffects: spellList,
-            RuleStatics: ruleStatics) { SpellDiscardCount = spellDiscard };
+            RuleStatics: ruleStatics) { SpellDiscardCount = spellDiscard, AnyNumberOfTargets = anyNumberOfTargets };
     }
 
     /// <summary>0.3.42 (v0.28, D77): a rule static (no layer). attackCost: "creatures can't attack you unless their controller pays
@@ -1218,8 +1227,18 @@ public static partial class DslLoader
             if (node == "discard" && n < 1) { why = "discard needs count >= 1"; return null; }
             var amt = ComputedOfAny(e);
             if (node is "draw" or "gainLife" or "loseLife" or "damage" && n < 1 && amt == null) { why = $"{node} needs an amount >= 1"; return null; }
+            string? EStr(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             AbilityEffect? ae = (node, word) switch
             {
+                // 0.3.49 (v0.33, D84; 400.7, 610.3): "return that card / those cards to the battlefield under your / their owner's control",
+                // now or at the beginning of the next end step (603.7); what the previous effect moved, found by its move events.
+                ("moveZone", ZoneReturnWords.MovedByPreviousEffect) => EStr("destination") == "battlefield" && EStr("under") is "you" or "owner"
+                    && EStr("delayUntil") is null or "endStep"
+                    ? new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, word, Destination: Zone.Battlefield, Under: EStr("under"),
+                        DelayUntil: EStr("delayUntil") == "endStep" ? TurnStep.End : null)
+                    : null,
+                ("moveZone", "targetCreatureYouControl") => EStr("destination") == "exile"
+                    ? new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "creatureYouControl", null, null, word, Destination: Zone.Exile) : null,
                 ("moveZone", _) => (e.TryGetProperty("destination", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString() : null) switch
                 {
                     "exile" => new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "creature", null, null, word, Destination: Zone.Exile),
@@ -1242,6 +1261,9 @@ public static partial class DslLoader
             list.Add(ae with { Amount = amt, Optional = EffectFlag(e, "optional"), IfYouDid = EffectFlag(e, "ifYouDid"), IfYouDidNot = EffectFlag(e, "ifYouDidNot") });
         }
         if (list.Count(x => x.TargetsRequired > 0) > 1) { why = $"{kind} effect list with more than 1 targeted effect not implemented"; return null; }
+        for (int i = 0; i < list.Count; i++) // 0.3.49: "that card" needs the exile just before it (the checker's blink shape)
+            if (list[i].Word == ZoneReturnWords.MovedByPreviousEffect && (i == 0 || list[i - 1].Word != "targetCreatureYouControl" || list[i].Optional || list[i].IfYouDid || list[i].IfYouDidNot))
+            { why = $"{kind} effect list: 'that card' needs the exile of target creatures you control just before it"; return null; }
         return list.ToImmutable();
     }
 
@@ -1343,6 +1365,7 @@ public static partial class DslLoader
                         || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
                         || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value))
                         || (gpn.GetString() == "castFromGraveyard" && V06Tables.IsGraveyardCardTargetShape(p.Value))
+                        || (gpn.GetString() == "moveZone" && (V06Tables.IsGraveyardCardTargetShapeV33(p.Value) || V06Tables.IsExileUntilTargetShape(p.Value))) // 0.3.49 (v0.33): a zone return's chosen target rides whole
                         || (V06Tables.ChosenObjectNodes.ContainsKey(gpn.GetString()!) && V06Tables.IsChosenShape(p.Value)))) continue; // 0.3.48: a chosen-objects selector rides whole // 0.3.36: a triggered group pump rides whole (Nagao); 0.3.37: a group or chosen target of addCounters/damage; 0.3.38: damage to each [selector], destroy at random; 0.3.42: castFromGraveyard's graveyard card
                 var v = p.Value;
                 if (DslVocabulary.EnumStringFieldSet.Contains(p.Name))
@@ -1420,6 +1443,7 @@ public static partial class DslLoader
     private static AbilityEffect? TryAbilityEffect(JsonElement e, string cardId, string oracleId, List<CardDefinition> extra, out string? why, bool v06Words = false)
     {
         why = null;
+        string? Str0(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         // AE: attach names its chosen target `to` (702.6a); its attachment is its own source ("self", the only reduced word).
         string word = e.TryGetProperty(node == "attach" ? "to" : "target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
@@ -1428,6 +1452,20 @@ public static partial class DslLoader
             if (!v06Words) { why = "activated effect 'search' needs a v0.15 file"; return null; }
             if (!TrySearchSpec(e, out var asp, out var asw)) { why = asw; return null; }
             return new AbilityEffect(CardEffect.Search, 0, 0, "", "you", null, "", Search: asp);
+        }
+        if (v06Words && node == "moveZone") // 0.3.49 (v0.33, D84): a card from your graveyard (chosen target, or this card) to your hand or the battlefield
+        {
+            Zone? az = Str0("destination") switch { "battlefield" => Zone.Battlefield, "hand" => Zone.Hand, _ => null };
+            if (az == null) { why = "activated zone return: destination not implemented"; return null; }
+            if (e.TryGetProperty("target", out var agEl) && agEl.ValueKind == JsonValueKind.Object && V06Tables.IsGraveyardCardTargetShapeV33(agEl))
+            {
+                var asel = new System.Text.Json.Nodes.JsonObject();
+                foreach (var p in agEl.EnumerateObject()) if (p.Name != "zone") asel[p.Name] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+                return new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "card", null, null, ZoneReturnWords.GraveyardCard, TargetQuality: asel.ToJsonString(), Destination: az);
+            }
+            bool selfT = word == "self" || (e.TryGetProperty("target", out var asEl) && asEl.ValueKind == JsonValueKind.Object && asEl.TryGetProperty("self", out var asv) && asv.ValueKind == JsonValueKind.True);
+            if (selfT && az == Zone.Hand) return new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.SelfFromGraveyard, Destination: az);
+            why = "activated effect 'moveZone' with this target not implemented"; return null;
         }
         if (v06Words && node is "damage" or "destroy" && GroupTargetOf(e, word) is string gsel) // 0.3.38 (v0.27, §5): each / random
         {
@@ -1594,6 +1632,8 @@ public static partial class DslLoader
                 case "tap": k = k with { Tap = true }; break;
                 case "untap": k = k with { Untap = true }; break;
                 case "sacrifice":
+                    if (!self && v06Words && co.TryGetProperty("selector", out var scEl) && V06Tables.IsSacrificeChosenShape(scEl))
+                    { k = k with { SacrificeSelector = scEl.GetRawText() }; break; } // 0.3.49 (v0.33, D84): "sacrifice a land"
                     if (!self) { why = "sacrifice cost of another permanent not implemented"; return null; }
                     k = k with { SacrificeSelf = true }; break;
                 case "discard":
@@ -1628,7 +1668,11 @@ public static partial class DslLoader
         string Str(string f, string dflt) => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : dflt;
         string timing = Str("timing", "instant"), zone = Str("zone", "battlefield");
         if (timing is not ("instant" or "sorcery")) { why = $"timing '{timing}' not implemented"; return null; }
-        if (zone is not ("battlefield" or "hand")) { why = $"zone '{zone}' not implemented"; return null; }
+        if (zone is not ("battlefield" or "hand" or "graveyard") || (zone == "graveyard" && !v06Words)) { why = $"zone '{zone}' not implemented"; return null; }
+        // 0.3.49 (v0.33, D84; 113.6, 602.2): an ability that works from the graveyard returns that card only (the checker's shape).
+        if (zone == "graveyard" && (effs.Count != 1 || effs[0].Word != ZoneReturnWords.SelfFromGraveyard || k.Tap || k.Untap || k.SacrificeSelf || k.RemoveP1P1 > 0 || k.DiscardSelf))
+        { why = "an ability from the graveyard: only \"return this card to your hand\" is implemented"; return null; }
+        if (zone != "graveyard" && effs.Any(x => x.Word == ZoneReturnWords.SelfFromGraveyard)) { why = "return this card from your graveyard: needs an ability that works from the graveyard"; return null; }
         bool once = Str("limit", "") == "oncePerTurn";
         // 0.3.22 (v0.17, W4): the ability's own cost modifier ("this ability costs {1} less ... for each ..."); the reduced keyword
         // expansion names its keyword (DslV06 Reduce) so an equip-only modifier can tell an equip ability (702.6) from another attach.
@@ -1648,6 +1692,7 @@ public static partial class DslLoader
         // 605.1a: no target, could add mana, not loyalty, and (2026-11-06) its cost and effect move no card to or from a library.
         bool libraryMove = effs.Any(x => DslVocabulary.EffectMovesLibraryCard(x.Effect)); // 0.3.41 (O-39, F1): the table, not draw alone
         bool isMana = effs.Any(x => x.Effect == CardEffect.AddMana) && effs.All(x => x.TargetsRequired == 0) && !libraryMove;
+        if (isMana && k.SacrificeSelector != null) { why = "a mana ability with a sacrifice cost of another permanent not implemented"; return null; } // 0.3.49 (D84)
         return new ActivatedDef(index, k, timing, once, zone, effs, isMana, ifDef, ifCmd, string.Join(", ", effs.Select(x => $"{x.Effect} {x.Word}")),
             keywordOf, selfCm, IfCondV06: ifV06);
     }
@@ -1827,6 +1872,28 @@ public static partial class DslLoader
                 Optional: EffectFlag(e, "optional"));
             td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: ImmutableArray.Create(ce)));
+            why = null;
+        }
+        else if (v06Words && node == "moveZone" && e.TryGetProperty("target", out var zrEl) && zrEl.ValueKind == JsonValueKind.Object
+                 && (V06Tables.IsGraveyardCardTargetShapeV33(zrEl) || (V06Tables.IsExileUntilTargetShape(zrEl) && e.TryGetProperty("until", out _))))
+        {
+            // 0.3.49 (v0.33, walkthrough 2026-12-18-batch6a-part2 §4, D84): a zone return with a chosen target. A card in your graveyard
+            // to the battlefield or your hand (Forge Anew, Ironsoul Enforcer); or Banishing Light's "exile target ... until ~ leaves the
+            // battlefield" (610.3): the exile, then the link that returns the card (the second effect, read by one watcher).
+            if (delayed != null || partner != null) { why = "a zone return needs a trigger that is not delayed and has no partner"; return null; }
+            if (EffectFlag(e, "optional")) { why = "an optional zone return not implemented"; return null; }
+            Zone? zz = (e.TryGetProperty("destination", out var zdEl) && zdEl.ValueKind == JsonValueKind.String ? zdEl.GetString() : null) switch
+            { "battlefield" => Zone.Battlefield, "hand" => Zone.Hand, "exile" => Zone.Exile, _ => null };
+            bool gy = V06Tables.IsGraveyardCardTargetShapeV33(zrEl);
+            if (zz == null || (gy ? zz == Zone.Exile : zz != Zone.Exile)) { why = "zone return: destination not implemented in this shape"; return null; }
+            var zsel = new System.Text.Json.Nodes.JsonObject();
+            foreach (var p in zrEl.EnumerateObject()) if (p.Name != "zone") zsel[p.Name] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+            var zl = gy
+                ? ImmutableArray.Create(new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "card", null, null, ZoneReturnWords.GraveyardCard, Destination: zz))
+                : ImmutableArray.Create(new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "permanent", null, null, ZoneReturnWords.ExileUntil, Destination: Zone.Exile),
+                    new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.MovedByPreviousEffect, Destination: Zone.Battlefield, Under: "owner", Until: "sourceLeaves"));
+            td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                TargetSpec: zsel.ToJsonString(), Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: zl));
             why = null;
         }
         else td0 = TryTriggerEffect(e, node, tgt, ev, ifControls, delayed, requiresCommander, watch, oneOrMore, combat, recipient, scope, v06Words, out why, cardId, oracleId, extra);

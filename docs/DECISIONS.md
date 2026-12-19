@@ -91,6 +91,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D81 | 0.3.46, E5b part 2 (effect lists) | A spell's or triggered ability's list of up to 2 effects runs through the one effect runner (as activated lists do); `ifYouDidNot`; "its controller" is the target's last-known controller; an optional action that can't be done when reached counts as not done |
 | D82 | 0.3.47, E6a part 1 (destroy any permanent type) | `destroy` is one effect for every permanent type: the type is the chosen target's selector word (`targetPermanent`, `targetArtifact`, `targetEnchantment`, v0.31), read by the same target legality as `targetCreature`; the spell, activated and triggered paths share the one resolution; the words are version-gated by `targetWordsSince` (checker, loader and manifest oracle) |
 | D83 | 0.3.48, E6a part 2 (discard as a cost and an effect) | A spell's discard cost is chosen after targets and paid first, before mana, through the routed move (it can pause, 616.1), and an unpayable one is refused; effect choices (an effect's discard, choosing permanents without targeting) share one staging field `_effectChoice`; a trigger may move only a chosen permanent; activations offer every legal target and refuse an unaffordable one at its choice (O-50) |
+| D84 | 0.3.49, E6a part 3 (zone returns, blinks, linked exile) | A zone return is one routed move of a new object (400.7); "until this leaves" and "at the next end step" are an exile link built from events (`ExileLinkCreated`/`Ended`), read by one watcher in the main loop or by a delayed trigger; tokens and moved cards never return; any number of targets reuses selector `quantity` |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -994,3 +995,19 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   object only this way: it picks among permanents on the battlefield as it resolves, so D45's 111.8 argument holds.
   (3) O-50: an activation's target request lists every legal target (601.2c); a target whose total the pool and the payer's
   sources can't pay is refused at its choice, as a spell's is; D68 (2) is retired. No per-card code (I9).
+- 2026-12-19 (0.3.49, E6a part 3) — **D84.** *Zone returns, blinks and linked exile (400.7, 610.3, 603.7, 601.2c).*
+  (1) A graveyard card target (`of: card`, zone graveyard, optional `anyOf`) and "this card from your graveyard to your hand"
+  (an activated ability with `zone: graveyard`) are one routed move each (I5, I6), so a replacement or a 616.1 order pauses and
+  resumes it (I18). A sacrifice cost of another permanent (`AbilityCosts.SacrificeSelector`) asks `AbilityCostChoiceRequest`
+  "sacrifice" when there is more than one candidate. The returned object is new: summoning sick (302.6), counters gone, enters
+  once (603.6a). `under: you` uses the effect's controller, `owner` the owner (610.3c).
+  (2) "Exile ... until this leaves the battlefield" and "return those cards at the beginning of the next end step" write
+  `ExileLinkCreatedEvent` (exiled ids, `under`) and `ExileLinkEndedEvent`; `GameState.ExileLinks` is rebuilt from them (I3, I4),
+  never stored on an object (I10). One watcher, `LinkedReturnStep`, runs in the main loop before SBAs: a link whose source is
+  gone ends and returns its cards together (610.3d). Declared approximation: CR 610.3a says "immediately"; the step runs at the
+  next loop pass, before any player gets priority, so no player can act in between. The delayed return is a delayed trigger
+  (`CardEffect.ReturnLinked`, 603.7a-b, I7) that names its link. A source gone before the exile trigger resolves exiles nothing
+  (610.3b); a card no longer in exile (a token 111.8, a copy I17, or a card moved by another effect, 400.7) does not return.
+  (3) "Any number of target creatures you control" (601.2c, 115.1d) is selector `quantity {kind: upTo}` without `n`:
+  `TargetSelectionRequest.Min`/`Max` (PlayerApi 1.8.0); each target is rechecked and the spell fizzles only when it had targets
+  and all are illegal (608.2b). A returned Aura keeps today's behaviour (O-1, O-47). No per-card code (I9).

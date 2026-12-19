@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.7.0)
+# Player surface (`PlayerApi` 1.8.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -39,6 +39,9 @@ difference. A damage spell's sentence now names its card ("Bolt deals three dama
 fields: `AbilityCostChoiceRequest.SpellObjectId` (a spell's discard cost, §4e) and `DiscardRequest.Reason` (an effect's discard).
 An activation's `AbilityTargetsRequest` now lists every legal target; one the seat can't pay for is refused when chosen (O-50).
 Additive; a 1.6.0 program that never meets these cards sees no difference.
+**1.8.0 (engine 0.3.49, ruling ENGINE-2026-12-18-batch6a-part3, D84):** `TargetSelectionRequest.Min` and `.Max` (§4f), the
+`AbilityCostChoiceRequest` `CostKind` "sacrifice" (§4f), and activations of a card in your graveyard in `Available`
+(`CardObjectId` = the graveyard card). Additive; a 1.7.0 program that never meets these cards sees no difference.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -408,6 +411,14 @@ public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvan
 - **An effect's discard** (701.9): a `DiscardRequest` whose `Reason` names the effect (null for cleanup, 514.1); answer as always.
 - **`ChooseObjectsRequest`** (608.2c; Gruul Turf): choose exactly `Count` distinct ids from `Options` (not targets). Answer
   `ChooseObjectsResponse(Chosen)`.
+
+## 4f. Batch 6a part 3 requests (1.8.0: any number of targets, sacrifice costs; D84)
+- **Any number of targets** (601.2c, 115.1d; Eerie Interlude): a `TargetSelectionRequest` with `Min` and `Max` set: choose between
+  `Min` and `Max` different options (zero allowed when `Min` is 0). Both null: exactly the spell's `TargetsRequired`, as before.
+- **Sacrifice another permanent as a cost** (602.2, 118.3; Earthquake Dragon, Buried Ruin): an `AbilityCostChoiceRequest` with
+  `CostKind` "sacrifice": each option is one permanent you control that the cost allows. Asked only when there is more than one.
+- **From the graveyard** (602.1; Earthquake Dragon): an ability that works only while its card is in your graveyard is offered
+  as an `ActivateAbility` action whose `CardObjectId` is the graveyard card.
 
 ## 5. Runner checks without `State`
 ```csharp

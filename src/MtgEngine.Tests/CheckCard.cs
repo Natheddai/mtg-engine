@@ -2208,6 +2208,26 @@ public static class CheckCard
                 if (amt > 0 && !eng.Log.OfType<CounterChangedEvent>().Any(e => e.ObjectId == mine && e.NewPlusOneCounters == amt))
                     throw new Exception("no CounterChangedEvent for the target");
             }
+            else if (def.Effect == CardEffect.MoveZoneTo && def.TargetType == "creatureYouControl" && def.SpellEffects is { } blink)
+            {
+                // 0.3.49 (v0.33, D84): a blink of a creature you control: it leaves, and comes back as a new object (400.7) now, or a
+                // delayed trigger waits for the next end step.
+                eng = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 3004, CommandersFor(def));
+                TestHelpers.KeepAllMulligans(eng);
+                TestHelpers.AdvanceRamping(eng, 7);
+                int mine = TestHelpers.SetupCreature(eng, 0, EquipHelper);
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                TestHelpers.Cast(eng, 0, hid, mine);
+                TestHelpers.ResolveAll(eng);
+                var exiled = eng.Log.OfType<ObjectMovedZoneEvent>().FirstOrDefault(m => m.OldObjectId == mine && m.NewObject.Zone == Zone.Exile)
+                    ?? throw new Exception("the blinked creature was not exiled");
+                bool delayed = blink.Any(x => x.DelayUntil != null);
+                bool back = eng.Log.OfType<ObjectMovedZoneEvent>().Any(m => m.OldObjectId == exiled.NewObject.Id && m.NewObject.Zone == Zone.Battlefield);
+                if (!delayed && !back) throw new Exception("the blinked card did not return");
+                if (delayed && (back || eng.State.DelayedTriggers.IsEmpty)) throw new Exception("the delayed return is not waiting");
+            }
             else if (def.Effect == CardEffect.MoveZoneTo)
             {
                 int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");

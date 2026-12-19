@@ -315,6 +315,7 @@ public sealed class ManifestOracle
         if (!Flag(spec, "supported")) { Bad("Unimplemented"); return; }
         if (Flag(spec, "passthrough")) { Prevention(a); EntryRules(a); return; }
         Body(a, kind);
+        if (kind == "activated") ZrActivated(a); // 0.3.49 (manifest v06.zoneReturns)
         if (kind == "triggered") Delayed(a);
         if (kind == "keyword" && depth == 0) Expand(a);
     }
@@ -580,6 +581,10 @@ public sealed class ManifestOracle
             case "selector":
                 {
                     string pos = Str(spec, "position")!;
+                    // 0.3.49 (manifest v06.zoneReturns): "this creature or a commander you control", and a zone return's target, ride whole.
+                    if (pos == "triggerSource" && ZrOn(out var zrs) && ZrSelfOrCommander(v, zrs)) break;
+                    if (pos == "target" && kind != null && Str(owner, "node") == "moveZone" && ZrOn(out var zrt) && ZrTargetKind(v, kind, owner, zrt) is string zk)
+                    { lastWord = zk == "word" ? ZrWord(v, zrt) : null; break; }
                     var w = Selector(v, pos, out bool ok);
                     // 0.3.21: a selector slot whose `implemented` list is empty is defined but not implemented (cost modifier amounts, part 2).
                     if (ok && spec.TryGetProperty("implemented", out var simp) && simp.ValueKind == JsonValueKind.Array && simp.GetArrayLength() == 0) { Bad("Unimplemented"); break; }
@@ -895,7 +900,8 @@ public sealed class ManifestOracle
             if (!Has(ck.GetProperty("positions"), cpos) || (spec.GetProperty("costs").GetArrayLength() > 0 && !Has(spec.GetProperty("costs"), cn))) { Bad("Slot"); allImpl = false; continue; }
             int before = bad.Count;
             Fields(c, ck.GetProperty("params"), "cost", null, c, "cost");
-            if (ck.GetProperty("objectScope").GetArrayLength() > 0 && Prop(c, "selector", out var cs) && cs.ValueKind == JsonValueKind.Object && bad.Count == before && Canon(cs) != "{\"self\":true}") Bad("Constraint");
+            if (ck.GetProperty("objectScope").GetArrayLength() > 0 && Prop(c, "selector", out var cs) && cs.ValueKind == JsonValueKind.Object && bad.Count == before && Canon(cs) != "{\"self\":true}"
+                && !(cn == "sacrifice" && kind == "activated" && ZrOn(out var zrc) && ZrSacrificeChosen(cs, zrc))) Bad("Constraint"); // 0.3.49: "Sacrifice a land"
             if (!Has(spec.GetProperty("costsImplemented"), cn)) allImpl = false;
             if (!seenKinds.Add(cn) && Prop(spec, "implementedCostsMax", out _)) allImpl = false;
         }
@@ -982,6 +988,15 @@ public sealed class ManifestOracle
                 && !Has(ckv.GetProperty("kinds"), kind)) { Bad("Unimplemented"); continue; }
             if (V.TryGetProperty("effectSlotKinds", out var esk) && Prop(esk, node, out var eskn)
                 && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
+            // 0.3.49 (manifest v06.zoneReturns): a zone return is judged whole; its later slots exist only there.
+            if (node == "moveZone" && bad.Count == before && ZrOn(out var zre) && ZrShape(e, kind, isList, owner, v, zre) is bool zr)
+            {
+                if (isList) listWords.Add(zr ? lastWord : null);
+                if (zr && Prop(e, "target", out var zt) && (ZrTargetKind(zt, kind, e, zre) is "graveyardCard" or "exileUntil" || ZrWord(zt, zre) == ZrAfterWord(zre)))
+                { hasTarget = true; if (Prop(ak, "maxTargetedEffects", out var zmt) && ++targeted > zmt.GetInt32()) Bad("Unimplemented"); }
+                continue;
+            }
+            if (node == "moveZone" && bad.Count == before && ZrOn(out _) && (Prop(e, "under", out _) || Prop(e, "until", out _) || Prop(e, "delayUntil", out _))) { Bad("Unimplemented"); continue; }
             // 0.3.27 (manifest abilityKinds.<kind>.effectsImplementedSince): a legal node implemented from a later MINOR is Unimplemented before it.
             if (!isList && !Has(ak.GetProperty("effectsImplemented"), node) // 0.3.48: a list effect is judged by its listed shape (discard)
                 || (Prop(ak, "effectsImplementedSince", out var eis) && Prop(eis, node, out var eisv) && int.Parse(eisv.GetString()!.Split('.')[1]) > minor)) { Bad("Unimplemented"); continue; }
@@ -1026,6 +1041,130 @@ public sealed class ManifestOracle
         if (!Has(shapes, key)) return true; // judged by the count rules after the loop
         if (Prop(el, "spellTargets", out var st) && Prop(st, key, out var need)) return spellTargets == need.GetString();
         return !w.StartsWith("target", StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- 0.3.49 (manifest v06.zoneReturns, D84): zone returns
+    private bool ZrOn(out JsonElement zr) => V.TryGetProperty("zoneReturns", out zr) && InVersion(zr);
+    private static string ZrAfterWord(JsonElement zr) => Str(zr.GetProperty("returnMoved"), "after")!.Split('.')[1];
+    private static string ZrMovedWord(JsonElement zr) => Str(zr.GetProperty("returnMoved"), "shape")!.Split('.')[1];
+    /// <summary>"any number": a quantity of exactly {kind: k}, k listed in targetQuantity.kinds (no `n`).</summary>
+    private static bool ZrAnyNumber(JsonElement q, JsonElement zr) => q.ValueKind == JsonValueKind.Object && q.EnumerateObject().Count() == 1
+        && Str(q, "kind") is string k && Has(zr.GetProperty("targetQuantity").GetProperty("kinds"), k);
+    /// <summary>The target word of a selector, an "any number" quantity left out (the word a spell's list names).</summary>
+    private string? ZrWord(JsonElement t, JsonElement zr)
+    {
+        if (t.ValueKind != JsonValueKind.Object) return null;
+        string c = Canon(t);
+        if (Prop(t, "quantity", out var q) && ZrAnyNumber(q, zr))
+        {
+            var o = new System.Text.Json.Nodes.JsonObject();
+            foreach (var p in t.EnumerateObject()) if (p.Name != "quantity") o[p.Name] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+            using var d = JsonDocument.Parse(o.ToJsonString());
+            c = Canon(d.RootElement);
+        }
+        if (!(wordOf.TryGetValue("target", out var m) && m.TryGetValue(c, out var w))) return null;
+        return V.TryGetProperty("targetWordsSince", out var tws) && Prop(tws, w, out var twv) && int.Parse(twv.GetString()!.Split('.')[1]) > minor ? null : w;
+    }
+    /// <summary>A card in your graveyard (the entry graveyardCard.shape names), with an optional `anyOf` of at least two non-empty members
+    /// over anyOfMemberFields.</summary>
+    private bool ZrGraveyardCard(JsonElement t, JsonElement zr)
+    {
+        var gc = zr.GetProperty("graveyardCard");
+        var g = V; foreach (var part in Str(gc, "shape")!.Split('.')) g = g.GetProperty(part);
+        if (t.ValueKind != JsonValueKind.Object) return false;
+        foreach (var k in new[] { "of", "mode", "controller", "zone" }) if (Str(t, k) != Str(g, k)) return false;
+        foreach (var p in t.EnumerateObject())
+        {
+            if (Has(g.GetProperty("fields"), p.Name)) continue;
+            if (p.Name != "anyOf" || p.Value.ValueKind != JsonValueKind.Array || p.Value.GetArrayLength() < 2) return false;
+            if (!p.Value.EnumerateArray().All(mm => mm.ValueKind == JsonValueKind.Object && mm.EnumerateObject().Any()
+                && mm.EnumerateObject().All(x => Has(gc.GetProperty("anyOfMemberFields"), x.Name)))) return false;
+        }
+        return true;
+    }
+    private static bool ZrOfModeFields(JsonElement t, JsonElement spec) => t.ValueKind == JsonValueKind.Object && Str(t, "of") == Str(spec, "of")
+        && (!Prop(spec, "mode", out _) || Str(t, "mode") == Str(spec, "mode")) && (!Prop(spec, "controller", out _) || Str(t, "controller") == Str(spec, "controller"))
+        && t.EnumerateObject().All(x => Has(spec.GetProperty("fields"), x.Name));
+    private static bool ZrSacrificeChosen(JsonElement sel, JsonElement zr) => ZrOfModeFields(sel, zr.GetProperty("sacrificeChosen"));
+    private static bool ZrSelfOrCommander(JsonElement v, JsonElement zr)
+    {
+        var want = zr.GetProperty("triggerSourceAnyOf").GetProperty("members");
+        if (v.ValueKind != JsonValueKind.Object || v.EnumerateObject().Count() != 1 || !Prop(v, "anyOf", out var ao) || ao.ValueKind != JsonValueKind.Array
+            || ao.GetArrayLength() != want.GetArrayLength()) return false;
+        return ao.EnumerateArray().Select(Canon).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(want.EnumerateArray().Select(Canon).OrderBy(x => x, StringComparer.Ordinal));
+    }
+    /// <summary>Which zone-return target this is: graveyardCard, self, word (the blink's two words) or exileUntil; null: none.</summary>
+    private string? ZrTargetKind(JsonElement t, string kind, JsonElement effect, JsonElement zr)
+    {
+        if (t.ValueKind != JsonValueKind.Object) return null;
+        if (ZrGraveyardCard(t, zr)) return "graveyardCard";
+        var sfg = zr.GetProperty("selfFromGraveyard");
+        if (kind == Str(sfg, "kind") && Canon(t) == Canon(sfg.GetProperty("target"))) return "self";
+        if (kind == "spell" && ZrWord(t, zr) is string w && (w == ZrAfterWord(zr) || w == ZrMovedWord(zr))) return "word";
+        var eu = zr.GetProperty("exileUntil");
+        if (kind == Str(eu, "kind") && Prop(effect, "until", out _) && ZrOfModeFields(t, eu.GetProperty("target"))) return "exileUntil";
+        return null;
+    }
+    /// <summary>A moveZone that is a zone return: true (implemented), false (a zone-return target with a fault: Unimplemented), null (not one).</summary>
+    private bool? ZrShape(JsonElement e, string kind, bool isList, JsonElement owner, JsonElement list, JsonElement zr)
+    {
+        if (!Prop(e, "target", out var t) || ZrTargetKind(t, kind, e, zr) is not string tk) return null;
+        string? dest = Str(e, "destination"), under = Str(e, "under"), until = Str(e, "until"), delay = Str(e, "delayUntil");
+        bool flags = Prop(e, "optional", out _) || Prop(e, "ifYouDid", out _) || Prop(e, "ifYouDidNot", out _);
+        bool No() { Bad("Unimplemented"); return false; }
+        string w = tk == "word" ? ZrWord(t, zr)! : tk;
+        if (w == "graveyardCard")
+        {
+            var gc = zr.GetProperty("graveyardCard");
+            if (!Prop(gc.GetProperty("nodes").GetProperty("moveZone"), kind, out var gd) || dest == null || !Has(gd, dest)) return No();
+            if (until != null || delay != null || under != null || flags) return No();
+            if (kind == "activated" && Str(owner, "zone") == Str(gc, "notFromZone")) return No();
+            return true;
+        }
+        if (w == "self")
+        {
+            var sfg = zr.GetProperty("selfFromGraveyard");
+            if (Str(owner, "zone") != Str(sfg, "zone") || dest == null || !Has(sfg.GetProperty("destinations"), dest)) return No();
+            if (until != null || delay != null || under != null || flags) return No();
+            return true;
+        }
+        if (w == "exileUntil")
+        {
+            var eu = zr.GetProperty("exileUntil");
+            if (kind != Str(eu, "kind") || dest != Str(eu, "destination") || until == null || !Has(eu.GetProperty("until"), until)) return No();
+            if (delay != null || under != null || flags) return No();
+            return true;
+        }
+        var rm = zr.GetProperty("returnMoved");
+        if (kind != "spell" || !isList) return No();
+        var first = list[0]; var second = list[1];
+        bool firstOk = Str(first, "node") == "moveZone" && Prop(first, "target", out var ft) && ZrWord(ft, zr) == ZrAfterWord(zr) && Str(first, "destination") == Str(rm, "afterDestination");
+        bool secondOk = Str(second, "node") == "moveZone" && Prop(second, "target", out var st2) && ZrWord(st2, zr) == ZrMovedWord(zr);
+        if (!firstOk || !secondOk || Str(owner, "targets") != ZrAfterWord(zr) || flags) return No();
+        if (w == ZrAfterWord(zr))
+        {
+            if (under != null || until != null || delay != null) return No();
+            if (Prop(t, "quantity", out var q) && !ZrAnyNumber(q, zr)) return No();
+            return true;
+        }
+        if (dest != Str(rm, "destination") || under == null || until != null) return No();
+        return true;
+    }
+    /// <summary>An activated ability: a sacrifice-a-[selector] cost not with a mana effect (sacrificeChosen.notWithEffects); with `zone`
+    /// graveyard, exactly selfFromGraveyard.effects effect(s), the moveZone of the self target, and none of the costs listed.</summary>
+    private void ZrActivated(JsonElement a)
+    {
+        if (!ZrOn(out var zr)) return;
+        var costs = Prop(a, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array ? cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.Object).ToList() : new();
+        var effs = Prop(a, "effects", out var es) && es.ValueKind == JsonValueKind.Array ? es.EnumerateArray().ToList() : new();
+        var sc = zr.GetProperty("sacrificeChosen");
+        if (costs.Any(c => Str(c, "cost") == "sacrifice" && Prop(c, "selector", out var sl) && ZrSacrificeChosen(sl, zr))
+            && effs.Any(e => Str(e, "node") is string n && Has(sc.GetProperty("notWithEffects"), n))) Bad("Unimplemented");
+        var sfg = zr.GetProperty("selfFromGraveyard");
+        if (Str(a, "zone") != Str(sfg, "zone")) return;
+        bool SelfSel(JsonElement c) => Prop(c, "selector", out var sl) && Canon(sl) == "{\"self\":true}";
+        if (effs.Count != sfg.GetProperty("effects").GetInt32() || Str(effs[0], "node") != Str(sfg, "node") || !Prop(effs[0], "target", out var t) || Canon(t) != Canon(sfg.GetProperty("target"))
+            || costs.Any(c => Str(c, "cost") is string cn && (Has(sfg.GetProperty("costsNot"), cn) || (Has(sfg.GetProperty("selfCostsNot"), cn) && SelfSel(c))))) Bad("Unimplemented");
     }
 
     // ---------------------------------------------------------------- constraint grammar (data)

@@ -3,6 +3,14 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.49, ruling ENGINE-2026-12-18-batch6a-part3, E6a part 3: zone returns, blinks, linked exile (schema v0.33, D84)
+- `moveZone` targets a card in your graveyard (to hand or battlefield), "this card from your graveyard to your hand" (activated, `zone: graveyard`), sacrifice-a-land cost.
+- Blink: exile target creature you control, then return it (`ref: movedByPreviousEffect`, `under` you/owner, optional `delayUntil: endStep`); "any number of targets" (`quantity: upTo`).
+- Banishing Light: exile until this leaves (`until: sourceLeaves`); exile links rebuilt from two new events, one watcher, delayed return trigger (610.3, 603.7).
+- Cards: Cloudshift, Eerie Interlude, Buried Ruin, Haven of the Spirit Dragon, Banishing Light, Ironsoul Enforcer, Earthquake Dragon pass; Forge Anew's ETB only (card stays refused).
+- PlayerApi 1.8.0 (`TargetSelectionRequest.Min`/`Max`, cost kind "sacrifice"); manifest key `zoneReturns`.
+- 13 new tests (`Batch6a3Tests`, three ablations, two leave scripts); version pins updated.
+
 ## [Unreleased] — 0.3.48, ruling ENGINE-2026-12-18-batch6a-part2, E6a part 2: discard as a cost and an effect (schema v0.32, D83)
 - Spell field `additionalCosts` (discard, `count`): paid first while casting (601.2h, choice after targets, before mana); unpayable → not offered and refused (I15); cancel undoes it.
 - Effect node `discard` (701.9) in spell and trigger lists; `DiscardRequest.Reason` names it. Triggered `moveZone` of a `chosen` permanent to hand (608.2c) asks the new `ChooseObjectsRequest`.

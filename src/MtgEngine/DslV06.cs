@@ -252,6 +252,25 @@ public sealed class V06Checker
         if (kind == "static") StaticParams(obj);
         if (kind == "costModifier") CostModifierParams(obj);
         if (kind == "activated" && obj.TryGetProperty("costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object && InVersion("0.17")) CostModifierParams(acm); // 0.3.22 (W4)
+        if (kind == "activated" && InVersion(DslVocabulary.Batch6a3Since)) ZoneReturnActivated(obj);
+    }
+
+    /// <summary>0.3.49 (v0.33, D84; manifest zoneReturns.sacrificeChosen / selfFromGraveyard): a sacrifice-a-[selector] cost is not
+    /// implemented in a mana ability, and an ability with `zone: graveyard` is only "return this card to your hand" without the
+    /// listed costs (113.6, 602.2).</summary>
+    private void ZoneReturnActivated(JsonElement a)
+    {
+        var costs = a.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array ? cs.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.Object).ToList() : new();
+        var effs = a.TryGetProperty("effects", out var es) && es.ValueKind == JsonValueKind.Array ? es.EnumerateArray().ToList() : new();
+        static string? S(JsonElement o, string k) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
+        bool SelfSel(JsonElement c) => c.TryGetProperty("selector", out var sl) && Canon(sl) == "{\"self\":true}";
+        if (costs.Any(c => S(c, "cost") == "sacrifice" && c.TryGetProperty("selector", out var sl) && V06Tables.IsSacrificeChosenShape(sl))
+            && effs.Any(e => S(e, "node") is string n && V06Tables.SacrificeChosenNotWithEffects.Contains(n)))
+            Fail(RejectionCauses.Unimplemented, "a mana ability with a sacrifice cost of another permanent not implemented");
+        if (S(a, "zone") != "graveyard") return;
+        if (effs.Count != 1 || S(effs[0], "node") != "moveZone" || !effs[0].TryGetProperty("target", out var t) || Canon(t) != "{\"self\":true}"
+            || costs.Any(c => S(c, "cost") is string cn && (V06Tables.SelfFromGraveyardCostsNot.Contains(cn) || (V06Tables.SelfFromGraveyardSelfCostsNot.Contains(cn) && SelfSel(c)))))
+            Fail(RejectionCauses.Unimplemented, "an ability from the graveyard: only \"return this card to your hand\" without tap, untap, counter or self costs is implemented");
     }
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §6): rules of a cost modifier the field walk can't state. A reduction by

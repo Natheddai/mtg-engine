@@ -1373,9 +1373,12 @@ public sealed record V06Tables(
     public static string[] SacrificeChosenFields => new[] { "controller", "of", "subtypes", "types" };
     /// <summary>The triggered moveZone to exile "until ~ leaves the battlefield" (610.3): a chosen target of any controller.</summary>
     public static string[] ExileUntilTargetFields => new[] { "controller", "mode", "notTypes", "of", "subtypes", "types" };
-    /// <summary>A trigger source "this creature or a commander you control": `anyOf` whose members are {self: true} and a permanent you
-    /// control with `commander` true.</summary>
-    public static string[] TriggerSourceAnyOfEvents => new[] { "attacks" };
+    /// <summary>Effect nodes that make an activated ability a mana ability (605.1a): a sacrifice-a-[selector] cost is not implemented there.</summary>
+    public static string[] SacrificeChosenNotWithEffects => new[] { "addMana", "addManaIdentity" };
+    /// <summary>An ability that works from the graveyard ("return this card to your hand"): its one effect, and the costs it can't have
+    /// (by kind, and those whose selector is {self: true}).</summary>
+    public static string[] SelfFromGraveyardCostsNot => new[] { "removeCounters", "tap", "untap" };
+    public static string[] SelfFromGraveyardSelfCostsNot => new[] { "discard", "sacrifice" };
 
     private static Dictionary<string, object> ZoneReturnsManifest() => new()
     {
@@ -1383,11 +1386,17 @@ public sealed record V06Tables(
         ["graveyardCard"] = new Dictionary<string, object>
         {
             ["nodes"] = GraveyardCardMoveNodes.ToDictionary(k => k.Key, k => (object)k.Value.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => (object)x.Value)),
-            ["anyOfMemberFields"] = GraveyardCardAnyOfMemberFields,
+            ["anyOfMemberFields"] = GraveyardCardAnyOfMemberFields, // `anyOf`: at least 2 members, each non-empty, only these fields
+            ["shape"] = "triggerTarget.graveyardCard", // of, mode, controller, zone and fields as that entry gives them
+            ["notFromZone"] = "graveyard",
         },
         // "Return this card from your graveyard to your hand": an activated ability with zone graveyard, moveZone of {self: true} to hand.
-        ["selfFromGraveyard"] = new Dictionary<string, object> { ["kind"] = "activated", ["zone"] = "graveyard", ["node"] = "moveZone", ["target"] = new Dictionary<string, object> { ["self"] = true }, ["destinations"] = new[] { "hand" } },
-        ["sacrificeChosen"] = new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["fields"] = SacrificeChosenFields, ["max"] = 1 },
+        // An activated ability with `zone: graveyard` is implemented only as this one effect, without the costs listed (by kind, or with
+        // selector {self: true}); a graveyard card target is not implemented from such an ability (`graveyardCard.notFromZone`).
+        ["selfFromGraveyard"] = new Dictionary<string, object> { ["kind"] = "activated", ["zone"] = "graveyard", ["node"] = "moveZone", ["target"] = new Dictionary<string, object> { ["self"] = true }, ["destinations"] = new[] { "hand" },
+            ["effects"] = 1, ["costsNot"] = SelfFromGraveyardCostsNot, ["selfCostsNot"] = SelfFromGraveyardSelfCostsNot },
+        // "Sacrifice a land": an activated ability's sacrifice cost whose selector is this shape (one such cost; never in a mana ability).
+        ["sacrificeChosen"] = new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["fields"] = SacrificeChosenFields, ["max"] = 1, ["notWithEffects"] = SacrificeChosenNotWithEffects },
         // Banishing Light: a triggered moveZone to exile with `until` sourceLeaves and a chosen target (of permanent, any controller).
         ["exileUntil"] = new Dictionary<string, object> { ["kind"] = "triggered", ["node"] = "moveZone", ["destination"] = "exile", ["until"] = ZoneReturnUntil,
             ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "target", ["fields"] = ExileUntilTargetFields } },
@@ -1397,7 +1406,8 @@ public sealed record V06Tables(
             ["delayUntil"] = ZoneReturnDelay, ["after"] = "moveZone.targetCreatureYouControl", ["afterDestination"] = "exile" },
         // "Any number of target ...": the spell's targeted list effect's selector may hold quantity {kind: upTo} with no `n` (601.2c, 115.1d).
         ["targetQuantity"] = new Dictionary<string, object> { ["kinds"] = new[] { "upTo" }, ["shapes"] = new[] { "moveZone.targetCreatureYouControl" } },
-        ["triggerSourceAnyOf"] = new Dictionary<string, object> { ["events"] = TriggerSourceAnyOfEvents,
+        // A trigger source "this creature or a commander you control": `anyOf` of exactly these two members (either order), any event.
+        ["triggerSourceAnyOf"] = new Dictionary<string, object> {
             ["members"] = new object[] { new Dictionary<string, object> { ["self"] = true }, new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["commander"] = true } } },
     };
 

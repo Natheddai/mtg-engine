@@ -110,6 +110,9 @@ public enum CardEffect
     /// cards from their hand as the effect is applied (asked with a DiscardRequest only when the hand holds more than N); each card's
     /// move is routed (I6) and may pause (I18).</summary>
     Discard,
+    /// <summary>0.3.49 (v0.33, D84; 603.7, 610.3d): a delayed "return those cards to the battlefield under their owner's control" (Eerie
+    /// Interlude): the cards of the exile link whose id is EffectValue that are still in exile, together (one simultaneous move).</summary>
+    ReturnLinked,
 }
 
 public enum TriggerEvent
@@ -143,7 +146,8 @@ public sealed record AbilityCosts(
     int DiscardCount = 0,        // "discard N cards": the activator chooses from their hand
     bool DiscardSelf = false,    // "discard this card" (hand-zone abilities, e.g. cycling)
     int PayLife = 0,
-    int RemoveP1P1 = 0);
+    int RemoveP1P1 = 0,
+    string? SacrificeSelector = null); // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell
 /// (Effect/Value/TargetsRequired/TargetType/TargetPlayer/CounterKind, via the spell triple table); AddMana carries a color or a
@@ -212,7 +216,22 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AbilityEffect>? List = null,
     // 0.3.48 (v0.32, D83): createToken's "tapped" (the token is created tapped, 111.1 with 110.5b).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Tapped = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null); // 0.3.48: a listed createToken's registered token definition
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null, // 0.3.48: a listed createToken's registered token definition
+    // 0.3.49 (v0.33, D84; 610.3, 110.2a): a zone return's "under your/its owner's control" ("you" | "owner"), "until ~ leaves the battlefield"
+    // ("sourceLeaves": the return waits on a linked exile, read by one watcher), and a delayed return's step (603.7: "at the beginning of
+    // the next end step").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Under = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Until = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TurnStep? DelayUntil = null);
+
+/// <summary>0.3.49 (v0.33, D84): the words of a zone return's MoveZoneTo effects (AbilityEffect.Word).</summary>
+public static class ZoneReturnWords
+{
+    public const string GraveyardCard = "graveyardCard";            // the chosen target card in your graveyard
+    public const string SelfFromGraveyard = "selfFromGraveyard";    // the ability's source card, from your graveyard (not targeted)
+    public const string ExileUntil = "exileUntil";                  // the chosen target permanent, only while the source is still there (610.3)
+    public const string MovedByPreviousEffect = "movedByPreviousEffect"; // "that card" / "those cards": what the previous effect moved (400.7)
+}
 
 /// <summary>An activated ability (CR 602; 605 when it is a mana ability), slices B1/B2. Index = position in
 /// CardDefinition.Activated (the ability index carried by AvailableAction / PriorityActionResponse / StackItem).</summary>
@@ -485,6 +504,9 @@ public sealed record CardDefinition(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int SpellDiscardCount { get; init; }
     /// <summary>0.3.48: the cards a spell's discard cost may use (a card selector, JSON), or null for any card.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellDiscardSelector { get; init; }
+    /// <summary>0.3.49 (v0.33, D84; 601.2c, 115.1d): "any number of target ...": zero to all of the legal targets, each different.
+    /// TargetsRequired is then 1 (the target word's legality) and only the count changes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool AnyNumberOfTargets { get; init; }
 
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
     // `Types` is the one source and is never empty after load. In-game checks read the derived view (EffectHooks.DerivedTypes).
