@@ -73,7 +73,8 @@ public sealed partial class GameEngine
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
     private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
-        or ChooseObjectsRequest or DiscardRequest { Reason: not null }; // 0.3.48 (D83): an effect's choice is open
+        or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
+        or ScryRequest; // 0.3.50 (v0.34)
 
     private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
 
@@ -593,6 +594,7 @@ public sealed partial class GameEngine
             case CardEffect.Sacrifice or CardEffect.MoveZoneTo:
             case CardEffect.GainLife when e.Word == "targetController":
             case CardEffect.Discard or CardEffect.CreateToken: // 0.3.48 (v0.32, D83)
+            case CardEffect.Scry: // 0.3.50 (v0.34; 701.22a)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();

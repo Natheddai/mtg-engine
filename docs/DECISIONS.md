@@ -1004,7 +1004,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (2) "Exile ... until this leaves the battlefield" and "return those cards at the beginning of the next end step" write
   `ExileLinkCreatedEvent` (exiled ids, `under`) and `ExileLinkEndedEvent`; `GameState.ExileLinks` is rebuilt from them (I3, I4),
   never stored on an object (I10). One watcher, `LinkedReturnStep`, runs in the main loop before SBAs: a link whose source is
-  gone ends and returns its cards together (610.3d). Declared approximation: CR 610.3a says "immediately"; the step runs at the
+  gone ends and returns its cards together (610.3d). Declared approximation: CR 610.3 says "immediately" (0.3.50: was miscited as 610.3a, review F3); the step runs at the
   next loop pass, before any player gets priority, so no player can act in between. The delayed return is a delayed trigger
   (`CardEffect.ReturnLinked`, 603.7a-b, I7) that names its link. A source gone before the exile trigger resolves exiles nothing
   (610.3b); a card no longer in exile (a token 111.8, a copy I17, or a card moved by another effect, 400.7) does not return.

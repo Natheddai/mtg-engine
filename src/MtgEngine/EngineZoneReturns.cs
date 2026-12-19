@@ -13,12 +13,18 @@ namespace MtgEngine;
 /// tokens (111.8). (4) A delayed return (603.7) and a linked exile ("until ~ leaves the battlefield", 610.3) are exile links in state
 /// (ExileLinkCreatedEvent/ExileLinkEndedEvent, I3, I4, never on an object, I10): the delayed trigger names its link; the linked returns
 /// are made by one watcher (LinkedReturnStep) as soon as the link's source is no longer that permanent on the battlefield.</summary>
+/// <summary>0.3.50 (review F2): after the moves of one simultaneous event opened as a trigger group: close it (watchers checked once,
+/// I22), then the rest.</summary>
+internal sealed record CloseGroupTail(string Kind, ReplacementTail Inner) : ReplacementTail;
+
 public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (ZoneReturnTests): NoLinkedReturn = the linked-exile watcher never returns anything;
-    /// IgnoreSourceGone = Banishing Light's exile happens even if it left before its trigger resolved (610.3c ruling ignored);
-    /// TokensReturn = an exiled token is returned (111.8 ignored).</summary>
-    [Flags] internal enum ZoneReturnAblation { None = 0, NoLinkedReturn = 1, IgnoreSourceGone = 2, TokensReturn = 4 }
+    /// IgnoreSourceGone = Banishing Light's exile happens even if it left before its trigger resolved (610.3b ruling ignored);
+    /// TokensReturn = an exiled token is returned (111.8 ignored). 0.3.50: LinksOneByOne = the watcher ends one link per pass, so
+    /// two links ended by one event return their cards in two moves (610.3d ignored, review F1); ExileOneByOne = a blink's exile
+    /// of several targets is one move after another, each its own event (603.10a look-back lost, review F2).</summary>
+    [Flags] internal enum ZoneReturnAblation { None = 0, NoLinkedReturn = 1, IgnoreSourceGone = 2, TokensReturn = 4, LinksOneByOne = 8, ExileOneByOne = 16 }
     internal static ZoneReturnAblation TestZoneReturnAblation { get; set; }
 
     /// <summary>All the run's targets: an any-number spell's (AllTargets), else its one target.</summary>
@@ -46,7 +52,7 @@ public sealed partial class GameEngine
            && (!o.IsToken || (TestZoneReturnAblation & ZoneReturnAblation.TokensReturn) != 0);
 
     /// <summary>110.2a, 610.3c: "under your control" is the ability's controller; "under its owner's control" (and the default) is each
-    /// card's owner.</summary>
+    /// card's owner (610.3c: a linked return is under its owner's control unless the effect says otherwise).</summary>
     private ImmutableArray<MoveIntent> ReturnIntents(ImmutableArray<int> ids, string? under, int controller, string reason, int? cause)
         => ids.Select(id => new MoveIntent(id, Zone.Battlefield, cause, reason,
             under == "you" ? controller : State.Objects[id].OwnerIndex, false, false, null)).ToImmutableArray();
@@ -77,7 +83,8 @@ public sealed partial class GameEngine
                 }
                 result = RunTail(next, null); return true;
             case ZoneReturnWords.ExileUntil:
-                // Banishing Light (card ruling 2014-04-26; 610.3c): if it left the battlefield before its ability resolved, nothing is exiled.
+                // Banishing Light (card ruling 2014-04-26; 610.3b, a triggered ability whose source already left): if it left the
+                // battlefield before its ability resolved, nothing is exiled.
                 bool srcThere = State.Objects.TryGetValue(run.SourceId, out var bo) && bo.Zone == Zone.Battlefield;
                 if ((srcThere || (TestZoneReturnAblation & ZoneReturnAblation.IgnoreSourceGone) != 0)
                     && run.Target is { Type: TargetType.Permanent } et && State.Objects.TryGetValue(et.Id, out var eo) && eo.Zone == Zone.Battlefield)
@@ -88,12 +95,16 @@ public sealed partial class GameEngine
                 result = RunTail(next, null); return true;
             case "targetCreatureYouControl":
                 {
-                    // The blink's exile: every target still on the battlefield (an any-number spell's, rechecked by 608.2b), one after
-                    // another, each its own routed move (I5, I6) that may pause (I18).
+                    // The blink's exile: every target still on the battlefield (an any-number spell's, rechecked by 608.2b), each its
+                    // own routed move (I5, I6) that may pause (I18). 0.3.50 (review F2): two or more are one simultaneous event (one
+                    // instruction, 608.2c): one trigger group whose members' last-known information and leaves-the-battlefield
+                    // abilities look back at the state before the first of them left (603.10a, INT-4), as one destroyAll does.
                     var exile = RunTargets(run).Where(t => t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var xo) && xo.Zone == Zone.Battlefield)
                         .Select(t => new MoveIntent(t.Id, Zone.Exile, cause, "exiled", null, false, false, null)).ToImmutableArray();
                     if (exile.IsEmpty) { result = RunTail(next, null); return true; }
-                    ContinueMoves(exile, next);
+                    bool group = exile.Length > 1 && _group == null && (TestZoneReturnAblation & ZoneReturnAblation.ExileOneByOne) == 0;
+                    if (group) OpenGroup(ExileGroupKind, State, exile.Select(m => m.OldObjectId).ToImmutableHashSet());
+                    ContinueMoves(exile, group ? new CloseGroupTail(ExileGroupKind, next) : next);
                     result = !Paused(); return true;
                 }
             case ZoneReturnWords.MovedByPreviousEffect:
@@ -140,22 +151,34 @@ public sealed partial class GameEngine
         ContinueMoves(ReturnIntents(ids, link.Under, link.Controller, "returned to the battlefield", top.StackId), tail, ImmutableArray<int>.Empty);
     }
 
-    /// <summary>The one linked-exile watcher (610.3a): a link whose source is no longer that permanent on the battlefield ends, and its
-    /// cards still in exile return together under their owner's control (610.3d). Run by the main loop before state-based actions;
-    /// a declared approximation of "immediately after" (D84): the return waits until the effect or event that moved the source has
-    /// finished. True when it did something (the loop goes round again).</summary>
+    /// <summary>The one linked-exile watcher (610.3): a link whose source is no longer that permanent on the battlefield ends, and its
+    /// cards still in exile return under their owner's control (610.3c). Run by the main loop before state-based actions; a declared
+    /// approximation of "immediately after" (610.3, D84): the return waits until the effect or event that moved the source has
+    /// finished. 0.3.50 (review F1, 610.3d): every link ended at one pass was ended by the same event (the loop runs between events),
+    /// so all their cards return in one simultaneous move batch, in link order. True when it did something (the loop goes round again).</summary>
     private bool LinkedReturnStep()
     {
         if (State.ExileLinks is not { Count: > 0 } links || (TestZoneReturnAblation & ZoneReturnAblation.NoLinkedReturn) != 0) return false;
-        foreach (var link in links)
+        var ended = links.Where(l => l.SourceObjectId >= 0 // a delayed return's link: its delayed trigger returns the cards
+            && !(State.Objects.TryGetValue(l.SourceObjectId, out var src) && src.Zone == Zone.Battlefield)).ToList();
+        if (ended.Count == 0) return false;
+        if ((TestZoneReturnAblation & ZoneReturnAblation.LinksOneByOne) != 0) ended = ended.Take(1).ToList();
+        var returns = ImmutableArray.CreateBuilder<MoveIntent>();
+        foreach (var link in ended)
         {
-            if (link.SourceObjectId < 0) continue; // a delayed return's link: its delayed trigger returns the cards
-            if (State.Objects.TryGetValue(link.SourceObjectId, out var src) && src.Zone == Zone.Battlefield) continue;
-            Append(new ExileLinkEndedEvent(0, link.LinkId, "610.3a"));
-            var ids = link.ExiledIds.Where(StillExiledCard).ToImmutableArray();
-            if (!ids.IsEmpty) ContinueMoves(ReturnIntents(ids, link.Under, link.Controller, "returned to the battlefield (610.3a)", null), NoTail.Instance, ImmutableArray<int>.Empty);
-            return true;
+            Append(new ExileLinkEndedEvent(0, link.LinkId, "610.3"));
+            returns.AddRange(ReturnIntents(link.ExiledIds.Where(StillExiledCard).ToImmutableArray(), link.Under, link.Controller, "returned to the battlefield (610.3)", null));
         }
-        return false;
+        if (returns.Count > 0) ContinueMoves(returns.ToImmutable(), NoTail.Instance, ImmutableArray<int>.Empty);
+        return true;
+    }
+
+    /// <summary>0.3.50 (review F2): the trigger group of a blink's simultaneous exile.</summary>
+    private const string ExileGroupKind = "exile";
+
+    private bool RunCloseGroup(CloseGroupTail t)
+    {
+        CloseGroup(t.Kind);
+        return RunTail(t.Inner, null);
     }
 }

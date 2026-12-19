@@ -242,6 +242,12 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("Discard failed: " + r.Rejection?.Reason);
                 continue;
             }
+            if (eng.Pending is ScryRequest scq) // 0.3.50: every card stays on top in its order
+            {
+                var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, scq.Cards, ImmutableArray<int>.Empty));
+                if (!r.Ok) throw new Exception("Scry failed: " + r.Rejection?.Reason);
+                continue;
+            }
             if (eng.Pending is ChooseObjectsRequest cor) // 0.3.48: the first Count options
             {
                 var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.Take(cor.Count).ToImmutableArray()));

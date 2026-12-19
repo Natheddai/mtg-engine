@@ -29,7 +29,7 @@ Effect lists hold at most 2 effects (`maxEffects`). E6a cards not yet built: see
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
 - **O-54** Forge Anew: only its entry trigger is built; equip at instant speed on your turn and the first equip each turn for {0} need statics (later slice).
-- **O-53** D84: a linked return (610.3a "immediately") runs at the main loop's next pass, before SBAs and any priority (declared approximation).
+- **O-53** D84: a linked return (610.3 "immediately") runs at the main loop's next pass, before SBAs and any priority (declared approximation).
 - **O-52** Mask of Memory's granted trigger reads "you" as the equipped creature's controller, not the Mask's; differs only after a control change (PR 23 review).
 - **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).

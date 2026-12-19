@@ -923,6 +923,8 @@ public sealed partial class GameEngine
                 return RunActivationPay(apt); // 0.3.40 (D75)
             case SearchFinishTail sft:
                 return RunSearchFinish(sft); // I
+            case CloseGroupTail cgt:
+                return RunCloseGroup(cgt); // 0.3.50 (review F2): a blink's simultaneous exile
             case AbilityEffectsTail aet:
                 return RunAbilityEffects(aet.Run, aet.Next, aet.Final); // 0.3.2: the next effect of an ability's list
             case DamagePlayersTail dpt:
@@ -1299,6 +1301,7 @@ public sealed partial class GameEngine
             (ReplacementOrderRequest ror, ReplacementOrderResponse roresp) => SubmitReplacementOrder(ror, roresp),
             (DiscardRequest dr, DiscardResponse dresp) => dr.Reason != null && _effectChoice != null ? SubmitEffectDiscard(dr, dresp) : SubmitDiscard(dr, dresp), // 0.3.48 (D83)
             (ChooseObjectsRequest cor, ChooseObjectsResponse coresp) => SubmitChooseObjects(cor, coresp), // 0.3.48 (D83)
+            (ScryRequest scr, ScryResponse scresp) => SubmitScry(scr, scresp), // 0.3.50 (v0.34; 701.22a)
             (DeclareAttackersRequest dar, DeclareAttackersResponse daresp) => SubmitDeclareAttackers(dar, daresp),
             (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),
             (OrderBlockersRequest obr, OrderBlockersResponse obresp) => SubmitOrderBlockers(obr, obresp),
@@ -3813,7 +3816,7 @@ public sealed partial class GameEngine
                 continue;
             }
 
-            if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3a): the linked-exile watcher, before state-based actions
+            if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3): the linked-exile watcher, before state-based actions
             if (SbaStep()) continue;
 
             // 800.4j (§B3): the turn continues without an active player. Pre-Part-B behaviour only under the ablation.

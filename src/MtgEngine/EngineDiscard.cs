@@ -197,6 +197,7 @@ public sealed partial class GameEngine
     {
         var ec = _effectChoice!;
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
+        if (ec.Effect.Effect == CardEffect.Scry) { Pending = asked; return false; } // 0.3.50: the scrier's own library is unchanged by another's leaving
         if (ec.Effect.Effect == CardEffect.Discard)
         {
             var hand = State.Players[ec.Player].Hand;

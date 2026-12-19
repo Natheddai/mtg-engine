@@ -81,6 +81,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(PlayPermissionGrantedEvent), "playPermissionGranted")]
 [JsonDerivedType(typeof(ExileLinkCreatedEvent), "exileLinkCreated")]
 [JsonDerivedType(typeof(ExileLinkEndedEvent), "exileLinkEnded")]
+[JsonDerivedType(typeof(LibraryScriedEvent), "scried")]
 [JsonDerivedType(typeof(PlayPermissionEndedEvent), "playPermissionEnded")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
@@ -304,8 +305,13 @@ public sealed record AttackerAddedEvent(int Seq, int AttackerId, int DefenderPla
 
 /// <summary>0.3.49 (v0.33, D84; 610.3): an effect linked the cards it exiled to a later return (the link's id is this event's Seq).</summary>
 public sealed record ExileLinkCreatedEvent(int Seq, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under, string Rule) : GameEvent(Seq);
-/// <summary>0.3.49: a link ended (its return is happening now, 610.3a; or nothing is left to return). The moves follow as their own events.</summary>
+/// <summary>0.3.49: a link ended (its return is happening now, 610.3; or nothing is left to return). The moves follow as their own events.</summary>
 public sealed record ExileLinkEndedEvent(int Seq, int LinkId, string Rule) : GameEvent(Seq);
+/// <summary>0.3.50 (v0.34; 701.22a, 701.22d): a player scried <paramref name="Count"/>: of the top cards they looked at, Top went back on
+/// top (Top[0] is the new top card) and Bottom to the bottom (the last of Bottom is the new bottom card). Not a zone change (the
+/// cards stay in the library, 701.22a). Empty lists: the library was empty, the scry still happened (701.22d, 609.3). The ids are in a
+/// hidden zone: no player view shows them (I24, P2; PlayerView never carries library ids).</summary>
+public sealed record LibraryScriedEvent(int Seq, int PlayerIndex, int Count, ImmutableArray<int> Top, ImmutableArray<int> Bottom) : GameEvent(Seq);
 public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
@@ -399,6 +405,7 @@ public static class EventApplier
                 ? s with { Objects = s.Objects.SetItem(e.ObjectId, cdo with { CommanderReturnDeclined = true }) }
                 : throw new InvalidOperationException($"CommanderReturnDeclined: {e.ObjectId} is not a commander."),
             ExileLinkCreatedEvent e => s with { ExileLinks = (s.ExileLinks ?? ImmutableList<ExileLink>.Empty).Add(new ExileLink(e.Seq, e.SourceObjectId, e.Controller, e.ExiledIds, e.Under)) },
+            LibraryScriedEvent e => ApplyScried(s, e),
             ExileLinkEndedEvent e => s with { ExileLinks = s.ExileLinks?.RemoveAll(l => l.LinkId == e.LinkId) is { Count: > 0 } rest ? rest : null },
             PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
             PlayPermissionEndedEvent e => ApplyPermissionEnded(s, e),
@@ -490,6 +497,15 @@ public static class EventApplier
             CopyEffects = ImmutableArray<CopyEntry>.Empty,
             NextCopyId = 1,
         };
+    }
+
+    /// <summary>0.3.50 (701.22a): the looked-at cards leave their places; Top goes first, Bottom last, the rest keeps its order.</summary>
+    private static GameState ApplyScried(GameState s, LibraryScriedEvent e)
+    {
+        var p = s.Players[e.PlayerIndex];
+        var moved = e.Top.Concat(e.Bottom).ToHashSet();
+        var lib = e.Top.AddRange(p.Library.Where(id => !moved.Contains(id))).AddRange(e.Bottom);
+        return s with { Players = s.Players.SetItem(e.PlayerIndex, p with { Library = lib }) };
     }
 
     private static GameState ApplyShuffled(GameState s, LibraryShuffledEvent e)

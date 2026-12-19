@@ -36,6 +36,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ChooseSourceRequest), "chooseSource")]
 [JsonDerivedType(typeof(AttackCostRequest), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsRequest), "chooseObjects")]
+[JsonDerivedType(typeof(ScryRequest), "scry")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
     /// <summary>0.3.40 (PlayerApi 1.4.0, D75): true when this request belongs to a cast or activation not yet committed, so a
@@ -152,6 +153,18 @@ public sealed record AbilityCostChoiceRequest(int RequestId, int PlayerIndex, in
 /// objects. Asked only when there are more options than Count. Answer with a ChooseObjectsResponse.</summary>
 public sealed record ChooseObjectsRequest(int RequestId, int PlayerIndex, int SourceObjectId, int Count, ImmutableArray<int> Options, string Description)
     : DecisionRequest(RequestId, PlayerIndex, "ChooseObjects");
+
+/// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): scry <paramref name="Count"/>. <paramref name="Cards"/> are the top cards of the player's own
+/// library, top first (all of them when the library holds fewer than Count, 609.3); only this seat is asked and only this seat's
+/// CardFacts learn them (I24, P2). <paramref name="SourceObjectId"/> is the resolving ability's source. Answer with a ScryResponse
+/// that names each card exactly once: Top (back on top, Top[0] the new top card) and Bottom (to the bottom, the last one the new
+/// bottom card); either list may be empty.</summary>
+public sealed record ScryRequest(int RequestId, int PlayerIndex, int SourceObjectId, int Count, ImmutableArray<int> Cards, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "Scry")
+{
+    /// <summary>The definition id of each card of Cards, same order (the scrying player looks at them, 701.22a). Never serialized.</summary>
+    [JsonIgnore] public ImmutableArray<string> CardDefinitions { get; init; } = ImmutableArray<string>.Empty;
+}
 
 /// <summary>Choose how the activator's own mana pays an activation's mana cost (ward included). Options are every distinct
 /// pool-after-payment allocation of the generic part; asked only when more than one exists (ruling 50fa442 ask 6).</summary>
@@ -342,6 +355,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(CancelResponse), "cancel")]
 [JsonDerivedType(typeof(AttackCostResponse), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsResponse), "chooseObjects")]
+[JsonDerivedType(typeof(ScryResponse), "scry")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
 public sealed record MulliganResponse(int RequestId, int PlayerIndex, bool Keep) : DecisionResponse(RequestId, PlayerIndex);
@@ -363,6 +377,9 @@ public sealed record AttackCostResponse(int RequestId, int PlayerIndex, Immutabl
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.48 (PlayerApi 1.7.0, D83): exactly the request's Count distinct ids from its Options.</summary>
 public sealed record ChooseObjectsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): every card of the ScryRequest exactly once, in Top (top first) or Bottom (the last one ends
+/// at the very bottom).</summary>
+public sealed record ScryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Top, ImmutableArray<int> Bottom) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.42 (D76): Chosen is one of the request's Options (an object id).</summary>
 public sealed record ChooseSourceResponse(int RequestId, int PlayerIndex, int Chosen) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record SearchLibraryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Found) : DecisionResponse(RequestId, PlayerIndex);

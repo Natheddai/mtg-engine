@@ -113,6 +113,10 @@ public enum CardEffect
     /// <summary>0.3.49 (v0.33, D84; 603.7, 610.3d): a delayed "return those cards to the battlefield under their owner's control" (Eerie
     /// Interlude): the cards of the exile link whose id is EffectValue that are still in exile, together (one simultaneous move).</summary>
     ReturnLinked,
+    /// <summary>0.3.50 (v0.34, ruling ENGINE-2026-12-19-batch6a-part4; 701.22a): "scry N" (Value = N; Word "you": the ability's
+    /// controller). The player looks at the top N cards of their library (all of them if fewer, 609.3) and answers one ScryRequest:
+    /// the cards for the bottom in order and the rest on top in order; one LibraryScriedEvent (I8). Scry 0 is nothing (701.22b).</summary>
+    Scry,
 }
 
 public enum TriggerEvent
