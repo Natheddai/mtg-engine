@@ -1,9 +1,9 @@
-# engine-checkcard-0.3.48
+# engine-checkcard-0.3.49
 
 The MTG engine's card checker (`check-card`), published for the compiler's CI (reviewer item R-5). This folder is a
 framework-dependent `dotnet publish -c Release` (`-p:UseAppHost=false -p:DebugType=none`) of `src/MtgEngine.Tests`, built
-from the commit `BUILD.txt` names (the commit that adds this folder changes no code): engine 0.3.48 / Card DSL 0.32. Schema v0.32 adds a spell's discard cost,
-the `discard` effect and chosen permanents (see `COMPILER_README.md` "Engine 0.3.48"). Run it
+from the commit `BUILD.txt` names (the commit that adds this folder changes no code): engine 0.3.49 / Card DSL 0.33. Schema v0.33 adds zone returns: graveyard card targets,
+blinks, exile until this leaves and sacrifice-a-land costs (see `COMPILER_README.md` "Engine 0.3.49"). Run it
 with the **.NET 10 runtime**: `dotnet MtgEngine.Tests.dll check-card <file.json>`. It prints a JSON report and exits **0**
 when every card passes, **2** when at least one card is unsupported (the reason names the construct) and none fails, **1**
 when any card fails or the file cannot be read. It reads no file but its argument, never the network or the clock (I1).
