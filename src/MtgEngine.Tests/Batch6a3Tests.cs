@@ -321,7 +321,7 @@ public static class Batch6a3Tests
         B1ProtectionTests.Fails(() => Run(true), "ablation: exiled though the source left");
     }
 
-    /// <summary>Banishing Light leaves after its trigger resolved: the exiled card returns (610.3a) as a new object under its owner's
+    /// <summary>Banishing Light leaves after its trigger resolved: the exiled card returns (610.3) as a new object under its owner's
     /// control, and its enters trigger is its owner's. The link ends. Ablation NoLinkedReturn (the watcher never returns): it stays in exile.</summary>
     [MtgTest]
     public static void Test_B6a3_Banish_LeavesAfter_ReturnsUnderOwner()
@@ -342,7 +342,7 @@ public static class Batch6a3Tests
                 ToGraveyard(eng, banish);
                 TestHelpers.ResolveAll(eng);
                 var back = MoveOf(eng, exiled) ?? throw new Exception("the exiled card returned");
-                Assert.Equal(Zone.Battlefield, back.NewObject.Zone, "back on the battlefield (610.3a)");
+                Assert.Equal(Zone.Battlefield, back.NewObject.Zone, "back on the battlefield (610.3)");
                 Assert.Equal(1, EffectHooks.DerivedController(eng.State.Objects[back.NewObject.Id], eng.State, eng.Cards), "under its owner's control (610.3c)");
                 Assert.Equal(oppLife + 1, eng.State.Players[1].Life, "its enters trigger is its owner's");
                 Assert.True(eng.State.ExileLinks == null, "the link ended");

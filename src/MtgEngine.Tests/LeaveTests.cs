@@ -106,6 +106,7 @@ public static class LeaveTests
             DeclareBlockersRequest db => AnswerBlockers(eng, db, rng),
             OrderBlockersRequest ob => eng.SubmitDecision(new OrderBlockersResponse(ob.RequestId, ob.PlayerIndex, ob.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
             ChooseObjectsRequest co => eng.SubmitDecision(new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.OrderBy(_ => rng.Next()).Take(co.Count).ToImmutableArray())),
+            ScryRequest sq => eng.SubmitDecision(new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards.Take(1).ToImmutableArray(), sq.Cards.Skip(1).ToImmutableArray())), // 0.3.50
             _ => throw new Exception("leave test: unknown request " + pend.GetType().Name),
         };
         if (!r.Ok) throw new Exception($"answer to {pend.GetType().Name} rejected: {r.Rejection?.Reason}");

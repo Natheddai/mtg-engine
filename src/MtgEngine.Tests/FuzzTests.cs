@@ -418,7 +418,7 @@ public static partial class FuzzTests
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
-        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, _ => null };
+        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, _ => null }; // 0.3.50: scry
         if (ecReq != eng.StagedEffectChoicePlayer)
             throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
@@ -680,6 +680,14 @@ public static partial class FuzzTests
                         var disc = dr.HandCardIds.OrderBy(_ => rng.Next()).Take(dr.CountToDiscard).ToImmutableArray();
                         var r = eng.SubmitDecision(new DiscardResponse(dr.RequestId, dr.PlayerIndex, disc));
                         if (!r.Ok) throw new Exception($"seed {seed}: discard rejected: {r.Rejection}");
+                        break;
+                    }
+                case ScryRequest scq: // 0.3.50 (701.22a): a seeded split of the cards between top and bottom, each part in a seeded order
+                    {
+                        var mix = scq.Cards.OrderBy(_ => rng.Next()).ToImmutableArray();
+                        int k = rng.Next(mix.Length + 1);
+                        var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, mix.Take(k).ToImmutableArray(), mix.Skip(k).ToImmutableArray()));
+                        if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                         break;
                     }
                 case ChooseObjectsRequest cor: // 0.3.48: a seeded choice of Count objects
@@ -1196,6 +1204,14 @@ public static partial class FuzzTests
                     var perm = obr.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray();
                     var r = eng.SubmitDecision(new OrderBlockersResponse(obr.RequestId, obr.PlayerIndex, perm));
                     if (!r.Ok) throw new Exception($"seed {seed}: order: {r.Rejection}");
+                    break;
+                }
+            case ScryRequest scq: // 0.3.50
+                {
+                    var mix = scq.Cards.OrderBy(_ => rng.Next()).ToImmutableArray();
+                    int k = rng.Next(mix.Length + 1);
+                    var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, mix.Take(k).ToImmutableArray(), mix.Skip(k).ToImmutableArray()));
+                    if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                     break;
                 }
             case ChooseObjectsRequest cor: // 0.3.48

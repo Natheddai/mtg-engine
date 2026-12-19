@@ -224,6 +224,7 @@ public sealed partial class GameEngine
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
+        [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
         [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = false, [typeof(ManaChoiceRequest)] = false,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
@@ -390,6 +391,10 @@ public sealed partial class GameEngine
                 case AttackCostRequest acq: // 0.3.42 (D77): the suggested sources, each Phyrexian half as mana where the pool pays it, else life
                     run.Choose(acq.PlayerIndex, "508.1h", $"the attack's cost {acq.Cost} → paid with the suggested sources");
                     resp = new AttackCostResponse(acq.RequestId, acq.PlayerIndex, acq.Suggested);
+                    break;
+                case ScryRequest sq: // 0.3.50 (701.22a): a redacted library; nothing moves, nothing is revealed
+                    run.Choose(sq.PlayerIndex, "701.22a", $"{sq.Description} → every card stays on top in its order");
+                    resp = new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards, ImmutableArray<int>.Empty);
                     break;
                 case ChooseObjectsRequest cor when cor.Options.Length >= cor.Count: // 0.3.48 (D83)
                     {

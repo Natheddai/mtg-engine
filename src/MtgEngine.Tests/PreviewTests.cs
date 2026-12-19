@@ -110,6 +110,7 @@ public static class PreviewTests
                     CommanderZoneChoiceRequest c => new CommanderZoneChoiceResponse(c.RequestId, c.PlayerIndex, true),
                     DiscardRequest dr => new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()),
                     ChooseObjectsRequest co => new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.Take(co.Count).ToImmutableArray()),
+                    ScryRequest sq => new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards, ImmutableArray<int>.Empty), // 0.3.50
                     EntryChoiceRequest e => new EntryChoiceResponse(e.RequestId, e.PlayerIndex, e.Options.IsEmpty ? "none" : e.Options[0]),
                     _ => throw new Exception("PlayLikePreview: unexpected " + q.GetType().Name),
                 };

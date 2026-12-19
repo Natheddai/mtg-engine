@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.49",
-  "dsl": "0.33",
+  "engine": "0.3.50",
+  "dsl": "0.34",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -34,7 +34,8 @@
     "0.30",
     "0.31",
     "0.32",
-    "0.33"
+    "0.33",
+    "0.34"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -3466,6 +3467,9 @@
         "pump": [
           "power",
           "toughness"
+        ],
+        "scry": [
+          "count"
         ]
       },
       "computedOwners": [
@@ -3843,6 +3847,7 @@
         },
         "effects": [
           "discard",
+          "scry",
           "addCounters",
           "attach",
           "cantCast",
@@ -3888,7 +3893,8 @@
         "implementedCosts": 0,
         "effectsSince": {
           "cantCast": "0.28",
-          "discard": "0.32"
+          "discard": "0.32",
+          "scry": "0.34"
         }
       },
       "triggered": {
@@ -4065,6 +4071,7 @@
         },
         "effects": [
           "discard",
+          "scry",
           "moveZone",
           "addCounters",
           "addMana",
@@ -4109,7 +4116,8 @@
           "untap",
           "additionalCombatPhase",
           "castFromGraveyard",
-          "search"
+          "search",
+          "scry"
         ],
         "maxEffects": 2,
         "implementedEffects": 1,
@@ -4117,6 +4125,7 @@
         "costsImplemented": [],
         "implementedCosts": 0,
         "effectsSince": {
+          "scry": "0.34",
           "discard": "0.32",
           "moveZone": "0.32",
           "pump": "0.19",
@@ -4136,7 +4145,8 @@
           "destroy": "0.25",
           "grantKeyword": "0.25",
           "addCounters": "0.26",
-          "moveZone": "0.32"
+          "moveZone": "0.32",
+          "scry": "0.34"
         }
       },
       "activated": {
@@ -5908,6 +5918,42 @@
         },
         "since": "0.32"
       },
+      "scry": {
+        "slots": {
+          "count": {
+            "type": "amount",
+            "required": true,
+            "position": "effect",
+            "min": 1,
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDidNot": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.30"
+          }
+        },
+        "since": "0.34"
+      },
       "enterTapped": {
         "slots": {
           "optional": {
@@ -6734,6 +6780,9 @@
       "transform": [
         "self"
       ],
+      "scry": [
+        "you"
+      ],
       "mustBlock": [
         "targetCreature"
       ],
@@ -6763,6 +6812,7 @@
       "grantKeyword.triggerObject": "0.25",
       "mustBlock.targetCreature": "0.28",
       "pump.triggerObject": "0.26",
+      "scry.you": "0.34",
       "transform.self": "0.27",
       "untap.triggerObject": "0.28"
     },
@@ -8597,14 +8647,16 @@
           "loseLife.you",
           "moveZone.targetCreature",
           "moveZone.targetCreatureYouControl",
-          "moveZone.movedByPreviousEffect"
+          "moveZone.movedByPreviousEffect",
+          "scry.you"
         ],
         "triggered": [
           "discard.you",
           "draw.you",
           "gainLife.you",
           "loseLife.you",
-          "sacrifice.self"
+          "sacrifice.self",
+          "scry.you"
         ]
       },
       "spellTargets": {
@@ -8622,7 +8674,8 @@
         "destroy.targetPermanent": "0.32",
         "discard.you": "0.32",
         "moveZone.movedByPreviousEffect": "0.33",
-        "moveZone.targetCreatureYouControl": "0.33"
+        "moveZone.targetCreatureYouControl": "0.33",
+        "scry.you": "0.34"
       }
     },
     "spellAdditionalCosts": {

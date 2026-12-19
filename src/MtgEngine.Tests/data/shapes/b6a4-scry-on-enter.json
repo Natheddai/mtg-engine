@@ -1,0 +1,1 @@
+{"schemaVersion":"0.34","cards":[{"id":"scry_seer","oracleId":"ss","name":"Scry Seer","manaCost":"{1}{U}","types":["Creature"],"subtypes":["Human","Wizard"],"power":1,"toughness":1,"colorIdentity":["U"],"abilities":[{"kind":"triggered","trigger":{"on":"entersBattlefield","source":{"self":true}},"effects":[{"node":"scry","count":2,"target":{"controller":"you","of":"player"}}]}]}]}

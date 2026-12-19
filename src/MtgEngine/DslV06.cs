@@ -996,7 +996,8 @@ public sealed class V06Checker
                 "activated" => T.ActivatedTargets.TryGetValue(node, out var aws) && aws.Contains(w), // 0.3.2: addMana too
                 _ => true,
             };
-            if (!shapeOk) Fail(RejectionCauses.Constraint, $"effect '{node}' with target '{w}' is not an implemented shape");
+            if (!shapeOk && node == "scry" && w != "you") Fail(RejectionCauses.Unimplemented, "scry by a player other than you, or by several players at once (701.22c), not implemented"); // 0.3.50
+            else if (!shapeOk) Fail(RejectionCauses.Constraint, $"effect '{node}' with target '{w}' is not an implemented shape");
             if (w.StartsWith("target", StringComparison.Ordinal)) hasTarget = true;
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
