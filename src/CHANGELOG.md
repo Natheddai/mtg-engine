@@ -3,6 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.50, ruling ENGINE-2026-12-19-batch6a-part4, E6a part 4: scry (schema v0.34, D85)
+- Effect node `scry` (701.22a): spell and triggered effect lists, and a triggered ability's one effect; `count` may be computed.
+- `ScryRequest`/`ScryResponse` (PlayerApi 1.9.0), one `LibraryScriedEvent`; scry 0 is nothing (701.22b); a short library looks at all.
+- Hidden: only the scrier's seat is asked and learns the cards; previews leave a scry trigger out (I24). 701.22c refused by name.
+- Review F1: links ended by one event return their cards in one batch (610.3d). F2: a blink's multi-exile is one event (603.10a).
+- Review F3: citations fixed (610.3b for a trigger whose source left; "immediately" is 610.3).
+- Cards: Imperial Oath passes; Loran's Escape waits for its grant half (E6b); Path of Ancestry not built (report).
+- A spell list that starts with `createToken` registered its token twice (found by check-card); the loader keeps one.
+- 9 new tests (`Batch6a4Tests`, three ablations, one leave script); version pins updated.
+
 ## [Unreleased] — 0.3.49, ruling ENGINE-2026-12-18-batch6a-part3, E6a part 3: zone returns, blinks, linked exile (schema v0.33, D84)
 - `moveZone` targets a card in your graveyard (to hand or battlefield), "this card from your graveyard to your hand" (activated, `zone: graveyard`), sacrifice-a-land cost.
 - Blink: exile target creature you control, then return it (`ref: movedByPreviousEffect`, `under` you/owner, optional `delayUntil: endStep`); "any number of targets" (`quantity: upTo`).

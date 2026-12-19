@@ -92,6 +92,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D82 | 0.3.47, E6a part 1 (destroy any permanent type) | `destroy` is one effect for every permanent type: the type is the chosen target's selector word (`targetPermanent`, `targetArtifact`, `targetEnchantment`, v0.31), read by the same target legality as `targetCreature`; the spell, activated and triggered paths share the one resolution; the words are version-gated by `targetWordsSince` (checker, loader and manifest oracle) |
 | D83 | 0.3.48, E6a part 2 (discard as a cost and an effect) | A spell's discard cost is chosen after targets and paid first, before mana, through the routed move (it can pause, 616.1), and an unpayable one is refused; effect choices (an effect's discard, choosing permanents without targeting) share one staging field `_effectChoice`; a trigger may move only a chosen permanent; activations offer every legal target and refuse an unaffordable one at its choice (O-50) |
 | D84 | 0.3.49, E6a part 3 (zone returns, blinks, linked exile) | A zone return is one routed move of a new object (400.7); "until this leaves" and "at the next end step" are an exile link built from events (`ExileLinkCreated`/`Ended`), read by one watcher in the main loop or by a delayed trigger; tokens and moved cards never return; any number of targets reuses selector `quantity` |
+| D85 | 0.3.50, E6a part 4 (scry) | Scry is one decision (`ScryRequest`, staged in `_effectChoice`, to the scrying seat only) and one non-zone-change library event (`LibraryScriedEvent`: top and bottom lists); scry 0 is nothing, an empty library still scries; a blink's exile of several targets is one trigger group, and links ended at one pass return in one batch (610.3d) |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1011,3 +1012,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (3) "Any number of target creatures you control" (601.2c, 115.1d) is selector `quantity {kind: upTo}` without `n`:
   `TargetSelectionRequest.Min`/`Max` (PlayerApi 1.8.0); each target is rechecked and the spell fizzles only when it had targets
   and all are illegal (608.2b). A returned Aura keeps today's behaviour (O-1, O-47). No per-card code (I9).
+- 2026-12-19 (0.3.50, E6a part 4) — **D85.** *Scry (701.22) and two simultaneity fixes (610.3d, 603.10a).*
+  (1) Effect node `scry` (`count`, an amount; player `you`) runs through the one effect runner, in spell and triggered effect lists
+  and as a triggered ability's one effect (a list of one). It reads the top min(N, library) cards (609.3) and asks one
+  `ScryRequest` (PlayerApi 1.9.0), staged in the shared `_effectChoice` field (D83), answered with Top and Bottom lists that name
+  each card once (I15 otherwise); the answer is checked against the live library (I18). The result is one `LibraryScriedEvent`
+  (top list, bottom list; the applier reorders, nothing changes zone, I3-I5). Scry 0 logs nothing and asks nothing (701.22b); an
+  empty library logs the scry with empty lists and asks nothing (701.22d). Hidden: only the scrier's seat gets the request and its
+  card facts (I24, P2); a preview leaves a scry trigger out (`ReadsHiddenOrRandom`) and answers a resolving spell's scry with
+  "all stay on top". 701.22c (several players at once) is refused by name.
+  (2) Review F1: every exile link whose source is gone at one pass of `LinkedReturnStep` ended in the same event (the loop runs
+  between events), so all their cards return in one simultaneous move batch. Review F2: a blink's exile of two or more targets is
+  one trigger group ("exile", look-back at the state before the first left, as `destroyAll`), so leaves-the-battlefield
+  abilities see each other leave (603.10a). No per-card code (I9).

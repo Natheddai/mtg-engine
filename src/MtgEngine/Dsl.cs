@@ -1092,6 +1092,9 @@ public static partial class DslLoader
                     out Zone? md, out bool mtt, out string? cnt, out List<string>? cek, out List<string>? cet, out int cpl, out string? ew)) bad = ew;
                 else { effect = ef; effectValue = ev; targetsRequired = tr; targetType = tt; effectTargetPlayer = tp; tokenId = tok; counterKind = ck; moveDestination = md; moveToLibraryTop = mtt; copyNewTargets = cnt; copyExceptKw = cek; copyExceptTy = cet; copyPlus = cpl;
                     effectAmount = ComputedOfAny(eEl[0]); // 0.3.25 (v0.18)
+                    if (ef == CardEffect.CreateToken && spellList is { } stl && stl[0].TokenId is string ltok && tok != null && tok != ltok)
+                    { // 0.3.50: a list that starts with createToken (Imperial Oath) registered its token once already; keep that one, drop the twin
+                        extra.RemoveAll(d => d.Id == tok); tokenId = ltok; }
                     if (ef == CardEffect.GrantKeyword) grantedKeywords = GrantedKeywordsOf(eEl[0]);
                     if (ef == CardEffect.Pump && SpellPumpOf(eEl[0], out int spp, out int spt)) spellPump = (spp, spt);
                     if (tp == DslVocabulary.EachCreatureOpponentsControl) effectGroupSelector = V06Tables.Default.Shorthands["target"][tp]; } // 0.3.38: the alias, one path

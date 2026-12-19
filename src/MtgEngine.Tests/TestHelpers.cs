@@ -141,6 +141,8 @@ public static class TestHelpers
     public static bool AutoAnswerSearch = true;
     /// <summary>0.3.29: the answer AutoHandleNonPriority gives an OptionalEffectRequest ("you may"); null leaves it pending.</summary>
     public static bool? AutoOptionalUse = true;
+    /// <summary>0.3.50: AutoHandleNonPriority answers a ScryRequest (every card stays on top) unless a test turns this off.</summary>
+    public static bool AutoScry = true;
     /// <summary>0.3.42 (609.7a): answer a ChooseSourceRequest with the first source listed; false leaves it pending.</summary>
     public static bool AutoAnswerChooseSource = true;
     /// <summary>0.3.42 (D77): answer an AttackCostRequest with its suggested sources; false leaves it pending.</summary>
@@ -242,7 +244,7 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("Discard failed: " + r.Rejection?.Reason);
                 continue;
             }
-            if (eng.Pending is ScryRequest scq) // 0.3.50: every card stays on top in its order
+            if (AutoScry && eng.Pending is ScryRequest scq) // 0.3.50: every card stays on top in its order
             {
                 var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, scq.Cards, ImmutableArray<int>.Empty));
                 if (!r.Ok) throw new Exception("Scry failed: " + r.Rejection?.Reason);

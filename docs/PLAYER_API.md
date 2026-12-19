@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.8.0)
+# Player surface (`PlayerApi` 1.9.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -42,6 +42,9 @@ Additive; a 1.6.0 program that never meets these cards sees no difference.
 **1.8.0 (engine 0.3.49, ruling ENGINE-2026-12-18-batch6a-part3, D84):** `TargetSelectionRequest.Min` and `.Max` (§4f), the
 `AbilityCostChoiceRequest` `CostKind` "sacrifice" (§4f), and activations of a card in your graveyard in `Available`
 (`CardObjectId` = the graveyard card). Additive; a 1.7.0 program that never meets these cards sees no difference.
+**1.9.0 (engine 0.3.50, ruling ENGINE-2026-12-19-batch6a-part4, D85):** a new request, `ScryRequest` (§4g), answered with a
+`ScryResponse`. Additive; a 1.8.0 program that never meets a scry card sees no difference, but Play must answer it at its next
+re-pin (P5: an unanswered or illegal answer is the agent's bug).
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -420,6 +423,13 @@ public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvan
 - **From the graveyard** (602.1; Earthquake Dragon): an ability that works only while its card is in your graveyard is offered
   as an `ActivateAbility` action whose `CardObjectId` is the graveyard card.
 
+## 4g. Scry (1.9.0; D85)
+- **`ScryRequest`** (701.22a; Imperial Oath, "When this enters, scry 2"): `Cards` are the top cards of your own library, top first
+  (all of them when it holds fewer than `Count`, 609.3), with `CardDefinitions` (never serialized). Answer a `ScryResponse` that
+  names each card exactly once: `Top` (back on top, `Top[0]` the new top card) and `Bottom` (to the bottom, the last one the new
+  bottom card); either may be empty. Only the scrying seat is sent it; no other seat's view, pending or card facts change.
+  Scry 0 asks nothing (701.22b); an empty library asks nothing.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -471,6 +481,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card) | yes today; see A-3 | "Replacement N is not a candidate…" (id only) |
 | `DiscardRequest` | own hand ids; 1.7.0: `Reason`, the effect's sentence (null for cleanup) | yes | "Card N is not in hand." (id only) |
 | `ChooseObjectsRequest` (1.7.0) | the resolving source's id, public battlefield ids, a count, a sentence | yes (public) | "Object N is not one you can choose." (id only) |
+| `ScryRequest` (1.9.0) | the top cards of the seat's own library and their definitions, a count, a sentence | yes: the scrier looks at them (701.22a); only that seat is sent it | "Card #N is not one of the cards you are scrying." (id only) |
 | `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |
 | `OrderBlockersRequest` | public creatures | yes (slated for removal) | the current blockers' ids only |
 | `SearchLibraryRequest` | every card of the searched library in order, which are eligible; 1.3.0: `CardDefinitions` (each card's definition id, same order) and `Sentence` ("Find up to one basic Plains card. Reveal it and put it into your hand, then shuffle.") | yes: the searcher looks at the whole library (701.23a); `library` accepts `you` only today (O-21); only the searcher is sent it, and only while it is pending | checked against `Eligible`: "Card #N doesn't match the search (701.23a)." (id only) |
