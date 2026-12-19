@@ -3,6 +3,12 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.52, ruling ENGINE-2026-12-19-checker-gaps, E6c: checker and manifest gaps (no schema change, DSL v0.35)
+- Manifest: spell `scry` now in `effectsImplemented` (`scry.you`, since 0.34); the loader treats a spell list starting with `scry` as a list (701.22a).
+- check-card smoke: probe board gets a target of the kind the card's selector needs; draw-then-discard hand count follows the effect list; a second creature for "return a creature you control" ETBs.
+- H1: Strength-Testing Hammer `compare` false with the creature still on the battlefield (ablation: an always-true compare fails it).
+- Gameplay unchanged; capabilities diff: `effectsImplemented` (+scry, +scry.you) only.
+
 ## [Unreleased] — 0.3.51, ruling ENGINE-2026-12-19-batch6b, E6b: spell effects until end of turn, dice results tables (schema v0.35, D86)
 - Spell lists: `pump`, `grantKeyword`, `untap` on a group (locked at resolution, 611.2c) or on the spell's one target; up to 3 effects.
 - Spell target `targetArtifactOrCreature` (review G2: a word, not the general selector, because spell `targets` is a word enum).
