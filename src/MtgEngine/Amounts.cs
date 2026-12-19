@@ -28,6 +28,7 @@ public sealed record ComputedAmount(
         string? stat = a.TryGetProperty("stat", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         int times = a.TryGetProperty("times", out var tm) && tm.TryGetInt32(out int t) ? t : 1;
         if (kind == "statOf") return new ComputedAmount(kind, Stat: stat, Ref: a.GetProperty("of").GetString());
+        if (kind == "diceResult") return new ComputedAmount(kind); // 0.3.51 (v0.35): read by the effect runner from the ability's roll
         return new ComputedAmount(kind, Selectors.Parse(a.GetProperty("of")), times, stat);
     }
 
@@ -37,7 +38,8 @@ public sealed record ComputedAmount(
         "count" => (Times != 1 ? $"{Times} for each" : "the number of") + " matching permanent" + (Times != 1 ? "" : "s"),
         "greatest" => $"the greatest {Stat} among matching permanents",
         "total" => $"the total {Stat} of matching permanents",
-        "statOf" => $"{(Ref == "source" ? "this object's" : "its target's")} {Stat}",
+        "statOf" => $"{(Ref == "source" ? "this object's" : Ref == "triggerObject" ? "that creature's" : "its target's")} {Stat}",
+        "diceResult" => "the result", // 0.3.51 (706.2)
         _ => Kind,
     };
 }

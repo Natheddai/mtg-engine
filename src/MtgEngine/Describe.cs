@@ -217,6 +217,7 @@ public static class Describe
                 clause = ManaClause(run, extra);
             }
             else clause = EffectClause(e, name, db, targetSpec, eventKind) ?? Marker;
+            if (clause != Marker && e.If is { } cond) clause = IfText(cond, name) is { } it ? it + ", " + clause : Marker; // 0.3.51 (v0.35, 608.2c)
             if (clause != Marker && e.Optional) clause = MayClause(clause, name);
             string s = clause == Marker ? Marker : e.IfYouDid && out_.Count > 0 ? "If you do, " + clause + "."
                 : e.IfYouDidNot && out_.Count > 0 ? "If you don't, " + clause + "." : Cap(clause) + "."; // 0.3.46 (v0.30, INT-49)
@@ -224,6 +225,34 @@ public static class Describe
             out_.AddRange(extra);
         }
         return out_;
+    }
+
+    /// <summary>0.3.51 (v0.35, 608.2c): an effect's own condition, "if it's an artifact creature", "if that creature's power is at least
+    /// the greatest power among creatures"; null when it has no template.</summary>
+    private static string? IfText(EffectCondition c, string name)
+    {
+        string? Amt(ComputedAmount? a, int n)
+        {
+            if (a == null) return NumberWord(n);
+            var t = AmountTail(a, name);
+            return t == Marker ? null : t[5..^1];
+        }
+        if (c.Kind == "is" && c.Selector != null) return "if it's " + ANoun(ParseSelector(c.Selector), false);
+        if (c.Kind == "compare" && c.Op == "atLeast" && Amt(c.Left, c.LeftN) is { } l && Amt(c.Right, c.RightN) is { } r) return $"if {l} is at least {r}";
+        return null;
+    }
+    /// <summary>0.3.51 (v0.35, 706.3a): a results table's rows, "1-9 | You gain 1 life." each; null when a row has no template.</summary>
+    private static string? RowsText(ImmutableArray<DiceRow> rows, string name, CardDatabase? db, string? targetSpec, string? eventKind)
+    {
+        var parts = new List<string>();
+        foreach (var r in rows)
+        {
+            var s = EffectSentences(r.Effects, name, db, targetSpec, eventKind);
+            if (s.Contains(Marker)) return null;
+            parts.Add((r.Max is int m ? (m == r.Min ? $"{r.Min}" : $"{r.Min}-{m}") : $"{r.Min}+") + " | " + string.Join(" ", s));
+        }
+        string all = string.Join(" ", parts);
+        return all[..^1];
     }
 
     private static bool IsFixedMana(AbilityEffect e) => e.Color != null && e.Choice == null && !e.FromCommanderIdentity && e.Combinations == null
@@ -276,6 +305,7 @@ public static class Describe
     {
         string amount = e.Amount != null ? "X" : NumberWord(e.Value);
         string? tail = e.Amount != null ? AmountTail(e.Amount, name) : null;
+        if (tail == null && (e.PowerAmount ?? e.ToughnessAmount) is { Kind: "diceResult" } dra) tail = AmountTail(dra, name); // 0.3.51: "X is the result"
         string? c = e.Effect switch
         {
             CardEffect.DrawCards => e.Amount != null ? "draw X cards" : e.Value == 1 ? "draw a card" : $"draw {NumberWord(e.Value)} cards",
@@ -331,7 +361,10 @@ public static class Describe
             CardEffect.Search when e.Search != null => SearchCardClause(e.Search),
             CardEffect.PreventDamageShield => $"prevent the next {(e.Value == 1 ? "1" : NumberWord(e.Value))} damage that would be dealt to {name} this turn", // 0.3.42 (615.7)
             CardEffect.RedirectNextDamage => $"the next time a source of your choice would deal damage this turn, that damage is dealt to {name} instead", // 0.3.42 (609.7a)
+            CardEffect.RollDice when e.Results is { } rows => RowsText(rows, name, db, targetSpec, eventKind) is { } rt
+                ? $"roll a d{e.Sides}. " + rt : null, // 0.3.51 (v0.35, 706.3a)
             CardEffect.RollDice => e.Value == 1 ? $"roll a d{e.Sides}" : $"roll {NumberWord(e.Value)} d{e.Sides}",
+            CardEffect.UntapGroup when e.GroupSelector != null => $"untap {EachNoun(ParseSelector(e.GroupSelector))}", // 0.3.51 (v0.35)
             CardEffect.AddCounters => CounterTarget(e, name, targetSpec) is { } ct
                 ? $"put {CounterCount(e, amount)} on {ct}" : null,
             _ => null,
@@ -380,6 +413,10 @@ public static class Describe
     {
         "self" => (name, true),
         "targetCreature" => ("target creature", true),
+        "targetPermanent" => ("target permanent", true), // 0.3.51 (v0.35): a spell list's target words
+        "targetArtifactOrCreature" => ("target artifact or creature", true),
+        "targetArtifactOrCreatureYouControl" => ("target artifact or creature you control", true),
+        "targetCreatureYouControl" => ("target creature you control", true),
         "creaturesYouControl" => ("creatures you control", false),
         "triggerObject" => ("that creature", true),
         "host" => ("equipped creature", true),
@@ -396,6 +433,7 @@ public static class Describe
         {
             "targetAny" => "any target",
             "targetCreature" => e.TargetQuality is { } cq ? $"target {CombatWords(cq)} creature" : "target creature", // 0.3.42 (§7)
+            "targetCreatureYouControl" => "target creature you control", // 0.3.51 (v0.35)
             "targetPlayer" => "target player",
             "targetOpponent" => "target opponent",
             "you" => "you",
@@ -1152,6 +1190,7 @@ public static class Describe
             "count" when a.Of != null => (a.Times != 1 ? $"{NumberWord(a.Times)} times " : "") + "the number of " + Noun(a.Of, true),
             "greatest" when a.Of != null => $"the greatest {Stat(a.Stat)} among {Noun(a.Of, true)}",
             "total" when a.Of != null => $"the total {Stat(a.Stat)} of {Noun(a.Of, true)}",
+            "diceResult" => "the result", // 0.3.51 (706.2)
             "statOf" => a.Ref == "source" ? $"{name}'s {Stat(a.Stat)}" : a.Ref == "triggerObject" ? $"that creature's {Stat(a.Stat)}" : $"the target's {Stat(a.Stat)}", // 0.3.46: triggerObject
             _ => null,
         };

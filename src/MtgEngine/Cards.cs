@@ -117,6 +117,9 @@ public enum CardEffect
     /// controller). The player looks at the top N cards of their library (all of them if fewer, 609.3) and answers one ScryRequest:
     /// the cards for the bottom in order and the rest on top in order; one LibraryScriedEvent (I8). Scry 0 is nothing (701.22b).</summary>
     Scry,
+    /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
+    /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
+    UntapGroup,
 }
 
 public enum TriggerEvent
@@ -226,7 +229,31 @@ public sealed record AbilityEffect(
     // the next end step").
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Under = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Until = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TurnStep? DelayUntil = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TurnStep? DelayUntil = null,
+    // 0.3.51 (v0.35, E6b; 608.2c): the effect happens only if this holds when it is reached (Blacksmith's Skill, Strength-Testing Hammer).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EffectCondition? If = null,
+    // 0.3.51 (v0.35, E6b, D86; 706.3a-b): rollDice's results table; the row holding the result runs right after the roll.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<DiceRow>? Results = null);
+
+/// <summary>0.3.51 (v0.35, E6b; 608.2c): an effect's condition, read when the effect is reached. Kind "is": the ability's target (Of
+/// "target") is on the battlefield and matches Selector (JSON), derived characteristics (I21). Kind "compare": Left Op Right, two
+/// amounts read now (608.2h; a fixed amount is LeftN / RightN). Op "atLeast" only.</summary>
+public sealed record EffectCondition(string Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Of = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Selector = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Left = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int LeftN = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Op = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Right = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RightN = 0);
+
+/// <summary>0.3.51 (v0.35, E6b, D86; 706.3a): one row of a results table: results Min..Max (Max null: "Min+"), and its effects.</summary>
+public sealed record DiceRow(int Min,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Max,
+    ImmutableArray<AbilityEffect> Effects)
+{
+    public bool Holds(int result) => result >= Min && (Max is not int m || result <= m);
+}
 
 /// <summary>0.3.49 (v0.33, D84): the words of a zone return's MoveZoneTo effects (AbilityEffect.Word).</summary>
 public static class ZoneReturnWords
@@ -511,6 +538,9 @@ public sealed record CardDefinition(
     /// <summary>0.3.49 (v0.33, D84; 601.2c, 115.1d): "any number of target ...": zero to all of the legal targets, each different.
     /// TargetsRequired is then 1 (the target word's legality) and only the count changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool AnyNumberOfTargets { get; init; }
+    /// <summary>0.3.51 (v0.35, E6b): a list spell targeted by its `targets` word alone (the word's `target` selector, I21), whatever its
+    /// first effect: the spell's effects run as a list (SpellEffects). Null: the first effect's legacy targeting.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellTargetWord { get; init; }
 
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
     // `Types` is the one source and is never empty after load. In-game checks read the derived view (EffectHooks.DerivedTypes).

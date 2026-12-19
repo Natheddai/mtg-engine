@@ -529,6 +529,11 @@ public sealed class V06Checker
                         && ctx.Owner is System.Text.Json.JsonElement zre && zre.TryGetProperty("node", out var zrn) && zrn.ValueKind == JsonValueKind.String && zrn.GetString() == "moveZone"
                         && ZoneReturnTargetKind(v, ctx.Kind, zre) is string zk) { _lastTarget = zk == "word" ? ListWord(v) : null; break; }
                     string? word = Selector(v, spec.Position!, out bool ok);
+                    // 0.3.51 (v0.35, E6b; 611.2c; manifest spellGroups): a spell's pump / grantKeyword / untap on a group rides whole (a word that
+                    // names the same set, creaturesYouControl, is that group too); its list word is "group".
+                    if (ok && spec.Position == "target" && ctx.Kind == "spell" && InVersion(DslVocabulary.Batch6bSince)
+                        && ctx.Owner is System.Text.Json.JsonElement sge && sge.TryGetProperty("node", out var sgn) && sgn.ValueKind == JsonValueKind.String
+                        && DslVocabulary.SpellGroupNodes.Contains(sgn.GetString()!) && V06Tables.IsSpellGroupShape(v)) { _lastTarget = "group"; break; }
                     // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10): damage to each [selector] in any ability, and a pick at
                     // random among a [selector] (destroy in an activated ability): one general shape, word or not (the alias
                     // eachCreatureOpponentsControl canonicalises to it); the manifest's eachTarget / randomTarget list where.
@@ -611,6 +616,7 @@ public sealed class V06Checker
                 break;
             case "costs": Costs(v, ctx.Kind); break;
             case "additionalCosts": SpellAdditionalCosts(v); break; // 0.3.48 (v0.32, D83)
+            case "results": { var keep = _lastTarget; DiceResults(v, ctx); _lastTarget = keep; } break; // 0.3.51 (v0.35, D86)
             case "ability": // 0.3.36 (v0.25, 113.10): a granted ability: activated or triggered, judged as a card's
                 if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an ability object"); break; }
                 // 0.3.42 (v0.28, §9; manifest v06.grantedKeywordAbility): a keyword ability whose expansion is granted ("has myriad").
@@ -918,9 +924,14 @@ public sealed class V06Checker
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
         // 0.3.46 (v0.30, D81; manifest effectLists): a spell's or triggered ability's list of effects, each a listed node.word.
-        bool isList = InVersion(DslVocabulary.Batch5bSince) && DslVocabulary.EffectListShapes.TryGetValue(kind, out var lshapes) && count == DslVocabulary.EffectListMax
+        // 0.3.51 (v0.35, E6b): lengths by MINOR (lengthsSince), and a one-effect spell of a `singles` shape is a list of one.
+        bool lenOk = count >= 2 && count <= DslVocabulary.EffectListMaxAt(_minor)
+            || (count == 1 && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.EffectListSingles.TryGetValue(kind, out var singles)
+                && v[0].ValueKind == JsonValueKind.Object && v[0].TryGetProperty("node", out var sn0) && sn0.ValueKind == JsonValueKind.String
+                && v[0].TryGetProperty("target", out var st0) && ListWordOf(sn0.GetString()!, st0, kind) is { } sw0 && singles.Contains(sn0.GetString() + "." + sw0));
+        bool isList = InVersion(DslVocabulary.Batch5bSince) && DslVocabulary.EffectListShapes.TryGetValue(kind, out var lshapes) && lenOk
             && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("node", out var xn) && xn.ValueKind == JsonValueKind.String
-                && x.TryGetProperty("target", out var xt) && ListWord(xt) is { } xw && lshapes.Contains(xn.GetString() + "." + xw)
+                && x.TryGetProperty("target", out var xt) && ListWordOf(xn.GetString()!, xt, kind) is { } xw && lshapes.Contains(xn.GetString() + "." + xw)
                 && !(DslVocabulary.EffectListShapesSince.TryGetValue(xn.GetString() + "." + xw, out var lss) && !InVersion(lss))); // 0.3.48 (v0.32)
         if (count > ak.MaxEffects && !isList) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if (isList) { }
@@ -928,7 +939,8 @@ public sealed class V06Checker
                  && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v)) // 0.3.36 (§8.3)
                  && !(kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsUntapThenExtraCombatShape(v))) // 0.3.42 (§5)
             Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
-        int targeted = 0; bool hasTarget = false, sawOptional = false;
+        int targeted = 0; bool hasTarget = false, sawOptional = false, afterTable = false;
+        var sharedSeen = new HashSet<string>(StringComparer.Ordinal);
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         string? costKind = null;
         if (kind == "activated" && owner.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.GetArrayLength() == 1
@@ -984,9 +996,15 @@ public sealed class V06Checker
             if (node == "moveZone" && kind == "triggered" && F.Count == before && e.TryGetProperty("target", out var cmt) && V06Tables.IsChosenShape(cmt)
                 && !(e.TryGetProperty("destination", out var cmd) && cmd.ValueKind == JsonValueKind.String && cmd.GetString() == "hand"))
             { Fail(RejectionCauses.Unimplemented, "moveZone of a chosen permanent: only destination 'hand' is implemented"); continue; }
+            if (F.Count == before) EffectIf(e, kind, isList, spellTargets, v); // 0.3.51 (v0.35, E6b; manifest effectIf)
+            if (F.Count == before && afterTable && (iyd || iydn))
+                Fail(RejectionCauses.Constraint, "'ifYouDid' / 'ifYouDidNot' on the effect after a results table (its previous effect is ambiguous)"); // 0.3.51 (D86)
+            afterTable = node == "rollDice" && e.TryGetProperty("results", out _);
             if (F.Count != before || _lastTarget == null) continue;
             string w = _lastTarget;
-            if (w.StartsWith("target", StringComparison.Ordinal) && ak.MaxTargetedEffects is int mt && ++targeted > mt)
+            // 0.3.51 (v0.35; manifest effectLists.sameTargetSince): list effects naming the spell's `targets` word share its one target.
+            bool sharesTarget = isList && kind == "spell" && InVersion(DslVocabulary.EffectListSameTargetSince) && w == spellTargets && !sharedSeen.Add(w);
+            if (w.StartsWith("target", StringComparison.Ordinal) && !sharesTarget && ak.MaxTargetedEffects is int mt && ++targeted > mt)
                 Fail(RejectionCauses.Unimplemented, $"{kind} with more than {mt} targeted effect not implemented");
             bool shapeOk = isList ? ListShapeOk(node, w, spellTargets) : kind switch
             {
@@ -1001,6 +1019,7 @@ public sealed class V06Checker
             if (w.StartsWith("target", StringComparison.Ordinal)) hasTarget = true;
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
+        DiceResultAmounts(v, null); // 0.3.51 (v0.35, E6b)
     }
 
     /// <summary>0.3.46 (v0.30, D81): a list effect's shape; a spell's targeted effect uses its `targets`, and "its controller"
@@ -1008,6 +1027,92 @@ public sealed class V06Checker
     private string? ListWord(JsonElement t) => t.ValueKind == JsonValueKind.String ? t.GetString()
         : t.ValueKind == JsonValueKind.Object && _wordByCanon.TryGetValue("target", out var m) && m.TryGetValue(Canon(StripQuantity(t)), out var w)
             && !(DslVocabulary.TargetWordsSince.TryGetValue(w, out var ws) && !InVersion(ws)) ? w : null;
+    /// <summary>0.3.51 (v0.35, E6b; manifest spellGroups): a spell's group of a group node is the list word "group".</summary>
+    private string? ListWordOf(string node, JsonElement t, string kind)
+        => kind == "spell" && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.SpellGroupNodes.Contains(node) && V06Tables.IsSpellGroupShape(t) ? "group" : ListWord(t);
+
+    /// <summary>0.3.51 (v0.35, E6b; 608.2c; manifest effectIf): an effect's `if`, in a spell's or triggered ability's effect list only:
+    /// `is` takes `of` and `selector`, `compare` takes `left`, `op` and `right`; `of: target` needs the spell's target.</summary>
+    private void EffectIf(JsonElement e, string kind, bool isList, string? spellTargets, JsonElement list)
+    {
+        if (!e.TryGetProperty("if", out var c) || c.ValueKind != JsonValueKind.Object) return;
+        if (!(kind is "spell" or "triggered") || !isList) { Fail(RejectionCauses.Unimplemented, $"an effect's 'if' outside a spell's or triggered ability's effect list not implemented"); return; }
+        string? cond = c.TryGetProperty("condition", out var ce) && ce.ValueKind == JsonValueKind.String ? ce.GetString() : null;
+        string[] req = cond == "is" ? new[] { "of", "selector" } : new[] { "left", "op", "right" };
+        string[] forb = cond == "is" ? new[] { "left", "op", "right" } : new[] { "of", "selector" };
+        if (req.Any(f => !c.TryGetProperty(f, out _)) || forb.Any(f => c.TryGetProperty(f, out _)))
+        { Fail(RejectionCauses.Structure, $"'if' condition '{cond}' takes exactly {string.Join(", ", req)}"); return; }
+        if (cond == "is" && kind != "spell" || cond == "is" && (spellTargets == null || spellTargets == "none"))
+            Fail(RejectionCauses.Constraint, "'if' condition 'is' of 'target' needs a spell with targets");
+    }
+
+    /// <summary>0.3.51 (v0.35, E6b, D86; 706.3a-b; manifest diceResults): a rollDice `results` table.</summary>
+    private void DiceResults(JsonElement v, Ctx ctx)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() == 0) { Fail(RejectionCauses.Structure, "'results' must be a non-empty array of rows"); return; }
+        string kind = ctx.Kind ?? "";
+        if (kind is not ("spell" or "triggered")) { Fail(RejectionCauses.Unimplemented, $"a results table in a {kind} not implemented"); return; }
+        var owner = ctx.Owner!.Value;
+        int sides = owner.TryGetProperty("sides", out var sd) && sd.TryGetInt32(out int sv) ? sv : 0;
+        if (owner.TryGetProperty("count", out var cn) && cn.TryGetInt32(out int cv) && cv != 1) { Fail(RejectionCauses.Unimplemented, "a results table for more than one die not implemented"); return; }
+        var rowSpec = T.EffectNodes["rollDice"].Slots["results"].Fields!;
+        var ranges = new List<(int Min, int Max)>();
+        var ak = T.AbilityKinds[kind];
+        foreach (var row in v.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "a results row must be an object"); return; }
+            foreach (var p in row.EnumerateObject()) if (!rowSpec.ContainsKey(p.Name)) { Fail(RejectionCauses.Structure, $"unknown field '{p.Name}'"); return; }
+            if (!row.TryGetProperty("min", out var mn) || !mn.TryGetInt32(out int min) || !row.TryGetProperty("effects", out var ef) || ef.ValueKind != JsonValueKind.Array)
+            { Fail(RejectionCauses.Structure, "a results row needs an integer 'min' and an 'effects' array"); return; }
+            int? max = row.TryGetProperty("max", out var mx) ? (mx.TryGetInt32(out int mxv) ? mxv : -1) : null;
+            if (min < 1 || max is < 1) { Fail(RejectionCauses.Parameter, "a results row's 'min' and 'max' must be >= 1"); return; }
+            if (max is int m0 && m0 < min) { Fail(RejectionCauses.Constraint, "a results row's 'max' is below its 'min'"); return; }
+            if (min > sides || max > sides) { Fail(RejectionCauses.Constraint, $"a results row beyond the die's {sides} sides (a dead row: modifiers are not built, 706.2b)"); return; }
+            int hi = max ?? int.MaxValue;
+            if (ranges.Any(r => min <= r.Max && r.Min <= hi)) { Fail(RejectionCauses.Constraint, "results rows overlap"); return; }
+            ranges.Add((min, hi));
+            int n = ef.GetArrayLength();
+            if (n == 0 || n > DslVocabulary.EffectListLengthsSince.Keys.Max()) { Fail(RejectionCauses.Unimplemented, $"a results row with {n} effects not implemented"); return; }
+            foreach (var e in ef.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("node", out var nEl) || nEl.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "effect needs a string 'node'"); return; }
+                string node = nEl.GetString()!;
+                if (!T.EffectNodes.TryGetValue(node, out var en) || !InVersion(en.Since)) { Fail(RejectionCauses.Vocabulary, $"effect node '{node}' unknown"); return; }
+                if (!ak.Effects.Contains(node)) { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); return; }
+                int before = F.Count;
+                Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
+                if (F.Count != before) return;
+                if (node == "rollDice") { Fail(RejectionCauses.Unimplemented, "a roll inside a results row (roll again, 706.3c) not implemented"); return; }
+                if (e.TryGetProperty("ifYouDid", out _) || e.TryGetProperty("ifYouDidNot", out _) || e.TryGetProperty("if", out _))
+                { Fail(RejectionCauses.Unimplemented, "a results row effect with 'ifYouDid', 'ifYouDidNot' or 'if' not implemented"); return; }
+                string? w = e.TryGetProperty("target", out var t) ? ListWordOf(node, t, kind) : null;
+                if (w == null || w.StartsWith("target", StringComparison.Ordinal) || !DslVocabulary.EffectListShapes[kind].Contains(node + "." + w)
+                    || (DslVocabulary.EffectListShapesSince.TryGetValue(node + "." + w, out var lss) && !InVersion(lss)))
+                { Fail(RejectionCauses.Unimplemented, $"a results row effect '{node}' with target '{w}' not implemented (untargeted effect-list shapes only)"); return; }
+            }
+            ComputedAmounts(kind, ef, false);
+            DiceResultAmounts(ef, owner);
+        }
+    }
+
+    /// <summary>0.3.51 (v0.35, E6b; 706.2, 608.2h): amount kind diceResult needs a roll of one die before it: an earlier rollDice in the same
+    /// effects (count 1), or the roll whose results row holds it (`row`).</summary>
+    private void DiceResultAmounts(JsonElement effects, JsonElement? row)
+    {
+        if (!InVersion(DslVocabulary.Batch6bSince)) return;
+        bool rolled = row != null;
+        foreach (var e in effects.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object) continue;
+            bool uses = e.EnumerateObject().Any(p => IsDiceResult(p.Value))
+                || (e.TryGetProperty("if", out var c) && c.ValueKind == JsonValueKind.Object && c.EnumerateObject().Any(p => IsDiceResult(p.Value)));
+            if (uses && !rolled) Fail(RejectionCauses.Constraint, "amount kind 'diceResult' needs a roll of one die earlier in the same ability");
+            if (e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "rollDice")
+                rolled = !(e.TryGetProperty("count", out var cn) && cn.TryGetInt32(out int cv) && cv != 1);
+        }
+    }
+    private static bool IsDiceResult(JsonElement v) => v.ValueKind == JsonValueKind.Object && v.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "diceResult";
+
     /// <summary>0.3.49 (v0.33): "any number of target ..." (quantity {kind: upTo}, no n) names the same word (manifest zoneReturns.targetQuantity).</summary>
     private JsonElement StripQuantity(JsonElement t)
     {
@@ -1282,8 +1387,8 @@ public sealed class V06Checker
                         break;
                 }
             }
-        if (o["spell"] is JsonObject sp) chk.ReduceEffects(sp);
-        if (o["adventure"] is JsonObject adv && adv["spell"] is JsonObject asp) chk.ReduceEffects(asp); // F
+        if (o["spell"] is JsonObject sp) chk.ReduceEffects(sp, spell: true);
+        if (o["adventure"] is JsonObject adv && adv["spell"] is JsonObject asp) chk.ReduceEffects(asp, spell: true); // F
         return o;
     }
 
@@ -1305,6 +1410,7 @@ public sealed class V06Checker
     private static bool IsEachOrRandomNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDamageEachShape(d.RootElement) || V06Tables.IsRandomShape(d.RootElement); }
 
     private static bool IsGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGroupPumpShape(d.RootElement); }
+    private static bool IsSpellGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsSpellGroupShape(d.RootElement); }
 
     private static bool IsAlsoSlotNode(JsonObject e, string slot)
     {
@@ -1318,16 +1424,30 @@ public sealed class V06Checker
     private static bool IsGrantAffectedNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGrantAffectedShape(d.RootElement); }
     private static bool IsCombatNode(JsonObject v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsCombatTargetShape(d.RootElement); }
 
-    private void ReduceEffects(JsonObject owner, bool triggered = false)
+    private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;
+            // 0.3.51 (v0.35, D86): a results table's rows are effect lists of the same ability: reduced the same way.
+            if ((string?)e["node"] == "rollDice" && e["results"] is JsonArray rows)
+                foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
+            // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
+            if (spell && e["target"] is JsonObject sgo && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "") && IsSpellGroupNode(sgo))
+            { var whole = sgo.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }
+            ReduceSlots(e, triggered, skipTarget: false);
+        }
+    }
+
+    private void ReduceSlots(JsonObject e, bool triggered, bool skipTarget)
+    {
+        {
             string? alsoSlot = triggered && V06Tables.TriggerTargetImplementsAlso.TryGetValue((string)e["node"]!, out var ia) && IsAlsoSlotNode(e, ia.Slot) ? ia.Slot : null; // read before any slot is reduced
             foreach (var (slot, spec) in T.EffectNodes[(string)e["node"]!].Slots)
             {
                 if (e[slot] is not JsonNode v) continue;
+                if (skipTarget && slot == "target") continue; // 0.3.51: the caller keeps it whole
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot

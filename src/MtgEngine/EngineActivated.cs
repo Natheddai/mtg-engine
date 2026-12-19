@@ -33,7 +33,9 @@ internal sealed record ActivationTail(int StackId, int Controller) : Replacement
 /// Engine memory only (rides tails/remainders); each effect reads live state when it runs (I18).</summary>
 internal sealed record AbilityRun(int StackId, int Controller, int SourceId, string DefId, int AbilityIndex, Target? Target,
     LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects, bool LastOptionalDeclined = false, // 0.3.29: "if you do" reads it
-    ImmutableArray<Target>? AllTargets = null); // 0.3.49 (v0.33, D84): an any-number spell's legal targets (601.2c); null = Target alone
+    ImmutableArray<Target>? AllTargets = null, // 0.3.49 (v0.33, D84): an any-number spell's legal targets (601.2c); null = Target alone
+    int? TriggerObject = null, // 0.3.51 (v0.35, E6b): the object a triggered list's trigger saw (stamped at queue time, I7)
+    int? RollSeq = null); // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
 /// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
@@ -554,6 +556,9 @@ public sealed partial class GameEngine
             return RunAbilityEffects(run, i + 1, final);
         if (e.IfYouDidNot && !run.LastOptionalDeclined && (TestOptionalAblation & OptionalAblation.IgnoreIfYouDid) == 0)
             return RunAbilityEffects(run, i + 1, final);
+        // 0.3.51 (v0.35, E6b; 608.2c): an effect's own condition, read as the effect is reached (Blacksmith's Skill, the Hammer).
+        if (e.If is { } cond && (TestB6bAblation & B6bAblation.IfIgnored) == 0 && !EffectIfHolds(run, cond))
+            return RunAbilityEffects(run, i + 1, final);
         if (e.Optional)
         {
             // 603.5/608.2d: asked as it is reached. A controller who left can't choose: the effect isn't performed (INT-11: the rest
@@ -585,8 +590,7 @@ public sealed partial class GameEngine
         // already happened; a later one reads its own when it comes). A target that left reads its last-known information.
         if (e.Amount != null || e.PowerAmount != null || e.ToughnessAmount != null)
         {
-            int? tobj = run.Target is { Type: TargetType.Permanent } rt ? rt.Id : null;
-            int Now(ComputedAmount? a, int dflt) => a == null ? dflt : AmountNow(a, ctl, src, tobj, null);
+            int Now(ComputedAmount? a, int dflt) => a == null ? dflt : RunAmountNow(run, a); // 0.3.51: "the result", the trigger object
             e = e with { Value = Now(e.Amount, e.Value), Power = Now(e.PowerAmount, e.Power), Toughness = Now(e.ToughnessAmount, e.Toughness) };
         }
         switch (e.Effect)
@@ -599,7 +603,12 @@ public sealed partial class GameEngine
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();
             case CardEffect.RollDice: // 0.3.30 (706): one instruction, one event; its triggers are queued now and wait for priority
-                RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value);
+                {
+                    int? rseq = RollDiceNow(ctl, e.Sides, e.Value <= 0 ? 1 : e.Value);
+                    return RunTail(AfterRoll(run, e, rseq, next), null); // 0.3.51 (v0.35, D86): "the result" and a results table
+                }
+            case CardEffect.UntapGroup: // 0.3.51 (v0.35, E6b): untap each matching permanent (701.26b), battlefield order
+                UntapGroupNow(run, e);
                 return RunTail(next, null);
             case CardEffect.Search when e.Search != null: // I: Arid Mesa (the search happens at resolution, 605.1a)
                 return StartSearch(ctl, e.Search, cause, next);
@@ -821,8 +830,22 @@ public sealed partial class GameEngine
                 if (State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield) ids.Add(run.SourceId); // gone: affects nothing
                 break;
             case "targetCreature":
+            case "targetPermanent" or "targetArtifactOrCreature" or "targetArtifactOrCreatureYouControl" or "targetCreatureYouControl": // 0.3.51 (v0.35)
                 if (tgt != null && State.Objects.ContainsKey(tgt.Id)) ids.Add(tgt.Id);
                 break;
+            case "triggerObject": // 0.3.51 (v0.35): the object the trigger saw, if it is still that permanent (400.7); gone: no effect
+                if (run.TriggerObject is int toid && State.Objects.TryGetValue(toid, out var tob) && tob.Zone == Zone.Battlefield) ids.Add(toid);
+                if (ids.Count == 0) return;
+                break;
+            case "group": // 0.3.51 (v0.35, E6b; 611.2c): the permanents matching the selector now; the set is locked
+                {
+                    var gsel = EffectHooks.ParseSelectorCached(e.GroupSelector!);
+                    var gctx = new SelectorContext(run.SourceId, run.Controller);
+                    foreach (var id in State.Battlefield)
+                        if (State.Objects.TryGetValue(id, out var go) && Selectors.Matches(gsel, Amounts.PermanentCandidate(go, State, Cards), gctx)) ids.Add(id);
+                    if (ids.Count == 0) return; // nothing matched: no effect (as a triggered group)
+                    break;
+                }
             default:
                 {
                     var sel = Selectors.Shorthand("staticAffected", e.Word)
@@ -838,12 +861,17 @@ public sealed partial class GameEngine
                 }
         }
         string node = e.Effect switch { CardEffect.Pump => "modifyPT", CardEffect.GrantKeyword => "grantKeyword", _ => "setController" };
-        int seq = _seq; // 613.7b: the creating event's own Seq (Append assigns _seq next; the applier checks it)
-        var entry = new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, run.DefId, node, e.Power, e.Toughness, e.Word,
-            e.Duration ?? "untilEndOfTurn", null, false, seq, Keyword: e.Keyword,
-            Origin: "resolution", AffectedIds: ids.ToImmutableOrNull(), ControllerPlayer: e.Effect == CardEffect.GainControl ? run.Controller : null,
-            CreatedTurn: State.TurnNumber);
-        Append(new ContinuousCreatedEvent(0, entry));
+        // 0.3.51 (v0.35): "gains A and B": one layer-6 entry per keyword, each with its own creating event's Seq (as GrantToObject).
+        var kws = e.Effect == CardEffect.GrantKeyword && e.Keywords is { Length: > 1 } ks ? ks : ImmutableArray.Create(e.Keyword ?? "");
+        foreach (var kw in kws)
+        {
+            int seq = _seq; // 613.7b: the creating event's own Seq (Append assigns _seq next; the applier checks it)
+            var entry = new ContinuousEffectEntry(State.NextContinuousId, run.SourceId, run.DefId, node, e.Power, e.Toughness, e.Word,
+                e.Duration ?? "untilEndOfTurn", null, false, seq, Keyword: kws.Length > 1 ? kw : e.Keyword, // one keyword: as before (byte-identical)
+                Origin: "resolution", AffectedIds: ids.ToImmutableOrNull(), ControllerPlayer: e.Effect == CardEffect.GainControl ? run.Controller : null,
+                CreatedTurn: State.TurnNumber);
+            Append(new ContinuousCreatedEvent(0, entry));
+        }
     }
 
     /// <summary>Ability damage: the source's deathtouch/lifelink come from the live object, or from its last-known definition

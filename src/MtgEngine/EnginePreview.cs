@@ -79,7 +79,7 @@ public sealed partial class GameEngine
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
-        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test",
+        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
         ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestListAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
     };
 
@@ -167,7 +167,8 @@ public sealed partial class GameEngine
         bool hidden = DslVocabulary.ReadsHiddenOrRandom(q.Effect, q.Pump?.Word)
             || (q.Effect == CardEffect.EffectList && q.Pump?.List is { } ql && ql.Any(x => DslVocabulary.ReadsHiddenOrRandom(x.Effect, x.Word))); // 0.3.46 (D81)
         if (!hidden && (TestPreviewAblation & PreviewAblation.DropEveryTrigger) == 0) return false;
-        bool random = q.Effect == CardEffect.RollDice || q.Pump?.Word == "random";
+        bool random = q.Effect == CardEffect.RollDice || q.Pump?.Word == "random"
+            || (q.Effect == CardEffect.EffectList && q.Pump?.List is { } rl && rl.Any(x => x.Effect == CardEffect.RollDice)); // 0.3.51: the Hammer
         string src = Cards.TryGet(q.DefinitionId, out var d) && d != null ? d.Name : q.DefinitionId;
         p.Flag(random ? "Random" : "LeftOutHidden", $"{q.TriggerName} of {src} #{q.SourceObjectId} was left out");
         Append(new TriggerDroppedEvent(0, q.TriggerId, $"left out of the preview: {q.TriggerName}"));

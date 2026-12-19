@@ -217,7 +217,7 @@ public static class EffectHooks
     public static bool EntryAppliesTo(ContinuousEffectEntry e, GameObject obj, int controller, List<string> types, GameState state, CardDatabase cards)
     {
         if (obj.Zone != Zone.Battlefield) return false;
-        if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set; no source, no team match
+        if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true || (TestGroupReadLive && e.Target == "group"); // 611.2c: locked set; no source, no team match
         if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || !InFunctioningZone(e, src)) return false;
         if (e.Duration == "asLongAs")
         {
@@ -307,8 +307,15 @@ public static class EffectHooks
             if (!EntryAppliesTo(e, obj, controller, types, state, cards)) continue;
             ops.Add(e);
         }
-        return ops.OrderBy(e => EffectiveTimestamp(e, state)).ToList();
+        return TestReverseTimestampOrder ? ops.OrderByDescending(e => EffectiveTimestamp(e, state)).ToList() // TEST-ONLY ablation (Batch6bTests)
+            : ops.OrderBy(e => EffectiveTimestamp(e, state)).ToList();
     }
+    /// <summary>TEST-ONLY ablations (0.3.51, Batch6bTests): a resolution group entry applies to every permanent (its set read live, not
+    /// locked, 611.2c); layer 5-7 entries in reverse timestamp order (613.7).</summary>
+    internal static bool TestGroupReadLive, TestReverseTimestampOrder;
+    /// <summary>Test accessor (0.3.51): an object's layer-7 entries (7a-7c) in the order the layer module applies them (613.7).</summary>
+    internal static IReadOnlyList<ContinuousEffectEntry> Layer7Order(GameObject obj, GameState state, CardDatabase cards)
+        => LayerEntriesFor(obj, 7, DerivedController(obj, state, cards), DerivedTypes(obj, state, cards).types, state, cards);
 
     // ---- D1 Part B: layers 2 and 4 by 613.8a-c, battlefield-wide (walkthrough 2026-11-19-d1-partB-rev-and-704-3) ----
 
@@ -351,7 +358,7 @@ public static class EffectHooks
     private static bool AppliesInPass(ContinuousEffectEntry e, GameObject obj, int controller, IReadOnlyList<string> types, int? sourceController, GameState state, CardDatabase cards)
     {
         if (obj.Zone != Zone.Battlefield) return false;
-        if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true; // 611.2c: locked set
+        if (e.Origin == "resolution") return e.AffectedIds?.Contains(obj.Id) == true || (TestGroupReadLive && e.Target == "group"); // 611.2c: locked set
         if (!state.Objects.TryGetValue(e.SourceObjectId, out var src) || !InFunctioningZone(e, src)) return false;
         // Inside the layer-2/4 derivation: the running pass, not DerivedController (that is what is being computed). I23 allowlist.
         // 0.3.36 (finding, 109.5): "you" in the while clause is the source's controller, not the affected object's.

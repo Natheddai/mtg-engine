@@ -4,26 +4,26 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.50, DSL schema v0.34, `PlayerApi` 1.9.0, .NET 10 (D66). `dist/` at 0.3.50 (built from the
-  E6a part 4 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E6a part 4 (ruling `ENGINE-2026-12-19-batch6a-part4`, report `reports/2026-12-19-7e440ac.md`): scry
-  (701.22, D85), review F1 (610.3d one return batch), F2 (603.10a one exile event), F3 citations.
-- **Next:** E6b (Opus; its ruling). Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
+- **Version:** engine 0.3.51, DSL schema v0.35, `PlayerApi` 1.9.0, .NET 10 (D66). `dist/` at 0.3.51 (built from the
+  E6b code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E6b (ruling `ENGINE-2026-12-19-batch6b`, walkthrough `2026-12-19-batch6b`, review
+  `ENGINE-2026-12-19-61333c5-walkthrough-review`): spell effects until end of turn on a target or a group (611.2c),
+  effect `if`, lists of 3, dice results tables (706.2, D86), `diceResult` amount. Report `reports/2026-12-19-8e694e9.md`.
+- **Next:** per the coordinator's next ruling. Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
 - **Play:** a re-pin brings `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
   "costs N", "historic").
-- **Queued (no work now):** spell pump/grantKeyword on a group; computed spell pumps; `stats` in `watcherSource`; O-44; O-15;
+- **Queued (no work now):** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
 Green Sun's Twilight (E7a, with X); Path to Exile, Sword of the Animist, Chain Reaction (later E6a parts);
-Magmaquake, Tyvar's Stand (E7a: {X}; Magmaquake also `notKeywords` in `anyOf`); Blacksmith's Skill (spell `grantKeyword`
-on `targetPermanent`, and an "if it's an artifact creature" rider); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
+Magmaquake, Tyvar's Stand (E7a: {X}; Magmaquake also `notKeywords` in `anyOf`); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
 Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are not an engine card type yet.
-Effect lists hold at most 2 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Forge Anew (O-54); Loran's Escape (E6b grant); Path of Ancestry (O-55).
+Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Forge Anew (O-54); Path of Ancestry (O-55).
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
@@ -47,7 +47,7 @@ One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 
 - **O-34** 704.5h deathtouch damage is kept until cleanup (SBA, walkthrough first).
 - **O-35** 615.12 "damage can't be prevented" not built.
 - **O-36** `optional` and `search` through delayed triggers.
-- **O-27** Computed amounts not yet: X, dice, "this way", `triggerObject`, replacements, statics other than modifyPT, non-permanent counts.
+- **O-27** Computed amounts not yet: X, "this way", replacements, statics other than modifyPT, non-permanent counts.
 - **O-1** Faithful Aura entry (host chosen before 616.1 ordering; declared approximation).
 - **O-2** Retire the pre-Foundations damage-assignment order (510.1c-d); combat + decision type, walkthrough first.
 - **O-3** D1 cleanup residual: legendary tokens, three-copy legend batch.
@@ -61,7 +61,7 @@ One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 
 - **O-23** One-off `A2OrderGateTests` failure in 0.3.21 (record only).
 - **O-24** Retire name mode (`CommanderDefIds`/`PartnerDefIds`) for command-zone mode (903.3).
 - **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.
-- **O-32** Dice results tables and roll modifiers (706.2-3) not built.
+- **O-32** Dice results tables built (0.3.51, D86: spell and triggered, one die, untargeted rows); roll modifiers (706.3) and tables in activated abilities not built.
 - **O-30** Triggered targets: living weapon still `Unimplemented`; detail in archive.
 - **O-29** `sacrifice` is a trigger's own source only; chosen sacrifice only as an activation cost (0.3.49); no tokens in activated abilities.
 - **O-28** Not yet: a blocker blocking several attackers, "beginning of combat", "put into a graveyard from the battlefield",

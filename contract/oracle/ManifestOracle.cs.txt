@@ -609,6 +609,8 @@ public sealed class ManifestOracle
                     if (ok && alsoTarget) break;
                     // 0.3.37 (manifest v06.triggerGroups, B1): a triggered effect's group target needs no word (of, mode, fields, nodes' MINOR).
                     if (ok && pos == "target" && kind == "triggered" && GroupTarget(v, owner)) break;
+                    // 0.3.51 (manifest v06.spellGroups): a spell's group target; its list word is spellGroups.word.
+                    if (ok && pos == "target" && kind == "spell" && SpellGroup(v, Str(owner, "node"))) { lastWord = V.GetProperty("spellGroups").GetProperty("word").GetString(); break; }
                     // 0.3.37 (manifest v06.triggerTargetAny): a chosen target of any controller for these nodes (of, mode, fields, since).
                     if (ok && w == null && pos == "target" && kind == "triggered" && V.TryGetProperty("triggerTargetAny", out var tta)
                         && int.Parse(tta.GetProperty("since").GetString()!.Split('.')[1]) <= minor && Str(owner, "node") is string tan && Has(tta.GetProperty("nodes"), tan)
@@ -648,6 +650,7 @@ public sealed class ManifestOracle
             case "costs": Costs(v, kind); break;
             case "additionalCosts": AdditionalCosts(v); break; // 0.3.48 (manifest v06.spellAdditionalCosts)
             case "effects": Effects(v, kind, owner); break;
+            case "results": { var keep = lastWord; DiceResultsO(v, kind, owner); lastWord = keep; } break; // 0.3.51 (manifest v06.diceResults)
             case "abilities": // 0.3.27 (manifest type "abilities"): a token's own abilities, judged as a card's
                 if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
                 { var keep = lastWord; foreach (var ab in v.EnumerateArray()) Ability(ab, 0); lastWord = keep; }
@@ -943,8 +946,16 @@ public sealed class ManifestOracle
         // 0.3.46 (manifest v06.effectLists): a spell's or triggered ability's list, each effect a listed node.word (checked per effect
         // below, with the spell targets its word needs); the count rules give way to the list's.
         JsonElement el = default, lshapes = default;
+        // 0.3.51 (v0.35, E6b): lengths by MINOR (lengthsSince), and a one-effect spell of a `singles` shape is a list of one.
         bool isList = V.TryGetProperty("effectLists", out el) && InVersion(el) && Prop(el.GetProperty("shapes"), kind, out lshapes)
-            && count == el.GetProperty("maxEffects").GetInt32();
+            && (count >= 2 && count <= ListMaxAt(el) || count == 1 && ListSingle(el, kind, v[0]));
+        var lsh = lshapes;
+        bool LShape(string key) => Has(lsh, key) && !(Prop(el, "shapesSince", out var lss) && Prop(lss, key, out var lsv) && int.Parse(lsv.GetString()!.Split('.')[1]) > minor);
+        // the list as the checker judges it: every effect a listed node.word at this MINOR
+        bool trueList = isList && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") is string xn && Prop(x, "target", out var xt)
+            && ListWordO(xn, xt, kind) is string xw && LShape(xn + "." + xw));
+        var sharedSeen = new HashSet<string>(StringComparer.Ordinal);
+        bool afterTable = false;
         var listWords = new List<string?>();
         if (isList) { }
         else if (count > ak.GetProperty("maxEffects").GetInt32()) Bad("Constraint");
@@ -1009,9 +1020,18 @@ public sealed class ManifestOracle
                     && !(Prop(e, tslot.GetString()!, out var tsv) && TriggerTargetShape(tsv, tt)) && !alsoOk) { Bad("Unimplemented"); continue; }
             }
             if (isList) listWords.Add(bad.Count == before ? lastWord : null);
+            if (bad.Count == before) EffectIfO(e, kind, trueList, spellTargets); // 0.3.51 (manifest v06.effectIf)
+            {
+                bool iyd2 = Prop(e, "ifYouDid", out var iv2) && iv2.ValueKind == JsonValueKind.True, iydn2 = Prop(e, "ifYouDidNot", out var inv2) && inv2.ValueKind == JsonValueKind.True;
+                if (bad.Count == before && afterTable && (iyd2 && AfterTableForbids("ifYouDid") || iydn2 && AfterTableForbids("ifYouDidNot"))) Bad("Constraint"); // 0.3.51 (diceResults.afterTableForbids)
+                afterTable = node == "rollDice" && Prop(e, "results", out _);
+            }
             if (bad.Count != before || lastWord == null) continue;
             string w = lastWord;
-            if (w.StartsWith("target", StringComparison.Ordinal) && Prop(ak, "maxTargetedEffects", out var mt) && ++targeted > mt.GetInt32()) Bad("Unimplemented");
+            // 0.3.51 (manifest effectLists.sameTargetSince): list effects naming the spell's `targets` word share its one target.
+            bool sharesTarget = trueList && kind == "spell" && Prop(el, "sameTargetSince", out var sts) && int.Parse(sts.GetString()!.Split('.')[1]) <= minor
+                && w == spellTargets && !sharedSeen.Add(w);
+            if (w.StartsWith("target", StringComparison.Ordinal) && !sharesTarget && Prop(ak, "maxTargetedEffects", out var mt) && ++targeted > mt.GetInt32()) Bad("Unimplemented");
             bool shape = isList ? ListShape(el, lshapes, node, w, spellTargets) : kind switch
             {
                 "spell" => M.GetProperty("spellTriples").EnumerateArray().Any(t => Str(t, "node") == node && Str(t, "target") == w && Str(t, "targets") == (spellTargets ?? "none")),
@@ -1025,12 +1045,114 @@ public sealed class ManifestOracle
         }
         // 0.3.46: not every effect a listed shape: the ordinary count rules apply after all.
         if (isList && (listWords.Count != count || listWords.Any(x => x == null)
-            || v.EnumerateArray().Zip(listWords).Any(p => !Has(lshapes, Str(p.First, "node") + "." + p.Second))))
+            || v.EnumerateArray().Zip(listWords).Any(p => !LShape(Str(p.First, "node") + "." + p.Second))))
         {
             if (count > ak.GetProperty("maxEffects").GetInt32()) Bad("Constraint");
             else if (Prop(ak, "implementedEffectsMax", out var emx2) ? count > emx2.GetInt32() : count != ak.GetProperty("implementedEffects").GetInt32()) Bad("Unimplemented");
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
+        DiceResultAmountsO(v, false); // 0.3.51 (manifest v06.diceResults.amount)
+    }
+
+    // ---------------------------------------------------------------- 0.3.51 (v0.35, E6b): lists, `if`, results tables
+    /// <summary>manifest effectLists.lengthsSince: the longest list at this MINOR (maxEffects when the key is absent).</summary>
+    private int ListMaxAt(JsonElement el)
+        => Prop(el, "lengthsSince", out var ls) ? ls.EnumerateObject().Where(x => int.Parse(x.Value.GetString()!.Split('.')[1]) <= minor).Select(x => int.Parse(x.Name)).DefaultIfEmpty(0).Max()
+            : el.GetProperty("maxEffects").GetInt32();
+    /// <summary>manifest effectLists.singles: a one-effect list of a listed node.word, from singlesSince.</summary>
+    private bool ListSingle(JsonElement el, string kind, JsonElement e)
+        => Prop(el, "singles", out var sg) && Prop(sg, kind, out var sk) && Prop(el, "singlesSince", out var ssn) && int.Parse(ssn.GetString()!.Split('.')[1]) <= minor
+            && e.ValueKind == JsonValueKind.Object && Str(e, "node") is string n && Prop(e, "target", out var t) && ListWordO(n, t, kind) is string w && Has(sk, n + "." + w);
+    /// <summary>A list effect's word: a spell's group (manifest spellGroups) is its `word`; a string is itself; a selector, its target word.</summary>
+    private string? ListWordO(string node, JsonElement t, string kind)
+    {
+        if (kind == "spell" && SpellGroup(t, node)) return V.GetProperty("spellGroups").GetProperty("word").GetString();
+        if (t.ValueKind == JsonValueKind.String) return t.GetString();
+        if (t.ValueKind != JsonValueKind.Object) return null;
+        if (ZrOn(out var zr)) return ZrWord(t, zr);
+        if (!(wordOf.TryGetValue("target", out var m) && m.TryGetValue(Canon(t), out var w))) return null;
+        return V.TryGetProperty("targetWordsSince", out var tws) && Prop(tws, w, out var twv) && int.Parse(twv.GetString()!.Split('.')[1]) > minor ? null : w;
+    }
+    /// <summary>manifest spellGroups: a spell's node in `nodes` on a group (of, mode as given; only `fields`), from `since`.</summary>
+    private bool SpellGroup(JsonElement t, string? node)
+        => V.TryGetProperty("spellGroups", out var g) && InVersion(g) && node != null && Has(g.GetProperty("nodes"), node)
+            && t.ValueKind == JsonValueKind.Object && Str(t, "of") == Str(g, "of") && Str(t, "mode") == Str(g, "mode")
+            && t.EnumerateObject().All(x => Has(g.GetProperty("fields"), x.Name));
+    private bool AfterTableForbids(string flag) => V.TryGetProperty("diceResults", out var dr) && InVersion(dr) && Prop(dr, "afterTableForbids", out var af) && Has(af, flag);
+    /// <summary>manifest effectIf: an effect's `if` in a list of these kinds only; each condition's required and forbidden fields; `is`
+    /// with needsSpellTargets wants a spell with targets.</summary>
+    private void EffectIfO(JsonElement e, string kind, bool trueList, string? spellTargets)
+    {
+        if (!Prop(e, "if", out var c) || c.ValueKind != JsonValueKind.Object) return;
+        var ei = V.GetProperty("effectIf");
+        if (!Has(ei.GetProperty("kinds"), kind) || (Flag(ei, "listOnly") && !trueList)) { Bad("Unimplemented"); return; }
+        if (!Prop(ei.GetProperty("conditions"), Str(c, "condition") ?? "", out var cs)) { Bad("Structure"); return; }
+        if (cs.GetProperty("required").EnumerateArray().Any(f => !Prop(c, f.GetString()!, out _)) || cs.GetProperty("forbidden").EnumerateArray().Any(f => Prop(c, f.GetString()!, out _)))
+        { Bad("Structure"); return; }
+        if (Flag(cs, "needsSpellTargets") && (kind != "spell" || spellTargets == null || spellTargets == "none")) Bad("Constraint");
+    }
+    /// <summary>manifest diceResults: a rollDice `results` table (the checker's order: the first failure decides).</summary>
+    private void DiceResultsO(JsonElement v, string? kind, JsonElement owner)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() == 0) { Bad("Structure"); return; }
+        var dr = V.GetProperty("diceResults");
+        if (kind == null || !Has(dr.GetProperty("kinds"), kind)) { Bad("Unimplemented"); return; }
+        int sides = Prop(owner, "sides", out var sd) && sd.TryGetInt32(out int sv) ? sv : 0;
+        if (Prop(owner, "count", out var cn) && cn.TryGetInt32(out int cv) && cv > dr.GetProperty("maxDice").GetInt32()) { Bad("Unimplemented"); return; }
+        var rowSpec = V.GetProperty("effects").GetProperty("rollDice").GetProperty("slots").GetProperty("results").GetProperty("fields");
+        var ak = V.GetProperty("abilityKinds").GetProperty(kind);
+        var lsh = V.GetProperty("effectLists").GetProperty("shapes").GetProperty(kind);
+        var ranges = new List<(int Min, int Max)>();
+        foreach (var row in v.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object) { Bad("Structure"); return; }
+            if (row.EnumerateObject().Any(p => !Prop(rowSpec, p.Name, out _))) { Bad("Structure"); return; }
+            if (!Prop(row, "min", out var mn) || !mn.TryGetInt32(out int min) || !Prop(row, "effects", out var ef) || ef.ValueKind != JsonValueKind.Array) { Bad("Structure"); return; }
+            int? max = Prop(row, "max", out var mx) ? (mx.TryGetInt32(out int mxv) ? mxv : -1) : null;
+            if (min < 1 || max is < 1) { Bad("Parameter"); return; }
+            if (max is int m0 && m0 < min) { Bad("Constraint"); return; }
+            if (min > sides || max > sides) { Bad("Constraint"); return; }
+            int hi = max ?? int.MaxValue;
+            if (ranges.Any(r => min <= r.Max && r.Min <= hi)) { Bad("Constraint"); return; }
+            ranges.Add((min, hi));
+            int n = ef.GetArrayLength();
+            if (n == 0 || n > dr.GetProperty("maxRowEffects").GetInt32()) { Bad("Unimplemented"); return; }
+            foreach (var e in ef.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object || Str(e, "node") is not string node) { Bad("Structure"); return; }
+                if (!V.GetProperty("effects").TryGetProperty(node, out var en) || !InVersion(en)) { Bad("Vocabulary"); return; }
+                if (!Has(ak.GetProperty("effects"), node)) { Bad("Slot"); return; }
+                int b = bad.Count; var keep = lastWord;
+                Fields(e, en.GetProperty("slots"), kind, null, e, "node");
+                lastWord = keep;
+                if (bad.Count != b) return;
+                if (node == "rollDice") { Bad("Unimplemented"); return; }
+                if (e.EnumerateObject().Any(p => p.Name is "ifYouDid" or "ifYouDidNot" or "if" && !Has(dr.GetProperty("rowFlags"), p.Name))) { Bad("Unimplemented"); return; }
+                string? w = Prop(e, "target", out var t) ? ListWordO(node, t, kind) : null;
+                bool listed = w != null && Has(lsh, node + "." + w) && !(Prop(V.GetProperty("effectLists"), "shapesSince", out var lss) && Prop(lss, node + "." + w, out var lsv)
+                    && int.Parse(lsv.GetString()!.Split('.')[1]) > minor);
+                if (w == null || (Str(dr, "rowTargets") == "none" && w.StartsWith("target", StringComparison.Ordinal)) || !listed) { Bad("Unimplemented"); return; }
+            }
+            ComputedAmounts(kind, ef, false);
+            DiceResultAmountsO(ef, true);
+        }
+    }
+    /// <summary>manifest diceResults.amount (706.2): that amount kind needs a roll of one die before it in the same effects, or the
+    /// table's row it is in.</summary>
+    private void DiceResultAmountsO(JsonElement effects, bool inRow)
+    {
+        if (!V.TryGetProperty("diceResults", out var dr) || !InVersion(dr)) return;
+        string k = dr.GetProperty("amount").GetString()!;
+        int maxDice = dr.GetProperty("maxDice").GetInt32();
+        bool IsK(JsonElement x) => x.ValueKind == JsonValueKind.Object && Str(x, "kind") == k;
+        bool rolled = inRow;
+        foreach (var e in effects.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object) continue;
+            bool uses = e.EnumerateObject().Any(p => IsK(p.Value)) || (Prop(e, "if", out var c) && c.ValueKind == JsonValueKind.Object && c.EnumerateObject().Any(p => IsK(p.Value)));
+            if (uses && !rolled) Bad("Constraint");
+            if (Str(e, "node") == "rollDice") rolled = !(Prop(e, "count", out var cn) && cn.TryGetInt32(out int cv) && cv > maxDice);
+        }
     }
 
     /// <summary>0.3.46 (manifest v06.effectLists): a list effect's node.word is listed, and a targeted word needs the spell's
