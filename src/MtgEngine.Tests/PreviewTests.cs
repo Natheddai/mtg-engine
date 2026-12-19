@@ -42,7 +42,7 @@ public static class PreviewTests
     }
     private static int One(GameEngine eng, string def, int p, int skip = 0)
         => eng.State.Battlefield.Where(x => eng.State.Objects[x].DefinitionId == def && eng.State.Objects[x].ControllerIndex == p).OrderBy(x => x).Skip(skip).First();
-    private static CombatProposal Attack(int seat, (int Id, int Def)[] attacks, (int Blocker, int Attacker)[]? blocks = null)
+    internal static CombatProposal Attack(int seat, (int Id, int Def)[] attacks, (int Blocker, int Attacker)[]? blocks = null)
         => new(seat, attacks.Select(a => new AttackAssignment(a.Id, a.Def)).ToImmutableArray(),
             (blocks ?? Array.Empty<(int, int)>()).Select(b => new BlockAssignment(b.Blocker, b.Attacker)).ToImmutableArray(), ImmutableArray<BlockerOrderProposal>.Empty);
 
@@ -607,7 +607,7 @@ public static class PreviewTests
         finally { GameEngine.TestPreviewAblation = GameEngine.PreviewAblation.None; CostModifierTests.Finish(eng); }
     }
     /// <summary>Every library, and every hand but seat's, gets its definitions rotated (ids, zones and counts stay).</summary>
-    private static GameState Permuted(GameState s, int seat)
+    internal static GameState Permuted(GameState s, int seat)
     {
         var objs = s.Objects.ToBuilder();
         foreach (var pl in s.Players)
@@ -624,7 +624,7 @@ public static class PreviewTests
         }
         return s with { Objects = objs.ToImmutable() };
     }
-    private static string Describe(CombatPreview pv) => System.Text.Json.JsonSerializer.Serialize(pv);
+    internal static string Describe(CombatPreview pv) => System.Text.Json.JsonSerializer.Serialize(pv);
 
     /// <summary>Ablation (b): the drop off with redaction on: the search trigger is no longer named LeftOutHidden.</summary>
     [MtgTest]
@@ -799,6 +799,8 @@ public static class PreviewTests
             "Drive", "FlagSuffix", "RunCombat",
             // 0.3.42 (Thorin, 603.12): reads only the Seq of the event it appended just before, in the same call (the sandbox's own)
             "ResolveAttachManyThenReflexive",
+            // 0.3.49 (D84; 400.7): which objects the previous effect of the same resolution exiled; reads back no further than the sandbox's floor
+            "ExiledByPreviousEffect",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();

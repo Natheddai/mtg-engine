@@ -16,7 +16,7 @@ namespace MtgEngine;
 /// <summary>Choices made so far for the activation in progress (engine memory, like PendingCast; nothing is logged until commit).</summary>
 internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, int Player, ImmutableArray<Target> Targets, bool TargetsChosen,
     ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null, ImmutableArray<ManaSourceOption>? ManaSources = null,
-    ImmutableArray<string> HybridAs = default); // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
+    ImmutableArray<string> HybridAs = default, ImmutableArray<int>? SacrificeIds = null); // 0.3.49: SacrificeIds, a chosen sacrifice cost (D84) // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
 
 /// <summary>A routed (pausable) cost still to pay: intent only. No proposed event, no Seq, no precomputed life total.</summary>
 internal abstract record CostStep;
@@ -32,7 +32,8 @@ internal sealed record ActivationTail(int StackId, int Controller) : Replacement
 /// <summary>0.3.2: one run of an ability's effect list (a resolving stack ability, or a mana ability with StackId -1).
 /// Engine memory only (rides tails/remainders); each effect reads live state when it runs (I18).</summary>
 internal sealed record AbilityRun(int StackId, int Controller, int SourceId, string DefId, int AbilityIndex, Target? Target,
-    LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects, bool LastOptionalDeclined = false); // 0.3.29: "if you do" reads it
+    LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects, bool LastOptionalDeclined = false, // 0.3.29: "if you do" reads it
+    ImmutableArray<Target>? AllTargets = null); // 0.3.49 (v0.33, D84): an any-number spell's legal targets (601.2c); null = Target alone
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
 /// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
@@ -159,6 +160,10 @@ public sealed partial class GameEngine
             if (o.Zone != Zone.Battlefield) return $"{name} is not on the battlefield.";
             if (EffectHooks.Ctl(o, State, Cards, StoredCtl.Actions) != player) return $"You do not control {name} (602.2)."; // I23
         }
+        else if (ab.Zone == "graveyard") // 0.3.49 (v0.33, D84; 113.6, 602.2): an ability that works only while its card is in your graveyard
+        {
+            if (o.Zone != Zone.Graveyard || o.OwnerIndex != player || !State.Players[player].Graveyard.Contains(objId)) return $"{name} is not in your graveyard.";
+        }
         else if (o.Zone != Zone.Hand || !State.Players[player].Hand.Contains(objId)) return $"{name} is not in your hand.";
         if (ab.Timing == "sorcery" && !CanPlaySorcerySpeed(player))
             return $"{name}: activate only as a sorcery (602.5d): your main phase, empty stack.";
@@ -181,6 +186,7 @@ public sealed partial class GameEngine
         if (k.DiscardSelf && !(o.Zone == Zone.Hand && State.Players[player].Hand.Contains(objId))) return $"{name} is not in your hand to discard (118.3).";
         if (k.DiscardCount > 0 && DiscardCandidates(player, objId, ab).Length < k.DiscardCount) return $"Not enough cards in hand to discard {k.DiscardCount} (118.3).";
         if (k.PayLife > 0 && State.Players[player].Life < k.PayLife) return $"Can't pay {k.PayLife} life with {State.Players[player].Life} (119.4).";
+        if (k.SacrificeSelector != null && SacrificeCandidates(player, k.SacrificeSelector).IsEmpty) return $"{name}: you control nothing to sacrifice for its cost (118.3, 701.21a).";
         // D53. 0.3.22 (ruling 11dcff7, 601.2c then 601.2f via 602.2b): a targeted ability is priced per target (a modifier may
         // depend on the target, and ward is per target), so its affordability is AbilityTargetOptions' (some legal target makes it
         // payable), which every caller checks. An untargeted ability is priced here.
@@ -194,6 +200,14 @@ public sealed partial class GameEngine
                 ? CantPayMessage($"activate {name}", m, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab)))
                 : $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
         return null;
+    }
+
+    /// <summary>0.3.49 (v0.33, D84; 701.21a, I21, I23): the permanents the player controls that match a "sacrifice a [selector]" cost.</summary>
+    private ImmutableArray<int> SacrificeCandidates(int player, string selector)
+    {
+        var sel = EffectHooks.ParseSelectorCached(selector);
+        return State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var p) && EffectHooks.Ctl(p, State, Cards, StoredCtl.Actions) == player
+            && Selectors.Matches(sel, Amounts.FullCandidate(p, State, Cards), new SelectorContext(-1, player))).ToImmutableArray();
     }
 
     private ImmutableArray<int> DiscardCandidates(int player, int sourceId, ActivatedDef ab)
@@ -231,9 +245,10 @@ public sealed partial class GameEngine
     private IEnumerable<(AvailableAction Action, bool NeedsMana)> AvailableAbilities(int pi)
     {
         var pl = State.Players[pi];
-        foreach (var id in State.Battlefield.Concat(pl.Hand))
+        foreach (var id in State.Battlefield.Concat(pl.Hand).Concat(pl.Graveyard)) // 0.3.49 (D84): and graveyard abilities
         {
             if (!State.Objects.TryGetValue(id, out var o) || !AbilityDefOf(o, out var def) || def.Activated == null) continue;
+            if (o.Zone == Zone.Graveyard && !def.Activated.Any(x => x.Zone == "graveyard")) continue;
             foreach (var ab in def.Activated)
             {
                 var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards), IsManaAbility = ab.IsManaAbility, TargetsRequired = ab.TargetsRequired };
@@ -294,6 +309,17 @@ public sealed partial class GameEngine
             else
             {
                 Pending = new AbilityCostChoiceRequest(NextReq(), a.Player, o.Id, ab.Index, "discard", ab.Costs.DiscardCount, sets) { Cancelable = true };
+                return SubmitResult.Success();
+            }
+        }
+        if (ab.Costs.SacrificeSelector is string ssel && a.SacrificeIds == null)
+        {
+            // 0.3.49 (v0.33, D84; 601.2h via 602.2b, 701.21a): which permanent pays "sacrifice a [selector]" (asked when there is a choice).
+            var cands = SacrificeCandidates(a.Player, ssel);
+            if (cands.Length == 1) a = _activation = a with { SacrificeIds = cands };
+            else
+            {
+                Pending = new AbilityCostChoiceRequest(NextReq(), a.Player, o.Id, ab.Index, "sacrifice", 1, cands.Select(c => ImmutableArray.Create(c)).ToImmutableArray()) { Cancelable = true };
                 return SubmitResult.Success();
             }
         }
@@ -381,7 +407,7 @@ public sealed partial class GameEngine
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale cost request).");
         if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
-        _activation = a with { DiscardIds = req.Options[resp.OptionIndex] };
+        _activation = req.CostKind == "sacrifice" ? a with { SacrificeIds = req.Options[resp.OptionIndex] } : a with { DiscardIds = req.Options[resp.OptionIndex] };
         return ContinueActivationChoices();
     }
 
@@ -423,7 +449,7 @@ public sealed partial class GameEngine
         // 0.3.34 (601.2g): the staged sources after the announcement (602.2a), before any cost (601.2h). 0.3.40 (D75): a sacrificed
         // source's routed move can pause, so the rest of the payment rides ActivationPayTail.
         CommitSources(a.Player, a.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty,
-            new ActivationPayTail(a.Player, o.Id, sid, ab.Costs, cost, a.GenericFrom, a.HybridAs, a.DiscardIds, tail));
+            new ActivationPayTail(a.Player, o.Id, sid, ab.Costs, cost, a.GenericFrom, a.HybridAs, a.DiscardIds, tail) { SacrificeIds = a.SacrificeIds ?? ImmutableArray<int>.Empty });
     }
 
     /// <summary>0.3.40 (D75): the activation's costs after its staged sources, in the slice-B order: mana, tap/untap, counters, then
@@ -444,6 +470,7 @@ public sealed partial class GameEngine
         foreach (var id in t.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, t.Player, "discarded (cost)"));
         if (t.Costs.DiscardSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Hand, t.Player, "discarded (cost)"));
         if (t.Costs.SacrificeSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Battlefield, t.Player, "sacrificed (cost)"));
+        foreach (var id in t.SacrificeIds) steps.Add(new CostMoveStep(id, Zone.Battlefield, t.Player, "sacrificed (cost)")); // 0.3.49 (D84)
         return RunActivationSteps(t.StackId, steps.ToImmutable(), t.Tail, resume: false);
     }
 

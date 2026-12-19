@@ -561,7 +561,7 @@ public static partial class FuzzTests
                     }
                 case TargetSelectionRequest tr:
                     {
-                        if (tr.Options.IsEmpty) throw new Exception($"seed {seed}: no target options but request emitted.");
+                        if (tr.Options.IsEmpty && tr.Min is not 0) throw new Exception($"seed {seed}: no target options but request emitted.");
                         var r = AnswerCastTargets(eng, tr, rng);
                         if (!r.Ok) throw new Exception($"seed {seed}: target rejected: {r.Rejection}");
                         break;
@@ -939,6 +939,14 @@ public static partial class FuzzTests
     /// agent sends. Extra random draws happen only after a refusal, so a game with none is unchanged.</summary>
     internal static SubmitResult AnswerCastTargets(GameEngine eng, TargetSelectionRequest tr, Random rng)
     {
+        if (tr.Min is int mn && tr.Max is int mx) // 0.3.49 (PlayerApi 1.8.0): any number of targets: a random count of different options
+        {
+            var pick = tr.Options.OrderBy(_ => rng.Next()).Take(rng.Next(mn, mx + 1)).Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
+            var ra = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex, pick));
+            if (ra.Ok) return ra;
+            FuzzTargetCancels++;
+            return eng.SubmitDecision(new CancelResponse(tr.RequestId, tr.PlayerIndex));
+        }
         var first = tr.Options[rng.Next(tr.Options.Length)];
         var r = eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, tr.PlayerIndex, ImmutableArray.Create(new Target(first.Type, first.Id))));
         if (r.Ok) return r;

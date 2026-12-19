@@ -74,6 +74,12 @@ public sealed record GameObject(
 /// 0.3.42 (v0.28, walkthrough 2026-12-17-batch4 §6; 601.3): FromGraveyard = "you may cast target card from your graveyard this
 /// turn" (Norika): cast only, never a land play; it ends when the card leaves the graveyard (400.7) and, with UntilEndOfTurn, at
 /// cleanup (514.2). Both default false and are omitted from logs and state (older bytes unchanged).</summary>
+/// <summary>0.3.49 (v0.33, D84; 610.3, 400.7): cards an effect exiled that return to the battlefield later. LinkId is the Seq of the
+/// ExileLinkCreatedEvent. SourceObjectId: the permanent whose leaving returns them ("until ~ leaves the battlefield", Banishing Light),
+/// or -1 for a delayed return (Eerie Interlude: its delayed trigger names the link). ExiledIds are the cards' ids in exile; one that
+/// left exile is a new object (400.7) and doesn't return. Under: "owner" or "you" (Controller, the ability's controller).</summary>
+public sealed record ExileLink(int LinkId, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under);
+
 public sealed record PlayPermission(int ObjectId, int Player, string Rule,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false);

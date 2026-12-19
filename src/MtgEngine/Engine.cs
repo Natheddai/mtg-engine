@@ -2411,7 +2411,7 @@ public sealed partial class GameEngine
         if (!CanCastNow(req.PlayerIndex, def))
             return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
         if (CastProhibited(req.PlayerIndex) is string cpw) return SubmitResult.Fail($"{def.Name} can't be cast: {cpw}"); // 0.3.42 (§4; 101.2, I15)
-        if (def.NeedsTargets && LegalTargetOptions(def, req.PlayerIndex).IsEmpty)
+        if (def.NeedsTargets && !def.AnyNumberOfTargets && LegalTargetOptions(def, req.PlayerIndex).IsEmpty) // 0.3.49: "any number" may be zero (601.2c)
             return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
         if (!SpellDiscardPayable(req.PlayerIndex, def, handCardId)) // 0.3.48 (D83; 601.2h, I15): nothing staged, this request stays pending
             return SubmitResult.Fail(SpellDiscardRefusal(req.PlayerIndex, def, handCardId));
@@ -2427,7 +2427,8 @@ public sealed partial class GameEngine
         {
             var options = LegalTargetOptions(def, req.PlayerIndex);
             _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false);
-            Pending = new TargetSelectionRequest(NextReq(), req.PlayerIndex, handCardId, def.Id, def.TargetType, options) { Cancelable = true };
+            Pending = new TargetSelectionRequest(NextReq(), req.PlayerIndex, handCardId, def.Id, def.TargetType, options)
+                { Cancelable = true, Min = def.AnyNumberOfTargets ? 0 : null, Max = def.AnyNumberOfTargets ? options.Length : null }; // 0.3.49 (D84)
             return SubmitResult.Success();
         }
         else
@@ -2442,7 +2443,11 @@ public sealed partial class GameEngine
         if (_cast == null || _cast.HandCardId != req.HandCardId)
             return SubmitResult.Fail("No matching cast in progress (stale target request).");
         var def = Cards.Get(req.DefinitionId);
-        if (resp.Targets.Length != def.TargetsRequired)
+        if (def.AnyNumberOfTargets) // 0.3.49 (D84; 601.2c, 115.3): any number, each object chosen once
+        {
+            if (resp.Targets.Distinct().Count() != resp.Targets.Length) return SubmitResult.Fail($"{def.Name}: the same target can't be chosen twice (115.3).");
+        }
+        else if (resp.Targets.Length != def.TargetsRequired)
             return SubmitResult.Fail($"{def.Name} needs exactly {def.TargetsRequired} target(s).");
         foreach (var t in resp.Targets)
         {
@@ -3616,6 +3621,7 @@ public sealed partial class GameEngine
         CardEffect.DestroyTargetCreature when TestDestroyCreatureOnly => "targetCreature", // TEST-ONLY ablation (Batch6aDestroyTests)
         CardEffect.DestroyTargetCreature => def.TargetType switch // 0.3.47 (v0.31, E6a): destroy of any permanent type, by its word
         { "permanent" => "targetPermanent", "artifact" => "targetArtifact", "enchantment" => "targetEnchantment", _ => "targetCreature" },
+        CardEffect.MoveZoneTo when def.TargetType == "creatureYouControl" => "targetCreatureYouControl", // 0.3.49 (v0.33): the blink list (Cloudshift)
         CardEffect.CopyPermanent or CardEffect.AddCounters or CardEffect.MoveZoneTo => "targetCreature",
         CardEffect.CounterTargetSpell or CardEffect.CopySpell => "targetSpell",
         CardEffect.Attach => "targetCreatureYouControl", // AE: equip (702.6a), the controller read through the derived view (301.5b)
@@ -3647,6 +3653,7 @@ public sealed partial class GameEngine
 
     private ImmutableArray<TargetOption> LegalTargetOptions(CardDefinition def, int caster)
     {
+        if (GraveyardCardTargetOf(def) is Selector gsel) return GraveyardTargetOptions(gsel, caster, -1); // 0.3.49 (v0.33, D84): an activated ability's card in your graveyard
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         var sel = SpellTargetSelector(def);
         // 0.3.1 fix: LoseLife with a chosen player was missing here, so a targeted loseLife spell had no options (never castable).
@@ -3660,7 +3667,7 @@ public sealed partial class GameEngine
             // target a creature on the battlefield; hexproof/ward apply equally (702.11/702.21).
             // DamageAny with targetType any/player/opponent additionally (or exclusively)
             // offers players; planeswalkers have no engine kind yet, so "any" = creatures + players.
-            bool wantCreatures = def.TargetType is "creature" or "any"
+            bool wantCreatures = def.TargetType is "creature" or "any" or "creatureYouControl"
                 || def.Effect == CardEffect.GrantKeyword // G1: permanents, the selector (artifact or creature you control) decides
                 || (def.Effect == CardEffect.DestroyTargetCreature && def.TargetType is "permanent" or "artifact" or "enchantment") // 0.3.47 (v0.31): the word's selector decides
                 || (def.Effect != CardEffect.DamageAny && def.TargetType is "" or null);
@@ -3699,8 +3706,15 @@ public sealed partial class GameEngine
         return b.ToImmutable();
     }
 
+    /// <summary>0.3.49 (v0.33, D84): an ability's spell view whose target is a card in its controller's graveyard (TargetType "card",
+    /// the selector in TargetQuality, `zone` left out: the engine reads the graveyard from the shape).</summary>
+    private static Selector? GraveyardCardTargetOf(CardDefinition def)
+        => def.TargetType == "card" && def.TargetQuality != null ? EffectHooks.ParseSelectorCached(def.TargetQuality) : null;
+
     private string? ValidateTarget(CardDefinition def, Target t, int caster)
     {
+        if (GraveyardCardTargetOf(def) is Selector gsel) // 0.3.49 (v0.33, D84; 115.1, 400.7): still that card, still in your graveyard
+            return t.Type == TargetType.Card && GraveyardTargetLegal(gsel, t.Id, caster) ? null : $"Target {t.Type} {t.Id} is not a legal card in your graveyard.";
         var sel = SpellTargetSelector(def);
         switch (def.Effect)
         {
@@ -3799,6 +3813,7 @@ public sealed partial class GameEngine
                 continue;
             }
 
+            if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3a): the linked-exile watcher, before state-based actions
             if (SbaStep()) continue;
 
             // 800.4j (§B3): the turn continues without an active player. Pre-Part-B behaviour only under the ablation.
@@ -4501,6 +4516,7 @@ public sealed partial class GameEngine
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }
+            if (top.Effect == CardEffect.ReturnLinked) { ResolveReturnLinked(top); return; } // 0.3.49 (v0.33, D84; 603.7): Eerie Interlude's return
             if (top.Effect == CardEffect.AttackingCopies) { ResolveAttackingCopies(top); return; } // 0.3.42 (§9; 702.116a): myriad
             if (top.Effect == CardEffect.ExileMarkedTokens) { ResolveExileMarked(top); return; } // 0.3.42 (§9): its end-of-combat exile
             if (top.Effect is CardEffect.ExtraCombat or CardEffect.UntapTriggerObject)

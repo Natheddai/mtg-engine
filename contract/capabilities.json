@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.48",
-  "dsl": "0.32",
+  "engine": "0.3.49",
+  "dsl": "0.33",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -33,7 +33,8 @@
     "0.29",
     "0.30",
     "0.31",
-    "0.32"
+    "0.32",
+    "0.33"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -411,7 +412,8 @@
     "targetArtifactOrCreatureYouControl",
     "targetPermanent",
     "targetArtifact",
-    "targetEnchantment"
+    "targetEnchantment",
+    "targetCreatureYouControl"
   ],
   "spellTriples": [
     {
@@ -3145,6 +3147,7 @@
           "self": "{\u0022self\u0022:true}",
           "creaturesYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "targetCreatureYouControl": "{\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
+          "movedByPreviousEffect": "{\u0022of\u0022:\u0022card\u0022,\u0022ref\u0022:\u0022movedByPreviousEffect\u0022}",
           "targetArtifactOrCreatureYouControl": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "eachCreatureOpponentsControl": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
         },
@@ -3197,6 +3200,7 @@
           "chosenTarget",
           "eachCreatureOpponentsControl",
           "equippedCreature",
+          "movedByPreviousEffect",
           "targetArtifactOrCreatureYouControl",
           "targetController",
           "targetCreatureYouControl",
@@ -3820,6 +3824,7 @@
               "targetArtifact",
               "targetArtifactOrCreatureYouControl",
               "targetCreature",
+              "targetCreatureYouControl",
               "targetEnchantment",
               "targetOpponent",
               "targetPermanent",
@@ -3831,7 +3836,8 @@
               "targetArtifactOrCreatureYouControl": "0.14",
               "targetPermanent": "0.31",
               "targetArtifact": "0.31",
-              "targetEnchantment": "0.31"
+              "targetEnchantment": "0.31",
+              "targetCreatureYouControl": "0.33"
             }
           }
         },
@@ -4234,16 +4240,22 @@
             "required": false,
             "values": [
               "battlefield",
+              "graveyard",
               "hand"
             ],
             "implemented": [
               "battlefield",
+              "graveyard",
               "hand"
             ],
-            "nonEmpty": false
+            "nonEmpty": false,
+            "valuesSince": {
+              "graveyard": "0.33"
+            }
           }
         },
         "effects": [
+          "moveZone",
           "addCounters",
           "addMana",
           "addManaIdentity",
@@ -4309,10 +4321,12 @@
         "effectsSince": {
           "destroy": "0.27",
           "chooseSource": "0.28",
-          "preventDamage": "0.28"
+          "preventDamage": "0.28",
+          "moveZone": "0.33"
         },
         "effectsImplementedSince": {
-          "rollDice": "0.23"
+          "rollDice": "0.23",
+          "moveZone": "0.33"
         }
       },
       "static": {
@@ -6044,6 +6058,34 @@
             "position": "target",
             "nonEmpty": false
           },
+          "under": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "owner",
+              "you"
+            ],
+            "nonEmpty": false,
+            "since": "0.33"
+          },
+          "until": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "sourceLeaves"
+            ],
+            "nonEmpty": false,
+            "since": "0.33"
+          },
+          "delayUntil": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "endStep"
+            ],
+            "nonEmpty": false,
+            "since": "0.33"
+          },
           "optional": {
             "type": "bool",
             "required": false,
@@ -6700,6 +6742,7 @@
       ]
     },
     "targetWordsSince": {
+      "movedByPreviousEffect": "0.33",
       "targetArtifact": "0.31",
       "targetEnchantment": "0.31",
       "targetPermanent": "0.31"
@@ -8552,7 +8595,9 @@
           "gainLife.targetController",
           "gainLife.you",
           "loseLife.you",
-          "moveZone.targetCreature"
+          "moveZone.targetCreature",
+          "moveZone.targetCreatureYouControl",
+          "moveZone.movedByPreviousEffect"
         ],
         "triggered": [
           "discard.you",
@@ -8568,13 +8613,16 @@
         "destroy.targetCreature": "targetCreature",
         "destroy.targetPermanent": "targetPermanent",
         "gainLife.targetController": "targetCreature",
-        "moveZone.targetCreature": "targetCreature"
+        "moveZone.targetCreature": "targetCreature",
+        "moveZone.targetCreatureYouControl": "targetCreatureYouControl"
       },
       "shapesSince": {
         "createToken.targetController": "0.32",
         "createToken.you": "0.32",
         "destroy.targetPermanent": "0.32",
-        "discard.you": "0.32"
+        "discard.you": "0.32",
+        "moveZone.movedByPreviousEffect": "0.33",
+        "moveZone.targetCreatureYouControl": "0.33"
       }
     },
     "spellAdditionalCosts": {
@@ -8615,6 +8663,118 @@
       "destinations": [
         "hand"
       ]
+    },
+    "zoneReturns": {
+      "since": "0.33",
+      "graveyardCard": {
+        "nodes": {
+          "moveZone": {
+            "activated": [
+              "battlefield",
+              "hand"
+            ],
+            "triggered": [
+              "battlefield",
+              "hand"
+            ]
+          }
+        },
+        "anyOfMemberFields": [
+          "subtypes",
+          "types"
+        ],
+        "shape": "triggerTarget.graveyardCard",
+        "notFromZone": "graveyard"
+      },
+      "selfFromGraveyard": {
+        "kind": "activated",
+        "zone": "graveyard",
+        "node": "moveZone",
+        "target": {
+          "self": true
+        },
+        "destinations": [
+          "hand"
+        ],
+        "effects": 1,
+        "costsNot": [
+          "removeCounters",
+          "tap",
+          "untap"
+        ],
+        "selfCostsNot": [
+          "discard",
+          "sacrifice"
+        ]
+      },
+      "sacrificeChosen": {
+        "of": "permanent",
+        "controller": "you",
+        "fields": [
+          "controller",
+          "of",
+          "subtypes",
+          "types"
+        ],
+        "max": 1,
+        "notWithEffects": [
+          "addMana",
+          "addManaIdentity"
+        ]
+      },
+      "exileUntil": {
+        "kind": "triggered",
+        "node": "moveZone",
+        "destination": "exile",
+        "until": [
+          "sourceLeaves"
+        ],
+        "target": {
+          "of": "permanent",
+          "mode": "target",
+          "fields": [
+            "controller",
+            "mode",
+            "notTypes",
+            "of",
+            "subtypes",
+            "types"
+          ]
+        }
+      },
+      "returnMoved": {
+        "shape": "moveZone.movedByPreviousEffect",
+        "destination": "battlefield",
+        "under": [
+          "owner",
+          "you"
+        ],
+        "delayUntil": [
+          "endStep"
+        ],
+        "after": "moveZone.targetCreatureYouControl",
+        "afterDestination": "exile"
+      },
+      "targetQuantity": {
+        "kinds": [
+          "upTo"
+        ],
+        "shapes": [
+          "moveZone.targetCreatureYouControl"
+        ]
+      },
+      "triggerSourceAnyOf": {
+        "members": [
+          {
+            "self": true
+          },
+          {
+            "of": "permanent",
+            "controller": "you",
+            "commander": true
+          }
+        ]
+      }
     },
     "intrinsicLandMana": {
       "rule": "305.6",

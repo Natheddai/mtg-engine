@@ -146,7 +146,12 @@ public sealed record GameState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     int CombatPhasesThisTurn = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    int ExtraCombats = 0
+    int ExtraCombats = 0,
+    // 0.3.49 (v0.33, D84; 610.3, 603.7): linked exiles ("until ~ leaves the battlefield", and a delayed return's cards). Folded from
+    // ExileLinkCreatedEvent / ExileLinkEndedEvent only (I3, I4), never cached on an object (I10); null when none, so older logs keep
+    // their hash.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableList<ExileLink>? ExileLinks = null
 )
 {
     public IEnumerable<int> AliveIndices =>

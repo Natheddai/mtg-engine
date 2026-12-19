@@ -186,6 +186,7 @@ public static class Describe
         if (c.DiscardSelf) l.Add($"Discard {name}");
         if (c.DiscardCount > 0) l.Add(c.DiscardCount == 1 ? "Discard a card" : $"Discard {NumberWord(c.DiscardCount)} cards");
         if (c.SacrificeSelf) l.Add($"Sacrifice {name}");
+        if (c.SacrificeSelector != null) { var n = Noun(ParseSelector(c.SacrificeSelector), false, false); l.Add($"Sacrifice {Article(n)} {n}"); } // 0.3.49 (v0.33)
         return l;
     }
 
@@ -206,6 +207,7 @@ public static class Describe
         for (int i = 0; i < effects.Count; i++)
         {
             var e = effects[i];
+            if (e.Effect == CardEffect.MoveZoneTo && e.Word == ZoneReturnWords.MovedByPreviousEffect && e.Until == "sourceLeaves") continue; // 0.3.49: said by the exile ("until ... leaves")
             string clause; var extra = new List<string>();
             if (e.Effect == CardEffect.AddMana)
             {
@@ -282,6 +284,14 @@ public static class Describe
             CardEffect.Sacrifice when e.Word == "self" => $"sacrifice {name}", // 0.3.46 (v0.30): in an effect list
             CardEffect.MoveZoneTo when e.Word == "chosen" && e.GroupSelector != null => e.Destination == Zone.Hand // 0.3.48 (608.2c): a chosen permanent
                 ? $"return {Article(Noun(ParseSelector(e.GroupSelector), false))} {Noun(ParseSelector(e.GroupSelector), false)} to its owner's hand" : null,
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.GraveyardCard => e.Destination == Zone.Battlefield // 0.3.49 (v0.33, D84)
+                ? "return target card from your graveyard to the battlefield" : e.Destination == Zone.Hand ? "return target card from your graveyard to your hand" : null,
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.SelfFromGraveyard => $"return {name} from your graveyard to your hand",
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.ExileUntil => $"exile target permanent until {name} leaves the battlefield", // 610.3
+            CardEffect.MoveZoneTo when e.Word == "targetCreatureYouControl" && e.Destination == Zone.Exile => "exile target creature you control",
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.MovedByPreviousEffect && e.Destination == Zone.Battlefield => e.DelayUntil == TurnStep.End
+                ? $"return {(e.Under == "owner" ? "those cards" : "that card")} to the battlefield under {(e.Under == "owner" ? "their owner's" : "your")} control at the beginning of the next end step"
+                : $"return that card to the battlefield under {(e.Under == "owner" ? "its owner's" : "your")} control",
             CardEffect.MoveZoneTo => e.Destination switch // 0.3.46 (v0.30): in an effect list
             {
                 Zone.Exile => "exile target creature",
@@ -1006,7 +1016,8 @@ public static class Describe
     {
         string addl = def.SpellDiscardCount <= 0 ? "" // 0.3.48 (601.2b): the additional cost comes first, as printed
             : $"As an additional cost to cast this spell, discard {(def.SpellDiscardCount == 1 ? "a card" : NumberWord(def.SpellDiscardCount) + " cards")}. ";
-        if (def.SpellEffects is { } sl) return ListText(sl, def.Name, db, null, null) is { } lt ? addl + Cap(lt) + "." : Marker; // 0.3.46 (v0.30, D81)
+        if (def.SpellEffects is { } sl) return ListText(sl, def.Name, db, null, null) is { } lt
+            ? addl + Cap(def.AnyNumberOfTargets ? lt.Replace("exile target creature you control", "exile any number of target creatures you control") : lt) + "." : Marker; // 0.3.46 (v0.30, D81)
         string v = def.EffectAmount != null ? "X" : NumberWord(def.EffectValue);
         string life = def.EffectAmount != null ? "X" : def.EffectValue == 1 ? "1" : NumberWord(def.EffectValue);
         string? s = def.Effect switch

@@ -314,6 +314,8 @@ public sealed record V06Tables(
                 ["creaturesYouControl"] = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
                 // AE (v0.6-only): equip's target (702.6a).
                 ["targetCreatureYouControl"] = "{\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+                // 0.3.49 (v0.6-only, v0.33, D84): "that card" / "those cards": what the previous effect of the list moved (400.7j).
+                ["movedByPreviousEffect"] = "{\"of\":\"card\",\"ref\":\"movedByPreviousEffect\"}",
                 // G1 (v0.14): Concerted Care's target; Easy Pickings' set.
                 ["targetArtifactOrCreatureYouControl"] = "{\"anyTypes\":[\"Artifact\",\"Creature\"],\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\"}",
                 ["eachCreatureOpponentsControl"] = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
@@ -499,7 +501,12 @@ public sealed record V06Tables(
             ["enterWithCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "p1p1" }, true) }),
             ["gainLife"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["loseLife"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
-            ["moveZone"] = new(new() { ["destination"] = Enum(Dest, true), ["target"] = tgt }),
+            // 0.3.49 (v0.33, D84; 110.2a, 610.3, 603.7): `under` (the battlefield return's controller: you, or the card's owner),
+            // `until` ("until ~ leaves the battlefield", 610.3) and `delayUntil` ("at the beginning of the next end step", 603.7a).
+            ["moveZone"] = new(new() { ["destination"] = Enum(Dest, true), ["target"] = tgt,
+                ["under"] = Enum(ZoneReturnUnder) with { Since = DslVocabulary.Batch6a3Since },
+                ["until"] = Enum(ZoneReturnUntil) with { Since = DslVocabulary.Batch6a3Since },
+                ["delayUntil"] = Enum(ZoneReturnDelay) with { Since = DslVocabulary.Batch6a3Since } }),
             ["preventDamage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["skip"] = new(new()),
             // 0.3.30 (schema v0.23, CR 706): "roll N dS" (count dice of `sides` sides, one instruction); the roller is the ability's controller.
@@ -539,14 +546,14 @@ public sealed record V06Tables(
 
         string[] spellDefined = { "discard", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
         string[] trigDefined = { "discard", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
-        string[] actDefined = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
+        string[] actDefined = { "moveZone", "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
             ["spell"] = new(true, false,
                 new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
                     ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
-                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince } } }, // 0.3.47 (v0.31)
+                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
                 spellDefined, DslVocabulary.SpellEffectNodes.Append("search").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0,
                 EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since }), // 0.3.42 (§4): Silence; 0.3.48: discard
             ["triggered"] = new(true, false,
@@ -590,13 +597,14 @@ public sealed record V06Tables(
                     ["effects"] = new("effects", true),
                     ["limit"] = Enum(new[] { "oncePerTurn" }, false, new[] { "oncePerTurn" }),
                     ["timing"] = Enum(new[] { "instant", "sorcery" }, false, new[] { "instant", "sorcery" }),
-                    ["zone"] = Enum(new[] { "battlefield", "hand" }, false, new[] { "battlefield", "hand" }),
+                    // 0.3.49 (v0.33, D84; 113.6k analog for activated abilities, 602.2): graveyard (Earthquake Dragon).
+                    ["zone"] = Enum(new[] { "battlefield", "graveyard", "hand" }, false, new[] { "battlefield", "graveyard", "hand" }) with { ValuesSince = new() { ["graveyard"] = DslVocabulary.Batch6a3Since } },
                 },
                 actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").ToArray(), 2, 1,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
-                EffectsSince: new() { ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since }, // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
-                EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince }),
+                EffectsSince: new() { ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
+                EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince, ["moveZone"] = DslVocabulary.Batch6a3Since }),
             ["static"] = new(true, false,
                 new()
                 {
@@ -1065,6 +1073,8 @@ public sealed record V06Tables(
         // the ability resolves (one, asked only when more than one matches); triggered moveZone, destination hand.
         ["chosenObjects"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6a2Since, ["mode"] = "chosen", ["of"] = "permanent",
             ["fields"] = DamageEachFields, ["nodes"] = ChosenObjectNodes, ["destinations"] = new[] { "hand" } },
+        // 0.3.49 (v0.33, D84; walkthrough 2026-12-18-batch6a-part2 §4, ruling ENGINE-2026-12-18-batch6a-part3): zone returns.
+        ["zoneReturns"] = ZoneReturnsManifest(),
         // H1 (0.3.15, ruling 2b38e8b Q4): every basic land type gives a land its intrinsic mana ability (305.6) at every stamp, so the
         // compiler emits no ability for it; a spelled-out copy in the legacy land shape is folded, never doubled. The engine's table (I12).
         ["intrinsicLandMana"] = new Dictionary<string, object>
@@ -1349,6 +1359,90 @@ public sealed record V06Tables(
 
     /// <summary>0.3.42 (v0.28, §6): a chosen card in your graveyard (manifest `triggerTarget.graveyardCard`).</summary>
     public static readonly string[] GraveyardCardTargetFields = { "anyTypes", "controller", "mode", "notTypes", "of", "subtypes", "supertypes", "types", "zone" };
+
+    // ---------------------------------------------------------------- 0.3.49 (v0.33, D84): zone returns (E6a part 3)
+    public static string[] ZoneReturnUnder => new[] { "owner", "you" };
+    public static string[] ZoneReturnUntil => new[] { "sourceLeaves" };
+    public static string[] ZoneReturnDelay => new[] { "endStep" };
+    /// <summary>The nodes and ability kinds taking a chosen card in your graveyard as `target` (with the destinations), from v0.33. Its
+    /// selector may also hold `anyOf` (members over printed types and subtypes: "Dragon creature card or Ugin planeswalker card").</summary>
+    public static Dictionary<string, Dictionary<string, string[]>> GraveyardCardMoveNodes => new(StringComparer.Ordinal)
+    { ["moveZone"] = new(StringComparer.Ordinal) { ["activated"] = new[] { "battlefield", "hand" }, ["triggered"] = new[] { "battlefield", "hand" } } };
+    public static string[] GraveyardCardAnyOfMemberFields => new[] { "subtypes", "types" };
+    /// <summary>"Sacrifice a land" as an activation cost: a permanent you control, chosen as the ability is activated (602.2b via 601.2h).</summary>
+    public static string[] SacrificeChosenFields => new[] { "controller", "of", "subtypes", "types" };
+    /// <summary>The triggered moveZone to exile "until ~ leaves the battlefield" (610.3): a chosen target of any controller.</summary>
+    public static string[] ExileUntilTargetFields => new[] { "controller", "mode", "notTypes", "of", "subtypes", "types" };
+    /// <summary>Effect nodes that make an activated ability a mana ability (605.1a): a sacrifice-a-[selector] cost is not implemented there.</summary>
+    public static string[] SacrificeChosenNotWithEffects => new[] { "addMana", "addManaIdentity" };
+    /// <summary>An ability that works from the graveyard ("return this card to your hand"): its one effect, and the costs it can't have
+    /// (by kind, and those whose selector is {self: true}).</summary>
+    public static string[] SelfFromGraveyardCostsNot => new[] { "removeCounters", "tap", "untap" };
+    public static string[] SelfFromGraveyardSelfCostsNot => new[] { "discard", "sacrifice" };
+
+    private static Dictionary<string, object> ZoneReturnsManifest() => new()
+    {
+        ["since"] = DslVocabulary.Batch6a3Since,
+        ["graveyardCard"] = new Dictionary<string, object>
+        {
+            ["nodes"] = GraveyardCardMoveNodes.ToDictionary(k => k.Key, k => (object)k.Value.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => (object)x.Value)),
+            ["anyOfMemberFields"] = GraveyardCardAnyOfMemberFields, // `anyOf`: at least 2 members, each non-empty, only these fields
+            ["shape"] = "triggerTarget.graveyardCard", // of, mode, controller, zone and fields as that entry gives them
+            ["notFromZone"] = "graveyard",
+        },
+        // "Return this card from your graveyard to your hand": an activated ability with zone graveyard, moveZone of {self: true} to hand.
+        // An activated ability with `zone: graveyard` is implemented only as this one effect, without the costs listed (by kind, or with
+        // selector {self: true}); a graveyard card target is not implemented from such an ability (`graveyardCard.notFromZone`).
+        ["selfFromGraveyard"] = new Dictionary<string, object> { ["kind"] = "activated", ["zone"] = "graveyard", ["node"] = "moveZone", ["target"] = new Dictionary<string, object> { ["self"] = true }, ["destinations"] = new[] { "hand" },
+            ["effects"] = 1, ["costsNot"] = SelfFromGraveyardCostsNot, ["selfCostsNot"] = SelfFromGraveyardSelfCostsNot },
+        // "Sacrifice a land": an activated ability's sacrifice cost whose selector is this shape (one such cost; never in a mana ability).
+        ["sacrificeChosen"] = new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["fields"] = SacrificeChosenFields, ["max"] = 1, ["notWithEffects"] = SacrificeChosenNotWithEffects },
+        // Banishing Light: a triggered moveZone to exile with `until` sourceLeaves and a chosen target (of permanent, any controller).
+        ["exileUntil"] = new Dictionary<string, object> { ["kind"] = "triggered", ["node"] = "moveZone", ["destination"] = "exile", ["until"] = ZoneReturnUntil,
+            ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "target", ["fields"] = ExileUntilTargetFields } },
+        // A spell's list "exile target creature(s) you control, then return that card (those cards) to the battlefield": the second
+        // effect's target is `ref` movedByPreviousEffect with `under` (required) and optional `delayUntil` (the next end step).
+        ["returnMoved"] = new Dictionary<string, object> { ["shape"] = "moveZone.movedByPreviousEffect", ["destination"] = "battlefield", ["under"] = ZoneReturnUnder,
+            ["delayUntil"] = ZoneReturnDelay, ["after"] = "moveZone.targetCreatureYouControl", ["afterDestination"] = "exile" },
+        // "Any number of target ...": the spell's targeted list effect's selector may hold quantity {kind: upTo} with no `n` (601.2c, 115.1d).
+        ["targetQuantity"] = new Dictionary<string, object> { ["kinds"] = new[] { "upTo" }, ["shapes"] = new[] { "moveZone.targetCreatureYouControl" } },
+        // A trigger source "this creature or a commander you control": `anyOf` of exactly these two members (either order), any event.
+        ["triggerSourceAnyOf"] = new Dictionary<string, object> {
+            ["members"] = new object[] { new Dictionary<string, object> { ["self"] = true }, new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["commander"] = true } } },
+    };
+
+    public static bool IsGraveyardCardTargetShapeV33(System.Text.Json.JsonElement s)
+    {
+        if (IsGraveyardCardTargetShape(s)) return true;
+        if (s.ValueKind != System.Text.Json.JsonValueKind.Object || !s.TryGetProperty("anyOf", out var ao) || ao.ValueKind != System.Text.Json.JsonValueKind.Array || ao.GetArrayLength() < 2) return false;
+        if (!ao.EnumerateArray().All(m => m.ValueKind == System.Text.Json.JsonValueKind.Object && m.EnumerateObject().Any()
+            && m.EnumerateObject().All(p => GraveyardCardAnyOfMemberFields.Contains(p.Name, StringComparer.Ordinal)))) return false;
+        var rest = new System.Text.Json.Nodes.JsonObject();
+        foreach (var p in s.EnumerateObject()) if (p.Name != "anyOf") rest[p.Name] = System.Text.Json.Nodes.JsonNode.Parse(p.Value.GetRawText());
+        using var d = System.Text.Json.JsonDocument.Parse(rest.ToJsonString());
+        return IsGraveyardCardTargetShape(d.RootElement);
+    }
+    public static bool IsSacrificeChosenShape(System.Text.Json.JsonElement s)
+    {
+        static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "controller") == "you"
+               && s.EnumerateObject().All(p => SacrificeChosenFields.Contains(p.Name, StringComparer.Ordinal));
+    }
+    public static bool IsExileUntilTargetShape(System.Text.Json.JsonElement s)
+    {
+        static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "target"
+               && s.EnumerateObject().All(p => ExileUntilTargetFields.Contains(p.Name, StringComparer.Ordinal));
+    }
+    /// <summary>{"anyOf":[{"self":true},{"of":"permanent","controller":"you","commander":true}]} (members in either order).</summary>
+    public static bool IsSelfOrCommanderSource(System.Text.Json.JsonElement s)
+    {
+        if (s.ValueKind != System.Text.Json.JsonValueKind.Object || s.EnumerateObject().Count() != 1 || !s.TryGetProperty("anyOf", out var ao)
+            || ao.ValueKind != System.Text.Json.JsonValueKind.Array || ao.GetArrayLength() != 2) return false;
+        var canon = ao.EnumerateArray().Select(m => m.ValueKind == System.Text.Json.JsonValueKind.Object
+            ? string.Join(",", m.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => p.Name + "=" + p.Value.GetRawText())) : "").OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        return canon.SequenceEqual(new[] { "commander=true,controller=\"you\",of=\"permanent\"", "self=true" }.OrderBy(x => x, StringComparer.Ordinal));
+    }
     public static bool IsGraveyardCardTargetShape(System.Text.Json.JsonElement s)
     {
         static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
@@ -1389,7 +1483,7 @@ public sealed record V06Tables(
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
           ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "triggerObject"), ("target", "chosenTarget"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
           ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl"),
-          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController") }; // 0.3.46: targetController // 0.3.37   // Concerted Care's target
+          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController"), ("target", "movedByPreviousEffect") }; // 0.3.49 // 0.3.46: targetController // 0.3.37   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
     /// <summary>0.3.38 (v0.27, 107.4e): ManaPattern plus the hybrid symbols ({R/W}, {2/W}). A file before 0.27 is held to ManaPattern.</summary>

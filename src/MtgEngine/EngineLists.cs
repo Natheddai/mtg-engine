@@ -40,6 +40,7 @@ public sealed partial class GameEngine
     private bool TryRunListEffect(AbilityRun run, AbilityEffect e, ReplacementTail next, out bool result)
     {
         result = false;
+        if (e.Effect == CardEffect.MoveZoneTo && TryRunZoneReturn(run, e, next, out result)) return true; // 0.3.49 (v0.33, D84)
         int cause = run.StackId < 0 ? -1 : run.StackId;
         switch (e.Effect)
         {
@@ -98,13 +99,23 @@ public sealed partial class GameEngine
     private void ResolveSpellList(StackItem top, CardDefinition def, ImmutableArray<AbilityEffect> list)
     {
         Target? tgt = null;
-        if (def.TargetsRequired > 0)
+        ImmutableArray<Target>? all = null;
+        if (def.AnyNumberOfTargets)
+        {
+            // 0.3.49 (v0.33, D84; 601.2c, 608.2b): any number of targets, zero included; each is rechecked, and the spell does nothing
+            // only if it has targets and all of them are illegal. Zero chosen is not a fizzle.
+            var legal = top.Targets.Where(t => IsTargetLegal(t, def, top.ControllerIndex)).ToImmutableArray();
+            if (!top.Targets.IsEmpty && legal.IsEmpty) { FizzleSpell(top); return; }
+            all = legal;
+            tgt = legal.IsEmpty ? null : legal[0];
+        }
+        else if (def.TargetsRequired > 0)
         {
             foreach (var t in top.Targets)
                 if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
             if (tgt == null) { FizzleSpell(top); return; } // 608.2b: the whole spell does nothing
         }
-        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tgt, null, list);
+        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tgt, null, list, AllTargets: all);
         RunAbilityEffects(run, 0, new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.AbilityEffects, tgt?.Id, null));
     }
 
@@ -113,7 +124,10 @@ public sealed partial class GameEngine
     {
         LastKnownInfo lki = State.Objects.TryGetValue(top.SourceObjectId, out var so)
             ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
-        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, null, lki, list);
+        // 0.3.49 (v0.33, D84): a list with a chosen target (a zone return) gets it; 608.2b already rechecked it (all illegal: no run).
+        Target? tt = top.TargetSpec != null && !top.Targets.IsEmpty
+            ? top.Targets.FirstOrDefault(t => TriggerTargetLegal(ParseTargetSpec(top.TargetSpec), t, top.ControllerIndex, top.SourceObjectId)) : null;
+        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tt, lki, list);
         RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
     }
 }

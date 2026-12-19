@@ -89,7 +89,13 @@ public sealed record PriorityActionRequest(int RequestId, int PlayerIndex, TurnS
     : DecisionRequest(RequestId, PlayerIndex, "Priority");
 
 public sealed record TargetSelectionRequest(int RequestId, int PlayerIndex, int HandCardId, string DefinitionId, string TargetType, ImmutableArray<TargetOption> Options)
-    : DecisionRequest(RequestId, PlayerIndex, "Targets");
+    : DecisionRequest(RequestId, PlayerIndex, "Targets")
+{
+    /// <summary>0.3.49 (PlayerApi 1.8.0, D84; 601.2c, 115.1d): "any number of target ..." (Eerie Interlude): how many targets to choose,
+    /// inclusive, each a different option (Min 0, Max the number of options). Both absent: exactly the spell's TargetsRequired (old logs keep their bytes).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Min { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Max { get; init; }
+}
 
 /// <summary>Choose new targets for a spell copy (CR 707.10b): issued at
 /// resolution by the copy effect, answered by the copy's controller.

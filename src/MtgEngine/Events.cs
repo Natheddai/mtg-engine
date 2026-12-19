@@ -79,6 +79,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(TokenCeasedEvent), "tokenCeased")]
 [JsonDerivedType(typeof(CommanderReturnDeclinedEvent), "commanderReturnDeclined")]
 [JsonDerivedType(typeof(PlayPermissionGrantedEvent), "playPermissionGranted")]
+[JsonDerivedType(typeof(ExileLinkCreatedEvent), "exileLinkCreated")]
+[JsonDerivedType(typeof(ExileLinkEndedEvent), "exileLinkEnded")]
 [JsonDerivedType(typeof(PlayPermissionEndedEvent), "playPermissionEnded")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
@@ -300,6 +302,10 @@ public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEven
 /// joins the combat's attackers without being declared (no attack triggers, no attack costs, not counted for "attacks alone").</summary>
 public sealed record AttackerAddedEvent(int Seq, int AttackerId, int DefenderPlayerIndex) : GameEvent(Seq);
 
+/// <summary>0.3.49 (v0.33, D84; 610.3): an effect linked the cards it exiled to a later return (the link's id is this event's Seq).</summary>
+public sealed record ExileLinkCreatedEvent(int Seq, int SourceObjectId, int Controller, ImmutableArray<int> ExiledIds, string Under, string Rule) : GameEvent(Seq);
+/// <summary>0.3.49: a link ended (its return is happening now, 610.3a; or nothing is left to return). The moves follow as their own events.</summary>
+public sealed record ExileLinkEndedEvent(int Seq, int LinkId, string Rule) : GameEvent(Seq);
 public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
@@ -392,6 +398,8 @@ public static class EventApplier
             CommanderReturnDeclinedEvent e => s.Objects.TryGetValue(e.ObjectId, out var cdo) && cdo.CommanderKey != null
                 ? s with { Objects = s.Objects.SetItem(e.ObjectId, cdo with { CommanderReturnDeclined = true }) }
                 : throw new InvalidOperationException($"CommanderReturnDeclined: {e.ObjectId} is not a commander."),
+            ExileLinkCreatedEvent e => s with { ExileLinks = (s.ExileLinks ?? ImmutableList<ExileLink>.Empty).Add(new ExileLink(e.Seq, e.SourceObjectId, e.Controller, e.ExiledIds, e.Under)) },
+            ExileLinkEndedEvent e => s with { ExileLinks = s.ExileLinks?.RemoveAll(l => l.LinkId == e.LinkId) is { Count: > 0 } rest ? rest : null },
             PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
             PlayPermissionEndedEvent e => ApplyPermissionEnded(s, e),
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
