@@ -61,11 +61,12 @@ public static class Batch6bTests
     // A static pump (Blackblade-style, 613.7: its timestamp is when it was attached).
     internal static readonly string Plate = B1ProtectionTests.EquipmentCard("b6b_plate", "{\"kind\":\"static\",\"static\":\"modifyPT\",\"power\":3,\"toughness\":3,"
         + "\"affected\":{\"of\":\"permanent\",\"relation\":\"host\"},\"duration\":\"whileSourceRemains\"}," + B1ProtectionTests.EquipAbility("{0}"));
+    internal static readonly string Big = Creature("b6b_big", 9, 9); // 0.3.52 (E6c, H1): out of the Hammer's reach
     internal static readonly string Bear = Creature("b6b_bear", 2, 2), Cub = Creature("b6b_cub", 2, 2), Foe = Creature("b6b_foe", 2, 2);
     internal static readonly string Samurai = Creature("b6b_samurai", 2, 2, "\"Human\",\"Samurai\"");
     internal static readonly string Golem = Creature("b6b_golem", 3, 3, "\"Golem\"", "\"Artifact\",\"Creature\"");
     internal static readonly string Rock = Card("b6b_rock", "\"Artifact\"", "");
-    internal static readonly string[] All = { Hi, Glory, Skill, Rile, Escape, Surge, Table, Gap, Opt, Hammer, Plate, Bear, Cub, Foe, Samurai, Golem, Rock };
+    internal static readonly string[] All = { Hi, Glory, Skill, Rile, Escape, Surge, Table, Gap, Opt, Hammer, Plate, Bear, Cub, Foe, Samurai, Golem, Rock, Big };
 
     private static CardDatabase? _db;
     internal static CardDatabase Db() => _db ??= Build();
@@ -420,6 +421,30 @@ public static class Batch6bTests
         }
         Run(false);
         Fails(() => Run(true), "ablation: natural face read");
+    }
+
+    /// <summary>0.3.52 (E6c, PR 27 review H1): the Hammer's compare comes out false while the creature is still on the battlefield: a 9/9
+    /// elsewhere is the greatest power, so +X/+0 (at most 2+6) does not reach it and nothing is drawn (608.2c; "if its power is greatest").
+    /// Ablation IfIgnored (the compare always held): the card is drawn, and the test fails.</summary>
+    [MtgTest]
+    public static void Test_B6b_Hammer_CompareFalse_NoDraw()
+    {
+        void Run(bool ablate)
+        {
+            var eng = Setup(61112, new[] { (0, new[] { "b6b_bear", "b6b_hammer" }), (1, new[] { "b6b_big" }) });
+            int bear = One(eng, "b6b_bear"), hammer = One(eng, "b6b_hammer");
+            Equip(eng, hammer, bear);
+            eng.TestB6bAblation = ablate ? GameEngine.B6bAblation.IfIgnored : GameEngine.B6bAblation.None;
+            int d0 = Lib(eng);
+            Attack(eng, bear);
+            ResolveStack(eng);
+            Assert.True(eng.State.Objects[bear].Zone == Zone.Battlefield, "the creature is still on the battlefield");
+            Assert.True(PT(eng, bear).Item1 < 9, "+X/+0 does not reach the 9/9");
+            Assert.Equal(d0, Lib(eng), "the compare is false: no draw");
+            CostModifierTests.Finish(eng);
+        }
+        Run(false);
+        Fails(() => Run(true), "ablation: the compare always held");
     }
 
     /// <summary>INT (608.2h): the Hammer's creature leaves before the trigger resolves: no +X/+0 (a new object, 400.7), and the draw

@@ -508,6 +508,7 @@ public static class CheckCard
         var gateCards = gates.Select(x => CheckCardHelpers.BasicFor(x.sel!.Value) ?? CheckCardHelpers.ActivateGateId(def, x.a.Index))
             .Where(id => id.StartsWith("smoke_", StringComparison.Ordinal) ? db.TryGet(id, out _) : true).Distinct().ToList();
         var eng = NewGame(db, LandDeck(StockCost(def), 16).Concat(TestHelpers.Deck((def.Id, 4), (helper, cz ? 0 : 4), (copyHelper ?? helper, copyHelper != null ? 3 : 0)))
+            .Concat(CheckCardHelpers.GraveyardCardType(def) != null ? Enumerable.Repeat(CheckCardHelpers.GraveyardCardId(def), 3) : Enumerable.Empty<string>())
             .Concat(gateCards.SelectMany(g => Enumerable.Repeat(g, 4))).ToList(), 2101,
             cz ? null : CommandersFor(def), commandZoneCommander: cz ? helper : null);
         TestHelpers.KeepAllMulligans(eng);
@@ -529,6 +530,12 @@ public static class CheckCard
         {
             if (CheckCardHelpers.BasicFor(g.sel!.Value) is string basic && gateCards.Contains(basic)) { PlayBasic(eng, basic); metGates.Add(g.a.Index); }
             else if (gateCards.Contains(CheckCardHelpers.ActivateGateId(def, g.a.Index))) { SetupNamed(eng, db, 0, CheckCardHelpers.ActivateGateId(def, g.a.Index)); metGates.Add(g.a.Index); }
+        }
+        if (CheckCardHelpers.GraveyardCardType(def) != null)
+        { // 0.3.52 (E6c): a card of the target's type in my graveyard, so the return has a legal target (115.1, 602.2b)
+            TestHelpers.GoToMainFor(eng, 0);
+            TestHelpers.DrawUntilHas(eng, 0, CheckCardHelpers.GraveyardCardId(def), 1);
+            eng.TestMoveObject(TestHelpers.HandCardOf(eng, 0, CheckCardHelpers.GraveyardCardId(def)), Zone.Graveyard);
         }
         foreach (int idx in order)
         {
@@ -586,6 +593,15 @@ public static class CheckCard
     /// <summary>TEST-ONLY (0.3.42, walkthrough §5): the 0.3.41 main basic (hybrid pips ignored); Sun-Spider fails again.</summary>
     internal static bool TestSunSpiderOldLand;
 
+    /// <summary>TEST-ONLY (0.3.52, E6c) ablations of the four checker fixes: 1 = no target helper, 2 = the draw count ignores the list's later
+    /// effects, 4 = no second creature for an enter-return, 8 = no graveyard card for an activated return.</summary>
+    internal static int TestE6cAblation;
+    /// <summary>0.3.52 (E6c): an enters-the-battlefield trigger of the card itself whose effect returns a permanent to a hand ("return a
+    /// creature you control", 400.7): with no other creature the probe is the only choice and returns itself.</summary>
+    private static bool ReturnsAnotherCreature(CardDefinition def)
+        => (TestE6cAblation & 4) == 0 && def.Types?.Contains("Creature") == true && (def.Triggers ?? new List<TriggerDef>()).Any(t => t.Source == null && t.On(TriggerEvent.EntersBattlefield)
+            && (t.Effect == CardEffect.MoveZoneTo || t.Pump?.List is { } l && l.Any(x => x.Effect == CardEffect.MoveZoneTo)));
+
     private static GameEngine FreshMine(CardDatabase db, CardDefinition def, ulong seed)
     {
         // 0.3.42 (§5, compiler finding): the main basic from the stockable cost, so a hybrid pip ({W/U}) picks a colour it can pay.
@@ -630,6 +646,10 @@ public static class CheckCard
             string other = land == "forest" ? "plains" : "forest";
             deck.AddRange(LandDeck(def.Cost, 16 - 2 * trig.Count)); deck.AddRange(TestHelpers.Deck((other, 4), (def.Id, 4)));
             foreach (var id in trig) deck.AddRange(TestHelpers.Deck((id, 2)));
+        }
+        else if (ReturnsAnotherCreature(def))
+        { // 0.3.52 (E6c): "return a creature you control to its owner's hand" on enter: a second creature to choose, or the probe returns itself (Whitemane Lion)
+            deck.AddRange(LandDeck(def.Cost, 16)); deck.AddRange(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4)));
         }
         else { deck.AddRange(LandDeck(def.Cost, 20)); deck.AddRange(TestHelpers.Deck((def.Id, 4))); }
         // 0.3.37 (B1, Nagao): two combats after its own attack: both decks are longer so nobody is decked first.
@@ -714,6 +734,7 @@ public static class CheckCard
             }
         }
         if (CheckCardHelpers.CopySelector(def) != null) SetupPaid(eng, 0, CheckCardHelpers.CopyId(def)); // 0.3.38 (D71): something to copy
+        if (ReturnsAnotherCreature(def)) SetupPaid(eng, 0, EquipHelper); // 0.3.52 (E6c): the creature the enter trigger returns, not the probe
         int me = SetupPaid(eng, 0, def.Id);
         if (!eng.State.Battlefield.Contains(me)) throw new Exception("creature did not enter");
         bool attacks = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.Attacks)
@@ -2052,7 +2073,15 @@ public static class CheckCard
         }
         else if (def.Effect == CardEffect.DestroyTargetCreature)
         {
-            int victim = TestHelpers.SetupCreature(eng, 1, "grizzly");
+            // 0.3.52 (E6c): "destroy target artifact / enchantment" gets a helper permanent of that type on the opponent's side (115.1).
+            if (CheckCardHelpers.NeedsTargetHelper(def))
+            {
+                string th = CheckCardHelpers.TargetHelperId(def.TargetType);
+                eng = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4))).ToList(), 3005, CommandersFor(def),
+                    OppDeck.Concat(TestHelpers.Deck((th, 4))).ToList());
+                TestHelpers.KeepAllMulligans(eng);
+            }
+            int victim = TestHelpers.SetupCreature(eng, 1, CheckCardHelpers.NeedsTargetHelper(def) ? CheckCardHelpers.TargetHelperId(def.TargetType) : "grizzly");
             TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
             EnsureMana(eng, 0, Total(eng, 0, def));
             int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
@@ -2352,6 +2381,11 @@ public static class CheckCard
                 int amt = ExpectedAmount(eng, def, null); // 0.3.27
                 TestHelpers.ResolveAll(eng);
                 int paid = def.SpellDiscardCount; // 0.3.48: cards discarded as the spell's additional cost (601.2h)
+                // 0.3.52 (E6c): a list that starts with draw ("draw two cards, then discard two cards", Careful Study) also draws and discards
+                // in its later effects (121.1, 701.9a): the hand's net change is the sum, not the first draw alone.
+                if (def.SpellEffects is { } dl && (TestE6cAblation & 2) == 0)
+                    foreach (var le in dl.Skip(1))
+                        amt += le.Effect == CardEffect.DrawCards ? le.Value : le.Effect == CardEffect.Discard ? -le.Value : 0;
                 if (eng.State.Players[0].Hand.Length != handBefore - 1 - paid + amt)
                     throw new Exception($"draw count mismatch (hand {eng.State.Players[0].Hand.Length}, want {handBefore - 1 - paid + amt})");
             }

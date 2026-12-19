@@ -109,10 +109,45 @@ internal static class CheckCardHelpers
         return bt.All(t => t.By?.Controller == "you") ? 0 : 1;
     }
 
+    /// <summary>0.3.52 (E6c, 115.1, 601.2c): a spell that targets a noncreature permanent kind ("destroy target artifact") needs one on the
+    /// battlefield or it cannot even be cast. The helper is a plain {1} permanent of that type, cast by the opponent before the spell.</summary>
+    internal static string TargetHelperId(string targetType) => "smoke_target__" + targetType;
+    internal static bool NeedsTargetHelper(CardDefinition def)
+        => (CheckCard.TestE6cAblation & 1) == 0 && def.TargetsRequired > 0 && def.TargetType is "artifact" or "enchantment";
+
+    /// <summary>0.3.52 (E6c, 115.1, 602.2b): an activated ability that returns "target [type] card from your graveyard" (Skull of Orm,
+    /// Protomatter Powder, Phyrexian Reclamation) needs such a card there to be activated. The helper is a {1} card of the selector's
+    /// first type, which the smoke moves from its hand to the graveyard first.</summary>
+    internal static string GraveyardCardId(CardDefinition def) => "smoke_gycard__" + def.Id;
+    internal static string? GraveyardCardType(CardDefinition def)
+    {
+        if ((CheckCard.TestE6cAblation & 8) != 0) return null;
+        var a = (def.Activated ?? new List<ActivatedDef>()).FirstOrDefault(x => x.Primary.Word == ZoneReturnWords.GraveyardCard && x.Primary.TargetQuality != null);
+        if (a == null) return null;
+        var types = Strs(JsonDocument.Parse(a.Primary.TargetQuality!).RootElement, "types");
+        return types.Count > 0 ? types[0] : "Creature";
+    }
+
     /// <summary>The helper card definitions for every card in <paramref name="defs"/> (loaded through the DSL loader, schema 0.25).</summary>
     internal static IEnumerable<CardDefinition> Build(IEnumerable<CardDefinition> defs)
     {
         var cards = new JsonArray();
+        foreach (var def in defs)
+            if (GraveyardCardType(def) is { } gty)
+            {
+                if (gty == "Creature") cards.Add(Creature(GraveyardCardId(def), new List<string>(), new List<string> { "Scout" }, new List<string>()));
+                else cards.Add(new JsonObject
+                {
+                    ["id"] = GraveyardCardId(def), ["oracleId"] = GraveyardCardId(def), ["name"] = GraveyardCardId(def), ["manaCost"] = "{1}",
+                    ["types"] = new JsonArray(JsonValue.Create(gty)), ["text"] = "check-card helper",
+                });
+            }
+        foreach (var tt in defs.Where(NeedsTargetHelper).Select(d => d.TargetType).Distinct())
+            cards.Add(new JsonObject
+            {
+                ["id"] = TargetHelperId(tt), ["oracleId"] = TargetHelperId(tt), ["name"] = TargetHelperId(tt), ["manaCost"] = "{1}",
+                ["types"] = new JsonArray(JsonValue.Create(tt == "artifact" ? "Artifact" : "Enchantment")), ["text"] = "check-card helper",
+            });
         foreach (var def in defs)
         {
             var quals = EquipQualities(def);

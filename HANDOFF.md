@@ -9,6 +9,7 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 - **Last slice:** E6b (ruling `ENGINE-2026-12-19-batch6b`, walkthrough `2026-12-19-batch6b`, review
   `ENGINE-2026-12-19-61333c5-walkthrough-review`): spell effects until end of turn on a target or a group (611.2c),
   effect `if`, lists of 3, dice results tables (706.2, D86), `diceResult` amount. Report `reports/2026-12-19-8e694e9.md`.
+- **IN PROGRESS (E6c, ruling `ENGINE-2026-12-19-checker-gaps`, branch claude/project-thread-jutgq7):** code done and 7 new tests pass (`E6cCheckerTests`, Hammer H1). Left: full suite and gate 2 build, version bump to 0.3.52 (`Dsl.Current`), CHANGELOG, contract refresh (`capabilities.json`, oracle, check-contract.sh), dist from the code commit, report with CI link. Fuzz left to CI.
 - **Next:** per the coordinator's next ruling. Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
 - **Play:** a re-pin brings `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.

@@ -260,7 +260,7 @@ public static class DslVocabulary
     public static readonly Dictionary<string, string[]> EffectListSingles = new(StringComparer.Ordinal)
     {
         ["spell"] = new[] { "grantKeyword.group", "grantKeyword.targetArtifactOrCreature", "grantKeyword.targetCreatureYouControl", "grantKeyword.targetPermanent",
-            "pump.group", "pump.targetCreatureYouControl", "rollDice.you", "untap.group" },
+            "pump.group", "pump.targetCreatureYouControl", "rollDice.you", "scry.you", "untap.group" },
     };
     /// <summary>0.3.51 (v0.35, E6b): from this MINOR, several effects of a list may name the spell's one target (they share it: one target
     /// is chosen, 601.2c); before it, at most one effect of a list names a target. Manifest `v06.effectLists.sameTargetSince`.</summary>
@@ -1124,6 +1124,15 @@ public static partial class DslLoader
                     else if (!TrySearchSpec(eEl[0], out var ssp, out var sw)) bad = sw;
                     else { effect = CardEffect.Search; search = ssp; }
                 }
+                else if (v06Words && dslMinor >= DslVocabulary.Batch6a4Minor && !TestE6cNoScrySpellList && tgt == "none" && eEl[0].ValueKind == JsonValueKind.Object
+                         && eEl[0].TryGetProperty("node", out var scn0) && scn0.ValueKind == JsonValueKind.String && scn0.GetString() == "scry")
+                { // 0.3.52 (E6c; 701.22a): a spell list that starts with scry (Opt, Preordain, Foresee) or is scry alone: a list shape like any other,
+                  // so TrySpellEffect (single effects) is not asked about a node it has never owned
+                    string? scwhy = null;
+                    spellList ??= TryEffectList(eEl, "spell", out scwhy, id, oracleId, extra);
+                    if (spellList == null) bad = scwhy;
+                    else { effect = CardEffect.EffectList; targetsRequired = 0; targetType = ""; spellTargetWord = null; }
+                }
                 else if (v06Words && dslMinor >= DslVocabulary.Batch3Minor && eEl[0].ValueKind == JsonValueKind.Object && eEl[0].TryGetProperty("node", out var gn0)
                          && gn0.ValueKind == JsonValueKind.String && gn0.GetString() == "damage" && GroupTargetOf(eEl[0], etgt0) is string sgs)
                 { // 0.3.38 (v0.27, §5; ruling 41a321a Q6): damage to each [selector], the one general path; the alias word included
@@ -1376,6 +1385,8 @@ public static partial class DslLoader
     private static int PumpInt(JsonElement e, string f) => e.TryGetProperty(f, out var v) && v.TryGetInt32(out int n) ? n : 0;
     /// <summary>0.3.51 (v0.35, E6b): does this spell's effect list use an E6b shape (a v0.35 list shape or an effect `if`)? Such a spell is
     /// targeted by its `targets` word alone (CardDefinition.SpellTargetWord); older lists keep their first-effect targeting.</summary>
+    /// <summary>TEST-ONLY (0.3.52, E6c): the 0.3.51 loader, which asked the single-effect path about a spell list that starts with scry.</summary>
+    internal static bool TestE6cNoScrySpellList;
     private static bool UsesBatch6bListShape(JsonElement effects)
         => effects.EnumerateArray().Any(e => e.TryGetProperty("if", out _)
             || (e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String
