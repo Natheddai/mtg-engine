@@ -4,14 +4,13 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.49, DSL schema v0.33, `PlayerApi` 1.8.0, .NET 10 (D66). `dist/` at 0.3.49 (built from the
-  E6a part 3 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E6a part 3 (ruling `ENGINE-2026-12-18-batch6a-part3`, report `reports/2026-12-19-74b6ba3.md`): graveyard
-  card returns, blinks, Banishing Light, exile links, any-number targets, sacrifice-a-land costs (D84).
-- **Next:** E6a-4 (walkthrough §5: scry), an Opus slice with its own minor. Brainstone is not scry ("draw three, then put two
-  back on top"): its own shape, later.
-- **Play:** a re-pin brings `ChooseObjectsRequest`, `DiscardRequest.Reason`, `TargetSelectionRequest.Min`/`Max` (zero
-  targets allowed) and the "sacrifice" cost choice; bots must answer all.
+- **Version:** engine 0.3.50, DSL schema v0.34, `PlayerApi` 1.9.0, .NET 10 (D66). `dist/` at 0.3.50 (built from the
+  E6a part 4 code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E6a part 4 (ruling `ENGINE-2026-12-19-batch6a-part4`, report `reports/2026-12-19-7e440ac.md`): scry
+  (701.22, D85), review F1 (610.3d one return batch), F2 (603.10a one exile event), F3 citations.
+- **Next:** E6b (Opus; its ruling). Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
+- **Play:** a re-pin brings `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+  `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
@@ -20,14 +19,15 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
-Green Sun's Twilight (E7a, with X); Path to Exile, Imperial Oath, Sword of the Animist, Chain Reaction (later E6a parts);
+Green Sun's Twilight (E7a, with X); Path to Exile, Sword of the Animist, Chain Reaction (later E6a parts);
 Magmaquake, Tyvar's Stand (E7a: {X}; Magmaquake also `notKeywords` in `anyOf`); Blacksmith's Skill (spell `grantKeyword`
 on `targetPermanent`, and an "if it's an artifact creature" rider); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
 Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are not an engine card type yet.
-Effect lists hold at most 2 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Forge Anew (O-54).
+Effect lists hold at most 2 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Forge Anew (O-54); Loran's Escape (E6b grant); Path of Ancestry (O-55).
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
+- **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
 - **O-54** Forge Anew: only its entry trigger is built; equip at instant speed on your turn and the first equip each turn for {0} need statics (later slice).
 - **O-53** D84: a linked return (610.3 "immediately") runs at the main loop's next pass, before SBAs and any priority (declared approximation).
 - **O-52** Mask of Memory's granted trigger reads "you" as the equipped creature's controller, not the Mask's; differs only after a control change (PR 23 review).
