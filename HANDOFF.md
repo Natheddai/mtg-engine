@@ -4,12 +4,11 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.51, DSL schema v0.35, `PlayerApi` 1.9.0, .NET 10 (D66). `dist/` at 0.3.51 (built from the
-  E6b code commit). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E6b (ruling `ENGINE-2026-12-19-batch6b`, walkthrough `2026-12-19-batch6b`, review
-  `ENGINE-2026-12-19-61333c5-walkthrough-review`): spell effects until end of turn on a target or a group (611.2c),
-  effect `if`, lists of 3, dice results tables (706.2, D86), `diceResult` amount. Report `reports/2026-12-19-8e694e9.md`.
-- **E6c in progress** (ruling `ENGINE-2026-12-19-checker-gaps`): code and tests done. Left: 0.3.52 bump, CHANGELOG, contract, dist, report.
+- **Version:** engine 0.3.52, DSL schema v0.35, `PlayerApi` 1.9.0, .NET 10 (D66). `dist/` at 0.3.52 (built from the
+  E6c code commit ce7f7c6). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E6c (ruling `ENGINE-2026-12-19-checker-gaps`, PR 28): checker and manifest gaps: spell `scry` in
+  `effectsImplemented`, check-card smoke probe board, draw-then-discard count, second creature for ETB returns, H1 Hammer test.
+  No schema change. Report `reports/2026-12-19-ce7f7c6.md`. Before E6c: E6b (0.3.51, `reports/2026-12-19-8e694e9.md`).
 - **Next:** per the coordinator's next ruling. Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
 - **Play:** a re-pin brings `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
