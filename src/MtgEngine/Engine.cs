@@ -3615,7 +3615,8 @@ public sealed partial class GameEngine
     /// v06 `target` shorthand table. Null for a spell without a chosen target.</summary>
     /// <summary>TEST-ONLY ablation (0.3.47, Batch6aDestroyTests): a destroy spell's target selector is the creature word whatever its word.</summary>
     internal static bool TestDestroyCreatureOnly;
-    private static Selector? SpellTargetSelector(CardDefinition def) => Selectors.Shorthand("target", def.Effect switch
+    private static Selector? SpellTargetSelector(CardDefinition def) => def.SpellTargetWord is string stw ? Selectors.Shorthand("target", stw) // 0.3.51 (v0.35): an E6b list spell, by its word
+        : Selectors.Shorthand("target", def.Effect switch
     {
         CardEffect.DamageAny or CardEffect.LoseLife => def.TargetType switch
         {
@@ -3660,7 +3661,8 @@ public sealed partial class GameEngine
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         var sel = SpellTargetSelector(def);
         // 0.3.1 fix: LoseLife with a chosen player was missing here, so a targeted loseLife spell had no options (never castable).
-        if (def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo
+        if (def.SpellTargetWord != null // 0.3.51 (v0.35): an E6b list spell's permanent target (its word's selector decides)
+            || def.Effect is CardEffect.DestroyTargetCreature or CardEffect.CopyPermanent or CardEffect.DamageAny or CardEffect.AddCounters or CardEffect.MoveZoneTo
                 or CardEffect.Attach // AE: equip targets a creature you control (the selector carries "you control")
                 or CardEffect.GrantKeyword // G1: an artifact or creature you control (the selector decides)
                 or CardEffect.Pump // 0.3.35: target creature
@@ -3670,7 +3672,7 @@ public sealed partial class GameEngine
             // target a creature on the battlefield; hexproof/ward apply equally (702.11/702.21).
             // DamageAny with targetType any/player/opponent additionally (or exclusively)
             // offers players; planeswalkers have no engine kind yet, so "any" = creatures + players.
-            bool wantCreatures = def.TargetType is "creature" or "any" or "creatureYouControl"
+            bool wantCreatures = def.TargetType is "creature" or "any" or "creatureYouControl" || def.SpellTargetWord != null
                 || def.Effect == CardEffect.GrantKeyword // G1: permanents, the selector (artifact or creature you control) decides
                 || (def.Effect == CardEffect.DestroyTargetCreature && def.TargetType is "permanent" or "artifact" or "enchantment") // 0.3.47 (v0.31): the word's selector decides
                 || (def.Effect != CardEffect.DamageAny && def.TargetType is "" or null);
@@ -3719,6 +3721,15 @@ public sealed partial class GameEngine
         if (GraveyardCardTargetOf(def) is Selector gsel) // 0.3.49 (v0.33, D84; 115.1, 400.7): still that card, still in your graveyard
             return t.Type == TargetType.Card && GraveyardTargetLegal(gsel, t.Id, caster) ? null : $"Target {t.Type} {t.Id} is not a legal card in your graveyard.";
         var sel = SpellTargetSelector(def);
+        if (def.SpellTargetWord != null) // 0.3.51 (v0.35, E6b): a permanent matching the word's selector (115.1, 608.2b)
+        {
+            if (t.Type != TargetType.Permanent) return $"{def.Name} targets permanents (got {t.Type}).";
+            if (!State.Objects.TryGetValue(t.Id, out var wo) || wo.Zone != Zone.Battlefield) return $"Target permanent {t.Id} is no longer on the battlefield.";
+            string wn = Cards.TryGet(wo.DefinitionId, out var wd) && wd != null ? wd.Name : wo.DefinitionId;
+            if (!TargetMatches(sel, PermanentCandidate(wo), caster)) return $"Target {t.Id} ({wn}) is not a legal target ({def.SpellTargetWord}).";
+            if (WhyUntargetable(wo, caster, def.Colors) is string whyw) return $"Target {wn} #{t.Id} {whyw}";
+            return null;
+        }
         switch (def.Effect)
         {
             case CardEffect.DestroyTargetCreature:
@@ -3851,7 +3862,8 @@ public sealed partial class GameEngine
                         // 514.2: "until end of turn" effects end (logged expiry),
                         // then damage wears off (incl. deathtouch marking).
                         foreach (var e in State.ContinuousEffects.Where(e => e.Duration == "untilEndOfTurn").ToArray())
-                            Append(new ContinuousExpiredEvent(0, e.Id, "514.2: until-end-of-turn effects end"));
+                            if ((TestB6bAblation & B6bAblation.NoExpiry) == 0 || e.Origin != "resolution") // TEST-ONLY ablation (Batch6bTests)
+                                Append(new ContinuousExpiredEvent(0, e.Id, "514.2: until-end-of-turn effects end"));
                         foreach (var e in State.ReplacementEffects.Where(e => e.Duration == "untilEndOfTurn").ToArray())
                             Append(new ReplacementExpiredEvent(0, e.Id, "514.2: until-end-of-turn replacements end"));
                         if ((TestGraveyardCastAblation & GraveyardCastAblation.NoTurnEnd) == 0)
@@ -4644,7 +4656,7 @@ public sealed partial class GameEngine
                 }
                 else if (!RunTail(stail, null)) return;
             }
-            else if (top.Pump is { Word: "triggerObject" } toe)
+            else if (top.Effect != CardEffect.EffectList && top.Pump is { Word: "triggerObject" } toe) // 0.3.51: a list naming it runs below
             {
                 // 0.3.36 (§8.2-8.3): the trigger object, if it is still that permanent (400.7: a new object is not it).
                 var totail = new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects);
@@ -4663,7 +4675,7 @@ public sealed partial class GameEngine
                 }
                 if (!RunTail(totail, null)) return;
             }
-            else if (top.Pump is { Word: "group" } ge)
+            else if (top.Effect != CardEffect.EffectList && top.Pump is { Word: "group" } ge)
             {
                 // 0.3.36 (§8.4, 611.2c): the permanents matching the group now get +P/+T until end of turn; the set is locked.
                 var gsel = EffectHooks.ParseSelectorCached(ge.GroupSelector!);

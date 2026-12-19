@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.51, ruling ENGINE-2026-12-19-batch6b, E6b: spell effects until end of turn, dice results tables (schema v0.35, D86)
+- Spell lists: `pump`, `grantKeyword`, `untap` on a group (locked at resolution, 611.2c) or on the spell's one target; up to 3 effects.
+- Spell target `targetArtifactOrCreature` (review G2: a word, not the general selector, because spell `targets` is a word enum).
+- Effect `if` (608.2c): `is` of the target, `compare` of two amounts (Hammer; a gone creature reads last-known power, INT-53).
+- `rollDice` `results` tables (706.3a, D86: the row is spliced into the run, so a pause in it resumes there); amount `diceResult`.
+- Resolution effects: one creation path for target words, the trigger object and groups; one entry per keyword (613.7b).
+- Cards: Heroic Intervention, Loran's Escape, Blacksmith's Skill, Call to Glory, Rile, Strength-Testing Hammer pass.
+- 13 new tests (`Batch6bTests`, eight ablations), G1 (computed scry count), G3 (a Samurai that stops being one keeps +1/+1).
+
 ## [Unreleased] — 0.3.50, ruling ENGINE-2026-12-19-batch6a-part4, E6a part 4: scry (schema v0.34, D85)
 - Effect node `scry` (701.22a): spell and triggered effect lists, and a triggered ability's one effect; `count` may be computed.
 - `ScryRequest`/`ScryResponse` (PlayerApi 1.9.0), one `LibraryScriedEvent`; scry 0 is nothing (701.22b); a short library looks at all.

@@ -93,6 +93,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D83 | 0.3.48, E6a part 2 (discard as a cost and an effect) | A spell's discard cost is chosen after targets and paid first, before mana, through the routed move (it can pause, 616.1), and an unpayable one is refused; effect choices (an effect's discard, choosing permanents without targeting) share one staging field `_effectChoice`; a trigger may move only a chosen permanent; activations offer every legal target and refuse an unaffordable one at its choice (O-50) |
 | D84 | 0.3.49, E6a part 3 (zone returns, blinks, linked exile) | A zone return is one routed move of a new object (400.7); "until this leaves" and "at the next end step" are an exile link built from events (`ExileLinkCreated`/`Ended`), read by one watcher in the main loop or by a delayed trigger; tokens and moved cards never return; any number of targets reuses selector `quantity` |
 | D85 | 0.3.50, E6a part 4 (scry) | Scry is one decision (`ScryRequest`, staged in `_effectChoice`, to the scrying seat only) and one non-zone-change library event (`LibraryScriedEvent`: top and bottom lists); scry 0 is nothing, an empty library still scries; a blink's exile of several targets is one trigger group, and links ended at one pass return in one batch (610.3d) |
+| D86 | 0.3.51, E6b (dice results tables, spell effects until end of turn) | A results table's chosen row is spliced into the running effect list right after the roll (one tail, so a pause in the row resumes it, I18); "the result" is read from the logged roll; spell lists create until-end-of-turn effects on a target, the trigger object or a locked group through one helper; an effect may carry its own `if` |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1025,3 +1026,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   between events), so all their cards return in one simultaneous move batch. Review F2: a blink's exile of two or more targets is
   one trigger group ("exile", look-back at the state before the first left, as `destroyAll`), so leaves-the-battlefield
   abilities see each other leave (603.10a). No per-card code (I9).
+- 2026-12-19 (0.3.51, E6b) — **D86.** *Dice results tables (706.3) and spell effects until end of turn.*
+  (1) `rollDice` may carry `results` (rows `min`, `max` or none for "N+", `effects`). After the roll, the runner reads the result from
+  the logged `DiceRolledEvent` (706.2; the run remembers the roll's Seq) and puts the matching row's effects in front of the rest of
+  the list in the same `AbilityEffectsTail`: one tail, so a pause inside the row (a "you may", a replacement) resumes with that row,
+  computed fresh (I18), and no player gets priority in between (706.3b). No row: nothing extra. Rows take untargeted list shapes
+  only; nested rolls (706.3c), activated tables, tables over several dice and result modifiers (706.2b) are refused by name.
+  Amount `diceResult` ("the result") needs a roll of one die before it. (2) A spell's or trigger's `pump` / `grantKeyword` / `untap`
+  on its target, the trigger object or a group (`mode: each`, locked when the effect begins, 611.2c) go through
+  `CreateResolutionEffect` (one entry per keyword, each its own Seq, 613.7b); cleanup ends them (514.2). (3) An effect's own `if`
+  (`is` of the target, `compare` atLeast) is read as the effect is reached (608.2c). Declared limits: lists of up to 3 effects, one
+  target shared by the list's effects. No per-card code (I9).

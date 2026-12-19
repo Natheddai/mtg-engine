@@ -2384,6 +2384,22 @@ public static class CheckCard
                     if (p.IsAlive && p.CantCastThisTurn != (p.Index != 0))
                         throw new Exception($"cantCast: seat {p.Index} {(p.CantCastThisTurn ? "can't" : "can")} cast after the spell");
             }
+            else if (def.Effect == CardEffect.EffectList && def.SpellEffects != null)
+            {
+                // 0.3.51 (v0.35, E6b): a list spell targeted by its word (or untargeted, a group): cast on a creature of mine, resolved
+                // through the runner.
+                eng = NewGame(db, LandDeck(def.Cost, 16).Concat(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4))).ToList(), 3004, CommandersFor(def));
+                TestHelpers.KeepAllMulligans(eng);
+                TestHelpers.AdvanceRamping(eng, 7);
+                int mine = TestHelpers.SetupCreature(eng, 0, EquipHelper);
+                TestHelpers.DrawUntilHas(eng, 0, def.Id, 1);
+                EnsureMana(eng, 0, def.Cost ?? ManaCost.Zero);
+                hid = TestHelpers.HandCardOf(eng, 0, def.Id);
+                if (def.NeedsTargets) TestHelpers.Cast(eng, 0, hid, mine); else TestHelpers.Cast(eng, 0, hid);
+                TestHelpers.ResolveAll(eng);
+                if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.AbilityEffects))
+                    throw new Exception("the list spell did not resolve through the runner");
+            }
             else throw new Exception($"spell effect {def.Effect} has no smoke driver");
         }
         Validate(eng);

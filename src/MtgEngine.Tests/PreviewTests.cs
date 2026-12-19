@@ -802,6 +802,8 @@ public static class PreviewTests
             "ResolveAttachManyThenReflexive",
             // 0.3.49 (D84; 400.7): which objects the previous effect of the same resolution exiled; reads back no further than the sandbox's floor
             "ExiledByPreviousEffect",
+            // 0.3.51 (D86; 706.2): the roll this resolution appended (its Seq rides the run); in a sandbox that roll is in the suffix
+            "DiceResultOf",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();

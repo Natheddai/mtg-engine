@@ -16,9 +16,9 @@ public sealed partial class GameEngine
     internal DiceAblation TestDiceAblation { get; set; }
 
     /// <summary>Roll `count` dice of `sides` sides for `player` as one instruction, then detect its triggers.</summary>
-    private void RollDiceNow(int player, int sides, int count)
+    private int? RollDiceNow(int player, int sides, int count)
     {
-        if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return; // a gone player rolls nothing (800.4a)
+        if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return null; // a gone player rolls nothing (800.4a)
         var rng = State.Rng;
         var results = ImmutableArray.CreateBuilder<int>(count);
         for (int i = 0; i < count; i++)
@@ -29,6 +29,7 @@ public sealed partial class GameEngine
         }
         var ev = Append(new DiceRolledEvent(0, player, sides, results.ToImmutable(), rng.S));
         DetectRollTriggers(player, ev.Seq, count);
+        return ev.Seq; // 0.3.51 (v0.35, D86): the roll's Seq, so "the result" is read from the log
     }
 
     /// <summary>Test and check-card hook: `player` rolls `count` dice of `sides` sides as one instruction (as an ability would).</summary>

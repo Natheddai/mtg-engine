@@ -639,3 +639,43 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-18-batch5, review Q4 (2026-12-18); recorded in 0.3.45, coded in 0.3.46.
 - **Level.** 1.
 - **Tests.** `Batch5ListTests.Test_B5_TriggerList_IfYouDo_YesAndNo`, `Test_B5_TriggerList_IfYouDont_YesAndNo`, `Test_B5_OptionalImpossible_CountsAsNotDone` (with its ablation).
+
+## INT-50 — Heroic Intervention: which permanents
+- **Question.** "Permanents you control gain hexproof and indestructible until end of turn": does a permanent that enters, or that you gain control of, later that turn gain them?
+- **Ruling.** No. The affected set is fixed as the spell resolves (611.2c); later arrivals and permanents you gain control of later are not in it, and a permanent in it keeps the effect even if it stops matching (Call to Glory: a creature that stops being a Samurai keeps +1/+1).
+- **Sources.** Level 2: Heroic Intervention, Wizards ruling 2020-06-23 (quoted in walkthrough 2026-12-19-batch6b §3; not re-fetched by the builder). Level 1: CR 611.2c.
+- **Date.** Ruling ENGINE-2026-12-19-batch6b, walkthrough review G3 (2026-12-19); coded in 0.3.51.
+- **Level.** 2.
+- **Tests.** `Batch6bTests.Test_B6b_Group_LockedAtResolution_LaterArrivalAndStolenUnaffected` (ablation: set read live), `Test_B6b_G3_CallToGlory_SamuraiLosesSubtype_KeepsBonus`.
+
+## INT-51 — Blacksmith's Skill: "if it's an artifact creature" is read at resolution
+- **Question.** The target was not an artifact creature when Blacksmith's Skill was cast but is one when it resolves. Does it get +2/+2?
+- **Ruling.** Yes. The condition is checked as that part of the effect is reached (608.2c); a target that became an artifact creature after casting gets +2/+2, a noncreature artifact gains only the keywords.
+- **Sources.** Level 2: Blacksmith's Skill, Wizards ruling 2021-06-18 (quoted in walkthrough 2026-12-19-batch6b §3; not re-fetched by the builder). Level 1: CR 608.2c.
+- **Date.** Ruling ENGINE-2026-12-19-batch6b (2026-12-19); coded in 0.3.51.
+- **Level.** 2.
+- **Tests.** `Batch6bTests.Test_B6b_BlacksmithsSkill_IfArtifactCreature` (ablation: `if` ignored).
+
+## INT-52 — Rile: prevented damage, illegal target
+- **Question.** Rile's damage is prevented: does the creature still gain trample, and do you draw? The target is illegal as Rile resolves: do you draw?
+- **Ruling.** Prevented damage: the creature still gains trample and you draw (the effects don't depend on the damage). Illegal target: the whole spell does nothing and you don't draw (608.2b).
+- **Sources.** Level 2: Rile, Wizards rulings 2017-09-29 (quoted in walkthrough 2026-12-19-batch6b §3; not re-fetched by the builder). Level 1: CR 608.2b.
+- **Date.** Ruling ENGINE-2026-12-19-batch6b (2026-12-19); coded in 0.3.51.
+- **Level.** 2.
+- **Tests.** `Batch6bTests.Test_B6b_Rile_PreventedStillTrample_TargetGoneNoDraw`.
+
+## INT-53 — Strength-Testing Hammer: "if it has the greatest power" after the creature left
+- **Question.** The equipped creature leaves the battlefield before the Hammer's trigger resolves. What power does "if it has the greatest power or is tied for greatest power among creatures on the battlefield" read?
+- **Ruling.** Its last-known power, as it last existed on the battlefield (608.2h), compared with the greatest power among creatures on the battlefield now. It gets no +X/+0 (a new object, 400.7).
+- **Sources.** Level 1: CR 608.2h, 400.7. No Wizards ruling covers it (walkthrough review Q1, 2026-12-19: build it on 608.2h, recorded here).
+- **Date.** Walkthrough review ENGINE-2026-12-19-61333c5, Q1 (2026-12-19); coded in 0.3.51.
+- **Level.** 1.
+- **Tests.** `Batch6bTests.Test_B6b_Hammer_CreatureGone_LastKnownPower` (ablation: no last-known information), `Test_B6b_Hammer_PlusXIsTheFinalResult_ThenDraw`.
+
+## INT-54 — Results tables: the row is part of the same ability
+- **Question.** After a roll with a results table, does any player get priority before the row's effects, and when are the row's targets chosen?
+- **Ruling.** The table is part of the ability (706.3b): the row's effects happen right after the roll, before the ability's next effect, with no priority in between; any target is chosen when the ability is put on the stack, before the roll.
+- **Sources.** Level 2: Component Pouch, Wizards ruling 2021-07-23 (quoted in walkthrough 2026-12-19-batch6b §4; not re-fetched by the builder). Level 1: CR 706.3a-b.
+- **Date.** Ruling ENGINE-2026-12-19-batch6b, D86 (2026-12-19); coded in 0.3.51 (rows take untargeted effects only).
+- **Level.** 2.
+- **Tests.** `Batch6bTests.Test_B6b_ResultsTable_PicksRowAtBoundaries` (ablation: row off by one), `Test_B6b_ResultsTable_PauseInRow_ResumesSameRow` (ablation: row not spliced).

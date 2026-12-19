@@ -173,6 +173,17 @@ public sealed record V06Tables(
     private static FieldSpec PumpAmt => new("amount", true, Position: "effect", AmountObjectSince: "0.18");
     private static FieldSpec Str(bool req = false) => new("string", req);
     private static FieldSpec Cond(string pos) => new("condition", false, Position: pos);
+    /// <summary>0.3.51 (v0.35, E6b; 608.2c): an effect's `if`: `is` (the spell's target matches `selector`, derived characteristics) or
+    /// `compare` (`left` `op` `right`, two amounts read when the effect is reached). Manifest v06.effectIf.</summary>
+    internal static Dictionary<string, FieldSpec> EffectIfFields => new(StringComparer.Ordinal)
+    {
+        ["condition"] = new("enum", true, new[] { "compare", "is" }),
+        ["of"] = new("enum", false, new[] { "target" }),
+        ["selector"] = new("selector", false, Position: "conditionObject"),
+        ["left"] = new("amount", false, Position: "effect", Min: 0),
+        ["op"] = new("enum", false, new[] { "atLeast" }),
+        ["right"] = new("amount", false, Position: "effect", Min: 0),
+    };
     /// <summary>0.3.36 (v0.25, 702.16a): protection's quality: `colors` (one protection per colour, 702.16g) or `quality`
     /// colorsOutsideCommanderIdentity (702.16h; Commander's Plate). Exactly one (checked by the checker).</summary>
     private static FieldSpec ProtectionFrom => new("object", Fields: new()
@@ -318,6 +329,9 @@ public sealed record V06Tables(
                 ["movedByPreviousEffect"] = "{\"of\":\"card\",\"ref\":\"movedByPreviousEffect\"}",
                 // G1 (v0.14): Concerted Care's target; Easy Pickings' set.
                 ["targetArtifactOrCreatureYouControl"] = "{\"anyTypes\":[\"Artifact\",\"Creature\"],\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\"}",
+                // 0.3.51 (v0.6-only, v0.35, E6b): Loran's Escape's "target artifact or creature" (any controller). A special case of the target
+                // selector (`of`, `anyTypes`, `controller`): spell `targets` is a word, so the word is the cheaper form (report G2).
+                ["targetArtifactOrCreature"] = "{\"anyTypes\":[\"Artifact\",\"Creature\"],\"mode\":\"target\",\"of\":\"permanent\"}",
                 ["eachCreatureOpponentsControl"] = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
             },
             ["attachment"] = new()
@@ -376,6 +390,9 @@ public sealed record V06Tables(
             // 0.3.37 (v0.26, 603.2g, 120.3): "that much": the damage the trigger event dealt (after prevention and replacement), stamped
             // when the trigger is queued. Triggered `damage.amount` on dealsDamage / isDealtDamage only (constraints eventAmount*).
             ["eventAmount"] = new("event", new[] { "effect" }, false, Since: DslVocabulary.Batch2Since, SupportedSince: DslVocabulary.Batch2Since, ImplementedPositions: new[] { "effect" }),
+            // 0.3.51 (v0.35, E6b; 706.2, 608.2h): "where X is the result": the final result of the roll earlier in the same ability (one die),
+            // read once when the effect using it is applied (manifest v06.diceResults.amount).
+            ["diceResult"] = new("roll", new[] { "effect" }, false, Since: DslVocabulary.Batch6bSince, SupportedSince: DslVocabulary.Batch6bSince, ImplementedPositions: new[] { "effect" }),
             ["total"] = new("resolve", new[] { "effect" }, false,
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
                 Since: "0.18", SupportedSince: "0.18", ImplementedPositions: new[] { "effect" }, CountFields: CostCountFields, CountOf: "permanent"),
@@ -513,7 +530,11 @@ public sealed record V06Tables(
             ["preventDamage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt }),
             ["skip"] = new(new()),
             // 0.3.30 (schema v0.23, CR 706): "roll N dS" (count dice of `sides` sides, one instruction); the roller is the ability's controller.
-            ["rollDice"] = new(new() { ["count"] = Int(false, 1), ["sides"] = Int(true, 2), ["target"] = tgt }, DslVocabulary.DiceSince),
+            ["rollDice"] = new(new() { ["count"] = Int(false, 1), ["sides"] = Int(true, 2), ["target"] = tgt,
+                // 0.3.51 (v0.35, E6b, D86; 706.3a-b): a results table: rows {min, max (absent: "N+"), effects}; the row holding the result
+                // runs as part of the same ability, right after the roll (manifest v06.diceResults).
+                ["results"] = new("results", Since: DslVocabulary.Batch6bSince, Fields: new()
+                    { ["min"] = Int(true, 1), ["max"] = Int(false, 1), ["effects"] = new("effects", true) }) }, DslVocabulary.DiceSince),
             // 0.3.2 (schema v0.7): resolution-created continuous effects of activated abilities (611.2c locked set, 613.7b).
             ["gainControl"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["target"] = tgt }, "0.7"),
             ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }),
@@ -545,9 +566,12 @@ public sealed record V06Tables(
             n.Slots["optional"] = new("bool", Since: DslVocabulary.OptionalSince);
             n.Slots["ifYouDid"] = new("bool", Since: DslVocabulary.OptionalSince);
             n.Slots["ifYouDidNot"] = new("bool", Since: DslVocabulary.Batch5bSince); // 0.3.46 (v0.30, INT-49; 608.2c, 118.12): "if you don't"
+            // 0.3.51 (v0.35, E6b; 608.2c): "if it's an artifact creature, ..." / "then if it has the greatest power ...": the effect happens
+            // only if the condition holds when the effect is reached (manifest v06.effectIf).
+            n.Slots["if"] = new("object", Since: DslVocabulary.Batch6bSince, Fields: EffectIfFields);
         }
 
-        string[] spellDefined = { "discard", "scry", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
+        string[] spellDefined = { "untap", "discard", "scry", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
         string[] trigDefined = { "discard", "scry", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "moveZone", "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
@@ -556,9 +580,9 @@ public sealed record V06Tables(
             ["spell"] = new(true, false,
                 new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
                     ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
-                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
+                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
                 spellDefined, DslVocabulary.SpellEffectNodes.Append("search").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since }), // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
+                EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
             ["triggered"] = new(true, false,
                 new()
                 {
@@ -1065,10 +1089,34 @@ public sealed record V06Tables(
         ["playerOrPlaneswalker"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5bSince, ["position"] = "damageRecipient",
             ["selector"] = System.Text.Json.Nodes.JsonNode.Parse(PlayerOrPlaneswalker)! },
         // 0.3.46 (v0.30, D81; 608.2c): a spell's or triggered ability's list of effects (node.target word), run in order.
-        ["effectLists"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5bSince, ["maxEffects"] = DslVocabulary.EffectListMax, ["maxTargeted"] = 1,
+        ["effectLists"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5bSince, ["maxEffects"] = DslVocabulary.EffectListLengthsSince.Keys.Max(), ["maxTargeted"] = 1,
             ["shapes"] = DslVocabulary.EffectListShapes.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
             ["spellTargets"] = DslVocabulary.EffectListSpellTargets.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
-            ["shapesSince"] = DslVocabulary.EffectListShapesSince.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value) }, // 0.3.48 (v0.32)
+            ["shapesSince"] = DslVocabulary.EffectListShapesSince.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value), // 0.3.48 (v0.32)
+            // 0.3.51 (v0.35, E6b): the accepted list lengths by MINOR; a one-effect spell of these shapes is a list of one; from sameTargetSince
+            // several effects may name the spell's one target (each names the spell's `targets` word, spellTargets).
+            ["lengthsSince"] = DslVocabulary.EffectListLengthsSince.OrderBy(k => k.Key).ToDictionary(k => k.Key.ToString(System.Globalization.CultureInfo.InvariantCulture), k => (object)k.Value),
+            ["singles"] = DslVocabulary.EffectListSingles.OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object)k.Value),
+            ["singlesSince"] = DslVocabulary.Batch6bSince, ["sameTargetSince"] = DslVocabulary.EffectListSameTargetSince },
+        // 0.3.51 (v0.35, E6b; 611.2c): a spell's pump / grantKeyword / untap on a group: `target` {of: permanent, mode: each} with only these
+        // fields (a word that names such a set, e.g. creaturesYouControl, is the same group); list word "group". The set is read once.
+        ["spellGroups"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6bSince, ["of"] = "permanent", ["mode"] = "each",
+            ["fields"] = DslVocabulary.SpellGroupFields, ["nodes"] = DslVocabulary.SpellGroupNodes, ["word"] = "group" },
+        // 0.3.51 (v0.35, E6b; 608.2c): an effect's `if`, in effect lists of these kinds only. `is`: `of` and `selector` (and nothing of
+        // compare); `compare`: `left`, `op`, `right` (and nothing of is). `of: target` needs spell targets (or a targeted list effect).
+        ["effectIf"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6bSince, ["kinds"] = new[] { "spell", "triggered" }, ["listOnly"] = true,
+            ["conditions"] = new Dictionary<string, object>
+            {
+                ["is"] = new Dictionary<string, object> { ["required"] = new[] { "of", "selector" }, ["forbidden"] = new[] { "left", "op", "right" }, ["needsSpellTargets"] = true },
+                ["compare"] = new Dictionary<string, object> { ["required"] = new[] { "left", "op", "right" }, ["forbidden"] = new[] { "of", "selector" } },
+            } },
+        // 0.3.51 (v0.35, E6b, D86; 706.3a-b): rollDice `results` in these kinds: rows {min, max (absent = "N+"), effects}; rows don't overlap,
+        // max >= min, a row's min <= sides and its max (if any) <= sides; count 1 only; a row's effects are untargeted list shapes of the
+        // ability's kind (at most maxRowEffects), with no rollDice and no flag but `optional`; the effect after a table takes no
+        // ifYouDid / ifYouDidNot. Amount kind diceResult needs an earlier rollDice (count 1) in the same effects or the roll whose row holds it.
+        ["diceResults"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6bSince, ["kinds"] = new[] { "spell", "triggered" },
+            ["maxRowEffects"] = DslVocabulary.EffectListLengthsSince.Keys.Max(), ["rowFlags"] = new[] { "optional" }, ["amount"] = "diceResult",
+            ["maxDice"] = 1, ["rowTargets"] = "none", ["afterTableForbids"] = new[] { "ifYouDid", "ifYouDidNot" } },
         // 0.3.48 (v0.32, D83; 601.2b, 601.2h, 118.8): a spell's additional costs: one `discard` (`count`, no selector); chosen after the
         // targets and paid with the mana; the card being cast is never one of them (601.2a).
         ["spellAdditionalCosts"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6a2Since, ["costs"] = new[] { "discard" }, ["max"] = 1,
@@ -1220,6 +1268,13 @@ public sealed record V06Tables(
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
            && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
            && s.EnumerateObject().All(p => TriggerGroupFields.Contains(p.Name, StringComparer.Ordinal));
+
+    /// <summary>0.3.51 (v0.35, E6b; 611.2c; manifest spellGroups): a spell's group: {of: permanent, mode: each} with SpellGroupFields only.</summary>
+    public static bool IsSpellGroupShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
+           && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
+           && s.EnumerateObject().All(p => DslVocabulary.SpellGroupFields.Contains(p.Name, StringComparer.Ordinal));
 
     /// <summary>0.3.36 (v0.25, §8.3): Celestial Armor's two effects: attach this to the chosen target, then that creature gains keywords.</summary>
     public static bool IsAttachThenGrantShape(System.Text.Json.JsonElement effects)
@@ -1487,7 +1542,7 @@ public sealed record V06Tables(
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
           ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "triggerObject"), ("target", "chosenTarget"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
           ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl"),
-          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController"), ("target", "movedByPreviousEffect") }; // 0.3.49 // 0.3.46: targetController // 0.3.37   // Concerted Care's target
+          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController"), ("target", "movedByPreviousEffect"), ("target", "targetArtifactOrCreature") }; // 0.3.51 // 0.3.49 // 0.3.46: targetController // 0.3.37   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
     /// <summary>0.3.38 (v0.27, 107.4e): ManaPattern plus the hybrid symbols ({R/W}, {2/W}). A file before 0.27 is held to ManaPattern.</summary>
