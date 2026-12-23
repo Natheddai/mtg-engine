@@ -289,7 +289,7 @@ public static class BatchE9bTests
         Bad("\"node\":\"sacrifice\"", "\"node\":\"sacrifice\",\"optional\":true", "playerSacrificeNotOptional");
         Bad("\"mode\":\"chosen\"", "\"mode\":\"target\"", "triggerPlayer");
         Bad("\"node\":\"sacrifice\"", "\"node\":\"destroy\"", "triggerPlayer");
-        Bad("\"0.39\"", "\"0.38\"", "triggerPlayer");
+        Bad("\"0.41\"", "\"0.40\"", "triggerPlayer");
     }
 
     // ------------------------------------------------------------------------------------------------ Hammers of Moradin (row 3, printed myriad)
@@ -440,7 +440,7 @@ public static class BatchE9bTests
         Bad("\"n\":1", "\"n\":2", "eachOpponent");
         Bad("[\"Creature\"],\"controller\"", "[\"Artifact\"],\"controller\"", "eachOpponent");
         Bad("\"node\":\"tap\"", "\"node\":\"destroy\"", "eachOpponent");
-        Bad("\"0.39\"", "\"0.38\"", "eachOpponent");
+        Bad("\"0.41\"", "\"0.40\"", "eachOpponent");
         var old = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.38\",\"cards\":[" + Perm("e9_old", "Creature", "{\"kind\":\"keyword\",\"keyword\":\"myriad\"}", PT22) + "]}").All.Single(x => x.Id == "e9_old");
         Assert.True(!old.Supported && (old.UnsupportedReason ?? "").Contains("attackingCopies"), "printed myriad in an older file: " + old.UnsupportedReason);
         Bad("{\"kind\":\"keyword\",\"keyword\":\"myriad\"}", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"attackingCopies\",\"for\":\"otherOpponents\",\"exileAtEndOfCombat\":true,\"optional\":true}]}", "attackingCopies");
@@ -579,7 +579,7 @@ public static class BatchE9bTests
         Bad("\"defendingPlayer\"", "\"opponent\"", "2 effects not implemented");
         Bad("\"countersPut\"", "\"paid\"", "2 effects not implemented");
         Bad("\"count\":1", "\"count\":2", "2 effects not implemented");
-        Bad("\"0.39\"", "\"0.38\"", "2 effects not implemented");
+        Bad("\"0.41\"", "\"0.40\"", "2 effects not implemented");
     }
 
     // ------------------------------------------------------------------------------------------------ Oathkeeper, Takeno's Daisho (rows 10-11)
