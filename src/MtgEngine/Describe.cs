@@ -605,7 +605,7 @@ public static class Describe
     private static string SelfCostSentence(CostModifierDef m, string what, string verb, string name)
     {
         string amount = m.TotalManaValue != null ? "{X}" : m.Amount.ToString();
-        string per = m.Per != null ? " for each " + Noun(m.Per, false) : "";
+        string per = m.Per is { Of: "card" } gy ? " for each " + Noun(gy, false, false) + " in your graveyard" : m.Per != null ? " for each " + Noun(m.Per, false) : "";
         string x = m.TotalManaValue != null ? $", where X is the total mana value of {Noun(m.TotalManaValue, true)}" : "";
         string turn = m.Turn switch { "casterTurn" => " during your turn", "notCasterTurn" => " during other players' turns", _ => "" };
         string tg = m.Targets is { } t ? $" if it targets {(t.Self ? name : ANoun(t, false))}" : "";
@@ -1286,6 +1286,7 @@ public static class Describe
             return Noun(s with { Subtypes = s.Subtypes.Where(x => !x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal)).ToImmutableArray() }, plural, ctl) + " of the chosen type";
         var pre = new List<string>();
         if (s.Other && plural) pre.Add("other");
+        if (s.Historic == true) pre.Add("historic"); // E9a (700.6)
         if (s.Attacking == true) pre.Add("attacking");
         if (s.Token == false) pre.Add("nontoken");
         pre.AddRange(L(s.Colors).Select(ColorWord));

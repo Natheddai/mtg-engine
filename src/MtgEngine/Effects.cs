@@ -81,14 +81,14 @@ public static class EffectHooks
         _ => 73,
     };
 
-    private static List<string> PrintedTypes(GameObject obj, GameState state, CardDatabase cards)
+    internal static List<string> PrintedTypes(GameObject obj, GameState state, CardDatabase cards)
     {
         if (TryEffectiveDef(obj, state, cards, out var def) && def != null && def.Types != null && def.Types.Count > 0)
             return new List<string>(def.Types);
         return new List<string>(); // 0.3.33: no Kind fallback (Types is never empty after load)
     }
 
-    private static List<string> PrintedSubtypes(GameObject obj, GameState state, CardDatabase cards)
+    internal static List<string> PrintedSubtypes(GameObject obj, GameState state, CardDatabase cards)
     {
         if (TryEffectiveDef(obj, state, cards, out var def) && def != null && def.Subtypes != null)
             return new List<string>(def.Subtypes);

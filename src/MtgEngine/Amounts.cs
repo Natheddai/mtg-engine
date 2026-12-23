@@ -77,6 +77,12 @@ public static class Amounts
     internal static int TotalManaValue(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)
         => Evaluate(new ComputedAmount("total", sel, Stat: "manaValue"), new AmountContext(ctl, srcId, null, null, _ => null), state, cards);
 
+    /// <summary>E9a: the cards in <paramref name="player"/>'s graveyard that match, without the card being cast from there: it is on the
+    /// stack before costs are fixed (601.2a, 601.2f), though the engine moves it later. Printed characteristics (I21).</summary>
+    internal static int GraveyardCards(Selector sel, int castId, int player, GameState state, CardDatabase cards)
+        => state.Players[player].Graveyard.Count(id => id != castId && state.Objects.TryGetValue(id, out var o)
+            && Selectors.Matches(sel, new Candidate(CandidateKind.Card, id, new CharView(o.OwnerIndex, EffectHooks.PrintedTypes(o, state, cards), EffectHooks.PrintedSubtypes(o, state, cards))), new SelectorContext(-1, player)));
+
     /// <summary>608.2h: a specific object's current information if it is still in the zone it's expected to be in (the battlefield,
     /// or the stack for the spell itself), else its last-known information.</summary>
     private static int Referenced(ComputedAmount a, AmountContext c, GameState state, CardDatabase cards)

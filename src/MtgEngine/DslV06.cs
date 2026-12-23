@@ -145,11 +145,13 @@ public sealed class V06Checker
             if (c.TryGetProperty(key, out _))
                 Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented" + (key == "faces" && _minor >= DslVocabulary.DfcMinor ? " outside layout 'dfc'" : "")); // 0.3.38
         ManaCostSymbols(c, "");
+        if (c.TryGetProperty("alternativeCost", out var alt) && InVersion(DslVocabulary.Batch9aSince) && !E9aLists.IsFreeWithCommander(alt)) // E9a row 4 (manifest alternativeCost)
+            Fail(alt.ValueKind == JsonValueKind.Object ? RejectionCauses.Unimplemented : RejectionCauses.Structure, E9aLists.AlternativeCostRefused);
         // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
         if (c.TryGetProperty("costModifier", out var scm) && InVersion(V06Tables.CardFieldsSince["costModifier"]))
         {
             if (scm.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "costModifier must be an object");
-            else { Fields(scm, V06Tables.CostModifierFields(withAffected: false), new Ctx("costModifier", null, null)); CostModifierParams(scm); }
+            else { Fields(scm, V06Tables.CostModifierFields(withAffected: false), new Ctx("costModifier", null, null)); CostModifierParams(scm, ofCard: true); }
         }
         // 0.3.22 (ruling 11dcff7 P1, v0.17): the colour indicator (204): a non-empty list of colours, each at most once.
         if (c.TryGetProperty("colors", out var ci) && InVersion(V06Tables.CardFieldsSince["colors"]))
@@ -279,7 +281,7 @@ public sealed class V06Checker
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §6): rules of a cost modifier the field walk can't state. A reduction by
     /// coloured or colorless mana is Unimplemented by name in part 1 (manifest `costModifier.reductionGenericOnly`; 118.7b-d).</summary>
-    private void CostModifierParams(JsonElement a)
+    private void CostModifierParams(JsonElement a, bool ofCard = false)
     {
         // 0.3.22: a counted amount: {mana, per} or {totalManaValue}; never both counts, never mana with totalManaValue (Parameter).
         // Its selector counts permanents (`of` permanent) with the implemented fields only (manifest costModifier.countFields).
@@ -287,9 +289,11 @@ public sealed class V06Checker
         {
             bool per = amt.TryGetProperty("per", out var pe), tmv = amt.TryGetProperty("totalManaValue", out var te);
             if (tmv && (per || amt.TryGetProperty("mana", out _))) Fail(RejectionCauses.Parameter, "costModifier totalManaValue takes no mana and no per");
-            foreach (var (on, sel) in new[] { (per, pe), (tmv, te) })
+            foreach (var (on, sel, isPer) in new[] { (per, pe, true), (tmv, te, false) })
             {
                 if (!on || sel.ValueKind != JsonValueKind.Object) continue;
+                if (InVersion(DslVocabulary.Batch9aSince) && E9aLists.WhyNotCount(sel, isPer, ofCard) is { } e9) // E9a (manifest costModifier.graveyardCount, historic)
+                { if (e9.Length > 0) Fail(RejectionCauses.Unimplemented, e9); continue; }
                 if (!(sel.TryGetProperty("of", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == "permanent"))
                     Fail(RejectionCauses.Unimplemented, "costModifier count of anything but permanents not implemented");
                 foreach (var p in sel.EnumerateObject())
@@ -380,6 +384,11 @@ public sealed class V06Checker
             if (s.GetString() == "castAsThoughFlash" && (V06Tables.RuleStaticWithout["castAsThoughFlash"].Any(f => a.TryGetProperty(f, out _))
                 || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
                 Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: only for as long as its source remains, without affected, while or zone, is implemented");
+        }
+        if (InVersion(DslVocabulary.Batch9aSince) && s.GetString() is "freeFirstEquip" or "equipAtInstantSpeed") // E9a (manifest equipStatics)
+        {
+            string G(string k) => a.TryGetProperty(k, out var gv) ? gv.ValueKind == JsonValueKind.String ? gv.GetString()! : gv.GetRawText() : "";
+            if (E9aLists.WhyNotEquipStatic(s.GetString()!, G("players"), G("duration"), G("while"), a.TryGetProperty("zone", out _) || a.TryGetProperty("affected", out _)) is { } eqw) Fail(RejectionCauses.Unimplemented, eqw);
         }
         if (s.GetString() == "extraTrigger" && V06Tables.RuleStaticWithout["extraTrigger"].Any(f => a.TryGetProperty(f, out _))) // E8a row 10
             Fail(RejectionCauses.Unimplemented, "extraTrigger: only from the battlefield, without zone, is implemented");

@@ -64,6 +64,7 @@ public sealed record PlayerState(
     // CZ (0.3.23, CR 903.8): times this player has cast each commander card (by key) from the command zone. Folded from
     // SpellCastEvent.FromCommandZone. Null when empty (serialized only when set).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderCount>? CommanderCasts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int EquipsThisTurn = 0, // E9a: equip abilities this player activated this turn, however paid
     // CZ (903.10a, 704.6c): combat damage this player has been dealt by each commander card (by key) over the game. Folded
     // from DamageDealtEvent.CommanderKey. Null when empty.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderDamageTaken>? CommanderDamage = null,

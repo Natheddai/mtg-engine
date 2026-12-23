@@ -540,6 +540,7 @@ public sealed record CardDefinition(
     SearchSpec? Search = null, // I (0.3.16): a search spell's instruction (Effect = Search)
     bool ProducesIsIntrinsic = false, // H1 (0.3.15): `Produces` is a printed basic land type's intrinsic ability written out (305.6), folded on load
     List<CostModifierDef>? CostModifiers = null, // 0.3.21 (v0.16): static cost modifiers this permanent has (read through EffectHooks.EffectiveCostModifiers)
+    bool FreeWithCommander = false, // E9a (118.9, 903.3d): "If you control a commander, you may cast this spell without paying its mana cost."
     CostModifierDef? SelfCostModifier = null, // 0.3.21 (v0.16): "this spell costs ... less/more" (read by Costs while the card is being cast)
     List<string>? ColorIdentity = null, // 0.3.22 (ruling 11dcff7 P1): `colorIdentity` data (903.4); commander identity and deck legality only, never colour
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null, // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder

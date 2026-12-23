@@ -258,6 +258,7 @@ public sealed record V06Tables(
             ["definition"] = new("string", null, new[] { "conditionObject" }),
             // 0.3.36 (v0.25): "nonbasic landwalk" (702.14c, without a supertype); "Equip commander" (702.6c, 903.3).
             ["notSupertypes"] = new("enumlist", DslVocabulary.Supertypes, new[] { "landwalk", "conditionObject", "target" }, Since: DslVocabulary.Batch1Since),
+            ["historic"] = new("bool", null, new[] { "effectCount" }, Since: DslVocabulary.Batch9aSince), // E9a (700.6)
             ["commander"] = new("bool", null, new[] { "target", "conditionObject" }, Since: DslVocabulary.Batch1Since),
             // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10): keyword filters over the view's derived keywords (I21), and
             // "attacked this turn" (GameObject.AttackedTurn, set by the declaration of attackers).
@@ -687,7 +688,7 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, ["extraTrigger"] = DslVocabulary.Batch8aSince } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
                     ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
                     ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
@@ -741,6 +742,7 @@ public sealed record V06Tables(
             ["attackCost"] = new(new[] { "cost", "defender" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
             ["cantCast"] = new(new[] { "moreThan", "players" }, new[] { "moreThan", "players" }, false), // 0.3.42 (v0.28, §4; 101.2)
             ["castAsThoughFlash"] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // E8a row 7 (601.3b, 702.8a)
+            ["freeFirstEquip"] = new(new[] { "players" }, new[] { "players" }, false), ["equipAtInstantSpeed"] = new(new[] { "players" }, new[] { "players" }, false), // E9a
             ["extraTrigger"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // E8a row 10 (603.2d)
             ["noMaximumHandSize"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // 0.3.42 (v0.28, §8; 402.2)
         };
@@ -889,10 +891,10 @@ public sealed record V06Tables(
     // ---------------------------------------------------------------- manifest projection
     /// <summary>0.3.3 (ruling 9be8fc7, fixture finding): the card-level keys of a v0.6+ card (the schema's card properties).
     /// Any other key is Structure in a v0.6+ file; lowered pre-0.6 cards are not checked for it (they load as before).</summary>
-    public static readonly string[] CardFields = { "abilities", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
+    public static readonly string[] CardFields = { "abilities", "alternativeCost", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
         "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors" };
     /// <summary>F (0.3.13): card fields that a file must declare a later schema MINOR for (else they are unknown, Structure).</summary>
-    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17" }; // 0.3.22: colors = the colour indicator (204)
+    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["alternativeCost"] = DslVocabulary.Batch9aSince, ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17" }; // 0.3.22: colors = the colour indicator (204)
 
     /// <summary>0.3.21 (v0.16): the selector position of a cost modifier's `affected` (walkthrough 2026-11-28 §6 W2).</summary>
     public const string CostAffected = "costAffected";
@@ -911,7 +913,7 @@ public sealed record V06Tables(
     /// <summary>0.3.25: the ability kinds (and `spell`) whose effects may carry a computed amount (manifest `amount.computedOwners`).</summary>
     public static readonly string[] ComputedAmountOwners = { "activated", "spell", "triggered" };
 
-    public static string[] CostCountFields => new[] { "attacking", "controller", "notSubtypes", "notTypes", "of", "other", "subtypes", "supertypes", "token", "types" };
+    public static string[] CostCountFields => new[] { "attacking", "controller", "historic", "notSubtypes", "notTypes", "of", "other", "subtypes", "supertypes", "token", "types" };
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §1/§6): the fields of a cost modifier. With `affected` (and `appliesTo`): the
     /// static ability kind. Without: the card's self `costModifier` (W4). `amount` is an object: `mana` (part 1), or `per` /
@@ -1004,6 +1006,8 @@ public sealed record V06Tables(
         ["ruleStaticPlayers"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["players"] = RuleStaticPlayers,
             ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
+        ["equipStatics"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["players"] = "you", ["whiles"] = E9aLists.EquipWhiles, ["durations"] = new[] { "whileSourceRemains", "asLongAs" } }, // E9a: `while` whole ("" = none, with whileSourceRemains)
+        ["alternativeCost"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["mana"] = "{0}", ["if"] = new Dictionary<string, object> { ["condition"] = "controlsCommander" } }, // E9a
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
             ["fields"] = PlayerAffectedFields, ["nodes"] = PlayerAffectedNodes },
         // 0.3.42 (v0.28, §10; 603.12): Thorin's attach-then-reflexive pair, the one shape of node `reflexive` (IsAttachThenReflexiveShape).
@@ -1023,10 +1027,13 @@ public sealed record V06Tables(
             // 0.3.22: a counted amount's selector: `of` permanent and only these fields (others Unimplemented); `mana` with `per`,
             // never with `totalManaValue`, and not both counts (Parameter).
             ["countFields"] = CostCountFields, ["countOf"] = "permanent",
+            // E9a (v0.40): `per` cards in your graveyard, on a card's own modifier only (Cyan); `historic: true` at totalManaValue only (700.6).
+            ["graveyardCount"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["at"] = "per", ["owner"] = "card", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" } },
+            ["historic"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["field"] = "historic", ["at"] = "totalManaValue", ["value"] = true },
             // 0.3.22: the ability-level self modifier (W4): `abilities[i].costModifier` on an activated ability, since 0.17.
             ["abilitySelfSince"] = "0.17",
             // 0.3.22 (ruling 11dcff7): what no v0.17 selector can say; a card needing it is not expressible (the compiler emits no modifier).
-            ["notExpressible"] = new[] { "historic (700.6): artifact or Legendary or Saga, an any-of across a type, a supertype and a subtype (Excalibur)" },
+            ["notExpressible"] = Array.Empty<string>(),
         },
         // 0.3.22 (ruling 11dcff7 P1): printed colours = card field `colors` (colour indicator, 204, since 0.17) when present, else the
         // coloured mana symbols of the mana cost (202.2a; none = colourless, 202.2b). `colorIdentity` is identity only (903.4).

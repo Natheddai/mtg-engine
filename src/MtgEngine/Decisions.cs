@@ -24,6 +24,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(OrderBlockersRequest), "orderBlockers")]
 [JsonDerivedType(typeof(AbilityTargetsRequest), "abilityTargets")]
 [JsonDerivedType(typeof(AbilityCostChoiceRequest), "abilityCostChoice")]
+[JsonDerivedType(typeof(AlternativeCostRequest), "alternativeCost")]
 [JsonDerivedType(typeof(AbilityManaPaymentRequest), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceRequest), "manaChoice")]
 [JsonDerivedType(typeof(SearchLibraryRequest), "searchLibrary")]
@@ -370,6 +371,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(OrderBlockersResponse), "orderBlockers")]
 [JsonDerivedType(typeof(AbilityTargetsResponse), "abilityTargets")]
 [JsonDerivedType(typeof(AbilityCostChoiceResponse), "abilityCostChoice")]
+[JsonDerivedType(typeof(AlternativeCostResponse), "alternativeCost")]
 [JsonDerivedType(typeof(AbilityManaPaymentResponse), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceResponse), "manaChoice")]
 [JsonDerivedType(typeof(SearchLibraryResponse), "searchLibrary")]
@@ -460,3 +462,15 @@ public sealed record Rejection(string Reason)
 {
     public override string ToString() => Reason;
 }
+
+/// <summary>E9a (PlayerApi 1.13.0, D91; 118.9, 601.2b): one way to pay. Kind: "printed" | "free". Cost: the mana part before increases,
+/// reductions and ward. PermittedBy: the permanent (or the card itself) that lets the player pay {0}. Affordable false is refused (I15).</summary>
+public sealed record AlternativeCostOption(string Kind, ManaCost Cost, bool Affordable,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PermittedBy = null);
+/// <summary>E9a: which cost to pay, asked as an equip ability (SourceObjectId, AbilityIndex) or a spell (SpellObjectId) is announced. Cancelable.</summary>
+public sealed record AlternativeCostRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ImmutableArray<AlternativeCostOption> Options)
+    : DecisionRequest(RequestId, PlayerIndex, "AlternativeCost")
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
+}
+public sealed record AlternativeCostResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);

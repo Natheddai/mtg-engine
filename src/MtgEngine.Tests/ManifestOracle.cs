@@ -248,10 +248,15 @@ public sealed class ManifestOracle
         foreach (var k in M.GetProperty("unsupportedCardKeys").EnumerateArray()) if (Prop(c, k.GetString()!, out _)) Bad("Unimplemented");
         ManaCostSymbols(c);
         // 0.3.21: the card's self cost modifier (manifest `v06.selfCostModifier`), from its `since`.
+        if (V.TryGetProperty("alternativeCost", out var alts) && InVersion(alts) && Prop(c, "alternativeCost", out var alt))
+        { // E9a (manifest alternativeCost)
+            if (alt.ValueKind != JsonValueKind.Object) Bad("Structure");
+            else if (alt.EnumerateObject().Count() != 2 || Str(alt, "mana") != Str(alts, "mana") || !Prop(alt, "if", out var aif) || E9aO(aif) != E9aO(alts.GetProperty("if"))) Bad("Unimplemented");
+        }
         if (V.TryGetProperty("selfCostModifier", out var scs) && InVersion(scs) && Prop(c, "costModifier", out var scm))
         {
             if (scm.ValueKind != JsonValueKind.Object) Bad("Structure");
-            else { Fields(scm, scs.GetProperty("fields"), "costModifier", null, scm, null); CostModifierRules(scm); }
+            else { Fields(scm, scs.GetProperty("fields"), "costModifier", null, scm, null); CostModifierRules(scm, true); }
         }
         // 0.3.22 (manifest `v06.printedColors.colorsSince`): the colour indicator `colors`: an array of strings (Structure), non-empty
         // and no colour twice (Parameter), each a colour (Vocabulary).
@@ -408,9 +413,12 @@ public sealed class ManifestOracle
             CostModifierRules(acm);
     }
 
+    /// <summary>E9a: a condition as text: its fields in name order, "k=v" joined by ",".</summary>
+    private static string E9aO(JsonElement e) => e.ValueKind == JsonValueKind.Object ? string.Join(",", e.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => p.Name + "=" + p.Value)) : "?";
+
     /// <summary>0.3.21 (manifest `v06.costModifier.reductionGenericOnly`): a reduction whose mana amount has a coloured or colorless
     /// symbol is Unimplemented. Only for a well-formed amount (the pattern `v06.manaPattern`).</summary>
-    private void CostModifierRules(JsonElement a)
+    private void CostModifierRules(JsonElement a, bool ofCard = false)
     {
         if (!V.TryGetProperty("costModifier", out var spec)) return;
         // 0.3.22 (manifest `countFields`, `countOf`): a counted amount is {mana, per} or {totalManaValue} (else Parameter); its
@@ -420,9 +428,16 @@ public sealed class ManifestOracle
             bool per = Prop(amt, "per", out var pe), tmv = Prop(amt, "totalManaValue", out var te);
             if (tmv && (per || Prop(amt, "mana", out _))) Bad("Parameter");
             var known = V.GetProperty("selector").GetProperty("fields");
-            foreach (var (on, sel) in new[] { (per, pe), (tmv, te) })
+            foreach (var (on, sel, isPer) in new[] { (per, pe, true), (tmv, te, false) })
             {
                 if (!on || sel.ValueKind != JsonValueKind.Object) continue;
+                if (Prop(spec, "graveyardCount", out var gc) && InVersion(gc))
+                { // E9a (manifest graveyardCount, historic)
+                    var hs = spec.GetProperty("historic"); var opt = gc.GetProperty("optional");
+                    if (Str(sel, "of") == Str(gc, "of") && isPer && ofCard && Str(sel, "zone") == Str(gc, "zone") && Str(sel, "controller") == Str(gc, "controller")
+                        && sel.EnumerateObject().All(p => p.Name is "of" or "zone" or "controller" || Has(opt, p.Name))) continue;
+                    if (Prop(sel, Str(hs, "field")!, out _) && (isPer || !Flag(sel, "historic"))) Bad("Unimplemented");
+                }
                 if (Str(sel, "of") != Str(spec, "countOf")) Bad("Unimplemented");
                 foreach (var p in sel.EnumerateObject()) if (!Has(cf, p.Name) && known.TryGetProperty(p.Name, out _)) Bad("Unimplemented");
             }
@@ -480,6 +495,11 @@ public sealed class ManifestOracle
         // E8a row 2 (manifest v06.ruleStaticWhile): these nodes' `while` is one of the listed conditions, from `since`.
         if (V.TryGetProperty("ruleStaticWhile", out var rsw) && Has(rsw.GetProperty("nodes"), node) && Prop(a, "while", out var rsc)
             && !(InVersion(rsw) && Str(rsc, "condition") is string rcc && Has(rsw.GetProperty("conditions"), rcc))) Bad("Unimplemented");
+        if (V.TryGetProperty("equipStatics", out var eqs) && InVersion(eqs) && Prop(eqs.GetProperty("whiles"), node, out var eqw))
+        { // E9a (manifest equipStatics)
+            string w = Prop(a, "while", out var wv) ? E9aO(wv) : "";
+            if (Str(a, "players") != Str(eqs, "players") || !Has(eqw, w) || Str(a, "duration") != eqs.GetProperty("durations")[w == "" ? 0 : 1].GetString() || Prop(a, "zone", out _) || Prop(a, "affected", out _)) Bad("Unimplemented");
+        }
         // E8a row 7 (manifest v06.ruleStaticPlayers): the players of a rule static, its durations, the common fields it does not take.
         if (V.TryGetProperty("ruleStaticPlayers", out var rsp) && InVersion(rsp))
         {

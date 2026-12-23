@@ -404,6 +404,7 @@ public static partial class FuzzTests
         var actReq = eng.Pending switch
         {
             AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            AlternativeCostRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E9a
             AbilityCostChoiceRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // 0.3.48: a spell's cost choice is cast staging
             AbilityManaPaymentRequest { SourceStackId: null } a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E8b: a payment during resolution is an effect's choice
             ManaSourcesRequest { SourceObjectId: int mso, AbilityIndex: int mai } a => (mso, mai, a.PlayerIndex), // 0.3.34 (601.2g)
@@ -629,6 +630,13 @@ public static partial class FuzzTests
                         if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
                         var r = AnswerAbilityTargets(eng, atr, rng); // 0.3.48 (O-50): a refused (unaffordable) target is retried, as a cast's
                         if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
+                        break;
+                    }
+                case AlternativeCostRequest alt: // E9a: any affordable way
+                    {
+                        var ways = Enumerable.Range(0, alt.Options.Length).Where(i => alt.Options[i].Affordable).ToList();
+                        var r = eng.SubmitDecision(new AlternativeCostResponse(alt.RequestId, alt.PlayerIndex, ways[rng.Next(ways.Count)]));
+                        if (!r.Ok) throw new Exception($"seed {seed}: alternative cost rejected: {r.Rejection}");
                         break;
                     }
                 case AbilityCostChoiceRequest acr:
@@ -1117,6 +1125,13 @@ public static partial class FuzzTests
                     if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
                     var r = AnswerAbilityTargets(eng, atr, rng); // 0.3.48 (O-50): a refused (unaffordable) target is retried, as a cast's
                     if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
+                    break;
+                }
+            case AlternativeCostRequest alt: // E9a: any affordable way
+                {
+                    var ways = Enumerable.Range(0, alt.Options.Length).Where(i => alt.Options[i].Affordable).ToList();
+                    var r = eng.SubmitDecision(new AlternativeCostResponse(alt.RequestId, alt.PlayerIndex, ways[rng.Next(ways.Count)]));
+                    if (!r.Ok) throw new Exception($"seed {seed}: alternative cost rejected: {r.Rejection}");
                     break;
                 }
             case AbilityCostChoiceRequest acr:
