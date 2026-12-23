@@ -30,6 +30,22 @@ public static class BatchE9aTests
         Card("e9_relic", "\"Artifact\"", "", "{4}"), Card("e9_plain", "\"Enchantment\"", "", "{5}"),
     };
     private static CardDatabase Load(params string[] cards) => DslLoader.LoadFromJson("{\"schemaVersion\":\"0.40\",\"cards\":[" + string.Join(",", cards) + "]}");
+    /// <summary>LeaveForced: the activator is asked how to pay for the turn's first equip; the asker leaving drops the activation, anyone else leaving re-asks.</summary>
+    internal static GameEngine LeaveSetupEquip()
+    {
+        var e = CostModifierTests.SetupWith(BatchE9aTestDb(), "plateau", 3, 49101, new[] { (0, new[] { "e9_free", "e9_sword", "e9_bear" }) }, Array.Empty<(int, string)>(), Array.Empty<string>());
+        Assert.True(Start(e, One(e, "e9_sword")).Ok && e.Pending is AlternativeCostRequest { SpellObjectId: null }, "the cost is asked");
+        return e;
+    }
+    /// <summary>LeaveForced: the caster is asked how to pay for Flawless Maneuver.</summary>
+    internal static GameEngine LeaveSetupSpell()
+    {
+        var e = Maneuver(49102, 3); Put(e, 0, "e9_chief", Zone.Battlefield); TestHelpers.TapAllLands(e, 0);
+        var p = (PriorityActionRequest)e.Pending!;
+        LeaveForced.Ok(e.SubmitDecision(new PriorityActionResponse(p.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(e, 0, "flawless_maneuver"))));
+        Assert.True(e.Pending is AlternativeCostRequest { SpellObjectId: not null }, "the cost is asked");
+        return e;
+    }
     private static GameEngine Setup(ulong seed, string[] mine, params string[] spells)
     {
         var db = BatchE9aTestDb(); return CostModifierTests.SetupWith(db, "plateau", 2, seed, new[] { (0, mine) }, Array.Empty<(int, string)>(), spells);
@@ -220,13 +236,13 @@ public static class BatchE9aTests
 
     // ------------------------------------------------------------------ row 4: Flawless Maneuver (118.9, 601.2b, 903.3d)
     /// <summary>A command-zone game: player 0 in its first main phase after turn 6, no mana in the pool, the spell in hand, bears out.</summary>
-    private static GameEngine Maneuver(ulong seed)
+    private static GameEngine Maneuver(ulong seed, int players = 2)
     {
         var all = BatchE9aTestDb().All.Concat(CostModifierTests.Db().All.Where(d => d.Id is "sphere_of_resistance" or "c_thief")).GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         foreach (var d in DslLoader.LoadFromJson(File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9a-flawless-maneuver.json"))).All
             .Concat(Load(Card("e9_chief", "\"Creature\"", ",\"supertypes\":[\"Legendary\"],\"subtypes\":[\"Bear\"],\"power\":2,\"toughness\":2")).All)) { Assert.True(d.Supported, d.UnsupportedReason ?? ""); all[d.Id] = d; }
         List<string> Deck() => TestHelpers.Deck(("plains", 20), ("flawless_maneuver", 4), ("e9_bear", 8), ("sphere_of_resistance", 3), ("c_thief", 3));
-        var e = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Seed = seed, Cards = new CardDatabase(all.Values), Decklists = new() { Deck(), Deck() }, CommandZone = new() { new() { "e9_chief" }, new() { "e9_chief" } } });
+        var e = GameEngine.NewGame(new NewGameOptions { PlayerCount = players, Seed = seed, Cards = new CardDatabase(all.Values), Decklists = Enumerable.Range(0, players).Select(_ => Deck()).ToList(), CommandZone = Enumerable.Range(0, players).Select(_ => new List<string> { "e9_chief" }).ToList() });
         TestHelpers.KeepAllMulligans(e);
         LeaveForced.Until(e, x => LeaveForced.PriorityFor(x, 0, true) && x.State.TurnNumber > 6);
         foreach (int p in new[] { 0, 1 }) Put(e, p, "e9_bear", Zone.Battlefield);

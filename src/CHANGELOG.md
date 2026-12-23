@@ -3,6 +3,14 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.57, ruling ENGINE-2026-12-23-e9a-equip-casting-costs, E9a: equip and casting costs (schema v0.40, D91)
+- `freeFirstEquip` ({0} rather than the first equip cost each turn; INT-55) and `equipAtInstantSpeed` (702.6a, 602.5d), each with its `while`.
+- `equip` granted to a group of Equipment while a condition holds (702.6d); `alternativeCost`: {0} while you control a commander (118.9, 903.3d).
+- Cost modifiers count cards in your graveyard and historic permanents (601.2f, 700.6); trigger `leavesGraveyard`, once per event (603.2c, 603.10a).
+- Trigger `limit: oncePerTurn`: the limit goes on after additional triggers (603.2d, INT-56). PlayerApi 1.13.0: `AlternativeCostRequest`.
+- Refused by name: a chosen type nothing chooses (607.2d, every version); equip written out as an activated ability (from v0.40).
+- Seven deck cards pass check-card; `e9a-*.json` are in the 1000 random games, used, and each free-equip card gave a free equip.
+
 ## [Unreleased] — 0.3.56, ruling ENGINE-2026-12-23-e8b-library-payment-colour, E8b: look at the top cards, pay on resolution, choose a colour (schema v0.39, D90)
 - `lookTop`: look at the top N, take one that matches, the rest to the bottom in a logged random order, on top, or into the graveyard (701.20e).
 - `pay` with `ifYouDid`, and `reflexive` "when you do", as a triggered ability resolves (118.12, 603.12); trigger `gainsLife` (119.9, 702.15e).

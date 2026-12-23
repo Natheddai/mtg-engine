@@ -149,6 +149,7 @@ internal static class LeaveForced
         ("ManaSourcesRequest (resolution, 118.12)", BatchE8bTests.LeaveSetupPay), // E8b (W1): the payer leaving pays nothing; anyone else is re-asked
         ("AbilityManaPaymentRequest (resolution, 118.12)", BatchE8bTests.LeaveSetupHowToPay), // E8b (W1)
         ("ChooseObjectsRequest (hand, 401.4)", BatchE8bTests.LeaveSetupPutBack), // E8b (W1)
+        ("AlternativeCostRequest (equip)", BatchE9aTests.LeaveSetupEquip), ("AlternativeCostRequest (spell)", BatchE9aTests.LeaveSetupSpell), // E9a (601.2b)
         ("LibraryLookRequest", BatchE8bTests.LeaveSetupLook), // E8b (W1)
         ("ChooseWordRequest", BatchE8bTests.LeaveSetupWord), // E8b (W1): the chooser leaving skips it, anyone else is re-asked
         ("ChooseObjectsRequest", Batch6a2Tests.LeaveSetupChoose), // 0.3.48 (D83): a chosen permanent; the chooser leaving skips it, anyone else is re-asked (800.4a)

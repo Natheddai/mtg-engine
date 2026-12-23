@@ -18,7 +18,7 @@ public static class Describe
     public const string Marker = "(an ability this text doesn't describe yet)";
 
     /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
-    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic }
+    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost }
     public readonly record struct AbilityRef(PartKind Kind, int Index)
     {
         public override string ToString() => Kind switch
@@ -26,7 +26,7 @@ public static class Describe
             PartKind.EntersTapped => "enters tapped", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
             PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
             PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
-            PartKind.Spell => "spell", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
+            PartKind.Spell => "spell", PartKind.AlternativeCost => "alternative cost", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
         };
     }
 
@@ -55,6 +55,7 @@ public static class Describe
         var kws = def.Keywords ?? new List<string>();
         for (int i = 0; i < kws.Count; i++) o.Add((new(PartKind.Keyword, i), KeywordSentence(def, kws[i])));
         var printedCm = Costs.PrintedModifiers(def); // I11: cost modifiers are read through Costs (0.3.39)
+        if (def.FreeWithCommander) o.Add((new(PartKind.AlternativeCost, 0), "If you control a commander, you may cast this spell without paying its mana cost.")); // E9a (118.9)
         if (printedCm.Self is { } scm) o.Add((new(PartKind.SelfCostModifier, 0), SelfCostSentence(scm, "spell", "cast", def.Name)));
         if (def.Statics != null)
             for (int i = 0; i < def.Statics.Count; i++) o.Add((new(PartKind.Static, i), StaticSentence(def, def.Statics[i], db)));
