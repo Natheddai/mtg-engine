@@ -67,8 +67,8 @@ public sealed partial class GameEngine
     private bool RunCounterOnSource(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
         if (e.Value <= 0 || !State.Objects.TryGetValue(run.SourceId, out var o) || o.Zone != Zone.Battlefield) return RunTail(next, null);
-        Append(new CounterChangedEvent(0, run.SourceId, o.PlusOneCounters + e.Value));
-        return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = _log[^1].Seq } } : next, null);
+        int seq = Append(new CounterChangedEvent(0, run.SourceId, o.PlusOneCounters + e.Value)).Seq;
+        return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = seq } } : next, null);
     }
 
     /// <summary>702.21a (D70): the ward costs of these chosen targets together; each must be paid. Null: none has ward.</summary>
