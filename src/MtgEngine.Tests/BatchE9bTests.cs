@@ -826,6 +826,21 @@ public static class BatchE9bTests
         B1ProtectionTests.Fails(() => Run(E9bAblation.NoPoisonLoss), "ablation: poison doesn't lose");
     }
 
+    /// <summary>Review, change 7: a planeswalker card and a card with changeling are refused by name, so "defending player" (508.5) and "a Samurai card"
+    /// (702.73a) can't be silently wrong.</summary>
+    [MtgTest]
+    public static void Test_E9b_PlaneswalkerAndChangelingRefusedByName()
+    {
+        void No(string card, string word)
+        {
+            var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + card + "]}").All.Single();
+            Assert.True(!d.Supported && (d.UnsupportedReason ?? "").Contains($"'{word}' unknown", StringComparison.Ordinal), $"{word}: {d.Supported} {d.UnsupportedReason}");
+        }
+        No(Perm("e9_walker", "Planeswalker", ""), "Planeswalker");
+        No(Perm("e9_shape", "Creature", "", PT22 + ",\"keywords\":[\"changeling\"]"), "changeling");
+        No(Perm("e9_shape", "Creature", "{\"kind\":\"keyword\",\"keyword\":\"changeling\"}", PT22), "changeling");
+    }
+
     /// <summary>The loader and the manifest oracle agree on every one-step change of the shape files (a field dropped, a string or number
     /// replaced, a list element doubled or dropped); the loader never throws.</summary>
     [MtgTest]
