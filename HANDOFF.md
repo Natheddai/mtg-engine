@@ -8,11 +8,10 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
   E9b code commit @CODE@). CI `dist-check` rebuilds the newest folders; CI test job limit 120 minutes.
 - **Last slice:** E9b (ruling `ENGINE-2026-12-23-e9b-triggers-mass-effects`, D92): triggers, targets and mass effects.
   Report `reports/2026-12-23-@CODE@.md`. Before it: E9a (0.3.57, `reports/2026-12-23-837ea65.md`).
-- **Next:** no ruling yet. Queued by the user: faster CI for the random games, then real ward (702.21a; D92).
+- **Next:** queued by the user: faster game CI, then real ward (702.21a).
 - **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it.
-- **Play:** a re-pin brings `ProliferateRequest`, `AbilityTargetsRequest.ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Play:** a re-pin brings `ProliferateRequest`, `ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
-- **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, {X}, "costs N"; alternative costs only {0} with a commander).
 - **Queued (no work now):** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
