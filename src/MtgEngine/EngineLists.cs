@@ -139,7 +139,7 @@ public sealed partial class GameEngine
             ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
         // 0.3.49 (v0.33, D84): a list with a chosen target (a zone return) gets it; 608.2b already rechecked it (all illegal: no run).
         Target? tt = top.TargetSpec != null && !top.Targets.IsEmpty
-            ? top.Targets.FirstOrDefault(t => TriggerTargetLegal(ParseTargetSpec(top.TargetSpec), t, top.ControllerIndex, top.SourceObjectId)) : null;
+            ? top.Targets.FirstOrDefault(t => TriggerTargetLegal(ParseTargetSpec(BoundSpec(top.TargetSpec, top.SourceObjectId)), t, top.ControllerIndex, top.SourceObjectId)) : null;
         var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tt, lki, list,
             TriggerObject: top.Pump?.TriggerObject, EventPlayer: top.Pump?.EventPlayer,
             AllTargets: IsPerPlayerTarget(top.Pump) ? LegalPerPlayerTargets(top) : null); // 0.3.51 (v0.35): the object the trigger saw (stamped when queued, I7)

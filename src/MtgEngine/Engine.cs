@@ -2726,7 +2726,7 @@ public sealed partial class GameEngine
     /// paid at placement; no mana abilities are activated while a trigger is put on the stack, so an unaffordable target isn't offered).</summary>
     private ImmutableArray<TargetOption> TriggerTargetOptions(string spec, int controller, int sourceId)
     {
-        var sel = ParseTargetSpec(spec);
+        var sel = ParseTargetSpec(BoundSpec(spec, sourceId)); // E9b: "less than its power"
         if (sel.Of == "card") return GraveyardTargetOptions(sel, controller, sourceId); // 0.3.42 (§6): a card in a graveyard
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         foreach (var id in State.Battlefield)
@@ -4520,7 +4520,7 @@ public sealed partial class GameEngine
             // 0.3.28 (608.2b, walkthrough §B): a chosen target is checked again; if every target is illegal the ability does nothing.
             if (top.TargetSpec != null && !top.Targets.IsEmpty && (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0)
             {
-                var tsel = ParseTargetSpec(top.TargetSpec);
+                var tsel = ParseTargetSpec(BoundSpec(top.TargetSpec, top.SourceObjectId));
                 if (IsPerPlayerTarget(top.Pump) ? LegalPerPlayerTargets(top).IsEmpty : !top.Targets.Any(t => TriggerTargetLegal(tsel, t, top.ControllerIndex, top.SourceObjectId)))
                 {
                     Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));

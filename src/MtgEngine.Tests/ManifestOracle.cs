@@ -1019,6 +1019,11 @@ public sealed class ManifestOracle
         var ak = V.GetProperty("abilityKinds").GetProperty(kind);
         int count = v.GetArrayLength();
         if (count == 0) { Bad("Structure"); return; }
+        if (V.TryGetProperty("counterThenExile", out var cte) && InVersion(cte) && Has(cte.GetProperty("kinds"), kind) && Canon(v) == Canon(cte.GetProperty("effects")))
+        { // E9b (manifest counterThenExile): whole, of exactly that trigger
+            if (!Prop(owner, "trigger", out var ctt) || Canon(ctt) != Canon(cte.GetProperty("trigger"))) Bad("Unimplemented");
+            return;
+        }
         if (AttachThenReflexive(v, kind)) return; // 0.3.42 (manifest v06.attachThenReflexive): Thorin's pair is checked whole
         // 0.3.46 (manifest v06.effectLists): a spell's or triggered ability's list, each effect a listed node.word (checked per effect
         // below, with the spell targets its word needs); the count rules give way to the list's.

@@ -250,7 +250,8 @@ public sealed partial class GameEngine
     {
         int? cause = run.PaidSeq ?? ((TestE8bAblation & E8bAblation.ReflexiveUnpaid) != 0 ? 0 : null);
         if (cause is not int seq || e.Reflexive is not { } r || (TestE8bAblation & E8bAblation.NoReflexive) != 0) return;
-        QueueReflexive(run.Controller, Cards.Get(run.DefId), run.SourceId, r, run.TriggerObject, seq, null);
+        if (r.Word == DefendingPlayerWord) r = r with { TargetPlayers = ImmutableArray.Create(DefendingPlayerOf(run.SourceId) ?? -1) }; // E9b (508.5)
+        QueueReflexive(run.Controller, Cards.Get(run.DefId), run.SourceId, r, run.TriggerObject, seq, e.ReflexiveTargetSpec);
     }
 
     /// <summary>603.12, 603.3 (W3): the one way a reflexive ability is queued (I7): it goes on the stack the next time a player would get priority.</summary>

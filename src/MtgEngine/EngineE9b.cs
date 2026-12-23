@@ -10,7 +10,7 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE9bTests): indestructible permanents are destroyed; a victim exiled instead isn't counted;
     /// victims leave one event at a time.</summary>
-    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16 }
+    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16, PrintedPower = 32 }
     internal E9bAblation TestE9bAblation { get; set; }
 
     /// <summary>701.21a: "that player sacrifices a permanent of their choice": chosen as it resolves (no target), among the permanents that player
@@ -25,9 +25,14 @@ public sealed partial class GameEngine
     /// opponent, asked in turn order from the controller. An answer changes nothing in state before the last one, and a player leaving asks
     /// everything again (800.4a), so the group order can't shift under a question.</summary>
     internal const string PerOpponentWord = "perOpponent";
-    internal static bool IsPerPlayerTarget(AbilityEffect? pump) => pump?.Word == PerOpponentWord;
+    /// <summary>508.5: "target creature defending player controls": exactly one target, for the player the source attacked (Pump.TargetPlayers, stamped
+    /// as the ability triggers; -1: none, so there is no legal target).</summary>
+    internal const string DefendingPlayerWord = "defendingPlayer";
+    internal static bool IsPerPlayerTarget(AbilityEffect? pump) => pump?.Word is PerOpponentWord or DefendingPlayerWord;
     private ImmutableArray<(string Spec, int Min, int Max, int? Seat)> PerPlayerGroups(QueuedTrigger q)
     {
+        if (q.Pump!.Word == DefendingPlayerWord)
+            return ImmutableArray.Create((q.TargetSpec!, 1, 1, (int?)(q.Pump.TargetPlayers is { IsEmpty: false } tp ? tp[0] : -1)));
         int n = State.Players.Length;
         return Enumerable.Range(1, n - 1).Select(i => (q.Controller + i) % n).Where(p => State.Players[p].IsAlive)
             .Select(p => (q.TargetSpec!, 0, 1, (int?)p)).ToImmutableArray();
@@ -37,10 +42,33 @@ public sealed partial class GameEngine
     /// <summary>608.2b: the targets still legal, each also still controlled by the player it was chosen for.</summary>
     private ImmutableArray<Target> LegalPerPlayerTargets(StackItem top)
     {
-        var sel = ParseTargetSpec(top.TargetSpec!);
+        var sel = ParseTargetSpec(BoundSpec(top.TargetSpec!, top.SourceObjectId));
         var seats = top.Pump!.TargetPlayers ?? ImmutableArray<int>.Empty;
         return top.Targets.Where((t, i) => TriggerTargetLegal(sel, t, top.ControllerIndex, top.SourceObjectId)
             && ((TestE9bAblation & E9bAblation.AnyOpponentsCreature) != 0 || (i < seats.Length && TargetSeat(t) == seats[i]))).ToImmutableArray();
+    }
+
+    /// <summary>The player an attacker was declared against (508.5: kept if it is removed from combat); null: it isn't a declared attacker.</summary>
+    private int? DefendingPlayerOf(int attackerId)
+        => State.Combat?.Attackers.FirstOrDefault(a => a.AttackerId == attackerId)?.DefenderPlayerIndex;
+
+    /// <summary>"power less than [the source]'s power" (V06Tables.CounterThenExile): the comparison becomes a number before the selector is matched
+    /// (I21): the source's derived power now, or its last known power if it left (608.2h). Read as the target is chosen and again on resolution.</summary>
+    private string BoundSpec(string spec, int sourceId)
+    {
+        if (!spec.Contains(V06Tables.PowerBelowSource, StringComparison.Ordinal)) return spec;
+        int? power = (TestE9bAblation & E9bAblation.PrintedPower) != 0 ? 2
+            : State.Objects.TryGetValue(sourceId, out var o) && o.Zone == Zone.Battlefield ? EffectHooks.FullPower(o, State, Cards) : LastKnownFromLog(sourceId)?.Power;
+        return spec.Replace(V06Tables.PowerBelowSource, "\"op\":\"<=\",\"value\":" + (power is int p ? p - 1 : int.MinValue).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    /// <summary>122.1, 603.12: "put a +1/+1 counter on it": the source, if it is still that permanent (400.7). The counter event is this run's
+    /// "you did" (PaidSeq), read by a later "when you do"; no counter, no trigger.</summary>
+    private bool RunCounterOnSource(AbilityRun run, AbilityEffect e, ReplacementTail next)
+    {
+        if (e.Value <= 0 || !State.Objects.TryGetValue(run.SourceId, out var o) || o.Zone != Zone.Battlefield) return RunTail(next, null);
+        Append(new CounterChangedEvent(0, run.SourceId, o.PlusOneCounters + e.Value));
+        return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = _log[^1].Seq } } : next, null);
     }
 
     private const string DestroyGroupKind = "destroyGroup";

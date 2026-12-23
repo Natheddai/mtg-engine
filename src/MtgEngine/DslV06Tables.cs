@@ -1105,6 +1105,7 @@ public sealed record V06Tables(
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
         ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
         ["perOpponentTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "tap", ["kinds"] = new[] { "triggered" }, ["target"] = PerOpponentTarget }, // E9b (603.3d)
+        ["counterThenExile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["kinds"] = new[] { "triggered" }, ["trigger"] = CounterThenExileTrigger, ["effects"] = CounterThenExile }, // E9b (603.12)
         ["playerSacrifice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "sacrifice", ["kinds"] = new[] { "triggered" }, ["target"] = PlayerSacrificeTarget }, // E9b (701.21a)
         ["removeKeywordGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["fields"] = DslVocabulary.SpellGroupFields, ["kinds"] = new[] { "activated" } }, // batch 7b (611.2c)
         ["counterKindsImplemented"] = CounterKindKinds.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object> { ["kinds"] = k.Value, ["since"] = DslVocabulary.Batch2Since }),
@@ -1431,6 +1432,15 @@ public sealed record V06Tables(
     /// <summary>E9b (603.3d, 115.1d; manifest perOpponentTarget): exactly "up to one target creature that player controls", for each opponent.</summary>
     private static readonly System.Text.Json.JsonElement PerOpponentTarget = J("{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"eachOpponent\",\"quantity\":{\"kind\":\"upTo\",\"n\":1}}");
     public static bool IsPerOpponentTargetShape(System.Text.Json.JsonElement s) => System.Text.Json.JsonElement.DeepEquals(s, PerOpponentTarget);
+    /// <summary>E9b (603.12, 508.5, 610.3; manifest counterThenExile): exactly "put a +1/+1 counter on it. When you do, exile target creature defending
+    /// player controls with power less than this creature's power until this creature leaves the battlefield", of "whenever this attacks".</summary>
+    internal const string PowerBelowSource = "\"op\":\"<\",\"value\":{\"kind\":\"statOf\",\"stat\":\"power\",\"of\":\"source\"}";
+    internal const string PowerBelowSourceSpec = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"opponent\",\"stats\":[{\"stat\":\"power\"," + PowerBelowSource + "}]}";
+    private static readonly System.Text.Json.JsonElement CounterThenExile = J("[{\"node\":\"addCounters\",\"kind\":\"p1p1\",\"count\":1,\"target\":{\"self\":true}},{\"node\":\"reflexive\",\"when\":{\"countersPut\":true},\"ability\":{\"effects\":[{\"node\":\"moveZone\",\"destination\":\"exile\",\"until\":\"sourceLeaves\",\"target\":"
+        + PowerBelowSourceSpec.Replace("\"opponent\"", "\"defendingPlayer\"") + "}]}}]");
+    private static readonly System.Text.Json.JsonElement CounterThenExileTrigger = J("{\"on\":\"attacks\",\"source\":{\"self\":true}}");
+    public static bool IsCounterThenExileShape(System.Text.Json.JsonElement effects) => System.Text.Json.JsonElement.DeepEquals(effects, CounterThenExile);
+    public static bool IsCounterThenExileTrigger(System.Text.Json.JsonElement ability) => ability.TryGetProperty("trigger", out var t) && System.Text.Json.JsonElement.DeepEquals(t, CounterThenExileTrigger);
     /// <summary>E9b (701.21a; manifest playerSacrifice): exactly {of: permanent, mode: chosen, controller: triggerPlayer}.</summary>
     public static bool IsPlayerSacrificeShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.EnumerateObject().Count() == PlayerSacrificeTarget.Count

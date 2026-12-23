@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE9bTests
 {
     internal const string V = DslVocabulary.Batch9bSince;
-    private static readonly string[] ShapeFiles = { "ori", "michiko", "hammers" };
+    private static readonly string[] ShapeFiles = { "ori", "michiko", "hammers", "auron" };
     internal static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9b-" + f + ".json"));
     private static string Perm(string id, string types, string abilities, string more = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + ",\"abilities\":[" + abilities + "]}";
@@ -26,10 +26,11 @@ public static class BatchE9bTests
         var merged = B2TriggerTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
         void Add(string json) { foreach (var d in DslLoader.LoadFromJson(json).All) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; } }
         Add(Shape("ori")); Add(Shape("ori").Replace("ori_plate_stacker", "e9_ori").Replace("{5}{W}{W}", "{0}"));
-        Add(Shape("michiko")); Add(Shape("hammers"));
+        Add(Shape("michiko")); Add(Shape("hammers")); Add(Shape("auron"));
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
             Perm("e9_rock", "Artifact", ""), Perm("e9_aura", "Enchantment", ""), Perm("e9_both", "Artifact Enchantment", ""), Perm("e9_golem", "Artifact Creature", "", PT22),
             Perm("e9_hard", "Artifact", "", ",\"keywords\":[\"indestructible\"]"), Perm("e9_bear", "Creature", "", PT22),
+            Perm("e9_ogre", "Creature", "", ",\"power\":3,\"toughness\":3"),
             Perm("e9_mint", "Creature", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"createToken\",\"name\":\"Cog\",\"types\":[\"Artifact\"],\"count\":2,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}", PT22),
             Perm("e9_watch", "Artifact Creature", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"token\":false,\"other\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}", PT22),
             Perm("e9_ping", "Artifact", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"other\":true}},\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"of\":\"player\",\"mode\":\"each\"}}]}"),
@@ -404,6 +405,142 @@ public static class BatchE9bTests
         var old = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.38\",\"cards\":[" + Perm("e9_old", "Creature", "{\"kind\":\"keyword\",\"keyword\":\"myriad\"}", PT22) + "]}").All.Single(x => x.Id == "e9_old");
         Assert.True(!old.Supported && (old.UnsupportedReason ?? "").Contains("attackingCopies"), "printed myriad in an older file: " + old.UnsupportedReason);
         Bad("{\"kind\":\"keyword\",\"keyword\":\"myriad\"}", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"attackingCopies\",\"for\":\"otherOpponents\",\"exileAtEndOfCombat\":true,\"optional\":true}]}", "attackingCopies");
+    }
+
+    // ------------------------------------------------------------------------------------------------ Auron, Venerated Guardian (row 6)
+    private const string Au = "auron_venerated_guardian";
+    /// <summary>Player 0's Auron attacks player 1 of 4; stops with its first trigger on the stack.</summary>
+    private static (GameEngine Eng, int Auron) AuronAttacks(ulong seed, params (int, string[])[] boards)
+    {
+        var eng = CostModifierTests.SetupWith(Db(), "plateau", 4, seed, boards.Prepend((0, new[] { Au })).ToArray(), Array.Empty<(int, string)>());
+        int a = One(eng, Au);
+        var dar = TestHelpers.SetupAttack(eng, 0);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray.Create(new AttackAssignment(a, 1)))));
+        Assert.True(eng.State.Stack.Count() == 1 && eng.Pending is PriorityActionRequest, "the first ability waits on the stack");
+        return (eng, a);
+    }
+    /// <summary>The first ability resolves: the second is on the stack, its target chosen (a single legal target is not asked for).</summary>
+    private static StackItem Reflexive(GameEngine eng)
+    {
+        int log = eng.Log.Count;
+        for (int i = 0; i < 20 && !eng.Log.Skip(log).OfType<TriggerPlacedEvent>().Any(); i++)
+        {
+            var pr = eng.Pending as PriorityActionRequest ?? throw new Exception("priority, not " + eng.Pending?.GetType().Name);
+            Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)));
+        }
+        return eng.State.Stack.Single();
+    }
+    private static void Steal(GameEngine eng, int id, int to) => eng.TestCreateEffect((n, seq) => new ContinuousEffectEntry(n, id, O(eng, id).DefinitionId, "setController", 0, 0, "", "indefinite", null, false, seq,
+        Origin: "resolution", AffectedIds: ImmutableArray.Create(id), ControllerPlayer: to, CreatedTurn: eng.State.TurnNumber));
+    private static bool Exiled(GameEngine eng, string id) => eng.State.Exile.Any(x => O(eng, x).DefinitionId == id);
+
+    /// <summary>603.12, 508.5, 610.3, 610.3c: the counter, then a target of the defending player only, weaker than Auron with the counter (3); equal is
+    /// not less; exiled until Auron leaves, then back under its owner's control as a new object.</summary>
+    [MtgTest]
+    public static void Test_E9b_Auron_ExiledUntilItLeaves()
+    {
+        void Run(E9bAblation ab)
+        {
+            var (eng, a) = AuronAttacks(49050, (1, new[] { "e9_bear", "e9_golem", "e9_ogre", "e9_rock" }), (2, new[] { "e9_bear" }));
+            eng.TestE9bAblation = ab;
+            int bear = One(eng, "e9_bear", 1), golem = One(eng, "e9_golem", 1), other = One(eng, "e9_bear", 2);
+            Settle(eng, q => q is AbilityTargetsRequest);
+            var r = eng.Pending as AbilityTargetsRequest ?? throw new Exception("the target is asked");
+            Assert.Equal(1, O(eng, a).PlusOneCounters, "the counter is there before the target is chosen");
+            Assert.True(r.PlayerIndex == 0 && r.ForPlayer == 1 && r.Min == 1 && r.Max == 1, "exactly one, of the defending player");
+            Assert.True(r.Options.Select(x => x.Id).ToHashSet().SetEquals(new[] { bear, golem }), "power 2 only, not the 3/3 or player 2's");
+            Assert.True(r.Sentence!.Contains("power less than Auron, Venerated Guardian's power"), r.Sentence!);
+            foreach (var bad in new[] { Array.Empty<int>(), new[] { other }, new[] { One(eng, "e9_ogre", 1) }, new[] { bear, golem } })
+                Assert.True(!eng.SubmitDecision(new AbilityTargetsResponse(r.RequestId, 0, bad.Select(i => new Target(TargetType.Permanent, i)).ToImmutableArray())).Ok, "not a legal choice (I15)");
+            Pick(eng, r, bear);
+            Settle(eng);
+            Assert.True(Exiled(eng, "e9_bear") && Count(eng, "e9_bear", 1) == 0 && Count(eng, "e9_golem", 1) == 1, "the chosen one is exiled");
+            eng.TestMoveObject(a, Zone.Graveyard);
+            Settle(eng);
+            Assert.True(!Exiled(eng, "e9_bear") && Count(eng, "e9_bear", 1) == 1 && One(eng, "e9_bear", 1) != bear, "back, a new object");
+            Finish(eng);
+        }
+        Run(E9bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E9bAblation.PrintedPower), "ablation: compared with the printed power");
+    }
+
+    /// <summary>603.3d, 603.12: no legal target: the second ability is removed, the counter stays. Auron gone first: no counter, so no second ability.</summary>
+    [MtgTest]
+    public static void Test_E9b_Auron_NoTargetOrNoCounter()
+    {
+        var (eng, a) = AuronAttacks(49051, (1, new[] { "e9_ogre" }), (2, new[] { "e9_bear" }));
+        int log = eng.Log.Count;
+        Settle(eng);
+        Assert.True(O(eng, a).PlusOneCounters == 1 && eng.Log.Skip(log).OfType<TriggerDroppedEvent>().Count() == 1 && eng.State.Exile.IsEmpty, "a counter; dropped for want of a target");
+        Finish(eng);
+        (eng, a) = AuronAttacks(49052, (1, new[] { "e9_bear" }));
+        eng.TestMoveObject(a, Zone.Graveyard);
+        log = eng.Log.Count;
+        Settle(eng);
+        Assert.True(!eng.Log.Skip(log).Any(x => x is TriggerQueuedEvent or CounterChangedEvent) && Count(eng, "e9_bear", 1) == 1, "nothing at all");
+        Finish(eng);
+    }
+
+    /// <summary>608.2b: the target is checked again: grown to Auron's power, or now another opponent's, it is illegal. 608.2h, 610.3b: Auron gone in response:
+    /// its last known power still allows the target, but nothing is exiled.</summary>
+    [MtgTest]
+    public static void Test_E9b_Auron_RecheckedOnResolution()
+    {
+        void Run(ulong seed, Action<GameEngine, int, int> respond, SpellOutcome outcome, E9bAblation ab = E9bAblation.None)
+        {
+            var (eng, a) = AuronAttacks(seed, (1, new[] { "e9_bear" }));
+            eng.TestE9bAblation = ab;
+            int bear = One(eng, "e9_bear", 1);
+            Assert.Equal(bear, Reflexive(eng).Targets.Single().Id, "its one legal target");
+            respond(eng, a, bear);
+            int log = eng.Log.Count;
+            Settle(eng);
+            Assert.True(eng.State.Battlefield.Contains(bear) && !Exiled(eng, "e9_bear"), "not exiled");
+            Assert.Equal(outcome, eng.Log.Skip(log).OfType<SpellResolvedEvent>().First().Outcome, "outcome");
+            Finish(eng);
+        }
+        void Grow(GameEngine eng, int id, int by) => eng.TestCreateEffect((n, seq) => new ContinuousEffectEntry(n, id, O(eng, id).DefinitionId, "pump", by, by, "", "indefinite", null, false, seq,
+            Origin: "resolution", AffectedIds: ImmutableArray.Create(id), CreatedTurn: eng.State.TurnNumber));
+        Run(49053, (eng, _, bear) => Grow(eng, bear, 1), SpellOutcome.Fizzle);
+        Run(49054, (eng, a, _) => Grow(eng, a, -1), SpellOutcome.Fizzle);
+        Run(49055, (eng, _, bear) => Steal(eng, bear, 2), SpellOutcome.Fizzle);
+        B1ProtectionTests.Fails(() => Run(49055, (eng, _, bear) => Steal(eng, bear, 2), SpellOutcome.Fizzle, E9bAblation.AnyOpponentsCreature), "ablation: any opponent's creature will do");
+        Run(49056, (eng, a, _) => eng.TestMoveObject(a, Zone.Graveyard), SpellOutcome.AbilityEffects);
+    }
+
+    /// <summary>508.5: Auron removed from combat (another player takes control, 506.4c) before the counter: still the player it attacked; the ability stays its
+    /// controller's (113.7a).</summary>
+    [MtgTest]
+    public static void Test_E9b_Auron_RemovedFromCombat()
+    {
+        var (eng, a) = AuronAttacks(49057, (1, new[] { "e9_bear" }), (2, new[] { "e9_golem" }), (3, new[] { "e9_bear" }));
+        int bear = One(eng, "e9_bear", 1);
+        Steal(eng, a, 3);
+        var top = Reflexive(eng);
+        Assert.True(top.ControllerIndex == 0 && top.Targets.Single().Id == bear, "player 1's creature");
+        Settle(eng);
+        Assert.True(Exiled(eng, "e9_bear") && Count(eng, "e9_bear", 3) == 1, "exiled");
+        Finish(eng);
+    }
+
+    /// <summary>Loading: only this shape, only of "whenever this attacks", from this version on.</summary>
+    [MtgTest]
+    public static void Test_E9b_Auron_Refusals()
+    {
+        string m = Shape("auron");
+        void Bad(string from, string to, string why)
+        {
+            Assert.True(m.Contains(from, StringComparison.Ordinal), "setup " + from);
+            var d = DslLoader.LoadFromJson(m.Replace(from, to)).All.Single(x => x.Id == Au);
+            Assert.True(!d.Supported && (d.UnsupportedReason ?? "").Contains(why), $"{to}: {d.Supported} {d.UnsupportedReason}");
+        }
+        Bad("\"on\":\"attacks\"", "\"on\":\"dies\"", "needs exactly 'whenever this attacks'");
+        Bad("\"source\":{\"self\":true}", "\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}", "needs exactly 'whenever this attacks'");
+        Bad("\"op\":\"<\"", "\"op\":\"<=\"", "2 effects not implemented");
+        Bad("\"defendingPlayer\"", "\"opponent\"", "2 effects not implemented");
+        Bad("\"countersPut\"", "\"paid\"", "2 effects not implemented");
+        Bad("\"count\":1", "\"count\":2", "2 effects not implemented");
+        Bad("\"0.39\"", "\"0.38\"", "2 effects not implemented");
     }
 
     /// <summary>The loader and the manifest oracle agree on every one-step change of the shape files (a field dropped, a string or number

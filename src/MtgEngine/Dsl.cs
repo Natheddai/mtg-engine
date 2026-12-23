@@ -1595,6 +1595,7 @@ public static partial class DslLoader
                 if (p.Name == "expect") continue;
                 if (p.Name == "abilities" && el.TryGetProperty("node", out _)) continue; // 0.3.27: a token's own v0.6 abilities, checked when the token parses
                 if (p.Name == "target" && E8bLists.IsPutBack(el)) continue; // E8b: judged whole
+                if (p.Name == "effects" && V06Tables.IsCounterThenExileShape(p.Value)) continue; // E9b: judged whole
                 if (p.Name == "ability" && el.TryGetProperty("node", out var rfn) && rfn.ValueKind == JsonValueKind.String && rfn.GetString() == "reflexive") continue; // 0.3.42 (§10): checked whole by V06Tables.IsAttachThenReflexiveShape
                 if (p.Name == "target" && p.Value.ValueKind == JsonValueKind.Object && el.TryGetProperty("node", out var gpn) && gpn.ValueKind == JsonValueKind.String
                     && ((gpn.GetString() == "pump" && V06Tables.IsGroupPumpShape(p.Value))
@@ -2116,7 +2117,20 @@ public static partial class DslLoader
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";
         string tgt = e.TryGetProperty("target", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString()! : "";
         TriggerDef? td0;
-        if (attachThenReflexive)
+        if (v06Words && V06Tables.IsCounterThenExileShape(ef))
+        {
+            // E9b (603.12, 508.5, 610.3): the counter, then the reflexive ability with its own target; the exile and its link as in Banishing Light.
+            if (delayed != null || watch != null || partner != null || ev != TriggerEvent.Attacks) { why = "a counter, then an exile of a creature defending player controls, needs exactly 'whenever this attacks'"; return null; }
+            var exile = new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, GameEngine.DefendingPlayerWord, List: ImmutableArray.Create(
+                new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "permanent", null, null, ZoneReturnWords.ExileUntil, Destination: Zone.Exile),
+                new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.MovedByPreviousEffect, Destination: Zone.Battlefield, Under: "owner", Until: "sourceLeaves")));
+            td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", ReflexiveTargetSpec: V06Tables.PowerBelowSourceSpec, List: ImmutableArray.Create(
+                    new AbilityEffect(CardEffect.AddCounters, 1, 0, "", null, "p1p1", "self"),
+                    new AbilityEffect(CardEffect.WhenPaid, 0, 0, "", null, null, GameEngine.DefendingPlayerWord, Reflexive: exile, ReflexiveTargetSpec: V06Tables.PowerBelowSourceSpec))));
+            why = null;
+        }
+        else if (attachThenReflexive)
         {
             // 0.3.42 (v0.28, §10): the Equipment group and the creature are chosen targets (603.3d); the reflexive trigger's damage is
             // dealt by that creature (DamageSource triggerObject) and is its power on resolution (608.2h, statOf of the trigger object).

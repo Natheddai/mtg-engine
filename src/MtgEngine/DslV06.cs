@@ -997,6 +997,11 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsCounterThenExileShape(v)) // E9b (manifest counterThenExile): whole
+        {
+            if (!V06Tables.IsCounterThenExileTrigger(owner)) Fail(RejectionCauses.Unimplemented, "a counter, then an exile of a creature defending player controls, needs exactly 'whenever this attacks'");
+            return;
+        }
         // 0.3.46 (v0.30, D81; manifest effectLists): a spell's or triggered ability's list of effects, each a listed node.word.
         // 0.3.51 (v0.35, E6b): lengths by MINOR (lengthsSince), and a one-effect spell of a `singles` shape is a list of one.
         bool lenOk = count >= 2 && count <= DslVocabulary.EffectListMaxAt(_minor)
@@ -1397,7 +1402,7 @@ public sealed class V06Checker
             else a["interveningIf"] = ReduceCondition(ii);
         }
         // 0.3.42 (v0.28, §10): Thorin's attach-then-reflexive rides whole; the loader reads its selectors as chosen-target specs.
-        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement)) return; }
+        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement) || V06Tables.IsCounterThenExileShape(td.RootElement)) return; }
         chk.ReduceEffects(a, triggered: true);
     }
 
