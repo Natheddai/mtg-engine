@@ -72,6 +72,34 @@ internal static class E8bLists
     internal static bool PaysTwice(JsonElement effects)
         => effects.EnumerateArray().Count(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "pay") > 1;
 
+    /// <summary>`reflexive` as built in a list (603.12): "when you do, attach this to that permanent": `when` is exactly {paid: true}; the ability is
+    /// one attach of the source to the trigger object, neither optional nor conditional.</summary>
+    internal static AbilityEffect? WhenPaidOf(JsonElement e, out string? why)
+    {
+        static bool Keys(JsonElement o, params string[] ks) => o.ValueKind == JsonValueKind.Object && o.EnumerateObject().Count() == ks.Length && ks.All(k => o.TryGetProperty(k, out _));
+        static bool Is(JsonElement o, string k, string v) => o.GetProperty(k).ValueKind == JsonValueKind.String && o.GetProperty(k).GetString() == v;
+        why = null;
+        if (Keys(e, "node", "when", "ability") && e.GetProperty("when") is var w && Keys(w, "paid") && w.GetProperty("paid").ValueKind == JsonValueKind.True
+            && e.GetProperty("ability") is var ab && Keys(ab, "effects") && ab.GetProperty("effects") is { ValueKind: JsonValueKind.Array } fx && fx.GetArrayLength() == 1
+            && fx[0] is var at && Keys(at, "node", "attachment", "to") && Is(at, "node", "attach")
+            && Keys(at.GetProperty("attachment"), "self") && at.GetProperty("attachment").GetProperty("self").ValueKind == JsonValueKind.True
+            && at.GetProperty("to") is var to && Keys(to, "of", "ref") && Is(to, "of", "permanent") && Is(to, "ref", "triggerObject"))
+            return new AbilityEffect(CardEffect.WhenPaid, 0, 0, "", null, null, "triggerObject", Reflexive: new AbilityEffect(CardEffect.AttachSourceTo, 0, 0, "", null, null, "triggerObject"));
+        why = "reflexive ability not implemented in this shape (in a list: when {paid: true}, attach this to the trigger object)";
+        return null;
+    }
+    /// <summary>A "when you do" with no payment before it in its list.</summary>
+    internal static bool WhenPaidUnpaid(JsonElement effects)
+    {
+        bool paid = false;
+        foreach (var e in effects.EnumerateArray())
+        {
+            string? n = e.ValueKind == JsonValueKind.Object && e.TryGetProperty("node", out var nn) && nn.ValueKind == JsonValueKind.String ? nn.GetString() : null;
+            if (n == "pay") paid = true; else if (n == "reflexive" && !paid) return true;
+        }
+        return false;
+    }
+
     internal static readonly string[] LookRests = { "bottomRandom", "top", "topOrGraveyard" };
     /// <summary>`lookTop` as built: at most one card taken; with "top" / "topOrGraveyard" the look is at one card.</summary>
     internal static AbilityEffect? LookTopOf(JsonElement e, out string? why)
@@ -117,7 +145,7 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE8bTests): the chosen word is dropped (references stay unbound and match nothing); a spell list's
     /// counter on its target creature (row 6) puts nothing.</summary>
-    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1, NoSpellListCounter = 2, LookNothingTaken = 4, LookRestStays = 8, EntryChoiceUnread = 16, PayNothing = 32, LifelinkUnseen = 64, GainPerDamage = 128, LifeEventUnseen = 256 }
+    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1, NoSpellListCounter = 2, LookNothingTaken = 4, LookRestStays = 8, EntryChoiceUnread = 16, PayNothing = 32, LifelinkUnseen = 64, GainPerDamage = 128, LifeEventUnseen = 256, ReflexiveUnpaid = 512, NoReflexive = 1024 }
     internal E8bAblation TestE8bAblation { get; set; }
 
     // ------------------------------------------------------------------ choose a word (608.2d)
@@ -202,7 +230,23 @@ public sealed partial class GameEngine
         var paid = State.Players[p].Mana.Pay(t.Cost, t.GenericFrom, null, null, SpendRank(p, null))
             ?? throw new InvalidOperationException($"payment {t.Cost} unpayable at commit (checked at choice time)");
         Append(new ManaPoolSetEvent(0, p, paid.After, default, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
-        return RunTail(t.Next, null);
+        return RunTail(t.Next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = _log[^1].Seq } } : t.Next, null);
+    }
+
+    /// <summary>603.12, 603.12a ("when you do"): if this resolution's payment was made, the reflexive ability triggers once, now, citing the payment
+    /// and carrying the object the outer trigger saw; not paid: nothing.</summary>
+    private void RunWhenPaid(AbilityRun run, AbilityEffect e)
+    {
+        int? cause = (TestE8bAblation & E8bAblation.ReflexiveUnpaid) != 0 ? _log[^1].Seq : run.PaidSeq;
+        if (cause is not int seq || e.Reflexive is not { } r || (TestE8bAblation & E8bAblation.NoReflexive) != 0) return;
+        QueueReflexive(run.Controller, Cards.Get(run.DefId), run.SourceId, r, run.TriggerObject, seq, null);
+    }
+
+    /// <summary>603.12, 603.3 (W3): the one way a reflexive ability is queued (I7): it goes on the stack the next time a player would get priority.</summary>
+    private void QueueReflexive(int controller, CardDefinition def, int sourceId, AbilityEffect r, int? triggerObject, int triggeringSeq, string? targetSpec)
+    {
+        var lki = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, controller);
+        QueueTrigger(controller, def.Id, sourceId, $"{def.Name} reflexive", r.Effect, 0, triggeringSeq, lki, null, pump: r with { TriggerObject = triggerObject }, targetSpec: targetSpec);
     }
 
     /// <summary>The staged remainder with the payment counted as declined ("if you do" / "when you do" then don't happen).</summary>

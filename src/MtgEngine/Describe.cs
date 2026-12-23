@@ -335,6 +335,7 @@ public static class Describe
             CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false)} from among them and put it into your hand"
                 + (e.Word == "bottomRandom" ? "; put the rest on the bottom in a random order" : e.Word == "topOrGraveyard" ? "; if you don't, you may put the card into your graveyard" : ""), // E8b (701.20e)
             CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
+            CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
             CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
             CardEffect.Scry => $"scry {e.Value}", // 0.3.50 (701.22a)
             CardEffect.CreateToken when e.TokenId != null => (e.Word == "targetController" ? "its controller creates " : "create ") // 0.3.48: in a list

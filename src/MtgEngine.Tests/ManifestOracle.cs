@@ -1045,6 +1045,7 @@ public sealed class ManifestOracle
                 && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
             if (bad.Count == before && InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpm && node == Str(rpm, "node")
                 && !(Flag(e, Str(rpm, "needs")!) && System.Text.RegularExpressions.Regex.IsMatch(Str(e, Str(rpm, "field")!) ?? "", Str(rpm, "pattern")!))) { Bad("Unimplemented"); continue; } // E8b
+            if (isList && bad.Count == before && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpm && node == Str(wpm, "node") && !WhenPaidO(e, wpm)) { Bad("Unimplemented"); continue; } // E8b
             if (bad.Count == before && InVersionMinor("lookTop") && V.GetProperty("lookTop") is var lt && node == Str(lt, "node"))
             { // E8b (manifest lookTop)
                 var tk = e.GetProperty("take");
@@ -1113,6 +1114,25 @@ public sealed class ManifestOracle
         if (InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpl
             && v.EnumerateArray().Count(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") == Str(rpl, "node")) > rpl.GetProperty("maxPerList").GetInt32()) Bad("Unimplemented"); // E8b
         if (InVersionMinor("resolutionChoice")) ResolutionChoiceO(v, kind);
+        if (isList && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpl)
+        { // E8b (manifest whenPaid.after): a payment earlier in the list
+            var nodes = v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Object ? Str(x, "node") : null).ToList();
+            int rx = nodes.IndexOf(Str(wpl, "node")), py = nodes.IndexOf(Str(wpl, "after"));
+            if (rx >= 0 && (py < 0 || py > rx)) Bad("Unimplemented");
+        }
+    }
+
+    /// <summary>E8b (manifest whenPaid; 603.12): exactly `when: {paid: true}` and an ability of one effect: attach this to the trigger object.</summary>
+    private static bool WhenPaidO(JsonElement e, JsonElement m)
+    {
+        static bool Exactly(JsonElement o, params string[] ks) => o.ValueKind == JsonValueKind.Object && o.EnumerateObject().Select(x => x.Name).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(ks.OrderBy(x => x, StringComparer.Ordinal));
+        if (!Exactly(e, "node", "when", "ability")) return false;
+        var fx = m.GetProperty("effect"); string flag = Str(m, "when")!, self = Str(fx, "attachment")!;
+        if (!Exactly(e.GetProperty("when"), flag) || !Flag(e.GetProperty("when"), flag) || !Exactly(e.GetProperty("ability"), "effects")) return false;
+        var l = e.GetProperty("ability").GetProperty("effects");
+        if (l.ValueKind != JsonValueKind.Array || l.GetArrayLength() != 1 || !Exactly(l[0], "node", "attachment", "to") || Str(l[0], "node") != Str(fx, "node")) return false;
+        var a = l[0].GetProperty("attachment"); var t = l[0].GetProperty("to");
+        return Exactly(a, self) && Flag(a, self) && Exactly(t, "of", "ref") && Str(t, "of") == "permanent" && Str(t, "ref") == Str(fx, "to");
     }
 
     // ---------------------------------------------------------------- 0.3.51 (v0.35, E6b): lists, `if`, results tables
@@ -1197,7 +1217,7 @@ public sealed class ManifestOracle
     /// <summary>E8b: the list word of a node without a target (manifest resolutionChoice, lookTop), or null.</summary>
     private string? Wordless(string? node)
     {
-        foreach (var k in new[] { "resolutionChoice", "lookTop", "resolutionPayment" }) if (InVersionMinor(k) && node == Str(V.GetProperty(k), "node")) return Str(V.GetProperty(k), "word");
+        foreach (var k in new[] { "resolutionChoice", "lookTop", "resolutionPayment", "whenPaid" }) if (InVersionMinor(k) && node == Str(V.GetProperty(k), "node")) return Str(V.GetProperty(k), "word");
         return null;
     }
     /// <summary>A whole effect's list word: a triggered chosen target's, a search's `library`, else its target's.</summary>

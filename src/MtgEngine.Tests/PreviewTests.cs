@@ -107,6 +107,8 @@ public static class PreviewTests
                     ReplacementOrderRequest ro => new ReplacementOrderResponse(ro.RequestId, ro.PlayerIndex, Ord(ro.CandidateReplacementIds)),
                     AbilityTargetsRequest a => new AbilityTargetsResponse(a.RequestId, a.PlayerIndex, ImmutableArray.Create(new Target(a.Options[0].Type, a.Options[0].Id))),
                     OptionalEffectRequest o => new OptionalEffectResponse(o.RequestId, o.PlayerIndex, true),
+                    ManaSourcesRequest { SourceStackId: not null } ms => new ManaSourcesResponse(ms.RequestId, ms.PlayerIndex, ms.Suggested), // E8b (118.12)
+                    AbilityManaPaymentRequest { SourceStackId: not null } am => new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, 0),
                     CommanderZoneChoiceRequest c => new CommanderZoneChoiceResponse(c.RequestId, c.PlayerIndex, true),
                     DiscardRequest dr => new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()),
                     LibraryLookRequest ll => new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty), // E8b

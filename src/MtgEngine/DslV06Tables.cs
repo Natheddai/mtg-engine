@@ -1153,6 +1153,9 @@ public sealed record V06Tables(
         // `pay` (word "you"; triggered lists): only with `optional`, only a cost matching `pattern`, at most `maxPerList` in a list.
         ["resolutionPayment"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "pay", ["field"] = "mana", ["word"] = "you",
             ["needs"] = "optional", ["pattern"] = E8bLists.PayPattern, ["maxPerList"] = 1 },
+        // `reflexive` in a list ("when you do", 603.12; word "you"): after a payment in the same list, exactly this `when` and one ability effect.
+        ["whenPaid"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "reflexive", ["word"] = "you", ["after"] = "pay", ["when"] = "paid",
+            ["effect"] = new Dictionary<string, object> { ["node"] = "attach", ["attachment"] = "self", ["to"] = "triggerObject" } },
         ["resolutionChoice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "choose", ["field"] = "choice", ["word"] = "you",
             ["notAlsoOnEntry"] = true, // a card that chooses the kind as it enters (instead `choose`) can't choose it again in a list
             ["grant"] = new Dictionary<string, object> { ["node"] = "grantKeyword", ["keyword"] = "protection", ["param"] = "from" } },

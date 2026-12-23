@@ -2106,11 +2106,7 @@ public sealed partial class GameEngine
                 if (!before && State.Objects.TryGetValue(t.Id, out var eq1) && EffectHooks.HostOf(eq1, State)?.Id == hostT.Id) attached++;
             }
         if (attached >= 1 && e.Reflexive is AbilityEffect r && (TestThorinAblation & ThorinAblation.NoReflexive) == 0)
-        {
-            var lki = State.Objects.TryGetValue(top.SourceObjectId, out var so) ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
-            QueueTrigger(top.ControllerIndex, def.Id, top.SourceObjectId, $"{def.Name} reflexive", CardEffect.DamageAny, 0, _log[^1].Seq, lki, null,
-                pump: r with { TriggerObject = hostT.Id }, targetSpec: e.ReflexiveTargetSpec);
-        }
+            QueueReflexive(top.ControllerIndex, def, top.SourceObjectId, r, hostT.Id, _log[^1].Seq, e.ReflexiveTargetSpec); // 603.12 (E8b W3)
         RunTail(tail, null);
     }
 

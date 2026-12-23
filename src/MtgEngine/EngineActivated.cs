@@ -35,8 +35,8 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects, bool LastOptionalDeclined = false, // 0.3.29: "if you do" reads it
     ImmutableArray<Target>? AllTargets = null, // 0.3.49 (v0.33, D84): an any-number spell's legal targets (601.2c); null = Target alone
     int? TriggerObject = null, // 0.3.51 (v0.35, E6b): the object a triggered list's trigger saw (stamped at queue time, I7)
-    int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null); // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
-// E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d).
+    int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null); // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+// E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
 /// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
@@ -614,6 +614,9 @@ public sealed partial class GameEngine
                 return RunChooseWord(run, e, next);
             case CardEffect.PayMana: // E8b (118.12): chosen and payable; the "you may" was answered yes
                 return AskResolutionPay(new PendingEffectChoice(run, e, next, ctl));
+            case CardEffect.WhenPaid: // E8b (603.12)
+                RunWhenPaid(run, e);
+                return RunTail(next, null);
             case CardEffect.LookTop: // E8b (701.20e)
                 return RunLookTop(run, e, next);
             case CardEffect.DrawCards:

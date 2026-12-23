@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE8bTests
 {
     internal const string V = DslVocabulary.Batch8bSince;
-    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone", "dawn-of-hope" };
+    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone", "dawn-of-hope", "ancestral-katana" };
     private static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8b-" + f + ".json"));
     private static string Bear(string id, string color, string subtypes) => B1ProtectionTests.CreatureCard(id, 2, 2, "", color, "", subtypes);
     private static readonly string Sword = B1ProtectionTests.EquipmentCard("e8_sword", B1ProtectionTests.EquipAbility("{0}"));
@@ -42,6 +42,7 @@ public static class BatchE8bTests
             Perm("e8_doubler", "Artifact", doubler), B3ManaTests.Fili,
             Perm("e8_tonic", "Artifact", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":2" + you + "}]}"),
             Perm("e8_treasure", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[" + B3ManaTests.AddMana(",\"color\":\"R\",\"amount\":1") + "]}"),
+            Bear("e8_samurai", "W", "\"Samurai\""), Bear("e8_warrior", "R", "\"Warrior\""),
             Perm("e8_prism", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[" + B3ManaTests.AddMana(",\"color\":\"G\",\"amount\":1") + "]}"),
             B1ProtectionTests.CreatureCard("e8_link", 4, 5, "", "W", "\"lifelink\"", "\"Cat\""), B1ProtectionTests.CreatureCard("e8_linkping", 2, 5,
                 "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"opponent\",\"mode\":\"each\"}}]}", "W", "\"lifelink\"", "\"Cat\"")) + "]}");
@@ -577,6 +578,102 @@ public static class BatchE8bTests
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ part 4: Ancestral Katana
+    private static int? Host(GameEngine eng, int eq) => EffectHooks.HostOf(O(eng, eq), eng.State)?.Id;
+    private static void Attack(GameEngine eng, params int[] who)
+    {
+        if (eng.Pending is not DeclareAttackersRequest) TestHelpers.PassToDeclare(eng, 0);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(eng.Pending!.RequestId, 0, who.Select(x => new AttackAssignment(x, 1)).ToImmutableArray())));
+    }
+    private static int Queued(GameEngine eng, string name) => eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.TriggerName == name);
+    private const string KatanaReflex = "Ancestral Katana reflexive";
+    /// <summary>To the moment the reflexive ability is on the stack and player 0 has priority.</summary>
+    private static bool ReflexOnStack(GameEngine eng)
+        => eng.Pending is PriorityActionRequest { PlayerIndex: 0 } && eng.State.Stack.Any(s => s.TriggerName == KatanaReflex);
+
+    /// <summary>603.12, 603.12a, 118.12 (Ancestral Katana 2022-02-18): paying makes a second triggered ability, put on the stack at the next
+    /// priority, so players can respond; it cites the payment and carries the attacker (I7); it attaches the Katana. "No": neither. Two
+    /// attackers, or an attacker of another type: no trigger. The Equipment stays when the ability's creature attacks with it attached (701.3b).</summary>
+    [MtgTest]
+    public static void Test_E8b_Katana_WhenYouDo()
+    {
+        void Run(string who, bool yes, E8bAblation a = E8bAblation.None)
+        {
+            var eng = Setup(48250, 2, new[] { "ancestral_katana", who, "e8_red" }, Array.Empty<string>());
+            eng.TestE8bAblation = a;
+            int kat = One(eng, "ancestral_katana"), sam = One(eng, who);
+            Lands(eng, 2);
+            Attack(eng, sam);
+            Answer(eng, yes);
+            if (eng.Pending is ManaSourcesRequest q) { Assert.True(yes, "asked only when paying"); Ok(eng.SubmitDecision(new ManaSourcesResponse(q.RequestId, 0, q.Suggested))); }
+            Assert.Equal(yes ? 1 : 0, Queued(eng, KatanaReflex), "one reflexive trigger, only if paid");
+            if (yes)
+            {
+                Assert.True(ReflexOnStack(eng) && Host(eng, kat) == null, "players may respond; nothing is attached yet");
+                var t = eng.Log.OfType<TriggerQueuedEvent>().Single(x => x.Trigger.TriggerName == KatanaReflex).Trigger;
+                Assert.True(eng.Log[t.TriggeringEventSeq] is ManaPoolSetEvent && t.Pump?.TriggerObject == sam, "it cites the payment and carries the attacker");
+            }
+            Assert.True(Next<OptionalEffectRequest>(eng) == null, "asked once");
+            Assert.Equal(yes ? sam : (int?)null, Host(eng, kat), "attached if you paid");
+            Assert.Equal(yes ? (4, 3) : (2, 2), EffectHooks.LayeredPT(O(eng, sam), eng.State, eng.Cards), "+2/+1");
+            Finish(eng);
+        }
+        Run("e8_samurai", true); Run("e8_warrior", true); Run("e8_samurai", false);
+        B1ProtectionTests.Fails(() => Run("e8_samurai", true, E8bAblation.NoReflexive), "ablation: no reflexive trigger");
+        B1ProtectionTests.Fails(() => Run("e8_samurai", false, E8bAblation.ReflexiveUnpaid), "ablation: it triggers without the payment");
+
+        foreach (bool two in new[] { true, false })
+        {
+            var eng = Setup(48251, 2, new[] { "ancestral_katana", "e8_samurai", "e8_red" }, Array.Empty<string>());
+            Lands(eng, 2);
+            Attack(eng, two ? new[] { One(eng, "e8_samurai"), One(eng, "e8_red") } : new[] { One(eng, "e8_red") });
+            Assert.True(Next<OptionalEffectRequest>(eng) == null && !eng.Log.OfType<TriggerQueuedEvent>().Any(t => t.Trigger.DefinitionId == "ancestral_katana"), "not alone, or neither a Samurai nor a Warrior");
+            Finish(eng);
+        }
+        // nothing to pay with: not offered, no second trigger (118.3)
+        var poor = Setup(48252, 2, new[] { "ancestral_katana", "e8_samurai" }, Array.Empty<string>());
+        Lands(poor, 0);
+        Attack(poor, One(poor, "e8_samurai"));
+        Assert.True(Next<OptionalEffectRequest>(poor) == null && Queued(poor, KatanaReflex) == 0 && poor.Log.OfType<TriggerQueuedEvent>().Any(t => t.Trigger.DefinitionId == "ancestral_katana"), "triggered, but it can't be paid");
+        Finish(poor);
+    }
+
+    /// <summary>400.7, 608.2b, 701.3b: in response to the reflexive ability the creature or the Equipment leaves: nothing is attached, nothing
+    /// is asked, and the mana stays spent.</summary>
+    [MtgTest]
+    public static void Test_E8b_Katana_GoneInResponse()
+    {
+        foreach (bool creature in new[] { true, false })
+        {
+            var eng = Setup(48253, 2, new[] { "ancestral_katana", "e8_samurai" }, Array.Empty<string>());
+            int kat = One(eng, "ancestral_katana"), sam = One(eng, "e8_samurai");
+            Lands(eng, 1);
+            Attack(eng, sam);
+            Answer(eng, true);
+            if (eng.Pending is ManaSourcesRequest q) Ok(eng.SubmitDecision(new ManaSourcesResponse(q.RequestId, 0, q.Suggested)));
+            Assert.True(ReflexOnStack(eng), "setup: the second ability waits");
+            eng.TestMoveObject(creature ? sam : kat, Zone.Graveyard);
+            Assert.True(Next<OptionalEffectRequest>(eng) == null, "nothing asked");
+            Assert.False(eng.Log.OfType<AttachedEvent>().Any(a => a.AttachmentId == kat), "nothing is attached");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>I24, D67: the preview pays with the suggested sources, runs the second ability and shows the bonus; the game does the same.</summary>
+    [MtgTest]
+    public static void Test_E8b_Katana_Preview()
+    {
+        var eng = Setup(48254, 2, new[] { "ancestral_katana", "e8_samurai" }, new[] { "e8_white" });
+        int sam = One(eng, "e8_samurai");
+        Lands(eng, 1);
+        TestHelpers.PassToDeclare(eng, 0);
+        var p = PreviewTests.Attack(0, new[] { (sam, 1) });
+        var pv = PreviewTests.Preview(eng, 0, p);
+        Assert.True(pv.Legal && pv.Complete && pv.Flags.All(f => f.Kind == "NoOtherActions") && pv.Choices.Any(c => c.Rule == "118.12"), "complete, nothing left out, the payment named: " + PreviewTests.Describe(pv));
+        PreviewTests.SameAsTheGame(pv, eng, PreviewTests.PlayLikePreview(eng, p), "Katana");
+        Finish(eng);
+    }
+
     /// <summary>105.4, 611.2c, 702.16a: only the white creatures you control as it resolves; one that turns white later doesn't get it
     /// (Brave the Elements 2009-10-01).</summary>
     [MtgTest]
@@ -710,7 +807,7 @@ public static class BatchE8bTests
     {
         var oracle = new ManifestOracle(DslCapabilities.ToJson());
         var bad = new List<string>(); int cells = 0;
-        string[] words = { "you", "self", "each", "target", "permanent", "color", "creatureType", "choose", "protection", "flying", "W", "p1p1", "hone", "grantKeyword", "createToken", "lookTop", "top", "topOrGraveyard", "bottomRandom", "card" };
+        string[] words = { "you", "self", "each", "target", "permanent", "color", "creatureType", "choose", "protection", "flying", "W", "p1p1", "hone", "grantKeyword", "createToken", "lookTop", "top", "topOrGraveyard", "bottomRandom", "card", "pay", "reflexive", "triggerObject", "attach" };
         void Compare(string card, string v, string what)
         {
             cells++;
@@ -726,7 +823,7 @@ public static class BatchE8bTests
             string card = doc.RootElement.GetProperty("cards")[0].GetRawText();
             foreach (var v in new[] { "0.35", "0.36", V }) Compare(card, v, "whole");
             foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words, everywhere: true))
-                if (what != "$.abilities[1].keyword=protection" // an older gap, not an E8b shape: the oracle lets a protection keyword ability go without `from`
+                if (what is not ("$.abilities[1].keyword=protection" or "$.abilities[2].keyword=protection") // an older gap, not an E8b shape: the oracle lets a protection keyword ability go without `from`
                     && (f is not ("heralds-horn" or "gathering-stone") || what.Contains(".effects", StringComparison.Ordinal)) // the entry choice and the cost modifier are older shapes with their own older gaps
                     && !BatchE7aTests.OlderGaps.Any(g => what.Contains(g, StringComparison.Ordinal))) Compare(mutant, V, what);
         }
