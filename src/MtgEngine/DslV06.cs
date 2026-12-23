@@ -173,6 +173,7 @@ public sealed class V06Checker
             }
         }
         if (wards > DslVocabulary.WardMaxPerCard) Fail(RejectionCauses.Unimplemented, "multiple ward abilities not implemented");
+        if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.ChosenOnEntryToo(c) is string ce) Fail(RejectionCauses.Unimplemented, ce); // E8b (607.2d)
         if (c.TryGetProperty("spell", out var sp))
         {
             if (sp.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "spell must be an object");

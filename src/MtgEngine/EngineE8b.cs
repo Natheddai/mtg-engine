@@ -39,6 +39,26 @@ internal static class E8bLists
         return null;
     }
 
+    /// <summary>607.2d: a card that chooses a word as it enters and chooses the same kind again in one of its effect lists: which of the two a
+    /// `{"chosen": kind}` means would be ambiguous. An ability inside an effect (a token's, a granted one) has its own source. Null: no conflict.</summary>
+    internal static string? ChosenOnEntryToo(JsonElement card)
+    {
+        if (card.ValueKind != JsonValueKind.Object || !card.TryGetProperty("abilities", out var abs) || abs.ValueKind != JsonValueKind.Array) return null;
+        static string? S(JsonElement o, string n) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var entry = abs.EnumerateArray().Where(a => S(a, "kind") == "replacement" && a.TryGetProperty("instead", out var i) && S(i, "node") == "choose")
+            .Select(a => S(a.GetProperty("instead"), "choose")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        if (entry.Count == 0) return null;
+        IEnumerable<string> Listed(JsonElement e) => e.ValueKind switch
+        {
+            JsonValueKind.Object => (S(e, "node") == "choose" && S(e, "choice") is string k ? new[] { k } : Array.Empty<string>())
+                .Concat(e.EnumerateObject().Where(p => p.Name is not ("abilities" or "ability")).SelectMany(p => Listed(p.Value))),
+            JsonValueKind.Array => e.EnumerateArray().SelectMany(Listed),
+            _ => Array.Empty<string>(),
+        };
+        return Listed(abs).Concat(Listed(card)).FirstOrDefault(entry.Contains) is string twice
+            ? $"choosing a {twice} both as the card enters and in an effect list not implemented" : null;
+    }
+
     internal static readonly string[] LookRests = { "bottomRandom", "top", "topOrGraveyard" };
     /// <summary>`lookTop` as built: at most one card taken; with "top" / "topOrGraveyard" the look is at one card.</summary>
     internal static AbilityEffect? LookTopOf(JsonElement e, out string? why)

@@ -277,6 +277,15 @@ public sealed class ManifestOracle
             }
         }
         if (wards > M.GetProperty("ward").GetProperty("maxPerCard").GetInt32()) Bad("Unimplemented");
+        if (InVersionMinor("resolutionChoice") && Flag(V.GetProperty("resolutionChoice"), "notAlsoOnEntry") && abs.ValueKind == JsonValueKind.Array)
+        { // E8b (607.2d): the kind chosen as the card enters is not chosen again in an effect list
+            var rc = V.GetProperty("resolutionChoice");
+            var onEntry = abs.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object && Str(a, "kind") == "replacement" && Prop(a, "instead", out var i) && i.ValueKind == JsonValueKind.Object && Str(i, "node") == "choose")
+                .Select(a => Str(a.GetProperty("instead"), "choose")).ToHashSet();
+            bool Again(JsonElement x) => x.ValueKind == JsonValueKind.Array ? x.EnumerateArray().Any(Again) : x.ValueKind == JsonValueKind.Object
+                && (Str(x, "node") == Str(rc, "node") && Str(x, Str(rc, "field")!) is string k && onEntry.Contains(k) || x.EnumerateObject().Any(p => p.Name is not ("ability" or "abilities") && Again(p.Value)));
+            if (Again(abs) || Again(c)) Bad("Unimplemented");
+        }
         if (Prop(c, "spell", out var sp)) { if (sp.ValueKind != JsonValueKind.Object) Bad("Structure"); else Body(sp, "spell"); }
         Adventure(c, types ?? new());
     }

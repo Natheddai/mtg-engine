@@ -1149,6 +1149,7 @@ public sealed record V06Tables(
         ["lookTop"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "lookTop", ["word"] = "you", ["maxTake"] = 1,
             ["of"] = "card", ["restsOneCard"] = new[] { "top", "topOrGraveyard" }, ["entryChoiceKinds"] = new[] { "triggered" } },
         ["resolutionChoice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "choose", ["field"] = "choice", ["word"] = "you",
+            ["notAlsoOnEntry"] = true, // a card that chooses the kind as it enters (instead `choose`) can't choose it again in a list
             ["grant"] = new Dictionary<string, object> { ["node"] = "grantKeyword", ["keyword"] = "protection", ["param"] = "from" } },
         ["spellGroups"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6bSince, ["of"] = "permanent", ["mode"] = "each",
             ["fields"] = DslVocabulary.SpellGroupFields, ["nodes"] = DslVocabulary.SpellGroupNodes, ["word"] = "group" },

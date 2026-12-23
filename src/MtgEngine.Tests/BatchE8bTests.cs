@@ -35,6 +35,7 @@ public static class BatchE8bTests
         // Dáin's Company's look on an entry trigger
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[{\"id\":\"e8_scout\",\"oracleId\":\"e8_scout\",\"name\":\"e8_scout\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},"
             + "\"effects\":[{\"node\":\"lookTop\",\"count\":4,\"take\":{\"filter\":{\"of\":\"card\",\"anySubtypes\":[\"Goblin\",\"Equipment\"]},\"upTo\":1},\"rest\":\"bottomRandom\"}]}]}]}");
+        Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + Bear("e8_boss", "R", "\"Goblin\"").Replace("\"types\"", "\"supertypes\":[\"Legendary\"],\"types\"") + "]}");
         return new CardDatabase(merged.Values);
     }
     private static GameEngine Setup(ulong seed, int players, string[] mine, string[] theirs, params string[] spells)
@@ -138,6 +139,108 @@ public static class BatchE8bTests
         Run(E8bAblation.None);
         B1ProtectionTests.Fails(() => Run(E8bAblation.LookNothingTaken), "ablation: nothing is taken");
         B1ProtectionTests.Fails(() => Run(E8bAblation.LookRestStays), "ablation: the rest stays on top");
+    }
+
+    /// <summary>701.20e, W5: only the looking seat learns the cards: the other seat isn't asked, may not know their definitions, and sees the same
+    /// view with every card hidden from it permuted, while the look waits and after a card was taken.</summary>
+    [MtgTest]
+    public static void Test_E8b_Look_HiddenFromOtherSeats()
+    {
+        var eng = Setup(48214, 2, Array.Empty<string>(), Array.Empty<string>(), "e8_scout", "e8_red", "e8_red", "e8_red", "e8_red", "e8_red", "e8_red", "e8_red", "e8_red");
+        Hand(eng, "e8_scout");
+        while (Lib(eng).Take(2).Any(c => O(eng, c).DefinitionId != "e8_red")) eng.TestMoveObject(Lib(eng)[0], Zone.Graveyard); // the permutation below shifts by one
+        Cast(eng, "e8_scout");
+        var q = Next<LibraryLookRequest>(eng) ?? throw new Exception("a look is asked");
+        Assert.True(eng.Seat(1).Pending() == null, "seat 1 is not asked");
+        Assert.True(eng.Seat(0).Pending() is LibraryLookRequest, "seat 0 is");
+        Assert.Equal(q.Cards.Select(c => O(eng, c).DefinitionId).Distinct().Count(), q.CardDefinitions.Distinct().Count(), "every looked-at card's definition is listed");
+        foreach (var d in q.CardDefinitions) Assert.True(eng.Seat(0).CardFacts(d) != null, $"seat 0 may know {d}");
+        string Seen(GameEngine e) => System.Text.Json.JsonSerializer.Serialize(e.Seat(1).View()) + "|" + (e.Seat(1).Pending() == null) + "|"
+            + string.Join(",", e.Cards.All.Select(d => d.Id).OrderBy(x => x, StringComparer.Ordinal).Where(d => e.Seat(1).CardFacts(d) != null));
+        var fork = eng.TestFork(PreviewTests.Permuted(eng.State, 1));
+        Assert.True(q.Cards.Any(c => O(eng, c).DefinitionId != O(fork, c).DefinitionId), "the looked-at cards differ on the fork");
+        Assert.Equal(Seen(eng), Seen(fork), "seat 1 sees the same with the hidden cards permuted");
+        int take = q.Eligible.First(c => Look(fork, q, Ids(c), Ids()).Ok);
+        Ok(Look(eng, q, Ids(take), Ids()));
+        Assert.Equal(Seen(eng), Seen(fork), "and after a card was taken");
+        Finish(eng);
+    }
+
+    /// <summary>609.3, 704.5b: a library of three is looked at whole; an empty one asks nothing, loses nothing by itself, and the list ends.</summary>
+    [MtgTest]
+    public static void Test_E8b_Look_ShortAndEmptyLibrary()
+    {
+        foreach (int n in new[] { 3, 1, 0 })
+        {
+            var eng = Setup(48215, 2, Array.Empty<string>(), Array.Empty<string>(), "e8_scout");
+            Hand(eng, "e8_scout");
+            while (Lib(eng).Length > n) eng.TestMoveObject(Lib(eng)[0], Zone.Graveyard);
+            var lib = Lib(eng);
+            Cast(eng, "e8_scout");
+            var q = Next<LibraryLookRequest>(eng);
+            Assert.Equal(n > 0, q != null, "asked only with a card to look at");
+            if (q != null)
+            {
+                Assert.True(q.Cards.SequenceEqual(lib), "those there are");
+                Ok(Look(eng, q, Ids(), Ids()));
+                Assert.True(Lib(eng).OrderBy(x => x).SequenceEqual(lib.OrderBy(x => x)), "all still in the library");
+                _ = Next<LibraryLookRequest>(eng);
+            }
+            Assert.Equal(n > 0 ? 1 : 0, eng.Log.OfType<LibraryBottomedEvent>().Count(), "no cards left: no event");
+            Assert.True(eng.State.Players[0].IsAlive && eng.State.Stack.IsEmpty, "looking at an empty library is not drawing from it (704.5b)");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>903.9b: a commander taken by the look: its owner may put it into the command zone instead of their hand. The rest goes to the
+    /// bottom only after that answer, once.</summary>
+    [MtgTest]
+    public static void Test_E8b_Look_TakesACommander()
+    {
+        foreach (bool toCommandZone in new[] { true, false })
+        {
+            var deck = TestHelpers.Deck(("plateau", 25), ("e8_scout", 15));
+            var eng = CommandZoneTests.Game(48216, new() { new() { "e8_boss" }, new() }, new() { deck, TestHelpers.Deck(("plateau", 40)) }, 4, Db());
+            LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true));
+            Hand(eng, "e8_scout");
+            int key = eng.State.Command.Single();
+            GameObject Boss() => eng.State.Objects.Values.Single(o => o.CommanderKey != null);
+            Assert.Equal(key, Boss().Id, "setup: in the command zone");
+            CommanderZoneChoiceRequest Asked() => eng.Pending as CommanderZoneChoiceRequest ?? throw new Exception("903.9b is asked, got " + eng.Pending?.GetType().Name);
+            void Answer(bool yes) { var c = Asked(); Assert.Equal("903.9b", c.Rule, "which rule"); Ok(eng.SubmitDecision(new CommanderZoneChoiceResponse(c.RequestId, 0, yes))); }
+            eng.TestMoveObject(key, Zone.Library);
+            Answer(false);
+            while (Lib(eng).Length > 6) eng.TestMoveObject(Lib(eng)[0], Zone.Graveyard);
+            while (Lib(eng)[3] != Boss().Id) eng.TestMoveObject(Lib(eng)[0], Zone.Graveyard);
+            var lib = Lib(eng);
+            Cast(eng, "e8_scout");
+            var q = Next<LibraryLookRequest>(eng) ?? throw new Exception("a look is asked");
+            Assert.True(q.Eligible.SequenceEqual(new[] { Boss().Id }), "the commander is the one Goblin");
+            Ok(Look(eng, q, q.Eligible, Ids()));
+            Assert.True(Asked().PlayerIndex == 0 && !eng.Log.OfType<LibraryBottomedEvent>().Any() && Lib(eng).SequenceEqual(lib), "nothing moved while asking");
+            Answer(toCommandZone);
+            _ = Next<LibraryLookRequest>(eng);
+            Assert.Equal(toCommandZone ? Zone.Command : Zone.Hand, Boss().Zone, "where it went");
+            Assert.True(eng.Log.OfType<LibraryBottomedEvent>().Single().Bottom.OrderBy(x => x).SequenceEqual(lib.Take(3).OrderBy(x => x)), "the other three go to the bottom, once");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>607.2d: a card that chooses a kind of word as it enters and again in an effect list is refused by name (a reference would be
+    /// ambiguous); the other kind is fine. The manifest oracle agrees.</summary>
+    [MtgTest]
+    public static void Test_E8b_SameWordChosenOnEntryAndInAList_Refused()
+    {
+        var oracle = new ManifestOracle(DslCapabilities.ToJson());
+        foreach (var (kind, ok) in new[] { ("creatureType", false), ("color", true) })
+        {
+            string file = Shape("heralds-horn").Replace("\"effects\":[", "\"effects\":[{\"node\":\"choose\",\"choice\":\"" + kind + "\"},");
+            var d = DslLoader.LoadFromJson(file).All.Single();
+            Assert.Equal(ok, d.Supported, $"{kind}: {d.UnsupportedReason}");
+            if (!ok) Assert.True(d.UnsupportedReason!.Contains("both as the card enters and in an effect list", StringComparison.Ordinal), d.UnsupportedReason!);
+            using var doc = System.Text.Json.JsonDocument.Parse(file);
+            Assert.Equal(ok, oracle.Check(doc.RootElement.GetProperty("cards")[0].GetRawText(), V).Supported, "the oracle: " + kind);
+        }
     }
 
     /// <summary>607.2d, 608.2h (W4): Herald's Horn in your upkeep, destroyed with its trigger on the stack, still knows its type; a card not of

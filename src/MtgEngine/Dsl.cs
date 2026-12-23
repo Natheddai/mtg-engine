@@ -1085,6 +1085,8 @@ public static partial class DslLoader
             }
         }
 
+        bad ??= E8bLists.ChosenOnEntryToo(c); // E8b (607.2d)
+
         CardEffect effect = CardEffect.None;
         int effectValue = 0, targetsRequired = 0;
         string targetType = "";
