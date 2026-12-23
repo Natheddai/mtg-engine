@@ -26,7 +26,7 @@ Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Forge Anew (O-54); Path of Ancestry (O-55).
 
 ## Open items <!-- budget 4300 -->
-One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
+One line each; full text in the archive block. Archived: O-23. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
 - **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
 - **O-54** Forge Anew: only its entry trigger is built; equip at instant speed on your turn and the first equip each turn for {0} need statics (later slice).
 - **O-53** D84: a linked return (610.3 "immediately") runs at the main loop's next pass, before SBAs and any priority (declared approximation).
@@ -58,7 +58,6 @@ One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 
 - **O-21** Search gaps: another player's library (the target's controller's own: built), Open the Armory's Aura half, changeling.
 - **O-22** `PlaceOneTrigger` rechecks an intervening "if" at placement (603.4; record only, repro in archive).
 - **O-20** No card data reaches a land with layer-4 type change or layer-6 lose-all-abilities.
-- **O-23** One-off `A2OrderGateTests` failure in 0.3.21 (record only).
 - **O-24** Retire name mode (`CommanderDefIds`/`PartnerDefIds`) for command-zone mode (903.3).
 - **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.
 - **O-32** Dice results tables built (0.3.51, D86: spell and triggered, one die, untargeted rows); roll modifiers (706.3) and tables in activated abilities not built.
