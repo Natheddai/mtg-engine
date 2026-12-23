@@ -746,7 +746,10 @@ public sealed class ManifestOracle
                 if (v.ValueKind != JsonValueKind.Object) { Bad("Structure"); break; }
                 // 0.3.42 (manifest v06.grantedKeywordAbility): from `since`, a keyword ability in `keywords` (its expansion is granted).
                 bool gkw = Str(v, "kind") == "keyword" && V.TryGetProperty("grantedKeywordAbility", out var gka) && InVersion(gka)
-                           && gka.TryGetProperty("keywords", out var gkl) && gkl.EnumerateArray().Any(x => x.GetString() == Str(v, "keyword"));
+                           && gka.TryGetProperty("keywords", out var gkl) && gkl.EnumerateArray().Any(x => x.GetString() == Str(v, "keyword"))
+                           && (!gka.TryGetProperty("keywordsSince", out var gks) || !gks.TryGetProperty(Str(v, "keyword")!, out var gksv) || int.Parse(gksv.GetString()!.Split('.')[1]) <= minor);
+                if (gkw && Str(v, "keyword") == "equip" && !(Prop(owner, "affected", out var gaf) && Prop(gaf, "subtypes", out var gst) && gst.ValueKind == JsonValueKind.Array
+                    && gst.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == V.GetProperty("grantedKeywordAbility").GetProperty("equipNeedsAffectedSubtype").GetString()))) { Bad("Unimplemented"); break; } // E9a
                 if (!gkw && Str(v, "kind") is not ("activated" or "triggered")) { Bad("Unimplemented"); break; }
                 // 0.3.42 (manifest v06.grantedManaAbility): a granted activated ability whose every effect adds mana (605.1a) from `since`.
                 if (Str(v, "kind") == "activated" && Prop(v, "effects", out var gme) && gme.ValueKind == JsonValueKind.Array && gme.GetArrayLength() > 0

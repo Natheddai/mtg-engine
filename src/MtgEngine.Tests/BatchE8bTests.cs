@@ -27,7 +27,7 @@ public static class BatchE8bTests
         foreach (var f in ShapeFiles) Add(Shape(f));
         // Orcrist's effect list on an entry trigger: the same shapes without a combat
         using var orc = System.Text.Json.JsonDocument.Parse(Shape("orcrist"));
-        string list = orc.RootElement.GetProperty("cards")[0].GetProperty("abilities")[0].GetProperty("effects").GetRawText();
+        string list = orc.RootElement.GetProperty("cards")[0].GetProperty("abilities").EnumerateArray().First(a => a.GetProperty("kind").GetString() == "triggered").GetProperty("effects").GetRawText();
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",", Bear("e8_white", "W", "\"Goblin\""), Bear("e8_red", "R", "\"Goblin\""), Sword, BlackSword,
             "{\"id\":\"e8_census\",\"oracleId\":\"e8_census\",\"name\":\"e8_census\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":" + list + "}]}") + "]}");
         Add(Shape("heralds-horn").Replace("herald_s_horn", "e8_horn").Replace("{3}", "{0}"));
@@ -881,17 +881,17 @@ public static class BatchE8bTests
     {
         foreach (bool blocked in new[] { false, true })
         {
-            var eng = Setup(48207, 2, new[] { "orcrist_goblin_cleaver", "e8_white", "e8_red", "e8_white" }, new[] { "e8_white" });
+            var eng = Setup(48207, 2, new[] { "orcrist_goblin_cleaver", "e8_white", "e8_red", "e8_white" }, new[] { "e8_link" });
             int orc = One(eng, "orcrist_goblin_cleaver"), atk = One(eng, "e8_white");
             B1ProtectionTests.Equip(eng, orc, atk);
             var db = B1ProtectionTests.AttackAndGetBlockers(eng, atk);
             Assert.True(db != null, "blockers are asked");
             Ok(eng.SubmitDecision(new DeclareBlockersResponse(db!.RequestId, 1, blocked
-                ? System.Collections.Immutable.ImmutableArray.Create(new BlockAssignment(One(eng, "e8_white", 1), atk)) : System.Collections.Immutable.ImmutableArray<BlockAssignment>.Empty)));
+                ? System.Collections.Immutable.ImmutableArray.Create(new BlockAssignment(One(eng, "e8_link", 1), atk)) : System.Collections.Immutable.ImmutableArray<BlockAssignment>.Empty)));
             for (int i = 0; i < 60 && eng.Pending is not ChooseWordRequest && eng.State.Step != TurnStep.Main2; i++)
                 if (eng.Pending is PriorityActionRequest pr) Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)));
                 else TestHelpers.AutoHandleNonPriority(eng);
-            Assert.Equal(!blocked, eng.Pending is ChooseWordRequest, blocked ? "blocked: no damage to a player, no question" : "damage to a player: a type is asked");
+            Assert.Equal(!blocked, eng.Pending is ChooseWordRequest, blocked ? "a 4/4 trampler blocked by toughness 5: no damage to a player, no question" : "damage to a player: a type is asked");
             if (!blocked)
             {
                 Assert.Equal(TurnStep.CombatDamage, eng.State.Step, "in the combat damage step");

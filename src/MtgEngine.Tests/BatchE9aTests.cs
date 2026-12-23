@@ -100,6 +100,32 @@ public static class BatchE9aTests
         Assert.Equal(1, Costs.SpellTotal(st, e.Cards, 0, e.Cards.Get("e9_grave"), ImmutableArray<Target>.Empty, castId: bears[0]).Total, "the card being cast is not counted (601.2a)");
     }
 
+    /// <summary>Metalcraft (611.3a), 702.6a, 702.6d: Puresteel Paladin's equip {0} beside the printed equip, only with three artifacts; the
+    /// ability on the stack doesn't need them any more (113.7a).</summary>
+    [MtgTest] public static void Test_E9a_Puresteel_EquipZeroWithThreeArtifacts()
+    {
+        var all = BatchE9aTestDb().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in DslLoader.LoadFromJson(File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9a-puresteel-paladin.json"))).All) { Assert.True(d.Supported, d.UnsupportedReason ?? ""); all[d.Id] = d; }
+        var db = new CardDatabase(all.Values);
+        foreach (bool three in new[] { false, true })
+        {
+            var e = CostModifierTests.SetupWith(db, "plateau", 2, 9905, new[] { (0, new[] { "puresteel_paladin", "e9_sword", "e9_relic", three ? "e9_relic" : "e9_plain", "e9_bear" }) }, Array.Empty<(int, string)>());
+            int sword = One(e, "e9_sword");
+            var equips = EffectHooks.EffectiveActivated(e.State.Objects[sword], e.Cards.Get("e9_sword"), e.State, e.Cards)!;
+            Assert.Equal(three ? 2 : 1, equips.Count, three ? "three artifacts: a second equip" : "two artifacts: only the printed equip");
+            if (!three) { CostModifierTests.Finish(e); continue; }
+            Assert.True(equips[1].Keyword == "equip" && equips[1].Costs.Mana!.IsZero, "equip {0}");
+            var p = (PriorityActionRequest)e.Pending!;
+            Assert.True(e.SubmitDecision(new PriorityActionResponse(p.RequestId, 0, PriorityActionType.ActivateAbility, sword, AbilityIndex: 1)).Ok, "activated without mana");
+            int bear = One(e, "e9_bear"); Target(e, bear);
+            Assert.Equal(1, e.State.Players[0].EquipsThisTurn, "a granted equip counts as an equip (INT-55)");
+            B2TriggerTests.ResolveOne(e); CostModifierTests.Finish(e);
+            Assert.Equal(bear, EffectHooks.HostOf(e.State.Objects[sword], e.State)?.Id ?? -1, "attached");
+        }
+        Assert.True(Describer(db, "puresteel_paladin").Contains("have equip {0} as long as you control three or more artifacts", StringComparison.Ordinal), Describer(db, "puresteel_paladin"));
+    }
+    private static string Describer(CardDatabase db, string id) => string.Join(" ", Describe.Parts(db.Get(id), db).Select(x => x.Text));
+
     [MtgTest] public static void Test_E9a_RefusedByName()
     {
         void No(string card, string words)
@@ -114,6 +140,7 @@ public static class BatchE9aTests
         No(C(Abilities(Rule("equipAtInstantSpeed"))), "without a while");
         No(C(",\"alternativeCost\":{\"mana\":\"{1}\",\"if\":{\"condition\":\"controlsCommander\"}}"), "alternative cost other than {0}");
         No(C(Reduce("{\"totalManaValue\":{\"of\":\"permanent\",\"controller\":\"you\",\"historic\":false}}")), "historic");
+        No(C(Abilities("{\"kind\":\"static\",\"static\":\"grantAbility\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"controller\":\"you\",\"types\":[\"Creature\"]},\"ability\":{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{0}\"}]},\"duration\":\"whileSourceRemains\"}")), "granted equip on anything but Equipment");
         No(C(Reduce("{\"mana\":\"{1}\",\"per\":{\"of\":\"card\",\"zone\":\"hand\",\"controller\":\"you\"}}")), "graveyard");
     }
 }

@@ -256,7 +256,7 @@ public static class EffectHooks
     /// <summary>TEST-ONLY ablation (0.3.36 §5): StaticConditionHolds always answers true (the condition is ignored).</summary>
     internal static bool TestIgnoreStaticCondition;
 
-    private sealed record StaticCond(string Kind, Selector? Sel, string? Whose);
+    private sealed record StaticCond(string Kind, Selector? Sel, string? Whose, int AtLeast = 1);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, StaticCond> _staticConds = new(StringComparer.Ordinal);
 
     /// <summary>0.3.36 (v0.25, walkthrough 2026-12-11 §5): the one evaluator of a static's host / turn / controls-with-a-selector
@@ -273,7 +273,7 @@ public static class EffectHooks
             var r = d.RootElement;
             string k = r.GetProperty("condition").GetString()!;
             return new StaticCond(k, r.TryGetProperty("selector", out var s) ? Selectors.Parse(s) : null,
-                r.TryGetProperty("whose", out var w) ? w.GetString() : null);
+                r.TryGetProperty("whose", out var w) ? w.GetString() : null, r.TryGetProperty("atLeast", out var al) ? al.GetInt32() : 1);
         });
         var ctx = new SelectorContext(src.Id, you, HostOf(src, state)?.Id);
         switch (c.Kind)
@@ -297,10 +297,11 @@ public static class EffectHooks
                 }
             case "controls":
                 if (inPass) throw new InvalidOperationException("'controls' with a selector inside the layer-2/4 pass (the loader rejects it there, 613.8)");
+                int have = 0; // E9a row 3: "as long as you control three or more artifacts"
                 foreach (var id in state.Battlefield)
                 {
                     if (!state.Objects.TryGetValue(id, out var o) || Ctl(o, state, cards, StoredCtl.Conditions) != you) continue;
-                    if (Selectors.Matches(c.Sel!, Amounts.PermanentCandidate(o, state, cards, colors: false), ctx)) return true;
+                    if (Selectors.Matches(c.Sel!, Amounts.PermanentCandidate(o, state, cards, colors: false), ctx) && ++have >= c.AtLeast) return true;
                 }
                 return false;
             default: throw new InvalidOperationException($"static condition '{c.Kind}' has no evaluator");

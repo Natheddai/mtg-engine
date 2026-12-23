@@ -19,6 +19,10 @@ public static class E9aLists
     public static JsonElement WithoutZone(JsonElement e)
         => JsonSerializer.SerializeToElement(e.EnumerateObject().Where(p => p.Name != "zone").ToDictionary(p => p.Name, p => p.Value));
 
+    /// <summary>Row 3: the static owning a granted equip gives it to permanents with the subtype Equipment.</summary>
+    public static bool GrantsToEquipment(JsonElement? owner) => owner is { } o && o.TryGetProperty("affected", out var a) && a.ValueKind == JsonValueKind.Object
+        && a.TryGetProperty("subtypes", out var st) && st.ValueKind == JsonValueKind.Array && st.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "Equipment");
+
     /// <summary>Rows 1-2: the whole `while` of each equip static, as text ("" = none).</summary>
     public static Dictionary<string, string[]> EquipWhiles => new(StringComparer.Ordinal)
     { ["equipAtInstantSpeed"] = new[] { "condition=turn,whose=you" }, ["freeFirstEquip"] = new[] { "", "condition=enduringStory", "condition=turn,whose=you" } };

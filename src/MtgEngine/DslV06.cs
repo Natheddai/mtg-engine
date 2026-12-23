@@ -692,7 +692,10 @@ public sealed class V06Checker
                 // 0.3.42 (v0.28, §9; manifest v06.grantedKeywordAbility): a keyword ability whose expansion is granted ("has myriad").
                 bool gkw = v.TryGetProperty("kind", out var gk0) && gk0.ValueKind == JsonValueKind.String && gk0.GetString() == "keyword"
                            && InVersion(DslVocabulary.Batch4Since) && v.TryGetProperty("keyword", out var gkn) && gkn.ValueKind == JsonValueKind.String
-                           && V06Tables.GrantedKeywordAbilities.Contains(gkn.GetString());
+                           && V06Tables.GrantedKeywordAbilities.Contains(gkn.GetString())
+                           && (!V06Tables.GrantedKeywordAbilitiesSince.TryGetValue(gkn.GetString()!, out var gks) || InVersion(gks));
+                if (gkw && v.GetProperty("keyword").GetString() == "equip" && !E9aLists.GrantsToEquipment(ctx.Owner)) // E9a row 3 (301.5): only an Equipment can use it
+                { Fail(RejectionCauses.Unimplemented, "a granted equip on anything but Equipment not implemented"); break; }
                 if (!gkw && !(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
                 { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated, triggered or a granted keyword ability not implemented"); break; }
                 { var keep = _lastTarget; Ability(v, 1); _lastTarget = keep; }

@@ -627,7 +627,7 @@ public static class CheckCard
           foreach (var (_, sel) in CheckCardHelpers.GateSelectors(def))
           {
               var b = CheckCardHelpers.BasicFor(sel);
-              if (b == null) need.Add(CheckCardHelpers.GateId(def, gi));
+              if (b == null) { need.Add(CheckCardHelpers.GateId(def, gi)); if (def.Statics?.Any(x => x.WhileCond?.Contains("\"atLeast\"", StringComparison.Ordinal) == true) == true) need.Add(CheckCardHelpers.GateId(def, gi)); } // E9a row 3: four copies
               else if (TestB3GateBasicAblation == B3CheckerAblation.None && !LandDeck(def.Cost, 20).Contains(b, StringComparer.OrdinalIgnoreCase) && b != other0 && !need.Contains(b)) need.Add(b);
               gi++;
           } }
@@ -672,7 +672,7 @@ public static class CheckCard
             && (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage)));
         var opp = flierBlocked ? OppDeck.Concat(TestHelpers.Deck(("giant_spider", 3))).ToList() : null;
         // 0.3.37 (A2): a gate the smoke closes by Murdering its helper needs a longer opposing deck with more Murders.
-        if (CheckCardHelpers.GateSelectors(def).Count > 0) opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("murder", 3))).ToList();
+        if (CheckCardHelpers.GateSelectors(def).Count > 0) opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("murder", def.Statics?.Any(x => x.WhileCond?.Contains("\"atLeast\"", StringComparison.Ordinal) == true) == true ? 8 : 3))).ToList();
         // 0.3.37 (B1, Nagao): a card that both blocks and is blocked (bushido) meets two grizzlies in two combats, after its own
         // attack: the opposing deck is longer, with more grizzlies, so it isn't decked before the second combat.
         if (bothCombats)
@@ -1817,6 +1817,8 @@ public static class CheckCard
             {
                 string hid = CheckCardHelpers.GateId(def, idx);
                 helper = SetupNamed(eng, db, 0, hid);
+                using (var gd = System.Text.Json.JsonDocument.Parse(st.WhileCond!)) // E9a row 3: "three or more": the other helpers
+                    if (gd.RootElement.TryGetProperty("atLeast", out var gn)) for (int k = 1; k < gn.GetInt32(); k++) SetupNamed(eng, db, 0, hid);
                 bySelector[key] = helper;
             }
             ids[st] = helper;

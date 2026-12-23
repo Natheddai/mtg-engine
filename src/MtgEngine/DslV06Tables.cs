@@ -431,7 +431,7 @@ public sealed record V06Tables(
         {
             ["controls"] = new(new() { ["selector"] = Sel("conditionObject", true), ["atLeast"] = Int(false, 1) }, allCond, true,
                 AnySelectorSince: new() { ["while"] = DslVocabulary.Batch1Since, ["interveningIf"] = DslVocabulary.Batch2Since, ["activateIf"] = DslVocabulary.Batch3Since }, // 0.3.36 (§5.3): "as long as you control a Mountain"; 0.3.37: "if you control a creature with power 4 or greater"
-                AtLeastSince: new() { ["interveningIf"] = DslVocabulary.Batch2Since, ["activateIf"] = DslVocabulary.Batch3Since }), // 0.3.37: "if you control six or more lands"; 0.3.38: "activate only if you control five or more lands"
+                AtLeastSince: new() { ["interveningIf"] = DslVocabulary.Batch2Since, ["activateIf"] = DslVocabulary.Batch3Since, ["while"] = DslVocabulary.Batch9aSince }), // 0.3.37: "if you control six or more lands"; 0.3.38: "activate only if you control five or more lands"
             ["controlsCommander"] = new(new(), allCond, true),
             ["opponents"] = new(new() { ["atLeast"] = Int(true, 1) }, allCond, false,
                 SupportedSince: new() { ["activateIf"] = DslVocabulary.Batch3Since, ["unless"] = DslVocabulary.Batch3Since }), // 0.3.38 (§2.2, §3.5): living opponents now
@@ -990,7 +990,7 @@ public sealed record V06Tables(
         // 0.3.42 (v0.28, §7): "target attacking (or blocking) creature" in an activated damage: types [Creature] and `state`, or `anyOf` of
         // one-value `state` members (Eiganjo, Desert); the target word targetCreature ANDed with the state (targetQuality).
         ["grantedManaAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since }, // 0.3.42 (§8): grantAbility of a mana ability (605.1a)
-        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities }, // 0.3.42 (§9): "equipped creature has myriad"
+        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities, ["keywordsSince"] = GrantedKeywordAbilitiesSince, ["equipNeedsAffectedSubtype"] = "Equipment" }, // 0.3.42 (§9): "equipped creature has myriad"
         ["grantAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", // 0.3.42 (§8)
             ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
         // 0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §3): a filtered `affected` for modifyPT, grantKeyword and grantAbility ("each other
@@ -1491,7 +1491,8 @@ public sealed record V06Tables(
     }
 
     /// <summary>0.3.42 (v0.28, §9): the keyword abilities a grantAbility may give (its expansion is the granted ability).</summary>
-    public static readonly string[] GrantedKeywordAbilities = { "myriad" };
+    public static readonly string[] GrantedKeywordAbilities = { "equip", "myriad" };
+    public static readonly Dictionary<string, string> GrantedKeywordAbilitiesSince = new() { ["equip"] = DslVocabulary.Batch9aSince }; // E9a row 3 (Puresteel Paladin)
 
     /// <summary>0.3.42 (v0.28, §5): Genji Glove's two effects: untap the trigger object, then an additional combat phase.</summary>
     public static bool IsUntapThenExtraCombatShape(System.Text.Json.JsonElement effects)

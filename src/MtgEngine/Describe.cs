@@ -596,6 +596,10 @@ public static class Describe
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
         "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
         "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
+        "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
+        "freeFirstEquip" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", y" + RuleStaticSentence(rs with { While = null })[1..],
+        "freeFirstEquip" => "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.",
+        "equipAtInstantSpeed" => "During your turn, you may activate equip abilities any time you could cast an instant.",
         "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
         "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
         _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
@@ -626,7 +630,7 @@ public static class Describe
         // 0.3.45 (v0.29, filteredAffected): "Other Samurai creatures you control".
         if (d.RootElement.TryGetProperty("types", out _) || d.RootElement.TryGetProperty("anyTypes", out _)) { string n = Noun(ParseSelector(json), true); return char.ToUpperInvariant(n[0]) + n[1..]; }
         var subs = d.RootElement.TryGetProperty("subtypes", out var se) ? se.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
-        return subs.Count == 1 ? subs[0] + "s you control" : null;
+        return subs.Count == 1 ? Plural(subs[0]) + " you control" : null;
     }
 
     private static string StaticSentence(CardDefinition def, StaticDef s, CardDatabase? db)
@@ -660,6 +664,8 @@ public static class Describe
             "grantKeyword" => $"{who} {V("has", "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
             "grantAbility" when s.GrantIndex is int mgi && def.GrantedAbilities is { } mga && mgi < mga.Count && mga[mgi].Trigger is { Effect: CardEffect.AttackingCopies }
                 => $"{who} {V("has", "have")} myriad{tail}.", // 0.3.42 (702.116a): a granted keyword reads as the keyword
+            "grantAbility" when s.GrantIndex is int egi && def.GrantedAbilities is { } ega && egi < ega.Count && ega[egi].Activated is { Keyword: "equip" } eqa
+                => $"{who} {V("has", "have")} equip {eqa.Costs.Mana ?? ManaCost.Zero}{tail}.", // E9a row 3
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
                 GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
             "modifyPT" when s.Amounts != null && (s.Power != 0 || s.Toughness != 0) => Marker, // batch 7b: a computed side and a fixed one
@@ -701,7 +707,7 @@ public static class Describe
             "enduringStory" => "as long as you have an enduring story", // E8a
             "host" when sel != null => "as long as equipped creature is " + (sel.Commander == true ? "a commander"
                 : OnlySupertypes(sel) ? AndList(L(sel.Supertypes).Select(x => x.ToLowerInvariant()).ToList()) : ANoun(sel, false, false)),
-            "controls" when sel != null => $"as long as you control {ANoun(sel, false, false)}",
+            "controls" when sel != null => $"as long as you control {(r.TryGetProperty("atLeast", out var wal) && wal.TryGetInt32(out int wn) && wn > 1 ? $"{NumberWord(wn)} or more {Noun(sel, true, false)}" : ANoun(sel, false, false))}",
             _ => "as long as " + Marker,
         };
     }
