@@ -632,6 +632,8 @@ public sealed partial class GameEngine
                     foreach (var gid in GroupNow(run, e.GroupSelector!))
                         Append(new CounterChangedEvent(0, gid, State.Objects[gid].PlusOneCounters + e.Value));
                 return RunTail(next, null);
+            case CardEffect.AddCounters when (TestE8bAblation & E8bAblation.NoSpellListCounter) != 0 && e.Word.StartsWith("targetCreature", StringComparison.Ordinal): // TEST-ONLY ablation
+                return RunTail(next, null);
             case CardEffect.AddCounters:
                 if (e.Value > 0 && tgt != null && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
                     Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));

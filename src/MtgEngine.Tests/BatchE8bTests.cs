@@ -16,6 +16,7 @@ public static class BatchE8bTests
     private static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8b-" + f + ".json"));
     private static string Bear(string id, string color, string subtypes) => B1ProtectionTests.CreatureCard(id, 2, 2, "", color, "", subtypes);
     private static readonly string Sword = B1ProtectionTests.EquipmentCard("e8_sword", B1ProtectionTests.EquipAbility("{0}"));
+    private static readonly string BlackSword = B1ProtectionTests.EquipmentCard("e8_blacksword", B1ProtectionTests.EquipAbility("{0}"), "B");
     private static CardDatabase? _db;
     private static CardDatabase Db() => _db ??= Build();
     private static CardDatabase Build()
@@ -26,7 +27,7 @@ public static class BatchE8bTests
         // Orcrist's effect list on an entry trigger: the same shapes without a combat
         using var orc = System.Text.Json.JsonDocument.Parse(Shape("orcrist"));
         string list = orc.RootElement.GetProperty("cards")[0].GetProperty("abilities")[0].GetProperty("effects").GetRawText();
-        Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",", Bear("e8_white", "W", "\"Goblin\""), Bear("e8_red", "R", "\"Goblin\""), Sword,
+        Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",", Bear("e8_white", "W", "\"Goblin\""), Bear("e8_red", "R", "\"Goblin\""), Sword, BlackSword,
             "{\"id\":\"e8_census\",\"oracleId\":\"e8_census\",\"name\":\"e8_census\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":" + list + "}]}") + "]}");
         return new CardDatabase(merged.Values);
     }
@@ -101,17 +102,23 @@ public static class BatchE8bTests
     [MtgTest]
     public static void Test_E8b_Feat_CounterThenProtection_TargetGoneAsksNothing()
     {
-        var eng = Setup(48203, 2, new[] { "e8_red", "e8_sword" }, Array.Empty<string>(), "feat_of_resistance");
-        int r = One(eng, "e8_red"), sword = One(eng, "e8_sword");
-        B1ProtectionTests.Equip(eng, sword, r);
-        Cast(eng, "feat_of_resistance", r);
-        _ = Next<ChooseWordRequest>(eng);
-        Assert.Equal(1, O(eng, r).PlusOneCounters, "the counter comes first (608.2c)");
-        Word(eng, "color", "B");
-        _ = Next<ChooseWordRequest>(eng);
-        Assert.True(Prot(eng, r, "B"), "protection from black");
-        Assert.Equal<int?>(r, O(eng, sword).AttachedTo?.Id, "a colourless Equipment stays (702.16d)");
-        Finish(eng);
+        void Run(E8bAblation a)
+        {
+            var eng = Setup(48203, 2, new[] { "e8_red", "e8_sword" }, Array.Empty<string>(), "feat_of_resistance");
+            eng.TestE8bAblation = a;
+            int r = One(eng, "e8_red"), sword = One(eng, "e8_sword");
+            B1ProtectionTests.Equip(eng, sword, r);
+            Cast(eng, "feat_of_resistance", r);
+            _ = Next<ChooseWordRequest>(eng);
+            Assert.Equal(1, O(eng, r).PlusOneCounters, "the counter comes first (608.2c)");
+            Word(eng, "color", "B");
+            _ = Next<ChooseWordRequest>(eng);
+            Assert.True(Prot(eng, r, "B"), "protection from black");
+            Assert.Equal<int?>(r, O(eng, sword).AttachedTo?.Id, "a colourless Equipment stays (702.16d)");
+            Finish(eng);
+        }
+        Run(E8bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E8bAblation.NoSpellListCounter), "ablation: the list's counter is not put");
 
         var gone = Setup(48204, 2, new[] { "e8_red" }, Array.Empty<string>(), "feat_of_resistance");
         int g = One(gone, "e8_red");
@@ -119,6 +126,61 @@ public static class BatchE8bTests
         gone.TestMoveObject(g, Zone.Graveyard);
         Assert.True(Next<ChooseWordRequest>(gone) == null, "the target is gone: nothing happens, nothing is asked (608.2b)");
         Finish(gone);
+    }
+
+    /// <summary>702.16d, 704.5n: the colour of your own Equipment makes it fall off; it stays on the battlefield. Another colour leaves it on.
+    /// (An Aura of the chosen colour goes to the graveyard, 704.5m: no Aura can load yet, EnchantmentTests P2, so nothing to test here.)</summary>
+    [MtgTest]
+    public static void Test_E8b_Feat_YourOwnEquipmentOfTheChosenColourFallsOff()
+    {
+        bool StaysOn(string color, E8bAblation a = E8bAblation.None)
+        {
+            var eng = Setup(48206, 2, new[] { "e8_red", "e8_blacksword" }, Array.Empty<string>(), "feat_of_resistance");
+            eng.TestE8bAblation = a;
+            int r = One(eng, "e8_red"), sword = One(eng, "e8_blacksword");
+            B1ProtectionTests.Equip(eng, sword, r);
+            Assert.Equal<int?>(r, B1ProtectionTests.HostOf(eng, sword), "equipped");
+            Cast(eng, "feat_of_resistance", r);
+            Word(eng, "color", color);
+            _ = Next<ChooseWordRequest>(eng);
+            Assert.Equal(Zone.Battlefield, O(eng, sword).Zone, "the Equipment stays on the battlefield (704.5n)");
+            bool on = B1ProtectionTests.HostOf(eng, sword) == r;
+            Assert.Equal(!on, eng.Log.OfType<StateBasedActionsEvent>().Any(x => x.Actions.Any(y => y.Rule == "704.5n" && y.ObjectId == sword)), "by a state-based action");
+            Finish(eng);
+            return on;
+        }
+        Assert.False(StaysOn("B"), "black chosen: your black Equipment falls off");
+        Assert.True(StaysOn("G"), "green chosen: it stays");
+        B1ProtectionTests.Fails(() => Assert.False(StaysOn("B", E8bAblation.WordUnbound), "it stayed on"), "ablation: the chosen colour is not read");
+    }
+
+    /// <summary>510.2, 603.2, 608.2d: Orcrist itself, equipped, through real combat damage: a type is chosen as the trigger resolves, then one Treasure for
+    /// each creature you control of it. Blocked, it deals no damage to a player: no trigger.</summary>
+    [MtgTest]
+    public static void Test_E8b_Orcrist_RealCombatDamage()
+    {
+        foreach (bool blocked in new[] { false, true })
+        {
+            var eng = Setup(48207, 2, new[] { "orcrist_goblin_cleaver", "e8_white", "e8_red", "e8_white" }, new[] { "e8_white" });
+            int orc = One(eng, "orcrist_goblin_cleaver"), atk = One(eng, "e8_white");
+            B1ProtectionTests.Equip(eng, orc, atk);
+            var db = B1ProtectionTests.AttackAndGetBlockers(eng, atk);
+            Assert.True(db != null, "blockers are asked");
+            Ok(eng.SubmitDecision(new DeclareBlockersResponse(db!.RequestId, 1, blocked
+                ? System.Collections.Immutable.ImmutableArray.Create(new BlockAssignment(One(eng, "e8_white", 1), atk)) : System.Collections.Immutable.ImmutableArray<BlockAssignment>.Empty)));
+            for (int i = 0; i < 60 && eng.Pending is not ChooseWordRequest && eng.State.Step != TurnStep.Main2; i++)
+                if (eng.Pending is PriorityActionRequest pr) Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)));
+                else TestHelpers.AutoHandleNonPriority(eng);
+            Assert.Equal(!blocked, eng.Pending is ChooseWordRequest, blocked ? "blocked: no damage to a player, no question" : "damage to a player: a type is asked");
+            if (!blocked)
+            {
+                Assert.Equal(TurnStep.CombatDamage, eng.State.Step, "in the combat damage step");
+                Word(eng, "creatureType", "Goblin");
+                _ = Next<ChooseWordRequest>(eng);
+            }
+            Assert.Equal(blocked ? 0 : 3, eng.State.Battlefield.Count(x => O(eng, x).IsToken && eng.Cards.Get(O(eng, x).DefinitionId).Name == "Treasure"), "three Goblins: three Treasures");
+            Finish(eng);
+        }
     }
 
     /// <summary>608.2d, 608.2h, 111.10a: one Treasure per creature you control of the chosen type; none for a type you don't have.</summary>

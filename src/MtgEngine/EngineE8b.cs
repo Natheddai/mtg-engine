@@ -53,8 +53,9 @@ internal static class E8bLists
 /// (I18); every answer is a logged decision (I8). No per-card code (I9).</summary>
 public sealed partial class GameEngine
 {
-    /// <summary>TEST-ONLY ablations (BatchE8bTests): the chosen word is dropped (references stay unbound and match nothing).</summary>
-    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1 }
+    /// <summary>TEST-ONLY ablations (BatchE8bTests): the chosen word is dropped (references stay unbound and match nothing); a spell list's
+    /// counter on its target creature (row 6) puts nothing.</summary>
+    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1, NoSpellListCounter = 2 }
     internal E8bAblation TestE8bAblation { get; set; }
 
     // ------------------------------------------------------------------ choose a word (608.2d)
