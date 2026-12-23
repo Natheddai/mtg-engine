@@ -5,6 +5,7 @@
 **At the finish:** the JSON schema has no `additionalLand` yet, and `capabilities.json` is out of date (both are shared files).
 **Row 9 found:** three places refuse it: `power`/`toughness`/`types` specs (DslV06Tables.cs 481-487: `types` implements only Creature), the "missing" check (DslV06.cs 442), and `TryTokenDef` (Dsl.cs near 2751-2757: creature tokens only, integer power needed).
 **Row 9, code in, NOT tested in play:** `FieldSpec.CreatureOnlySince` (DslV06Tables.cs) and `noncreature` in `Check` (DslV06.cs); `TryTokenDef` takes one-type Artifact tokens without power. It builds; check-card on `e8a-iron-hills-blacksmith.json`: "outcome":"unsupported", the same card at 0.35: "outcome":"unsupported". No test class was run.
+**Row 9 still refused, fix first** (the shape file fails until then): "reason": "keyword \u0027double strike\u0027 unknown",
 **Row 9 left:** `ManifestOracle.cs` (missing check line 498, strlist `implemented` near 574) and the manifest writer don't know `creatureOnlySince` or a list's `implementedSince`, so oracle comparisons may fail; `TryTokenDef` doesn't gate Artifact for files older than 0.6; Describe `TokenPhrase` for the Axe is unread; tests to write (enters trigger, Axe has no P/T, equip {2} gives +1/+0, replay, `ValidateState`, `BatchE7aTests.Mutants`, ablation).
 **Not started:** rows 1-7, 10, carried F4.
 
