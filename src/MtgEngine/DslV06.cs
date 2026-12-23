@@ -1002,6 +1002,7 @@ public sealed class V06Checker
             if (!T.EffectNodes.TryGetValue(node, out var en) || !InVersion(en.Since)) { Fail(RejectionCauses.Vocabulary, $"effect node '{node}' unknown"); continue; }
             if (!ak.Effects.Contains(node) || (ak.EffectsSince != null && ak.EffectsSince.TryGetValue(node, out var esn) && !InVersion(esn))) // 0.3.26: EffectsSince
             { Fail(RejectionCauses.Slot, $"effect node '{node}' not legal in a {kind}"); continue; }
+            if (kind == "activated" && InVersion(DslVocabulary.Batch8bSince) && E8bLists.IsPutBack(e)) continue; // E8b (401.4; manifest putBack): judged whole
             int before = F.Count; _lastTarget = null;
             Fields(e, en.Slots, new Ctx(kind, null, e), skip: "node");
             // 0.3.29 (manifest optionalEffects): "you may" / "if you do" (the slots carry `since`; here: kinds and order).
@@ -1509,6 +1510,7 @@ public sealed class V06Checker
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;
+            if ((string?)e["node"] == "moveZone" && e["count"] != null) { using var pb = JsonDocument.Parse(e.ToJsonString()); if (E8bLists.IsPutBack(pb.RootElement)) continue; } // E8b: rides whole
             // 0.3.51 (v0.35, D86): a results table's rows are effect lists of the same ability: reduced the same way.
             if ((string?)e["node"] == "rollDice" && e["results"] is JsonArray rows)
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);

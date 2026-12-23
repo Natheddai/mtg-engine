@@ -154,7 +154,11 @@ public sealed record AbilityCostChoiceRequest(int RequestId, int PlayerIndex, in
 /// <paramref name="SourceObjectId"/> is the resolving ability's source; <paramref name="Description"/> says what happens to the chosen
 /// objects. Asked only when there are more options than Count. Answer with a ChooseObjectsResponse.</summary>
 public sealed record ChooseObjectsRequest(int RequestId, int PlayerIndex, int SourceObjectId, int Count, ImmutableArray<int> Options, string Description)
-    : DecisionRequest(RequestId, PlayerIndex, "ChooseObjects");
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseObjects")
+{
+    /// <summary>E8b (401.4): the order of the answer matters: Chosen[0] ends on top of the library; Options are then the player's own hand.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ordered { get; init; }
+}
 
 /// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): scry <paramref name="Count"/>. <paramref name="Cards"/> are the top cards of the player's own
 /// library, top first (all of them when the library holds fewer than Count, 609.3); only this seat is asked and only this seat's

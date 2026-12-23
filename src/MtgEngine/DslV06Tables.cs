@@ -1156,6 +1156,9 @@ public sealed record V06Tables(
         // `reflexive` in a list ("when you do", 603.12; word "you"): after a payment in the same list, exactly this `when` and one ability effect.
         ["whenPaid"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "reflexive", ["word"] = "you", ["after"] = "pay", ["when"] = "paid",
             ["effect"] = new Dictionary<string, object> { ["node"] = "attach", ["attachment"] = "self", ["to"] = "triggerObject" } },
+        // moveZone of `count` cards the controller chooses from their hand to the top of their library, in any order (401.4): exactly these fields.
+        ["putBack"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["kinds"] = new[] { "activated" }, ["node"] = "moveZone", ["destination"] = "libraryTop", ["maxCount"] = E8bLists.MaxPutBack,
+            ["target"] = new Dictionary<string, object> { ["of"] = "card", ["zone"] = "hand", ["mode"] = "chosen", ["controller"] = "you" } },
         ["resolutionChoice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "choose", ["field"] = "choice", ["word"] = "you",
             ["notAlsoOnEntry"] = true, // a card that chooses the kind as it enters (instead `choose`) can't choose it again in a list
             ["grant"] = new Dictionary<string, object> { ["node"] = "grantKeyword", ["keyword"] = "protection", ["param"] = "from" } },

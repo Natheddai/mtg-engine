@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE8bTests
 {
     internal const string V = DslVocabulary.Batch8bSince;
-    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone", "dawn-of-hope", "ancestral-katana" };
+    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone", "dawn-of-hope", "ancestral-katana", "brainstone" };
     private static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8b-" + f + ".json"));
     private static string Bear(string id, string color, string subtypes) => B1ProtectionTests.CreatureCard(id, 2, 2, "", color, "", subtypes);
     private static readonly string Sword = B1ProtectionTests.EquipmentCard("e8_sword", B1ProtectionTests.EquipAbility("{0}"));
@@ -674,6 +674,57 @@ public static class BatchE8bTests
         Finish(eng);
     }
 
+    // ------------------------------------------------------------------------------------------------ part 5: Brainstone
+    /// <summary>800.4a (LeaveForced): three players, Brainstone waiting on the two cards.</summary>
+    internal static GameEngine LeaveSetupPutBack() => Brain(48260, 3, -1);
+    private static GameEngine Brain(ulong seed, int players, int handBefore, E8bAblation a = E8bAblation.None)
+    {
+        var eng = Setup(seed, players, new[] { "brainstone" }, Array.Empty<string>());
+        eng.TestE8bAblation = a;
+        while (handBefore >= 0 && HandSize(eng) > handBefore) eng.TestMoveObject(eng.State.Players[0].Hand[0], Zone.Graveyard);
+        while (handBefore == 0 && Lib(eng).Length > 1) eng.TestMoveObject(Lib(eng)[0], Zone.Graveyard); // one card left to draw
+        Ok(eng.SubmitDecision(new PriorityActionResponse(eng.Pending!.RequestId, 0, PriorityActionType.ActivateAbility, One(eng, "brainstone"))));
+        for (int i = 0; i < 20 && !eng.State.IsGameOver && eng.Pending is not ChooseObjectsRequest && !(handBefore == 0 && eng.State.Stack.IsEmpty && eng.Pending is PriorityActionRequest); i++)
+            if (eng.Pending is PriorityActionRequest pr) Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass))); else TestHelpers.AutoHandleNonPriority(eng);
+        return eng;
+    }
+
+    /// <summary>401.4, 608.2c (Brainstone): draw three, then two cards of your hand on top, the first chosen on top; the options are your whole hand
+    /// now; a wrong count, a doubled or foreign card and a cancel are refused (I15); no other seat is asked or shown a card (W5).</summary>
+    [MtgTest]
+    public static void Test_E8b_Brainstone_OrderIsYours()
+    {
+        void Run(E8bAblation a)
+        {
+            var eng = Brain(48261, 2, 2, a);
+            var q = eng.Pending as ChooseObjectsRequest ?? throw new Exception("the cards are asked");
+            Assert.True(q.Ordered && q.Count == 2 && q.PlayerIndex == 0 && q.Options.SequenceEqual(eng.State.Players[0].Hand) && q.Options.Length == 5, "two of five, in order");
+            Assert.True(!eng.State.Battlefield.Any(x => O(eng, x).DefinitionId == "brainstone") && eng.PendingFor(1) is not ChooseObjectsRequest, "sacrificed; the other seat sees no question");
+            int x0 = q.Options[4], x1 = q.Options[0], lib = Lib(eng).Length;
+            Assert.False(eng.SubmitDecision(new ChooseObjectsResponse(q.RequestId, 0, Ids(x0))).Ok || eng.SubmitDecision(new ChooseObjectsResponse(q.RequestId, 0, Ids(x0, x0))).Ok
+                || eng.SubmitDecision(new ChooseObjectsResponse(q.RequestId, 0, Ids(x0, Lib(eng)[0]))).Ok || eng.SubmitDecision(new CancelResponse(q.RequestId, 0)).Ok, "refused");
+            int mark = eng.Log.Count;
+            Ok(eng.SubmitDecision(new ChooseObjectsResponse(q.RequestId, 0, Ids(x0, x1))));
+            var mv = eng.Log.Skip(mark).OfType<ObjectMovedZoneEvent>().ToList();
+            Assert.True(mv.Count == 2 && Lib(eng).Length == lib + 2 && HandSize(eng) == 3, "two cards moved");
+            Assert.True(Lib(eng)[0] == mv.Single(m => m.OldObjectId == x0).NewObject.Id && Lib(eng)[1] == mv.Single(m => m.OldObjectId == x1).NewObject.Id, "the first chosen is on top");
+            Finish(eng);
+        }
+        Run(E8bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E8bAblation.PutBackUnordered), "ablation: the order is reversed");
+    }
+
+    /// <summary>609.3, 121.4, 704.3: an empty hand and one card in the library: that one card is drawn and put back with no question, and only then
+    /// is the game lost for the draws that found no card.</summary>
+    [MtgTest]
+    public static void Test_E8b_Brainstone_AsMuchAsPossible()
+    {
+        var eng = Brain(48262, 2, 0);
+        Assert.True(!eng.Log.OfType<DecisionLoggedEvent>().Any(d => d.Request is ChooseObjectsRequest) && eng.Log.OfType<ObjectMovedZoneEvent>().Any(m => m.FromZone == Zone.Hand && m.NewObject.Zone == Zone.Library), "one card, no question");
+        Assert.True(eng.State.IsGameOver && HandSize(eng) == 0, "then the loss");
+        Finish(eng);
+    }
+
     /// <summary>105.4, 611.2c, 702.16a: only the white creatures you control as it resolves; one that turns white later doesn't get it
     /// (Brave the Elements 2009-10-01).</summary>
     [MtgTest]
@@ -807,7 +858,7 @@ public static class BatchE8bTests
     {
         var oracle = new ManifestOracle(DslCapabilities.ToJson());
         var bad = new List<string>(); int cells = 0;
-        string[] words = { "you", "self", "each", "target", "permanent", "color", "creatureType", "choose", "protection", "flying", "W", "p1p1", "hone", "grantKeyword", "createToken", "lookTop", "top", "topOrGraveyard", "bottomRandom", "card", "pay", "reflexive", "triggerObject", "attach" };
+        string[] words = { "you", "self", "each", "target", "permanent", "color", "creatureType", "choose", "protection", "flying", "W", "p1p1", "hone", "grantKeyword", "createToken", "lookTop", "top", "topOrGraveyard", "bottomRandom", "card", "pay", "reflexive", "triggerObject", "attach", "hand", "libraryTop", "chosen", "moveZone" };
         void Compare(string card, string v, string what)
         {
             cells++;

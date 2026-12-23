@@ -1006,6 +1006,9 @@ public sealed class ManifestOracle
             // 0.3.26 (manifest abilityKinds.<kind>.effectsSince): a node legal in this kind from a later MINOR is Slot before it.
             if (!Has(ak.GetProperty("effects"), node)
                 || (Prop(ak, "effectsSince", out var esn) && Prop(esn, node, out var esv) && int.Parse(esv.GetString()!.Split('.')[1]) > minor)) { Bad("Slot"); continue; }
+            if (InVersionMinor("putBack") && V.GetProperty("putBack") is var pbm && node == Str(pbm, "node") && Has(pbm.GetProperty("kinds"), kind) && e.EnumerateObject().Count() == 4
+                && Str(e, "destination") == Str(pbm, "destination") && Prop(e, "count", out var pbc) && pbc.ValueKind == JsonValueKind.Number && pbc.TryGetInt32(out int pbn) && pbn >= 1 && pbn <= pbm.GetProperty("maxCount").GetInt32()
+                && Prop(e, "target", out var pbt) && pbt.ValueKind == JsonValueKind.Object && pbt.EnumerateObject().Count() == 4 && pbm.GetProperty("target").EnumerateObject().All(x => Str(pbt, x.Name) == x.Value.GetString())) continue; // E8b
             int before = bad.Count; lastWord = null;
             Fields(e, en.GetProperty("slots"), kind, null, e, "node");
             if (kind == "triggered" && bad.Count == before && ChosenTarget(e, node) is { } ce)

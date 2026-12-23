@@ -107,6 +107,7 @@ public static class DslVocabulary
         CardEffect.ChooseWord => false, // E8b (608.2d)
         CardEffect.PayMana => false, // E8b (118.12)
         CardEffect.WhenPaid => false, // E8b (603.12): its attach moves no card
+        CardEffect.PutBackOnTop => true, // E8b (401.4)
         CardEffect.LookTop => true, // E8b (701.20e)
         CardEffect.Scry => true, // 0.3.50 (701.22a): cards are put on the bottom of a library (conservative for 605.1a)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
@@ -121,6 +122,7 @@ public static class DslVocabulary
         CardEffect.Discard => true, // 0.3.48 (D83): the player picks among cards in a hand (hidden from the other seats)
         CardEffect.PayMana => false, // E8b: mana and its sources are public
         CardEffect.WhenPaid => false, // E8b: an attach
+        CardEffect.PutBackOnTop => true, // E8b: a hand
         CardEffect.LookTop => true, // E8b: the top of a library
         CardEffect.ChooseWord => false, // E8b: reads nothing hidden (the options are the rules' own lists)
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
@@ -1556,6 +1558,7 @@ public static partial class DslLoader
             {
                 if (p.Name == "expect") continue;
                 if (p.Name == "abilities" && el.TryGetProperty("node", out _)) continue; // 0.3.27: a token's own v0.6 abilities, checked when the token parses
+                if (p.Name == "target" && E8bLists.IsPutBack(el)) continue; // E8b: judged whole
                 if (p.Name == "ability" && el.TryGetProperty("node", out var rfn) && rfn.ValueKind == JsonValueKind.String && rfn.GetString() == "reflexive") continue; // 0.3.42 (§10): checked whole by V06Tables.IsAttachThenReflexiveShape
                 if (p.Name == "target" && p.Value.ValueKind == JsonValueKind.Object && el.TryGetProperty("node", out var gpn) && gpn.ValueKind == JsonValueKind.String
                     && ((gpn.GetString() == "pump" && V06Tables.IsGroupPumpShape(p.Value))
@@ -1644,6 +1647,7 @@ public static partial class DslLoader
     /// resolution as the one-effect spell); addMana, pump, grantKeyword and gainControl are parsed here.</summary>
     private static AbilityEffect? TryAbilityEffect(JsonElement e, string cardId, string oracleId, List<CardDefinition> extra, out string? why, bool v06Words = false)
     {
+        if (v06Words && E8bLists.IsPutBack(e)) { why = null; return new AbilityEffect(CardEffect.PutBackOnTop, e.GetProperty("count").GetInt32(), 0, "", "you", null, "you"); } // E8b (401.4)
         why = null;
         string? Str0(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         string node = e.TryGetProperty("node", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()! : "";

@@ -614,6 +614,8 @@ public sealed partial class GameEngine
                 return RunChooseWord(run, e, next);
             case CardEffect.PayMana: // E8b (118.12): chosen and payable; the "you may" was answered yes
                 return AskResolutionPay(new PendingEffectChoice(run, e, next, ctl));
+            case CardEffect.PutBackOnTop: // E8b (401.4)
+                return RunPutBack(new PendingEffectChoice(run, e, next, ctl));
             case CardEffect.WhenPaid: // E8b (603.12)
                 RunWhenPaid(run, e);
                 return RunTail(next, null);

@@ -100,6 +100,17 @@ internal static class E8bLists
         return false;
     }
 
+    internal const int MaxPutBack = 20;
+    /// <summary>"Put N cards from your hand on top of your library in any order" (401.4), as written: no other field.</summary>
+    internal static bool IsPutBack(JsonElement e)
+    {
+        static bool Is(JsonElement o, string k, string v) => o.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String && x.GetString() == v;
+        return e.ValueKind == JsonValueKind.Object && e.EnumerateObject().Count() == 4 && Is(e, "node", "moveZone") && Is(e, "destination", "libraryTop")
+            && e.TryGetProperty("count", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out int n) && n is >= 1 and <= MaxPutBack
+            && e.TryGetProperty("target", out var t) && t.ValueKind == JsonValueKind.Object && t.EnumerateObject().Count() == 4
+            && Is(t, "of", "card") && Is(t, "zone", "hand") && Is(t, "mode", "chosen") && Is(t, "controller", "you");
+    }
+
     internal static readonly string[] LookRests = { "bottomRandom", "top", "topOrGraveyard" };
     /// <summary>`lookTop` as built: at most one card taken; with "top" / "topOrGraveyard" the look is at one card.</summary>
     internal static AbilityEffect? LookTopOf(JsonElement e, out string? why)
@@ -145,7 +156,7 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE8bTests): the chosen word is dropped (references stay unbound and match nothing); a spell list's
     /// counter on its target creature (row 6) puts nothing.</summary>
-    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1, NoSpellListCounter = 2, LookNothingTaken = 4, LookRestStays = 8, EntryChoiceUnread = 16, PayNothing = 32, LifelinkUnseen = 64, GainPerDamage = 128, LifeEventUnseen = 256, ReflexiveUnpaid = 512, NoReflexive = 1024 }
+    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1, NoSpellListCounter = 2, LookNothingTaken = 4, LookRestStays = 8, EntryChoiceUnread = 16, PayNothing = 32, LifelinkUnseen = 64, GainPerDamage = 128, LifeEventUnseen = 256, ReflexiveUnpaid = 512, NoReflexive = 1024, PutBackUnordered = 2048 }
     internal E8bAblation TestE8bAblation { get; set; }
 
     // ------------------------------------------------------------------ choose a word (608.2d)
@@ -286,6 +297,29 @@ public sealed partial class GameEngine
         if (!AffordableWithSources(st.Player, ManaCost.Parse(st.Effect.Word), null)) { _effectChoice = null; Pending = null; DeclinePayment(st); return true; }
         AskResolutionPay(st with { Sources = null });
         return Pending == null;
+    }
+
+    // ------------------------------------------------------------------ put cards from your hand on top (401.4)
+    /// <summary>As many as there are (609.3), chosen as the effect is reached; asked when there is a choice of cards or of their order.</summary>
+    private bool RunPutBack(PendingEffectChoice st, DecisionRequest? asked = null)
+    {
+        var pl = State.Players[st.Player];
+        int n = Math.Min(st.Effect.Value, pl.Hand.Length);
+        _effectChoice = null; Pending = null;
+        if (!pl.IsAlive || n == 0) return RunTail(st.Next, null);
+        if (n == 1 && pl.Hand.Length == 1) return PutBack(pl.Hand, st);
+        _effectChoice = st;
+        Pending = asked is ChooseObjectsRequest cq && cq.Options.SequenceEqual(pl.Hand) ? cq : new ChooseObjectsRequest(NextReq(), st.Player, st.Run.SourceId, n, pl.Hand,
+            $"{Cards.Get(st.Run.DefId).Name}: put {n} card{(n == 1 ? "" : "s")} from your hand on top of your library, the first chosen on top (401.4).") { Ordered = true };
+        return false;
+    }
+
+    /// <summary>The last chosen moves first, so the first chosen ends on top; each move is routed (I6).</summary>
+    private bool PutBack(ImmutableArray<int> chosen, PendingEffectChoice st)
+    {
+        int? cause = st.Run.StackId < 0 ? null : st.Run.StackId;
+        ContinueMoves(((TestE8bAblation & E8bAblation.PutBackUnordered) != 0 ? chosen : chosen.Reverse()).Select(id => new MoveIntent(id, Zone.Library, cause, "put on top of library", null, false, true, null)).ToImmutableArray(), st.Next);
+        return !Paused() && Pending == null;
     }
 
     // ------------------------------------------------------------------ "whenever you gain life" (119.9)
