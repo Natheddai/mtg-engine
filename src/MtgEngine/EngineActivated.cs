@@ -186,6 +186,7 @@ public sealed partial class GameEngine
         }
         if (k.SacrificeSelf && !onBf) return $"{name} can't be sacrificed: it is not a permanent (701.21a).";
         if (k.RemoveP1P1 > 0 && (!onBf || o.PlusOneCounters < k.RemoveP1P1)) return $"{name} has fewer than {k.RemoveP1P1} +1/+1 counters (118.3).";
+        if (k.RemoveNamed is { } rn && (!onBf || NamedCounters.CountOf(o, rn.Name) < rn.Count)) return $"{name} has fewer than {rn.Count} {rn.Name} counters (118.3).";
         if (k.DiscardSelf && !(o.Zone == Zone.Hand && State.Players[player].Hand.Contains(objId))) return $"{name} is not in your hand to discard (118.3).";
         if (k.DiscardCount > 0 && DiscardCandidates(player, objId, ab).Length < k.DiscardCount) return $"Not enough cards in hand to discard {k.DiscardCount} (118.3).";
         if (k.PayLife > 0 && State.Players[player].Life < k.PayLife) return $"Can't pay {k.PayLife} life with {State.Players[player].Life} (119.4).";
@@ -470,6 +471,7 @@ public sealed partial class GameEngine
         if (t.Costs.Tap) Append(new ObjectTappedEvent(0, t.SourceId, true));
         if (t.Costs.Untap) Append(new ObjectTappedEvent(0, t.SourceId, false));
         if (t.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, t.SourceId, State.Objects[t.SourceId].PlusOneCounters - t.Costs.RemoveP1P1));
+        if (t.Costs.RemoveNamed is { } rnc) Append(NamedCounters.Changed(State.Objects[t.SourceId], rnc.Name, NamedCounters.CountOf(State.Objects[t.SourceId], rnc.Name) - rnc.Count));
         var steps = ImmutableArray.CreateBuilder<CostStep>();
         if (t.Costs.PayLife > 0) steps.Add(new PayLifeStep(t.Player, t.Costs.PayLife));
         foreach (var id in t.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, t.Player, "discarded (cost)"));
@@ -742,6 +744,7 @@ public sealed partial class GameEngine
                 return RunTail(next, null);
             case CardEffect.Pump:
             case CardEffect.GrantKeyword:
+            case CardEffect.RemoveKeyword: // batch 7b (113.10b, 611.2c)
             case CardEffect.GainControl:
                 CreateResolutionEffect(run, e, tgt);
                 return RunTail(next, null);
@@ -882,9 +885,9 @@ public sealed partial class GameEngine
                     break;
                 }
         }
-        string node = e.Effect switch { CardEffect.Pump => "modifyPT", CardEffect.GrantKeyword => "grantKeyword", _ => "setController" };
+        string node = e.Effect switch { CardEffect.Pump => "modifyPT", CardEffect.GrantKeyword => "grantKeyword", CardEffect.RemoveKeyword => "removeKeyword", _ => "setController" };
         // 0.3.51 (v0.35): "gains A and B": one layer-6 entry per keyword, each with its own creating event's Seq (as GrantToObject).
-        var kws = e.Effect == CardEffect.GrantKeyword && e.Keywords is { Length: > 1 } ks ? ks : ImmutableArray.Create(e.Keyword ?? "");
+        var kws = e.Effect is CardEffect.GrantKeyword or CardEffect.RemoveKeyword && e.Keywords is { Length: > 1 } ks ? ks : ImmutableArray.Create(e.Keyword ?? "");
         foreach (var kw in kws)
         {
             int seq = _seq; // 613.7b: the creating event's own Seq (Append assigns _seq next; the applier checks it)

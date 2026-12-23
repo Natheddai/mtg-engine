@@ -1,0 +1,86 @@
+{
+ "schemaVersion": "0.37",
+ "cards": [
+  {
+   "id": "dragons_hoard",
+   "oracleId": "dragons_hoard",
+   "name": "Dragon's Hoard",
+   "manaCost": "{3}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "entersBattlefield",
+      "source": {
+       "of": "permanent",
+       "controller": "you",
+       "subtypes": [
+        "Dragon"
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "addCounters",
+       "kind": "gold",
+       "count": 1,
+       "target": {
+        "self": true
+       }
+      }
+     ]
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      },
+      {
+       "cost": "removeCounters",
+       "kind": "gold",
+       "count": 1
+      }
+     ],
+     "effects": [
+      {
+       "node": "draw",
+       "count": 1,
+       "target": {
+        "of": "player",
+        "controller": "you"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "color": "W",
+       "orColors": [
+        "U",
+        "B",
+        "R",
+        "G"
+       ],
+       "target": {
+        "of": "player",
+        "controller": "you"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

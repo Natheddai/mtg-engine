@@ -3,6 +3,14 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.54, ruling ENGINE-2026-12-23-e7b-chosen-type-counts, E7b: the chosen type, counters and counted bonuses (schema v0.37, D88)
+- The chosen creature type in a static's group and in a cast trigger's source, read from that object's own choice (607.2d).
+- Counters with any plain name ("charge", "gold"): one store on the object, put by triggers, paid as a cost, gone on a zone change (122.1, 122.2).
+- Static amounts `countersOn`, `attachedTo`, `sharesType` (611.3a, 613.4c); `removeKeyword` on a group until end of turn (611.2c, 613.1f).
+- `castSpell` with `orCopied`: "whenever you cast or copy" (707.10). Card text for all of these.
+- PlayerApi 1.10.0: `PermanentView.Counters` (additive).
+- Nine deck cards pass check-card; shape files `b7b-*.json`; loader and manifest oracle compared on every one-step mutation of them.
+
 ## [Unreleased] — 0.3.53, ruling ENGINE-2026-12-23-e7a-triggers-abilities, E7a: triggers and abilities that do one more thing (schema v0.36, D87)
 - Triggered abilities: one chosen target for `pump`, `grantKeyword`, `tap`, `addCounters`, `damage`, alone or in a list (603.3d, 608.2b).
 - Triggered `attach` of this Equipment to the trigger object, or of the trigger object to a chosen target (701.3a-b, 301.5c).

@@ -1,0 +1,67 @@
+{
+ "schemaVersion": "0.37",
+ "cards": [
+  {
+   "id": "storm_kiln_artist",
+   "oracleId": "storm_kiln_artist",
+   "name": "Storm-Kiln Artist",
+   "manaCost": "{3}{R}",
+   "types": [
+    "Creature"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "affected": {
+      "self": true
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": {
+      "kind": "count",
+      "of": {
+       "of": "permanent",
+       "controller": "you",
+       "types": [
+        "Artifact"
+       ]
+      }
+     },
+     "toughness": 0
+    },
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "castSpell",
+      "source": {
+       "of": "spell",
+       "controller": "you",
+       "anyTypes": [
+        "Instant",
+        "Sorcery"
+       ]
+      },
+      "orCopied": true
+     },
+     "effects": [
+      {
+       "node": "createToken",
+       "predefined": "Treasure",
+       "count": 1,
+       "target": {
+        "of": "player",
+        "controller": "you"
+       }
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Dwarf",
+    "Shaman"
+   ],
+   "power": 2,
+   "toughness": 2
+  }
+ ]
+}

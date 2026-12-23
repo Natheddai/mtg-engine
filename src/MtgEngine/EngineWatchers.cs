@@ -489,7 +489,7 @@ public sealed partial class GameEngine
 
     /// <summary>castSpell (601.2i): every battlefield watcher whose source selector matches the spell, once per spell (603.2c). The
     /// trigger player is the caster. A copy is not cast (707.10): SpellCopiedEvent never reaches here (ablation CopyIsCast).</summary>
-    private void DetectCastTriggers(int seq, int caster, Candidate spell)
+    private void DetectCastTriggers(int seq, int caster, Candidate spell, bool copied = false)
     {
         foreach (var wid in State.Battlefield.ToArray())
         {
@@ -499,8 +499,8 @@ public sealed partial class GameEngine
             int? host = EffectHooks.HostOf(w, State)?.Id;
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
-                if (tr.Source == null || !tr.On(TriggerEvent.CastSpell)) continue;
-                if (!Selectors.Matches(tr.Source, spell, new SelectorContext(wid, wctl, host))) continue;
+                if (tr.Source == null || !tr.On(TriggerEvent.CastSpell) || (copied && !tr.OrCopied)) continue; // batch 7b: a copy only for "cast or copy"
+                if (!Selectors.Matches(Batch7bAmounts.Bind(tr.Source, w), spell, new SelectorContext(wid, wctl, host))) continue;
                 QueueOne(tr, wdef, wid, WatcherController(w, wctl, host), seq, EffectHooks.LastKnownOf(w, State, Cards), "cast trigger", spell.Id, caster);
             }
         }

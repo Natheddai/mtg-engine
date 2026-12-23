@@ -66,7 +66,9 @@ public sealed record GameObject(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null,
     // 0.3.42 (v0.28, §9; 702.116a): a myriad token: the id of the delayed trigger that exiles it at end of combat. Set on the token as
     // it is created; a new object (400.7) has none. Serialized only when set.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExileMark = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExileMark = 0,
+    // Batch 7b (122.1): counters with other names ("charge", "gold"), by name; a new object (400.7, 122.2) has none. Null when empty.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<NamedCounter>? Counters = null
 );
 
 /// <summary>F (CR 716.3d): Player may play the exiled card ObjectId for as long as it remains exiled. A new object (400.7) has

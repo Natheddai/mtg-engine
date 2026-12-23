@@ -1,0 +1,45 @@
+{
+ "schemaVersion": "0.37",
+ "cards": [
+  {
+   "id": "b7b_attached_each",
+   "oracleId": "b7b_attached_each",
+   "name": "Attached Each",
+   "manaCost": "{2}{R}",
+   "types": [
+    "Creature"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ]
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": {
+      "kind": "attachedTo",
+      "of": {
+       "subtypes": [
+        "Equipment"
+       ]
+      },
+      "to": "affected",
+      "times": 2
+     },
+     "toughness": 0
+    }
+   ],
+   "subtypes": [
+    "Dwarf"
+   ],
+   "power": 3,
+   "toughness": 3
+  }
+ ]
+}

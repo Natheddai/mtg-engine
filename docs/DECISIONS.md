@@ -95,6 +95,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D85 | 0.3.50, E6a part 4 (scry) | Scry is one decision (`ScryRequest`, staged in `_effectChoice`, to the scrying seat only) and one non-zone-change library event (`LibraryScriedEvent`: top and bottom lists); scry 0 is nothing, an empty library still scries; a blink's exile of several targets is one trigger group, and links ended at one pass return in one batch (610.3d) |
 | D86 | 0.3.51, E6b (dice results tables, spell effects until end of turn) | A results table's chosen row is spliced into the running effect list right after the roll (one tail, so a pause in the row resumes it, I18); "the result" is read from the logged roll; spell lists create until-end-of-turn effects on a target, the trigger object or a locked group through one helper; an effect may carry its own `if` |
 | D87 | 0.3.53, E7a (triggers and abilities that do one more thing) | A triggered ability has one chosen target (`TargetSpec`), and every listed effect that names it reads that target through the one effect runner (list word `target`); an attach may name the trigger object as host or as attachment; "its controller may search" is asked of, and shown to, the target's last-known controller only |
+| D88 | 0.3.54, E7b (the chosen type, counters and counted bonuses) | A chosen type is bound from the ability's own source at every read (607.2d); a counter without a rule of its own is a name and a number in one store on the object, and names that have rules are refused until built; counted bonuses are static amounts read live in layer 7c; "lose [keywords]" is one layer-6 removal per keyword on a group fixed at resolution; "cast or copy" is a flag on the cast trigger |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1050,3 +1051,15 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   "may" and the search request; declining does not shuffle. Declared limits: one chosen target per list; +1/+1 counters only in a
   list; `destroy` on a general chosen target not in lists; that search only in a spell list after an effect on its permanent target.
   No per-card code (I9).
+- 2026-12-23 (0.3.54, E7b) — **D88.** *The chosen type, counters and counted bonuses.*
+  (1) `{"chosen":"creatureType"}` in a static's affected group or a cast trigger's source is bound from that ability's source each time it is
+  read (607.2d, `Selectors.BindChosen`), so two banners each use their own; no choice made matches nothing. (2) A counter is a marker (122.1):
+  any name without a rule of its own is data in `GameObject.Counters` (ordered by name, null when empty, so older logs keep their bytes),
+  gone with the object (122.2, 400.7). Names the rules give a meaning (stun, shield, keyword counters, a player's counters) are refused by
+  name (`NamedCounters.Ruled`) until their rule is built; +1/+1 and hone keep their own fields. (3) `countersOn`, `attachedTo` and
+  `sharesType` are amounts of a static `modifyPT`, read live in layer 7c (611.3a, 613.4c); they read only layers 2-6, so no 613.8 loop.
+  (4) `removeKeyword` fixes its group on resolution (611.2c) and adds one layer-6 entry per keyword; one gained later stays (613.7).
+  (5) `orCopied` lets a cast trigger also see a spell copied onto the stack, once per copy (707.10, 603.2c). Declared limits: named counters
+  are put by triggered abilities only; `removeKeyword` on a group in activated abilities only; in triggers the chosen type only on
+  `castSpell`; the Aura half of `attachedTo` is untested with a real Aura (O-10); no card text for "as this enters, choose
+  a creature type" (older than this slice). No per-card code (I9).

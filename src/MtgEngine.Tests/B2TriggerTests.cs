@@ -87,7 +87,7 @@ public static class B2TriggerTests
         TestHelpers.ResolveAll(eng);
     }
     /// <summary>Draw <paramref name="id"/>, go to <paramref name="p"/>'s main phase with all lands tapped, cast it (at a target).</summary>
-    private static void CastNow(GameEngine eng, int p, string id, int? target = null, bool resolve = true)
+    internal static void CastNow(GameEngine eng, int p, string id, int? target = null, bool resolve = true)
     {
         TestHelpers.DrawUntilHas(eng, p, id);
         TestHelpers.GoToMainFor(eng, p);
@@ -101,7 +101,7 @@ public static class B2TriggerTests
         LeaveForced.Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, attackers.Select(a => new AttackAssignment(a, 1)).ToImmutableArray())));
     }
     /// <summary>Pass priority until the top stack item has resolved (triggers it makes are placed).</summary>
-    private static void ResolveOne(GameEngine eng)
+    internal static void ResolveOne(GameEngine eng)
     {
         int n = eng.State.Stack.Length, top = eng.State.Stack.Last().StackId;
         for (int i = 0; i < 50 && eng.State.Stack.Any(x => x.StackId == top); i++)

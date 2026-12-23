@@ -183,7 +183,7 @@ public static class EffectHooks
         // (ids, layer-4 types and stored attachments only: layers 5-7 ask, none of them is read here).
         if (sel is { Token: not null }) cv = cv with { IsToken = obj.IsToken };
         if (sel is { AttachedBy: not null }) cv = cv with { Attached = AttachedViews(obj, state, cards) };
-        return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, cv),
+        return sel != null && Selectors.Matches(Batch7bAmounts.Bind(sel, src), new Candidate(CandidateKind.Permanent, obj.Id, cv),
             new SelectorContext(src.Id, SourceYou(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
     }
 
@@ -639,7 +639,7 @@ public static class EffectHooks
                 foreach (var k in ProtectionOutsideIdentity(who, state, cards)) acc[k] = g;
             }
             else if (e.Node == "grantKeyword" && e.Keyword != null) acc[e.Keyword] = g;
-            else if (e.Node == "removeKeyword" && e.Keyword != null)
+            else if (e.Node == "removeKeyword" && e.Keyword != null && !Batch7bAmounts.Off(Batch7bAmounts.Ablation.KeywordKept))
             {
                 if (acc.TryGetValue(e.Keyword, out var eg) && eg != g) acc.Remove(e.Keyword);
             }
@@ -928,7 +928,8 @@ public static class EffectHooks
         else
         {
             if (!state.Objects.TryGetValue(e.SourceObjectId, out var src)) return dflt;
-            v = Amounts.Evaluate(ComputedAmount.FromJson(a), new AmountContext(SourceYou(src, state, cards, StoredCtl.Layers), src.Id, null, null, _ => null), state, cards);
+            v = Batch7bAmounts.Read(a, src, SourceYou(src, state, cards, StoredCtl.Layers), obj, state, cards)
+                ?? Amounts.Evaluate(ComputedAmount.FromJson(a), new AmountContext(SourceYou(src, state, cards, StoredCtl.Layers), src.Id, null, null, _ => null), state, cards);
         }
         if (TestStaticAmountCached) _staticAmountCache[(e.Id, slot)] = v;
         return v;

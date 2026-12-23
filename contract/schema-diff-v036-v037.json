@@ -1,0 +1,24 @@
+{
+  "oldVersion": "0.36",
+  "newVersion": "0.37",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/costV06/properties/kind/enum: wrapped as anyOf/0 (keeps every value)",
+    "enum #/$defs/amount/oneOf/1/properties/counter/anyOf/0/enum: \u002Bhone",
+    "enum #/$defs/amount/oneOf/1/properties/counter/anyOf/0/enum: \u002Bp1p1",
+    "enum #/$defs/amount/oneOf/1/properties/kind/enum: \u002BattachedTo",
+    "enum #/$defs/amount/oneOf/1/properties/kind/enum: \u002BcountersOn",
+    "enum #/$defs/amount/oneOf/1/properties/kind/enum: \u002BsharesType",
+    "enum #/$defs/amount/oneOf/1/properties/to/enum: \u002Baffected",
+    "enum #/$defs/amount/oneOf/1/properties/with/enum: \u002Baffected",
+    "enum #/$defs/effectV06/properties/node/enum: \u002BremoveKeyword",
+    "property #/$defs/amount/oneOf/1: \u002Bcounter",
+    "property #/$defs/amount/oneOf/1: \u002Bto",
+    "property #/$defs/amount/oneOf/1: \u002Bwith",
+    "property #/$defs/triggerConditionV06: \u002BorCopied"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}
