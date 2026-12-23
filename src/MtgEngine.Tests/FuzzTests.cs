@@ -1296,6 +1296,12 @@ public static partial class FuzzTests
         }
         Console.WriteLine($"FUZZ-TARGET-CANCELS {FuzzTargetCancels} (0.3.40: casts cancelled after every target was refused)");
         Console.WriteLine(reach + $" poolExamples={ExamplePool()!.Value.exampleIds.Length} skippedExamples={ExamplePool()!.Value.skipped} secs={sw.Elapsed.TotalSeconds:F1}");
+        CheckReachFloors(reach);
+    }
+
+    /// <summary>The reach floors of the 1000 games, on one run's totals (the test above) or on the merged totals of CI's games jobs (FuzzShards.cs).</summary>
+    internal static void CheckReachFloors(Reach reach)
+    {
         var zero = new List<string>();
         if (reach.Pause == 0) zero.Add("appendReplaced>=2cand");
         if (reach.Resume == 0) zero.Add("pausedResume");

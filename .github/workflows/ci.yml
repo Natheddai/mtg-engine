@@ -8,8 +8,11 @@ on:
 # in the comment on 2026-12-12, with no peeled line (a lightweight tag on the commit).
 permissions:
   contents: read
+# The 1000 random games run in their own jobs (`games`, one per seed range) beside the rest of the suite (`suite`).
+# `test` waits for both, adds up the games jobs' counts and checks the reach floors on the total; it is the job to require:
+# it runs even when another job failed or was cancelled, and fails then.
 jobs:
-  test:
+  suite:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -17,10 +20,10 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "10.0.x"
-      - name: Two-project shape (suite + 1000 fuzz)
+      - name: Two-project shape (suite; the 1000 games run in the games jobs)
         shell: bash
         run: |
-          MTG_EMIT_ACCEPTED_V06=accepted-v06.jsonl dotnet run --project src/MtgEngine.Tests | tee two.txt
+          MTG_EMIT_ACCEPTED_V06=accepted-v06.jsonl dotnet run --project src/MtgEngine.Tests -- suite-without-games | tee two.txt
           grep -q "^RESULT: ALL PASS$" two.txt
       - name: Single-assembly shape (build only; gate 2 is not run)
         shell: bash
@@ -43,25 +46,83 @@ jobs:
         shell: bash
         run: |
           {
-            echo "| shape | result | tests | skipped | fuzz (1 test, seeds 0–999) |"
-            echo "|---|---|---|---|---|"
+            echo "| shape | result | tests | skipped |"
+            echo "|---|---|---|---|"
             if [ -f two.txt ]; then
               result=$(grep -m1 '^RESULT:' two.txt || echo "no RESULT line")
               count=$(grep -m1 -E '^--- [0-9]+ passed' two.txt | sed -E 's/^--- (.*) ---$/\1/')
               skips=$(echo "$count" | grep -oE '[0-9]+ skipped' | grep -oE '[0-9]+' || true)
-              fuzz=$(grep -m1 -oE '(PASS|FAIL|SKIP) FuzzTests\.Test_Fuzz_1000[A-Za-z_]*' two.txt | cut -d' ' -f1 || true)
-              reach=$(grep -m1 -o 'FUZZ-REACH.*' two.txt || true)
-              echo "| two-project | ${result#RESULT: } | ${count:-?} | ${skips:-0} | ${fuzz:-not reached} |"
-              [ -n "$reach" ] && echo "" && echo "\`$reach\`"
-            else echo "| two-project | not run | | | |"; fi
+              echo "| two-project | ${result#RESULT: } | ${count:-?} | ${skips:-0} |"
+            else echo "| two-project | not run | | |"; fi
             [ -f conformance.txt ] && echo "" && echo "schema conformance: \`$(tail -n 1 conformance.txt)\`"
-            if [ -f sa.txt ]; then echo "| single-assembly | $(grep -q 'Build succeeded' sa.txt && echo 'build ok (not run)' || echo 'BUILD FAILED') | – | – | – |"; else echo "| single-assembly | not run | | | |"; fi
+            if [ -f sa.txt ]; then echo "| single-assembly | $(grep -q 'Build succeeded' sa.txt && echo 'build ok (not run)' || echo 'BUILD FAILED') | – | – |"; else echo "| single-assembly | not run | | |"; fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: suite-logs
           path: "*.txt"
+          overwrite: true
+  games:
+    # Test_Fuzz_1000SeededRandomGames, split: each job plays `count` seeds from `from` (FuzzShards.cs). The four ranges are
+    # seeds 0–999; `fuzz-floors` in `test` fails unless the jobs' files hold every one of them exactly once.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [0, 250, 500, 750]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: "10.0.x"
+      - name: Random games
+        shell: bash
+        run: |
+          from=${{ matrix.from }}
+          dotnet run --project src/MtgEngine.Tests -- fuzz-games "$from" "$((from + 250))" "games-$from.json" | tee games.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: games-${{ matrix.from }}
+          path: |
+            games-*.json
+            games.txt
+          overwrite: true
+  test:
+    needs: [suite, games]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: games-*
+          path: games-results
+      - name: Reach floors on the combined totals of the games jobs
+        shell: bash
+        run: |
+          dotnet run --project src/MtgEngine.Tests -- fuzz-floors games-results | tee floors.txt
+          grep -q "^FUZZ-FLOORS: ALL PASS " floors.txt
+      - name: Suite and games jobs passed
+        if: always()
+        shell: bash
+        env:
+          SUITE: ${{ needs.suite.result }}
+          GAMES: ${{ needs.games.result }}
+        run: |
+          echo "suite=$SUITE games=$GAMES"
+          [ "$SUITE" = success ] && [ "$GAMES" = success ]
+      - name: Job summary
+        if: always()
+        shell: bash
+        run: |
+          [ -f floors.txt ] && grep -E '^(FUZZ-REACH|FUZZ-FLOORS)' floors.txt | sed 's/.*/`&`\n/' >> "$GITHUB_STEP_SUMMARY" || echo "1000 games: floors not checked" >> "$GITHUB_STEP_SUMMARY"
   dist-check:
     # Release check (0.3.39, D74): rebuilds the newest dist/engine-*-<version>/ folders from the commit, SDK and command
     # their BUILD.txt names, in a git worktree, and compares every file byte for byte (tools/dist-check.sh).

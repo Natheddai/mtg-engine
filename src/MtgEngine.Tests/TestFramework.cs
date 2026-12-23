@@ -64,6 +64,9 @@ public static class TestRunner
     /// <summary>Run only tests whose Type.Method name contains the substring (ablation runs).</summary>
     public static int RunMatching(string sub) => RunFiltered(m => $"{m.DeclaringType!.Name}.{m.Name}".Contains(sub, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Every test but the one of this method name (CI, which runs the 1000 games in their own jobs).</summary>
+    public static int RunAllExcept(string method) => RunFiltered(m => m.Name != method);
+
     public static int RunAllExceptFuzz() => RunFiltered(m => !m.DeclaringType!.Name.Contains("Fuzz"));
 
     public static string RunAllExceptFuzzJson()
