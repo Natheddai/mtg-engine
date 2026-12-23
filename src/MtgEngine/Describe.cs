@@ -340,7 +340,6 @@ public static class Describe
             CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
             CardEffect.DestroyGroup => $"destroy all {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), true)}", // E9b (701.8)
             CardEffect.PutBackOnTop => $"put {(e.Value == 1 ? "a card" : NumberWord(e.Value) + " cards")} from your hand on top of your library{(e.Value == 1 ? "" : " in any order")}", // E8b (401.4)
-            CardEffect.AddCounters when e.Word == "self" => $"put {(e.Value == 1 ? "a +1/+1 counter" : NumberWord(e.Value) + " +1/+1 counters")} on it", // E9b
             CardEffect.WhenPaid when e.Word == GameEngine.DefendingPlayerWord => $"when you do, exile target creature defending player controls with power less than {name}'s power until {name} leaves the battlefield", // E9b (603.12)
             CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
             CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)

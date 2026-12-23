@@ -2846,12 +2846,10 @@ public sealed partial class GameEngine
     /// <summary>Put a queued trigger on the stack with these chosen targets (its ward costs paid now, D70).</summary>
     private void CommitTriggerPlacement(QueuedTrigger q, ImmutableArray<Target> targets)
     {
-        // 0.3.42 (§10): a trigger with target groups pays ward for each chosen permanent (offered only if payable on its own).
+        // 0.3.42 (§10): a trigger with target groups pays ward for each chosen permanent (offered only if payable with the others chosen).
         if (q.TargetSpec != null && targets.Length > 1)
-            foreach (var t in targets)
-                if (t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var gwo) && TriggerWard(gwo, q.Controller) is ManaCost gwc
-                    && State.Players[q.Controller].Mana.TryPay(gwc) is ManaPool gafter)
-                    Append(new ManaPoolSetEvent(0, q.Controller, gafter));
+            if (WardsOf(targets, q.Controller) is ManaCost gwc) // E9b: the sum, so paying one can't use up the mana another needs; checked as they were chosen
+                Append(new ManaPoolSetEvent(0, q.Controller, State.Players[q.Controller].Mana.TryPay(gwc) ?? throw new InvalidOperationException("ward costs unpayable at commit (checked at choice time)")));
         // 0.3.37 (702.21a, D70): ward on the chosen target is paid now, by the trigger's controller, from their pool (offered only if payable).
         if (q.TargetSpec != null && targets.Length == 1 && targets[0].Type == TargetType.Permanent && State.Objects.TryGetValue(targets[0].Id, out var wo)
             && TriggerWard(wo, q.Controller) is ManaCost wc && State.Players[q.Controller].Mana.TryPay(wc) is ManaPool after)
@@ -2904,6 +2902,7 @@ public sealed partial class GameEngine
             var (spec, min, max, seat) = groups[g];
             var opts = TriggerTargetOptions(spec, q.Controller, q.SourceObjectId);
             if (seat is int of) opts = opts.Where(o => TargetSeat(new Target(o.Type, o.Id)) == of).ToImmutableArray(); // E9b
+            if (!chosen.IsEmpty) opts = opts.Where(o => o.WardCost == null || CanPayWards(chosen.Add(new Target(o.Type, o.Id)), q.Controller)).ToImmutableArray(); // E9b (702.21a): every ward, not each on its own
             if (opts.Length < min)
             {
                 Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
@@ -2931,6 +2930,7 @@ public sealed partial class GameEngine
         foreach (var t in resp.Targets)
             if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
         var q = State.QueuedTriggers.FirstOrDefault(x => x.TriggerId == pt.TriggerId) ?? throw new InvalidOperationException("the asked trigger left the queue while frozen");
+        if (!CanPayWards(pt.Chosen.AddRange(resp.Targets), q.Controller)) return SubmitResult.Fail("The ward costs of these targets can't all be paid (702.21a)."); // E9b
         _triggerTargets = null;
         Pending = null;
         var groups = TriggerTargetGroups(q) ?? throw new InvalidOperationException("a group answer for a trigger with no target groups");

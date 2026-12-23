@@ -10,7 +10,7 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE9bTests): indestructible permanents are destroyed; a victim exiled instead isn't counted;
     /// victims leave one event at a time.</summary>
-    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16, PrintedPower = 32 }
+    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16, PrintedPower = 32, WardsOneByOne = 64 }
     internal E9bAblation TestE9bAblation { get; set; }
 
     /// <summary>701.21a: "that player sacrifices a permanent of their choice": chosen as it resolves (no target), among the permanents that player
@@ -70,6 +70,19 @@ public sealed partial class GameEngine
         Append(new CounterChangedEvent(0, run.SourceId, o.PlusOneCounters + e.Value));
         return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = _log[^1].Seq } } : next, null);
     }
+
+    /// <summary>702.21a (D70): the ward costs of these chosen targets together; each must be paid. Null: none has ward.</summary>
+    private ManaCost? WardsOf(ImmutableArray<Target> targets, int controller)
+    {
+        ManaCost? sum = null;
+        foreach (var t in targets)
+            if (t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var o) && TriggerWard(o, controller) is ManaCost w)
+                sum = sum is not { } s ? w : new ManaCost(s.White + w.White, s.Blue + w.Blue, s.Black + w.Black, s.Red + w.Red, s.Green + w.Green,
+                    s.Colorless + w.Colorless, s.Generic + w.Generic, s.Hybrid == null && w.Hybrid == null ? null : s.Hybrid + w.Hybrid);
+        return sum;
+    }
+    private bool CanPayWards(ImmutableArray<Target> targets, int controller)
+        => (TestE9bAblation & E9bAblation.WardsOneByOne) != 0 || WardsOf(targets, controller) is not { } w || State.Players[controller].Mana.CanPay(w);
 
     private const string DestroyGroupKind = "destroyGroup";
 

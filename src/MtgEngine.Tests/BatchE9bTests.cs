@@ -27,9 +27,12 @@ public static class BatchE9bTests
         void Add(string json) { foreach (var d in DslLoader.LoadFromJson(json).All) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; } }
         Add(Shape("ori")); Add(Shape("ori").Replace("ori_plate_stacker", "e9_ori").Replace("{5}{W}{W}", "{0}"));
         Add(Shape("michiko")); Add(Shape("hammers")); Add(Shape("auron"));
+        Add(Shape("hammers").Replace("hammers_of_moradin", "e9_tapper").Replace("{2}{W}", "{0}").Replace("\"on\":\"attacks\"", "\"on\":\"entersBattlefield\"").Replace("{\"kind\":\"keyword\",\"keyword\":\"myriad\"},", ""));
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
             Perm("e9_rock", "Artifact", ""), Perm("e9_aura", "Enchantment", ""), Perm("e9_both", "Artifact Enchantment", ""), Perm("e9_golem", "Artifact Creature", "", PT22),
             Perm("e9_hard", "Artifact", "", ",\"keywords\":[\"indestructible\"]"), Perm("e9_bear", "Creature", "", PT22),
+            Perm("e9_ward", "Creature", "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}]}", PT22),
+            Perm("e9_sink", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}],\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}"),
             Perm("e9_ogre", "Creature", "", ",\"power\":3,\"toughness\":3"),
             Perm("e9_mint", "Creature", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"createToken\",\"name\":\"Cog\",\"types\":[\"Artifact\"],\"count\":2,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}", PT22),
             Perm("e9_watch", "Artifact Creature", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"token\":false,\"other\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}", PT22),
@@ -355,6 +358,34 @@ public static class BatchE9bTests
         }
         Run(E9bAblation.None);
         B1ProtectionTests.Fails(() => Run(E9bAblation.AnyOpponentsCreature), "ablation: any opponent's creature will do");
+    }
+
+    /// <summary>702.21a: two chosen creatures with ward {2} each: both wards must be paid. With 3 or 2 mana only one of the two may be chosen; with 4, both, and all
+    /// the mana is spent. (Hammers' ability on "enters": an attack trigger is put on the stack with an empty pool, 500.5, so it can't pay any ward, D70.)</summary>
+    [MtgTest]
+    public static void Test_E9b_Hammers_EveryWardIsPaid()
+    {
+        void Run(int mana, bool both, E9bAblation ab = E9bAblation.None)
+        {
+            var eng = CostModifierTests.SetupWith(Db(), "plateau", 4, 49060, new[] { (0, new[] { "e9_sink" }), (1, new[] { "e9_ward" }), (3, new[] { "e9_ward", "e9_bear" }) }, Array.Empty<(int, string)>(), "e9_tapper");
+            eng.TestE9bAblation = ab;
+            Assert.True(eng.State.Players[0].Mana.Total >= 4, "setup: at least 4 floating");
+            while (eng.State.Players[0].Mana.Total > mana) { Ok(ActivatedAbilityTests.Act(eng, 0, One(eng, "e9_sink"), 0)); Settle(eng); }
+            Assert.Equal(mana, eng.State.Players[0].Mana.Total, "setup: floating mana");
+            int w1 = One(eng, "e9_ward", 1), w3 = One(eng, "e9_ward", 3), b3 = One(eng, "e9_bear", 3);
+            Cast(eng, "e9_tapper");
+            Settle(eng, q => q is AbilityTargetsRequest);
+            Pick(eng, Ask(eng, 1), w1);
+            var r = Ask(eng, 3);
+            Assert.True(r.Options.Select(x => x.Id).ToHashSet().SetEquals(both ? new[] { w3, b3 } : new[] { b3 }), $"{mana} mana: the second warded creature is {(both ? "" : "not ")}offered");
+            Pick(eng, r, both ? w3 : b3);
+            Assert.Equal(mana - (both ? 4 : 2), eng.State.Players[0].Mana.Total, "every ward paid");
+            Settle(eng);
+            Assert.True(O(eng, w1).Tapped && O(eng, both ? w3 : b3).Tapped, "tapped");
+            Finish(eng);
+        }
+        Run(2, false); Run(3, false); Run(4, true);
+        B1ProtectionTests.Fails(() => Run(3, false, E9bAblation.WardsOneByOne), "ablation: each ward payable on its own is enough");
     }
 
     /// <summary>800.4a: an opponent leaves while a later target is asked: the choice starts again for the players left.</summary>
