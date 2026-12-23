@@ -77,8 +77,8 @@ public static partial class BatchE8aTests
         AgreeOn(bad, "iron-hills-blacksmith", "equip", "Axe", "Equipment", "createToken", "modifyPT");
         string c = CardOf("iron-hills-blacksmith");
         Compare(bad, c, "0.5", "pre-0.6", false);
-        Compare(bad, c.Replace("\"types\":[\"Artifact\"]", "\"types\":[\"Artifact\"],\"power\":1,\"toughness\":1", StringComparison.Ordinal), "0.36", "noncreature with power", false);
-        Compare(bad, c.Replace("\"types\":[\"Artifact\"]", "\"types\":[\"Creature\"]", StringComparison.Ordinal), "0.36", "creature without power", false);
+        Compare(bad, c.Replace("\"types\":[\"Artifact\"]", "\"types\":[\"Artifact\"],\"power\":1,\"toughness\":1", StringComparison.Ordinal), "0.38", "noncreature with power", false);
+        Compare(bad, c.Replace("\"types\":[\"Artifact\"]", "\"types\":[\"Creature\"]", StringComparison.Ordinal), "0.38", "creature without power", false);
         None(bad);
         string text = Describe.Card(Db().Get("iron_hills_blacksmith"), Db());
         Assert.True(text.Contains("create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0 for as long as Axe remains on the battlefield.\" and \"Equip {2}: Attach Axe", StringComparison.Ordinal), text);
@@ -237,7 +237,7 @@ public static partial class BatchE8aTests
         AgreeOn(bad, "thorin-oakenshield", "grantKeyword", "removeKeyword", "changeTypes", "enduringStory", "Land");
         string dain = CardOf("dain-lord-of-the-iron-hills"), story = "{\"condition\":\"enduringStory\"}";
         foreach (var w in new[] { "{\"condition\":\"not\",\"of\":" + story + "}", "{\"condition\":\"all\",\"of\":[" + story + "]}", "{\"condition\":\"any\",\"of\":[" + story + "," + story + "]}", "{\"condition\":\"turn\",\"whose\":\"you\"}", "{\"condition\":\"controlsCommander\"}" })
-            foreach (var c in new[] { dain, CardOf("fili-the-pathfinder"), CardOf("thorin-oakenshield") }) Compare(bad, c.Replace(story, w, StringComparison.Ordinal), "0.36", w);
+            foreach (var c in new[] { dain, CardOf("fili-the-pathfinder"), CardOf("thorin-oakenshield") }) Compare(bad, c.Replace(story, w, StringComparison.Ordinal), "0.38", w);
         None(bad);
         string T(string id) => Describe.Card(Db().Get(id), Db());
         Assert.True(T("fili_the_pathfinder").Contains("Whenever F\u00EDli the Pathfinder or another nontoken Dwarf you control enters the battlefield, create a 2/2 red Dwarf creature token.", StringComparison.Ordinal), T("fili_the_pathfinder"));
@@ -360,8 +360,8 @@ public static partial class BatchE8aTests
         foreach (var (a, b) in new[] { ("\"on\":\"dies\"", "\"on\":\"dies\",\"oneOrMore\":true"), ("\"on\":\"dies\"", "\"on\":\"dies\",\"orOn\":[\"attacks\"]"), ("\"on\":\"dies\"", "\"on\":\"leavesBattlefield\""), ("\"on\":\"dies\"", "\"on\":\"entersBattlefield\""),
             ("\"destination\":\"hand\"", "\"destination\":\"battlefield\""), ("\"destination\":\"hand\"", "\"destination\":\"exile\""), ("\"destination\":\"hand\"", "\"destination\":\"hand\",\"optional\":true"),
             ("\"destination\":\"hand\"", "\"destination\":\"hand\",\"delayUntil\":\"endStep\"") })
-            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", b, false); }
-        Compare(bad, c.Replace("\"other\":true,", "", StringComparison.Ordinal), "0.36", "Koll too", true);
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.38", b, false); }
+        Compare(bad, c.Replace("\"other\":true,", "", StringComparison.Ordinal), "0.38", "Koll too", true);
         Compare(bad, c, "0.35", "before the batch", false);
         None(bad);
         string t = Describe.Card(Db().Get("koll_the_forgemaster"), Db());
@@ -454,7 +454,7 @@ public static partial class BatchE8aTests
         foreach (var (a, b, ok) in new (string, string, bool?)[] { (N, "\"count\":0", false), (N, "\"count\":1", true), (N, "\"count\":2", true), (N, "\"count\":-1", false),
             (N + "}]", N + "},{\"cost\":\"tap\"}]", false), (N + "}]", "\"count\":1},{\"cost\":\"tap\"}]", true), (N + "}]", N + "},{\"cost\":\"mana\",\"amount\":\"{1}\"}]", false),
             ("{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Treasure\"]}," + N, "{\"self\":true}," + N, false), ("{\"types\":[\"Artifact\"]}", "{\"controller\":\"you\"}", false), ("{\"types\":[\"Artifact\"]}", "{\"supertypes\":[\"Legendary\"]}", true) })
-            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", b, ok); }
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.38", b, ok); }
         Compare(bad, c, "0.35", "before the batch", false); Compare(bad, c, "0.5", "pre-0.6", false);
         None(bad);
         string t = Describe.Card(Db().Get("magda_brazen_outlaw"), Db());
@@ -516,8 +516,8 @@ public static partial class BatchE8aTests
             (S, S + ",\"affected\":{\"of\":\"player\",\"controller\":\"you\"}", false), (S, S + ",\"zone\":\"graveyard\"", false), (S, S + ",\"while\":{\"condition\":\"enduringStory\"}", false), (S, S + ",\"moreThan\":1", false),
             ("\"spells\":{\"of\":\"spell\",", "\"spells\":{\"of\":\"permanent\",", false), ("\"spells\":{\"of\":\"spell\",", "\"spells\":{", false), ("\"anySubtypes\":[\"Aura\",\"Equipment\"]", "\"types\":[\"Artifact\"]", true),
             (S, "\"static\":\"cantCast\"", false) })
-            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", b, ok); }
-        Compare(bad, Card("e8_law", "\"Enchantment\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"cantCast\",\"players\":\"you\",\"moreThan\":1,\"duration\":\"whileSourceRemains\"}]"), "0.36", "cantCast you", false);
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.38", b, ok); }
+        Compare(bad, Card("e8_law", "\"Enchantment\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"cantCast\",\"players\":\"you\",\"moreThan\":1,\"duration\":\"whileSourceRemains\"}]"), "0.38", "cantCast you", false);
         Compare(bad, c, "0.35", "before the batch", false);
         None(bad);
         string t = Describe.Card(Db().Get("sigardas_aid"), Db());
@@ -647,14 +647,14 @@ public static partial class BatchE8aTests
         var bad = new List<string>();
         AgreeOn(bad, "bifur", "extraTrigger", "attackCost", "modifyPT", "enduringStory", "turn", "asLongAs", "whileSourceRemains", "Dwarf", "entersBattlefield", "dies", "attacks", "storied");
         // Not of this slice: the manifest allows a chosen counter target "of player" with card types, a shape with no meaning; the loader refuses it.
-        bad.RemoveAll(b => b.StartsWith("bifur $.abilities[1].effects[0].target.of=player at 0.36: loader trigger addCounters target not implemented", StringComparison.Ordinal));
+        bad.RemoveAll(b => b.StartsWith("bifur $.abilities[1].effects[0].target.of=player at 0.38: loader trigger addCounters target not implemented", StringComparison.Ordinal));
         string c = CardOf("bifur"); const string S = "\"static\":\"extraTrigger\"", W = ",\"while\":{\"condition\":\"enduringStory\"}", L = "\"duration\":\"asLongAs\"";
         foreach (var (a, b, ok) in new (string, string, bool?)[] { (S, S + ",\"zone\":\"graveyard\"", false), (S, S + ",\"zone\":\"battlefield\"", false), (S, S + ",\"players\":\"you\"", false), (S, S + ",\"power\":1", false),
             (L + W, "\"duration\":\"whileSourceRemains\"", true), (W, "", false), (L, "\"duration\":\"untilEndOfTurn\"", false), (W, ",\"while\":{\"condition\":\"turn\",\"whose\":\"you\"}", false),
             ("\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"types\":[\"Creature\"],\"controller\":\"you\",\"other\":true}", true), ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"},", "", false),
             ("\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],", "\"mode\":\"each\",", null),
             ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"affected\":{\"self\":true}", true), ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"affected\":{\"of\":\"permanent\",\"relation\":\"host\"}", null), ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"]}", true) })
-            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", a + " to " + b, ok); }
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.38", a + " to " + b, ok); }
         None(bad);
         string t = Describe.Card(Db().Get("bifur_melodic_rider"), Db());
         Assert.True(t.Contains("As long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, it triggers an additional time.", StringComparison.Ordinal), t);
@@ -685,5 +685,28 @@ public static partial class BatchE8aTests
     {
         EffectHooks.TestIgnoreStaticCondition = true;
         try { Fails(CheckerGate, "condition ignored"); } finally { EffectHooks.TestIgnoreStaticCondition = false; }
+    }
+
+    // ------------------------------------------------------------------------------------------------ carried F1 (review d654818)
+    private static string Counted(string id, string power, string toughness, string affected)
+        => "{\"schemaVersion\":\"0.38\",\"cards\":[{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{3}{G}\",\"types\":[\"Creature\"],\"subtypes\":[\"Elf\"],\"power\":2,\"toughness\":2,"
+           + "\"abilities\":[{\"kind\":\"static\",\"static\":\"modifyPT\",\"power\":" + power + ",\"toughness\":" + toughness + ",\"duration\":\"whileSourceRemains\",\"affected\":" + affected + "}]}]}";
+    private static string CheckVerdict(string json)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(CheckCard.RunJson(json));
+        var r = doc.RootElement.GetProperty("results")[0];
+        return r.GetProperty("outcome").GetString() + ": " + r.GetProperty("reason").GetString();
+    }
+    /// <summary>"Creatures you control get +1/+0 for each creature you control" on a creature, the same for one creature type and for both
+    /// numbers: check-card sums the amounts as they are now (611.3a, 613.4c). Ablation: the stored 0 of a computed amount fails them.</summary>
+    [MtgTest] public static void Test_E8a_CarriedF1_CountedTeamBonusOnACreature()
+    {
+        const string N = "{\"kind\":\"count\",\"of\":{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}}";
+        const string Team = "{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"controller\":\"you\"}";
+        var cards = new[] { Counted("f1_team", N, "0", Team), Counted("f1_both", N, N, Team), Counted("f1_elves", N, "1", Team.Replace("\"types\":[\"Creature\"]", "\"subtypes\":[\"Elf\"]")) };
+        foreach (var c in cards) Assert.True(CheckVerdict(c).StartsWith("pass", StringComparison.Ordinal), CheckVerdict(c));
+        CheckCard.TestStoredAmountsOnly = true;
+        try { foreach (var c in cards.Take(2)) Assert.True(CheckVerdict(c).Contains("7c delta", StringComparison.Ordinal), "ablation: " + CheckVerdict(c)); } // a subtype group is judged by its selector only
+        finally { CheckCard.TestStoredAmountsOnly = false; }
     }
 }

@@ -299,9 +299,9 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
 /// <summary>0.3.42 (v0.28, §4; 101.2): <paramref name="PlayerIndex"/> can't cast spells for the rest of this turn (Silence), made by
 /// the resolution of stack object <paramref name="SourceStackId"/>; the player set ("your opponents") is fixed at resolution.</summary>
 public sealed record CastProhibitedEvent(int Seq, int PlayerIndex, int SourceStackId) : GameEvent(Seq);
-/// <summary>E8a row 8 (305.2): the player may play Count additional lands this turn. Several add up.</summary>
 /// <summary>E8a row 1 (702.195a): this player has an enduring story for the rest of the game.</summary>
 public sealed record EnduringStoryEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+/// <summary>E8a row 8 (305.2): the player may play Count additional lands this turn. Several add up.</summary>
 public sealed record AdditionalLandEvent(int Seq, int PlayerIndex, int Count, int SourceStackId) : GameEvent(Seq);
 /// <summary>0.3.42 (v0.28, §5; 500.8): an additional combat phase will follow this one (Genji Glove), made by the resolving ability.</summary>
 public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEvent(Seq);

@@ -11,8 +11,6 @@ public sealed partial class GameEngine
     /// <summary>TEST-ONLY ablation (row 8): additional land plays ignored. Never set by engine code.</summary>
     internal static bool TestNoExtraLands { get; set; }
 
-    /// <summary>Row 8 (305.2, 305.2a-b): the one reader of "how many lands may this player play this turn": one, plus what was granted.
-    /// Used by the offer list and by the play check.</summary>
     /// <summary>TEST-ONLY ablations (E8a row 1): no story is ever given; an open trigger group doesn't delay the check; the check waits
     /// for state-based actions.</summary>
     internal static bool TestNoStory { get; set; }
@@ -86,5 +84,7 @@ public sealed partial class GameEngine
             Append(new TriggerQueuedEvent(0, q with { TriggerId = State.NextTriggerId }));
     }
 
+    /// <summary>Row 8 (305.2, 305.2a-b): the one reader of "how many lands may this player play this turn": one, plus what was granted.
+    /// Used by the offer list and by the play check.</summary>
     internal static bool HasLandPlayLeft(PlayerState p) => p.LandsPlayedThisTurn < 1 + (TestNoExtraLands ? 0 : p.ExtraLandsThisTurn);
 }

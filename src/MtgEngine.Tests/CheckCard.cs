@@ -1926,6 +1926,13 @@ public static class CheckCard
         return "; graveyard statics ok";
     }
 
+    /// <summary>TEST-ONLY ablation (review d654818 F1): the stored numbers only (0 for a computed amount), as 0.3.54 summed them.</summary>
+    internal static bool TestStoredAmountsOnly;
+    /// <summary>What one 7c entry gives one object: a computed amount ("+1/+0 for each creature you control") is read now (611.3a).</summary>
+    private static (int P, int T) EntryDelta(ContinuousEffectEntry e, GameObject obj, GameEngine eng, CardDatabase db)
+        => e.Amounts == null || TestStoredAmountsOnly ? (e.Power, e.Toughness)
+            : (EffectHooks.StaticAmount(e, "power", e.Power, obj, eng.State, db), EffectHooks.StaticAmount(e, "toughness", e.Toughness, obj, eng.State, db));
+
     /// <summary>0.3.37 (A2): self statics apply to their own source (each live entry from it applies to it; granted keywords
     /// show). P/T is checked by the source's 7c sum.</summary>
     private static void AssertSelfStaticsLive(CardDatabase db, GameEngine eng, CardDefinition def, List<StaticDef> statics, int sourceId, string phase)
@@ -1944,7 +1951,7 @@ public static class CheckCard
         {
             int expP = 0, expT = 0;
             foreach (var e in eng.State.ContinuousEffects.Where(e => e.Node is "pump" or "modifyPT"))
-                if (EffectHooks.EntryAppliesTo(e, so, eng.State, db)) { expP += e.Power; expT += e.Toughness; }
+                if (EffectHooks.EntryAppliesTo(e, so, eng.State, db)) { var (dp, dt) = EntryDelta(e, so, eng, db); expP += dp; expT += dt; }
             int counters = so.PlusOneCounters;
             if (EffectHooks.FullPower(so, eng.State, db) != (def.Power ?? 0) + expP + counters
                 || EffectHooks.FullToughness(so, eng.State, db) != (def.Toughness ?? 0) + expT + counters)
@@ -1984,7 +1991,7 @@ public static class CheckCard
         {
             int expP = 0, expT = 0;
             foreach (var e in eng.State.ContinuousEffects.Where(e => e.Node is "pump" or "modifyPT"))
-                if (EffectHooks.EntryAppliesTo(e, bo, eng.State, db)) { expP += e.Power; expT += e.Toughness; }
+                if (EffectHooks.EntryAppliesTo(e, bo, eng.State, db)) { var (dp, dt) = EntryDelta(e, bo, eng, db); expP += dp; expT += dt; }
             if (EffectHooks.FullPower(bo, eng.State, db) != (bdef.Power ?? 0) + expP
                 || EffectHooks.FullToughness(bo, eng.State, db) != (bdef.Toughness ?? 0) + expT)
                 throw new Exception($"{phase}: 7c delta +{expP}/+{expT} not reflected on the buddy");

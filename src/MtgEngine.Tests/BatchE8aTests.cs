@@ -49,8 +49,8 @@ public static partial class BatchE8aTests
         void Add(IEnumerable<CardDefinition> ds) { foreach (var d in ds) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; } }
         foreach (var n in Shapes)
             Add(DslLoader.LoadFromJson(System.Text.RegularExpressions.Regex.Replace(ShapeFile(n), "\"(manaCost)\": *\"\\{[^\"]*\\}\"", "\"$1\":\"{0}\"")).All);
-        Add(Extra.Select(c => Load(c, "0.36")));
-        Add(new[] { Load(Spell("e8_flash", LandThenDraw, "Instant"), "0.36") });
+        Add(Extra.Select(c => Load(c, "0.38")));
+        Add(new[] { Load(Spell("e8_flash", LandThenDraw, "Instant"), "0.38") });
         return _db = new CardDatabase(all.Values);
     }
     /// <summary>Player 0's main phase, stack empty, no land played yet this turn, with the lands and spells asked for in hand.</summary>
@@ -159,12 +159,12 @@ public static partial class BatchE8aTests
         if (d.Supported != o.Supported || want is bool w && d.Supported != w) bad.Add($"{what} at {v}: loader {d.UnsupportedReason ?? "supported"}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
     }
     private static string CardOf(string shape) => JsonDocument.Parse(ShapeFile(shape)).RootElement.GetProperty("cards")[0].GetRawText();
-    /// <summary>Loader and manifest oracle agree on a shape file at every MINOR (supported from 0.36 only) and on its one-step mutations.</summary>
+    /// <summary>Loader and manifest oracle agree on a shape file at every MINOR (supported from 0.38 only) and on its one-step mutations.</summary>
     private static void AgreeOn(List<string> bad, string shape, params string[] words)
     {
         string card = CardOf(shape);
-        for (int m = 25; m <= 36; m++) Compare(bad, card, "0." + m, shape, m >= 36);
-        foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words.Concat(new[] { "you", "opponent", "target", "each", "permanent", "player", "Creature", "Artifact" }).Distinct().ToArray())) Compare(bad, mutant, "0.36", shape + " " + what);
+        for (int m = 25; m <= 38; m++) Compare(bad, card, "0." + m, shape, m >= 38);
+        foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words.Concat(new[] { "you", "opponent", "target", "each", "permanent", "player", "Creature", "Artifact" }).Distinct().ToArray())) Compare(bad, mutant, "0.38", shape + " " + what);
     }
     private static void None(List<string> bad) => Assert.True(bad.Count == 0, bad.Count + ":\n  " + string.Join("\n  ", bad.Take(12)));
 
@@ -172,16 +172,16 @@ public static partial class BatchE8aTests
     [MtgTest] public static void Test_E8a_Row8_LoaderOracleDescribe()
     {
         string explore = JsonDocument.Parse(ShapeFile("explore")).RootElement.GetProperty("cards")[0].GetRawText();
-        Assert.True(Describe.Card(Load(explore, "0.36"), Db()).Contains("You may play an additional land this turn. Draw a card.", StringComparison.Ordinal), "Describe");
+        Assert.True(Describe.Card(Load(explore, "0.38"), Db()).Contains("You may play an additional land this turn. Draw a card.", StringComparison.Ordinal), "Describe");
         var bad = new List<string>(); void Cell(string card, string v, string what, bool? want = null) => Compare(bad, card, v, what, want);
-        for (int m = 25; m <= 36; m++) Cell(explore, "0." + m, "whole", m >= 36);
-        foreach (var (mutant, what) in BatchE7aTests.Mutants(explore, new[] { "you", "opponent", "any", "each", "draw", "scry", "player", "permanent" })) Cell(mutant, "0.36", what);
+        for (int m = 25; m <= 38; m++) Cell(explore, "0." + m, "whole", m >= 38);
+        foreach (var (mutant, what) in BatchE7aTests.Mutants(explore, new[] { "you", "opponent", "any", "each", "draw", "scry", "player", "permanent" })) Cell(mutant, "0.38", what);
         string land = "{\"node\":\"additionalLand\",\"count\":2,\"target\":" + You + "}", draw = "{\"node\":\"draw\",\"count\":1,\"target\":" + You + "}";
-        Cell(Spell("a", land), "0.36", "alone", true);
-        Cell(Spell("b", draw + "," + land), "0.36", "draw first", true);
-        Cell(Spell("c", land.Replace("2", "0", StringComparison.Ordinal)), "0.36", "count 0", false);
-        Cell(Spell("d", land + ",{\"node\":\"destroy\",\"target\":\"targetCreature\"}", "Sorcery", "\"targets\":\"targetCreature\","), "0.36", "before a targeted effect");
-        Cell("{\"id\":\"t\",\"oracleId\":\"t\",\"name\":\"t\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[" + land + "]}]}", "0.36", "triggered", false);
+        Cell(Spell("a", land), "0.38", "alone", true);
+        Cell(Spell("b", draw + "," + land), "0.38", "draw first", true);
+        Cell(Spell("c", land.Replace("2", "0", StringComparison.Ordinal)), "0.38", "count 0", false);
+        Cell(Spell("d", land + ",{\"node\":\"destroy\",\"target\":\"targetCreature\"}", "Sorcery", "\"targets\":\"targetCreature\","), "0.38", "before a targeted effect");
+        Cell("{\"id\":\"t\",\"oracleId\":\"t\",\"name\":\"t\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[" + land + "]}]}", "0.38", "triggered", false);
         Assert.True(bad.Count == 0, string.Join("\n  ", bad.Take(12)));
     }
 }

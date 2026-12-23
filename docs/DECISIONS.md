@@ -96,6 +96,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D86 | 0.3.51, E6b (dice results tables, spell effects until end of turn) | A results table's chosen row is spliced into the running effect list right after the roll (one tail, so a pause in the row resumes it, I18); "the result" is read from the logged roll; spell lists create until-end-of-turn effects on a target, the trigger object or a locked group through one helper; an effect may carry its own `if` |
 | D87 | 0.3.53, E7a (triggers and abilities that do one more thing) | A triggered ability has one chosen target (`TargetSpec`), and every listed effect that names it reads that target through the one effect runner (list word `target`); an attach may name the trigger object as host or as attachment; "its controller may search" is asked of, and shown to, the target's last-known controller only |
 | D88 | 0.3.54, E7b (the chosen type, counters and counted bonuses) | A chosen type is bound from the ability's own source at every read (607.2d); a counter without a rule of its own is a name and a number in one store on the object, and names that have rules are refused until built; counted bonuses are static amounts read live in layer 7c; "lose [keywords]" is one layer-6 removal per keyword on a group fixed at resolution; "cast or copy" is a flag on the cast trigger |
+| D89 | 0.3.55, E8a (storied, enchanted-or-equipped, permissions) | The enduring story is a flag on the player set by a logged event right after the event or group that earns it, before that event's triggers; gates and groups of statics reuse the existing readers; a dies trigger finds its card only in the graveyard it went to; sacrifice N is chosen one at a time and paid as one event; flash, land and extra-trigger permissions have one reader each; an extra trigger instance is queued and logged like the first |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1063,3 +1064,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   are put by triggered abilities only; `removeKeyword` on a group in activated abilities only; in triggers the chosen type only on
   `castSpell`; the Aura half of `attachedTo` is untested with a real Aura (O-10); no card text for "as this enters, choose
   a creature type" (older than this slice). No per-card code (I9).
+- 2026-12-23 (0.3.55, E8a) — **D89.** *Storied, enchanted-or-equipped, and three permissions.*
+  (1) The enduring story (702.195) is `PlayerState.HasEnduringStory`, set by `EnduringStoryEvent` and never cleared. `CheckStory` asks after
+  each committed event or closed simultaneous group, before that event's triggers and before state-based actions (702.195c); replay reads
+  the event. (2) `enduringStory` is a `while` condition read from the source's controller; `attackCost` and `extraTrigger` take it alone.
+  (3) A static's group may ask `anyTypes`, `token` and `attachedBy`, read live from layers 2-4 and the stored attachments (613.4c).
+  (4) "Return it to its owner's hand" on a dies trigger follows the move that killed it and finds the card only while it is still in that
+  graveyard (400.7e, 603.10a). (5) Sacrifice N asks one permanent at a time instead of listing sets, and pays all in one event (601.2h).
+  (6) `extraTrigger` (603.2d) queues further instances through the same `QueueTrigger`, each with its own targets; in a simultaneous event
+  they are counted when it closes; leaves triggers look back (603.10a); delayed and reflexive triggers never. A doubled ward is one cost
+  paid twice over (D29). (7) `castAsThoughFlash` (601.3b) and `HasLandPlayLeft` (305.2) are single readers for offer and check. Declared
+  limits: the player view shows a ward's plain cost when it is charged twice; cards returned from exile together are seen one at a time by
+  "another enters" triggers; the manifest allows a triggered +1/+1 counter on a player with card types, which the loader refuses; a sacrifice
+  count above 1 must be the ability's only cost; `castAsThoughFlash` has no `while`; the card that died returns only to hand. No per-card code (I9).
