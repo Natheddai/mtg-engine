@@ -1429,15 +1429,20 @@ public static partial class FuzzTests
     {
         [ShapePrefix + "e9a-cyan"] = new[] { ShapePrefix + "e9a-cyan", "e9a_shrine", "e9a_shrine", "e9a_shrine", "e9a_shrine", "plains", "plains", "plains", "plains" },
         [ShapePrefix + "e9a-excalibur"] = new[] { "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent" },
-        [ShapePrefix + "e9a-forge-anew"] = new[] { ShapePrefix + "e9a-forge-anew", ShapePrefix + "e9a-forge-anew", "t_sword", "t_sword", "t_sword", "t_sword", "plains", "plains", "plains" },
-        [ShapePrefix + "e9a-bruenor"] = new[] { "t_sword", "t_sword", "t_sword" },
+        [ShapePrefix + "e9a-forge-anew"] = new[] { ShapePrefix + "e9a-forge-anew", ShapePrefix + "e9a-forge-anew", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "plains", "plains", "plains" },
+        [ShapePrefix + "e9a-bruenor"] = new[] { ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade" },
         [ShapePrefix + "e9a-kili"] = new[] { "t_sword", "t_sword", "t_sword", "e9a_regent", "e9a_regent" },
+        [ShapePrefix + "e9a-puresteel-paladin"] = new[] { ShapePrefix + "e9a-puresteel-paladin", ShapePrefix + "e9a-puresteel-paladin", "e9a_blade", "e9a_blade", "e9a_blade", "plains", "plains" },
+        [ShapePrefix + "e8a-bifur"] = new[] { ShapePrefix + "e8a-bifur", ShapePrefix + "e8a-bifur" }, // the regrouping left these two unplayed
+        [ShapePrefix + "e8a-thorin-oakenshield"] = new[] { ShapePrefix + "e8a-thorin-oakenshield", ShapePrefix + "e8a-thorin-oakenshield" },
     };
-    /// <summary>E9a: two test cards for those decks: a way to return creature cards from the graveyard, a legendary artifact creature.</summary>
+    /// <summary>E9a: test cards for those decks: a way to return creature cards from the graveyard, a legendary artifact creature, a
+    /// legendary Equipment (a second copy goes to the graveyard, 704.5j, where Forge Anew finds it).</summary>
     internal const string E9aPartnerCards = """
         {"schemaVersion":"0.40","cards":[
          {"id":"e9a_shrine","oracleId":"e9a-shrine","name":"E9a Shrine","manaCost":"{1}","types":["Artifact"],"abilities":[{"kind":"activated","costs":[{"cost":"mana","amount":"{1}"},{"cost":"tap"}],"effects":[{"node":"moveZone","destination":"hand","target":{"of":"card","mode":"target","controller":"you","zone":"graveyard","types":["Creature"]}}]}]},
-         {"id":"e9a_regent","oracleId":"e9a-regent","name":"E9a Regent","manaCost":"{4}","supertypes":["Legendary"],"types":["Artifact","Creature"],"subtypes":["Golem"],"power":2,"toughness":5}]}
+         {"id":"e9a_regent","oracleId":"e9a-regent","name":"E9a Regent","manaCost":"{4}","supertypes":["Legendary"],"types":["Artifact","Creature"],"subtypes":["Golem"],"power":2,"toughness":5},
+         {"id":"e9a_blade","oracleId":"e9a-blade","name":"E9a Blade","manaCost":"{1}","supertypes":["Legendary"],"types":["Artifact"],"subtypes":["Equipment"],"abilities":[{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{1}"}]}]}]}
         """;
     internal static List<string> ShapeIds => ShapePool().Select(d => d.Id).ToList();
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
