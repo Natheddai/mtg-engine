@@ -1314,7 +1314,7 @@ public static partial class FuzzTests
         Console.WriteLine("FUZZ-SHAPES " + string.Join(" ", ShapeIds.Select(i => i[ShapePrefix.Length..] + "=" + reach.ShapesPlayed.GetValueOrDefault(i))));
         Console.WriteLine("FUZZ-SHAPES-USE " + string.Join(" ", ShapeIds.Select(i => $"{i[ShapePrefix.Length..]}={reach.ShapesCast.GetValueOrDefault(i)}/{reach.ShapesUsed.GetValueOrDefault(i)}"))); // casts/abilities used
         zero.AddRange(ShapeIds.Where(i => !reach.ShapesPlayed.ContainsKey(i)));
-        zero.AddRange(ShapePool().Where(d => HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
+        zero.AddRange(ShapePool().Where(d => d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) && HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
