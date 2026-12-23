@@ -571,6 +571,9 @@ public sealed class V06Checker
                     if (ok && spec.Position == "target" && ctx.Kind == "spell" && InVersion(DslVocabulary.Batch6bSince)
                         && ctx.Owner is System.Text.Json.JsonElement sge && sge.TryGetProperty("node", out var sgn) && sgn.ValueKind == JsonValueKind.String
                         && DslVocabulary.SpellGroupNodes.Contains(sgn.GetString()!) && V06Tables.IsSpellGroupShape(v)) { _lastTarget = "group"; break; }
+                    if (ok && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) // E9b (manifest destroyGroup)
+                        && ctx.Owner is System.Text.Json.JsonElement dge && dge.TryGetProperty("node", out var dgn) && dgn.ValueKind == JsonValueKind.String
+                        && dgn.GetString() == "destroy" && V06Tables.IsDestroyGroupShape(v)) { _lastTarget = "group"; break; }
                     if (ok && spec.Position == "target" && ctx.Kind == "activated" && InVersion(DslVocabulary.Batch7bSince) // batch 7b (manifest removeKeywordGroup)
                         && ctx.Owner is System.Text.Json.JsonElement rke && rke.TryGetProperty("node", out var rkn) && rkn.ValueKind == JsonValueKind.String
                         && rkn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(v)) break;
@@ -1132,7 +1135,8 @@ public sealed class V06Checker
         return e.TryGetProperty("target", out var t) ? ListWordOf(node, t, kind) : null;
     }
     private string? ListWordOf(string node, JsonElement t, string kind)
-        => kind == "spell" && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.SpellGroupNodes.Contains(node) && V06Tables.IsSpellGroupShape(t) ? "group" : ListWord(t);
+        => kind == "spell" && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.SpellGroupNodes.Contains(node) && V06Tables.IsSpellGroupShape(t) ? "group"
+         : kind == "triggered" && node == "destroy" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsDestroyGroupShape(t) ? "group" : ListWord(t); // E9b
 
     /// <summary>0.3.51 (v0.35, E6b; 608.2c; manifest effectIf): an effect's `if`, in a spell's or triggered ability's effect list only:
     /// `is` takes `of` and `selector`, `compare` takes `left`, `op` and `right`; `of: target` needs the spell's target.</summary>
@@ -1203,6 +1207,15 @@ public sealed class V06Checker
     private void DiceResultAmounts(JsonElement effects, JsonElement? row)
     {
         if (!InVersion(DslVocabulary.Batch6bSince)) return;
+        // E9b (608.2h; manifest destroyGroup.amount): "for each permanent destroyed this way" needs a mass destroy earlier in the same list
+        bool destroyed = false;
+        foreach (var e in effects.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object) continue;
+            if (!destroyed && e.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Object && p.Value.TryGetProperty("kind", out var dk) && dk.ValueKind == JsonValueKind.String && dk.GetString() == "destroyedThisWay"))
+                Fail(RejectionCauses.Constraint, "amount kind 'destroyedThisWay' needs a 'destroy' of a group earlier in the same ability");
+            if (e.TryGetProperty("node", out var dn) && dn.ValueKind == JsonValueKind.String && dn.GetString() == "destroy" && e.TryGetProperty("target", out var dt) && V06Tables.IsDestroyGroupShape(dt)) destroyed = true;
+        }
         bool rolled = row != null;
         foreach (var e in effects.EnumerateArray())
         {
@@ -1517,6 +1530,7 @@ public sealed class V06Checker
     private static bool IsEachOrRandomNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDamageEachShape(d.RootElement) || V06Tables.IsRandomShape(d.RootElement); }
 
     private static bool IsGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGroupPumpShape(d.RootElement); }
+    private static bool IsDestroyGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDestroyGroupShape(d.RootElement); } // E9b
     private static bool IsSpellGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsSpellGroupShape(d.RootElement); }
 
     private static bool IsAlsoSlotNode(JsonObject e, string slot)
@@ -1542,6 +1556,7 @@ public sealed class V06Checker
             if ((string?)e["node"] == "rollDice" && e["results"] is JsonArray rows)
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
+            if (triggered && (string?)e["node"] == "destroy" && e["target"] is JsonObject dgo && IsDestroyGroupNode(dgo)) continue; // E9b: rides whole
             if (e["target"] is JsonObject sgo && ((spell && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "")) || (string?)e["node"] == "removeKeyword") && IsSpellGroupNode(sgo)) // removeKeyword: batch 7b
             { var whole = sgo.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }
             // 0.3.53 (v0.36, E7a): an activated group rides whole; a qualified creature target is the word targetCreature plus its quality.

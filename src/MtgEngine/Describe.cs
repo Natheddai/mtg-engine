@@ -337,6 +337,7 @@ public static class Describe
             CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {(Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false) is var ln ? Article(ln) + " " + ln : "")} from among them and put it into your hand"
                 + (e.Word == "bottomRandom" ? "; put the rest on the bottom in a random order" : e.Word == "topOrGraveyard" ? "; if you don't, you may put the card into your graveyard" : ""), // E8b (701.20e)
             CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
+            CardEffect.DestroyGroup => $"destroy all {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), true)}", // E9b (701.8)
             CardEffect.PutBackOnTop => $"put {(e.Value == 1 ? "a card" : NumberWord(e.Value) + " cards")} from your hand on top of your library{(e.Value == 1 ? "" : " in any order")}", // E8b (401.4)
             CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
             CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
@@ -1240,6 +1241,7 @@ public static class Describe
             "count" when a.Of != null => (a.Times != 1 ? $"{NumberWord(a.Times)} times " : "") + "the number of " + Noun(a.Of, true),
             "greatest" when a.Of != null => $"the greatest {Stat(a.Stat)} among {Noun(a.Of, true)}",
             "total" when a.Of != null => $"the total {Stat(a.Stat)} of {Noun(a.Of, true)}",
+            "destroyedThisWay" => "the number of permanents destroyed this way", // E9b (608.2h)
             "diceResult" => "the result", // 0.3.51 (706.2)
             "statOf" => a.Ref == "source" ? $"{name}'s {Stat(a.Stat)}" : a.Ref == "triggerObject" ? $"that creature's {Stat(a.Stat)}" : $"the target's {Stat(a.Stat)}", // 0.3.46: triggerObject
             _ => null,

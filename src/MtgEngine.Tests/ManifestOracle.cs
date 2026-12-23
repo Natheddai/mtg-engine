@@ -669,6 +669,7 @@ public sealed class ManifestOracle
                         && TriggerTargetShape(v, tt) && AlsoSlot(owner, name, tt);
                     if (ok && E7aTarget(v, owner, name, pos, kind, w)) break; // 0.3.53 (triggerListTarget, attachTriggerObject, qualifiedTarget, activatedGroups)
                     if (ok && alsoTarget) break;
+                    if (ok && pos == "target" && kind != null && owner is JsonElement dgo && DestroyGroupO(v, Str(dgo, "node"), kind)) { lastWord = "group"; break; } // E9b
                     // Batch 7b (manifest v06.removeKeywordGroup): "[group] lose [keywords]".
                     if (ok && pos == "target" && kind != null && owner is JsonElement rko && Str(rko, "node") == "removeKeyword" && V.GetProperty("removeKeywordGroup") is var rkg
                         && Since(rkg.GetProperty("since")) && Has(rkg.GetProperty("kinds"), kind) && Str(v, "of") == "permanent" && Str(v, "mode") == "each"
@@ -1274,6 +1275,7 @@ public sealed class ManifestOracle
     /// <summary>A list effect's word: a spell's group (manifest spellGroups) is its `word`; a string is itself; a selector, its target word.</summary>
     private string? ListWordO(string node, JsonElement t, string kind)
     {
+        if (DestroyGroupO(t, node, kind)) return "group"; // E9b
         if (kind == "spell" && SpellGroup(t, node)) return V.GetProperty("spellGroups").GetProperty("word").GetString();
         if (t.ValueKind == JsonValueKind.String) return t.GetString();
         if (t.ValueKind != JsonValueKind.Object) return null;
@@ -1281,6 +1283,10 @@ public sealed class ManifestOracle
         if (!(wordOf.TryGetValue("target", out var m) && m.TryGetValue(Canon(t), out var w))) return null;
         return V.TryGetProperty("targetWordsSince", out var tws) && Prop(tws, w, out var twv) && int.Parse(twv.GetString()!.Split('.')[1]) > minor ? null : w;
     }
+    /// <summary>E9b (manifest destroyGroup): a triggered `destroy` of a group: of, mode as given; only `fields`.</summary>
+    private bool DestroyGroupO(JsonElement t, string? node, string? kind)
+        => node == "destroy" && kind != null && V.TryGetProperty("destroyGroup", out var g) && InVersion(g) && Has(g.GetProperty("kinds"), kind)
+            && t.ValueKind == JsonValueKind.Object && Str(t, "of") == "permanent" && Str(t, "mode") == "each" && t.EnumerateObject().All(x => Has(g.GetProperty("fields"), x.Name));
     /// <summary>manifest spellGroups: a spell's node in `nodes` on a group (of, mode as given; only `fields`), from `since`.</summary>
     private bool SpellGroup(JsonElement t, string? node)
         => V.TryGetProperty("spellGroups", out var g) && InVersion(g) && node != null && Has(g.GetProperty("nodes"), node)
@@ -1349,6 +1355,16 @@ public sealed class ManifestOracle
     /// table's row it is in.</summary>
     private void DiceResultAmountsO(JsonElement effects, bool inRow)
     {
+        if (V.TryGetProperty("destroyGroup", out var dg) && InVersion(dg))
+        { // E9b: that amount kind needs an earlier destroy of a group in the same effects
+            bool did = false;
+            foreach (var e in effects.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object) continue;
+                if (!did && e.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Object && Str(p.Value, "kind") == Str(dg, "amount"))) Bad("Constraint");
+                if (Prop(e, "target", out var dt) && DestroyGroupO(dt, Str(e, "node"), "triggered")) did = true;
+            }
+        }
         if (!V.TryGetProperty("diceResults", out var dr) || !InVersion(dr)) return;
         string k = dr.GetProperty("amount").GetString()!;
         int maxDice = dr.GetProperty("maxDice").GetInt32();

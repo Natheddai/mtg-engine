@@ -408,6 +408,7 @@ public sealed record V06Tables(
             ["eventAmount"] = new("event", new[] { "effect" }, false, Since: DslVocabulary.Batch2Since, SupportedSince: DslVocabulary.Batch2Since, ImplementedPositions: new[] { "effect" }),
             // 0.3.51 (v0.35, E6b; 706.2, 608.2h): "where X is the result": the final result of the roll earlier in the same ability (one die),
             // read once when the effect using it is applied (manifest v06.diceResults.amount).
+            ["destroyedThisWay"] = new("resolve", new[] { "effect" }, false, Since: DslVocabulary.Batch9bSince, SupportedSince: DslVocabulary.Batch9bSince, ImplementedPositions: new[] { "effect" }), // E9b (608.2h)
             ["diceResult"] = new("roll", new[] { "effect" }, false, Since: DslVocabulary.Batch6bSince, SupportedSince: DslVocabulary.Batch6bSince, ImplementedPositions: new[] { "effect" }),
             ["total"] = new("resolve", new[] { "effect" }, false,
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
@@ -1098,6 +1099,7 @@ public sealed record V06Tables(
         // 0.3.37 (v0.26): a counter kind implemented only in these ability kinds (hone: triggered, 122.1j); others take every kind implemented.
         ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
+        ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
         ["removeKeywordGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["fields"] = DslVocabulary.SpellGroupFields, ["kinds"] = new[] { "activated" } }, // batch 7b (611.2c)
         ["counterKindsImplemented"] = CounterKindKinds.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object> { ["kinds"] = k.Value, ["since"] = DslVocabulary.Batch2Since }),
         // 0.3.37 (batch 2 ruling 6233943, B1): the static fields every static node takes (they are not node parameters, so they are
@@ -1415,6 +1417,11 @@ public sealed record V06Tables(
            && s.EnumerateObject().All(p => TriggerGroupFields.Contains(p.Name, StringComparer.Ordinal));
 
     /// <summary>0.3.51 (v0.35, E6b; 611.2c; manifest spellGroups): a spell's group: {of: permanent, mode: each} with SpellGroupFields only.</summary>
+    public static bool IsDestroyGroupShape(System.Text.Json.JsonElement s) // E9b (manifest destroyGroup)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
+           && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
+           && s.EnumerateObject().All(p => DslVocabulary.DestroyGroupFields.Contains(p.Name, StringComparer.Ordinal));
     public static bool IsSpellGroupShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"

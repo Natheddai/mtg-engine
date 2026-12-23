@@ -131,6 +131,8 @@ public enum CardEffect
     WhenPaid,
     /// <summary>E8b (401.4): the controller puts Value cards from their hand on top of their library in any order.</summary>
     PutBackOnTop,
+    /// <summary>E9b (701.8a-b): "destroy all [group]" in a triggered list: GroupSelector, matched once as the effect is applied.</summary>
+    DestroyGroup,
     /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
     /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
     UntapGroup,

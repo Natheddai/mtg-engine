@@ -109,6 +109,7 @@ public static class DslVocabulary
         CardEffect.PayMana => false, // E8b (118.12)
         CardEffect.WhenPaid => false, // E8b (603.12): its attach moves no card
         CardEffect.PutBackOnTop => true, // E8b (401.4)
+        CardEffect.DestroyGroup => false, // E9b
         CardEffect.LookTop => true, // E8b (701.20e)
         CardEffect.Scry => true, // 0.3.50 (701.22a): cards are put on the bottom of a library (conservative for 605.1a)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
@@ -124,6 +125,7 @@ public static class DslVocabulary
         CardEffect.PayMana => false, // E8b: mana and its sources are public
         CardEffect.WhenPaid => false, // E8b: an attach
         CardEffect.PutBackOnTop => true, // E8b: a hand
+        CardEffect.DestroyGroup => false, // E9b: permanents are public
         CardEffect.LookTop => true, // E8b: the top of a library
         CardEffect.ChooseWord => false, // E8b: reads nothing hidden (the options are the rules' own lists)
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
@@ -253,6 +255,7 @@ public static class DslVocabulary
             "choose.you", "addCounters.targetCreature", "addCounters.targetCreatureYouControl" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a): Path to Exile // 0.3.50: scry (v0.34) // 0.3.49: blinks (v0.33) // 0.3.48: createToken, destroy.targetPermanent, discard
         ["triggered"] = new[] { "discard.you", "draw.you", "gainLife.you", "loseLife.you", "sacrifice.self", "scry.you", "pump.triggerObject", "rollDice.you",
             "addCounters.target", "damage.target", "grantKeyword.target", "pump.target", "tap.target",
+            "destroy.group", // E9b (701.8)
             "choose.you", "createToken.you", "lookTop.you", "pay.you", "reflexive.you" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a, D87): "target" = the ability's one chosen target (603.3d) // 0.3.48: discard; 0.3.50: scry (v0.34); 0.3.51: pump.triggerObject, rollDice.you (v0.35, Strength-Testing Hammer)
     };
     /// <summary>0.3.46: the spell `targets` a targeted list effect needs (manifest `v06.effectLists.spellTargets`); "its controller"
@@ -292,6 +295,8 @@ public static class DslVocabulary
     /// <summary>0.3.51 (v0.35, E6b; 611.2c): the effect nodes a spell may apply to a group of permanents (`{of: permanent, mode: each}`
     /// with the fields SpellGroupFields), the set read once as the effect begins. Manifest `v06.spellGroups`.</summary>
     public static readonly string[] SpellGroupNodes = { "grantKeyword", "pump", "untap" };
+    /// <summary>E9b (701.8a-b): the fields of a triggered "destroy all [group]" (manifest `v06.destroyGroup`).</summary>
+    public static readonly string[] DestroyGroupFields = { "anyTypes", "controller", "mode", "of", "other", "subtypes", "token", "types" };
     public static readonly string[] SpellGroupFields = { "colors", "controller", "mode", "of", "subtypes", "types" };
     public const int EffectListMax = 2;
     public const string Batch6aSince = "0.31";          // 0.3.47: card batch 6a part 1 (destroy any permanent type by target word)
@@ -308,6 +313,7 @@ public static class DslVocabulary
     public const string Batch6bSince = "0.35";          // 0.3.51: card batch 6b (spell continuous effects, effect conditions, dice results tables; D86)
     public const int Batch6bMinor = 35;
     public const string Batch7bSince = "0.37";          // 0.3.54: E7b (chosen type, named counters, counted bonuses, keywords removed, cast or copy; D88)
+    public const string Batch9bSince = "0.39";          // E9b (mass destroy in a trigger, targets per opponent, ...); held at the current MINOR until E9a is on main
     public const string Batch8bSince = "0.39";          // 0.3.56: E8b (top of library, payment on resolution, a word chosen as it resolves; D90)
     /// <summary>E8b: a list shape one ability kind takes from a later MINOR than the others (`kind:node.word`; manifest `v06.effectLists.shapesSince`).</summary>
     public const string TriggeredTokenShape = "triggered:createToken.you";
@@ -316,6 +322,7 @@ public static class DslVocabulary
     /// <summary>0.3.48 (v0.32, D83): effect-list shapes that exist from a later schema MINOR only (manifest `v06.effectLists.shapesSince`).</summary>
     public static readonly Dictionary<string, string> EffectListShapesSince = new(StringComparer.Ordinal)
     {
+        ["destroy.group"] = Batch9bSince, // E9b
         [TriggeredTokenShape] = Batch8bSince, ["choose.you"] = Batch8bSince, ["lookTop.you"] = Batch8bSince, ["pay.you"] = Batch8bSince, ["reflexive.you"] = Batch8bSince, ["addCounters.targetCreature"] = Batch8bSince, ["addCounters.targetCreatureYouControl"] = Batch8bSince, // E8b
         ["destroy.targetPermanent"] = Batch6a2Since, ["createToken.you"] = Batch6a2Since, ["createToken.targetController"] = Batch6a2Since,
         ["discard.you"] = Batch6a2Since,
@@ -1383,6 +1390,7 @@ public static partial class DslLoader
                 ("reflexive", _) => E8bLists.WhenPaidOf(e, out why), // E8b (603.12)
                 ("lookTop", _) => E8bLists.LookTopOf(e, out why), // E8b
                 ("search", _) => new AbilityEffect(CardEffect.Search, 0, 0, "", null, null, word, Search: srch),
+                ("destroy", "group") => new AbilityEffect(CardEffect.DestroyGroup, 0, 0, "", null, null, word, GroupSelector: groupSel), // E9b (701.8)
                 ("destroy", _) => new AbilityEffect(CardEffect.DestroyTargetCreature, 0, 1, word == "targetPermanent" ? "permanent" : "creature", null, null, word),
                 ("discard", _) => new AbilityEffect(CardEffect.Discard, n, 0, "", "you", null, word), // 0.3.48 (701.9)
                 ("scry", _) => new AbilityEffect(CardEffect.Scry, n, 0, "", "you", null, word), // 0.3.50 (v0.34; 701.22a)
@@ -1449,6 +1457,7 @@ public static partial class DslLoader
         if (kind == "triggered" && V06Tables.TriggerListTargetNodes.Contains(node) && V06Tables.TriggerTargetSpecOf(t) != null) return "target"; // 0.3.53 (v0.36, E7a, D87)
         if (t.ValueKind == JsonValueKind.String) return t.GetString()!;
         if (kind == "spell" && DslVocabulary.SpellGroupNodes.Contains(node) && V06Tables.IsSpellGroupShape(t)) { groupSel = t.GetRawText(); return "group"; }
+        if (kind == "triggered" && node == "destroy" && V06Tables.IsDestroyGroupShape(t)) { groupSel = t.GetRawText(); return "group"; } // E9b
         return "";
     }
     /// <summary>0.3.51 (v0.35, E6b): does a triggered list name the trigger object (an effect on it, or an amount or condition reading it)?
@@ -1593,6 +1602,7 @@ public static partial class DslLoader
                         || (V06Tables.TriggerGroupNodes.ContainsKey(gpn.GetString()!) && V06Tables.IsGroupPumpShape(p.Value))
                         || (V06Tables.TriggerTargetAnyNodes.Contains(gpn.GetString()!) && V06Tables.IsTriggerTargetAnyShape(p.Value))
                         || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
+                        || (gpn.GetString() == "destroy" && V06Tables.IsDestroyGroupShape(p.Value)) // E9b
                         || (gpn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(p.Value)) // batch 7b
                         || (DslVocabulary.SpellGroupNodes.Contains(gpn.GetString()!) && V06Tables.IsSpellGroupShape(p.Value)) // 0.3.51 (v0.35): a spell's group rides whole
                         || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value))
