@@ -250,3 +250,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-23, from 6187625 (0.3.54, E7b):** the O-23 line of `HANDOFF.md`, a record only, moved out for room, verbatim.
 
 - **O-23** One-off `A2OrderGateTests` failure in 0.3.21 (record only).
+
+---
+
+**Block 2026-12-23, from 65ebbc7:** open item moved here whole for the budget (still open, unreachable today).
+
+- **O-41** `DealAbilityDamage`: a gone noncreature source loses deathtouch/lifelink (unreachable).
