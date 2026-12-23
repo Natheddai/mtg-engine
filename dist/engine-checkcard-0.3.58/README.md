@@ -1,9 +1,9 @@
-# engine-checkcard-0.3.57
+# engine-checkcard-0.3.58
 
 The MTG engine's card checker (`check-card`), published for the compiler's CI (reviewer item R-5). This folder is a
 framework-dependent `dotnet publish -c Release` (`-p:UseAppHost=false -p:DebugType=none`) of `src/MtgEngine.Tests`, built
-from the commit `BUILD.txt` names (the commit that adds this folder changes no code): engine 0.3.57 / Card DSL 0.40. Schema v0.40 adds free and
-instant-speed equip, granted equip, a spell for {0} with a commander, graveyard and historic discounts (see `COMPILER_README.md` "Engine 0.3.57"). Run it
+from the commit `BUILD.txt` names (the commit that adds this folder changes no code): engine 0.3.58 / Card DSL 0.41. Schema v0.41 adds
+proliferate, a mass destroy in a trigger, a target for each opponent and printed myriad (see `COMPILER_README.md` "Engine 0.3.58"). Run it
 with the **.NET 10 runtime**: `dotnet MtgEngine.Tests.dll check-card <file.json>`. It prints a JSON report and exits **0**
 when every card passes, **2** when at least one card is unsupported (the reason names the construct) and none fails, **1**
 when any card fails or the file cannot be read. It reads no file but its argument, never the network or the clock (I1).
