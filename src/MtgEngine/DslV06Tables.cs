@@ -845,6 +845,9 @@ public sealed record V06Tables(
                 M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
             new("triggerPlayerNotWithOrOn", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
+            // E9b (701.21a): "that player sacrifices" needs an event with a source's controller, and is that player's choice of what, not whether
+            new("playerSacrificeNeedsDamageFrom", "ability", "implies", new[] { M("effects[*].target.controller", "eq", "\"triggerPlayer\"") }, new[] { M("trigger.amountAtLeast", "present") }),
+            new("playerSacrificeNotOptional", "ability", "forbids", new[] { M("effects[*].target.controller", "eq", "\"triggerPlayer\""), M("effects[*].optional", "present") }, Array.Empty<Match>()),
             // 0.3.26 (702.45a): bushido has a number and no cost; only bushido takes a number.
             new("bushidoNeedsN", "ability", "implies", new[] { M("kind", "eq", "\"keyword\""), M("keyword", "eq", "\"bushido\"") }, new[] { M("n", "present") }),
             new("nNeedsBushido", "ability", "forbids", new[] { M("n", "present"), M("keyword", "ne", "\"bushido\"") }, Array.Empty<Match>()),
@@ -1100,6 +1103,7 @@ public sealed record V06Tables(
         ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
         ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
+        ["playerSacrifice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "sacrifice", ["kinds"] = new[] { "triggered" }, ["target"] = PlayerSacrificeTarget }, // E9b (701.21a)
         ["removeKeywordGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["fields"] = DslVocabulary.SpellGroupFields, ["kinds"] = new[] { "activated" } }, // batch 7b (611.2c)
         ["counterKindsImplemented"] = CounterKindKinds.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object> { ["kinds"] = k.Value, ["since"] = DslVocabulary.Batch2Since }),
         // 0.3.37 (batch 2 ruling 6233943, B1): the static fields every static node takes (they are not node parameters, so they are
@@ -1422,6 +1426,11 @@ public sealed record V06Tables(
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
            && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
            && s.EnumerateObject().All(p => DslVocabulary.DestroyGroupFields.Contains(p.Name, StringComparer.Ordinal));
+    /// <summary>E9b (701.21a; manifest playerSacrifice): exactly {of: permanent, mode: chosen, controller: triggerPlayer}.</summary>
+    public static bool IsPlayerSacrificeShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.EnumerateObject().Count() == PlayerSacrificeTarget.Count
+           && PlayerSacrificeTarget.All(f => s.TryGetProperty(f.Key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String && v.GetString() == f.Value);
+    private static readonly Dictionary<string, string> PlayerSacrificeTarget = new() { ["of"] = "permanent", ["mode"] = "chosen", ["controller"] = "triggerPlayer" };
     public static bool IsSpellGroupShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"

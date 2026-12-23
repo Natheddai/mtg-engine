@@ -646,6 +646,9 @@ public sealed class ManifestOracle
                     if (pos == "triggerSource" && ZrOn(out var zrs) && ZrSelfOrCommander(v, zrs)) break;
                     if (pos == "target" && kind != null && Str(owner, "node") == "moveZone" && ZrOn(out var zrt) && ZrTargetKind(v, kind, owner, zrt) is string zk)
                     { lastWord = zk == "word" ? ZrWord(v, zrt) : null; break; }
+                    // E9b (manifest playerSacrifice): exactly that target object, whole
+                    if (pos == "target" && kind != null && V.TryGetProperty("playerSacrifice", out var pls) && InVersion(pls) && Has(pls.GetProperty("kinds"), kind)
+                        && Str(owner, "node") == Str(pls, "node") && Canon(v) == Canon(pls.GetProperty("target"))) { lastWord = null; break; }
                     var w = Selector(v, pos, out bool ok);
                     // 0.3.21: a selector slot whose `implemented` list is empty is defined but not implemented (cost modifier amounts, part 2).
                     if (ok && spec.TryGetProperty("implemented", out var simp) && simp.ValueKind == JsonValueKind.Array && simp.GetArrayLength() == 0) { Bad("Unimplemented"); break; }
@@ -655,6 +658,9 @@ public sealed class ManifestOracle
                         && wof.GetString() == wsrc.GetProperty("of").GetString()
                         && v.EnumerateObject().All(x => Has(wsrc.GetProperty("fields"), x.Name)
                             || (Prop(wsrc, "fieldsSince", out var wfs) && Prop(wfs, x.Name, out var wfv) && int.Parse(wfv.GetString()!.Split('.')[1]) <= minor)); // 0.3.37
+                    // manifest v06.amountSource (0.3.42; read here since E9b): dealsDamage's "a source [you / an opponent] control(s)"
+                    watcher |= pos == "triggerSource" && V.TryGetProperty("amountSource", out var ams) && InVersion(ams) && Str(owner, "on") == Str(ams, "event") && Prop(owner, "amountAtLeast", out _)
+                        && Str(v, "of") == Str(ams, "of") && v.EnumerateObject().All(x => Has(ams.GetProperty("fields"), x.Name));
                     // 0.3.37 (manifest v06.castSource): castSpell's source, a selector over the spell (of, fields, since).
                     watcher |= pos == "triggerSource" && V.TryGetProperty("castSource", out var csr) && int.Parse(csr.GetProperty("since").GetString()!.Split('.')[1]) <= minor
                         && Str(v, "of") == Str(csr, "of") && v.EnumerateObject().All(x => Has(csr.GetProperty("fields"), x.Name));

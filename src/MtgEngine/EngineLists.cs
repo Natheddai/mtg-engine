@@ -46,6 +46,8 @@ public sealed partial class GameEngine
         int cause = run.StackId < 0 ? -1 : run.StackId;
         switch (e.Effect)
         {
+            case CardEffect.Sacrifice when IsPlayerSacrifice(e): // E9b (701.21a): "that player sacrifices a permanent of their choice"
+                result = RunChosenMove(run, e, next); return true;
             case CardEffect.Sacrifice: // 701.21a: "sacrifice it" (the source), routed (I6)
                 if (State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield && Ctl(so, StoredCtl.Actions) == run.Controller)
                 {
@@ -135,7 +137,7 @@ public sealed partial class GameEngine
         Target? tt = top.TargetSpec != null && !top.Targets.IsEmpty
             ? top.Targets.FirstOrDefault(t => TriggerTargetLegal(ParseTargetSpec(top.TargetSpec), t, top.ControllerIndex, top.SourceObjectId)) : null;
         var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tt, lki, list,
-            TriggerObject: top.Pump?.TriggerObject); // 0.3.51 (v0.35): the object the trigger saw (stamped when queued, I7)
+            TriggerObject: top.Pump?.TriggerObject, EventPlayer: top.Pump?.EventPlayer); // 0.3.51 (v0.35): the object the trigger saw (stamped when queued, I7)
         RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
     }
 }

@@ -10,8 +10,16 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE9bTests): indestructible permanents are destroyed; a victim exiled instead isn't counted;
     /// victims leave one event at a time.</summary>
-    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4 }
+    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8 }
     internal E9bAblation TestE9bAblation { get; set; }
+
+    /// <summary>701.21a: "that player sacrifices a permanent of their choice": chosen as it resolves (no target), among the permanents that player
+    /// controls then (GroupSelector's "you" is that player).</summary>
+    internal static bool IsPlayerSacrifice(AbilityEffect e) => e.Effect == CardEffect.Sacrifice && e.Word == PlayerSacrificeWord;
+    internal const string PlayerSacrificeWord = "triggerPlayer";
+    /// <summary>Who makes an effect's choice of objects: the event's player for "that player sacrifices" (-1: none), else the ability's controller.</summary>
+    private int Chooser(AbilityRun run, AbilityEffect e)
+        => IsPlayerSacrifice(e) && (TestE9bAblation & E9bAblation.ControllerChooses) == 0 ? run.EventPlayer ?? -1 : run.Controller;
 
     private const string DestroyGroupKind = "destroyGroup";
 

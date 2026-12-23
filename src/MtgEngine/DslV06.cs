@@ -565,6 +565,9 @@ public sealed class V06Checker
                     if (spec.Position == "target" && ctx.Kind != null && InVersion(DslVocabulary.Batch6a3Since)
                         && ctx.Owner is System.Text.Json.JsonElement zre && zre.TryGetProperty("node", out var zrn) && zrn.ValueKind == JsonValueKind.String && zrn.GetString() == "moveZone"
                         && ZoneReturnTargetKind(v, ctx.Kind, zre) is string zk) { _lastTarget = zk == "word" ? ListWord(v) : null; break; }
+                    if (spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) // E9b (manifest playerSacrifice): rides whole
+                        && ctx.Owner is System.Text.Json.JsonElement pse && pse.TryGetProperty("node", out var psn) && psn.ValueKind == JsonValueKind.String
+                        && psn.GetString() == "sacrifice" && V06Tables.IsPlayerSacrificeShape(v)) { _lastTarget = null; break; }
                     string? word = Selector(v, spec.Position!, out bool ok);
                     // 0.3.51 (v0.35, E6b; 611.2c; manifest spellGroups): a spell's pump / grantKeyword / untap on a group rides whole (a word that
                     // names the same set, creaturesYouControl, is that group too); its list word is "group".
@@ -1557,6 +1560,7 @@ public sealed class V06Checker
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
             if (triggered && (string?)e["node"] == "destroy" && e["target"] is JsonObject dgo && IsDestroyGroupNode(dgo)) continue; // E9b: rides whole
+            if (triggered && (string?)e["node"] == "sacrifice" && e["target"] is JsonObject pso && (string?)pso["mode"] == "chosen") continue; // E9b: rides whole
             if (e["target"] is JsonObject sgo && ((spell && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "")) || (string?)e["node"] == "removeKeyword") && IsSpellGroupNode(sgo)) // removeKeyword: batch 7b
             { var whole = sgo.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }
             // 0.3.53 (v0.36, E7a): an activated group rides whole; a qualified creature target is the word targetCreature plus its quality.

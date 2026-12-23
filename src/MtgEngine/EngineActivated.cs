@@ -36,6 +36,7 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     ImmutableArray<Target>? AllTargets = null, // 0.3.49 (v0.33, D84): an any-number spell's legal targets (601.2c); null = Target alone
     int? TriggerObject = null, // 0.3.51 (v0.35, E6b): the object a triggered list's trigger saw (stamped at queue time, I7)
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
+    int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
     ImmutableArray<int>? DestroyVictims = null); // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>

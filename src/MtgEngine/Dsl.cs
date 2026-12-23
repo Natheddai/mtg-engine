@@ -1603,6 +1603,7 @@ public static partial class DslLoader
                         || (V06Tables.TriggerTargetAnyNodes.Contains(gpn.GetString()!) && V06Tables.IsTriggerTargetAnyShape(p.Value))
                         || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
                         || (gpn.GetString() == "destroy" && V06Tables.IsDestroyGroupShape(p.Value)) // E9b
+                        || (gpn.GetString() == "sacrifice" && V06Tables.IsPlayerSacrificeShape(p.Value)) // E9b
                         || (gpn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(p.Value)) // batch 7b
                         || (DslVocabulary.SpellGroupNodes.Contains(gpn.GetString()!) && V06Tables.IsSpellGroupShape(p.Value)) // 0.3.51 (v0.35): a spell's group rides whole
                         || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value))
@@ -2164,6 +2165,15 @@ public static partial class DslLoader
             if (sl == null) return null;
             td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: sl));
+        }
+        else if (v06Words && node == "sacrifice" && ef.GetArrayLength() == 1 && e.TryGetProperty("target", out var psEl) && V06Tables.IsPlayerSacrificeShape(psEl))
+        {
+            // E9b (701.21a): "that player sacrifices a permanent of their choice": a list of one, chosen by the event's player as it resolves.
+            if (delayed != null || partner != null) { why = "a sacrifice by the event's player needs a trigger that is not delayed and has no partner"; return null; }
+            var ps = new AbilityEffect(CardEffect.Sacrifice, 1, 0, "", null, null, GameEngine.PlayerSacrificeWord, GroupSelector: "{\"of\":\"permanent\",\"controller\":\"you\"}");
+            td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: ImmutableArray.Create(ps)));
+            why = null;
         }
         else if (v06Words && node == "moveZone" && e.TryGetProperty("target", out var chEl) && V06Tables.IsChosenShape(chEl))
         {

@@ -314,6 +314,7 @@ public static class Describe
             CardEffect.DrawCards => e.Amount != null ? "draw X cards" : e.Value == 1 ? "draw a card" : $"draw {NumberWord(e.Value)} cards",
             CardEffect.GainLife when e.Word == "targetController" => $"its controller gains {LifeAmount(e)} life", // 0.3.46 (INT-48)
             CardEffect.GainLife => $"you gain {LifeAmount(e)} life",
+            CardEffect.Sacrifice when GameEngine.IsPlayerSacrifice(e) => "that player sacrifices a permanent of their choice", // E9b (701.21a)
             CardEffect.Sacrifice when e.Word == "self" => $"sacrifice {name}", // 0.3.46 (v0.30): in an effect list
             CardEffect.MoveZoneTo when e.Word == "chosen" && e.GroupSelector != null => e.Destination == Zone.Hand // 0.3.48 (608.2c): a chosen permanent
                 ? $"return {Article(Noun(ParseSelector(e.GroupSelector), false))} {Noun(ParseSelector(e.GroupSelector), false)} to its owner's hand" : null,

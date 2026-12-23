@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE9bTests
 {
     internal const string V = DslVocabulary.Batch9bSince;
-    private static readonly string[] ShapeFiles = { "ori" };
+    private static readonly string[] ShapeFiles = { "ori", "michiko" };
     internal static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9b-" + f + ".json"));
     private static string Perm(string id, string types, string abilities, string more = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + ",\"abilities\":[" + abilities + "]}";
@@ -26,11 +26,14 @@ public static class BatchE9bTests
         var merged = B2TriggerTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
         void Add(string json) { foreach (var d in DslLoader.LoadFromJson(json).All) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; } }
         Add(Shape("ori")); Add(Shape("ori").Replace("ori_plate_stacker", "e9_ori").Replace("{5}{W}{W}", "{0}"));
+        Add(Shape("michiko"));
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
             Perm("e9_rock", "Artifact", ""), Perm("e9_aura", "Enchantment", ""), Perm("e9_both", "Artifact Enchantment", ""), Perm("e9_golem", "Artifact Creature", "", PT22),
             Perm("e9_hard", "Artifact", "", ",\"keywords\":[\"indestructible\"]"), Perm("e9_bear", "Creature", "", PT22),
             Perm("e9_mint", "Creature", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"createToken\",\"name\":\"Cog\",\"types\":[\"Artifact\"],\"count\":2,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}", PT22),
             Perm("e9_watch", "Artifact Creature", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"token\":false,\"other\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}", PT22),
+            Perm("e9_ping", "Artifact", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"other\":true}},\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"of\":\"player\",\"mode\":\"each\"}}]}"),
+            Perm("e9_twice", "Creature", "", PT22 + ",\"keywords\":[\"double_strike\"]"),
             Perm("e9_rest", "Enchantment", Rest("exile", "whileSourceRemains")), Perm("e9_rest2", "Enchantment", Rest("exile", "whileSourceRemains"))) + "]}");
         return new CardDatabase(merged.Values);
     }
@@ -146,6 +149,135 @@ public static class BatchE9bTests
         }
         Bad("\"mode\":\"each\",\"controller\":\"opponent\",\"anyTypes\":[\"Artifact\",\"Enchantment\"]", "\"mode\":\"each\",\"attacking\":true", "");
         Bad("{\"node\":\"destroy\",\"target\":{\"of\":\"permanent\",\"mode\":\"each\",\"controller\":\"opponent\",\"anyTypes\":[\"Artifact\",\"Enchantment\"]}}", "{\"node\":\"scry\",\"count\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}", "destroyedThisWay");
+    }
+
+    // ------------------------------------------------------------------------------------------------ Michiko Konda (rows 8-9)
+    private const string Mk = "michiko_konda_truth_seeker";
+    private static int[] Of(GameEngine eng, int p) => eng.State.Battlefield.Where(x => O(eng, x).ControllerIndex == p).ToArray();
+    private static int Queued(GameEngine eng, int from) => eng.Log.Skip(from).OfType<TriggerQueuedEvent>().Count(q => q.Trigger.DefinitionId == Mk);
+    /// <summary>Player 0 has Michiko; a creature enters, so player 1's e9_ping deals 1 damage to each player (not combat): stop at the question.</summary>
+    private static (GameEngine Eng, ChooseObjectsRequest Ask) MichikoAsks(ulong seed, int players, string[] mine, string[] theirs, E9bAblation a = E9bAblation.None)
+    {
+        var eng = Setup(seed, players, mine.Prepend(Mk).ToArray(), theirs, "e9_bear");
+        eng.TestE9bAblation = a;
+        Cast(eng, "e9_bear"); Settle(eng, q => q is ChooseObjectsRequest);
+        return (eng, eng.Pending as ChooseObjectsRequest ?? throw new Exception("the choice is asked"));
+    }
+
+    /// <summary>120.3a, 701.21a (rulings 2005-06-01): damage that isn't combat damage; the source's controller chooses among all they control, as it
+    /// resolves, with no target; anything else is a rejection (I15). Your own source doesn't trigger it.</summary>
+    [MtgTest]
+    public static void Test_E9b_Michiko_TheSourcesControllerChooses()
+    {
+        void Run(E9bAblation a)
+        {
+            var (eng, ask) = MichikoAsks(49020, 3, new[] { "e9_ping" }, new[] { "e9_hard", "e9_rock", "e9_ping" }, a);
+            Assert.Equal(1, ask.PlayerIndex, "that player chooses");
+            Assert.Equal(1, Queued(eng, 0), "only the opponent's source");
+            Assert.True(ask.Options.OrderBy(x => x).SequenceEqual(Of(eng, 1).OrderBy(x => x)), "any permanent they control, lands and indestructible ones too");
+            foreach (var bad in new[] { ImmutableArray<int>.Empty, ask.Options.Take(2).ToImmutableArray(), ImmutableArray.Create(One(eng, Mk)), ImmutableArray.Create(-5) })
+                Assert.True(!eng.SubmitDecision(new ChooseObjectsResponse(ask.RequestId, 1, bad)).Ok, "not a legal choice");
+            Assert.True(!eng.SubmitDecision(new ChooseObjectsResponse(ask.RequestId, 0, ImmutableArray.Create(ask.Options[0]))).Ok, "not the other player's choice");
+            int pick = One(eng, "e9_hard", 1), n0 = Of(eng, 0).Length, n1 = Of(eng, 1).Length, n2 = Of(eng, 2).Length, log = eng.Log.Count;
+            Ok(eng.SubmitDecision(new ChooseObjectsResponse(ask.RequestId, 1, ImmutableArray.Create(pick)))); Settle(eng);
+            Assert.True(Of(eng, 0).Length == n0 && Of(eng, 1).Length == n1 - 1 && Of(eng, 2).Length == n2, "one permanent of that player");
+            var mv = eng.Log.Skip(log).OfType<ObjectMovedZoneEvent>().Single(m => m.OldObjectId == pick);
+            Assert.True(mv.Reason == "sacrificed" && mv.NewObject.Zone == Zone.Graveyard, "sacrificed, so indestructible doesn't matter (701.21a)");
+            Finish(eng);
+        }
+        Run(E9bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E9bAblation.ControllerChooses), "ablation: Michiko's controller chooses");
+    }
+
+    /// <summary>608.2c, 109.5: one permanent left goes without a question; none left, nothing happens (the trigger is on the stack meanwhile).</summary>
+    [MtgTest]
+    public static void Test_E9b_Michiko_OneOrNone()
+    {
+        foreach (int left in new[] { 1, 0 })
+        {
+            var eng = Setup(49011, 2, new[] { Mk }, new[] { "e9_ping", "e9_rock" }, "e9_bear");
+            Cast(eng, "e9_bear"); Settle(eng, _ => Queued(eng, 0) == 1);
+            foreach (var x in Of(eng, 1).Where(x => left == 0 || O(eng, x).DefinitionId != "e9_rock")) eng.TestMoveObject(x, Zone.Exile);
+            int log = eng.Log.Count;
+            Settle(eng, q => q is ChooseObjectsRequest);
+            Assert.True(eng.Pending is not ChooseObjectsRequest, "no question");
+            Assert.Equal(left, eng.Log.Skip(log).OfType<ObjectMovedZoneEvent>().Count(m => m.Reason == "sacrificed"), "sacrificed");
+            Assert.Equal(0, Of(eng, 1).Length, "nothing left");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>510.2, 510.4, 603.2c: two attackers are two sources (two triggers); double strike deals damage twice (two triggers).</summary>
+    [MtgTest]
+    public static void Test_E9b_Michiko_CombatPerSource()
+    {
+        foreach (var who in new[] { new[] { "e9_bear", "e9_golem" }, new[] { "e9_twice" } })
+        {
+            var eng = Setup(49012, 2, new[] { Mk }, who);
+            int log = eng.Log.Count, n1 = 0;
+            var dar = TestHelpers.SetupAttack(eng, 1);
+            Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 1, who.Select(w => new AttackAssignment(One(eng, w, 1), 0)).ToImmutableArray())));
+            n1 = Of(eng, 1).Length;
+            TestHelpers.FinishCombat(eng); Settle(eng);
+            Assert.Equal(2, Queued(eng, log), "one trigger for each source and damage step");
+            Assert.Equal(2, eng.Log.Skip(log).OfType<ObjectMovedZoneEvent>().Count(m => m.Reason == "sacrificed"), "two permanents sacrificed");
+            Assert.True(Of(eng, 1).Length >= n1 - 2, "no more than two");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>800.4a: the chooser leaves, or Michiko's controller leaves while the other player is asked: nothing is sacrificed and the game goes on.</summary>
+    [MtgTest]
+    public static void Test_E9b_Michiko_APlayerLeaves()
+    {
+        foreach (int leaver in new[] { 1, 0, 2 })
+        {
+            var (eng, ask) = MichikoAsks(49013, 4, Array.Empty<string>(), new[] { "e9_ping", "e9_rock" });
+            int log = eng.Log.Count;
+            eng.LeavePlayer(leaver);
+            if (leaver == 2)
+            {
+                var again = eng.Pending as ChooseObjectsRequest ?? throw new Exception("still asked");
+                Ok(eng.SubmitDecision(new ChooseObjectsResponse(again.RequestId, 1, ImmutableArray.Create(One(eng, "e9_rock", 1)))));
+            }
+            Assert.True(eng.Pending is not ChooseObjectsRequest, "no question left");
+            Assert.Equal(leaver == 2 ? 1 : 0, eng.Log.Skip(log).OfType<ObjectMovedZoneEvent>().Count(m => m.Reason == "sacrificed"), "sacrificed");
+            FuzzTests.ValidateState(eng);
+            if (leaver == 2) Finish(eng);
+        }
+    }
+
+    /// <summary>616.1: two effects that exile it instead: the same result in either order; the sacrifice is one routed move (I6).</summary>
+    [MtgTest]
+    public static void Test_E9b_Michiko_ReplacedSacrifice()
+    {
+        foreach (int pick in new[] { 0, 1 })
+        {
+            var (eng, ask) = MichikoAsks(49014, 2, new[] { "e9_rest", "e9_rest2" }, new[] { "e9_golem", "e9_rock", "e9_ping" });
+            Ok(eng.SubmitDecision(new ChooseObjectsResponse(ask.RequestId, 1, ImmutableArray.Create(One(eng, "e9_golem", 1)))));
+            var r = eng.Pending as ReplacementOrderRequest ?? throw new Exception("616.1: the order is asked");
+            Ok(eng.SubmitDecision(new ReplacementOrderResponse(r.RequestId, r.PlayerIndex, pick == 0 ? r.CandidateReplacementIds : r.CandidateReplacementIds.Reverse().ToImmutableArray()))); Settle(eng);
+            Assert.True(eng.State.Exile.Any(x => O(eng, x).DefinitionId == "e9_golem"), "exiled instead");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>Loading: "that player" needs a damage event, isn't optional, and only this one shape is taken; each refusal names what is wrong.</summary>
+    [MtgTest]
+    public static void Test_E9b_Michiko_Refusals()
+    {
+        string m = Shape("michiko");
+        void Bad(string from, string to, string why)
+        {
+            Assert.True(m.Contains(from, StringComparison.Ordinal), "setup " + from);
+            var d = DslLoader.LoadFromJson(m.Replace(from, to)).All.Single(x => x.Id == Mk);
+            Assert.True(!d.Supported && (d.UnsupportedReason ?? "").Contains(why), $"{to}: {d.Supported} {d.UnsupportedReason}");
+        }
+        Bad(m[(m.IndexOf("\"trigger\":", StringComparison.Ordinal))..m.IndexOf(",\"effects\"", StringComparison.Ordinal)], "\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}}", "playerSacrificeNeedsDamageFrom");
+        Bad("\"node\":\"sacrifice\"", "\"node\":\"sacrifice\",\"optional\":true", "playerSacrificeNotOptional");
+        Bad("\"mode\":\"chosen\"", "\"mode\":\"target\"", "triggerPlayer");
+        Bad("\"node\":\"sacrifice\"", "\"node\":\"destroy\"", "triggerPlayer");
+        Bad("\"0.39\"", "\"0.38\"", "triggerPlayer");
     }
 
     /// <summary>The loader and the manifest oracle agree on every one-step change of the shape files (a field dropped, a string or number

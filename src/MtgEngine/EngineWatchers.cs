@@ -298,11 +298,12 @@ public sealed partial class GameEngine
                     // 0.3.42 (v0.28, §1.6): any source (a spell too), combat or not. The source's controller is the one the event states
                     // (I23, read when the damage was dealt); one trigger per (source, recipient) whose committed final amount is at least
                     // N (603.2c; Torbran and prevention already applied, Worship leaves Amount alone, 120.4c). Unqualified: per source (INT-5).
+                    var from = tr.Pump?.List is { } pl && pl.Any(IsPlayerSacrifice) ? new List<int?>() : null; // E9b: "that player" = the source's controller as the damage was dealt
                     foreach (var g in members.Where(d => (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, wctl)
                                  && (tr.Source.Controller switch { "you" => d.SourceController == wctl, "opponent" => d.SourceController != wctl, _ => true }))
                              .GroupBy(d => tr.Recipient == null ? (d.SourceObjectId, (int?)null, (int?)null) : (d.SourceObjectId, d.RecipientPlayerIndex, d.RecipientObjectId)))
-                        if (g.Sum(d => d.Amount) >= tr.AmountAtLeast) hits.Add(g.First().Seq);
-                    QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals damage");
+                        if (g.Sum(d => d.Amount) >= tr.AmountAtLeast) { hits.Add(g.First().Seq); from?.Add(g.First().SourceController); }
+                    QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals damage", players: from);
                     continue;
                 }
                 foreach (var sid in sources)
