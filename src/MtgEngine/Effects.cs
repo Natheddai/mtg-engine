@@ -822,6 +822,34 @@ public static class EffectHooks
             : def.RuleStatics.Where(r => r.While == null || StaticConditionHolds(r.While, obj, SourceYou(obj, state, cards, StoredCtl.Conditions), state, cards, inPass: false)).ToList(); // E8a row 2 (611.3a)
     }
 
+    /// <summary>TEST-ONLY ablation (E8a row 10): extraTrigger statics ignored.</summary>
+    internal static bool TestNoExtraTrigger;
+    /// <summary>E8a row 10 (603.2d): how many additional times a triggered ability of this permanent triggers in <paramref name="view"/>:
+    /// one for each extraTrigger static that is about it, never compounding (two make three triggers, not four). The one reader; only a
+    /// permanent counts ("of a Dwarf you control").</summary>
+    public static int ExtraTriggers(int sourceId, GameState view, CardDatabase cards)
+    {
+        if (!cards.AnyExtraTrigger || TestNoExtraTrigger) return 0;
+        if (!view.Objects.TryGetValue(sourceId, out var src) || src.Zone != Zone.Battlefield) return 0;
+        int n = 0; Candidate? cand = null;
+        foreach (var id in view.Battlefield)
+            if (view.Objects.TryGetValue(id, out var o))
+                foreach (var rs in EffectiveRuleStatics(o, view, cards))
+                    if (rs.Node == "extraTrigger" && Selectors.Matches(ParseSelectorCached(rs.Affected!), cand ??= Amounts.FullCandidate(src, view, cards),
+                            new SelectorContext(id, DerivedController(o, view, cards)))) n++;
+        return n;
+    }
+
+    /// <summary>What targeting this permanent costs an opponent for its ward. Ward is a triggered ability (702.21a) that this engine
+    /// collects as a cost (D29, D69), so an ability that makes it trigger an additional time (603.2d) is paid once more.</summary>
+    public static ManaCost? WardPayment(GameObject obj, GameState state, CardDatabase cards)
+    {
+        if (EffectiveWard(obj, state, cards) is not ManaCost w) return null;
+        var total = w;
+        for (int i = ExtraTriggers(obj.Id, state, cards); i > 0; i--) total = Costs.Add(total, w);
+        return total;
+    }
+
     /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>
     public static ManaCost? EffectiveWard(GameObject obj, GameState state, CardDatabase cards)
     {

@@ -74,5 +74,16 @@ public sealed partial class GameEngine
     /// <summary>TEST-ONLY ablation (row 5): the N permanents of one cost are sacrificed one event after another.</summary>
     internal static bool TestSacrificeOneByOne;
 
+    /// <summary>TEST-ONLY ablation (row 10): inside a simultaneous event the additional triggers are counted at once, not at its end.</summary>
+    internal static bool TestExtraNotAtClose;
+    /// <summary>E8a row 10 (603.2d): the additional instances of a queued trigger, each queued and logged like the first (I7) and so with
+    /// targets and choices of its own (603.3d). <paramref name="lookBack"/>: the state a leaves-the-battlefield trigger looks back at
+    /// (603.10a), so both its source and what doubles it are read there (ruling 2019-01-25, Teysa Karlov: "at the same time").</summary>
+    private void QueueExtra(QueuedTrigger q, GameState? lookBack)
+    {
+        for (int n = EffectHooks.ExtraTriggers(q.SourceObjectId, lookBack ?? State, Cards); n > 0; n--)
+            Append(new TriggerQueuedEvent(0, q with { TriggerId = State.NextTriggerId }));
+    }
+
     internal static bool HasLandPlayLeft(PlayerState p) => p.LandsPlayedThisTurn < 1 + (TestNoExtraLands ? 0 : p.ExtraLandsThisTurn);
 }

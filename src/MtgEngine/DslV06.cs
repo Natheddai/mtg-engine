@@ -376,10 +376,12 @@ public sealed class V06Checker
                 Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with players '{rpv.GetString()}' not implemented");
             if (a.TryGetProperty("spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && !(rsv.TryGetProperty("of", out var rso) && rso.ValueKind == JsonValueKind.String && rso.GetString() == "spell"))
                 Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: `spells` is a selector of: spell");
-            if (s.GetString() == "castAsThoughFlash" && (V06Tables.CastFlashWithout.Any(f => a.TryGetProperty(f, out _))
+            if (s.GetString() == "castAsThoughFlash" && (V06Tables.RuleStaticWithout["castAsThoughFlash"].Any(f => a.TryGetProperty(f, out _))
                 || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
                 Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: only for as long as its source remains, without affected, while or zone, is implemented");
         }
+        if (s.GetString() == "extraTrigger" && V06Tables.RuleStaticWithout["extraTrigger"].Any(f => a.TryGetProperty(f, out _))) // E8a row 10
+            Fail(RejectionCauses.Unimplemented, "extraTrigger: only from the battlefield, without zone, is implemented");
         // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
         // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
         if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
@@ -1433,7 +1435,7 @@ public sealed class V06Checker
                         if (a["affected"] is JsonNode aff)
                         {
                             // 0.3.42 (§8): a grantAffected selector has no word: the static's target is the selector itself.
-                            string? aw = chk.TryWordNode("staticAffected", aff);
+                            string? aw = (string?)a["static"] == "extraTrigger" ? aff.ToJsonString() : chk.TryWordNode("staticAffected", aff); // E8a row 10: always the selector, never a team word
                             if (aw == null && (string?)a["static"] == "grantAbility" && aff is JsonObject afo && IsGrantAffectedNode(afo)) aw = afo.ToJsonString();
                             // 0.3.45 (v0.29, §3): a filtered affected rides whole too (the checker gated the version and the node).
                             if (aw == null && V06Tables.FilteredAffectedNodes.Contains((string?)a["static"] ?? "", StringComparer.Ordinal) && aff is JsonObject ffo

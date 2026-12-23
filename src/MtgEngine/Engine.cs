@@ -1905,7 +1905,7 @@ public sealed partial class GameEngine
     private int Ctl(GameObject o, StoredCtl group) => EffectHooks.Ctl(o, State, Cards, group); // I23 (with its ablation group)
     private List<TriggerDef> TriggersOf(GameObject o) => EffectHooks.EffectiveTriggers(o, State, Cards);
     private List<EffectHooks.ManaAbility> ManaAbilitiesOf(GameObject o) => EffectHooks.EffectiveManaAbilities(o, State, Cards); // H1
-    private ManaCost? WardOf(GameObject o) => EffectHooks.EffectiveWard(o, State, Cards);
+    private ManaCost? WardOf(GameObject o) => EffectHooks.WardPayment(o, State, Cards);
     private int Pow(GameObject o) => EffectHooks.FullPower(o, State, Cards);
     private int Tou(GameObject o) => EffectHooks.FullToughness(o, State, Cards);
 
@@ -1944,7 +1944,7 @@ public sealed partial class GameEngine
 
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
         CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false,
-        string? condition = null, int? eventPlayer = null, int? eventAmount = null)
+        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
@@ -1952,8 +1952,11 @@ public sealed partial class GameEngine
         // 0.3.37 (v0.26, §5.2-5.3): "that player" / "that much" are stamped on the effect now (in state, I7).
         if (pump != null && (eventPlayer != null || eventAmount != null)) pump = pump with { EventPlayer = eventPlayer, EventAmount = eventAmount };
         int tid = State.NextTriggerId;
-        Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
+        var queued = (TriggerQueuedEvent)Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
             name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition }));
+        if (fromDelayed || reflexive || !Cards.AnyExtraTrigger) return; // E8a row 10 (603.2d): neither delayed nor reflexive triggers
+        // Inside a simultaneous event the count waits for its end (CloseGroup): what enters with the source, and the enduring story, count.
+        if (_group != null && !TestExtraNotAtClose) _group.Queued.Add((queued.Trigger, lookBack)); else QueueExtra(queued.Trigger, lookBack);
     }
 
     /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §6, 603.4): a v0.6 intervening-if. `controls`: the controller controls at least
@@ -2093,7 +2096,7 @@ public sealed partial class GameEngine
         {
             var lki = State.Objects.TryGetValue(top.SourceObjectId, out var so) ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
             QueueTrigger(top.ControllerIndex, def.Id, top.SourceObjectId, $"{def.Name} reflexive", CardEffect.DamageAny, 0, _log[^1].Seq, lki, null,
-                pump: r with { TriggerObject = hostT.Id }, targetSpec: e.ReflexiveTargetSpec);
+                pump: r with { TriggerObject = hostT.Id }, targetSpec: e.ReflexiveTargetSpec, reflexive: true);
         }
         RunTail(tail, null);
     }
@@ -2167,17 +2170,21 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, lookBack: isEnter ? null : LeaverView(mv));
         }
     }
+
+    /// <summary>The state a departing object's own triggers look back at (603.10a): S0 of its batch or group, else the state just before its move.</summary>
+    private GameState? LeaverView(ObjectMovedZoneEvent mv)
+        => _sbaBatch != null && _sbaBatch.Members.Contains(mv.OldObjectId) ? _sbaBatch.S0
+            : GroupLookBack(mv.OldObjectId) ?? (_preMove.Seq == mv.Seq ? _preMove.S0 : null);
 
     /// <summary>603.3a (ruling b40c0c9): a leaves/dies trigger of the departing object itself is controlled by whoever controlled
     /// it immediately before the event, as the layers derive it (a gainControl effect is a layer-2 entry), not its stored
     /// controller. Read from the look-back state: S0 of its SBA batch or destroyAll group, else the state just before its move.</summary>
     private int LeaverController(ObjectMovedZoneEvent mv)
     {
-        GameState? s0 = _sbaBatch != null && _sbaBatch.Members.Contains(mv.OldObjectId) ? _sbaBatch.S0
-            : GroupLookBack(mv.OldObjectId) ?? (_preMove.Seq == mv.Seq ? _preMove.S0 : null);
+        GameState? s0 = LeaverView(mv);
         if (s0 != null && s0.Objects.TryGetValue(mv.OldObjectId, out var o0))
             return (TestWatcherAblation & WatcherAblation.StoredSelfLeaveController) != 0 ? EffectHooks.StoredForAblation(o0) : EffectHooks.DerivedController(o0, s0, Cards);
         return mv.LastKnown.ControllerIndex; // LKI: derived at construction (I23)

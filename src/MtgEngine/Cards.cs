@@ -388,7 +388,8 @@ public sealed record TriggerDef(
 /// cantCast (§4, 101.2): each player (Player "eachPlayer") can't cast more than N spells each turn (Rule of Law, N = 1).</summary>
 public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Spells = null, // E8a row 7: castAsThoughFlash's spells (selector JSON)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? While = null); // E8a row 2: the ability's condition (v0.6 JSON; EffectHooks.EffectiveRuleStatics)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? While = null, // E8a row 2: the ability's condition (v0.6 JSON; EffectHooks.EffectiveRuleStatics)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Affected = null); // E8a row 10: extraTrigger's permanents (selector JSON)
 
 public sealed record StaticDef(
     string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
@@ -639,6 +640,9 @@ public sealed class CardDatabase
     internal bool AnyStoried => _anyStoried ??= _byId.Values.Any(d => d.Keywords?.Contains(Keywords.Storied) == true || d.GrantedKeywords?.Contains(Keywords.Storied) == true
         || d.Statics?.Any(x => x.Keyword == Keywords.Storied) == true);
     private bool? _anyStoried;
+    /// <summary>E8a row 10: whether any card has an extraTrigger static (EffectHooks.ExtraTriggers).</summary>
+    internal bool AnyExtraTrigger => _anyExtraTrigger ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == "extraTrigger") == true);
+    private bool? _anyExtraTrigger;
     public int Count => _byId.Count;
 
     public static CardDatabase FromJson(string json) => DslLoader.LoadFromJson(json);

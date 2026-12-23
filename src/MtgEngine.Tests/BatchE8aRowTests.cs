@@ -9,7 +9,7 @@ namespace MtgEngine.Tests;
 
 public static partial class BatchE8aTests
 {
-    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield", "koll-the-forgemaster", "magda-brazen-outlaw", "sigardas-aid" };
+    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield", "koll-the-forgemaster", "magda-brazen-outlaw", "sigardas-aid", "bifur" };
     private static string Card(string id, string types, string extra)
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + types + "]" + extra + "}";
     private static string Creature(string id, int p, int t, string subtypes = "\"Bear\"", string more = "")
@@ -24,6 +24,11 @@ public static partial class BatchE8aTests
         Card("e8_chest", "\"Artifact\"", ",\"subtypes\":[\"Treasure\"]"), Creature("e8_drake", 3, 3, "\"Dragon\""),
         Creature("e8_tally", 1, 1, "\"Bear\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"oneOrMore\":true,\"source\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Treasure\"]}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
         Card("e8_twin", "\"Sorcery\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
+        // row 10
+        Creature("e8_echo", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"extraTrigger\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\"}]"), Creature("e8_horn", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"), Creature("e8_hornbear", 1, 1, "\"Bear\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
+        Creature("e8_mourn", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"), Creature("e8_later", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"delayUntil\":\"upkeep\",\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
+        Creature("e8_watch", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"],\"other\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
+        Creature("e8_warded", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}]"), Creature("e8_wardbear", 1, 1, "\"Bear\"", ",\"abilities\":[{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}]"), Batch4ThorinTests.Thorin, Batch4MyriadTests.Blade,
     };
 
     private static GameEngine Setup(ulong seed, string[] mine, string[] theirs, params string[] spells)
@@ -505,6 +510,154 @@ public static partial class BatchE8aTests
         None(bad);
         string t = Describe.Card(Db().Get("sigardas_aid"), Db());
         Assert.True(t.Contains("You may cast Aura and Equipment spells as though they had flash.", StringComparison.Ordinal), t);
+    }
+
+    // ------------------------------------------------------------------ row 10, Bifur: a triggered ability triggers an additional time (603.2d)
+    private static int Queued(GameEngine e, string id) => e.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId == id);
+    /// <summary>Resolves everything; each trigger target request is answered by <paramref name="pick"/> (the number of the request).</summary>
+    private static int Answer(GameEngine e, Func<AbilityTargetsRequest, int, IEnumerable<int>> pick)
+    {
+        int asked = 0;
+        for (int i = 0; i < 200 && !(e.Pending is PriorityActionRequest && e.State.Stack.IsEmpty && e.State.QueuedTriggers.IsEmpty); i++)
+            if (e.Pending is AbilityTargetsRequest q) LeaveForced.Ok(e.SubmitDecision(new AbilityTargetsResponse(q.RequestId, q.PlayerIndex, pick(q, asked++).Select(id => new Target(TargetType.Permanent, id)).ToImmutableArray())));
+            else if (e.Pending is PriorityActionRequest pr) LeaveForced.Ok(e.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)));
+            else TestHelpers.AutoHandleNonPriority(e);
+        return asked;
+    }
+    private static void Enter(GameEngine e, string id)
+    { TestHelpers.DrawUntilHas(e, 0, id); Settle(e); e.TestMoveObject(TestHelpers.HandCardOf(e, 0, id), Zone.Battlefield); }
+
+    /// <summary>Ruling 2026-06-29: Bifur is the third permanent, so his own enter trigger triggers twice, with a target for each.</summary>
+    private static void BifurThird()
+    {
+        var eng = Setup(8201, new[] { "e8_rock", "e8_rock", "e8_bear", "e8_bear" }, Array.Empty<string>(), "bifur_melodic_rider", "e8_horn", "e8_hornbear");
+        var bears = All(eng, "e8_bear");
+        Enter(eng, "bifur_melodic_rider");
+        Assert.True(Story(eng), "the story"); Assert.Equal(2, Queued(eng, "bifur_melodic_rider"), "twice");
+        Assert.Equal(2, Answer(eng, (q, n) => new[] { bears[n] }), "targets chosen for each (603.3d)");
+        Assert.True(bears.All(b => PT(eng, b) == (3, 3)), "one counter on each Bear");
+        int life = eng.State.Players[0].Life;
+        Enter(eng, "e8_horn"); Settle(eng); Assert.Equal(life + 2, eng.State.Players[0].Life, "another Dwarf's enter trigger, twice");
+        Enter(eng, "e8_hornbear"); Settle(eng); Assert.Equal(life + 3, eng.State.Players[0].Life, "a Bear's once");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row10_BifurEntersThird() => BifurThird();
+    [MtgTest] public static void Test_E8a_Row10_NoStory_Once()
+    {
+        var eng = Setup(8202, new[] { "e8_rock", "e8_bear" }, Array.Empty<string>(), "bifur_melodic_rider");
+        Enter(eng, "bifur_melodic_rider"); Assert.False(Story(eng), "two permanents"); Assert.Equal(1, Queued(eng, "bifur_melodic_rider"), "once"); Settle(eng); Finish(eng);
+    }
+    /// <summary>Bifur and a Dwarf enter in one event (one search) that gives the story: both enter triggers wait for its end and see it.</summary>
+    private static void BifurWithOthers()
+    {
+        foreach (var pair in new[] { new[] { "bifur_melodic_rider", "e8_horn" }, new[] { "e8_horn", "bifur_melodic_rider" } })
+        {
+            var eng = Setup(8203, new[] { "e8_rock", "e8_rock" }.Concat(pair).ToArray(), Array.Empty<string>());
+            Assert.True(Story(eng), "the story as they enter");
+            var b = eng.Log.OfType<ObjectMovedZoneEvent>().Where(m => m.NewObject.Zone == Zone.Battlefield && pair.Contains(m.NewObject.DefinitionId)).Select(m => m.Seq).ToList();
+            Assert.True(b.Count == 2 && b[1] - b[0] <= 3, "in one event");
+            Assert.Equal((2, 2), (Queued(eng, "bifur_melodic_rider"), Queued(eng, "e8_horn")), "twice each, " + pair[0] + " first");
+            Finish(eng);
+        }
+    }
+    [MtgTest] public static void Test_E8a_Row10_BifurEntersWithOthers() => BifurWithOthers();
+    /// <summary>A myriad token copy is the third permanent and a second Bifur: its enter trigger triggers three times (603.2d: not four).</summary>
+    private static void BifurMyriad()
+    {
+        var eng = CostModifierTests.SetupWith(Db(), "plateau", 3, 8204, new[] { (0, new[] { "bifur_melodic_rider", "b4_blade" }) }, Array.Empty<(int, string)>());
+        int bifur = One(eng, "bifur_melodic_rider"); Equip(eng, One(eng, "b4_blade"), bifur); Assert.False(Story(eng), "two permanents");
+        int before = Queued(eng, "bifur_melodic_rider");
+        var d = TestHelpers.PassToDeclare(eng, 0); LeaveForced.Ok(eng.SubmitDecision(new DeclareAttackersResponse(d.RequestId, 0, ImmutableArray.Create(new AttackAssignment(bifur, 1)))));
+        Assert.Equal(before + 2, Queued(eng, "bifur_melodic_rider"), "his attack trigger and myriad, once each: no story yet");
+        for (int i = 0; i < 100 && !Story(eng); i++)
+            if (eng.Pending is OptionalEffectRequest o) LeaveForced.Ok(eng.SubmitDecision(new OptionalEffectResponse(o.RequestId, o.PlayerIndex, true)));
+            else if (eng.Pending is PriorityActionRequest pr) LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)));
+            else TestHelpers.AutoHandleNonPriority(eng);
+        int token = eng.Log.OfType<TokenCreatedEvent>().Single().Token.Id;
+        Assert.Equal(3, eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.SourceObjectId == token), "the token's enter trigger: two Bifurs, three times");
+        Settle(eng); Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row10_MyriadCopyOfBifur() => BifurMyriad();
+    /// <summary>Whose abilities, and how many times: two such permanents add one each; attack, dies and watcher triggers; the controller.</summary>
+    private static void WhoseAbilities()
+    {
+        var eng = Setup(8205, new[] { "e8_echo", "e8_mourn", "e8_watch", "e8_bear" }, new[] { "e8_echo" }, "e8_echo", "e8_horn");
+        int life = eng.State.Players[0].Life; int L() => eng.State.Players[0].Life - life;
+        Enter(eng, "e8_horn"); Settle(eng); Assert.Equal(2, L(), "one: twice (the opponent's isn't about your Dwarves)");
+        Drop(eng, One(eng, "e8_bear")); Assert.Equal(4, L(), "a watching Dwarf's trigger too");
+        Enter(eng, "e8_echo"); Settle(eng); life = eng.State.Players[0].Life;
+        Drop(eng, One(eng, "e8_horn")); Assert.Equal(3, L(), "two of them: three times, not four (603.2d)");
+        life = eng.State.Players[0].Life;
+        eng.TestMoveTogether(All(eng, "e8_echo").Append(One(eng, "e8_mourn")).ToArray()); Settle(eng);
+        Assert.Equal(3 + 3 * 3, L(), "all leave in one event: the dies trigger and the watcher's three look back (603.10a), three times each");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row10_WhoseAbilities_HowMany() => WhoseAbilities();
+    /// <summary>603.2d: the ability that makes a delayed or reflexive trigger triggers twice; the delayed or reflexive one doesn't.</summary>
+    [MtgTest] public static void Test_E8a_Row10_NotDelayed_NotReflexive()
+    {
+        var eng = Setup(8206, new[] { "e8_echo", "e8_bear" }, Array.Empty<string>(), "e8_later");
+        int life = eng.State.Players[0].Life;
+        Enter(eng, "e8_later"); Settle(eng); Assert.Equal(2, eng.State.DelayedTriggers.Length, "two delayed triggers");
+        int turn = eng.State.TurnNumber; LeaveForced.Until(eng, e => e.State.TurnNumber > turn && LeaveForced.PriorityFor(e, 0, true) || e.State.TurnNumber > turn + 1);
+        Assert.Equal((4, life + 2), (Queued(eng, "e8_later"), eng.State.Players[0].Life), "each of the two triggers once"); Finish(eng);
+
+        eng = Setup(8207, new[] { "e8_echo", "e8_bear", "e8_ring" }, new[] { "e8_bear" }, "b4_thorin");
+        int bear = One(eng, "e8_bear"), ring = One(eng, "e8_ring");
+        Enter(eng, "b4_thorin"); Answer(eng, (q, n) => q.Options.Any(o => o.Id == ring) ? new[] { ring } : q.Min == 0 ? Array.Empty<int>() : new[] { bear });
+        Assert.Equal(2, eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId == "b4_thorin" && !t.Trigger.TriggerName.Contains("reflexive")), "the enter trigger twice");
+        Assert.Equal(1, eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.TriggerName.Contains("reflexive")), "one attached the ring: its reflexive trigger once"); Finish(eng);
+    }
+    /// <summary>Ward is a triggered ability (702.21a), collected as a cost (D29): a Dwarf's is paid twice.</summary>
+    private static void WardTwice()
+    {
+        var eng = Setup(8208, new[] { "e8_bear" }, new[] { "e8_echo", "e8_warded", "e8_wardbear" }, "e8_kill");
+        TestHelpers.DrawUntilHas(eng, 0, "e8_kill"); Settle(eng); TestHelpers.TapAllLands(eng, 0);
+        var pr = (PriorityActionRequest)eng.Pending!;
+        LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, "e8_kill"))));
+        var req = (TargetSelectionRequest)eng.Pending!; int dwarf = One(eng, "e8_warded", 1), mana = eng.State.Players[0].Mana.Total;
+        Assert.Equal(("{2}", "{1}"), (req.Options.Single(o => o.Id == dwarf).WardCost?.ToString() ?? "", req.Options.Single(o => o.Id == One(eng, "e8_wardbear", 1)).WardCost?.ToString() ?? ""), "the Dwarf's twice, the Bear's once");
+        LeaveForced.Ok(eng.SubmitDecision(new TargetSelectionResponse(req.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, dwarf)))));
+        Settle(eng); Assert.False(OnBf(eng, dwarf), "destroyed"); Assert.Equal(mana - 2, eng.State.Players[0].Mana.Total, "{2} paid"); Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row10_Ward() => WardTwice();
+    [MtgTest] public static void Test_E8a_Row10_Ablations()
+    {
+        EffectHooks.TestNoExtraTrigger = true;
+        try { Fails(BifurThird, "ignored"); Fails(BifurWithOthers, "ignored: group"); Fails(WhoseAbilities, "ignored: Dwarves"); Fails(WardTwice, "ignored: ward"); } finally { EffectHooks.TestNoExtraTrigger = false; }
+        GameEngine.TestStoryLate = true;
+        try { Fails(BifurThird, "the story only at state-based actions"); } finally { GameEngine.TestStoryLate = false; }
+        GameEngine.TestExtraNotAtClose = true;
+        try { Fails(BifurWithOthers, "counted before the event is over"); Fails(BifurMyriad, "counted before the event is over: tokens"); } finally { GameEngine.TestExtraNotAtClose = false; }
+    }
+    [MtgTest] public static void Test_E8a_Row10_LoaderOracleDescribe()
+    {
+        var bad = new List<string>();
+        AgreeOn(bad, "bifur", "extraTrigger", "attackCost", "modifyPT", "enduringStory", "turn", "asLongAs", "whileSourceRemains", "Dwarf", "entersBattlefield", "dies", "attacks", "storied");
+        // Not of this slice: the manifest allows a chosen counter target "of player" with card types, a shape with no meaning; the loader refuses it.
+        bad.RemoveAll(b => b.StartsWith("bifur $.abilities[1].effects[0].target.of=player at 0.36: loader trigger addCounters target not implemented", StringComparison.Ordinal));
+        string c = CardOf("bifur"); const string S = "\"static\":\"extraTrigger\"", W = ",\"while\":{\"condition\":\"enduringStory\"}", L = "\"duration\":\"asLongAs\"";
+        foreach (var (a, b, ok) in new (string, string, bool?)[] { (S, S + ",\"zone\":\"graveyard\"", false), (S, S + ",\"zone\":\"battlefield\"", false), (S, S + ",\"players\":\"you\"", false), (S, S + ",\"power\":1", false),
+            (L + W, "\"duration\":\"whileSourceRemains\"", true), (W, "", false), (L, "\"duration\":\"untilEndOfTurn\"", false), (W, ",\"while\":{\"condition\":\"turn\",\"whose\":\"you\"}", false),
+            ("\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"types\":[\"Creature\"],\"controller\":\"you\",\"other\":true}", true), ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"},", "", false),
+            ("\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],", "\"mode\":\"each\",", null),
+            ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"affected\":{\"self\":true}", true), ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"affected\":{\"of\":\"permanent\",\"relation\":\"host\"}", null), ("\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"}", "\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"]}", true) })
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", a + " to " + b, ok); }
+        None(bad);
+        string t = Describe.Card(Db().Get("bifur_melodic_rider"), Db());
+        Assert.True(t.Contains("As long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, it triggers an additional time.", StringComparison.Ordinal), t);
+    }
+    private static void CheckerBifur()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(CheckCard.RunJson(ShapeFile("bifur")));
+        var r = doc.RootElement.GetProperty("results")[0];
+        Assert.Equal("pass", r.GetProperty("outcome").GetString(), r.GetProperty("reason").GetString() ?? "");
+    }
+    [MtgTest] public static void Test_E8a_Row10_CheckerSeesIt()
+    {
+        CheckerBifur();
+        EffectHooks.TestNoExtraTrigger = true;
+        try { Fails(CheckerBifur, "checker: additional triggers ignored"); } finally { EffectHooks.TestNoExtraTrigger = false; }
     }
 
     // ------------------------------------------------------------------ carried F4: the checker's second copy holds "another Dwarf" open

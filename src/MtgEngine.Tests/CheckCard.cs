@@ -2073,6 +2073,10 @@ public static class CheckCard
         if (!storied) eng.TestGiveStory(0); // the card reads a story it can't give itself
         if (!eng.State.Players[0].HasEnduringStory || eng.State.Players[1].HasEnduringStory) throw new Exception("enduring story: expected the controller alone to have it (702.195a)");
         if (tax && eng.AttackCostOf(0).IsZero) throw new Exception("attackCost not charged with the enduring story");
+        // E8a row 10: with the story, the card's own triggered abilities (if it is one of the permanents it names) trigger an additional time.
+        foreach (var rs in (def.RuleStatics ?? new List<RuleStaticDef>()).Where(r => r.Node == "extraTrigger"))
+            if (Selectors.Matches(EffectHooks.ParseSelectorCached(rs.Affected!), Amounts.FullCandidate(eng.State.Objects[sourceId], eng.State, db), new SelectorContext(sourceId, 0))
+                && EffectHooks.ExtraTriggers(sourceId, eng.State, db) < 1) throw new Exception("extraTrigger: no additional trigger with the enduring story (603.2d)");
         return "; enduring story ok";
     }
 
