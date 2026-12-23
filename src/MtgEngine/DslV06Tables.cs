@@ -42,6 +42,7 @@ public sealed record FieldSpec(
     // before, ruling 7cf8241 F2). Not exported: the compiler writes 0.6 files only.
     [property: System.Text.Json.Serialization.JsonIgnore] bool LegacyFreeText = false,
     string? Since = null,           // 0.3.2: first schema version that has this field ("0.7"); null = 0.6
+    string? CreatureOnlySince = null, // E8a row 9: from this MINOR, required when the sibling `types` names Creature and refused when it does not (208.1)
     string? RequiredUnless = null,  // D2 (0.12): Required, unless this sibling field is present (createToken predefined)
     Dictionary<string, string>? ValuesSince = null, // G1 (0.14): enum values that a file must declare a later schema MINOR for
     string? AmountObjectSince = null, // 0.3.25 (v0.18): an amount slot that took integers only before this MINOR (pump power/toughness)
@@ -478,13 +479,13 @@ public sealed record V06Tables(
                 ["count"] = Amt("effect", false),
                 ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, ValuesSince: new(DslVocabulary.KeywordsSince)),
                 ["name"] = Str(true) with { RequiredUnless = "predefined" },
-                ["power"] = Int(true) with { RequiredUnless = "predefined" },
+                ["power"] = Int(true) with { RequiredUnless = "predefined", CreatureOnlySince = DslVocabulary.Batch8aSince },
                 ["predefined"] = Enum(new[] { "Treasure" }) with { Since = "0.12" },                           // D2: CR 111.10a
                 ["tapped"] = new("bool", Since: DslVocabulary.Batch6a2Since),                                 // 0.3.48 (v0.32): "create a tapped token"
                 ["subtypes"] = new("strlist", ValuesFrom: "subtypes"),
                 ["target"] = tgt,
-                ["toughness"] = Int(true) with { RequiredUnless = "predefined" },
-                ["types"] = new("strlist", true, DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1, RequiredUnless: "predefined"),
+                ["toughness"] = Int(true) with { RequiredUnless = "predefined", CreatureOnlySince = DslVocabulary.Batch8aSince },
+                ["types"] = new("strlist", true, DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "Creature" }, NonEmpty: true, ImplLen: 1, RequiredUnless: "predefined", ImplementedSince: new() { ["Artifact"] = DslVocabulary.Batch8aSince }),
             }),
             ["damage"] = new(new() { ["amount"] = Amt("effect", true), ["target"] = tgt,
                 ["source"] = Sel("effectSource") with { Since = DslVocabulary.Batch2Since } }), // 0.3.37: "that creature deals" (triggered only)

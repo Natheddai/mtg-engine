@@ -2755,14 +2755,16 @@ public static partial class DslLoader
             foreach (var t in tEl.EnumerateArray())
                 if (t.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(t.GetString()))
                     types.Add(t.GetString()!.Trim());
-        if (types.Count != 1 || !types[0].Equals("Creature", StringComparison.OrdinalIgnoreCase))
-        { why = $"createToken types [{string.Join(", ", types)}] not implemented in Phase 2 (creature tokens only)"; return false; }
+        bool artifact = types.Count == 1 && types[0] == "Artifact"; // E8a row 9 (111.3, 208.1): a noncreature artifact token has no P/T
+        if (!artifact && (types.Count != 1 || !types[0].Equals("Creature", StringComparison.OrdinalIgnoreCase)))
+        { why = $"createToken types [{string.Join(", ", types)}] not implemented in Phase 2 (creature or artifact tokens only)"; return false; }
         // D1 cleanup (ruling 4d25501): token supertypes were read by nobody, so "Legendary" was a silent no-op. Named rejection
         // until legendary tokens exist as vocabulary (the v0.6+ loader already rejects the unknown field, cause Structure).
         if (e.TryGetProperty("supertypes", out _)) { why = TokenSupertypesReason; return false; }
         int? power = e.TryGetProperty("power", out var pEl) && pEl.TryGetInt32(out int pn) ? pn : null;
         int? toughness = e.TryGetProperty("toughness", out var hEl) && hEl.TryGetInt32(out int hn) ? hn : null;
-        if (power == null || toughness == null) { why = "createToken needs integer power and toughness"; return false; }
+        if (artifact && (power != null || toughness != null)) { why = "createToken: a noncreature token has no power or toughness"; return false; }
+        if (!artifact && (power == null || toughness == null)) { why = "createToken needs integer power and toughness"; return false; }
         var subtypes = new List<string>();
         if (e.TryGetProperty("subtypes", out var sEl) && sEl.ValueKind == JsonValueKind.Array)
             foreach (var s in sEl.EnumerateArray())
@@ -2783,7 +2785,9 @@ public static partial class DslLoader
         }
         int tokN = extra.Count(d => d.Id.StartsWith(cardId + "::token::", StringComparison.Ordinal));
         string tid = $"{cardId}::token::{tokN}";
-        if (e.TryGetProperty("abilities", out var tabEl)) return TryTokenWithAbilities(e, tabEl, name, power.Value, toughness.Value, types, subtypes, keywords, tid, oracleId + "::token::" + tokN, extra, out tokenId, out why);
+        bool own = e.TryGetProperty("abilities", out var tabEl);
+        if (artifact && !own) { using var none = JsonDocument.Parse("[]"); tabEl = none.RootElement.Clone(); }
+        if (own || artifact) return TryTokenWithAbilities(e, tabEl, name, power, toughness, types, subtypes, keywords, tid, oracleId + "::token::" + tokN, extra, out tokenId, out why);
         string typeLine = "Creature" + (subtypes.Count > 0 ? " — " + string.Join(" ", subtypes) : "");
         var def = new CardDefinition(tid, name, typeLine, null, power, toughness,
             $"Token — {name} {power}/{toughness}.", false, null, false,
@@ -2800,7 +2804,7 @@ public static partial class DslLoader
     /// the v0.6 loader like a predefined token (111.10, D2): one ability vocabulary, validated by the same tables. The creating card's
     /// checker already validated these abilities at its own schema version; a later MINOR only adds, so parsing at the newest accepts
     /// the same set. A token the loader can't parse rejects the createToken effect with the token's own reason.</summary>
-    private static bool TryTokenWithAbilities(JsonElement e, JsonElement abilities, string name, int power, int toughness, List<string> types,
+    private static bool TryTokenWithAbilities(JsonElement e, JsonElement abilities, string name, int? power, int? toughness, List<string> types,
         List<string> subtypes, List<string>? keywords, string tid, string toid, List<CardDefinition> extra, out string? tokenId, out string? why)
     {
         tokenId = null; why = null;
@@ -2809,8 +2813,8 @@ public static partial class DslLoader
         {
             ["id"] = tid, ["oracleId"] = toid, ["name"] = name,
             ["types"] = new System.Text.Json.Nodes.JsonArray(types.Select(t => (System.Text.Json.Nodes.JsonNode?)t).ToArray()),
-            ["power"] = power, ["toughness"] = toughness,
         };
+        if (power != null) { node["power"] = power; node["toughness"] = toughness; }
         if (subtypes.Count > 0) node["subtypes"] = new System.Text.Json.Nodes.JsonArray(subtypes.Select(t => (System.Text.Json.Nodes.JsonNode?)t).ToArray());
         if (keywords is { Count: > 0 }) node["keywords"] = new System.Text.Json.Nodes.JsonArray(keywords.Select(t => (System.Text.Json.Nodes.JsonNode?)t).ToArray());
         var cols = TokenColors(e);

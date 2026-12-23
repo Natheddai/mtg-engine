@@ -437,12 +437,15 @@ public sealed class V06Checker
         foreach (var (name, spec) in specs.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
             if (!InVersion(spec.Since)) continue;
+            bool noncreature = spec.CreatureOnlySince is string cs && InVersion(cs) && obj.TryGetProperty("types", out var ty) && ty.ValueKind == JsonValueKind.Array
+                && !ty.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "Creature"); // E8a row 9
             if (!obj.TryGetProperty(name, out var v))
             {
-                bool excused = spec.RequiredUnless is string ru && ru.Split('|').Any(u => obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since)); // 0.3.38: a '|' list (addMana color)
+                bool excused = noncreature || spec.RequiredUnless is string ru && ru.Split('|').Any(u => obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since)); // 0.3.38: a '|' list (addMana color)
                 if (spec.Required && !excused) Fail(RejectionCauses.Structure, $"missing '{name}'");
                 continue;
             }
+            if (noncreature) Fail(RejectionCauses.Unimplemented, $"'{name}' on a noncreature token not implemented");
             Value(name, spec, v, ctx with { Owner = obj });
         }
     }
@@ -489,7 +492,8 @@ public sealed class V06Checker
                     var vals = ValuesOf(spec);
                     if (vals != null && (_strictVocabulary || !spec.LegacyFreeText) && (!vals.Contains(s, StringComparer.Ordinal)
                         || (spec.ValuesSince != null && spec.ValuesSince.TryGetValue(s, out var svs) && !InVersion(svs)))) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown"); // 0.3.37: valuesSince
-                    else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
+                    else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)
+                        && !(spec.ImplementedSince != null && spec.ImplementedSince.TryGetValue(s, out var lsn) && InVersion(lsn))) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
                 }
                 if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
                 if (allStr && spec.ImplLen != null && len > 0 && len != spec.ImplLen) Fail(RejectionCauses.Unimplemented, $"'{name}' with {len} entries not implemented");
