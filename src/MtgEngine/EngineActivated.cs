@@ -35,7 +35,8 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects, bool LastOptionalDeclined = false, // 0.3.29: "if you do" reads it
     ImmutableArray<Target>? AllTargets = null, // 0.3.49 (v0.33, D84): an any-number spell's legal targets (601.2c); null = Target alone
     int? TriggerObject = null, // 0.3.51 (v0.35, E6b): the object a triggered list's trigger saw (stamped at queue time, I7)
-    int? RollSeq = null); // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null); // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+// E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
 /// <summary>A pending "add {R} or {W}" choice (605.3b: the mana ability is resolving): the run, the effect, what follows.</summary>
@@ -76,7 +77,8 @@ public sealed partial class GameEngine
 
     private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
-        or ScryRequest; // 0.3.50 (v0.34)
+        or ScryRequest // 0.3.50 (v0.34)
+        or ChooseWordRequest; // E8b
 
     private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
 
@@ -582,6 +584,8 @@ public sealed partial class GameEngine
     /// <summary>One effect; completes by running `next`, or stages it (616.1 pause, or the mana-color choice) and returns false.</summary>
     private bool RunAbilityEffect(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
+        e = BindChosenWords(run, e); // E8b (608.2d, 607.2d): {"chosen": ...} read as the effect is reached
+        if (e.Keyword?.Contains(Selectors.ChosenPrefix, StringComparison.Ordinal) == true) return RunTail(next, null); // nothing was chosen
         int ctl = run.Controller, src = run.SourceId, cause = run.StackId < 0 ? -1 : run.StackId;
         var tgt = e.TargetsRequired > 0 ? run.Target : null;
         // 608.2h: a source that left keeps its last-known information (used for damage keywords).
@@ -604,6 +608,8 @@ public sealed partial class GameEngine
             case CardEffect.Discard or CardEffect.CreateToken: // 0.3.48 (v0.32, D83)
             case CardEffect.Scry: // 0.3.50 (v0.34; 701.22a)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
+            case CardEffect.ChooseWord: // E8b (608.2d)
+                return RunChooseWord(run, e, next);
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();
             case CardEffect.RollDice: // 0.3.30 (706): one instruction, one event; its triggers are queued now and wait for priority

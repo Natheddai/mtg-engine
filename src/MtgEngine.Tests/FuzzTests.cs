@@ -418,7 +418,7 @@ public static partial class FuzzTests
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
-        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, _ => null }; // 0.3.50: scry
+        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, _ => null }; // 0.3.50: scry
         if (ecReq != eng.StagedEffectChoicePlayer)
             throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
@@ -690,6 +690,8 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                         break;
                     }
+                case ChooseWordRequest cwr: // E8b: a seeded word
+                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
                 case ChooseObjectsRequest cor: // 0.3.48: a seeded choice of Count objects
                     {
                         var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));
@@ -1214,6 +1216,8 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                     break;
                 }
+                case ChooseWordRequest cwr: // E8b: a seeded word
+                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
             case ChooseObjectsRequest cor: // 0.3.48
                 {
                     var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));

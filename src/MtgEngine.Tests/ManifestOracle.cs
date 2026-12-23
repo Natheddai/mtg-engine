@@ -553,6 +553,13 @@ public sealed class ManifestOracle
                 else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("manaPattern").GetString()!) && !NameSymbols(v.GetString()!)
                     && !(HybridInVersion() && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("manaPatternHybrid").GetProperty("pattern").GetString()!))) Bad("Parameter");
                 break;
+            case "chosenColors": // E8b (manifest field type "chosenColors"): exactly one {"chosen": "color"}
+                if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() == 0) { Bad("Structure"); break; }
+                foreach (var cc in v.EnumerateArray())
+                    if (cc.ValueKind == JsonValueKind.String) { if (!Has(spec.GetProperty("values"), cc.GetString()!)) Bad("Vocabulary"); }
+                    else if (!(cc.ValueKind == JsonValueKind.Object && cc.EnumerateObject().Count() == 1 && Str(cc, "chosen") == "color")) Bad("Structure");
+                if (v.GetArrayLength() != 1 || v[0].ValueKind == JsonValueKind.String) Bad("Unimplemented");
+                break;
             case "colorCombos": // 0.3.38 (manifest field type "colorCombos"): a non-empty array of equal-length, non-empty lists of `values`
                 if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
                 {
@@ -967,7 +974,7 @@ public sealed class ManifestOracle
         bool isList = V.TryGetProperty("effectLists", out el) && InVersion(el) && Prop(el.GetProperty("shapes"), kind, out lshapes)
             && (count >= 2 && count <= ListMaxAt(el) || count == 1 && ListSingle(el, kind, v[0]));
         var lsh = lshapes;
-        bool LShape(string key) => Has(lsh, key) && !(Prop(el, "shapesSince", out var lss) && Prop(lss, key, out var lsv) && int.Parse(lsv.GetString()!.Split('.')[1]) > minor);
+        bool LShape(string key) => Has(lsh, key) && !(Prop(el, "shapesSince", out var lss) && (Prop(lss, kind + ":" + key, out var lsv) || Prop(lss, key, out lsv)) && int.Parse(lsv.GetString()!.Split('.')[1]) > minor);
         // the list as the checker judges it: every effect a listed node.word at this MINOR
         bool trueList = isList && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") is string xn && EffectWordO(xn, x, kind) is string xw && LShape(xn + "." + xw));
         var sharedSeen = new HashSet<string>(StringComparer.Ordinal);
@@ -1027,6 +1034,12 @@ public sealed class ManifestOracle
                 && !Has(V.GetProperty("namedCounters").GetProperty("kinds"), kind)) { Bad("Unimplemented"); continue; } // batch 7b
             if (V.TryGetProperty("effectSlotKinds", out var esk) && Prop(esk, node, out var eskn)
                 && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
+            if (bad.Count == before && InVersionMinor("resolutionChoice") && V.GetProperty("resolutionChoice").GetProperty("grant") is var rcg && node == Str(rcg, "node"))
+            { // E8b (manifest resolutionChoice.grant)
+                bool rcp = Str(e, "keyword") == Str(rcg, "keyword");
+                if (rcp != Prop(e, Str(rcg, "param")!, out _)) { Bad("Slot"); continue; }
+                if (rcp && (!isList || Prop(e, "keywords", out _))) { Bad("Unimplemented"); continue; }
+            }
             // 0.3.49 (manifest v06.zoneReturns): a zone return is judged whole; its later slots exist only there.
             if (node == "moveZone" && bad.Count == before && ZrOn(out var zre) && ZrShape(e, kind, isList, owner, v, zre) is bool zr)
             {
@@ -1080,6 +1093,7 @@ public sealed class ManifestOracle
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmountsO(v, false); // 0.3.51 (manifest v06.diceResults.amount)
+        if (InVersionMinor("resolutionChoice")) ResolutionChoiceO(v);
     }
 
     // ---------------------------------------------------------------- 0.3.51 (v0.35, E6b): lists, `if`, results tables
@@ -1092,6 +1106,16 @@ public sealed class ManifestOracle
         => Prop(el, "singles", out var sg) && Prop(sg, kind, out var sk) && Prop(el, "singlesSince", out var ssn) && int.Parse(ssn.GetString()!.Split('.')[1]) <= minor
             && e.ValueKind == JsonValueKind.Object && Str(e, "node") is string n && Prop(e, "target", out var t) && ListWordO(n, t, kind) is string w && Has(sk, n + "." + w);
     // ---------------------------------------------------------------- 0.3.53 (v0.36, E7a, D87)
+    /// <summary>E8b (manifest resolutionChoice): every {"chosen": kind} has one earlier `choose` of its kind in the list; no kind twice.</summary>
+    private void ResolutionChoiceO(JsonElement list)
+    {
+        var rc = V.GetProperty("resolutionChoice"); var seen = new HashSet<string>();
+        bool Unbound(JsonElement x) => x.ValueKind == JsonValueKind.Array ? x.EnumerateArray().Any(Unbound)
+            : x.ValueKind == JsonValueKind.Object && (x.EnumerateObject().Count() == 1 && Str(x, "chosen") is string k ? !seen.Contains(k)
+                : x.EnumerateObject().Any(p => p.Name is not ("ability" or "abilities") && Unbound(p.Value)));
+        foreach (var e in list.EnumerateArray())
+            if (Unbound(e) || (e.ValueKind == JsonValueKind.Object && Str(e, "node") == Str(rc, "node") && Str(e, Str(rc, "field")!) is string c && !seen.Add(c))) { Bad("Unimplemented"); return; }
+    }
     private bool InVersionMinor(string key) => V.TryGetProperty(key, out var k) && InVersion(k);
     /// <summary>manifest triggerListTarget: the selector (a word's own, too) of a triggered effect's chosen target: mode as given, `of` any of
     /// damageOf, only `fields`; null = none.</summary>
@@ -1151,6 +1175,7 @@ public sealed class ManifestOracle
     /// <summary>A whole effect's list word: a triggered chosen target's, a search's `library`, else its target's.</summary>
     private string? EffectWordO(string node, JsonElement e, string kind)
     {
+        if (InVersionMinor("resolutionChoice") && node == Str(V.GetProperty("resolutionChoice"), "node")) return Str(V.GetProperty("resolutionChoice"), "word"); // E8b
         if (InVersionMinor("triggerListTarget"))
         {
             if (kind == "spell" && node == "search") return Str(e, "library");
@@ -1224,7 +1249,7 @@ public sealed class ManifestOracle
                 if (node == "rollDice") { Bad("Unimplemented"); return; }
                 if (e.EnumerateObject().Any(p => p.Name is "ifYouDid" or "ifYouDidNot" or "if" && !Has(dr.GetProperty("rowFlags"), p.Name))) { Bad("Unimplemented"); return; }
                 string? w = Prop(e, "target", out var t) ? ListWordO(node, t, kind) : null;
-                bool listed = w != null && Has(lsh, node + "." + w) && !(Prop(V.GetProperty("effectLists"), "shapesSince", out var lss) && Prop(lss, node + "." + w, out var lsv)
+                bool listed = w != null && Has(lsh, node + "." + w) && !(Prop(V.GetProperty("effectLists"), "shapesSince", out var lss) && (Prop(lss, kind + ":" + node + "." + w, out var lsv) || Prop(lss, node + "." + w, out lsv))
                     && int.Parse(lsv.GetString()!.Split('.')[1]) > minor);
                 if (w == null || (Str(dr, "rowTargets") == "none" && w.StartsWith("target", StringComparison.Ordinal)) || !listed) { Bad("Unimplemented"); return; }
             }

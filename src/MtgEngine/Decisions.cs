@@ -36,6 +36,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ChooseSourceRequest), "chooseSource")]
 [JsonDerivedType(typeof(AttackCostRequest), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsRequest), "chooseObjects")]
+[JsonDerivedType(typeof(ChooseWordRequest), "chooseWord")]
 [JsonDerivedType(typeof(ScryRequest), "scry")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
@@ -246,6 +247,11 @@ public sealed record EntryChoiceRequest(int RequestId, int PlayerIndex, int Entr
     ImmutableArray<string> Options, bool AllowNone, string Description)
     : DecisionRequest(RequestId, PlayerIndex, "EntryChoice");
 
+/// <summary>E8b (608.2d; 105.4, 205.3m): a colour or a creature type chosen as an effect of stack item SourceStackId is reached. WordKind:
+/// color | creatureType; Options: every legal answer. The ability's controller answers with a ChooseWordResponse; it can't be declined.</summary>
+public sealed record ChooseWordRequest(int RequestId, int PlayerIndex, int SourceStackId, string WordKind, ImmutableArray<string> Options, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseWord");
+
 /// <summary>0.3.29 (603.5, 608.2c, 608.2d; walkthrough 2026-12-03 §A, ruling 55a36c4): "you may" — the controller of the resolving
 /// ability (or of the spell) chooses whether to perform effect EffectIndex of stack item SourceStackId. Asked as the effect is
 /// reached during resolution; one type for every optional effect. Description: the effect's sentence.</summary>
@@ -355,6 +361,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(CancelResponse), "cancel")]
 [JsonDerivedType(typeof(AttackCostResponse), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsResponse), "chooseObjects")]
+[JsonDerivedType(typeof(ChooseWordResponse), "chooseWord")]
 [JsonDerivedType(typeof(ScryResponse), "scry")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
@@ -377,6 +384,8 @@ public sealed record AttackCostResponse(int RequestId, int PlayerIndex, Immutabl
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.48 (PlayerApi 1.7.0, D83): exactly the request's Count distinct ids from its Options.</summary>
 public sealed record ChooseObjectsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>E8b: one of the ChooseWordRequest's Options.</summary>
+public sealed record ChooseWordResponse(int RequestId, int PlayerIndex, string Choice) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): every card of the ScryRequest exactly once, in Top (top first) or Bottom (the last one ends
 /// at the very bottom).</summary>
 public sealed record ScryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Top, ImmutableArray<int> Bottom) : DecisionResponse(RequestId, PlayerIndex);

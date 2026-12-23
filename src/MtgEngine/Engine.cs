@@ -1304,6 +1304,7 @@ public sealed partial class GameEngine
             (ReplacementOrderRequest ror, ReplacementOrderResponse roresp) => SubmitReplacementOrder(ror, roresp),
             (DiscardRequest dr, DiscardResponse dresp) => dr.Reason != null && _effectChoice != null ? SubmitEffectDiscard(dr, dresp) : SubmitDiscard(dr, dresp), // 0.3.48 (D83)
             (ChooseObjectsRequest cor, ChooseObjectsResponse coresp) => SubmitChooseObjects(cor, coresp), // 0.3.48 (D83)
+            (ChooseWordRequest cwr, ChooseWordResponse cwresp) => SubmitChooseWord(cwr, cwresp), // E8b
             (ScryRequest scr, ScryResponse scresp) => SubmitScry(scr, scresp), // 0.3.50 (v0.34; 701.22a)
             (DeclareAttackersRequest dar, DeclareAttackersResponse daresp) => SubmitDeclareAttackers(dar, daresp),
             (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),

@@ -230,7 +230,7 @@ public sealed record V06Tables(
             // I (schema v0.15): "Mountain or Plains card" (at least one of these subtypes) and a card's name (201.2). Search only.
             ["anySubtypes"] = new("enumlist", SubtypeTable.All, new[] { "search", CostAffected }, Since: "0.15"),
             // 0.3.21 (v0.16): a spell's colours, read from its mana cost (105.2, 202.2a). Cost modifiers only.
-            ["colors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { CostAffected }, Since: "0.16"),
+            ["colors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { CostAffected, "target" }, Since: "0.16", PositionsSince: new() { ["target"] = DslVocabulary.Batch8bSince }),
             ["anyColors"] = new("enumlist", new[] { "B", "G", "R", "U", "W" }, new[] { CostAffected }, Since: "0.16"),
             ["name"] = new("string", null, new[] { "search" }, Since: "0.15"),
             // 0.3.22 (v0.17): attacking creatures (506.4), for a counted cost amount ("for each attacking creature you control").
@@ -551,8 +551,12 @@ public sealed record V06Tables(
                     { ["min"] = Int(true, 1), ["max"] = Int(false, 1), ["effects"] = new("effects", true) }) }, DslVocabulary.DiceSince),
             // 0.3.2 (schema v0.7): resolution-created continuous effects of activated abilities (611.2c locked set, 613.7b).
             ["gainControl"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["target"] = tgt }, "0.7"),
+            // E8b (608.2d; 105.4, 205.3m): "choose a color" / "choose a creature type" as the effect is reached (effect lists only).
+            ["choose"] = new(new() { ["choice"] = Enum(DslVocabulary.EntryChooseKinds, true) }, DslVocabulary.Batch8bSince),
             ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }),
-                ["keyword"] = Enum(DslVocabulary.Keywords, true) with { RequiredUnless = "keywords", ValuesSince = new(DslVocabulary.KeywordsSince) },
+                ["from"] = new("object", Since: DslVocabulary.Batch8bSince, Fields: new() { ["colors"] = new("chosenColors", true, Values: new[] { "B", "G", "R", "U", "W" }) }), // E8b (702.16a): protection from the chosen colour
+                ["keyword"] = Enum(DslVocabulary.Keywords.Append("protection").OrderBy(k => k, StringComparer.Ordinal).ToArray(), true) with { RequiredUnless = "keywords",
+                    ValuesSince = new(DslVocabulary.KeywordsSince) { ["protection"] = DslVocabulary.Batch8bSince } },
                 ["keywords"] = new("strlist", Values: DslVocabulary.Keywords, NonEmpty: true, Since: "0.14", ValuesSince: new(DslVocabulary.KeywordsSince)), // G1: "gains hexproof and indestructible"
                 ["target"] = tgt }, "0.7"),
             ["pump"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }), ["power"] = PumpAmt, ["target"] = tgt, ["toughness"] = PumpAmt }, "0.7"),
@@ -599,9 +603,9 @@ public sealed record V06Tables(
                 new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
                     ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
                     with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
-                spellDefined, DslVocabulary.SpellEffectNodes.Append("search").Append("scry").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0, // 0.3.52 (E6c): scry is implemented in a spell (alone or in a list; 701.22a)
+                spellDefined, DslVocabulary.SpellEffectNodes.Append("choose").Append("search").Append("scry").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0, // 0.3.52 (E6c): scry is implemented in a spell (alone or in a list; 701.22a)
                 EffectsImplementedSince: new() { ["scry"] = DslVocabulary.Batch6a4Since },
-                EffectsSince: new() { ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
+                EffectsSince: new() { ["choose"] = DslVocabulary.Batch8bSince, ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
             ["triggered"] = new(true, false,
                 new()
                 {
@@ -629,8 +633,8 @@ public sealed record V06Tables(
                         ["amountAtLeast"] = Int(false, 1) with { Since = DslVocabulary.Batch4Since }, // 0.3.42 (v0.28, §1.6): deals N or more damage (any source)
                     }),
                 },
-                trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").Append("scry").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["tap"] = DslVocabulary.Batch7aSince, ["scry"] = DslVocabulary.Batch6a4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["moveZone"] = DslVocabulary.Batch6a2Since, ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
+                trigDefined, DslVocabulary.TriggerEffectNodes.Append("choose").Append("search").Append("scry").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
+                EffectsSince: new() { ["choose"] = DslVocabulary.Batch8bSince, ["tap"] = DslVocabulary.Batch7aSince, ["scry"] = DslVocabulary.Batch6a4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["moveZone"] = DslVocabulary.Batch6a2Since, ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since,
                     ["moveZone"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since }), // 0.3.48: moveZone of a chosen permanent only (chosenObjects); 0.3.50: scry
@@ -1133,6 +1137,11 @@ public sealed record V06Tables(
             ["singlesSince"] = DslVocabulary.Batch6bSince, ["sameTargetSince"] = DslVocabulary.EffectListSameTargetSince },
         // 0.3.51 (v0.35, E6b; 611.2c): a spell's pump / grantKeyword / untap on a group: `target` {of: permanent, mode: each} with only these
         // fields (a word that names such a set, e.g. creaturesYouControl, is the same group); list word "group". The set is read once.
+        // E8b (608.2c-d, 702.16a): `choose` (word "you", in an effect list) asks its `choice`; a later effect of the list reads the answer as
+        // {"chosen": kind}; a reference without an earlier `choose` of its kind, or a kind chosen twice, is not implemented. An effect grants
+        // `keyword` with `from` only in a list, from the one chosen colour.
+        ["resolutionChoice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "choose", ["field"] = "choice", ["word"] = "you",
+            ["grant"] = new Dictionary<string, object> { ["node"] = "grantKeyword", ["keyword"] = "protection", ["param"] = "from" } },
         ["spellGroups"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch6bSince, ["of"] = "permanent", ["mode"] = "each",
             ["fields"] = DslVocabulary.SpellGroupFields, ["nodes"] = DslVocabulary.SpellGroupNodes, ["word"] = "group" },
         // 0.3.51 (v0.35, E6b; 608.2c): an effect's `if`, in effect lists of these kinds only. `is`: `of` and `selector` (and nothing of
@@ -1211,7 +1220,7 @@ public sealed record V06Tables(
     { ["anyColors"] = "color", ["anySubtypes"] = "creatureType", ["colors"] = "color", ["subtypes"] = "creatureType" };
     /// <summary>Batch 7b (607.2d): positions a chosen reference joined later: a static's affected group and a castSpell source (`of: spell`).</summary>
     public static readonly Dictionary<string, string> ChosenPositionsSince = new(StringComparer.Ordinal)
-    { ["staticAffected"] = DslVocabulary.Batch7bSince, ["triggerSource"] = DslVocabulary.Batch7bSince };
+    { ["staticAffected"] = DslVocabulary.Batch7bSince, ["triggerSource"] = DslVocabulary.Batch7bSince, ["target"] = DslVocabulary.Batch8bSince, ["count"] = DslVocabulary.Batch8bSince }; // E8b: target, count (an effect list's `choose`)
     /// <summary>Batch 7b: ability kinds that put a named counter (manifest `namedCounters`).</summary>
     public static readonly string[] NamedCounterKinds = { "triggered" };
     /// <summary>0.3.37 (v0.26): positions of nested selectors: they read the outer selector's object (anyOf), its attachments

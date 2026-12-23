@@ -104,6 +104,7 @@ public static class DslVocabulary
             or CardEffect.Discard // 0.3.48: hand to graveyard
             or CardEffect.ReturnLinked // 0.3.49: exile to battlefield
             or CardEffect.UntapGroup => false, // 0.3.51
+        CardEffect.ChooseWord => false, // E8b (608.2d)
         CardEffect.Scry => true, // 0.3.50 (701.22a): cards are put on the bottom of a library (conservative for 605.1a)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
     };
@@ -115,6 +116,7 @@ public static class DslVocabulary
     {
         CardEffect.DrawCards or CardEffect.Search or CardEffect.RollDice => true,
         CardEffect.Discard => true, // 0.3.48 (D83): the player picks among cards in a hand (hidden from the other seats)
+        CardEffect.ChooseWord => false, // E8b: reads nothing hidden (the options are the rules' own lists)
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
         CardEffect.None or CardEffect.DestroyTargetCreature or CardEffect.CounterTargetSpell or CardEffect.GainLife or CardEffect.DamageAny
             or CardEffect.LoseLife or CardEffect.CreateToken or CardEffect.AddCounters or CardEffect.CopyPermanent or CardEffect.CopySpell
@@ -213,7 +215,7 @@ public static class DslVocabulary
           ["addCounters.self"] = Batch2Since, ["addCounters.triggerObject"] = Batch2Since, ["addCounters.equippedCreature"] = Batch2Since, ["pump.triggerObject"] = Batch2Since, ["damage.triggerPlayer"] = Batch2Since, // 0.3.37
           ["transform.self"] = Batch3Since, // 0.3.38 (§4, D73)
           ["attach.triggerObject"] = Batch7aSince, // 0.3.53 (v0.36, E7a): "attach this Equipment to it"
-          ["scry.you"] = Batch6a4Since, // 0.3.50 (v0.34; 701.22a): "scry N" as a triggered ability's one effect (a list of one)
+        ["scry.you"] = Batch6a4Since, // 0.3.50 (v0.34; 701.22a): "scry N" as a triggered ability's one effect (a list of one)
           ["damage.targetCreature"] = Batch3Since, ["damage.targetAny"] = Batch3Since, // 0.3.38 (§7.2, K3; 115.4): a triggered damage's chosen target by its word
           ["mustBlock.targetCreature"] = Batch4Since, ["untap.triggerObject"] = Batch4Since,
           ["destroy.targetPermanent"] = Batch6aSince, ["destroy.targetArtifact"] = Batch6aSince, ["destroy.targetEnchantment"] = Batch6aSince }; // 0.3.47 (v0.31, E6a) // 0.3.42 (§3, D78; 509.1c): Grappling Hook's chosen blocker
@@ -235,9 +237,11 @@ public static class DslVocabulary
             // 0.3.51 (v0.35, E6b; 611.2a, 611.2c): spell continuous effects on the spell's target or on a group, untap a group, Rile's damage, a roll
             "damage.targetCreatureYouControl", "grantKeyword.group", "grantKeyword.targetArtifactOrCreature", "grantKeyword.targetArtifactOrCreatureYouControl", "grantKeyword.targetCreature",
             "grantKeyword.targetCreatureYouControl", "grantKeyword.targetPermanent", "pump.group", "pump.targetCreature", "pump.targetCreatureYouControl", "pump.targetPermanent", "rollDice.you", "untap.group",
-            "search.targetController" }, // 0.3.53 (v0.36, E7a): Path to Exile // 0.3.50: scry (v0.34) // 0.3.49: blinks (v0.33) // 0.3.48: createToken, destroy.targetPermanent, discard
+            "search.targetController",
+            "choose.you", "addCounters.targetCreature", "addCounters.targetCreatureYouControl" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a): Path to Exile // 0.3.50: scry (v0.34) // 0.3.49: blinks (v0.33) // 0.3.48: createToken, destroy.targetPermanent, discard
         ["triggered"] = new[] { "discard.you", "draw.you", "gainLife.you", "loseLife.you", "sacrifice.self", "scry.you", "pump.triggerObject", "rollDice.you",
-            "addCounters.target", "damage.target", "grantKeyword.target", "pump.target", "tap.target" }, // 0.3.53 (v0.36, E7a, D87): "target" = the ability's one chosen target (603.3d) // 0.3.48: discard; 0.3.50: scry (v0.34); 0.3.51: pump.triggerObject, rollDice.you (v0.35, Strength-Testing Hammer)
+            "addCounters.target", "damage.target", "grantKeyword.target", "pump.target", "tap.target",
+            "choose.you", "createToken.you" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a, D87): "target" = the ability's one chosen target (603.3d) // 0.3.48: discard; 0.3.50: scry (v0.34); 0.3.51: pump.triggerObject, rollDice.you (v0.35, Strength-Testing Hammer)
     };
     /// <summary>0.3.46: the spell `targets` a targeted list effect needs (manifest `v06.effectLists.spellTargets`); "its controller"
     /// (gainLife.targetController) is the controller of the spell's creature target (INT-48).</summary>
@@ -251,6 +255,7 @@ public static class DslVocabulary
         ["damage.targetCreatureYouControl"] = "targetCreatureYouControl", ["grantKeyword.targetArtifactOrCreature"] = "targetArtifactOrCreature",
         ["grantKeyword.targetArtifactOrCreatureYouControl"] = "targetArtifactOrCreatureYouControl", ["grantKeyword.targetCreature"] = "targetCreature",
         ["grantKeyword.targetCreatureYouControl"] = "targetCreatureYouControl", ["grantKeyword.targetPermanent"] = "targetPermanent",
+        ["addCounters.targetCreature"] = "targetCreature", ["addCounters.targetCreatureYouControl"] = "targetCreatureYouControl", // E8b
         ["pump.targetCreature"] = "targetCreature", ["pump.targetCreatureYouControl"] = "targetCreatureYouControl", ["pump.targetPermanent"] = "targetPermanent",
     };
     /// <summary>0.3.53 (v0.36, E7a; 608.2h): the spell `targets` a list's search by "its controller" may follow: one permanent target.
@@ -275,7 +280,7 @@ public static class DslVocabulary
     /// <summary>0.3.51 (v0.35, E6b; 611.2c): the effect nodes a spell may apply to a group of permanents (`{of: permanent, mode: each}`
     /// with the fields SpellGroupFields), the set read once as the effect begins. Manifest `v06.spellGroups`.</summary>
     public static readonly string[] SpellGroupNodes = { "grantKeyword", "pump", "untap" };
-    public static readonly string[] SpellGroupFields = { "controller", "mode", "of", "subtypes", "types" };
+    public static readonly string[] SpellGroupFields = { "colors", "controller", "mode", "of", "subtypes", "types" };
     public const int EffectListMax = 2;
     public const string Batch6aSince = "0.31";          // 0.3.47: card batch 6a part 1 (destroy any permanent type by target word)
     public const int Batch6aMinor = 31;
@@ -289,9 +294,15 @@ public static class DslVocabulary
     public const string Batch6bSince = "0.35";          // 0.3.51: card batch 6b (spell continuous effects, effect conditions, dice results tables; D86)
     public const int Batch6bMinor = 35;
     public const string Batch7bSince = "0.37";          // 0.3.54: E7b (chosen type, named counters, counted bonuses, keywords removed, cast or copy; D88)
+    public const string Batch8bSince = "0.37";          // E8b (top of library, payment on resolution, a word chosen as it resolves); set to its own MINOR at the finish
+    /// <summary>E8b: a list shape one ability kind takes from a later MINOR than the others (`kind:node.word`; manifest `v06.effectLists.shapesSince`).</summary>
+    public const string TriggeredTokenShape = "triggered:createToken.you";
+    /// <summary>The MINOR a list shape exists from in this ability kind, or null (since lists do).</summary>
+    public static string? EffectListShapeSince(string kind, string shape) => EffectListShapesSince.GetValueOrDefault(kind + ":" + shape) ?? EffectListShapesSince.GetValueOrDefault(shape);
     /// <summary>0.3.48 (v0.32, D83): effect-list shapes that exist from a later schema MINOR only (manifest `v06.effectLists.shapesSince`).</summary>
     public static readonly Dictionary<string, string> EffectListShapesSince = new(StringComparer.Ordinal)
     {
+        [TriggeredTokenShape] = Batch8bSince, ["choose.you"] = Batch8bSince, ["addCounters.targetCreature"] = Batch8bSince, ["addCounters.targetCreatureYouControl"] = Batch8bSince, // E8b
         ["destroy.targetPermanent"] = Batch6a2Since, ["createToken.you"] = Batch6a2Since, ["createToken.targetController"] = Batch6a2Since,
         ["discard.you"] = Batch6a2Since,
         ["moveZone.targetCreatureYouControl"] = Batch6a3Since, ["moveZone.movedByPreviousEffect"] = Batch6a3Since, // 0.3.49 (v0.33, D84)
@@ -1300,7 +1311,7 @@ public static partial class DslLoader
             {
                 if (extra == null) { why = $"{kind} effect list: createToken: no token registry"; return null; }
                 if (!TryTokenDef(e, cardId, oracleId, extra, out tokId, out string? terr)) { why = $"{kind} effect list: createToken: {terr}"; return null; }
-                if (n < 1) { why = "createToken needs count >= 1"; return null; }
+                if (n < 1 && ComputedOfAny(e) == null) { why = "createToken needs count >= 1"; return null; }
             }
             if (node == "discard" && n < 1) { why = "discard needs count >= 1"; return null; }
             var amt = ComputedOfAny(e);
@@ -1330,6 +1341,7 @@ public static partial class DslLoader
                 // 0.3.53 (v0.36, E7a, D87): the ability's chosen target (its selector is the trigger's TargetSpec), and "its controller may search"
                 ("tap", _) => new AbilityEffect(CardEffect.TapTarget, 0, 1, "permanent", null, null, word),
                 ("addCounters", _) => new AbilityEffect(CardEffect.AddCounters, n, 1, "permanent", null, "p1p1", word),
+                ("choose", _) => EStr("choice") is string chk && DslVocabulary.EntryChooseKinds.Contains(chk) ? new AbilityEffect(CardEffect.ChooseWord, 0, 0, "", null, null, chk) : null, // E8b
                 ("search", _) => new AbilityEffect(CardEffect.Search, 0, 0, "", null, null, word, Search: srch),
                 ("destroy", _) => new AbilityEffect(CardEffect.DestroyTargetCreature, 0, 1, word == "targetPermanent" ? "permanent" : "creature", null, null, word),
                 ("discard", _) => new AbilityEffect(CardEffect.Discard, n, 0, "", "you", null, word), // 0.3.48 (701.9)
@@ -1373,6 +1385,7 @@ public static partial class DslLoader
             if (e.TryGetProperty("if", out var ifEl) && (cond = EffectConditionOf(ifEl)) == null) { why = $"{kind} effect list: '{node}' condition not implemented"; return null; }
             list.Add(ae with { Amount = amt, Optional = EffectFlag(e, "optional"), IfYouDid = EffectFlag(e, "ifYouDid"), IfYouDidNot = EffectFlag(e, "ifYouDidNot"), If = cond });
         }
+        if (E8bLists.UnboundChosen(effects) is string ubc) { why = $"{kind} effect list: {ubc}"; return null; }
         // 0.3.51 (v0.35): several effects may name the spell's one target (the checker gates it by MINOR); at most one target word.
         if (list.Where(x => x.TargetsRequired > 0).Select(x => x.Word).Distinct().Count() > 1 || list.Count(x => x.Word == "target") > 1) { why = $"{kind} effect list with more than 1 targeted effect not implemented"; return null; }
         for (int i = 0; i < list.Count; i++) // 0.3.49: "that card" needs the exile just before it (the checker's blink shape)
@@ -1387,6 +1400,7 @@ public static partial class DslLoader
     {
         groupSel = null;
         string node = e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : "";
+        if (node == "choose") return "you"; // E8b: always the controller (608.2d)
         if (node == "search") return e.TryGetProperty("library", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString()! : ""; // 0.3.53
         if (!e.TryGetProperty("target", out var t)) return "";
         if (kind == "triggered" && V06Tables.TriggerListTargetNodes.Contains(node) && V06Tables.TriggerTargetSpecOf(t) != null) return "target"; // 0.3.53 (v0.36, E7a, D87)
@@ -2724,6 +2738,7 @@ public static partial class DslLoader
     internal static List<string> GrantedKeywordsOf(JsonElement e)
     {
         var l = new List<string>();
+        if (E8bLists.ProtectionFromChosen(e)) { l.Add(Keywords.ProtectionPrefix + Selectors.ChosenPrefix + "color"); return l; } // E8b (702.16a): bound as it resolves
         if (e.TryGetProperty("keywords", out var ks) && ks.ValueKind == JsonValueKind.Array)
             foreach (var k in ks.EnumerateArray()) { if (k.ValueKind == JsonValueKind.String && !l.Contains(k.GetString()!.ToLowerInvariant())) l.Add(k.GetString()!.ToLowerInvariant()); }
         else if (e.TryGetProperty("keyword", out var k1) && k1.ValueKind == JsonValueKind.String) l.Add(k1.GetString()!.ToLowerInvariant());

@@ -252,6 +252,12 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("Scry failed: " + r.Rejection?.Reason);
                 continue;
             }
+            if (eng.Pending is ChooseWordRequest cwr) // E8b: the first word
+            {
+                var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[0]));
+                if (!wr.Ok) throw new Exception("ChooseWord failed: " + wr.Rejection?.Reason);
+                continue;
+            }
             if (eng.Pending is ChooseObjectsRequest cor) // 0.3.48: the first Count options
             {
                 var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.Take(cor.Count).ToImmutableArray()));

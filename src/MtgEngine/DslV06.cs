@@ -499,6 +499,14 @@ public sealed class V06Checker
                 if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
                 if (allStr && spec.ImplLen != null && len > 0 && len != spec.ImplLen) Fail(RejectionCauses.Unimplemented, $"'{name}' with {len} entries not implemented");
                 break;
+            case "chosenColors": // E8b (702.16a, 608.2d): protection's quality in an effect: exactly [{"chosen": "color"}]
+                if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() == 0) { Fail(RejectionCauses.Structure, $"'{name}' must be a non-empty array"); break; }
+                foreach (var cc in v.EnumerateArray())
+                    if (cc.ValueKind == JsonValueKind.String)
+                    { if (!spec.Values!.Contains(cc.GetString()!, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{cc.GetString()}' unknown"); }
+                    else if (!E8bLists.IsChosenColor(cc)) Fail(RejectionCauses.Structure, $"'{name}' holds colours or {{\"chosen\": \"color\"}}");
+                if (v.GetArrayLength() != 1 || v[0].ValueKind == JsonValueKind.String) Fail(RejectionCauses.Unimplemented, "an effect granting protection from anything but one chosen colour not implemented");
+                break;
             case "colorCombos": // 0.3.38 (v0.27, §3.3): addMana combinations, e.g. [["R","R"],["R","W"],["W","W"]]
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array of colour lists"); break; }
                 {
@@ -963,7 +971,7 @@ public sealed class V06Checker
         bool isList = InVersion(DslVocabulary.Batch5bSince) && DslVocabulary.EffectListShapes.TryGetValue(kind, out var lshapes) && lenOk
             && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("node", out var xn) && xn.ValueKind == JsonValueKind.String
                 && ListWordOfEffect(xn.GetString()!, x, kind) is { } xw && lshapes.Contains(xn.GetString() + "." + xw)
-                && !(DslVocabulary.EffectListShapesSince.TryGetValue(xn.GetString() + "." + xw, out var lss) && !InVersion(lss))); // 0.3.48 (v0.32)
+                && !(DslVocabulary.EffectListShapeSince(kind, xn.GetString() + "." + xw) is { } lss && !InVersion(lss))); // 0.3.48 (v0.32)
         if (count > ak.MaxEffects && !isList) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if (isList) { }
         else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
@@ -1018,6 +1026,14 @@ public sealed class V06Checker
             { Fail(RejectionCauses.Unimplemented, $"addCounters kind '{nkEl.GetString()}' not implemented in a {kind}"); continue; }
             if (V06Tables.EffectSlotKinds.TryGetValue(node, out var esk) && esk.FirstOrDefault(x => e.TryGetProperty(x.Key, out _) && !x.Value.Contains(kind)) is { Key: not null } bsk)
             { Fail(RejectionCauses.Unimplemented, $"{node} '{bsk.Key}' not implemented in a {kind}"); continue; }
+            // E8b (manifest resolutionChoice): protection and its `from` go together, in an effect list only (the colour is chosen before it).
+            if (node == "grantKeyword" && F.Count == before && InVersion(DslVocabulary.Batch8bSince))
+            {
+                bool prot = e.TryGetProperty("keyword", out var pk) && pk.ValueKind == JsonValueKind.String && pk.GetString() == "protection";
+                if (prot != e.TryGetProperty("from", out _)) { Fail(RejectionCauses.Slot, "protection and 'from' go together"); continue; }
+                if (prot && e.TryGetProperty("keywords", out _)) { Fail(RejectionCauses.Unimplemented, "protection together with 'keywords' not implemented"); continue; }
+                if (prot && !isList) { Fail(RejectionCauses.Unimplemented, $"an effect granting protection outside an effect list not implemented"); continue; }
+            }
             // 0.3.49 (v0.33, D84): zone returns (manifest zoneReturns), judged whole.
             if (node == "moveZone" && F.Count == before && InVersion(DslVocabulary.Batch6a3Since) && ZoneReturnShape(e, kind, isList, owner, v) is bool zr)
             {
@@ -1064,6 +1080,7 @@ public sealed class V06Checker
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmounts(v, null); // 0.3.51 (v0.35, E6b)
+        if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.UnboundChosen(v) is string ub) Fail(RejectionCauses.Unimplemented, ub); // E8b
     }
 
     /// <summary>0.3.46 (v0.30, D81): a list effect's shape; a spell's targeted effect uses its `targets`, and "its controller"
@@ -1076,6 +1093,7 @@ public sealed class V06Checker
     /// "targetController" for a search by that player, else its target's word; null = no list shape.</summary>
     private string? ListWordOfEffect(string node, JsonElement e, string kind)
     {
+        if (node == "choose" && InVersion(DslVocabulary.Batch8bSince)) return "you"; // E8b
         if (InVersion(DslVocabulary.Batch7aSince))
         {
             if (kind == "spell" && node == "search") return e.TryGetProperty("library", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString() : null;
@@ -1143,7 +1161,7 @@ public sealed class V06Checker
                 { Fail(RejectionCauses.Unimplemented, "a results row effect with 'ifYouDid', 'ifYouDidNot' or 'if' not implemented"); return; }
                 string? w = e.TryGetProperty("target", out var t) ? ListWordOf(node, t, kind) : null;
                 if (w == null || w.StartsWith("target", StringComparison.Ordinal) || !DslVocabulary.EffectListShapes[kind].Contains(node + "." + w)
-                    || (DslVocabulary.EffectListShapesSince.TryGetValue(node + "." + w, out var lss) && !InVersion(lss)))
+                    || (DslVocabulary.EffectListShapeSince(kind, node + "." + w) is { } lss && !InVersion(lss)))
                 { Fail(RejectionCauses.Unimplemented, $"a results row effect '{node}' with target '{w}' not implemented (untargeted effect-list shapes only)"); return; }
             }
             ComputedAmounts(kind, ef, false);

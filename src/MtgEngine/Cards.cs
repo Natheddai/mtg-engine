@@ -117,6 +117,9 @@ public enum CardEffect
     /// controller). The player looks at the top N cards of their library (all of them if fewer, 609.3) and answers one ScryRequest:
     /// the cards for the bottom in order and the rest on top in order; one LibraryScriedEvent (I8). Scry 0 is nothing (701.22b).</summary>
     Scry,
+    /// <summary>E8b (608.2d, 105.4, 205.3m): the controller chooses a colour or a creature type as the effect is reached (Word: color |
+    /// creatureType); later effects of the same run read it as {"chosen": kind} (AbilityRun.ChosenColor / ChosenType).</summary>
+    ChooseWord,
     /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
     /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
     UntapGroup,

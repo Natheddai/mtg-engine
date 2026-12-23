@@ -332,6 +332,7 @@ public static class Describe
             },
             CardEffect.EffectList when e.List is { } el => ListText(el, name, db, targetSpec, eventKind), // 0.3.46 (v0.30, D81)
             CardEffect.Discard => e.Value == 1 ? "discard a card" : $"discard {NumberWord(e.Value)} cards", // 0.3.48 (701.9)
+            CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
             CardEffect.Scry => $"scry {e.Value}", // 0.3.50 (701.22a)
             CardEffect.CreateToken when e.TokenId != null => (e.Word == "targetController" ? "its controller creates " : "create ") // 0.3.48: in a list
                 + TappedToken(TokenPhrase(e.TokenId, e.Amount != null ? int.MinValue : e.Value, db), e.Tapped),
@@ -418,6 +419,7 @@ public static class Describe
     private static string? CounterTarget(AbilityEffect e, string name, string? targetSpec) => e.Word switch
     {
         "targetCreature" => TargetCreature(e.TargetQuality),
+        "targetCreatureYouControl" => "target creature you control", // E8b
         "target" when targetSpec != null => TargetPhrase(targetSpec), // 0.3.53 (v0.36, D87): the trigger's one chosen target
         "self" => name,
         "host" => "equipped creature",
