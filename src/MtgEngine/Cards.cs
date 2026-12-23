@@ -133,6 +133,8 @@ public enum CardEffect
     PutBackOnTop,
     /// <summary>E9b (701.8a-b): "destroy all [group]" in a triggered list: GroupSelector, matched once as the effect is applied.</summary>
     DestroyGroup,
+    /// <summary>E9b (701.34a): any number of permanents and/or players with a counter, chosen as it resolves; one more of each kind there.</summary>
+    Proliferate,
     /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
     /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
     UntapGroup,

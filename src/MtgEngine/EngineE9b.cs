@@ -10,7 +10,7 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE9bTests): indestructible permanents are destroyed; a victim exiled instead isn't counted;
     /// victims leave one event at a time.</summary>
-    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16, PrintedPower = 32, WardsOneByOne = 64, WhatTheCreatureWas = 128, FollowHost = 256 }
+    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16, PrintedPower = 32, WardsOneByOne = 64, WhatTheCreatureWas = 128, FollowHost = 256, OneKindOnly = 512, NoPoisonLoss = 1024 }
     internal E9bAblation TestE9bAblation { get; set; }
 
     /// <summary>701.21a: "that player sacrifices a permanent of their choice": chosen as it resolves (no target), among the permanents that player
@@ -69,6 +69,52 @@ public sealed partial class GameEngine
         if (e.Value <= 0 || !State.Objects.TryGetValue(run.SourceId, out var o) || o.Zone != Zone.Battlefield) return RunTail(next, null);
         int seq = Append(new CounterChangedEvent(0, run.SourceId, o.PlusOneCounters + e.Value)).Seq;
         return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = seq } } : next, null);
+    }
+
+    /// <summary>701.34a, 122.1: every permanent (anyone's, hexproof or not: no targets) and living player with a counter, now (I18).</summary>
+    private (ImmutableArray<int> Permanents, ImmutableArray<int> Players) ProliferateNow()
+        => (State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && !KindsOn(o).IsEmpty).ToImmutableArray(),
+            State.Players.Where(p => p.IsAlive && p.PoisonCounters > 0).Select(p => p.Index).ToImmutableArray());
+    private static ImmutableArray<string> KindsOn(GameObject o)
+        => (o.PlusOneCounters > 0 ? new[] { "p1p1" } : Array.Empty<string>()).Concat((NamedCounters.Visible(o) ?? ImmutableArray<NamedCounter>.Empty).Where(c => c.Count > 0).Select(c => c.Name)).ToImmutableArray();
+    private bool RunProliferate(AbilityRun run, AbilityEffect e, ReplacementTail next)
+        => State.Players[run.Controller].IsAlive ? AskProliferate(new PendingEffectChoice(run, e, next, run.Controller), null) : RunTail(next, null);
+    /// <summary>Asked on resolution; nothing with a counter: not asked. A player leaving: asked again from live state (800.4a).</summary>
+    private bool AskProliferate(PendingEffectChoice ec, DecisionRequest? asked)
+    {
+        var (perms, players) = ProliferateNow();
+        if (perms.IsEmpty && players.IsEmpty) { _effectChoice = null; bool done = RunTail(ec.Next, null); return asked != null || done; }
+        _effectChoice = ec;
+        Pending = asked is ProliferateRequest q && q.Permanents.SequenceEqual(perms) && q.Players.SequenceEqual(players) ? q
+            : new ProliferateRequest(NextReq(), ec.Player, ec.Run.SourceId, perms, players, $"{Cards.Get(ec.Run.DefId).Name}: proliferate (701.34a)");
+        return false;
+    }
+    /// <summary>One action: every count is read before the first counter event; state-based actions and triggers come after the last (704.3).</summary>
+    private SubmitResult SubmitProliferate(ProliferateRequest req, ProliferateResponse resp)
+    {
+        var ec = _effectChoice;
+        if (ec == null || ec.Effect.Effect != CardEffect.Proliferate || ec.Player != req.PlayerIndex) return SubmitResult.Fail("No matching proliferate in progress (stale request).");
+        var (perms, players) = ProliferateNow();
+        var ids = resp.Permanents.IsDefault ? ImmutableArray<int>.Empty : resp.Permanents;
+        var who = resp.Players.IsDefault ? ImmutableArray<int>.Empty : resp.Players;
+        if (ids.Distinct().Count() != ids.Length || who.Distinct().Count() != who.Length) return SubmitResult.Fail("Choose each permanent and player at most once (701.34a).");
+        foreach (int id in ids) if (!perms.Contains(id)) return SubmitResult.Fail($"Object #{id} is not a permanent with a counter.");
+        foreach (int p in who) if (!players.Contains(p)) return SubmitResult.Fail($"Player {p} is not a player with a counter.");
+        _effectChoice = null;
+        Pending = null;
+        var more = ids.SelectMany(id => KindsOn(State.Objects[id]).Take((TestE9bAblation & E9bAblation.OneKindOnly) != 0 ? 1 : int.MaxValue)
+                .Select(k => (GameEvent)NamedCounters.Changed(State.Objects[id], k, NamedCounters.CountOf(State.Objects[id], k) + 1)))
+            .Concat(who.Select(p => new PlayerCounterChangedEvent(0, p, "poison", State.Players[p].PoisonCounters + 1))).ToList();
+        foreach (var ev in more) Append(ev);
+        RunTail(ec.Next, null);
+        if (Pending != null || Paused()) return SubmitResult.Success();
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+    /// <summary>TEST-ONLY: poison counters given together (no card gives the first one yet).</summary>
+    internal void TestSetPoison(params (int Player, int Count)[] to)
+    {
+        foreach (var (p, n) in to) Append(new PlayerCounterChangedEvent(0, p, "poison", n));
     }
 
     /// <summary>Row 10 (603.10a doesn't reach the "if", which is judged on resolution): the graveyard card's characteristics match (I21).</summary>

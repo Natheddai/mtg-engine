@@ -381,6 +381,7 @@ public sealed partial class GameEngine
             CommanderZoneChoiceRequest cz => new[] { cz.ObjectId },
             AbilityCostChoiceRequest ac => ac.Options.SelectMany(o => o),
             ChooseObjectsRequest co => co.Options, // 0.3.48 (D83): what this seat chooses among: permanents on the battlefield (public), or, when Ordered, its own hand (W5: to that seat only)
+            ProliferateRequest pl => pl.Permanents, // E9b (701.34a): permanents on the battlefield (public)
             LibraryLookRequest ll => ll.Cards, // E8b (701.20e, W5): the top of the seat's own library, to that seat only
             ScryRequest sc => sc.Cards, // 0.3.50 (701.22a): the top of the seat's own library, to that seat only
             _ => Array.Empty<int>(),

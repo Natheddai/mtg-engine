@@ -74,6 +74,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
 [JsonDerivedType(typeof(CastProhibitedEvent), "castProhibited")]
 [JsonDerivedType(typeof(AdditionalLandEvent), "additionalLand")]
+[JsonDerivedType(typeof(PlayerCounterChangedEvent), "playerCounterChanged")]
 [JsonDerivedType(typeof(EnduringStoryEvent), "enduringStory")]
 [JsonDerivedType(typeof(ExtraPhaseAddedEvent), "extraPhaseAdded")]
 [JsonDerivedType(typeof(AttackerAddedEvent), "attackerAdded")]
@@ -301,6 +302,7 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
 /// the resolution of stack object <paramref name="SourceStackId"/>; the player set ("your opponents") is fixed at resolution.</summary>
 public sealed record CastProhibitedEvent(int Seq, int PlayerIndex, int SourceStackId) : GameEvent(Seq);
 /// <summary>E8a row 1 (702.195a): this player has an enduring story for the rest of the game.</summary>
+public sealed record PlayerCounterChangedEvent(int Seq, int PlayerIndex, string Kind, int NewCount) : GameEvent(Seq); // E9b (122.1): absolute (I3); poison is the only kind modelled
 public sealed record EnduringStoryEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 /// <summary>E8a row 8 (305.2): the player may play Count additional lands this turn. Several add up.</summary>
 public sealed record AdditionalLandEvent(int Seq, int PlayerIndex, int Count, int SourceStackId) : GameEvent(Seq);
@@ -403,6 +405,7 @@ public static class EventApplier
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
             AdditionalLandEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { ExtraLandsThisTurn = s.Players[e.PlayerIndex].ExtraLandsThisTurn + e.Count }) },
+            PlayerCounterChangedEvent { Kind: "poison" } e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { PoisonCounters = e.NewCount }) },
             EnduringStoryEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { HasEnduringStory = true }) },
             CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
             ExtraPhaseAddedEvent => s with { ExtraCombats = s.ExtraCombats + 1 },

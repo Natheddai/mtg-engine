@@ -205,6 +205,7 @@ public sealed partial class GameEngine
         var ec = _effectChoice!;
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
         if (IsPlayerSacrifice(ec.Effect) && ec.Run.Controller == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; } // E9b (800.4a): the ability left with its controller
+        if (ec.Effect.Effect == CardEffect.Proliferate) return AskProliferate(ec, asked); // E9b: asked again without the leaver
         if (ec.Effect.Effect == CardEffect.ChooseWord) { Pending = asked; return false; } // E8b (W1): the options are the rules' own lists
         if (ec.Effect.Effect == CardEffect.LookTop) { Pending = asked; return false; } // E8b (W1): the looker's own library is unchanged by another's leaving
         if (ec.Effect.Effect == CardEffect.PayMana) return RecheckResolutionPayAfterLeave(asked); // E8b (W1)

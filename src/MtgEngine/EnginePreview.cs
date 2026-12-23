@@ -225,6 +225,7 @@ public sealed partial class GameEngine
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
+        [typeof(ProliferateRequest)] = true, // E9b: nothing chosen
         [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
         [typeof(ChooseWordRequest)] = true, // E8b: the first word listed
         [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
@@ -406,6 +407,10 @@ public sealed partial class GameEngine
                 case ChooseWordRequest cwq when !cwq.Options.IsEmpty: // E8b (608.2d): the player is not asked
                     run.Choose(cwq.PlayerIndex, "608.2d", $"{cwq.Description} → the first option listed: {cwq.Options[0]}");
                     resp = new ChooseWordResponse(cwq.RequestId, cwq.PlayerIndex, cwq.Options[0]);
+                    break;
+                case ProliferateRequest plq: // E9b (701.34a): the player is not asked; none is a legal choice
+                    run.Choose(plq.PlayerIndex, "701.34a", $"{plq.Description} → nothing chosen");
+                    resp = new ProliferateResponse(plq.RequestId, plq.PlayerIndex, ImmutableArray<int>.Empty, ImmutableArray<int>.Empty);
                     break;
                 case LibraryLookRequest lq: // E8b (701.20e): a redacted library; nothing is taken or revealed
                     run.Choose(lq.PlayerIndex, "701.20e", $"{lq.Description} → no card taken");

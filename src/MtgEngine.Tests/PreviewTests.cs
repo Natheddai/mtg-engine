@@ -111,6 +111,7 @@ public static class PreviewTests
                     AbilityManaPaymentRequest { SourceStackId: not null } am => new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, 0),
                     CommanderZoneChoiceRequest c => new CommanderZoneChoiceResponse(c.RequestId, c.PlayerIndex, true),
                     DiscardRequest dr => new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()),
+                    ProliferateRequest pl => new ProliferateResponse(pl.RequestId, pl.PlayerIndex, pl.Permanents, pl.Players), // E9b
                     LibraryLookRequest ll => new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty), // E8b
                     ChooseWordRequest cw => new ChooseWordResponse(cw.RequestId, cw.PlayerIndex, cw.Options[0]), // E8b
                     ChooseObjectsRequest co => new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.Take(co.Count).ToImmutableArray()),

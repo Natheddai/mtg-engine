@@ -1319,6 +1319,7 @@ public sealed partial class GameEngine
             (ReplacementOrderRequest ror, ReplacementOrderResponse roresp) => SubmitReplacementOrder(ror, roresp),
             (DiscardRequest dr, DiscardResponse dresp) => dr.Reason != null && _effectChoice != null ? SubmitEffectDiscard(dr, dresp) : SubmitDiscard(dr, dresp), // 0.3.48 (D83)
             (ChooseObjectsRequest cor, ChooseObjectsResponse coresp) => SubmitChooseObjects(cor, coresp), // 0.3.48 (D83)
+            (ProliferateRequest plr, ProliferateResponse plresp) => SubmitProliferate(plr, plresp), // E9b
             (LibraryLookRequest llr, LibraryLookResponse llresp) => SubmitLibraryLook(llr, llresp), // E8b
             (ChooseWordRequest cwr, ChooseWordResponse cwresp) => SubmitChooseWord(cwr, cwresp), // E8b
             (ScryRequest scr, ScryResponse scresp) => SubmitScry(scr, scresp), // 0.3.50 (v0.34; 701.22a)
@@ -4149,6 +4150,7 @@ public sealed partial class GameEngine
             if (!pl.IsAlive) continue;
             if (pl.Life <= 0) losers.Add((pl.Index, "704.5a: life 0 or less"));
             else if (pl.AttemptedDrawFromEmpty) losers.Add((pl.Index, "704.5b: drew from an empty library"));
+            else if (pl.PoisonCounters >= 10 && (TestE9bAblation & E9bAblation.NoPoisonLoss) == 0) losers.Add((pl.Index, "704.5c: ten or more poison counters"));
             // CZ (704.6c, 903.10a): 21 or more combat damage from one commander. A leaver's commander still counts (Q4, D-entry).
             else if (pl.CommanderDamage?.Any(d => d.Amount >= 21) == true) losers.Add((pl.Index, "704.6c: 21 combat damage from one commander"));
         }

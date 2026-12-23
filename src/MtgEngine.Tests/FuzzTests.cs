@@ -422,7 +422,7 @@ public static partial class FuzzTests
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
-        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null } => eng.Pending.PlayerIndex, _ => null }; // 0.3.50: scry
+        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, ProliferateRequest pl => pl.PlayerIndex, ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null } => eng.Pending.PlayerIndex, _ => null }; // 0.3.50: scry
         if (ecReq != eng.StagedEffectChoicePlayer)
             throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
@@ -693,6 +693,11 @@ public static partial class FuzzTests
                         var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, mix.Take(k).ToImmutableArray(), mix.Skip(k).ToImmutableArray()));
                         if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                         break;
+                    }
+                case ProliferateRequest plr: // E9b: a seeded subset
+                    {
+                        var pr1 = eng.SubmitDecision(new ProliferateResponse(plr.RequestId, plr.PlayerIndex, plr.Permanents.Where(_ => rng.Next(2) == 0).ToImmutableArray(), plr.Players.Where(_ => rng.Next(2) == 0).ToImmutableArray()));
+                        if (!pr1.Ok) throw new Exception("Proliferate: " + pr1.Rejection?.Reason); break;
                     }
                 case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
                     {
@@ -1237,6 +1242,11 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                     break;
                 }
+                case ProliferateRequest plr: // E9b: a seeded subset
+                    {
+                        var pr1 = eng.SubmitDecision(new ProliferateResponse(plr.RequestId, plr.PlayerIndex, plr.Permanents.Where(_ => rng.Next(2) == 0).ToImmutableArray(), plr.Players.Where(_ => rng.Next(2) == 0).ToImmutableArray()));
+                        if (!pr1.Ok) throw new Exception("Proliferate: " + pr1.Rejection?.Reason); break;
+                    }
                 case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
                     {
                         var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;

@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE9bTests
 {
     internal const string V = DslVocabulary.Batch9bSince;
-    private static readonly string[] ShapeFiles = { "ori", "michiko", "hammers", "auron", "oathkeeper" };
+    private static readonly string[] ShapeFiles = { "ori", "michiko", "hammers", "auron", "oathkeeper", "karns-bastion" };
     internal static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9b-" + f + ".json"));
     private static string Perm(string id, string types, string abilities, string more = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + ",\"abilities\":[" + abilities + "]}";
@@ -28,6 +28,7 @@ public static class BatchE9bTests
         Add(Shape("ori")); Add(Shape("ori").Replace("ori_plate_stacker", "e9_ori").Replace("{5}{W}{W}", "{0}"));
         Add(Shape("michiko")); Add(Shape("hammers")); Add(Shape("auron"));
         Add(Shape("hammers").Replace("hammers_of_moradin", "e9_tapper").Replace("{2}{W}", "{0}").Replace("\"on\":\"attacks\"", "\"on\":\"entersBattlefield\"").Replace("{\"kind\":\"keyword\",\"keyword\":\"myriad\"},", ""));
+        Add(Shape("karns-bastion")); Add(Shape("karns-bastion").Replace("\"karns_bastion\"", "\"e9_bastion\"").Replace("{4}", "{0}").Replace("\"types\":[\"Land\"]", "\"manaCost\":\"{0}\",\"types\":[\"Artifact\"]"));
         Add(Shape("oathkeeper")); Add(Shape("oathkeeper").Replace("oathkeeper_takenos_daisho", Oa).Replace("{3}", "{0}").Replace("{2}", "{0}"));
         Add("{\"schemaVersion\":\"0.5\",\"cards\":[{\"id\":\"e9_clone\",\"oracleId\":\"e9_clone\",\"name\":\"e9_clone\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[],"
             + "\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":\"targetCreature\"}]}}]}");
@@ -742,6 +743,87 @@ public static class BatchE9bTests
         }
         foreach (bool reverse in new[] { false, true }) { Run("e9_sam", reverse, E9bAblation.None); Run("e9_bear", reverse, E9bAblation.None); }
         B1ProtectionTests.Fails(() => Run("e9_bear", false, E9bAblation.FollowHost), "ablation: followed into the graveyard");
+    }
+
+    // ------------------------------------------------------------------------------------------------ Karn's Bastion (row 1)
+    /// <summary>Activates the {0} Bastion and stops at the question; null: none was asked.</summary>
+    private static ProliferateRequest? AskBastion(GameEngine eng)
+    {
+        Ok(ActivatedAbilityTests.Act(eng, 0, One(eng, "e9_bastion"), 1));
+        Settle(eng, q => q is ProliferateRequest);
+        return eng.Pending as ProliferateRequest;
+    }
+    private static SubmitResult Pro(GameEngine eng, ProliferateRequest r, int[] perms, params int[] players)
+        => eng.SubmitDecision(new ProliferateResponse(r.RequestId, r.PlayerIndex, perms.ToImmutableArray(), players.ToImmutableArray()));
+    private static GameEngine Bastion(ulong seed, int players, string[] mine, params string[] theirs) => Setup(seed, players, new[] { "e9_bastion" }.Concat(mine).ToArray(), theirs);
+
+    /// <summary>701.34a, 122.1: one more of each kind already there; an opponent's permanent and a player count; what isn't chosen, has no counter or
+    /// isn't on the battlefield is left alone; duplicates and strangers are refused (I15).</summary>
+    [MtgTest]
+    public static void Test_E9b_Proliferate_OneMoreOfEachKind()
+    {
+        void Run(E9bAblation ab)
+        {
+            var eng = Bastion(49090, 3, new[] { "e9_bear", "e9_rock", "e9_ogre" }, "e9_golem", "e9_bear");
+            eng.TestE9bAblation = ab;
+            int bear = One(eng, "e9_bear"), rock = One(eng, "e9_rock"), golem = One(eng, "e9_golem", 1), plain = One(eng, "e9_bear", 1), ogre = One(eng, "e9_ogre");
+            eng.TestSetCounters(bear, 2); eng.TestSetCounters(bear, 1, "charge"); eng.TestSetCounters(rock, 3, "charge"); eng.TestSetCounters(golem, 1); eng.TestSetCounters(ogre, 1);
+            eng.TestMoveObject(ogre, Zone.Graveyard); Settle(eng);
+            eng.TestSetPoison((1, 4), (2, 1));
+            var r = AskBastion(eng) ?? throw new Exception("asked");
+            Assert.True(r.PlayerIndex == 0 && r.Permanents.ToHashSet().SetEquals(new[] { bear, rock, golem }) && r.Players.SequenceEqual(new[] { 1, 2 }), "everything with a counter, no more");
+            foreach (var (p, w) in new[] { (new[] { bear, bear }, new int[0]), (new[] { plain }, new int[0]), (new[] { ogre }, new int[0]), (new int[0], new[] { 1, 1 }), (new int[0], new[] { 0 }) })
+                Assert.True(!Pro(eng, r, p, w).Ok, "refused");
+            Ok(Pro(eng, r, new[] { bear, golem }, 1)); Settle(eng);
+            int N(int id, string k) => NamedCounters.CountOf(O(eng, id), k);
+            Assert.Equal((3, 2), (N(bear, "p1p1"), N(bear, "charge")), "one of each kind");
+            Assert.Equal((3, 2), (N(rock, "charge"), N(golem, "p1p1")), "not chosen; the opponent's");
+            Assert.Equal((5, 1, 0), (eng.State.Players[1].PoisonCounters, eng.State.Players[2].PoisonCounters, eng.State.Players[0].PoisonCounters), "players");
+            Finish(eng);
+        }
+        Run(E9bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E9bAblation.OneKindOnly), "ablation: one kind only");
+    }
+
+    /// <summary>701.34a: choosing nothing is legal; with no counter anywhere nobody is asked. A chooser or another player leaving while asked.</summary>
+    [MtgTest]
+    public static void Test_E9b_Proliferate_NothingAndLeaving()
+    {
+        var none = Bastion(49091, 2, new[] { "e9_bear" });
+        Assert.True(AskBastion(none) == null && none.State.Stack.IsEmpty, "not asked"); Finish(none);
+        var eng = Bastion(49092, 2, new[] { "e9_bear" }); eng.TestSetCounters(One(eng, "e9_bear"), 1);
+        int log = eng.Log.Count;
+        Ok(Pro(eng, AskBastion(eng)!, Array.Empty<int>())); Settle(eng);
+        Assert.True(!eng.Log.Skip(log).Any(e => e is CounterChangedEvent), "nothing chosen"); Finish(eng);
+        foreach (int leaver in new[] { 0, 1 })
+        {
+            var l = Bastion(49093, 3, new[] { "e9_bear" }, "e9_golem");
+            l.TestSetCounters(One(l, "e9_bear"), 1); l.TestSetCounters(One(l, "e9_golem", 1), 1); l.TestSetPoison((1, 2));
+            Assert.Equal(2, AskBastion(l)!.Permanents.Length, "both");
+            l.LeavePlayer(leaver);
+            if (leaver == 0) Assert.True(l.Pending is not ProliferateRequest, "the ability left with its controller");
+            else Assert.True(l.Pending is ProliferateRequest { Permanents.Length: 1, Players.Length: 0 }, "asked again without the leaver");
+            Settle(l); Finish(l);
+        }
+    }
+
+    /// <summary>704.5a, 704.5c, 704.3: players reaching ten poison together lose together; ten poison and 0 life are found in the same check.</summary>
+    [MtgTest]
+    public static void Test_E9b_Proliferate_TenPoisonLoses()
+    {
+        void Run(E9bAblation ab)
+        {
+            var eng = Bastion(49094, 4, Array.Empty<string>()); eng.TestE9bAblation = ab;
+            eng.TestSetPoison((1, 9), (2, 9), (3, 8));
+            Ok(Pro(eng, AskBastion(eng)!, Array.Empty<int>(), 1, 2, 3)); Settle(eng);
+            Assert.True(!eng.State.Players[1].IsAlive && !eng.State.Players[2].IsAlive && eng.State.Players[3].IsAlive, "ten loses, nine doesn't");
+            Finish(eng);
+            var both = Bastion(49095, 3, Array.Empty<string>()); both.TestE9bAblation = ab;
+            both.TestSetPoison((0, 10), (1, 10)); both.TestSetLife(2, 0);
+            Assert.True(both.State.Players.All(p => !p.IsAlive), "all at once: a draw (104.4a)");
+        }
+        Run(E9bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E9bAblation.NoPoisonLoss), "ablation: poison doesn't lose");
     }
 
     /// <summary>The loader and the manifest oracle agree on every one-step change of the shape files (a field dropped, a string or number

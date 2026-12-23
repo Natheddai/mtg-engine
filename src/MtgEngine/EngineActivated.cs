@@ -81,7 +81,7 @@ public sealed partial class GameEngine
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
         or ManaSourcesRequest { SourceStackId: not null } // E8b (608.2g)
-        or ChooseWordRequest or LibraryLookRequest; // E8b
+        or ChooseWordRequest or LibraryLookRequest or ProliferateRequest; // E8b
 
     private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
 
@@ -623,6 +623,8 @@ public sealed partial class GameEngine
             case CardEffect.Scry: // 0.3.50 (v0.34; 701.22a)
             case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
+            case CardEffect.Proliferate: // E9b (701.34a)
+                return RunProliferate(run, e, next);
             case CardEffect.ChooseWord: // E8b (608.2d)
                 return RunChooseWord(run, e, next);
             case CardEffect.PayMana: // E8b (118.12): chosen and payable; the "you may" was answered yes

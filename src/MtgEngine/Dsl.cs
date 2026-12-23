@@ -110,6 +110,7 @@ public static class DslVocabulary
         CardEffect.WhenPaid => false, // E8b (603.12): its attach moves no card
         CardEffect.PutBackOnTop => true, // E8b (401.4)
         CardEffect.DestroyGroup => false, // E9b
+        CardEffect.Proliferate => false, // E9b
         CardEffect.LookTop => true, // E8b (701.20e)
         CardEffect.Scry => true, // 0.3.50 (701.22a): cards are put on the bottom of a library (conservative for 605.1a)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
@@ -126,6 +127,7 @@ public static class DslVocabulary
         CardEffect.WhenPaid => false, // E8b: an attach
         CardEffect.PutBackOnTop => true, // E8b: a hand
         CardEffect.DestroyGroup => false, // E9b: permanents are public
+        CardEffect.Proliferate => false, // E9b: counters are public
         CardEffect.LookTop => true, // E8b: the top of a library
         CardEffect.ChooseWord => false, // E8b: reads nothing hidden (the options are the rules' own lists)
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
@@ -1714,6 +1716,7 @@ public static partial class DslLoader
             if (selfT && az == Zone.Hand) return new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.SelfFromGraveyard, Destination: az);
             why = "activated effect 'moveZone' with this target not implemented"; return null;
         }
+        if (v06Words && node == "proliferate") return new AbilityEffect(CardEffect.Proliferate, 0, 0, "", null, null, ""); // E9b (701.34a): no target
         if (v06Words && node == "removeKeyword") // batch 7b (113.10b, 611.2c): "[group] lose [keywords] until end of turn"
         {
             if (!e.TryGetProperty("target", out var rkT) || !V06Tables.IsSpellGroupShape(rkT)) { why = "removeKeyword with this target not implemented"; return null; }
