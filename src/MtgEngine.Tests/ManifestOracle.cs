@@ -491,15 +491,19 @@ public sealed class ManifestOracle
         foreach (var s in specs.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
         {
             if (!InVersion(s.Value)) continue;
+            // E8a row 9 (creatureOnlySince): neither needed nor allowed when the sibling `types` has no Creature
+            bool noncreature = Prop(s.Value, "creatureOnlySince", out var cos) && int.Parse(cos.GetString()!.Split('.')[1]) <= minor
+                && Prop(obj, "types", out var tys) && tys.ValueKind == JsonValueKind.Array && !tys.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "Creature");
             if (!obj.TryGetProperty(s.Name, out var v))
             {
                 // 0.3.11 (schema 0.12): "requiredUnless": a required field is excused when the named sibling is present (and in version).
                 // 0.3.38: the value may list several siblings with '|' (addMana color: couldProduce|combinations).
                 bool excused = Prop(s.Value, "requiredUnless", out var ru) && ru.GetString()!.Split('|')
                     .Any(u => obj.TryGetProperty(u, out _) && specs.TryGetProperty(u, out var us) && InVersion(us));
-                if (Flag(s.Value, "required") && !excused) Bad("Structure");
+                if (Flag(s.Value, "required") && !excused && !noncreature) Bad("Structure");
                 continue;
             }
+            if (noncreature) Bad("Unimplemented");
             Value(s.Name, s.Value, v, kind, condPos, obj);
         }
     }
@@ -568,7 +572,8 @@ public sealed class ManifestOracle
                         if (e.ValueKind != JsonValueKind.String) { Bad("Structure"); all = false; continue; }
                         if (set != null && (!set.Contains(Str(spec, "valuesFrom") == "subtypes" ? NormSub(e.GetString()!) : e.GetString()!)
                             || (Prop(spec, "valuesSince", out var svs) && Prop(svs, e.GetString()!, out var svv) && int.Parse(svv.GetString()!.Split('.')[1]) > minor))) Bad("Vocabulary"); // 0.3.37
-                        else if (impl.ValueKind == JsonValueKind.Array && !Has(impl, e.GetString()!)) Bad("Unimplemented");
+                        else if (impl.ValueKind == JsonValueKind.Array && !Has(impl, e.GetString()!)
+                            && !(Prop(spec, "implementedSince", out var lis) && Prop(lis, e.GetString()!, out var liv) && int.Parse(liv.GetString()!.Split('.')[1]) <= minor)) Bad("Unimplemented"); // E8a row 9
                     }
                     if (all && Flag(spec, "nonEmpty") && len == 0) Bad("Parameter");
                     if (all && Prop(spec, "implLen", out var il) && len > 0 && len != il.GetInt32()) Bad("Unimplemented");
@@ -655,6 +660,7 @@ public sealed class ManifestOracle
             case "abilities": // 0.3.27 (manifest type "abilities"): a token's own abilities, judged as a card's
                 if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
                 { var keep = lastWord; foreach (var ab in v.EnumerateArray()) Ability(ab, 0); lastWord = keep; }
+                Constraints("card", owner); // E8a row 9: the token loads like a card, so a card's constraints hold for it (equip needs the Equipment subtype)
                 break;
             case "ability": // 0.3.37 (C1; manifest field type "ability", 0.3.36 grantAbility): a granted ability, activated or triggered, judged as a card's
                 if (v.ValueKind != JsonValueKind.Object) { Bad("Structure"); break; }

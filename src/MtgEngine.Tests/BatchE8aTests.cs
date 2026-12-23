@@ -8,7 +8,7 @@ using MtgEngine;
 namespace MtgEngine.Tests;
 
 /// <summary>E8a (ruling ENGINE-2026-12-23-e8a-storied-statics).</summary>
-public static class BatchE8aTests
+public static partial class BatchE8aTests
 {
     // Row 8, engine half (305.2, 305.2a-b): the count alone; the card, offer list and replay tests come with the `additionalLand` effect node.
     private static void LandCounts()
@@ -39,16 +39,18 @@ public static class BatchE8aTests
     private static string ShapeFile(string n) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8a-" + n + ".json"));
     private static string Spell(string id, string effects, string type = "Sorcery", string targets = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[\"" + type + "\"],\"spell\":{" + targets + "\"effects\":[" + effects + "]}}";
-    private static CardDefinition Load(string card, string v) => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First();
+    private static CardDefinition Load(string card, string v) => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.Last();
 
     private static CardDatabase? _db;
     private static CardDatabase Db()
     {
         if (_db != null) return _db;
         var all = BatchE7aTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        void Add(CardDefinition d) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
-        Add(DslLoader.LoadFromJson(ShapeFile("explore").Replace("{1}{G}", "{0}", StringComparison.Ordinal)).All.First());
-        Add(Load(Spell("e8_flash", LandThenDraw, "Instant"), "0.36"));
+        void Add(IEnumerable<CardDefinition> ds) { foreach (var d in ds) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; } }
+        foreach (var n in Shapes)
+            Add(DslLoader.LoadFromJson(System.Text.RegularExpressions.Regex.Replace(ShapeFile(n), "\"(manaCost)\": *\"\\{[^\"]*\\}\"", "\"$1\":\"{0}\"")).All);
+        Add(Extra.Select(c => Load(c, "0.36")));
+        Add(new[] { Load(Spell("e8_flash", LandThenDraw, "Instant"), "0.36") });
         return _db = new CardDatabase(all.Values);
     }
     /// <summary>Player 0's main phase, stack empty, no land played yet this turn, with the lands and spells asked for in hand.</summary>
@@ -147,17 +149,30 @@ public static class BatchE8aTests
         CostModifierTests.Finish(eng);
     }
 
+    private static ManifestOracle? _oracle;
+    private static void Compare(List<string> bad, string card, string v, string what, bool? want = null)
+    {
+        var o = (_oracle ??= new ManifestOracle(DslCapabilities.ToJson())).Check(card, v);
+        CardDefinition d;
+        try { d = Load(card, v); } catch (Exception ex) { bad.Add($"{what} at {v}: the loader throws {ex.GetType().Name}: {ex.Message}"); return; }
+        if (d.Supported != o.Supported || want is bool w && d.Supported != w) bad.Add($"{what} at {v}: loader {d.UnsupportedReason ?? "supported"}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
+    }
+    private static string CardOf(string shape) => JsonDocument.Parse(ShapeFile(shape)).RootElement.GetProperty("cards")[0].GetRawText();
+    /// <summary>Loader and manifest oracle agree on a shape file at every MINOR (supported from 0.36 only) and on its one-step mutations.</summary>
+    private static void AgreeOn(List<string> bad, string shape, params string[] words)
+    {
+        string card = CardOf(shape);
+        for (int m = 25; m <= 36; m++) Compare(bad, card, "0." + m, shape, m >= 36);
+        foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words.Concat(new[] { "you", "opponent", "target", "each", "permanent", "player", "Creature", "Artifact" }).Distinct().ToArray())) Compare(bad, mutant, "0.36", shape + " " + what);
+    }
+    private static void None(List<string> bad) => Assert.True(bad.Count == 0, bad.Count + ":\n  " + string.Join("\n  ", bad.Take(12)));
+
     /// <summary>Loader, manifest oracle and Describe on the shape file, its one-step mutations and near shapes, at each MINOR.</summary>
     [MtgTest] public static void Test_E8a_Row8_LoaderOracleDescribe()
     {
         string explore = JsonDocument.Parse(ShapeFile("explore")).RootElement.GetProperty("cards")[0].GetRawText();
         Assert.True(Describe.Card(Load(explore, "0.36"), Db()).Contains("You may play an additional land this turn. Draw a card.", StringComparison.Ordinal), "Describe");
-        var oracle = new ManifestOracle(DslCapabilities.ToJson()); var bad = new List<string>();
-        void Cell(string card, string v, string what, bool? want = null)
-        {
-            var d = Load(card, v); var o = oracle.Check(card, v);
-            if (d.Supported != o.Supported || want is bool w && d.Supported != w) bad.Add($"{what} at {v}: loader {d.UnsupportedReason ?? "supported"}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
-        }
+        var bad = new List<string>(); void Cell(string card, string v, string what, bool? want = null) => Compare(bad, card, v, what, want);
         for (int m = 25; m <= 36; m++) Cell(explore, "0." + m, "whole", m >= 36);
         foreach (var (mutant, what) in BatchE7aTests.Mutants(explore, new[] { "you", "opponent", "any", "each", "draw", "scry", "player", "permanent" })) Cell(mutant, "0.36", what);
         string land = "{\"node\":\"additionalLand\",\"count\":2,\"target\":" + You + "}", draw = "{\"node\":\"draw\",\"count\":1,\"target\":" + You + "}";

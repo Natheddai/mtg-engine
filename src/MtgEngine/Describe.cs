@@ -1175,7 +1175,14 @@ public static class Describe
             if (count == 1 && n == "a") n = Article(tok.Power?.ToString() ?? "a");
             return $"{n} {tok.Power}/{tok.Toughness} {kind} {tokens}" + (with.Count > 0 ? " with " + AndList(with) : "");
         }
-        string noun = subs.Count > 0 ? string.Join(" ", subs) : string.Join(" ", types);
+        if (subs.Count == 0 || !subs.Contains(tok.Name)) // E8a row 9: not a predefined token (111.10), so all of it is said (111.4)
+        {
+            string kind = string.Join(" ", new[] { tok.Colors is { Count: > 0 } cs ? AndList(cs.Select(ColorWord).ToList()) : "colorless" }.Concat(subs).Concat(types));
+            if (count == 1) n = Article(kind);
+            var with = Parts(tok, db).Select(p => p.Ref.Kind is PartKind.Keyword ? p.Text : "\"" + p.Text + "\"").ToList();
+            return $"{n} {kind} {tokens} named {tok.Name}" + (with.Count > 0 ? " with " + AndList(with) : "");
+        }
+        string noun = string.Join(" ", subs);
         if (count == 1) n = Article(noun);
         return $"{n} {noun} {tokens}";
     }

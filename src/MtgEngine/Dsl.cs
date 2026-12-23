@@ -965,6 +965,7 @@ public static partial class DslLoader
             }
         }
 
+        if (bad == null && !v06Words && HasArtifactToken(c)) bad = "createToken types [Artifact] needs a v0.6+ file"; // E8a row 9
         ManaColor? produces = null;
         List<TriggerDef>? trigs = null;
         ManaCost? ward = null;
@@ -2741,6 +2742,17 @@ public static partial class DslLoader
 /// <summary>Register a loader-generated token definition (deterministic id) for createToken.</summary>
     /// <summary>D1 cleanup (ruling 4d25501): the named rejection of a pre-0.6 `createToken` `supertypes` field (cause Unimplemented).</summary>
     internal const string TokenSupertypesReason = "createToken.supertypes not implemented in Phase 2";
+
+    /// <summary>E8a row 9: a pre-0.6 file has no artifact tokens (the v0.6+ checker gates later MINORs).</summary>
+    private static bool HasArtifactToken(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Array => e.EnumerateArray().Any(HasArtifactToken),
+        JsonValueKind.Object => IsArtifactToken(e) || e.EnumerateObject().Any(p => p.Name == "token" && IsArtifactToken(p.Value, true) || HasArtifactToken(p.Value)),
+        _ => false,
+    };
+    private static bool IsArtifactToken(JsonElement e, bool body = false) => e.ValueKind == JsonValueKind.Object
+        && (body || e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "createToken")
+        && e.TryGetProperty("types", out var t) && t.ValueKind == JsonValueKind.Array && t.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString()!.Trim() == "Artifact");
 
     private static bool TryTokenDef(JsonElement e, string cardId, string oracleId,
         List<CardDefinition> extra, out string? tokenId, out string? why)
