@@ -596,6 +596,12 @@ public static class CheckCard
     /// <summary>TEST-ONLY (0.3.52, E6c) ablations of the four checker fixes: 1 = no target helper, 2 = the draw count ignores the list's later
     /// effects, 4 = no second creature for an enter-return, 8 = no graveyard card for an activated return.</summary>
     internal static int TestE6cAblation;
+    /// <summary>TEST-ONLY (0.3.53, E7a) ablations: F1 = no helper creature beside a static; F3 = the copy is judged as if no selector matched it (0.3.52).</summary>
+    internal static bool TestF1Ablation = false, TestF3Ablation = false;
+    /// <summary>0.3.53 (F3): a nonlegendary creature with a subtype its own static affects; the plain creature that must stay unaffected.</summary>
+    private static bool AffectsItsOwnCopy(CardDefinition def)
+        => !def.IsLegendary && CheckCardHelpers.AffectedSubtypes(def) is { Count: > 0 } subs && def.Subtypes?.Any(x => subs.Contains(x, StringComparer.OrdinalIgnoreCase)) == true;
+    private static string OutsiderFor(CardDefinition def) => CheckCardHelpers.AffectedSubtypes(def)!.Contains("Bear", StringComparer.OrdinalIgnoreCase) ? EquipHelper : "grizzly";
     /// <summary>0.3.52 (E6c): an enters-the-battlefield trigger of the card itself whose effect returns a permanent to a hand ("return a
     /// creature you control", 400.7): with no other creature the probe is the only choice and returns itself.</summary>
     private static bool ReturnsAnotherCreature(CardDefinition def)
@@ -652,6 +658,9 @@ public static class CheckCard
             deck.AddRange(LandDeck(def.Cost, 16)); deck.AddRange(TestHelpers.Deck((def.Id, 4), (EquipHelper, 4)));
         }
         else { deck.AddRange(LandDeck(def.Cost, 20)); deck.AddRange(TestHelpers.Deck((def.Id, 4))); }
+        if (AffectsItsOwnCopy(def)) deck.AddRange(TestHelpers.Deck((OutsiderFor(def), 2))); // 0.3.53 (F3)
+        // 0.3.53 (E7a, F1 of review e6dc897): the first two branches (a static, an intervening-if) need the helper creature too (Keymaster Rogue).
+        if (!TestF1Ablation && ReturnsAnotherCreature(def) && !deck.Contains(EquipHelper)) deck.AddRange(TestHelpers.Deck((EquipHelper, 4)));
         // 0.3.37 (B1, Nagao): two combats after its own attack: both decks are longer so nobody is decked first.
         var selfT0 = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Where(t => t.Source == null).ToList();
         bool bothCombats = selfT0.Any(t => t.On(TriggerEvent.Blocks)) && selfT0.Any(t => t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage));
@@ -1680,10 +1689,16 @@ public static class CheckCard
         {
             int ab = SetupPaid(eng, 0, CheckCardHelpers.AffectedId(def));
             var sel = statics.Where(s => s.Target != null && s.Target.StartsWith("{", StringComparison.Ordinal)).ToList();
+            bool Inside(ContinuousEffectEntry e, int o) => !TestF3Ablation && Selectors.Matches(EffectHooks.ParseSelectorCached(e.Target), Amounts.FullCandidate(eng.State.Objects[o], eng.State, db),
+                new SelectorContext(e.SourceObjectId, EffectHooks.DerivedController(eng.State.Objects[e.SourceObjectId], eng.State, db)));
+            int outsider = AffectsItsOwnCopy(def) ? SetupPaid(eng, 0, OutsiderFor(def)) : -1;
             foreach (var e in eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && sel.Any(s => s.Node == e.Node && s.Target == e.Target)))
             {
                 if (!EffectHooks.EntryAppliesTo(e, eng.State.Objects[ab], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) does not apply to its affected helper");
-                if (e.SourceObjectId != buddy && EffectHooks.EntryAppliesTo(e, eng.State.Objects[buddy], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) applies to a buddy outside its selector");
+// 0.3.53 (E7a, F3): a second copy of a Dwarf lord is itself an "other Dwarf you control": the selector says who is in, and
+                // the check of who must stay out moves to a plain creature then.
+                foreach (var o in new[] { buddy, outsider })
+                    if (o >= 0 && e.SourceObjectId != o && !Inside(e, o) && EffectHooks.EntryAppliesTo(e, eng.State.Objects[o], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) applies to a buddy outside its selector");
             }
             statics = statics.Except(sel).ToList();
             note += "; affected helper ok";

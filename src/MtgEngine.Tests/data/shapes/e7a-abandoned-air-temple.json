@@ -1,0 +1,1 @@
+{"schemaVersion":"0.36","cards":[{"id":"abandoned_air_temple","oracleId":"abandoned-air-temple","name":"Abandoned Air Temple","types":["Land"],"abilities":[{"kind":"activated","costs":[{"cost":"mana","amount":"{3}{W}"},{"cost":"tap"}],"effects":[{"node":"addCounters","kind":"p1p1","count":1,"target":{"of":"permanent","mode":"each","controller":"you","types":["Creature"]}}]}]}]}
