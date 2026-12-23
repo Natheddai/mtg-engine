@@ -44,12 +44,14 @@ public sealed partial class GameEngine
 
     /// <summary>Equip resolution (702.6a; walkthrough §4.2). The target was rechecked by the caller (608.2b). Source gone (same
     /// object id): nothing. Already attached to the target: nothing, no new timestamp (701.3b). Illegal: doesn't move (701.3b).</summary>
-    private void ResolveAttach(int sourceObjectId, GameObject target, int stackId)
+    /// 0.3.53 (E7a; 608.2d): <paramref name="probe"/> only answers whether the attach would happen, so an impossible one isn't offered.
+    private bool ResolveAttach(int sourceObjectId, GameObject target, int stackId, bool probe = false)
     {
-        if (!State.Objects.TryGetValue(sourceObjectId, out var src) || src.Zone != Zone.Battlefield) return;
-        if (EffectHooks.HostOf(src, State)?.Id == target.Id && (TestAttachAblation & AttachAblation.ReattachSameHost) == 0) return;
-        if (!LegalEquipHost(src, target)) return;
-        AttachObject(src, target, "equip", stackId);
+        if (!State.Objects.TryGetValue(sourceObjectId, out var src) || src.Zone != Zone.Battlefield) return false;
+        if (EffectHooks.HostOf(src, State)?.Id == target.Id && (TestAttachAblation & AttachAblation.ReattachSameHost) == 0) return false;
+        if (!LegalEquipHost(src, target)) return false;
+        if (!probe) AttachObject(src, target, "equip", stackId);
+        return true;
     }
 
     /// <summary>Test seams (internal, like TestSbaAblation): each removes one load-bearing AE rule for its ablation.</summary>

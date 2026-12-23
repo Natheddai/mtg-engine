@@ -288,7 +288,7 @@ public static class Describe
         var s = EffectSentences(list, name, db, targetSpec, eventKind);
         if (s.Contains(Marker)) return null;
         string all = string.Join(" ", s);
-        return char.ToLowerInvariant(all[0]) + all[1..^1];
+        return (all.StartsWith(name, StringComparison.Ordinal) ? all[0] : char.ToLowerInvariant(all[0])) + all[1..^1]; // 0.3.53: a name keeps its capital
     }
 
     /// <summary>"you may draw a card"; "you may have Vrondiss deal one damage to itself" (603.5).</summary>
@@ -296,6 +296,7 @@ public static class Describe
     {
         if (clause.StartsWith("you ", StringComparison.Ordinal)) return "you may " + clause[4..];
         if (clause.StartsWith(name + " deals ", StringComparison.Ordinal)) return $"you may have {name} deal " + clause[(name.Length + 7)..];
+        if (clause.StartsWith("its controller searches ", StringComparison.Ordinal)) return "its controller may search " + clause["its controller searches ".Length..]; // 0.3.53
         return "you may " + clause;
     }
 
@@ -342,7 +343,7 @@ public static class Describe
             CardEffect.DamageAny => DamageClause(e, name, amount, targetSpec, eventKind),
             CardEffect.DestroyTargetCreature => e.Word switch
             {
-                "targetCreature" => "destroy target creature",
+                "targetCreature" => "destroy " + TargetCreature(e.TargetQuality),
                 "targetPermanent" => "destroy target permanent", // 0.3.48 (v0.32): in a spell list (part 1's words, 701.8a)
                 "targetArtifact" => "destroy target artifact",
                 "targetEnchantment" => "destroy target enchantment",
@@ -351,16 +352,18 @@ public static class Describe
                 _ => null,
             },
             CardEffect.CounterTargetSpell => "counter target spell",
-            CardEffect.Pump => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (sw, one) && sw != null
+            CardEffect.Pump => SubjectOf(e.Word, e.GroupSelector, name, targetSpec, e.TargetQuality) is var (sw, one) && sw != null
                 ? $"{sw} {(one ? "gets" : "get")} {PumpPT(e)}{DurationTail(e.Duration)}" : null,
-            CardEffect.GrantKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (gw, gone) && gw != null
+            CardEffect.GrantKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec, e.TargetQuality) is var (gw, gone) && gw != null
                 ? $"{gw} {(gone ? "gains" : "gain")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null,
             CardEffect.RemoveKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (rw, rone) && rw != null
                 ? $"{rw} {(rone ? "loses" : "lose")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null, // batch 7b
             CardEffect.GainControl => e.Word == "targetCreature" ? "gain control of target creature" + DurationTail(e.Duration) : null,
-            CardEffect.TapTarget => e.Word == "targetCreature" ? "tap target creature" : null,
+            CardEffect.TapTarget => e.Word == "targetCreature" ? "tap " + TargetCreature(e.TargetQuality)
+                : e.Word == "target" && targetSpec != null ? "tap " + TargetPhrase(targetSpec) : null, // 0.3.53
             CardEffect.Attach => e.Word == "targetCreatureYouControl"
                 ? $"attach {name} to target {(e.TargetQuality is { } tq ? QualityTarget(ParseSelector(tq)) : "creature")} you control" : null,
+            CardEffect.Search when e.Search is { Library: "targetController" } => "its controller searches their library" + SearchCardClause(e.Search)["search your library".Length..], // 0.3.53
             CardEffect.Search when e.Search != null => SearchCardClause(e.Search),
             CardEffect.PreventDamageShield => $"prevent the next {(e.Value == 1 ? "1" : NumberWord(e.Value))} damage that would be dealt to {name} this turn", // 0.3.42 (615.7)
             CardEffect.RedirectNextDamage => $"the next time a source of your choice would deal damage this turn, that damage is dealt to {name} instead", // 0.3.42 (609.7a)
@@ -374,6 +377,18 @@ public static class Describe
         };
         if (c == null) return null;
         return tail != null ? c + ". " + tail[..^1] : c; // "… X damage to each opponent. X is the number of …"
+    }
+
+    /// <summary>0.3.53 (v0.36, D87): a "target creature" with more said about it: "attacking creature" (combatTarget), "other
+    /// creature you control" (qualifiedTarget).</summary>
+    private static string TargetCreature(string? quality)
+    {
+        if (quality == null) return "target creature";
+        var q = ParseSelector(quality);
+        if (L(q.State).Any() || !q.AnyOf.IsDefaultOrEmpty) return "target " + CombatWords(quality) + " creature";
+        var full = System.Text.Json.Nodes.JsonNode.Parse(quality)!.AsObject();
+        full["of"] = "permanent"; full["types"] = new System.Text.Json.Nodes.JsonArray("Creature");
+        return TargetPhrase(full.ToJsonString());
     }
 
     /// <summary>0.3.42 (§7): "attacking", "attacking or blocking" (a combat target's state, manifest combatTarget).</summary>
@@ -402,7 +417,8 @@ public static class Describe
 
     private static string? CounterTarget(AbilityEffect e, string name, string? targetSpec) => e.Word switch
     {
-        "targetCreature" => "target creature",
+        "targetCreature" => TargetCreature(e.TargetQuality),
+        "target" when targetSpec != null => TargetPhrase(targetSpec), // 0.3.53 (v0.36, D87): the trigger's one chosen target
         "self" => name,
         "host" => "equipped creature",
         "triggerObject" => "that creature",
@@ -412,10 +428,10 @@ public static class Describe
     };
 
     /// <summary>The subject of a pump or keyword grant, and whether it is one object.</summary>
-    private static (string? Word, bool One) SubjectOf(string word, string? group, string name, string? targetSpec) => word switch
+    private static (string? Word, bool One) SubjectOf(string word, string? group, string name, string? targetSpec, string? quality = null) => word switch
     {
         "self" => (name, true),
-        "targetCreature" => ("target creature", true),
+        "targetCreature" => (TargetCreature(quality), true),
         "targetPermanent" => ("target permanent", true), // 0.3.51 (v0.35): a spell list's target words
         "targetArtifactOrCreature" => ("target artifact or creature", true),
         "targetArtifactOrCreatureYouControl" => ("target artifact or creature you control", true),
@@ -423,7 +439,7 @@ public static class Describe
         "creaturesYouControl" => ("creatures you control", false),
         "triggerObject" => ("that creature", true),
         "host" => ("equipped creature", true),
-        "chosenTarget" when targetSpec != null => (TargetPhrase(targetSpec), true),
+        "chosenTarget" or "target" when targetSpec != null => (TargetPhrase(targetSpec), true),
         "group" when group != null => (Noun(ParseSelector(group), true), false),
         _ => (null, true),
     };
@@ -435,7 +451,7 @@ public static class Describe
         string? to = (e.Word != "" ? e.Word : e.TargetPlayer) switch
         {
             "targetAny" => "any target",
-            "targetCreature" => e.TargetQuality is { } cq ? $"target {CombatWords(cq)} creature" : "target creature", // 0.3.42 (§7)
+            "targetCreature" => TargetCreature(e.TargetQuality), // 0.3.42 (§7)
             "targetCreatureYouControl" => "target creature you control", // 0.3.51 (v0.35)
             "targetPlayer" => "target player",
             "targetOpponent" => "target opponent",
@@ -444,7 +460,7 @@ public static class Describe
             "eachPlayer" => "each player",
             "self" => "itself",
             "triggerPlayer" => eventKind == "object" ? "that creature's controller" : "that player",
-            "chosenTarget" when targetSpec != null => TargetPhrase(targetSpec),
+            "chosenTarget" or "target" when targetSpec != null => TargetPhrase(targetSpec),
             "group" when e.GroupSelector != null => EachNoun(ParseSelector(e.GroupSelector)),
             _ => null,
         };
@@ -1045,6 +1061,7 @@ public static class Describe
             CardEffect.ExtraCombat => (t.Pump is { Effect: CardEffect.UntapTriggerObject } ? "untap it. " : "") + "After this phase, there is an additional combat phase", // 0.3.42 (500.8)
             CardEffect.AttachManyThenReflexive when t.TargetSpec != null && t.Pump is { GroupTargetSpec: string ag, ReflexiveTargetSpec: string rt } => // 0.3.42 (§10; 603.12)
                 $"attach any number of {TargetPhrase(ag)} to {TargetPhrase(t.TargetSpec)}. When one or more {Noun(ParseSelector(ag) with { Controller = null }, true)} become attached to that creature this way, that creature deals damage equal to its power to up to one {TargetPhrase(rt)}",
+            CardEffect.AttachSourceTo when t.TargetSpec == null && t.Pump?.Word == "triggerObject" => $"attach {def.Name} to it", // 0.3.53 (v0.36, D87)
             CardEffect.AttachSourceTo when t.TargetSpec != null => $"attach it to {TargetPhrase(t.TargetSpec)}"
                 + (t.Pump is { Word: "chosenTarget" } cg ? $". That creature gains {AndList((cg.Keywords ?? ImmutableArray.Create(cg.Keyword ?? "")).Select(KeywordPhrase).ToList())}"
                     + (cg.Duration == "indefinite" ? "" : " until end of turn") : ""), // 0.3.35 (301.5b); 0.3.36 attach-then-grant
@@ -1223,7 +1240,7 @@ public static class Describe
         var s = ParseSelector(spec);
         if (s.Of == "any") return "any target" + PostModifiers(s, false, false);
         if (s.Of == "player") return s.Controller == "opponent" ? "target opponent" : "target player";
-        return "target " + Noun(s, false);
+        return s.Other ? "another target " + Noun(s with { Other = false }, false) : "target " + Noun(s, false); // 0.3.53
     }
 
     /// <summary>A selector as a noun phrase, without an article: "basic Plains card", "Dwarves you control", "creature you control with

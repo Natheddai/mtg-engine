@@ -226,9 +226,11 @@ public static class EffectHooks
             if (!WhileHolds(e, you, state, o => Ctl(o, state, cards, StoredCtl.Conditions))) return false;
             if (e.WhileCond != null && !StaticConditionHolds(e.WhileCond, src, you, state, cards, inPass: false)) return false;
         }
-        return TeamMatches(e.Target, obj, controller, types, src, state, cards);
+        return (TestIgnoreSelectorTeam && e.Target.StartsWith("{", StringComparison.Ordinal)) || TeamMatches(e.Target, obj, controller, types, src, state, cards);
     }
 
+    /// <summary>TEST-ONLY ablation (0.3.53, F3): a selector-affected static applies to every permanent; the card checker must catch it.</summary>
+    internal static bool TestIgnoreSelectorTeam;
     /// <summary>TEST-ONLY ablation (0.3.36 finding): the while clause reads the affected object's controller (the pre-0.3.36 bug).</summary>
     internal static bool TestWhileReadsAffected;
     /// <summary>TEST-ONLY ablation (0.3.36 §5): StaticConditionHolds always answers true (the condition is ignored).</summary>

@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.53, ruling ENGINE-2026-12-23-e7a-triggers-abilities, E7a: triggers and abilities that do one more thing (schema v0.36, D87)
+- Triggered abilities: one chosen target for `pump`, `grantKeyword`, `tap`, `addCounters`, `damage`, alone or in a list (603.3d, 608.2b).
+- Triggered `attach` of this Equipment to the trigger object, or of the trigger object to a chosen target (701.3a-b, 301.5c).
+- Activated: "another target creature you control", `addCounters` on a group, `createToken`. Spell lists: `search` by the target's controller.
+- Loader fix: `damage` to each creature as a selector was refused although the manifest and checker allowed it since v0.27.
+- check-card: helper creature beside a static (F1); a lord's second copy is judged by its selector, plus a plain creature that must stay out (F3).
+- Card text: templates for all of the above; a card name keeps its capital inside a trigger sentence.
+- Ten deck cards pass check-card; shape files `e7a-*.json`. PlayerApi 1.9.0 unchanged.
+
 ## [Unreleased] — 0.3.52, ruling ENGINE-2026-12-19-checker-gaps, E6c: checker and manifest gaps (no schema change, DSL v0.35)
 - Manifest: spell `scry` now in `effectsImplemented` (`scry.you`, since 0.34); the loader treats a spell list starting with `scry` as a list (701.22a).
 - check-card smoke: probe board gets a target of the kind the card's selector needs; draw-then-discard hand count follows the effect list; a second creature for "return a creature you control" ETBs.

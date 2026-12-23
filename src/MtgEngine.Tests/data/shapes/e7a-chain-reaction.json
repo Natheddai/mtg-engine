@@ -1,0 +1,1 @@
+{"schemaVersion":"0.36","cards":[{"id":"chain_reaction","oracleId":"chain-reaction","name":"Chain Reaction","manaCost":"{2}{R}{R}","types":["Sorcery"],"spell":{"effects":[{"node":"damage","amount":{"kind":"count","of":{"of":"permanent","types":["Creature"]}},"target":{"of":"permanent","mode":"each","types":["Creature"]}}]}}]}

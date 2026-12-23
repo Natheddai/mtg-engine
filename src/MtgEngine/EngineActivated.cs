@@ -129,7 +129,7 @@ public sealed partial class GameEngine
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
-            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality,
+            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality, TargetSourceId = sourceId,
         };
     }
 
@@ -566,10 +566,12 @@ public sealed partial class GameEngine
             // 603.5/608.2d: asked as it is reached. A controller who left can't choose: the effect isn't performed (INT-11: the rest
             // of the list runs; nothing for the leaver). 0.3.46 (INT-49, CR 118.12 Standstill, 608.2d): an action that can't be performed
             // now isn't offered and counts as not done.
-            if (!State.Players[run.Controller].IsAlive || !OptionalPossible(run, e)) return RunAbilityEffects(run with { LastOptionalDeclined = true }, i + 1, final);
+            // 0.3.53 (v0.36, E7a; 608.2d, 608.2h): "its controller may ...": that player (last known) is asked, not the spell's controller.
+            int chooser = e.Word == "targetController" && e.Effect == CardEffect.Search && (TestE7aAblation & E7aAblation.CasterChooses) == 0 ? TargetControllerNow(run) ?? -1 : run.Controller;
+            if (chooser < 0 || !State.Players[chooser].IsAlive || !OptionalPossible(run, e)) return RunAbilityEffects(run with { LastOptionalDeclined = true }, i + 1, final);
             if ((TestOptionalAblation & OptionalAblation.NeverAsk) == 0)
             {
-                AskOptional(run.Controller, run.StackId, i, $"{Cards.Get(run.DefId).Name}: you may (effect {i + 1}, 603.5).", run, final);
+                AskOptional(chooser, run.StackId, i, $"{Cards.Get(run.DefId).Name}: you may (effect {i + 1}, 603.5).", run, final);
                 return false;
             }
             run = run with { LastOptionalDeclined = false };
@@ -587,7 +589,7 @@ public sealed partial class GameEngine
         // §B4a (ruling 8e30398 C1; INT-11): the rest of an ability's list can run after its controller left. Effects for that
         // player do nothing: no mana, no search, no control change to them (800.4a, 800.4b); draws/life already no-op.
         bool ctlGone = !State.Players[ctl].IsAlive;
-        if (ctlGone && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl or CardEffect.RollDice) return RunTail(next, null);
+        if (ctlGone && e.Word != "targetController" && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl or CardEffect.RollDice) return RunTail(next, null);
         // 0.3.25 (v0.18, 608.2h): this effect's computed amounts are read now, once, as it is applied (an earlier effect of the list has
         // already happened; a later one reads its own when it comes). A target that left reads its last-known information.
         if (e.Amount != null || e.PowerAmount != null || e.ToughnessAmount != null)
@@ -613,10 +615,17 @@ public sealed partial class GameEngine
                 UntapGroupNow(run, e);
                 return RunTail(next, null);
             case CardEffect.Search when e.Search != null: // I: Arid Mesa (the search happens at resolution, 605.1a)
+                if (e.Word == "targetController") // 0.3.53 (v0.36, E7a; 608.2h): that player searches their own library; a gone player doesn't
+                    return TargetControllerNow(run) is int sp && State.Players[sp].IsAlive ? StartSearch(sp, e.Search, cause, next) : RunTail(next, null);
                 return StartSearch(ctl, e.Search, cause, next);
             case CardEffect.GainLife:
                 if (!State.Players[ctl].IsAlive) return RunTail(next, null); // the helper is a silent no-op for a gone player
                 return GainLifeNPausable(ctl, State.Players[ctl].Life + e.Value, next);
+            case CardEffect.AddCounters when e.Word == "group": // 0.3.53 (v0.36, E7a; 608.2f, 122.1): on each permanent matching now
+                if (e.Value > 0)
+                    foreach (var gid in GroupNow(run, e.GroupSelector!))
+                        Append(new CounterChangedEvent(0, gid, State.Objects[gid].PlusOneCounters + e.Value));
+                return RunTail(next, null);
             case CardEffect.AddCounters:
                 if (e.Value > 0 && tgt != null && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
                     Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));
@@ -827,12 +836,14 @@ public sealed partial class GameEngine
     private void CreateResolutionEffect(AbilityRun run, AbilityEffect e, Target? tgt)
     {
         var ids = new List<int>();
+        if (e.Word == "target" && (TestE7aAblation & E7aAblation.TargetReadsTrigger) != 0) e = e with { Word = "triggerObject" };
         switch (e.Word)
         {
             case "self":
                 if (State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield) ids.Add(run.SourceId); // gone: affects nothing
                 break;
             case "targetCreature":
+            case "target": // 0.3.53 (v0.36, E7a, D87): a triggered ability's chosen target
             case "targetPermanent" or "targetArtifactOrCreature" or "targetArtifactOrCreatureYouControl" or "targetCreatureYouControl": // 0.3.51 (v0.35)
                 if (tgt != null && State.Objects.ContainsKey(tgt.Id)) ids.Add(tgt.Id);
                 break;
