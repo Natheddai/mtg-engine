@@ -55,6 +55,9 @@ public sealed partial class GameEngine
                 result = RunTail(next, null); return true;
             case CardEffect.Discard: // 0.3.48 (v0.32, D83; 701.9)
                 result = RunDiscardEffect(run, e, next); return true;
+            case CardEffect.AdditionalLand: // E8a row 8 (305.2)
+                Append(new AdditionalLandEvent(0, run.Controller, e.Value, run.StackId));
+                result = RunTail(next, null); return true;
             case CardEffect.Scry: // 0.3.50 (v0.34; 701.22)
                 result = RunScryEffect(run, e, next); return true;
             case CardEffect.MoveZoneTo when e.Word == "chosen": // 0.3.48 (v0.32, D83; 608.2c): chosen as it resolves, not targeted

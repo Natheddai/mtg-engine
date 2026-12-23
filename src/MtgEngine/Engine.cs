@@ -229,6 +229,7 @@ public sealed partial class GameEngine
         var withSeq = proposed with { Seq = _seq++ };
         var before = State;
         CommitLogged(withSeq);
+        if (withSeq is not (ObjectMovedZoneEvent or TokenCreatedEvent)) CheckStory(); // E8a (702.195c); a move or token: once its copy is applied, in DetectWatchers
         DetectB2Triggers(withSeq, before); // 0.3.37 (v0.26): cast / tapped / target triggers (never in replay: I7)
         if (withSeq is TurnStartedEvent ts) Append(new PlayerTurnBeganEvent(0, ts.ActivePlayer, ts.TurnNumber)); // 0.3.1: 302.6 marks
         return withSeq;
@@ -967,6 +968,7 @@ public sealed partial class GameEngine
             Append(new CopiedEvent(0, new CopyEntry(cid, ev.NewObject.Id,
                 copy.CopiedDefId, copy.ExceptKeywords.ToImmutableOrNull(), copy.ExceptTypes.ToImmutableOrNull(), ev.Seq)));
         }
+        CheckStory(); // E8a (702.195c): before this move's own triggers
         DetectZoneTriggers(ev, deferEnter && (TestJAblation & JAblation.PerMoveEntryTriggers) == 0 ? EnterMode.SkipEnter : EnterMode.All);
         if (ev.FromZone == Zone.Battlefield)
         {
@@ -1921,7 +1923,7 @@ public sealed partial class GameEngine
     private int Ctl(GameObject o, StoredCtl group) => EffectHooks.Ctl(o, State, Cards, group); // I23 (with its ablation group)
     private List<TriggerDef> TriggersOf(GameObject o) => EffectHooks.EffectiveTriggers(o, State, Cards);
     private List<EffectHooks.ManaAbility> ManaAbilitiesOf(GameObject o) => EffectHooks.EffectiveManaAbilities(o, State, Cards); // H1
-    private ManaCost? WardOf(GameObject o) => EffectHooks.EffectiveWard(o, State, Cards);
+    private ManaCost? WardOf(GameObject o) => EffectHooks.WardPayment(o, State, Cards);
     private int Pow(GameObject o) => EffectHooks.FullPower(o, State, Cards);
     private int Tou(GameObject o) => EffectHooks.FullToughness(o, State, Cards);
 
@@ -1960,7 +1962,7 @@ public sealed partial class GameEngine
 
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
         CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false,
-        string? condition = null, int? eventPlayer = null, int? eventAmount = null)
+        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
@@ -1968,8 +1970,11 @@ public sealed partial class GameEngine
         // 0.3.37 (v0.26, §5.2-5.3): "that player" / "that much" are stamped on the effect now (in state, I7).
         if (pump != null && (eventPlayer != null || eventAmount != null)) pump = pump with { EventPlayer = eventPlayer, EventAmount = eventAmount };
         int tid = State.NextTriggerId;
-        Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
+        var queued = (TriggerQueuedEvent)Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
             name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition }));
+        if (fromDelayed || reflexive || !Cards.AnyExtraTrigger) return; // E8a row 10 (603.2d): neither delayed nor reflexive triggers
+        // Inside a simultaneous event the count waits for its end (CloseGroup): what enters with the source, and the enduring story, count.
+        if (_group != null && !TestExtraNotAtClose) _group.Queued.Add((queued.Trigger, lookBack)); else QueueExtra(queued.Trigger, lookBack);
     }
 
     /// <summary>0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §6, 603.4): a v0.6 intervening-if. `controls`: the controller controls at least
@@ -2179,17 +2184,21 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, lookBack: isEnter ? null : LeaverView(mv));
         }
     }
+
+    /// <summary>The state a departing object's own triggers look back at (603.10a): S0 of its batch or group, else the state just before its move.</summary>
+    private GameState? LeaverView(ObjectMovedZoneEvent mv)
+        => _sbaBatch != null && _sbaBatch.Members.Contains(mv.OldObjectId) ? _sbaBatch.S0
+            : GroupLookBack(mv.OldObjectId) ?? (_preMove.Seq == mv.Seq ? _preMove.S0 : null);
 
     /// <summary>603.3a (ruling b40c0c9): a leaves/dies trigger of the departing object itself is controlled by whoever controlled
     /// it immediately before the event, as the layers derive it (a gainControl effect is a layer-2 entry), not its stored
     /// controller. Read from the look-back state: S0 of its SBA batch or destroyAll group, else the state just before its move.</summary>
     private int LeaverController(ObjectMovedZoneEvent mv)
     {
-        GameState? s0 = _sbaBatch != null && _sbaBatch.Members.Contains(mv.OldObjectId) ? _sbaBatch.S0
-            : GroupLookBack(mv.OldObjectId) ?? (_preMove.Seq == mv.Seq ? _preMove.S0 : null);
+        GameState? s0 = LeaverView(mv);
         if (s0 != null && s0.Objects.TryGetValue(mv.OldObjectId, out var o0))
             return (TestWatcherAblation & WatcherAblation.StoredSelfLeaveController) != 0 ? EffectHooks.StoredForAblation(o0) : EffectHooks.DerivedController(o0, s0, Cards);
         return mv.LastKnown.ControllerIndex; // LKI: derived at construction (I23)
@@ -3607,7 +3616,7 @@ public sealed partial class GameEngine
         if (!TurnStructure.IsMainPhase(State.Step)) return "Lands can only be played during a main phase (116.2a).";
         if (player != State.ActivePlayer) return "Lands can only be played during your own main phase.";
         if (!State.Stack.IsEmpty) return "Lands cannot be played while the stack is non-empty.";
-        if (pl.LandsPlayedThisTurn >= 1) return "You have already played a land this turn (one per turn).";
+        if (!HasLandPlayLeft(pl)) return "You have no land plays left this turn (305.2).";
         return null;
     }
 
@@ -3622,7 +3631,7 @@ public sealed partial class GameEngine
     {
         if (def.IsInstant) return true;
         if (def.Keywords != null && def.Keywords.Contains(Keywords.Flash)) return true;
-        return CanPlaySorcerySpeed(player);
+        return CanPlaySorcerySpeed(player) || CastAsThoughFlash(player, def); // E8a row 7
     }
 
     /// <summary>The spell's chosen-target selector (0.3.0, slice A2): its spellTriples target word, read through the
@@ -4083,6 +4092,7 @@ public sealed partial class GameEngine
     /// second order request is asked. Returns true when the loop should re-run from the top.</summary>
     private bool SbaStep()
     {
+        CheckStory(atSba: true); // E8a (702.195a, "any time"): the last chance before state-based actions, for a change no seam above saw
         if (_sbaMark != null && GameSerialization.StatesEqual(_sbaMark, State))
         {
             Append(new GameEndedEvent(0, null)); // 104.4b: a draw for the whole game; the loop top tears down (clears the mark)
@@ -4331,7 +4341,7 @@ public sealed partial class GameEngine
         var pl = State.Players[pi];
         var avail = ImmutableArray.CreateBuilder<AvailableAction>();
         avail.Add(new AvailableAction(PriorityActionType.Pass, 0, ""));
-        if (TurnStructure.IsMainPhase(State.Step) && pi == State.ActivePlayer && State.Stack.IsEmpty && pl.LandsPlayedThisTurn < 1)
+        if (TurnStructure.IsMainPhase(State.Step) && pi == State.ActivePlayer && State.Stack.IsEmpty && HasLandPlayLeft(pl))
         {
             foreach (var hid in pl.Hand)
             {
@@ -5063,6 +5073,7 @@ public sealed partial class GameEngine
                     Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords.ToImmutableOrNull(), snap.ExceptTypes.ToImmutableOrNull(), tev.Seq)));
                     DetectStaticEntry(nobj, tev.Seq);
                     DetectReplacementEntry(nobj, tev.Seq);
+                    CheckStory(); // E8a (702.195c)
                     DetectTokenEntryTriggers(nobj, tev.Seq);
                     WatchCreated(tev, ts0); // E1: after the CopiedEvent, so watchers see the copy (603.6a, 707.2)
                     var ttail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.CopyToken, null, null);

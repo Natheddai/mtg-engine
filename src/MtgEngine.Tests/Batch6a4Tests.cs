@@ -294,6 +294,43 @@ public static class Batch6a4Tests
         B1ProtectionTests.Fails(() => Run(true), "ablation: the links return one by one");
     }
 
+    /// <summary>0.3.55 (found by the 1000 games, seed 262): Banishing Light's source dies as a state-based action, and two replacements
+    /// apply to the returned creature's entry (614.1c, 616.1). The return asks for their order; before the fix the engine threw "SBA
+    /// fixed-point mark outlived its pass", because the mark of the state-based check before the return was still set.</summary>
+    [MtgTest]
+    public static void Test_B6a4_LinkedReturn_AfterSba_TwoEntryReplacements()
+    {
+        var merged = Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        string sweep = Card("b64_sweep", "{0}", "\"Sorcery\"", ",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}");
+        foreach (var d in DslLoader.LoadFromJson("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + sweep + "," + B3EntryTests.Authority + "]}").All)
+        { Assert.True(d.Supported || d.Id.Contains("::"), $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; }
+        foreach (int first in new[] { 0, 1 }) // both orders (616.1)
+        {
+            bool att0 = TestHelpers.AutoAnswerTriggerTargets;
+            TestHelpers.AutoAnswerTriggerTargets = true;
+            try
+            {
+                var eng = CostModifierTests.SetupWith(new CardDatabase(merged.Values), "plateau", 2, 55262, new[] { (1, new[] { "b63_greeter" }), (0, new[] { "b3_authority", "b3_authority" }) },
+                    Array.Empty<(int, string)>(), new[] { "b64_banishc", "b64_sweep" });
+                TestHelpers.EnsureManaAndCast(eng, 0, InHand(eng, "b64_banishc"));
+                TestHelpers.ResolveAll(eng);
+                Assert.Equal(1, eng.State.ExileLinks?.Count ?? 0, "setup: one link");
+                TestHelpers.EnsureManaAndCast(eng, 0, InHand(eng, "b64_sweep"));
+                for (int n = 0; eng.Pending is not ReplacementOrderRequest && n < 20; n++)
+                    Ok(eng.SubmitDecision(new PriorityActionResponse(eng.Pending!.RequestId, eng.Pending.PlayerIndex, PriorityActionType.Pass)), "pass");
+                Assert.True(eng.Log.OfType<StateBasedActionsEvent>().Any() && eng.Log.OfType<ExileLinkEndedEvent>().Count() == 1, "the source died to a state-based action and its link ended");
+                var ror = eng.Pending as ReplacementOrderRequest ?? throw new Exception("no order asked for the returned creature's entry");
+                var order = first == 0 ? ror.CandidateReplacementIds : ror.CandidateReplacementIds.Reverse().ToImmutableArray();
+                Ok(eng.SubmitDecision(new ReplacementOrderResponse(ror.RequestId, ror.PlayerIndex, order)), "order");
+                TestHelpers.ResolveAll(eng);
+                int back = All_(eng, "b63_greeter", 1).Single();
+                Assert.True(eng.State.Objects[back].Tapped, "returned to its owner, tapped");
+                CostModifierTests.Finish(eng);
+            }
+            finally { TestHelpers.AutoAnswerTriggerTargets = att0; }
+        }
+    }
+
     /// <summary>F2 (603.10a): Eerie Interlude exiles two creatures that each say "whenever another creature you control leaves the
     /// battlefield, you gain 1 life". The exile is one event, so each looks back and sees the other leave: 2 life. Ablation
     /// ExileOneByOne (two events): the second to leave no longer sees the first, 1 life.</summary>

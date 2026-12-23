@@ -26,6 +26,14 @@ internal static class CheckCardHelpers
             .Where(a => a.Keyword == "equip" && a.Primary.TargetQuality != null)
             .Select(a => JsonDocument.Parse(a.Primary.TargetQuality!).RootElement.Clone()).ToList();
 
+    /// <summary>E8a (702.195a): a card whose static waits for an enduring story gets two plain artifacts besides its own storied, legendary self.</summary>
+    internal const string StoryId = "smoke_story", AttachmentId = "smoke_attachment";
+    internal static bool NeedsStory(CardDefinition def) => (def.Statics ?? new List<StaticDef>()).Any(s => s.WhileCond?.Contains("enduringStory", StringComparison.Ordinal) == true)
+        || (def.RuleStatics ?? new List<RuleStaticDef>()).Any(r => r.While?.Contains("enduringStory", StringComparison.Ordinal) == true);
+    /// <summary>E8a row 3: a static on tokens or on enchanted or equipped permanents (probed on a hypothetical state).</summary>
+    internal static bool AffectsTokensOrAttached(StaticDef s) => s.Target != null && s.Target.StartsWith("{", StringComparison.Ordinal)
+        && EffectHooks.ParseSelectorCached(s.Target) is { } x && (x.Token != null || x.AttachedBy != null);
+
     /// <summary>The `while` selectors of the card's statics that read "you control …" (v0.25 WhileCond), in static order.</summary>
     internal static List<(StaticDef Static, JsonElement Selector)> GateSelectors(CardDefinition def)
     {
@@ -206,6 +214,10 @@ internal static class CheckCardHelpers
             cards.Add(JsonNode.Parse("{\"id\":\"" + NudgeId + "\",\"oracleId\":\"" + NudgeId + "\",\"name\":\"" + NudgeId + "\",\"manaCost\":\"{1}\",\"types\":[\"Instant\"],"
                 + "\"text\":\"check-card helper\",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":0,\"duration\":\"untilEndOfTurn\","
                 + "\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}}"));
+        if (defs.Any(NeedsStory))
+            cards.Add(JsonNode.Parse("{\"id\":\"" + StoryId + "\",\"oracleId\":\"" + StoryId + "\",\"name\":\"" + StoryId + "\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],\"text\":\"check-card helper\"}"));
+        if (defs.Any(d => (d.Statics ?? new List<StaticDef>()).Any(AffectsTokensOrAttached)))
+            cards.Add(JsonNode.Parse("{\"id\":\"" + AttachmentId + "\",\"oracleId\":\"" + AttachmentId + "\",\"name\":\"" + AttachmentId + "\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],\"subtypes\":[\"Equipment\"],\"text\":\"check-card helper\"}"));
         if (cards.Count == 0) return Enumerable.Empty<CardDefinition>();
         var doc = new JsonObject { ["schemaVersion"] = "0.25", ["cards"] = cards };
         return DslLoader.LoadFromJson(doc.ToJsonString()).All;

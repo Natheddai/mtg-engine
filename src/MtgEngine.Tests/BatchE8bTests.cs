@@ -874,9 +874,8 @@ public static class BatchE8bTests
             string card = doc.RootElement.GetProperty("cards")[0].GetRawText();
             foreach (var v in new[] { "0.35", "0.36", V }) Compare(card, v, "whole");
             foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words, everywhere: true))
-                if (what is not ("$.abilities[1].keyword=protection" or "$.abilities[2].keyword=protection") // an older gap, not an E8b shape: the oracle lets a protection keyword ability go without `from`
-                    && (f is not ("heralds-horn" or "gathering-stone") || what.Contains(".effects", StringComparison.Ordinal)) // the entry choice and the cost modifier are older shapes with their own older gaps
-                    && !BatchE7aTests.OlderGaps.Any(g => what.Contains(g, StringComparison.Ordinal))) Compare(mutant, V, what);
+                if (f is not ("heralds-horn" or "gathering-stone") || what.Contains(".effects", StringComparison.Ordinal)) // the entry choice and the cost modifier are older shapes with their own older gaps
+                    Compare(mutant, V, what);
         }
         Assert.True(cells > 200 && bad.Count == 0, $"{bad.Count}/{cells} cells disagree:\n  " + string.Join("\n  ", bad.Take(6)));
     }

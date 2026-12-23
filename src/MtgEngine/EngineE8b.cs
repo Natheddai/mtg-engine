@@ -257,7 +257,7 @@ public sealed partial class GameEngine
     private void QueueReflexive(int controller, CardDefinition def, int sourceId, AbilityEffect r, int? triggerObject, int triggeringSeq, string? targetSpec)
     {
         var lki = State.Objects.TryGetValue(sourceId, out var so) ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, controller);
-        QueueTrigger(controller, def.Id, sourceId, $"{def.Name} reflexive", r.Effect, 0, triggeringSeq, lki, null, pump: r with { TriggerObject = triggerObject }, targetSpec: targetSpec);
+        QueueTrigger(controller, def.Id, sourceId, $"{def.Name} reflexive", r.Effect, 0, triggeringSeq, lki, null, pump: r with { TriggerObject = triggerObject }, targetSpec: targetSpec, reflexive: true); // 603.2d: Bifur doesn't double it
     }
 
     /// <summary>The staged remainder with the payment counted as declined ("if you do" / "when you do" then don't happen).</summary>

@@ -33,6 +33,19 @@ public sealed partial class GameEngine
         return null;
     }
 
+    /// <summary>TEST-ONLY ablation (E8a row 7): castAsThoughFlash statics ignored.</summary>
+    internal static bool TestNoCastAsThoughFlash;
+    /// <summary>E8a row 7 (601.3b, 702.8a): a permanent <paramref name="player"/> controls lets them cast this spell as though it had
+    /// flash. Asked by CanCastNow alone, which the offer list and every cast submit read; <paramref name="def"/> is what is being cast.</summary>
+    private bool CastAsThoughFlash(int player, CardDefinition def)
+    {
+        if (TestNoCastAsThoughFlash || def.IsLand) return false;
+        foreach (var id in State.Battlefield)
+            if (State.Objects.TryGetValue(id, out var o) && Ctl(o, StoredCtl.Conditions) == player
+                && EffectHooks.EffectiveRuleStatics(o, State, Cards).Any(rs => rs.Node == "castAsThoughFlash" && SpellMatches(rs.Spells!, def, player))) return true;
+        return false;
+    }
+
     /// <summary>0.3.42 (§8; 402.2, 514.1): the player's maximum hand size: seven, or none (null) while they control a permanent with
     /// noMaximumHandSize (Reliquary Tower; "you" is the source's derived controller, I23).</summary>
     internal int? MaxHandSize(int player)

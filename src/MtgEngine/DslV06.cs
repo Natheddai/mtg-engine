@@ -268,6 +268,9 @@ public sealed class V06Checker
         if (costs.Any(c => S(c, "cost") == "sacrifice" && c.TryGetProperty("selector", out var sl) && V06Tables.IsSacrificeChosenShape(sl))
             && effs.Any(e => S(e, "node") is string n && V06Tables.SacrificeChosenNotWithEffects.Contains(n)))
             Fail(RejectionCauses.Unimplemented, "a mana ability with a sacrifice cost of another permanent not implemented");
+        if (costs.Any(c => S(c, "cost") == "sacrifice" && c.TryGetProperty("count", out var ct)
+                && (!(c.TryGetProperty("selector", out var csl) && V06Tables.IsSacrificeChosenShape(csl)) || (ct.TryGetInt32(out int cn2) && cn2 > 1 && costs.Count > 1))))
+            Fail(RejectionCauses.Unimplemented, "a sacrifice cost with a count: only of a chosen permanent you control, and above 1 only as the ability's one cost"); // E8a row 5
         if (S(a, "zone") != "graveyard") return;
         if (effs.Count != 1 || S(effs[0], "node") != "moveZone" || !effs[0].TryGetProperty("target", out var t) || Canon(t) != "{\"self\":true}"
             || costs.Any(c => S(c, "cost") is string cn && (V06Tables.SelfFromGraveyardCostsNot.Contains(cn) || (V06Tables.SelfFromGraveyardSelfCostsNot.Contains(cn) && SelfSel(c)))))
@@ -367,6 +370,19 @@ public sealed class V06Checker
         if (!V06Tables.StaticAmountNodes.Contains(s.GetString()!, StringComparer.Ordinal))
             foreach (var f in new[] { "power", "toughness" })
                 if (a.TryGetProperty(f, out var pv) && pv.ValueKind == JsonValueKind.Object) Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with an amount object for '{f}' not implemented"); // 0.3.42: attackCost's own `cost` (its field table)
+        // E8a row 7 (manifest ruleStaticPlayers): whose spells a rule static is about, and castAsThoughFlash's one form.
+        if (InVersion(DslVocabulary.Batch8aSince) && V06Tables.RuleStaticPlayers.TryGetValue(s.GetString()!, out var rsp))
+        {
+            if (a.TryGetProperty("players", out var rpv) && rpv.ValueKind == JsonValueKind.String && !rsp.Contains(rpv.GetString()!, StringComparer.Ordinal))
+                Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with players '{rpv.GetString()}' not implemented");
+            if (a.TryGetProperty("spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && !(rsv.TryGetProperty("of", out var rso) && rso.ValueKind == JsonValueKind.String && rso.GetString() == "spell"))
+                Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: `spells` is a selector of: spell");
+            if (s.GetString() == "castAsThoughFlash" && (V06Tables.RuleStaticWithout["castAsThoughFlash"].Any(f => a.TryGetProperty(f, out _))
+                || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
+                Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: only for as long as its source remains, without affected, while or zone, is implemented");
+        }
+        if (s.GetString() == "extraTrigger" && V06Tables.RuleStaticWithout["extraTrigger"].Any(f => a.TryGetProperty(f, out _))) // E8a row 10
+            Fail(RejectionCauses.Unimplemented, "extraTrigger: only from the battlefield, without zone, is implemented");
         // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
         // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
         if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
@@ -438,12 +454,15 @@ public sealed class V06Checker
         foreach (var (name, spec) in specs.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
             if (!InVersion(spec.Since)) continue;
+            bool noncreature = spec.CreatureOnlySince is string cs && InVersion(cs) && obj.TryGetProperty("types", out var ty) && ty.ValueKind == JsonValueKind.Array
+                && !ty.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.String && t.GetString() == "Creature"); // E8a row 9
             if (!obj.TryGetProperty(name, out var v))
             {
-                bool excused = spec.RequiredUnless is string ru && ru.Split('|').Any(u => obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since)); // 0.3.38: a '|' list (addMana color)
+                bool excused = noncreature || spec.RequiredUnless is string ru && ru.Split('|').Any(u => obj.TryGetProperty(u, out _) && specs.TryGetValue(u, out var us) && InVersion(us.Since)); // 0.3.38: a '|' list (addMana color)
                 if (spec.Required && !excused) Fail(RejectionCauses.Structure, $"missing '{name}'");
                 continue;
             }
+            if (noncreature) Fail(RejectionCauses.Unimplemented, $"'{name}' on a noncreature token not implemented");
             Value(name, spec, v, ctx with { Owner = obj });
         }
     }
@@ -495,7 +514,8 @@ public sealed class V06Checker
                     var vals = ValuesOf(spec);
                     if (vals != null && (_strictVocabulary || !spec.LegacyFreeText) && (!vals.Contains(s, StringComparer.Ordinal)
                         || (spec.ValuesSince != null && spec.ValuesSince.TryGetValue(s, out var svs) && !InVersion(svs)))) Fail(RejectionCauses.Vocabulary, $"'{name}' value '{s}' unknown"); // 0.3.37: valuesSince
-                    else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
+                    else if (spec.Implemented != null && !spec.Implemented.Contains(s, StringComparer.Ordinal)
+                        && !(spec.ImplementedSince != null && spec.ImplementedSince.TryGetValue(s, out var lsn) && InVersion(lsn))) Fail(RejectionCauses.Unimplemented, $"'{name}' value '{s}' not implemented");
                 }
                 if (allStr && spec.NonEmpty && len == 0) Fail(RejectionCauses.Parameter, $"'{name}' must not be empty");
                 if (allStr && spec.ImplLen != null && len > 0 && len != spec.ImplLen) Fail(RejectionCauses.Unimplemented, $"'{name}' with {len} entries not implemented");
@@ -536,6 +556,9 @@ public sealed class V06Checker
                 break;
             case "selector":
                 {
+                    // E8a row 2 (manifest selfOrAnother): "~ or another nontoken Dwarf you control enters".
+                    if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.SelfOrAnother(v) is JsonElement soa
+                        && ctx.Owner is System.Text.Json.JsonElement soo && V06Tables.IsEntersOnly(soo)) { Selector(soa, "triggerSource", out _); break; }
                     // 0.3.49 (v0.33, D84): "this creature or a commander you control" (manifest zoneReturns.triggerSourceAnyOf) rides whole.
                     if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch6a3Since) && V06Tables.IsSelfOrCommanderSource(v)) break;
                     // 0.3.49 (v0.33, D84): a zone return's target (manifest zoneReturns) is checked whole by ZoneReturnShape.
@@ -592,7 +615,7 @@ public sealed class V06Checker
                     // 0.3.45 (v0.29, §3): a modifyPT / grantKeyword / grantAbility static's filtered affected (manifest filteredAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch5Since)
                         && ctx.Owner is System.Text.Json.JsonElement fae && fae.TryGetProperty("static", out var fan) && fan.ValueKind == JsonValueKind.String
-                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v))
+                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v, InVersion(DslVocabulary.Batch8aSince)))
                         break;
                     // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
@@ -1211,6 +1234,7 @@ public sealed class V06Checker
         if (t.ValueKind != JsonValueKind.Object) return null;
         if (V06Tables.IsGraveyardCardTargetShapeV33(t)) return "graveyardCard";
         if (kind == "activated" && Canon(t) == "{\"self\":true}") return "self";
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.IsTriggerObjectRef(t)) return "diedCard"; // E8a row 4
         if (kind == "spell" && ListWord(t) is "targetCreatureYouControl" or "movedByPreviousEffect") return "word";
         if (kind == "triggered" && effect.TryGetProperty("until", out _) && V06Tables.IsExileUntilTargetShape(t)) return "exileUntil";
         return null;
@@ -1239,6 +1263,9 @@ public sealed class V06Checker
                     return Bad("moveZone of {self: true} is implemented only from a graveyard ability (zone graveyard) to its owner's hand");
                 if (until != null || delay != null || under != null || flags) return Bad("moveZone of this card from your graveyard takes no under/until/delayUntil/flags");
                 return true;
+            case "diedCard":
+                return !isList && owner.TryGetProperty("trigger", out var dtr) && dtr.ValueKind == JsonValueKind.Object && V06Tables.DiedCardReturnOk(dtr, e) ? true
+                    : Bad("moveZone of the trigger object: only the card of another permanent that died, to its owner's hand, is implemented");
             case "exileUntil":
                 if (kind != "triggered" || dest != "exile" || until != "sourceLeaves") return Bad("moveZone of a chosen permanent: only a triggered exile 'until' sourceLeaves is implemented");
                 if (delay != null || under != null || flags) return Bad("exile until ~ leaves takes no under/delayUntil/flags");
@@ -1445,7 +1472,7 @@ public sealed class V06Checker
                         if (a["affected"] is JsonNode aff)
                         {
                             // 0.3.42 (§8): a grantAffected selector has no word: the static's target is the selector itself.
-                            string? aw = chk.TryWordNode("staticAffected", aff);
+                            string? aw = (string?)a["static"] == "extraTrigger" ? aff.ToJsonString() : chk.TryWordNode("staticAffected", aff); // E8a row 10: always the selector, never a team word
                             if (aw == null && (string?)a["static"] == "grantAbility" && aff is JsonObject afo && IsGrantAffectedNode(afo)) aw = afo.ToJsonString();
                             // 0.3.45 (v0.29, §3): a filtered affected rides whole too (the checker gated the version and the node).
                             if (aw == null && V06Tables.FilteredAffectedNodes.Contains((string?)a["static"] ?? "", StringComparer.Ordinal) && aff is JsonObject ffo
@@ -1459,7 +1486,7 @@ public sealed class V06Checker
                             // 0.3.36 (v0.25, §5): host, turn and controls-with-a-selector ride whole (`whileV06`); the static's entry
                             // carries them and EffectHooks.StaticConditionHolds reads them at each application (611.3a).
                             string? wc = (string?)w["condition"];
-                            bool whole = wc is "host" or "turn";
+                            bool whole = wc is "host" or "turn" or "enduringStory";
                             if (wc == "controls" && w["selector"] is JsonNode wsel) { using var wd = JsonDocument.Parse(wsel.ToJsonString()); whole = ControlsDefinition(wd.RootElement) == null; }
                             if (whole) { a["whileV06"] = w.ToJsonString(); a.Remove("while"); }
                             else a["while"] = ReduceCondition(w);

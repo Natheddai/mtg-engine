@@ -83,6 +83,8 @@ public enum CardEffect
     /// <summary>0.3.42 (v0.28, §4; 101.2): a spell's "your opponents can't cast spells this turn" (Silence): one CastProhibitedEvent
     /// per opponent alive at resolution.</summary>
     CantCast,
+    /// <summary>E8a row 8 (305.2): "you may play an additional land this turn" (Explore): one AdditionalLandEvent. List effect only.</summary>
+    AdditionalLand,
     /// <summary>0.3.42 (v0.28, §5; 500.8): a triggered "after this phase, there is an additional combat phase" (Genji Glove): one
     /// ExtraPhaseAddedEvent at resolution. Its optional first part, "untap it" (the trigger object), rides in the trigger's Pump.</summary>
     ExtraCombat,
@@ -170,6 +172,7 @@ public sealed record AbilityCosts(
     bool DiscardSelf = false,    // "discard this card" (hand-zone abilities, e.g. cycling)
     int PayLife = 0,
     int RemoveP1P1 = 0,
+    int SacrificeCount = 1, // E8a row 5: "sacrifice N [selector]": how many the SacrificeSelector takes, all in one event
     string? SacrificeSelector = null, // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
     NamedCounter? RemoveNamed = null);   // batch 7b: "remove N [name] counters from ~" (122.1, 602.2b)
 
@@ -278,6 +281,7 @@ public static class ZoneReturnWords
     public const string GraveyardCard = "graveyardCard";            // the chosen target card in your graveyard
     public const string SelfFromGraveyard = "selfFromGraveyard";    // the ability's source card, from your graveyard (not targeted)
     public const string ExileUntil = "exileUntil";                  // the chosen target permanent, only while the source is still there (610.3)
+    public const string DiedCard = "triggerObject";                 // E8a row 4: "return that card": the card the creature the trigger saw die became (400.7e)
     public const string MovedByPreviousEffect = "movedByPreviousEffect"; // "that card" / "those cards": what the previous effect moved (400.7)
 }
 
@@ -400,7 +404,10 @@ public sealed record TriggerDef(
 /// has no layer (613): the rule that it changes reads it from the permanents on the battlefield (EffectHooks.EffectiveRuleStatics,
 /// which removeAllAbilities wipes). attackCost (508.1d, 508.1h): each creature attacking its controller (Player "you") costs Cost.
 /// cantCast (§4, 101.2): each player (Player "eachPlayer") can't cast more than N spells each turn (Rule of Law, N = 1).</summary>
-public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0);
+public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Spells = null, // E8a row 7: castAsThoughFlash's spells (selector JSON)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? While = null, // E8a row 2: the ability's condition (v0.6 JSON; EffectHooks.EffectiveRuleStatics)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Affected = null); // E8a row 10: extraTrigger's permanents (selector JSON)
 
 public sealed record StaticDef(
     string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
@@ -616,6 +623,7 @@ public static class Keywords
     public const string CantAttack = "cant_attack";
     public const string CantBlock = "cant_block";
     public const string Shroud = "shroud"; // 0.3.36 (702.18)
+    public const string Storied = "storied"; // E8a row 1 (702.195a)
     public const string CantBeBlocked = "cant_be_blocked"; // 0.3.36: "can't be blocked" (509.1b), a declared non-CR keyword like cant_block
     // 0.3.36: parameterised keywords live in the same set as canonical strings (walkthrough 2026-12-11 §2); not listed as names.
     /// <summary>0.3.41 (O-48, 509.1b): "can't be blocked except by N or more creatures", by keyword: menace (702.111b) needs 2. Read
@@ -646,6 +654,13 @@ public sealed class CardDatabase
     public bool TryGet(string id, out CardDefinition? def) => _byId.TryGetValue(id, out def);
 
     public IEnumerable<CardDefinition> All => _byId.Values;
+    /// <summary>E8a row 1: whether any card has or statically gives storied (702.195a); CheckStory also looks at effects now applying.</summary>
+    internal bool AnyStoried => _anyStoried ??= _byId.Values.Any(d => d.Keywords?.Contains(Keywords.Storied) == true || d.GrantedKeywords?.Contains(Keywords.Storied) == true
+        || d.Statics?.Any(x => x.Keyword == Keywords.Storied) == true);
+    private bool? _anyStoried;
+    /// <summary>E8a row 10: whether any card has an extraTrigger static (EffectHooks.ExtraTriggers).</summary>
+    internal bool AnyExtraTrigger => _anyExtraTrigger ??= _byId.Values.Any(d => d.RuleStatics?.Any(r => r.Node == "extraTrigger") == true);
+    private bool? _anyExtraTrigger;
     public int Count => _byId.Count;
 
     public static CardDatabase FromJson(string json) => DslLoader.LoadFromJson(json);

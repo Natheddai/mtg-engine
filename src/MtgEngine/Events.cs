@@ -73,6 +73,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
 [JsonDerivedType(typeof(CastProhibitedEvent), "castProhibited")]
+[JsonDerivedType(typeof(AdditionalLandEvent), "additionalLand")]
+[JsonDerivedType(typeof(EnduringStoryEvent), "enduringStory")]
 [JsonDerivedType(typeof(ExtraPhaseAddedEvent), "extraPhaseAdded")]
 [JsonDerivedType(typeof(AttackerAddedEvent), "attackerAdded")]
 [JsonDerivedType(typeof(StateBasedActionsEvent), "sba")]
@@ -298,6 +300,10 @@ public sealed record DecisionLoggedEvent(int Seq, DecisionRequest Request, Decis
 /// <summary>0.3.42 (v0.28, §4; 101.2): <paramref name="PlayerIndex"/> can't cast spells for the rest of this turn (Silence), made by
 /// the resolution of stack object <paramref name="SourceStackId"/>; the player set ("your opponents") is fixed at resolution.</summary>
 public sealed record CastProhibitedEvent(int Seq, int PlayerIndex, int SourceStackId) : GameEvent(Seq);
+/// <summary>E8a row 1 (702.195a): this player has an enduring story for the rest of the game.</summary>
+public sealed record EnduringStoryEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+/// <summary>E8a row 8 (305.2): the player may play Count additional lands this turn. Several add up.</summary>
+public sealed record AdditionalLandEvent(int Seq, int PlayerIndex, int Count, int SourceStackId) : GameEvent(Seq);
 /// <summary>0.3.42 (v0.28, §5; 500.8): an additional combat phase will follow this one (Genji Glove), made by the resolving ability.</summary>
 public sealed record ExtraPhaseAddedEvent(int Seq, int SourceStackId) : GameEvent(Seq);
 /// <summary>0.3.42 (v0.28, §9; 508.4, 702.116a): a permanent was put onto the battlefield attacking DefenderPlayerIndex (myriad): it
@@ -396,6 +402,8 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            AdditionalLandEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { ExtraLandsThisTurn = s.Players[e.PlayerIndex].ExtraLandsThisTurn + e.Count }) },
+            EnduringStoryEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { HasEnduringStory = true }) },
             CastProhibitedEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { CantCastThisTurn = true }) },
             ExtraPhaseAddedEvent => s with { ExtraCombats = s.ExtraCombats + 1 },
             AttackerAddedEvent e => s.Combat == null ? throw new InvalidOperationException($"AttackerAdded: no combat for {e.AttackerId}.")
@@ -545,7 +553,7 @@ public static class EventApplier
         for (int i = 0; i < players.Length; i++)
         {
             var pl = players[i];
-            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, CantCastThisTurn = false }); // 0.3.42 (§4)
+            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, CantCastThisTurn = false, ExtraLandsThisTurn = 0 }); // 0.3.42 (§4)
         }
         var extra = s.ExtraTurns;
         if (extra.Count > 0 && extra[0] == e.ActivePlayer) extra = extra.RemoveAt(0);

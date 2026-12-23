@@ -1,0 +1,17 @@
+{
+  "oldVersion": "0.37",
+  "newVersion": "0.38",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/abilityV06/oneOf/2/if/properties/static/enum: \u002BcantCast",
+    "enum #/$defs/abilityV06/oneOf/2/if/properties/static/enum: \u002BcastAsThoughFlash",
+    "enum #/$defs/abilityV06/oneOf/2/properties/players/enum: \u002Byou",
+    "enum #/$defs/conditionV06/properties/condition/enum: \u002BenduringStory",
+    "enum #/$defs/effectV06/properties/node/enum: \u002BadditionalLand",
+    "property #/$defs/abilityV06/oneOf/2: \u002Bspells"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}
