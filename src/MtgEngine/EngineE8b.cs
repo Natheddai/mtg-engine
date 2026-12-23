@@ -59,6 +59,19 @@ internal static class E8bLists
             ? $"choosing a {twice} both as the card enters and in an effect list not implemented" : null;
     }
 
+    /// <summary>`pay` as built (118.12): an optional payment of a fixed amount of mana, once in a list.</summary>
+    internal static AbilityEffect? PayOf(JsonElement e, out string? why)
+    {
+        why = null;
+        string mana = e.TryGetProperty("mana", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString()! : "";
+        if (!(e.TryGetProperty("optional", out var o) && o.ValueKind == JsonValueKind.True)) why = "pay without 'optional' not implemented"; // "unless you pay" and forced payments
+        else if (!System.Text.RegularExpressions.Regex.IsMatch(mana, PayPattern)) why = $"pay '{mana}' not implemented (generic or coloured mana, more than none)";
+        return why != null ? null : new AbilityEffect(CardEffect.PayMana, 0, 0, "", "you", null, mana);
+    }
+    internal const string PayPattern = "^\\{[1-9][0-9]?\\}$|^(\\{[1-9][0-9]?\\})?(\\{[WUBRGC]\\})+$";
+    internal static bool PaysTwice(JsonElement effects)
+        => effects.EnumerateArray().Count(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "pay") > 1;
+
     internal static readonly string[] LookRests = { "bottomRandom", "top", "topOrGraveyard" };
     /// <summary>`lookTop` as built: at most one card taken; with "top" / "topOrGraveyard" the look is at one card.</summary>
     internal static AbilityEffect? LookTopOf(JsonElement e, out string? why)
@@ -95,13 +108,16 @@ internal static class E8bLists
 /// <summary>E8b: after the taken card's move: what happens to the looked-at cards that are still in the library.</summary>
 internal sealed record LookRestTail(AbilityRun Run, AbilityEffect Effect, ImmutableArray<int> Rest, ReplacementTail Inner) : ReplacementTail;
 
+/// <summary>E8b (118.12): a payment during resolution after its staged sources (605.3b): the mana from the live pool, then Next.</summary>
+internal sealed record ResolutionPayTail(AbilityRun Run, ManaCost Cost, Dictionary<ManaColor, int>? GenericFrom, ReplacementTail Next) : ReplacementTail;
+
 /// <summary>E8b: look at the top cards, pay as it resolves, choose a colour or a creature type. Every pause stages the run and what follows
 /// (I18); every answer is a logged decision (I8). No per-card code (I9).</summary>
 public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE8bTests): the chosen word is dropped (references stay unbound and match nothing); a spell list's
     /// counter on its target creature (row 6) puts nothing.</summary>
-    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1, NoSpellListCounter = 2, LookNothingTaken = 4, LookRestStays = 8, EntryChoiceUnread = 16 }
+    [Flags] internal enum E8bAblation { None = 0, WordUnbound = 1, NoSpellListCounter = 2, LookNothingTaken = 4, LookRestStays = 8, EntryChoiceUnread = 16, PayNothing = 32, LifelinkUnseen = 64, GainPerDamage = 128, LifeEventUnseen = 256 }
     internal E8bAblation TestE8bAblation { get; set; }
 
     // ------------------------------------------------------------------ choose a word (608.2d)
@@ -145,6 +161,118 @@ public sealed partial class GameEngine
             e = e with { Keyword = Keywords.ProtectionPrefix + c, Keywords = ImmutableArray.Create(Keywords.ProtectionPrefix + c) };
         if (e.GroupSelector is { } g && g.Contains("\"chosen\"", StringComparison.Ordinal)) e = e with { GroupSelector = BindJson(g, run) };
         return e;
+    }
+
+    // ------------------------------------------------------------------ pay as it resolves (118.12, 608.2g)
+    /// <summary>The payment's next question, or its commit: sources when the pool can't pay (605.3a), then how to pay when there is more than one
+    /// way. Nothing is committed before the last answer. No way left to pay: it counts as declined (118.3, INT-49).</summary>
+    private bool AskResolutionPay(PendingEffectChoice st)
+    {
+        int p = st.Player;
+        var cost = ManaCost.Parse(st.Effect.Word);
+        var live = State.Players[p].Mana;
+        _effectChoice = st;
+        if (st.Sources == null && !live.CanPay(cost))
+        {
+            if (SourcesRequest(p, cost, null, null, st.Run.SourceId, null) is not { } sr) { _effectChoice = null; Pending = null; return DeclinePayment(st); }
+            Pending = sr with { Cancelable = false, SourceStackId = st.Run.StackId };
+            return false;
+        }
+        var pool = Projected(live, st.Sources);
+        var allocs = ManaAllocations(pool, cost);
+        if (allocs.Length > 1)
+        {
+            Pending = new AbilityManaPaymentRequest(NextReq(), p, st.Run.SourceId, -1, cost, pool, allocs) { SourceStackId = st.Run.StackId };
+            return false;
+        }
+        return CommitResolutionPay(st, cost, allocs.Length == 1 ? allocs[0] : null);
+    }
+
+    private bool CommitResolutionPay(PendingEffectChoice st, ManaCost cost, ManaAllocation? how)
+    {
+        _effectChoice = null;
+        Pending = null;
+        return CommitSources(st.Player, st.Sources ?? ImmutableArray<ManaSourceOption>.Empty, new ResolutionPayTail(st.Run, cost, how?.ToGenericFromOrRule(), st.Next));
+    }
+
+    private bool RunResolutionPay(ResolutionPayTail t)
+    {
+        if ((TestE8bAblation & E8bAblation.PayNothing) != 0) return RunTail(t.Next, null);
+        int p = t.Run.Controller;
+        var paid = State.Players[p].Mana.Pay(t.Cost, t.GenericFrom, null, null, SpendRank(p, null))
+            ?? throw new InvalidOperationException($"payment {t.Cost} unpayable at commit (checked at choice time)");
+        Append(new ManaPoolSetEvent(0, p, paid.After, default, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
+        return RunTail(t.Next, null);
+    }
+
+    /// <summary>The staged remainder with the payment counted as declined ("if you do" / "when you do" then don't happen).</summary>
+    private bool DeclinePayment(PendingEffectChoice st)
+        => RunTail(st.Next is AbilityEffectsTail t ? t with { Run = t.Run with { LastOptionalDeclined = true } } : st.Next, null);
+
+    private SubmitResult SubmitResolutionSources(ManaSourcesRequest req, ManaSourcesResponse resp)
+    {
+        if (_effectChoice is not { Effect.Effect: CardEffect.PayMana } st || st.Run.StackId != req.SourceStackId) return SubmitResult.Fail("No matching payment in progress (stale mana-source request).");
+        if (CheckSourcesAnswer(req, resp, null) is string why) return SubmitResult.Fail(why);
+        AskResolutionPay(st with { Sources = ChosenOptions(req, resp) });
+        return AfterResolutionPay();
+    }
+
+    private SubmitResult SubmitResolutionMana(AbilityManaPaymentRequest req, AbilityManaPaymentResponse resp)
+    {
+        if (_effectChoice is not { Effect.Effect: CardEffect.PayMana } st || st.Run.StackId != req.SourceStackId) return SubmitResult.Fail("No matching payment in progress (stale mana request).");
+        if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
+        CommitResolutionPay(st, req.Cost, req.Options[resp.OptionIndex]);
+        return AfterResolutionPay();
+    }
+
+    private SubmitResult AfterResolutionPay()
+    {
+        if (Pending != null || Paused()) return SubmitResult.Success();
+        AutoAdvance();
+        return SubmitResult.Success();
+    }
+
+    /// <summary>800.4a (W1): another player left while the payment is pending. Same sources: the same question; else it is asked again from live
+    /// state, or counts as declined when nothing can pay any more. True when the staged tail ran.</summary>
+    private bool RecheckResolutionPayAfterLeave(DecisionRequest? asked)
+    {
+        var st = _effectChoice!;
+        bool stale = asked is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(st.Player, null)).SequenceEqual(ms.Options) : !StagedSourcesLive(st.Player, st.Sources, null);
+        if (!stale) { Pending = asked; return false; }
+        if (!AffordableWithSources(st.Player, ManaCost.Parse(st.Effect.Word), null)) { _effectChoice = null; Pending = null; DeclinePayment(st); return true; }
+        AskResolutionPay(st with { Sources = null });
+        return Pending == null;
+    }
+
+    // ------------------------------------------------------------------ "whenever you gain life" (119.9)
+    /// <summary>A committed life change that raised the total is one life-gain event, however much (119.9).</summary>
+    private void DetectLifeChange(LifeChangedEvent e, GameState before)
+    {
+        if (e.NewLife > before.Players[e.PlayerIndex].Life && (TestE8bAblation & E8bAblation.LifeEventUnseen) == 0) DetectLifeGain(e.PlayerIndex, e.Seq);
+    }
+
+    /// <summary>702.15e: each source with lifelink causes its own life-gain event; one source's simultaneous damage to several recipients is one
+    /// (Dawn of Hope, Wizards ruling 2023-09-01). The gain rides on the damage events, so no LifeChangedEvent reports it too.</summary>
+    private void DetectLifelinkGains(List<DamageDealtEvent> members)
+    {
+        if ((TestE8bAblation & E8bAblation.LifelinkUnseen) != 0) return;
+        foreach (var g in members.Where(d => d.LifeGained > 0).GroupBy(d => (d.SourceObjectId, d.SourceController)))
+            foreach (var d in (TestE8bAblation & E8bAblation.GainPerDamage) != 0 ? g.ToList() : g.Take(1).ToList())
+                if (State.Players[g.Key.SourceController].IsAlive) DetectLifeGain(g.Key.SourceController, d.Seq);
+    }
+
+    private void DetectLifeGain(int player, int seq)
+    {
+        foreach (var id in State.Battlefield.ToArray())
+        {
+            if (!State.Objects.TryGetValue(id, out var o) || !Cards.TryGet(o.DefinitionId, out var def) || def == null) continue;
+            int ctl = Ctl(o, StoredCtl.Triggers); // I23
+            foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
+                if (tr.Source == null && tr.Event == TriggerEvent.GainsLife && (tr.Scope == "each" || ctl == player))
+                    QueueTrigger(ctl, def.Id, id, $"{def.Name} gains life", tr.Effect, tr.EffectValue, seq, EffectHooks.LastKnownOf(o, State, Cards),
+                        tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander,
+                        search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+        }
     }
 
     // ------------------------------------------------------------------ look at the top cards (701.20e)

@@ -556,6 +556,8 @@ public sealed record V06Tables(
             // E8b (701.20e): "look at the top N cards of your library. You may reveal a [filter] card from among them and put it into your hand", and the rest.
             ["lookTop"] = new(new() { ["count"] = Int(true, 1), ["rest"] = Enum(E8bLists.LookRests, true),
                 ["take"] = new("object", true, Fields: new() { ["filter"] = Sel("looked", true), ["upTo"] = Int(true, 1) }) }, DslVocabulary.Batch8bSince),
+            // E8b (118.12, 608.2d): "you may pay {2}" as the ability resolves (`optional`); "if you do" is a later `ifYouDid`.
+            ["pay"] = new(new() { ["mana"] = new("mana", true) }, DslVocabulary.Batch8bSince),
             ["choose"] = new(new() { ["choice"] = Enum(DslVocabulary.EntryChooseKinds, true) }, DslVocabulary.Batch8bSince),
             ["grantKeyword"] = new(new() { ["duration"] = Enum(new[] { "indefinite", "untilEndOfTurn" }),
                 ["from"] = new("object", Since: DslVocabulary.Batch8bSince, Fields: new() { ["colors"] = new("chosenColors", true, Values: new[] { "B", "G", "R", "U", "W" }) }), // E8b (702.16a): protection from the chosen colour
@@ -598,7 +600,7 @@ public sealed record V06Tables(
         }
 
         string[] spellDefined = { "choose", "untap", "discard", "scry", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "choose", "lookTop", "tap", "discard", "scry", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] trigDefined = { "pay", "choose", "lookTop", "tap", "discard", "scry", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
         string[] actDefined = { "createToken", "moveZone", "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "removeKeyword", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
@@ -638,7 +640,7 @@ public sealed record V06Tables(
                     }),
                 },
                 trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").Append("scry").Append("lookTop").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["choose"] = DslVocabulary.Batch8bSince, ["lookTop"] = DslVocabulary.Batch8bSince, ["tap"] = DslVocabulary.Batch7aSince, ["scry"] = DslVocabulary.Batch6a4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["moveZone"] = DslVocabulary.Batch6a2Since, ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
+                EffectsSince: new() { ["pay"] = DslVocabulary.Batch8bSince, ["choose"] = DslVocabulary.Batch8bSince, ["lookTop"] = DslVocabulary.Batch8bSince, ["tap"] = DslVocabulary.Batch7aSince, ["scry"] = DslVocabulary.Batch6a4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["moveZone"] = DslVocabulary.Batch6a2Since, ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since,
                     ["moveZone"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since }), // 0.3.48: moveZone of a chosen permanent only (chosenObjects); 0.3.50: scry
@@ -831,7 +833,7 @@ public sealed record V06Tables(
             new("eventAmountIsDamage", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("effects[*].node", "ne", "\"damage\"") }, Array.Empty<Match>()),
             new("eventAmountNotWithOrOn", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsPlayerEvent", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""),
-                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"isDealtDamage\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
+                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
             new("triggerPlayerNotWithOrOn", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
             // 0.3.26 (702.45a): bushido has a number and no cost; only bushido takes a number.
@@ -841,7 +843,7 @@ public sealed record V06Tables(
             new("myriadTakesNoCosts", "ability", "forbids", new[] { M("keyword", "eq", "\"myriad\""), M("costs", "present") }, Array.Empty<Match>()), // 0.3.42 (702.116a)
             // E1: a permanent-watching source exists only for the object events above.
             new("watcherSourceNeedsWatcherEvent", "ability", "forbids",
-                new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"upkeep\"]") }, // 0.3.26 fix: + firstMainPhase (the tables over-promised it)
+                new[] { M("trigger.source.of", "eq", "\"permanent\""), M("trigger.on", "in", "[\"draw\",\"endStep\",\"firstMainPhase\",\"gainsLife\",\"upkeep\"]") }, // 0.3.26 fix: + firstMainPhase (the tables over-promised it)
                 Array.Empty<Match>()),
             // E1: "one or more" counts matching objects of one event; a self source is one object.
             new("oneOrMoreNeedsWatcherSource", "ability", "implies",
@@ -1148,6 +1150,9 @@ public sealed record V06Tables(
         // alone may read the source's entry choice ({"chosen": kind} with no earlier `choose`, 607.2d). A chosen word in a `mode: target` selector: no.
         ["lookTop"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "lookTop", ["word"] = "you", ["maxTake"] = 1,
             ["of"] = "card", ["restsOneCard"] = new[] { "top", "topOrGraveyard" }, ["entryChoiceKinds"] = new[] { "triggered" } },
+        // `pay` (word "you"; triggered lists): only with `optional`, only a cost matching `pattern`, at most `maxPerList` in a list.
+        ["resolutionPayment"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "pay", ["field"] = "mana", ["word"] = "you",
+            ["needs"] = "optional", ["pattern"] = E8bLists.PayPattern, ["maxPerList"] = 1 },
         ["resolutionChoice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "choose", ["field"] = "choice", ["word"] = "you",
             ["notAlsoOnEntry"] = true, // a card that chooses the kind as it enters (instead `choose`) can't choose it again in a list
             ["grant"] = new Dictionary<string, object> { ["node"] = "grantKeyword", ["keyword"] = "protection", ["param"] = "from" } },

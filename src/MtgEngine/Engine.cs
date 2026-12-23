@@ -201,6 +201,9 @@ public sealed partial class GameEngine
             case ObjectTappedEvent { Tapped: true } te when before.Objects.TryGetValue(te.ObjectId, out var b) && b.Zone == Zone.Battlefield && !b.Tapped:
                 DetectTapTriggers(te.Seq, te.ObjectId);
                 break;
+            case LifeChangedEvent lc: // E8b (119.9)
+                DetectLifeChange(lc, before);
+                break;
             case SpellCastEvent sc:
                 DetectCastTriggers(sc.Seq, sc.Controller, CastSpellCandidate(sc));
                 DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets, bySpell: true);
@@ -327,6 +330,7 @@ public sealed partial class GameEngine
                     cands.Select(e => e.Id).ToImmutableArray()), ask, proposed0);
                 return null;
             }
+            var s0 = State;
             if (outcome.Event != null)
             {
                 CommitLogged(outcome.Event);
@@ -344,6 +348,7 @@ public sealed partial class GameEngine
                 }
             }
             CommitReveals(outcome);
+            if (outcome.Event is LifeChangedEvent lifeEv) DetectLifeChange(lifeEv, s0); // E8b (119.9)
             var emission = outcome.Emission ?? TestEmitHook?.Invoke(proposed0);
             if (emission != null)
             {
@@ -422,12 +427,14 @@ public sealed partial class GameEngine
     /// <summary>Commit a pass's event (if any), then one ReplacementAppliedEvent per application (and its retirement when used up).</summary>
     private void CommitApplications(int seq, ReplacementOutcome outcome)
     {
+        var s0 = State;
         if (outcome.Event != null) CommitLogged(outcome.Event);
         foreach (var a in outcome.Applied)
         {
             CommitLogged(new ReplacementAppliedEvent(_seq++, a.Id, seq, a.Kind, a.NewRemaining, a.Note, a.Dealing));
             if (a.Exhausted) CommitLogged(new ReplacementRetiredEvent(_seq++, a.Id, a.Kind == "redirectDamage" ? "redirect used" : "shield exhausted"));
         }
+        if (outcome.Event is LifeChangedEvent lc) DetectLifeChange(lc, s0); // E8b (119.9)
     }
 
     /// <summary>0.3.42 (D76): a damage event's 616.1 resume: the step loop with every order so far (this answer added), re-run from
@@ -732,6 +739,7 @@ public sealed partial class GameEngine
             return;
         }
         GameEvent? main = null;
+        var s0 = State;
         if (outcome.Event != null)
         {
             CommitLogged(outcome.Event);
@@ -758,6 +766,7 @@ public sealed partial class GameEngine
             FinishMoveZone(dmv, null); // CZ part B (903.9b, D56): a drawn commander put into the command zone: a replaced draw, a move
         else if (staged is DamageResume dgr && main is DamageDealtEvent dev && dev.Amount > 0)
             QueueDealsDamageTriggers(dev);
+        else if (main is LifeChangedEvent lifeEv) DetectLifeChange(lifeEv, s0); // E8b (119.9)
         if (outcome.Emission != null)
         {
             // Instead-production: emit the substituted events first (each fully
@@ -924,6 +933,8 @@ public sealed partial class GameEngine
                 return RunAttackPay(atp); // 0.3.42 (D77)
             case ActivationPayTail apt:
                 return RunActivationPay(apt); // 0.3.40 (D75)
+            case ResolutionPayTail rpt:
+                return RunResolutionPay(rpt); // E8b (118.12)
             case LookRestTail lrt:
                 return RunLookRest(lrt); // E8b
             case SearchFinishTail sft:

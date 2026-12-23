@@ -172,7 +172,11 @@ public sealed record ScryRequest(int RequestId, int PlayerIndex, int SourceObjec
 /// pool-after-payment allocation of the generic part; asked only when more than one exists (ruling 50fa442 ask 6).</summary>
 public sealed record AbilityManaPaymentRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ManaCost Cost, ManaPool Available,
     ImmutableArray<ManaAllocation> Options)
-    : DecisionRequest(RequestId, PlayerIndex, "AbilityMana");
+    : DecisionRequest(RequestId, PlayerIndex, "AbilityMana")
+{
+    /// <summary>E8b (118.12, 608.2g): set = a payment made as this stack item resolves, not an activation (AbilityIndex is -1); can't be cancelled.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SourceStackId { get; init; }
+}
 
 /// <summary>0.3.34 (ruling 84d2701, CR 601.2g, 605.3a): one way to use one of the payer's {T}-only (0.3.40: or sacrifice-self, D75) mana sources while paying:
 /// the priority action it would be (ActivateManaAbility or ActivateAbility, AbilityIndex), the colour chosen for it (null when
@@ -191,7 +195,11 @@ public sealed record ManaSourceOption(int ObjectId, PriorityActionType Type, int
 /// activation. The answer names at most one option per object, and Pool plus what they make must pay Cost.</summary>
 public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost Cost, ManaPool Pool, ImmutableArray<ManaSourceOption> Options,
     ImmutableArray<int> Suggested, int? HandCardId, int? SourceObjectId, int? AbilityIndex)
-    : DecisionRequest(RequestId, PlayerIndex, "ManaSources");
+    : DecisionRequest(RequestId, PlayerIndex, "ManaSources")
+{
+    /// <summary>E8b (118.12, 608.2g): set = a payment made as this stack item resolves (HandCardId and AbilityIndex are null); can't be cancelled.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SourceStackId { get; init; }
+}
 
 /// <summary>0.3.2: choose the color of mana an ability adds ("add one mana of any color", "add {R} or {W}"), asked as the ability
 /// resolves (605.3b), after its costs. Options are every color it can add; Amount is how many of that color.</summary>

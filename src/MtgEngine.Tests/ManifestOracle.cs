@@ -1043,6 +1043,8 @@ public sealed class ManifestOracle
                 && !Has(V.GetProperty("namedCounters").GetProperty("kinds"), kind)) { Bad("Unimplemented"); continue; } // batch 7b
             if (V.TryGetProperty("effectSlotKinds", out var esk) && Prop(esk, node, out var eskn)
                 && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
+            if (bad.Count == before && InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpm && node == Str(rpm, "node")
+                && !(Flag(e, Str(rpm, "needs")!) && System.Text.RegularExpressions.Regex.IsMatch(Str(e, Str(rpm, "field")!) ?? "", Str(rpm, "pattern")!))) { Bad("Unimplemented"); continue; } // E8b
             if (bad.Count == before && InVersionMinor("lookTop") && V.GetProperty("lookTop") is var lt && node == Str(lt, "node"))
             { // E8b (manifest lookTop)
                 var tk = e.GetProperty("take");
@@ -1108,6 +1110,8 @@ public sealed class ManifestOracle
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmountsO(v, false); // 0.3.51 (manifest v06.diceResults.amount)
+        if (InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpl
+            && v.EnumerateArray().Count(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") == Str(rpl, "node")) > rpl.GetProperty("maxPerList").GetInt32()) Bad("Unimplemented"); // E8b
         if (InVersionMinor("resolutionChoice")) ResolutionChoiceO(v, kind);
     }
 
@@ -1193,7 +1197,7 @@ public sealed class ManifestOracle
     /// <summary>E8b: the list word of a node without a target (manifest resolutionChoice, lookTop), or null.</summary>
     private string? Wordless(string? node)
     {
-        foreach (var k in new[] { "resolutionChoice", "lookTop" }) if (InVersionMinor(k) && node == Str(V.GetProperty(k), "node")) return Str(V.GetProperty(k), "word");
+        foreach (var k in new[] { "resolutionChoice", "lookTop", "resolutionPayment" }) if (InVersionMinor(k) && node == Str(V.GetProperty(k), "node")) return Str(V.GetProperty(k), "word");
         return null;
     }
     /// <summary>A whole effect's list word: a triggered chosen target's, a search's `library`, else its target's.</summary>

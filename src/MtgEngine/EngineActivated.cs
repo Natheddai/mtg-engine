@@ -78,6 +78,7 @@ public sealed partial class GameEngine
     private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
+        or ManaSourcesRequest { SourceStackId: not null } // E8b (608.2g)
         or ChooseWordRequest or LibraryLookRequest; // E8b
 
     private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
@@ -419,6 +420,7 @@ public sealed partial class GameEngine
 
     private SubmitResult SubmitAbilityMana(AbilityManaPaymentRequest req, AbilityManaPaymentResponse resp)
     {
+        if (req.SourceStackId != null) return SubmitResolutionMana(req, resp); // E8b
         var a = _activation;
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale mana request).");
@@ -610,6 +612,8 @@ public sealed partial class GameEngine
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
             case CardEffect.ChooseWord: // E8b (608.2d)
                 return RunChooseWord(run, e, next);
+            case CardEffect.PayMana: // E8b (118.12): chosen and payable; the "you may" was answered yes
+                return AskResolutionPay(new PendingEffectChoice(run, e, next, ctl));
             case CardEffect.LookTop: // E8b (701.20e)
                 return RunLookTop(run, e, next);
             case CardEffect.DrawCards:

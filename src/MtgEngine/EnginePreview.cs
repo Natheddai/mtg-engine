@@ -228,8 +228,8 @@ public sealed partial class GameEngine
         [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
         [typeof(ChooseWordRequest)] = true, // E8b: the first word listed
         [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
-        [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
-        [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = false, [typeof(ManaChoiceRequest)] = false,
+        [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = true /* E8b: a payment during resolution, the suggested sources */,
+        [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = true /* E8b, as above: the first allocation */, [typeof(ManaChoiceRequest)] = false,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
         [typeof(AssignFoundCardsRequest)] = false, [typeof(MulliganRequest)] = false, [typeof(BottomCardsRequest)] = false,
     };
@@ -394,6 +394,14 @@ public sealed partial class GameEngine
                 case AttackCostRequest acq: // 0.3.42 (D77): the suggested sources, each Phyrexian half as mana where the pool pays it, else life
                     run.Choose(acq.PlayerIndex, "508.1h", $"the attack's cost {acq.Cost} → paid with the suggested sources");
                     resp = new AttackCostResponse(acq.RequestId, acq.PlayerIndex, acq.Suggested);
+                    break;
+                case ManaSourcesRequest { SourceStackId: not null } msq: // E8b (608.2g): as the attack's cost above
+                    run.Choose(msq.PlayerIndex, "118.12", $"the payment {msq.Cost} → paid with the suggested sources");
+                    resp = new ManaSourcesResponse(msq.RequestId, msq.PlayerIndex, msq.Suggested);
+                    break;
+                case AbilityManaPaymentRequest { SourceStackId: not null } rpq: // E8b
+                    run.Choose(rpq.PlayerIndex, "118.12", $"the payment {rpq.Cost} → the first way to pay it");
+                    resp = new AbilityManaPaymentResponse(rpq.RequestId, rpq.PlayerIndex, 0);
                     break;
                 case ChooseWordRequest cwq when !cwq.Options.IsEmpty: // E8b (608.2d): the player is not asked
                     run.Choose(cwq.PlayerIndex, "608.2d", $"{cwq.Description} → the first option listed: {cwq.Options[0]}");

@@ -63,6 +63,12 @@ public sealed partial class GameEngine
                 shown = mp.Available;
                 pays = projected.CanPay(mp.Cost, SpendLegal(mp.PlayerIndex, Cards.Get(mp.DefinitionId)), State.Players[mp.PlayerIndex].Life);
                 break;
+            case AbilityManaPaymentRequest { SourceStackId: not null } rmp: // E8b: a payment during resolution
+                if (_effectChoice is not { Effect.Effect: CardEffect.PayMana } rp) return $"AbilityManaPaymentRequest #{rmp.RequestId} with no staged payment";
+                projected = Projected(live, rp.Sources);
+                shown = rmp.Available;
+                pays = projected.CanPay(rmp.Cost);
+                break;
             case AbilityManaPaymentRequest amp:
                 if (_activation == null) return $"AbilityManaPaymentRequest #{amp.RequestId} with no staged activation";
                 projected = Projected(live, _activation.ManaSources);
@@ -331,6 +337,7 @@ public sealed partial class GameEngine
             _cast = _cast with { ManaSources = ChosenOptions(req, resp) };
             return RequestManaPayment(req.PlayerIndex, hand, Cards.Get(_cast.DefinitionId), _cast.Targets);
         }
+        if (req.SourceStackId != null) return SubmitResolutionSources(req, resp); // E8b
         var a = _activation;
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale mana-source request).");

@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE8bTests
 {
     internal const string V = DslVocabulary.Batch8bSince;
-    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone" };
+    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone", "dawn-of-hope" };
     private static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8b-" + f + ".json"));
     private static string Bear(string id, string color, string subtypes) => B1ProtectionTests.CreatureCard(id, 2, 2, "", color, "", subtypes);
     private static readonly string Sword = B1ProtectionTests.EquipmentCard("e8_sword", B1ProtectionTests.EquipAbility("{0}"));
@@ -36,6 +36,14 @@ public static class BatchE8bTests
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[{\"id\":\"e8_scout\",\"oracleId\":\"e8_scout\",\"name\":\"e8_scout\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},"
             + "\"effects\":[{\"node\":\"lookTop\",\"count\":4,\"take\":{\"filter\":{\"of\":\"card\",\"anySubtypes\":[\"Goblin\",\"Equipment\"]},\"upTo\":1},\"rest\":\"bottomRandom\"}]}]}]}");
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + Bear("e8_boss", "R", "\"Goblin\"").Replace("\"types\"", "\"supertypes\":[\"Legendary\"],\"types\"") + "]}");
+        string Perm(string id, string types, string abilities) => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[\"" + types + "\"],\"abilities\":[" + abilities + "]}";
+        const string you = ",\"target\":{\"of\":\"player\",\"controller\":\"you\"}", doubler = "{\"kind\":\"replacement\",\"replaces\":{\"event\":\"lifeGain\",\"scope\":\"you\"},\"instead\":{\"node\":\"gainLife\",\"mode\":\"double\"},\"duration\":\"whileSourceRemains\"}";
+        Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
+            Perm("e8_doubler", "Artifact", doubler), B3ManaTests.Fili,
+            Perm("e8_tonic", "Artifact", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":2" + you + "}]}"),
+            Perm("e8_treasure", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[" + B3ManaTests.AddMana(",\"color\":\"R\",\"amount\":1") + "]}"),
+            B1ProtectionTests.CreatureCard("e8_link", 4, 5, "", "W", "\"lifelink\"", "\"Cat\""), B1ProtectionTests.CreatureCard("e8_linkping", 2, 5,
+                "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"opponent\",\"mode\":\"each\"}}]}", "W", "\"lifelink\"", "\"Cat\"")) + "]}");
         return new CardDatabase(merged.Values);
     }
     private static GameEngine Setup(ulong seed, int players, string[] mine, string[] theirs, params string[] spells)
@@ -285,6 +293,221 @@ public static class BatchE8bTests
             Ok(Look(eng, q, act == "take" ? Ids(card) : Ids(), act == "graveyard" ? Ids(card) : Ids()));
             Assert.Equal(act == "keep", Lib(eng)[0] == card, "on top only when kept");
             Assert.Equal(gy + (act == "graveyard" ? 1 : 0), eng.State.Players[0].Graveyard.Length, act);
+            Finish(eng);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ part 3: Dawn of Hope
+    private static int HandSize(GameEngine eng) => eng.State.Players[0].Hand.Length;
+    private static int Gains(GameEngine eng, int from = 0) => eng.Log.Skip(from).OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId == "dawn_of_hope");
+    private static void Answer(GameEngine eng, bool yes)
+    {
+        var q = Next<OptionalEffectRequest>(eng) ?? throw new Exception("the payment is offered");
+        Ok(eng.SubmitDecision(new OptionalEffectResponse(q.RequestId, q.PlayerIndex, yes)));
+    }
+    /// <summary>To player 0's next main phase with an empty pool and `lands` untapped lands (the others tapped).</summary>
+    private static void Lands(GameEngine eng, int lands)
+    {
+        int t = eng.State.TurnNumber;
+        LeaveForced.Until(eng, e => e.Pending is PriorityActionRequest { PlayerIndex: 0 } && e.State.TurnNumber > t && e.State.ActivePlayer == 0 && e.State.Step == TurnStep.Upkeep);
+        while (eng.State.Battlefield.Count(x => O(eng, x).ControllerIndex == 0 && O(eng, x).DefinitionId == "plateau") < lands) eng.TestMoveObject(Lib(eng).First(x => O(eng, x).DefinitionId == "plateau"), Zone.Battlefield);
+        foreach (var id in eng.State.Battlefield.Where(x => O(eng, x).ControllerIndex == 0 && O(eng, x).DefinitionId == "plateau").Skip(lands).ToArray())
+            Ok(eng.SubmitDecision(new PriorityActionResponse(eng.Pending!.RequestId, 0, PriorityActionType.ActivateManaAbility, id)));
+        LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true)); // the mana made in the upkeep is gone (106.4)
+        Assert.Equal(0, eng.State.Players[0].Mana.Total, "setup: an empty pool");
+        Assert.Equal(lands, eng.State.Battlefield.Count(x => O(eng, x).ControllerIndex == 0 && O(eng, x).DefinitionId == "plateau" && !O(eng, x).Tapped), "setup: untapped lands");
+    }
+    private static void Gain(GameEngine eng, int p = 0) => eng.TestSetLife(p, eng.State.Players[p].Life + 3);
+
+    /// <summary>800.4a (LeaveForced): three players, Dawn of Hope's payment waiting on its mana sources.</summary>
+    internal static GameEngine LeaveSetupPay()
+    {
+        var eng = Setup(48230, 3, new[] { "dawn_of_hope" }, Array.Empty<string>());
+        Lands(eng, 3);
+        Gain(eng);
+        Answer(eng, true);
+        if (eng.Pending is not ManaSourcesRequest) throw new Exception("setup: sources are asked");
+        return eng;
+    }
+
+    /// <summary>118.12, 119.9 (Dawn of Hope 2018-10-05, one payment however much life): from the pool: {2} is spent, then one card is drawn; "no"
+    /// does neither; an opponent's gain, a loss and a gain of nothing trigger nothing.</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_PayFromThePool()
+    {
+        void Run(bool yes, E8bAblation a)
+        {
+            var eng = Setup(48231, 2, new[] { "dawn_of_hope" }, Array.Empty<string>());
+            eng.TestE8bAblation = a;
+            int mana = eng.State.Players[0].Mana.Total, hand = HandSize(eng);
+            Assert.True(mana >= 2, "setup: mana in the pool");
+            Gain(eng, 1); eng.TestSetLife(0, eng.State.Players[0].Life - 2); eng.TestSetLife(0, eng.State.Players[0].Life);
+            Assert.Equal(0, Gains(eng), "only when you gain life");
+            Gain(eng);
+            Assert.Equal(1, Gains(eng), "one trigger for three life");
+            Answer(eng, yes);
+            Assert.True(Next<OptionalEffectRequest>(eng) == null, "asked once");
+            Assert.Equal(yes ? mana - 2 : mana, eng.State.Players[0].Mana.Total, "the mana");
+            Assert.Equal(hand + (yes ? 1 : 0), HandSize(eng), "one card if you do");
+            Finish(eng);
+        }
+        Run(true, E8bAblation.None); Run(false, E8bAblation.None);
+        B1ProtectionTests.Fails(() => Run(true, E8bAblation.PayNothing), "ablation: nothing is paid");
+        B1ProtectionTests.Fails(() => Run(true, E8bAblation.LifeEventUnseen), "ablation: the life gain is not seen");
+    }
+
+    /// <summary>605.3a, 608.2g: an empty pool: the payer picks mana sources during the resolution; a cancel and a short or doubled answer are
+    /// refused and the question stays (I15); nothing is committed before the answer. One land only: not offered (118.3), nothing drawn.</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_PayFromSources()
+    {
+        var eng = Setup(48232, 2, new[] { "dawn_of_hope" }, Array.Empty<string>());
+        Lands(eng, 3);
+        int hand = HandSize(eng);
+        Gain(eng);
+        Answer(eng, true);
+        var q = eng.Pending as ManaSourcesRequest ?? throw new Exception("sources are asked");
+        Assert.True(q.SourceStackId is int s && eng.State.Stack.Any(i => i.StackId == s) && q.HandCardId == null && q.AbilityIndex == null && !q.Cancelable && q.PlayerIndex == 0, "a payment of the resolving ability");
+        Assert.True(System.Text.Json.JsonSerializer.Serialize<DecisionRequest>(q).Contains("SourceStackId", StringComparison.Ordinal), "stated when set");
+        int mark = eng.Log.Count;
+        Assert.False(eng.SubmitDecision(new ManaSourcesResponse(q.RequestId, 0, Ids(0))).Ok || eng.SubmitDecision(new ManaSourcesResponse(q.RequestId, 0, Ids(0, 0))).Ok
+            || eng.SubmitDecision(new CancelResponse(q.RequestId, 0)).Ok, "too little, the same land twice, a cancel: refused");
+        Assert.True(ReferenceEquals(q, eng.Pending) && !eng.Log.Skip(mark).Any(e => e is ObjectTappedEvent or ManaPoolSetEvent), "nothing happened");
+        Ok(eng.SubmitDecision(new ManaSourcesResponse(q.RequestId, 0, q.Suggested)));
+        _ = Next<OptionalEffectRequest>(eng);
+        var facts = eng.Log.Skip(mark).ToList();
+        Assert.True(facts.OfType<ObjectTappedEvent>().Count(t => t.Tapped) == 2 && facts.FindIndex(e => e is ObjectTappedEvent) < facts.FindIndex(e => e is ManaPoolSetEvent)
+            && facts.FindIndex(e => e is ManaPoolSetEvent) < facts.FindIndex(e => e is CardDrawnEvent), "two lands, then the payment, then the card (608.2c)");
+        Assert.True(HandSize(eng) == hand + 1 && eng.State.Players[0].Mana.Total == 0, "one card, nothing left over");
+        Finish(eng);
+
+        var poor = Setup(48233, 2, new[] { "dawn_of_hope" }, Array.Empty<string>());
+        Lands(poor, 1);
+        hand = HandSize(poor);
+        Gain(poor);
+        Assert.True(Gains(poor) == 1 && Next<OptionalEffectRequest>(poor) == null && HandSize(poor) == hand, "one land can't pay {2}: not offered, no card");
+        Finish(poor);
+    }
+
+    /// <summary>106.6 (W2): mana that may only be spent to cast spells doesn't pay, neither in the pool nor as a source.</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_RestrictedManaDoesNotPay()
+    {
+        foreach (bool inPool in new[] { false, true })
+        {
+            var eng = Setup(48234, 2, new[] { "dawn_of_hope", "b3_fili" }, Array.Empty<string>());
+            Lands(eng, 0);
+            if (inPool)
+            {
+                var pr = (PriorityActionRequest)eng.Pending!;
+                Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.ActivateAbility, One(eng, "b3_fili"))));
+                Assert.Equal(2, eng.State.Players[0].Mana.Total, "setup: two restricted mana");
+            }
+            int hand = HandSize(eng);
+            Gain(eng);
+            Assert.True(Gains(eng) == 1 && Next<OptionalEffectRequest>(eng) == null && HandSize(eng) == hand, "not offered");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>605.3b, 701.21a: a Treasure-like source is sacrificed for the payment.</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_SacrificedSourcePays()
+    {
+        var eng = Setup(48235, 2, new[] { "dawn_of_hope", "e8_treasure" }, Array.Empty<string>());
+        Lands(eng, 1);
+        int hand = HandSize(eng);
+        Gain(eng);
+        Answer(eng, true);
+        var q = eng.Pending as ManaSourcesRequest ?? throw new Exception("sources are asked");
+        Assert.Equal(2, q.Suggested.Length, "the land and the artifact");
+        Ok(eng.SubmitDecision(new ManaSourcesResponse(q.RequestId, 0, q.Suggested)));
+        _ = Next<OptionalEffectRequest>(eng);
+        Assert.True(HandSize(eng) == hand + 1 && !eng.State.Battlefield.Any(x => O(eng, x).DefinitionId == "e8_treasure"), "sacrificed, one card");
+        Finish(eng);
+    }
+
+    /// <summary>119.9, 616.1: a gain two replacements double (paused for their order) is still one gain.</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_ReplacedGainIsOneGain()
+    {
+        foreach (int doublers in new[] { 1, 2 })
+        {
+            var eng = Setup(48236, 2, new[] { "dawn_of_hope" }.Concat(Enumerable.Repeat("e8_doubler", doublers)).ToArray(), Array.Empty<string>(), "e8_tonic");
+            int life = eng.State.Players[0].Life;
+            Cast(eng, "e8_tonic");
+            Answer(eng, false);
+            Assert.True(Next<OptionalEffectRequest>(eng) == null, "asked once");
+            Assert.Equal(life + (doublers == 1 ? 4 : 8), eng.State.Players[0].Life, "doubled");
+            Assert.Equal(doublers == 2, eng.Log.OfType<DecisionLoggedEvent>().Any(d => d.Request is ReplacementOrderRequest), "two doublers: their order is asked");
+            Assert.Equal(1, Gains(eng), "one gain");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>702.15e, 510.2 (Dawn of Hope 2023-09-01): two creatures with lifelink dealing combat damage: two gains; one dealing damage to two
+    /// blockers at once: one gain; one ability damaging each opponent: one gain. An opponent's lifelink: none.</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_LifelinkGains()
+    {
+        int Combat(int attackers, int blockers, bool theirs, E8bAblation a = E8bAblation.None)
+        {
+            var eng = Setup(48237, 2, new[] { "dawn_of_hope" }.Concat(Enumerable.Repeat(theirs ? "e8_red" : "e8_link", attackers)).ToArray(), Enumerable.Repeat(theirs ? "e8_link" : "e8_white", blockers).ToArray());
+            eng.TestE8bAblation = a;
+            var atk = eng.State.Battlefield.Where(x => O(eng, x).ControllerIndex == 0 && O(eng, x).DefinitionId is "e8_link" or "e8_red" && O(eng, x).ControllerIndex == 0).ToArray();
+            var blk = eng.State.Battlefield.Where(x => O(eng, x).ControllerIndex == 1 && O(eng, x).DefinitionId is "e8_link" or "e8_white" && O(eng, x).ControllerIndex == 1).ToArray();
+            var dar = TestHelpers.PassToDeclare(eng, 0);
+            Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, atk.Select(x => new AttackAssignment(x, 1)).ToImmutableArray())));
+            for (int i = 0; i < 100 && eng.State.Step != TurnStep.Main2; i++)
+                if (eng.Pending is DeclareBlockersRequest db) Ok(eng.SubmitDecision(new DeclareBlockersResponse(db.RequestId, 1, blk.Select(x => new BlockAssignment(x, atk[0])).ToImmutableArray())));
+                else if (eng.Pending is OrderBlockersRequest ob) Ok(eng.SubmitDecision(new OrderBlockersResponse(ob.RequestId, ob.PlayerIndex, ob.BlockerIds)));
+                else if (eng.Pending is OptionalEffectRequest oq) Ok(eng.SubmitDecision(new OptionalEffectResponse(oq.RequestId, 0, false)));
+                else if (eng.Pending is PriorityActionRequest pr) Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)));
+                else TestHelpers.AutoHandleNonPriority(eng);
+            Finish(eng);
+            return Gains(eng);
+        }
+        Assert.Equal(2, Combat(2, 0, false), "two sources: two gains");
+        Assert.Equal(1, Combat(1, 2, false), "one source, two blockers: one gain");
+        Assert.Equal(0, Combat(1, 1, true), "an opponent's lifelink");
+        B1ProtectionTests.Fails(() => Assert.Equal(2, Combat(2, 0, false, E8bAblation.LifelinkUnseen), "x"), "ablation: lifelink is not seen");
+        B1ProtectionTests.Fails(() => Assert.Equal(1, Combat(1, 2, false, E8bAblation.GainPerDamage), "x"), "ablation: one gain per damaged creature");
+
+        var three = Setup(48238, 3, new[] { "dawn_of_hope", "e8_linkping" }, Array.Empty<string>());
+        int cat = One(three, "e8_linkping"), life = three.State.Players[0].Life;
+        var d3 = TestHelpers.PassToDeclare(three, 0);
+        Ok(three.SubmitDecision(new DeclareAttackersResponse(d3.RequestId, 0, ImmutableArray.Create(new AttackAssignment(cat, 1)))));
+        _ = Next<OptionalEffectRequest>(three);
+        Assert.True(Gains(three) == 1 && three.State.Players[0].Life == life + 2, "each opponent damaged at once: one gain of two");
+        Finish(three);
+    }
+
+    /// <summary>800.4a (W1): the only source that could pay belonged to a player who leaves while the payment waits: it counts as declined. With
+    /// sources of your own left, you are asked again.</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_TheSourcesOwnerLeaves()
+    {
+        foreach (int own in new[] { 1, 2 })
+        {
+            var eng = Setup(48239, 3, new[] { "dawn_of_hope" }, new[] { "e8_treasure" });
+            Lands(eng, own);
+            int art = One(eng, "e8_treasure", 1);
+            eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, art, "e8_treasure", "setController", 0, 0, "", "indefinite", null, false, seq,
+                Origin: "resolution", AffectedIds: ImmutableArray.Create(art), ControllerPlayer: 0, CreatedTurn: eng.State.TurnNumber));
+            int hand = HandSize(eng);
+            Gain(eng);
+            Answer(eng, true);
+            var q = eng.Pending as ManaSourcesRequest ?? throw new Exception("sources are asked");
+            Assert.True(q.Options.Any(o => o.ObjectId == art), "setup: their artifact is on offer");
+            eng.LeavePlayer(1);
+            if (own == 2)
+            {
+                var again = eng.Pending as ManaSourcesRequest ?? throw new Exception("asked again");
+                Assert.True(again.RequestId != q.RequestId && again.SourceStackId == q.SourceStackId && !again.Options.Any(o => o.ObjectId == art), "a new question without it");
+                Ok(eng.SubmitDecision(new ManaSourcesResponse(again.RequestId, 0, again.Suggested)));
+            }
+            _ = Next<OptionalEffectRequest>(eng);
+            Assert.Equal(hand + (own == 2 ? 1 : 0), HandSize(eng), own == 2 ? "paid with your own lands" : "nothing can pay: declined, no card");
             Finish(eng);
         }
     }

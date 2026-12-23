@@ -232,6 +232,14 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("ChooseCopyTargets failed: " + r.Rejection?.Reason);
                 continue;
             }
+            // E8b (608.2g): a payment during resolution: the suggested sources, the first way to pay
+            if (eng.Pending is ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null })
+            {
+                var r = eng.SubmitDecision(eng.Pending is ManaSourcesRequest ms ? new ManaSourcesResponse(ms.RequestId, ms.PlayerIndex, ms.Suggested)
+                    : new AbilityManaPaymentResponse(eng.Pending.RequestId, eng.Pending.PlayerIndex, 0));
+                if (!r.Ok) throw new Exception("payment failed: " + r.Rejection?.Reason);
+                continue;
+            }
             if ((AutoOptionalUse is bool || AutoOptionalScript is { Count: > 0 }) && eng.Pending is OptionalEffectRequest oer) // 0.3.29
             {
                 bool use = AutoOptionalScript is { Count: > 0 } script ? script.Dequeue() : AutoOptionalUse!.Value; // 0.3.30

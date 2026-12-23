@@ -105,6 +105,7 @@ public static class DslVocabulary
             or CardEffect.ReturnLinked // 0.3.49: exile to battlefield
             or CardEffect.UntapGroup => false, // 0.3.51
         CardEffect.ChooseWord => false, // E8b (608.2d)
+        CardEffect.PayMana => false, // E8b (118.12)
         CardEffect.LookTop => true, // E8b (701.20e)
         CardEffect.Scry => true, // 0.3.50 (701.22a): cards are put on the bottom of a library (conservative for 605.1a)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
@@ -117,6 +118,7 @@ public static class DslVocabulary
     {
         CardEffect.DrawCards or CardEffect.Search or CardEffect.RollDice => true,
         CardEffect.Discard => true, // 0.3.48 (D83): the player picks among cards in a hand (hidden from the other seats)
+        CardEffect.PayMana => false, // E8b: mana and its sources are public
         CardEffect.LookTop => true, // E8b: the top of a library
         CardEffect.ChooseWord => false, // E8b: reads nothing hidden (the options are the rules' own lists)
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
@@ -201,6 +203,7 @@ public static class DslVocabulary
         ["becomesBlocked"] = TriggerEvent.BecomesBlocked, // 0.3.26 (schema 0.19): 509.3c
         ["isDealtDamage"] = TriggerEvent.IsDealtDamage,   // 0.3.26 (schema 0.19): 603.2c, 603.2g
         ["rollsDice"] = TriggerEvent.RollsDice,           // 0.3.30 (schema 0.23): 706, once per roll instruction
+        ["gainsLife"] = TriggerEvent.GainsLife,           // E8b: 119.9
         ["castSpell"] = TriggerEvent.CastSpell,           // 0.3.37 (schema 0.26): 601.2i
         ["becomesTapped"] = TriggerEvent.BecomesTapped,   // 0.3.37 (schema 0.26): 603.2e
         ["becomesTarget"] = TriggerEvent.BecomesTarget,   // 0.3.37 (schema 0.26): 601.2i, 602.2b, 603.3d
@@ -209,7 +212,7 @@ public static class DslVocabulary
     /// them with valuesSince; the pre-0.6 loader never accepts them).</summary>
     public static readonly Dictionary<string, string> TriggerEventsSince = new(StringComparer.Ordinal)
     { ["becomesBlocked"] = "0.19", ["blocks"] = "0.19", ["firstMainPhase"] = "0.14", ["isDealtDamage"] = "0.19", ["rollsDice"] = "0.23",
-      ["becomesTapped"] = Batch2Since, ["becomesTarget"] = Batch2Since, ["castSpell"] = Batch2Since }; // 0.3.37
+      ["becomesTapped"] = Batch2Since, ["becomesTarget"] = Batch2Since, ["castSpell"] = Batch2Since, ["gainsLife"] = Batch8bSince }; // 0.3.37
     /// <summary>0.3.30: a trigger effect (node, target word) that exists from a later schema MINOR only: older files keep the verdict they
     /// had (Constraint, "not an implemented shape"). Manifest `triggerShapesSince`.</summary>
     public static readonly Dictionary<string, string> TriggerShapesSince = new(StringComparer.Ordinal)
@@ -243,7 +246,7 @@ public static class DslVocabulary
             "choose.you", "addCounters.targetCreature", "addCounters.targetCreatureYouControl" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a): Path to Exile // 0.3.50: scry (v0.34) // 0.3.49: blinks (v0.33) // 0.3.48: createToken, destroy.targetPermanent, discard
         ["triggered"] = new[] { "discard.you", "draw.you", "gainLife.you", "loseLife.you", "sacrifice.self", "scry.you", "pump.triggerObject", "rollDice.you",
             "addCounters.target", "damage.target", "grantKeyword.target", "pump.target", "tap.target",
-            "choose.you", "createToken.you", "lookTop.you" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a, D87): "target" = the ability's one chosen target (603.3d) // 0.3.48: discard; 0.3.50: scry (v0.34); 0.3.51: pump.triggerObject, rollDice.you (v0.35, Strength-Testing Hammer)
+            "choose.you", "createToken.you", "lookTop.you", "pay.you" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a, D87): "target" = the ability's one chosen target (603.3d) // 0.3.48: discard; 0.3.50: scry (v0.34); 0.3.51: pump.triggerObject, rollDice.you (v0.35, Strength-Testing Hammer)
     };
     /// <summary>0.3.46: the spell `targets` a targeted list effect needs (manifest `v06.effectLists.spellTargets`); "its controller"
     /// (gainLife.targetController) is the controller of the spell's creature target (INT-48).</summary>
@@ -304,7 +307,7 @@ public static class DslVocabulary
     /// <summary>0.3.48 (v0.32, D83): effect-list shapes that exist from a later schema MINOR only (manifest `v06.effectLists.shapesSince`).</summary>
     public static readonly Dictionary<string, string> EffectListShapesSince = new(StringComparer.Ordinal)
     {
-        [TriggeredTokenShape] = Batch8bSince, ["choose.you"] = Batch8bSince, ["lookTop.you"] = Batch8bSince, ["addCounters.targetCreature"] = Batch8bSince, ["addCounters.targetCreatureYouControl"] = Batch8bSince, // E8b
+        [TriggeredTokenShape] = Batch8bSince, ["choose.you"] = Batch8bSince, ["lookTop.you"] = Batch8bSince, ["pay.you"] = Batch8bSince, ["addCounters.targetCreature"] = Batch8bSince, ["addCounters.targetCreatureYouControl"] = Batch8bSince, // E8b
         ["destroy.targetPermanent"] = Batch6a2Since, ["createToken.you"] = Batch6a2Since, ["createToken.targetController"] = Batch6a2Since,
         ["discard.you"] = Batch6a2Since,
         ["moveZone.targetCreatureYouControl"] = Batch6a3Since, ["moveZone.movedByPreviousEffect"] = Batch6a3Since, // 0.3.49 (v0.33, D84)
@@ -1346,6 +1349,7 @@ public static partial class DslLoader
                 ("tap", _) => new AbilityEffect(CardEffect.TapTarget, 0, 1, "permanent", null, null, word),
                 ("addCounters", _) => new AbilityEffect(CardEffect.AddCounters, n, 1, "permanent", null, "p1p1", word),
                 ("choose", _) => EStr("choice") is string chk && DslVocabulary.EntryChooseKinds.Contains(chk) ? new AbilityEffect(CardEffect.ChooseWord, 0, 0, "", null, null, chk) : null, // E8b
+                ("pay", _) => E8bLists.PayOf(e, out why), // E8b
                 ("lookTop", _) => E8bLists.LookTopOf(e, out why), // E8b
                 ("search", _) => new AbilityEffect(CardEffect.Search, 0, 0, "", null, null, word, Search: srch),
                 ("destroy", _) => new AbilityEffect(CardEffect.DestroyTargetCreature, 0, 1, word == "targetPermanent" ? "permanent" : "creature", null, null, word),
@@ -1390,6 +1394,7 @@ public static partial class DslLoader
             if (e.TryGetProperty("if", out var ifEl) && (cond = EffectConditionOf(ifEl)) == null) { why = $"{kind} effect list: '{node}' condition not implemented"; return null; }
             list.Add(ae with { Amount = amt, Optional = EffectFlag(e, "optional"), IfYouDid = EffectFlag(e, "ifYouDid"), IfYouDidNot = EffectFlag(e, "ifYouDidNot"), If = cond });
         }
+        if (E8bLists.PaysTwice(effects)) { why = $"{kind} effect list with more than one payment not implemented"; return null; } // E8b
         if (E8bLists.UnboundChosen(effects, kind) is string ubc) { why = $"{kind} effect list: {ubc}"; return null; }
         // 0.3.51 (v0.35): several effects may name the spell's one target (the checker gates it by MINOR); at most one target word.
         if (list.Where(x => x.TargetsRequired > 0).Select(x => x.Word).Distinct().Count() > 1 || list.Count(x => x.Word == "target") > 1) { why = $"{kind} effect list with more than 1 targeted effect not implemented"; return null; }
@@ -1405,7 +1410,7 @@ public static partial class DslLoader
     {
         groupSel = null;
         string node = e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : "";
-        if (node is "choose" or "lookTop") return "you"; // E8b: always the controller (608.2d)
+        if (node is "choose" or "lookTop" or "pay") return "you"; // E8b: always the controller (608.2d)
         if (node == "search") return e.TryGetProperty("library", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString()! : ""; // 0.3.53
         if (!e.TryGetProperty("target", out var t)) return "";
         if (kind == "triggered" && V06Tables.TriggerListTargetNodes.Contains(node) && V06Tables.TriggerTargetSpecOf(t) != null) return "target"; // 0.3.53 (v0.36, E7a, D87)
