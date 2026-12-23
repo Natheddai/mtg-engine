@@ -293,6 +293,7 @@ public sealed class ManifestOracle
         }
         if (Prop(c, "spell", out var sp)) { if (sp.ValueKind != JsonValueKind.Object) Bad("Structure"); else Body(sp, "spell"); }
         Adventure(c, types ?? new());
+        if (bad.Count == 0 && Flag(V.GetProperty("selector").GetProperty("chosen"), "needsChoice") && Unchosen(c)) Bad("Constraint"); // E9a (607.2d)
     }
 
     /// <summary>0.3.13 (CR 716): `v06.adventure`: the card field and the layout go together; the card is a nonland permanent
@@ -339,6 +340,7 @@ public sealed class ManifestOracle
         if (!Flag(spec, "supported")) { Bad("Unimplemented"); return; }
         if (Flag(spec, "passthrough")) { Prevention(a); EntryRules(a); return; }
         Body(a, kind);
+        if (depth == 0 && WrittenOutEquip(a)) Bad("Unimplemented"); // E9a (depth 1: the keyword's own expansion)
         if (kind == "activated") ZrActivated(a); // 0.3.49 (manifest v06.zoneReturns)
         if (kind == "triggered") Delayed(a);
         if (kind == "keyword") ProtectionFrom(a);
@@ -763,7 +765,7 @@ public sealed class ManifestOracle
                 if (Str(v, "kind") == "activated" && Prop(v, "effects", out var gme) && gme.ValueKind == JsonValueKind.Array && gme.GetArrayLength() > 0
                     && gme.EnumerateArray().All(x => Str(x, "node") == "addMana")
                     && !(V.TryGetProperty("grantedManaAbility", out var gma) && InVersion(gma))) { Bad("Unimplemented"); break; }
-                { var keep = lastWord; Ability(v, 1); lastWord = keep; }
+                { var keep = lastWord; Ability(v, 1); if (WrittenOutEquip(v)) Bad("Unimplemented"); lastWord = keep; }
                 break;
             default: Bad("Structure"); break;
         }
@@ -1228,6 +1230,29 @@ public sealed class ManifestOracle
                 : x.EnumerateObject().Any(p => p.Name is not ("ability" or "abilities") && Unbound(p.Value)));
         foreach (var e in list.EnumerateArray())
             if (Aimed(e) || Unbound(e) && !(Str(e, "node") == Str(lt, "node") && Has(lt.GetProperty("entryChoiceKinds"), kind)) || (e.ValueKind == JsonValueKind.Object && Str(e, "node") == Str(rc, "node") && Str(e, Str(rc, "field")!) is string c && !seen.Add(c))) { Bad("Unimplemented"); return; }
+    }
+    /// <summary>E9a (manifest writtenOutEquip, 702.6a).</summary>
+    private bool WrittenOutEquip(JsonElement a)
+    {
+        if (Str(a, "kind") != "activated" || !InVersionMinor("writtenOutEquip")) return false;
+        var w = V.GetProperty("writtenOutEquip");
+        if (Str(a, "timing") != Str(w, "timing") || !Prop(a, "effects", out var es) || es.ValueKind != JsonValueKind.Array || es.GetArrayLength() != 1 || Str(es[0], "node") != Str(w, "node")) return false;
+        string self = Str(w, "attachment")!; var ts = w.GetProperty("to");
+        if (!Prop(es[0], "attachment", out var at) || !Flag(at, self)) return false;
+        return Prop(es[0], "to", out var to) && new[] { "mode", "of", "controller" }.All(k => Str(to, k) == Str(ts, k)) && Prop(to, "types", out var ty) && Has(ty, Str(ts, "type")!) && ty.GetArrayLength() == 1;
+    }
+    /// <summary>E9a (manifest selector.chosen.needsChoice): some {"chosen": kind} has no earlier `choose` in its list and no entry choice on its card.</summary>
+    private static bool Unchosen(JsonElement card)
+    {
+        var entry = Prop(card, "abilities", out var abs) && abs.ValueKind == JsonValueKind.Array
+            ? abs.EnumerateArray().Where(a => Str(a, "kind") == "replacement" && Prop(a, "instead", out var i) && Str(i, "node") == "choose").Select(a => Str(a.GetProperty("instead"), "choose")!).ToArray() : Array.Empty<string>();
+        bool Loose(JsonElement x, IEnumerable<string> known) => x.ValueKind switch
+        {
+            JsonValueKind.Array => x.EnumerateArray().Select((e, n) => Loose(e, known.Concat(x.EnumerateArray().Take(n).Where(y => Str(y, "node") == "choose").Select(y => Str(y, "choice")!)))).Any(b => b),
+            JsonValueKind.Object => Str(x, "chosen") is string k ? !known.Contains(k) : x.EnumerateObject().Any(p => p.Name == "abilities" ? Unchosen(x) : Loose(p.Value, known)),
+            _ => false,
+        };
+        return card.EnumerateObject().Any(p => Loose(p.Value, entry));
     }
     private bool InVersionMinor(string key) => V.TryGetProperty(key, out var k) && InVersion(k);
     /// <summary>manifest triggerListTarget: the selector (a word's own, too) of a triggered effect's chosen target: mode as given, `of` any of

@@ -182,6 +182,7 @@ public sealed class V06Checker
             else AbilityBody(sp, "spell", sp);
         }
         Adventure(c, typeNames);
+        if (F.Count == 0 && E9aLists.NeverChosen(c) is string nc) Fail(RejectionCauses.Constraint, $"a chosen {nc} on a card that never chooses a {nc} (607.2d)"); // E9a (manifest selector.chosen.needsChoice)
     }
 
     /// <summary>F (0.3.13, CR 716): `adventure` (since 0.13) needs layout `adventure` and the reverse; the card itself is a
@@ -239,10 +240,16 @@ public sealed class V06Checker
         if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
+        if (depth == 0) WrittenOutEquip(a, kind); // depth 1: the keyword's own expansion
         if (kind == "keyword") KeywordParams(a, true); // 0.3.36
         if (kind == "keyword" && a.TryGetProperty("target", out _) && !(a.TryGetProperty("keyword", out var tk) && tk.ValueKind == JsonValueKind.String && tk.GetString() == "equip"))
             Fail(RejectionCauses.Slot, "'target' belongs to equip only (702.6c)");
         if (kind == "keyword" && depth == 0) Expand(a);
+    }
+
+    private void WrittenOutEquip(JsonElement a, string? kind) // E9a (702.6a; manifest writtenOutEquip)
+    {
+        if (kind == "activated" && InVersion(DslVocabulary.Batch9aSince) && E9aLists.IsWrittenOutEquip(a)) Fail(RejectionCauses.Unimplemented, E9aLists.WrittenOutEquipRefused);
     }
 
     private void AbilityBody(JsonElement obj, string kind, JsonElement owner)
@@ -706,7 +713,7 @@ public sealed class V06Checker
                 { Fail(RejectionCauses.Unimplemented, "a granted equip on anything but Equipment not implemented"); break; }
                 if (!gkw && !(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
                 { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated, triggered or a granted keyword ability not implemented"); break; }
-                { var keep = _lastTarget; Ability(v, 1); _lastTarget = keep; }
+                { var keep = _lastTarget; Ability(v, 1); if (v.ValueKind == JsonValueKind.Object) WrittenOutEquip(v, v.TryGetProperty("kind", out var wok) && wok.ValueKind == JsonValueKind.String ? wok.GetString() : null); _lastTarget = keep; }
                 break;
             case "abilities": // 0.3.27 (v0.20, 111.3): a token's own abilities, judged as a card's (one ability vocabulary)
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array"); break; }

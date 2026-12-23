@@ -13,6 +13,46 @@ public static class E9aLists
 {
     private static string? S(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
+    /// <summary>702.6a: equip written out as an activated ability (attach this to target creature you control, at sorcery speed) would escape
+    /// "the first equip ability you activate" (rows 1-2) and equip-only discounts. Older files keep loading (I13).</summary>
+    public const string WrittenOutEquipRefused = "an equip ability written out as an activated ability not implemented: use the keyword equip (702.6a)";
+    public static bool IsWrittenOutEquip(JsonElement a)
+        => S(a, "timing") == "sorcery" && a.TryGetProperty("effects", out var es) && es.ValueKind == JsonValueKind.Array && es.GetArrayLength() == 1
+           && S(es[0], "node") == "attach" && es[0].TryGetProperty("attachment", out var at) && at.ValueKind == JsonValueKind.Object
+           && at.TryGetProperty("self", out var self) && self.ValueKind == JsonValueKind.True
+           && es[0].TryGetProperty("to", out var to) && S(to, "mode") == "target" && S(to, "of") == "permanent" && S(to, "controller") == "you"
+           && to.TryGetProperty("types", out var ty) && ty.ValueKind == JsonValueKind.Array && ty.GetArrayLength() == 1 && ty[0].ValueKind == JsonValueKind.String && ty[0].GetString() == "Creature";
+
+    /// <summary>607.2d: the kind of a `{"chosen": kind}` that nothing chooses, or null: neither a `choose` earlier in its own effect list nor the
+    /// card's own "as this enters, choose". A token's `abilities` are a card of their own.</summary>
+    public static string? NeverChosen(JsonElement card)
+    {
+        var onEntry = new HashSet<string>(StringComparer.Ordinal);
+        if (card.TryGetProperty("abilities", out var abs) && abs.ValueKind == JsonValueKind.Array)
+            foreach (var a in abs.EnumerateArray())
+                if (S(a, "kind") == "replacement" && a.TryGetProperty("instead", out var i) && S(i, "node") == "choose" && S(i, "choose") is string k) onEntry.Add(k);
+        string? Walk(JsonElement x, HashSet<string> bound)
+        {
+            if (x.ValueKind == JsonValueKind.Array)
+            {
+                var here = new HashSet<string>(bound, StringComparer.Ordinal);
+                foreach (var e in x.EnumerateArray())
+                {
+                    if (Walk(e, here) is string k) return k;
+                    if (S(e, "node") == "choose" && S(e, "choice") is string c) here.Add(c);
+                }
+                return null;
+            }
+            if (x.ValueKind != JsonValueKind.Object) return null;
+            if (S(x, "chosen") is string kind) return bound.Contains(kind) ? null : kind;
+            foreach (var p in x.EnumerateObject())
+                if ((p.Name == "abilities" ? NeverChosen(x) : Walk(p.Value, bound)) is string k) return k;
+            return null;
+        }
+        foreach (var p in card.EnumerateObject())
+            if (Walk(p.Value, onEntry) is string k) return k;
+        return null;
+    }
     /// <summary>`per` cards in your graveyard (Cyan): of card, zone graveyard, controller you, and optionally types.</summary>
     public static bool IsGraveyardCount(JsonElement e) => S(e, "of") == "card" && S(e, "zone") == "graveyard" && S(e, "controller") == "you"
         && e.EnumerateObject().All(p => p.Name is "of" or "zone" or "controller" or "types");

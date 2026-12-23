@@ -1012,6 +1012,9 @@ public sealed record V06Tables(
             ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
         ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6
+        // E9a (702.6a): an activated ability of exactly this shape is equip written out: refused, the keyword says it.
+        ["writtenOutEquip"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["timing"] = "sorcery", ["node"] = "attach", ["attachment"] = "self",
+            ["to"] = new Dictionary<string, object> { ["mode"] = "target", ["of"] = "permanent", ["controller"] = "you", ["type"] = "Creature" } },
         ["equipStatics"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["players"] = "you", ["whiles"] = E9aLists.EquipWhiles, ["durations"] = new[] { "whileSourceRemains", "asLongAs" } }, // E9a: `while` whole ("" = none, with whileSourceRemains)
         ["alternativeCost"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["mana"] = "{0}", ["if"] = new Dictionary<string, object> { ["condition"] = "controlsCommander" } }, // E9a
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
@@ -1069,6 +1072,7 @@ public sealed record V06Tables(
             {
                 ["since"] = DslVocabulary.Batch3Since, ["fields"] = ChosenRefFields, ["positions"] = new[] { CostAffected },
                 ["positionsSince"] = ChosenPositionsSince, ["triggerSourceOf"] = "spell", // batch 7b
+                ["needsChoice"] = true, // 0.3.57 (607.2d), at every version: refused (Constraint) unless its own effect list chooses the kind earlier, or the card does as it enters
             },
             ["nestedPositions"] = NestedSelectorPositions, // 0.3.37 (v0.26): positions whose selectors need no `of`/`self` (attachedBy, anyOf members, trigger `by`)
             ["shorthands"] = Shorthands,
