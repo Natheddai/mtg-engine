@@ -4,13 +4,13 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.55, DSL schema v0.38, `PlayerApi` 1.11.0, .NET 10 (D66). `dist/` at 0.3.55 (built from the
-  E8a code commit 75b9b6f). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E8a (ruling `ENGINE-2026-12-23-e8a-storied-statics`, D89): storied, enchanted-or-equipped groups, flash, land and
-  extra-trigger permissions, sacrifice N. Report `reports/2026-12-23-75b9b6f.md`. Before it: E7b (0.3.54, `reports/2026-12-23-6187625.md`).
-- **Next:** E8b (branch `claude/project-thread-c56r7x`; it merges main in first). Brainstone is not scry: its own shape there.
+- **Version:** engine 0.3.56, DSL schema v0.39, `PlayerApi` 1.12.0, .NET 10 (D66). `dist/` at 0.3.56 (built from the
+  E8b code commit CODESHA). CI `dist-check` rebuilds the newest folders; CI test job limit 120 minutes.
+- **Last slice:** E8b (ruling `ENGINE-2026-12-23-e8b-library-payment-colour`, D90): look at the top cards, pay on resolution, choose a colour.
+  Report `reports/2026-12-23-CODESHA.md`. Before it: E8a (0.3.55, `reports/2026-12-23-75b9b6f.md`).
+- **Next:** no ruling yet (the reviewer writes the next engine pair's).
 - **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played.
-- **Play:** a re-pin brings `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Play:** a re-pin brings `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
@@ -27,6 +27,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Archived: O-23. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
+- **O-58** E8b's limits: D90.
 - **O-57** E8a's limits: D89.
 - **O-56** E7b's limits: D88.
 - **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
@@ -36,7 +37,7 @@ One line each; full text in the archive block. Archived: O-23. Closed: O-26 (0.3
 - **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.
 - **O-49** Thorin's trigger counts damage to a player only ("or battle"; no battles in the engine).
 - **O-47** Entry choices are not asked for tokens (D71).
-- **O-46** A card revealed as an entry cost is logged but not in `PlayerView`.
+- **O-46** A card revealed as an entry cost, or taken by a look (Dáin's Company, Herald's Horn, Gathering Stone), is logged but not in `PlayerView`.
 - **O-45** Hybrid Phyrexian (`{G/U/P}`) and unknown mana symbols are a named `Unimplemented` (Phyrexian built, D77).
 - **O-44** `becomesTarget` from copies' targets and changed targets: refused, needs a ruling.
 - **O-43** `attachedBy`/host conditions read an attachment's printed types.

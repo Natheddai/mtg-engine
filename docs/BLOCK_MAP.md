@@ -31,7 +31,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 17 | `effect:PumpAll` | partial | (0.3.36) a triggered `pump` over a group ("Samurai creatures you control get +1/+1", the set locked at resolution, 611.2c). Missing: in spells and activated abilities (`resolutionAffected`, O-5) |
 | 18 | `trigger:Attacks` | supported | `attacks` (self and watchers), also in a list ("whenever ~ enters or attacks", `orOn`, 0.3.26) |
 | 19 | `effect:Effect` | missing | no temporary rules effects or emblems |
-| 20 | `effect:Dig` | missing | `search` looks at the whole library; no "look at the top N" |
+| 20 | `effect:Dig` | partial | (0.3.56) `lookTop` in triggered abilities: look at the top N, take at most one that matches, the rest to the bottom in a random order (N = 1: stays on top, or may go to the graveyard). Missing: taking more than one, from spells and activated abilities, exiling cards to play later |
 | 21 | `effect:ChangeZone[Battlefield->Hand]` | supported | `moveZone` to `hand`, target permanent |
 | 22 | `effect:ChangeZone[Graveyard->Hand]` | missing | no graveyard card targets (`targetModeNotOnCard`); (0.3.55) only "return the card that just died" on a dies trigger (`zoneReturns.diedCard`) |
 | 23 | `effect:Animate` | partial | type and P/T changes exist as statics (`changeTypes`, `setPT`); "becomes a creature until end of turn" as a resolving effect is missing (O-5) |
@@ -73,8 +73,8 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 59 | `effect:CopyPermanent` | supported | `copyPermanent` (Clone, token copy; layer 1) |
 | 60 | `effect:Attach` | partial | `attach` (equip, living weapon, reconfigure); (0.3.28) a triggered "attach target Equipment you control to it" (603.3d target); (0.3.36) "attach it to target creature you control; that creature gains ..." (Celestial Armor). Missing: Auras (O-10) |
 
-**Totals:** supported 31, partial 13, missing 16 (0.3.27: #25 Sacrifice missing → partial; 0.3.36: #17 PumpAll, #27 Tap, #44 CantBlockBy missing → partial; 0.3.37: #15 SpellCast missing → supported). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
-reviewed), #14 Discard, #19 Effect, #20 Dig, #22 Graveyard→Hand.
+**Totals:** supported 31, partial 14, missing 15 (0.3.56: #20 Dig missing → partial; 0.3.27: #25 Sacrifice missing → partial; 0.3.36: #17 PumpAll, #27 Tap, #44 CantBlockBy missing → partial; 0.3.37: #15 SpellCast missing → supported). The first missing blocks in the note's order: #12 Enchant (O-10, walkthrough
+reviewed), #14 Discard, #19 Effect, #22 Graveyard→Hand.
 
 **Outside the 60 blocks** (milestone 1, 0.3.26): trigger events `blocks` and `becomesBlocked` (509.3a/c, self and watchers) and
 keyword `bushido` N (702.45). "Becomes tapped", "becomes the target", "beginning of combat" and "put into a graveyard from the

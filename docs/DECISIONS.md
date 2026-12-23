@@ -97,6 +97,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D87 | 0.3.53, E7a (triggers and abilities that do one more thing) | A triggered ability has one chosen target (`TargetSpec`), and every listed effect that names it reads that target through the one effect runner (list word `target`); an attach may name the trigger object as host or as attachment; "its controller may search" is asked of, and shown to, the target's last-known controller only |
 | D88 | 0.3.54, E7b (the chosen type, counters and counted bonuses) | A chosen type is bound from the ability's own source at every read (607.2d); a counter without a rule of its own is a name and a number in one store on the object, and names that have rules are refused until built; counted bonuses are static amounts read live in layer 7c; "lose [keywords]" is one layer-6 removal per keyword on a group fixed at resolution; "cast or copy" is a flag on the cast trigger |
 | D89 | 0.3.55, E8a (storied, enchanted-or-equipped, permissions) | The enduring story is a flag on the player set by a logged event right after the event or group that earns it, before that event's triggers; gates and groups of statics reuse the existing readers; a dies trigger finds its card only in the graveyard it went to; sacrifice N is chosen one at a time and paid as one event; flash, land and extra-trigger permissions have one reader each; an extra trigger instance is queued and logged like the first |
+| D90 | 0.3.56, E8b (look at the top cards, pay on resolution, choose a colour) | Every question asked inside an effect is staged as one pending effect choice with the rest of the list as its tail and read again from live state at the answer; a payment commits nothing before its last answer; a chosen word is bound into the run, never stored on the source; the random bottom order is a logged fact, not a shuffle; "when you do" is one queued reflexive trigger, never doubled |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1077,3 +1078,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   limits: the player view shows a ward's plain cost when it is charged twice; cards returned from exile together are seen one at a time by
   "another enters" triggers; the manifest allows a triggered +1/+1 counter on a player with card types, which the loader refuses; a sacrifice
   count above 1 must be the ability's only cost; `castAsThoughFlash` has no `while`; the card that died returns only to hand. No per-card code (I9).
+- 2026-12-23 (0.3.56, E8b) — **D90.** *Look at the top cards, pay as it resolves, choose a colour or type.*
+  Walkthrough `docs/walkthroughs/2026-12-23-e8b-library-payment-colour.md`. (1) `lookTop`, `choose`, `pay` and the put-back stage in
+  `_effectChoice` with the following effects as tail; the answer is checked against live state (I18). (2) `LibraryBottomedEvent` states the
+  random order and the new RNG state (I8); it is not a shuffle (701.24a) and no view shows it. (3) `pay` is optional, fixed mana, once per list:
+  not offered when it can't be paid (118.3, INT-49), nothing committed before the last answer, then sources, pool and the rest in order.
+  (4) "If you do" reads the choice; "when you do" queues one reflexive trigger (603.12a, I7) through `QueueReflexive`, which an extra-trigger
+  permission never doubles (603.2d). (5) A word from `choose` binds to later effects of the same list; without one, `{"chosen": ...}` reads the
+  source's entry choice, from its logged entry event when the source is gone (607.2d, 608.2h); both of one kind on a card are refused.
+  (6) Life gain is one event per committed raise and per lifelink source (119.9, 702.15e). (7) A preview never asks and never reads the library:
+  a trigger with a look is left out and flagged. Declared limits: one card taken; `top` and `topOrGraveyard` with one looked-at card only; `pay`
+  is mana only; "when you do" is one attach of the source to the trigger object; the reveal is in the log but in no view (O-46). No per-card code (I9).
