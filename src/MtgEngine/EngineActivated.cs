@@ -833,6 +833,7 @@ public sealed partial class GameEngine
     private void CreateResolutionEffect(AbilityRun run, AbilityEffect e, Target? tgt)
     {
         var ids = new List<int>();
+        if (e.Word == "target" && (TestE7aAblation & E7aAblation.TargetReadsTrigger) != 0) e = e with { Word = "triggerObject" };
         switch (e.Word)
         {
             case "self":

@@ -9,8 +9,10 @@ namespace MtgEngine;
 /// trigger saw (as host, Hero's Blade; as attachment, Hammer of Nazahn); the permanents of an activated group effect; the ablation seams.</summary>
 public sealed partial class GameEngine
 {
-    /// <summary>TEST-ONLY ablations (BatchE7aTests): "its controller may" asks the spell's controller; "another" ignores the source.</summary>
-    [Flags] internal enum E7aAblation { None = 0, CasterChooses = 1, AskGoneAttach = 2, WrongAttachment = 4 }
+    /// <summary>TEST-ONLY ablations (BatchE7aTests): "its controller may" asks the spell's controller; a gone creature is still asked about;
+    /// the source goes to the chosen target; a listed effect reads the trigger object, not the target; "another" ignores the source; an activated group is every permanent.</summary>
+    [Flags] internal enum E7aAblation { None = 0, CasterChooses = 1, AskGoneAttach = 2, WrongAttachment = 4,
+        TargetReadsTrigger = 8, AnotherIsAny = 32, GroupIsEverything = 64 }
     internal E7aAblation TestE7aAblation { get; set; }
 
     private static bool AttachesTriggerObject(StackItem top) => top.Effect == CardEffect.AttachSourceTo && top.Pump is { Effect: CardEffect.AttachSourceTo, Word: "triggerObject" };
@@ -40,6 +42,6 @@ public sealed partial class GameEngine
     {
         var sel = EffectHooks.ParseSelectorCached(selector);
         var ctx = new SelectorContext(run.SourceId, run.Controller);
-        return State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx)).ToList();
+        return State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && ((TestE7aAblation & E7aAblation.GroupIsEverything) != 0 || Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx))).ToList();
     }
 }

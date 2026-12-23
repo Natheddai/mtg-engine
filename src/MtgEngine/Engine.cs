@@ -3648,7 +3648,7 @@ public sealed partial class GameEngine
     /// <summary>0.3.36 (702.6c): an equip quality, read through the full characteristics view (I21). True when there is none.</summary>
     private bool QualityMatches(CardDefinition def, GameObject o, int caster)
         => def.TargetQuality == null || TestIgnoreEquipQuality
-           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards), new SelectorContext(def.TargetSourceId, caster)); // 0.3.53: the source, for "another"
+           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards), new SelectorContext((TestE7aAblation & E7aAblation.AnotherIsAny) != 0 ? -1 : def.TargetSourceId, caster)); // 0.3.53: the source, for "another"
     /// <summary>TEST-ONLY ablation (0.3.36 §7): equip qualities are ignored.</summary>
     internal static bool TestIgnoreEquipQuality;
     // A chosen target's selector is relative to the caster; target words name no `self`/`other`, so no source object.
