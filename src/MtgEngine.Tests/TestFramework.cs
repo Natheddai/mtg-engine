@@ -64,8 +64,13 @@ public static class TestRunner
     /// <summary>Run only tests whose Type.Method name contains the substring (ablation runs).</summary>
     public static int RunMatching(string sub) => RunFiltered(m => $"{m.DeclaringType!.Name}.{m.Name}".Contains(sub, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Every test but the one of this method name (CI, which runs the 1000 games in their own jobs).</summary>
-    public static int RunAllExcept(string method) => RunFiltered(m => m.Name != method);
+    /// <summary>The tests the predicate picks (CI's jobs, which split the suite).</summary>
+    public static int RunWhere(Func<MethodInfo, bool> pred) => RunFiltered(pred);
+
+    /// <summary>Every test as Type.Method, as the runner prints it.</summary>
+    public static IEnumerable<string> Names() => Assembly.GetExecutingAssembly().GetTypes()
+        .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
+        .Where(m => m.GetCustomAttribute<MtgTestAttribute>() != null).Select(m => $"{m.DeclaringType!.Name}.{m.Name}");
 
     public static int RunAllExceptFuzz() => RunFiltered(m => !m.DeclaringType!.Name.Contains("Fuzz"));
 

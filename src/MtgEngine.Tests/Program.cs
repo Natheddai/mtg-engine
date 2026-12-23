@@ -15,11 +15,14 @@ namespace MtgEngine.Tests;
 
 public static class Program
 {
+    private const string GamesTest = nameof(FuzzTests.Test_Fuzz_1000SeededRandomGames_CompleteWithoutIllegalState);
+
     public static int Main(string[] args)
     {
-        // 0.3.57: CI runs the 1000 games in their own jobs (FuzzShards.cs); "suite-without-games" is the no-argument run minus that one test.
-        bool gamesElsewhere = args.Length == 1 && args[0] == "suite-without-games";
-        if (args.Length == 0 || gamesElsewhere)
+        // 0.3.57: CI splits the no-argument run into jobs. "ci-surface" is class PlayerSurfaceTests; "ci-suite" is every other test but
+        // the 1000 games (FuzzShards.cs). CI's `test` job compares the names they printed with "list-tests": each exactly once.
+        string? job = args.Length == 1 && args[0] is "ci-suite" or "ci-surface" ? args[0] : null;
+        if (args.Length == 0 || job != null)
         {
             Console.WriteLine("MTG Core Engine — Phase 2 tests");
             Console.WriteLine("================================");
@@ -39,7 +42,12 @@ public static class Program
                             lock (accepted) accepted.Add("{\"schemaVersion\":" + System.Text.Json.JsonSerializer.Serialize(ver) + ",\"cards\":[" + card.ToJsonString() + "]}");
                         }
                 };
-            int failures = gamesElsewhere ? TestRunner.RunAllExcept(nameof(FuzzTests.Test_Fuzz_1000SeededRandomGames_CompleteWithoutIllegalState)) : TestRunner.RunAll();
+            int failures = job switch
+            {
+                "ci-surface" => TestRunner.RunWhere(m => m.DeclaringType == typeof(PlayerSurfaceTests)),
+                "ci-suite" => TestRunner.RunWhere(m => m.DeclaringType != typeof(PlayerSurfaceTests) && m.Name != GamesTest),
+                _ => TestRunner.RunAll(),
+            };
             if (!string.IsNullOrEmpty(emit))
             {
                 DslLoader.TestLoadHook = null;
@@ -55,6 +63,7 @@ public static class Program
             Console.WriteLine(TestRunner.LastSkipped == 0 ? "RESULT: ALL PASS" : $"RESULT: ALL PASS, {TestRunner.LastSkipped} SKIPPED");
             return 0;
         }
+        if (args[0] == "list-tests") { foreach (var n in TestRunner.Names()) Console.WriteLine(n); return 0; }
         if (args[0] == "only" && args.Length >= 2) { DslLoader.LegacyCrossCheck = true; return TestRunner.RunMatching(args[1]) > 0 ? 1 : 0; }
         if (args[0] == "capabilities")
         {
