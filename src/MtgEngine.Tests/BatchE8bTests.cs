@@ -42,6 +42,7 @@ public static class BatchE8bTests
             Perm("e8_doubler", "Artifact", doubler), B3ManaTests.Fili,
             Perm("e8_tonic", "Artifact", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":2" + you + "}]}"),
             Perm("e8_treasure", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[" + B3ManaTests.AddMana(",\"color\":\"R\",\"amount\":1") + "]}"),
+            Perm("e8_prism", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[" + B3ManaTests.AddMana(",\"color\":\"G\",\"amount\":1") + "]}"),
             B1ProtectionTests.CreatureCard("e8_link", 4, 5, "", "W", "\"lifelink\"", "\"Cat\""), B1ProtectionTests.CreatureCard("e8_linkping", 2, 5,
                 "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"opponent\",\"mode\":\"each\"}}]}", "W", "\"lifelink\"", "\"Cat\"")) + "]}");
         return new CardDatabase(merged.Values);
@@ -480,6 +481,70 @@ public static class BatchE8bTests
         _ = Next<OptionalEffectRequest>(three);
         Assert.True(Gains(three) == 1 && three.State.Players[0].Life == life + 2, "each opponent damaged at once: one gain of two");
         Finish(three);
+    }
+
+    /// <summary>Dawn of Hope's payment with two colours in the pool: how to pay is asked (800.4a, LeaveForced: three players).</summary>
+    internal static GameEngine LeaveSetupHowToPay() => HowToPay(3);
+    private static GameEngine HowToPay(int players)
+    {
+        var eng = Setup(48240, players, new[] { "dawn_of_hope", "e8_prism" }, Array.Empty<string>());
+        if (eng.State.Players[0].Mana.Green == 0) // the setup may have tapped it with the lands
+            Ok(eng.SubmitDecision(new PriorityActionResponse(eng.Pending!.RequestId, 0, PriorityActionType.ActivateAbility, One(eng, "e8_prism"))));
+        Assert.True(eng.State.Players[0].Mana.Green == 1 && eng.State.Players[0].Mana.Total >= 3, "setup: two colours in the pool");
+        Gain(eng);
+        Answer(eng, true);
+        if (eng.Pending is not AbilityManaPaymentRequest) throw new Exception("setup: how to pay is asked");
+        return eng;
+    }
+
+    /// <summary>118.12, 107.4b: a pool that can pay {2} in more than one way: the payer says which mana; nothing is spent before, a bad index and a
+    /// cancel are refused (I15), each answer spends what it says. A bystander leaving changes nothing (W1).</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_HowToPayIsAsked()
+    {
+        var seen = new HashSet<int>();
+        for (int i = 0, n = 1; i < n; i++)
+        {
+            var eng = HowToPay(i == 0 ? 3 : 2);
+            var q = (AbilityManaPaymentRequest)eng.Pending!;
+            n = q.Options.Length;
+            Assert.True(n > 1 && q.AbilityIndex == -1 && q.PlayerIndex == 0 && eng.State.Stack.Any(x => x.StackId == q.SourceStackId), "a payment of the resolving ability, more than one way");
+            var pool = eng.State.Players[0].Mana; int hand = HandSize(eng), mark = eng.Log.Count;
+            Assert.False(eng.SubmitDecision(new AbilityManaPaymentResponse(q.RequestId, 0, n)).Ok || eng.SubmitDecision(new AbilityManaPaymentResponse(q.RequestId, 0, -1)).Ok
+                || eng.SubmitDecision(new CancelResponse(q.RequestId, 0)).Ok, "no such way, a cancel: refused");
+            if (i == 0) eng.LeavePlayer(2);
+            Assert.True(ReferenceEquals(q, eng.Pending) && eng.State.Players[0].Mana == pool && !eng.Log.Skip(mark).Any(e => e is ManaPoolSetEvent or CardDrawnEvent), "nothing happened yet");
+            Ok(eng.SubmitDecision(new AbilityManaPaymentResponse(q.RequestId, 0, i)));
+            Assert.True(Next<OptionalEffectRequest>(eng) == null, "asked once");
+            var after = eng.State.Players[0].Mana;
+            Assert.True(after.Green == pool.Green - q.Options[i].Green && after.Red == pool.Red - q.Options[i].Red && after.White == pool.White - q.Options[i].White && after.Total == pool.Total - 2, "the mana chosen");
+            Assert.Equal(hand + 1, HandSize(eng), "one card");
+            seen.Add(q.Options[i].Green);
+            Finish(eng);
+        }
+        Assert.Equal(2, seen.Count, "with and without the green mana");
+    }
+
+    /// <summary>D67, I24 (walkthrough §2): a combat preview with Dawn of Hope's trigger already on the stack: the sandbox pays with the suggested
+    /// sources, or the first way, and names it; the game and the payer are untouched. A trigger made inside the preview is left out (it draws).</summary>
+    [MtgTest]
+    public static void Test_E8b_Dawn_PreviewWithTheTriggerOnTheStack()
+    {
+        foreach (bool pool in new[] { false, true })
+        {
+            var eng = Setup(48241, 2, new[] { "dawn_of_hope", "e8_prism", "e8_red" }, Array.Empty<string>());
+            if (!pool) Lands(eng, 3);
+            else if (eng.State.Players[0].Mana.Green == 0) Ok(eng.SubmitDecision(new PriorityActionResponse(eng.Pending!.RequestId, 0, PriorityActionType.ActivateAbility, One(eng, "e8_prism"))));
+            Gain(eng);
+            // the queued trigger goes on the stack at the next priority (603.3)
+            for (int i = 0; i < 10 && eng.State.Stack.IsEmpty; i++) Ok(eng.SubmitDecision(new PriorityActionResponse(eng.Pending!.RequestId, eng.Pending.PlayerIndex, PriorityActionType.Pass)));
+            Assert.True(eng.Pending is PriorityActionRequest && eng.State.Stack.Length == 1, "setup: the trigger waits on the stack");
+            int red = One(eng, "e8_red");
+            var pv = PreviewTests.Preview(eng, 0, PreviewTests.Attack(0, new[] { (red, 1) }));
+            Assert.True(pv.Legal && pv.Complete, "the run finishes: " + PreviewTests.Describe(pv));
+            Assert.Equal(1, pv.Choices.Count(c => c.Rule == "118.12" && c.Seat == 0 && c.What.Contains(pool ? "the first way to pay it" : "suggested sources", StringComparison.Ordinal)), "the payment is named: " + PreviewTests.Describe(pv));
+            Finish(eng);
+        }
     }
 
     /// <summary>800.4a (W1): the only source that could pay belonged to a player who leaves while the payment waits: it counts as declined. With

@@ -147,6 +147,7 @@ internal static class LeaveForced
         ("OptionalEffectRequest", OptionalEffectTests.LeaveSetup), // 0.3.29: "you may" mid-list; the asker leaving skips it (INT-11)
         ("EntryChoiceRequest", B3EntryTests.LeaveSetup), // 0.3.38 (D71): an "as this enters" choice; the chooser leaving: the card is gone (800.4a)
         ("ManaSourcesRequest (resolution, 118.12)", BatchE8bTests.LeaveSetupPay), // E8b (W1): the payer leaving pays nothing; anyone else is re-asked
+        ("AbilityManaPaymentRequest (resolution, 118.12)", BatchE8bTests.LeaveSetupHowToPay), // E8b (W1)
         ("LibraryLookRequest", BatchE8bTests.LeaveSetupLook), // E8b (W1)
         ("ChooseWordRequest", BatchE8bTests.LeaveSetupWord), // E8b (W1): the chooser leaving skips it, anyone else is re-asked
         ("ChooseObjectsRequest", Batch6a2Tests.LeaveSetupChoose), // 0.3.48 (D83): a chosen permanent; the chooser leaving skips it, anyone else is re-asked (800.4a)
