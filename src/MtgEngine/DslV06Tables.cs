@@ -859,8 +859,6 @@ public sealed record V06Tables(
             new("oneOrMoreNeedsWatcherSource", "ability", "implies",
                 new[] { M("trigger.oneOrMore", "eq", "true"), M("trigger.on", "ne", "\"leavesGraveyard\"") }, new[] { M("trigger.source.of", "eq", "\"permanent\"") }),
             // E9a row 6: the source is the cards that leave; no effect reads one of them.
-            new("triggerLimitNeedsEntersWatcher", "ability", "implies", new[] { M("kind", "eq", "\"triggered\""), M("limit", "present") },
-                new[] { M("trigger.on", "eq", "\"entersBattlefield\""), M("trigger.source.of", "eq", "\"permanent\""), M("trigger.orOn", "absent") }), // E9a row 8
             new("leavesGraveyardNeedsSource", "ability", "implies", new[] { M("trigger.on", "eq", "\"leavesGraveyard\"") }, new[] { M("trigger.source.of", "eq", "\"card\"") }),
             new("leavesGraveyardHasNoTriggerObject", "ability", "forbids", new[] { M("trigger.on", "eq", "\"leavesGraveyard\""), M("effects[*].target.ref", "eq", "\"triggerObject\"") }, Array.Empty<Match>()),
             new("asLongAsNeedsWhile", "ability", "implies", new[] { M("duration", "eq", "\"asLongAs\"") }, new[] { M("while", "present") }),
@@ -1012,6 +1010,8 @@ public sealed record V06Tables(
             ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
         ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6
+        // E9a row 8 (603.2d): a trigger's `limit` is built on this event and source only, and not on a granted ability; the rest is Unimplemented.
+        ["triggerLimit"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "entersBattlefield", ["sourceOf"] = "permanent", ["orOn"] = false, ["granted"] = false },
         // E9a (702.6a): an activated ability of exactly this shape is equip written out: refused, the keyword says it.
         ["writtenOutEquip"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["timing"] = "sorcery", ["node"] = "attach", ["attachment"] = "self",
             ["to"] = new Dictionary<string, object> { ["mode"] = "target", ["of"] = "permanent", ["controller"] = "you", ["type"] = "Creature" } },

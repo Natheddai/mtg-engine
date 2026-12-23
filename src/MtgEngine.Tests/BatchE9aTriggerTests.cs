@@ -186,7 +186,18 @@ public static class BatchE9aTriggerTests
         Assert.Equal("", Why(T(Enters, "oncePerTurn")), "loads");
         Assert.True(Why(T(Enters, "oncePerGame")).Contains("limit", StringComparison.Ordinal), "another limit: " + Why(T(Enters, "oncePerGame")));
         string w = Why(T("{\"on\":\"attacks\",\"source\":{\"self\":true}}", "oncePerTurn"));
-        Assert.True(w.Contains("triggerLimitNeedsEntersWatcher", StringComparison.Ordinal), "another event: " + w);
+        Assert.True(w.Contains(E9aLists.TriggerLimitRefused, StringComparison.Ordinal), "another event: " + w);
+        // Legal Magic the engine does not run yet: cause Unimplemented, from the loader and from the manifest alone, granted ones too.
+        var oracle = new ManifestOracle(DslCapabilities.ToJson());
+        string own = T("{\"on\":\"attacks\",\"source\":{\"self\":true}}", "oncePerTurn"), printed = T(Enters, "oncePerTurn");
+        string inner = printed.Substring(printed.IndexOf('[') + 1).TrimEnd(']');
+        string granted = ",\"abilities\":[{\"kind\":\"static\",\"static\":\"grantAbility\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"controller\":\"you\"},\"ability\":" + inner + ",\"duration\":\"whileSourceRemains\"}]";
+        foreach (var (a, ok, cause) in new[] { (printed, true, (string?)null), (own, false, "Unimplemented"), (granted, false, "Unimplemented"), (granted.Replace(",\"limit\":\"oncePerTurn\"", ""), true, null) })
+        {
+            string file = File40(Card("e9_no", "\"Creature\"", Body + a));
+            var (s, c, why) = RandomOracleCrossCheck.LoaderVerdict(file); var doc = System.Text.Json.Nodes.JsonNode.Parse(file)!; var o = oracle.Check(doc["cards"]![0]!.ToJsonString(), "0.40"); var (os, oc) = (o.Supported, o.Cause);
+            Assert.True(s == ok && c == cause, $"loader {s}/{c} ({why}): {a}"); Assert.True(os == ok && oc == cause, $"manifest {os}/{oc}: {a}");
+        }
         var db = DslLoader.LoadFromJson(Shape("e9a-kili"));
         string text = string.Join(" ", Describe.Parts(db.All.First(), db).Select(x => x.Text));
         Assert.True(text.Contains("draw a card. This ability triggers only once each turn.", StringComparison.Ordinal), text);

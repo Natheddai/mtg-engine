@@ -72,8 +72,8 @@ Needs `schemaVersion` 0.40. Every shape has an example in the engine's shape fil
   `historic: true` (700.6). `historic: false` is refused.
 - "Whenever one or more [type] cards leave your graveyard": trigger `on: "leavesGraveyard"`, the same graveyard selector as `source`,
   `oneOrMore: true` (manifest `leavesGraveyard`).
-- "This ability triggers only once each turn": `limit: "oncePerTurn"` on an enters trigger with a permanent selector as source. "Do this only
-  once each turn" (603.2h) is another ability: don't emit `limit` for it.
+- "This ability triggers only once each turn": `limit: "oncePerTurn"` on an enters trigger with a permanent selector as source
+  (manifest `triggerLimit`; on any other or a granted trigger it is `Unimplemented`, as before). "Do this only once each turn" (603.2h) is another ability: don't emit `limit` for it.
 - **Equip must use the keyword ability `equip`.** One written out as an activated ability (attach this to target creature you control, at sorcery
   speed) is refused from 0.40 (manifest `writtenOutEquip`). A file older than v0.40 isn't refused, but the cards above don't see such an equip.
 - **At every version:** a card that reads `{"chosen": ...}` must choose that kind, as it enters or earlier in the same effect list; otherwise it is

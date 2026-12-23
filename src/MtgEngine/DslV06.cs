@@ -240,6 +240,8 @@ public sealed class V06Checker
         if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
+        if (kind == "triggered" && a.TryGetProperty("limit", out _) && InVersion(DslVocabulary.Batch9aSince) && (depth > 0 || !E9aLists.IsLimitedAsWritten(a)))
+            Fail(RejectionCauses.Unimplemented, E9aLists.TriggerLimitRefused); // E9a row 8 (manifest triggerLimit)
         if (depth == 0) WrittenOutEquip(a, kind); // depth 1: the keyword's own expansion
         if (kind == "keyword") KeywordParams(a, true); // 0.3.36
         if (kind == "keyword" && a.TryGetProperty("target", out _) && !(a.TryGetProperty("keyword", out var tk) && tk.ValueKind == JsonValueKind.String && tk.GetString() == "equip"))

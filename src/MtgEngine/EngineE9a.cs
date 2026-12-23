@@ -60,6 +60,9 @@ public static class E9aLists
     public const string TriggerLimitRefused = "\"triggers only once each turn\" on anything but a printed \"whenever a permanent enters\" ability not implemented";
     public static bool IsLimited(JsonElement a) => S(a, "limit") == "oncePerTurn" && a.TryGetProperty("trigger", out var t) && S(t, "on") == "entersBattlefield"
         && !t.TryGetProperty("orOn", out _) && t.TryGetProperty("watcherSource", out var w) && S(w, "of") == "permanent";
+    /// <summary>The same test on the ability as written (`source`, before it is lowered to `watcherSource`; manifest triggerLimit).</summary>
+    public static bool IsLimitedAsWritten(JsonElement a) => a.TryGetProperty("trigger", out var t) && S(t, "on") == "entersBattlefield"
+        && !t.TryGetProperty("orOn", out _) && t.TryGetProperty("source", out var w) && S(w, "of") == "permanent";
     /// <summary>Row 6: a leavesGraveyard trigger is "whenever one or more [type] cards leave your graveyard", nothing else.</summary>
     public const string LeavesGraveyardRefused = "a leavesGraveyard trigger other than \"whenever one or more cards leave your graveyard\" not implemented";
     public static bool IsLeavesGraveyard(JsonElement trigger, JsonElement source) => IsGraveyardCount(source)

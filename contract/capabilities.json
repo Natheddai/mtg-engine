@@ -1641,6 +1641,13 @@
       "oneOrMore": true,
       "orOn": false
     },
+    "triggerLimit": {
+      "since": "0.40",
+      "event": "entersBattlefield",
+      "sourceOf": "permanent",
+      "orOn": false,
+      "granted": false
+    },
     "writtenOutEquip": {
       "since": "0.40",
       "timing": "sorcery",
@@ -10806,38 +10813,6 @@
             "path": "trigger.source.of",
             "op": "eq",
             "value": "permanent"
-          }
-        ]
-      },
-      {
-        "id": "triggerLimitNeedsEntersWatcher",
-        "scope": "ability",
-        "kind": "implies",
-        "if": [
-          {
-            "path": "kind",
-            "op": "eq",
-            "value": "triggered"
-          },
-          {
-            "path": "limit",
-            "op": "present"
-          }
-        ],
-        "then": [
-          {
-            "path": "trigger.on",
-            "op": "eq",
-            "value": "entersBattlefield"
-          },
-          {
-            "path": "trigger.source.of",
-            "op": "eq",
-            "value": "permanent"
-          },
-          {
-            "path": "trigger.orOn",
-            "op": "absent"
           }
         ]
       },

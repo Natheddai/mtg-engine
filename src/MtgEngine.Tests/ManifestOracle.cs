@@ -343,6 +343,9 @@ public sealed class ManifestOracle
         if (depth == 0 && WrittenOutEquip(a)) Bad("Unimplemented"); // E9a (depth 1: the keyword's own expansion)
         if (kind == "activated") ZrActivated(a); // 0.3.49 (manifest v06.zoneReturns)
         if (kind == "triggered") Delayed(a);
+        if (kind == "triggered" && Prop(a, "limit", out _) && InVersionMinor("triggerLimit") && V.GetProperty("triggerLimit") is var tl
+            && (depth > 0 && !Flag(tl, "granted") || !Prop(a, "trigger", out var tlt) || Str(tlt, "on") != Str(tl, "event") || Prop(tlt, "orOn", out _)
+                || !Prop(tlt, "source", out var tls) || Str(tls, "of") != Str(tl, "sourceOf"))) Bad("Unimplemented"); // E9a (603.2d)
         if (kind == "keyword") ProtectionFrom(a);
         if (kind == "keyword" && depth == 0) Expand(a);
     }
