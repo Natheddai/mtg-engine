@@ -253,6 +253,7 @@ public sealed partial class GameEngine
     {
         if (members.Count == 0) return;
         var sources = members.Select(d => d.SourceObjectId).Distinct().ToList();
+        DetectLifelinkGains(members); // E8b (119.9, 702.15e)
         bool perEvent = (TestWatcherAblation & WatcherAblation.PerEventSelfDamage) != 0;
         bool perSource = (TestWatcherAblation & WatcherAblation.PerSourceQualified) != 0;
         // ---- self: the damage source's own abilities; controlled by its controller now (603.3a, layer 2)

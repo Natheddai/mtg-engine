@@ -14,6 +14,8 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablation (0.3.42): attackCost ignored (the attack is free). Never set by engine code.</summary>
     internal static bool TestNoAttackCost { get; set; }
+    /// <summary>TEST-ONLY ablation (0.3.56): the cost is read again when it is paid, not locked in (508.1h).</summary>
+    internal static bool TestAttackCostReread { get; set; }
 
     /// <summary>508.1d, 508.1h: what one creature attacking <paramref name="defender"/> costs: every attackCost of a permanent that
     /// player controls (several add up, Norn's Annex ruling 2011-06-01).</summary>
@@ -115,6 +117,7 @@ public sealed partial class GameEngine
     /// against; a mismatch is an engine bug, I15 fail-hard), then the Phyrexian life, then 508.2a.</summary>
     private bool RunAttackPay(AttackPayTail t)
     {
+        if (TestAttackCostReread && !t.ManaPaid) t = t with { Cost = AttackCostTotal(t.Assignments) };
         if (!t.ManaPaid)
         {
             var pool = State.Players[t.Player].Mana;

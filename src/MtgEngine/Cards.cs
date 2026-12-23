@@ -119,6 +119,18 @@ public enum CardEffect
     /// controller). The player looks at the top N cards of their library (all of them if fewer, 609.3) and answers one ScryRequest:
     /// the cards for the bottom in order and the rest on top in order; one LibraryScriedEvent (I8). Scry 0 is nothing (701.22b).</summary>
     Scry,
+    /// <summary>E8b (608.2d, 105.4, 205.3m): the controller chooses a colour or a creature type as the effect is reached (Word: color |
+    /// creatureType); later effects of the same run read it as {"chosen": kind} (AbilityRun.ChosenColor / ChosenType).</summary>
+    ChooseWord,
+    /// <summary>E8b (701.20e, 608.2d): the controller looks at the top Value cards of their library, may reveal one that GroupSelector matches
+    /// and put it into their hand; Word says where the rest goes: bottomRandom | top | topOrGraveyard (it may be put into the graveyard).</summary>
+    LookTop,
+    /// <summary>E8b (118.12): "you may pay [mana]" as the ability resolves; Word is the cost.</summary>
+    PayMana,
+    /// <summary>E8b (603.12): "when you do": a reflexive triggered ability, triggered if this resolution's payment was made.</summary>
+    WhenPaid,
+    /// <summary>E8b (401.4): the controller puts Value cards from their hand on top of their library in any order.</summary>
+    PutBackOnTop,
     /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
     /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
     UntapGroup,
@@ -145,6 +157,7 @@ public enum TriggerEvent
     RollsDice,         // 0.3.30 (v0.23): "whenever you roll one or more dice" (706; once per roll instruction, however many dice it rolls)
     CastSpell,         // 0.3.37 (v0.26): "whenever you cast a ... spell" (601.2i: when it becomes cast; a copy is not cast, 707.10)
     BecomesTapped,     // 0.3.37 (v0.26): "whenever ~ becomes tapped" (603.2e: not on entering tapped; a no-op tap is no event)
+    GainsLife,         // E8b (119.9): "whenever you gain life" (once per life-gain event, however much; lifelink: once per source and damage event)
     BecomesTarget,     // 0.3.37 (v0.26): "whenever ~ becomes the target of a spell or ability [an opponent controls]" (601.2i, 602.2b, 603.3d)
 }
 

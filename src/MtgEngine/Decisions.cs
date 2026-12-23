@@ -36,6 +36,8 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ChooseSourceRequest), "chooseSource")]
 [JsonDerivedType(typeof(AttackCostRequest), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsRequest), "chooseObjects")]
+[JsonDerivedType(typeof(ChooseWordRequest), "chooseWord")]
+[JsonDerivedType(typeof(LibraryLookRequest), "libraryLook")]
 [JsonDerivedType(typeof(ScryRequest), "scry")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
@@ -152,7 +154,11 @@ public sealed record AbilityCostChoiceRequest(int RequestId, int PlayerIndex, in
 /// <paramref name="SourceObjectId"/> is the resolving ability's source; <paramref name="Description"/> says what happens to the chosen
 /// objects. Asked only when there are more options than Count. Answer with a ChooseObjectsResponse.</summary>
 public sealed record ChooseObjectsRequest(int RequestId, int PlayerIndex, int SourceObjectId, int Count, ImmutableArray<int> Options, string Description)
-    : DecisionRequest(RequestId, PlayerIndex, "ChooseObjects");
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseObjects")
+{
+    /// <summary>E8b (401.4): the order of the answer matters: Chosen[0] ends on top of the library; Options are then the player's own hand.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ordered { get; init; }
+}
 
 /// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): scry <paramref name="Count"/>. <paramref name="Cards"/> are the top cards of the player's own
 /// library, top first (all of them when the library holds fewer than Count, 609.3); only this seat is asked and only this seat's
@@ -170,7 +176,11 @@ public sealed record ScryRequest(int RequestId, int PlayerIndex, int SourceObjec
 /// pool-after-payment allocation of the generic part; asked only when more than one exists (ruling 50fa442 ask 6).</summary>
 public sealed record AbilityManaPaymentRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ManaCost Cost, ManaPool Available,
     ImmutableArray<ManaAllocation> Options)
-    : DecisionRequest(RequestId, PlayerIndex, "AbilityMana");
+    : DecisionRequest(RequestId, PlayerIndex, "AbilityMana")
+{
+    /// <summary>E8b (118.12, 608.2g): set = a payment made as this stack item resolves, not an activation (AbilityIndex is -1); can't be cancelled.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SourceStackId { get; init; }
+}
 
 /// <summary>0.3.34 (ruling 84d2701, CR 601.2g, 605.3a): one way to use one of the payer's {T}-only (0.3.40: or sacrifice-self, D75) mana sources while paying:
 /// the priority action it would be (ActivateManaAbility or ActivateAbility, AbilityIndex), the colour chosen for it (null when
@@ -189,7 +199,11 @@ public sealed record ManaSourceOption(int ObjectId, PriorityActionType Type, int
 /// activation. The answer names at most one option per object, and Pool plus what they make must pay Cost.</summary>
 public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost Cost, ManaPool Pool, ImmutableArray<ManaSourceOption> Options,
     ImmutableArray<int> Suggested, int? HandCardId, int? SourceObjectId, int? AbilityIndex)
-    : DecisionRequest(RequestId, PlayerIndex, "ManaSources");
+    : DecisionRequest(RequestId, PlayerIndex, "ManaSources")
+{
+    /// <summary>E8b (118.12, 608.2g): set = a payment made as this stack item resolves (HandCardId and AbilityIndex are null); can't be cancelled.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SourceStackId { get; init; }
+}
 
 /// <summary>0.3.2: choose the color of mana an ability adds ("add one mana of any color", "add {R} or {W}"), asked as the ability
 /// resolves (605.3b), after its costs. Options are every color it can add; Amount is how many of that color.</summary>
@@ -245,6 +259,20 @@ public sealed record CommanderZoneChoiceRequest(int RequestId, int PlayerIndex, 
 public sealed record EntryChoiceRequest(int RequestId, int PlayerIndex, int EntryObjectId, string DefinitionId, string EntryKind,
     ImmutableArray<string> Options, bool AllowNone, string Description)
     : DecisionRequest(RequestId, PlayerIndex, "EntryChoice");
+
+/// <summary>E8b (701.20e): the player looks at the top <paramref name="Count"/> cards of their own library (Cards, top first; fewer when the library
+/// holds fewer, 609.3). Asked even when nothing is Eligible: it is how the player sees the cards. Only this seat is asked and learns them (I24, P2);
+/// Description names no card. Answer with a LibraryLookResponse.</summary>
+public sealed record LibraryLookRequest(int RequestId, int PlayerIndex, int SourceObjectId, int Count, ImmutableArray<int> Cards, ImmutableArray<int> Eligible,
+    int MaxTake, bool MayGraveyard, string Description) : DecisionRequest(RequestId, PlayerIndex, "LibraryLook")
+{
+    /// <summary>The definition id of each card of Cards, same order. Never serialized.</summary>
+    [JsonIgnore] public ImmutableArray<string> CardDefinitions { get; init; } = ImmutableArray<string>.Empty;
+}
+/// <summary>E8b (608.2d; 105.4, 205.3m): a colour or a creature type chosen as an effect of stack item SourceStackId is reached. WordKind:
+/// color | creatureType; Options: every legal answer. The ability's controller answers with a ChooseWordResponse; it can't be declined.</summary>
+public sealed record ChooseWordRequest(int RequestId, int PlayerIndex, int SourceStackId, string WordKind, ImmutableArray<string> Options, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseWord");
 
 /// <summary>0.3.29 (603.5, 608.2c, 608.2d; walkthrough 2026-12-03 §A, ruling 55a36c4): "you may" — the controller of the resolving
 /// ability (or of the spell) chooses whether to perform effect EffectIndex of stack item SourceStackId. Asked as the effect is
@@ -355,6 +383,8 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(CancelResponse), "cancel")]
 [JsonDerivedType(typeof(AttackCostResponse), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsResponse), "chooseObjects")]
+[JsonDerivedType(typeof(ChooseWordResponse), "chooseWord")]
+[JsonDerivedType(typeof(LibraryLookResponse), "libraryLook")]
 [JsonDerivedType(typeof(ScryResponse), "scry")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
@@ -377,6 +407,11 @@ public sealed record AttackCostResponse(int RequestId, int PlayerIndex, Immutabl
 public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.48 (PlayerApi 1.7.0, D83): exactly the request's Count distinct ids from its Options.</summary>
 public sealed record ChooseObjectsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>E8b: Take: at most MaxTake of the LibraryLookRequest's Eligible cards (revealed, then put into the hand); ToGraveyard: looked-at cards
+/// not taken, only when MayGraveyard. Both may be empty.</summary>
+public sealed record LibraryLookResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Take, ImmutableArray<int> ToGraveyard) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>E8b: one of the ChooseWordRequest's Options.</summary>
+public sealed record ChooseWordResponse(int RequestId, int PlayerIndex, string Choice) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): every card of the ScryRequest exactly once, in Top (top first) or Bottom (the last one ends
 /// at the very bottom).</summary>
 public sealed record ScryResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Top, ImmutableArray<int> Bottom) : DecisionResponse(RequestId, PlayerIndex);

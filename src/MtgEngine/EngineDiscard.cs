@@ -11,7 +11,11 @@ namespace MtgEngine;
 
 /// <summary>0.3.48 (D83): a resolving effect waiting for its player's choice (a DiscardRequest with a Reason, or a ChooseObjectsRequest):
 /// the run, the effect, what follows. Engine memory only, like PendingSourceChoice; the options are recomputed at the answer (I18).</summary>
-internal sealed record PendingEffectChoice(AbilityRun Run, AbilityEffect Effect, ReplacementTail Next, int Player);
+internal sealed record PendingEffectChoice(AbilityRun Run, AbilityEffect Effect, ReplacementTail Next, int Player)
+{
+    /// <summary>E8b (605.3a): the mana sources chosen for a payment during resolution; null = none asked yet.</summary>
+    public ImmutableArray<ManaSourceOption>? Sources { get; init; }
+}
 
 public sealed partial class GameEngine
 {
@@ -177,14 +181,15 @@ public sealed partial class GameEngine
     {
         var ec = _effectChoice;
         if (ec == null || ec.Run.SourceId != req.SourceObjectId) return SubmitResult.Fail("No matching choice in progress (stale request).");
-        var opts = ChosenObjectOptions(ec.Run, ec.Effect); // I18: recomputed from the live state
+        var opts = ec.Effect.Effect == CardEffect.PutBackOnTop ? State.Players[ec.Player].Hand : ChosenObjectOptions(ec.Run, ec.Effect); // I18: recomputed from the live state
         if (resp.Chosen.IsDefault || resp.Chosen.Length != req.Count) return SubmitResult.Fail($"Choose exactly {req.Count}.");
         if (resp.Chosen.Distinct().Count() != resp.Chosen.Length) return SubmitResult.Fail("An object is named twice.");
         foreach (var id in resp.Chosen)
             if (!opts.Contains(id)) return SubmitResult.Fail($"Object {id} is not one you can choose.");
         _effectChoice = null;
         Pending = null;
-        MoveChosen(resp.Chosen, ec.Run, ec.Effect, ec.Next);
+        if (ec.Effect.Effect == CardEffect.PutBackOnTop) PutBack(resp.Chosen, ec); // E8b (401.4)
+        else MoveChosen(resp.Chosen, ec.Run, ec.Effect, ec.Next);
         if (Pending != null || Paused()) return SubmitResult.Success();
         AutoAdvance();
         return SubmitResult.Success();
@@ -197,6 +202,10 @@ public sealed partial class GameEngine
     {
         var ec = _effectChoice!;
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
+        if (ec.Effect.Effect == CardEffect.ChooseWord) { Pending = asked; return false; } // E8b (W1): the options are the rules' own lists
+        if (ec.Effect.Effect == CardEffect.LookTop) { Pending = asked; return false; } // E8b (W1): the looker's own library is unchanged by another's leaving
+        if (ec.Effect.Effect == CardEffect.PayMana) return RecheckResolutionPayAfterLeave(asked); // E8b (W1)
+        if (ec.Effect.Effect == CardEffect.PutBackOnTop) return RunPutBack(ec, asked); // E8b (W1)
         if (ec.Effect.Effect == CardEffect.Scry) { Pending = asked; return false; } // 0.3.50: the scrier's own library is unchanged by another's leaving
         if (ec.Effect.Effect == CardEffect.Discard)
         {

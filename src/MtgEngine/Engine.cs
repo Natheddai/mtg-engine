@@ -201,6 +201,9 @@ public sealed partial class GameEngine
             case ObjectTappedEvent { Tapped: true } te when before.Objects.TryGetValue(te.ObjectId, out var b) && b.Zone == Zone.Battlefield && !b.Tapped:
                 DetectTapTriggers(te.Seq, te.ObjectId);
                 break;
+            case LifeChangedEvent lc: // E8b (119.9)
+                DetectLifeChange(lc, before);
+                break;
             case SpellCastEvent sc:
                 DetectCastTriggers(sc.Seq, sc.Controller, CastSpellCandidate(sc));
                 DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets, bySpell: true);
@@ -328,6 +331,7 @@ public sealed partial class GameEngine
                     cands.Select(e => e.Id).ToImmutableArray()), ask, proposed0);
                 return null;
             }
+            var s0 = State;
             if (outcome.Event != null)
             {
                 CommitLogged(outcome.Event);
@@ -345,6 +349,7 @@ public sealed partial class GameEngine
                 }
             }
             CommitReveals(outcome);
+            if (outcome.Event is LifeChangedEvent lifeEv) DetectLifeChange(lifeEv, s0); // E8b (119.9)
             var emission = outcome.Emission ?? TestEmitHook?.Invoke(proposed0);
             if (emission != null)
             {
@@ -423,12 +428,14 @@ public sealed partial class GameEngine
     /// <summary>Commit a pass's event (if any), then one ReplacementAppliedEvent per application (and its retirement when used up).</summary>
     private void CommitApplications(int seq, ReplacementOutcome outcome)
     {
+        var s0 = State;
         if (outcome.Event != null) CommitLogged(outcome.Event);
         foreach (var a in outcome.Applied)
         {
             CommitLogged(new ReplacementAppliedEvent(_seq++, a.Id, seq, a.Kind, a.NewRemaining, a.Note, a.Dealing));
             if (a.Exhausted) CommitLogged(new ReplacementRetiredEvent(_seq++, a.Id, a.Kind == "redirectDamage" ? "redirect used" : "shield exhausted"));
         }
+        if (outcome.Event is LifeChangedEvent lc) DetectLifeChange(lc, s0); // E8b (119.9)
     }
 
     /// <summary>0.3.42 (D76): a damage event's 616.1 resume: the step loop with every order so far (this answer added), re-run from
@@ -733,6 +740,7 @@ public sealed partial class GameEngine
             return;
         }
         GameEvent? main = null;
+        var s0 = State;
         if (outcome.Event != null)
         {
             CommitLogged(outcome.Event);
@@ -759,6 +767,7 @@ public sealed partial class GameEngine
             FinishMoveZone(dmv, null); // CZ part B (903.9b, D56): a drawn commander put into the command zone: a replaced draw, a move
         else if (staged is DamageResume dgr && main is DamageDealtEvent dev && dev.Amount > 0)
             QueueDealsDamageTriggers(dev);
+        else if (main is LifeChangedEvent lifeEv) DetectLifeChange(lifeEv, s0); // E8b (119.9)
         if (outcome.Emission != null)
         {
             // Instead-production: emit the substituted events first (each fully
@@ -925,6 +934,10 @@ public sealed partial class GameEngine
                 return RunAttackPay(atp); // 0.3.42 (D77)
             case ActivationPayTail apt:
                 return RunActivationPay(apt); // 0.3.40 (D75)
+            case ResolutionPayTail rpt:
+                return RunResolutionPay(rpt); // E8b (118.12)
+            case LookRestTail lrt:
+                return RunLookRest(lrt); // E8b
             case SearchFinishTail sft:
                 return RunSearchFinish(sft); // I
             case CloseGroupTail cgt:
@@ -1306,6 +1319,8 @@ public sealed partial class GameEngine
             (ReplacementOrderRequest ror, ReplacementOrderResponse roresp) => SubmitReplacementOrder(ror, roresp),
             (DiscardRequest dr, DiscardResponse dresp) => dr.Reason != null && _effectChoice != null ? SubmitEffectDiscard(dr, dresp) : SubmitDiscard(dr, dresp), // 0.3.48 (D83)
             (ChooseObjectsRequest cor, ChooseObjectsResponse coresp) => SubmitChooseObjects(cor, coresp), // 0.3.48 (D83)
+            (LibraryLookRequest llr, LibraryLookResponse llresp) => SubmitLibraryLook(llr, llresp), // E8b
+            (ChooseWordRequest cwr, ChooseWordResponse cwresp) => SubmitChooseWord(cwr, cwresp), // E8b
             (ScryRequest scr, ScryResponse scresp) => SubmitScry(scr, scresp), // 0.3.50 (v0.34; 701.22a)
             (DeclareAttackersRequest dar, DeclareAttackersResponse daresp) => SubmitDeclareAttackers(dar, daresp),
             (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),
@@ -1693,11 +1708,11 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test hook (slice F): move an object as "another effect" would (no shipped effect moves a card out of exile).</summary>
-    internal void TestMoveObject(int objectId, Zone to)
+    internal void TestMoveObject(int objectId, Zone to, bool keepQuestion = false) // keepQuestion (0.3.56): the pending question stays, as asked
     {
         if (State.IsGameOver) return;
         MoveZone(objectId, to, null, "test hook");
-        if (Paused()) return;
+        if (Paused() || keepQuestion) return;
         Pending = null;
         AutoAdvance();
     }
@@ -2096,11 +2111,7 @@ public sealed partial class GameEngine
                 if (!before && State.Objects.TryGetValue(t.Id, out var eq1) && EffectHooks.HostOf(eq1, State)?.Id == hostT.Id) attached++;
             }
         if (attached >= 1 && e.Reflexive is AbilityEffect r && (TestThorinAblation & ThorinAblation.NoReflexive) == 0)
-        {
-            var lki = State.Objects.TryGetValue(top.SourceObjectId, out var so) ? EffectHooks.LastKnownOf(so, State, Cards) : FallbackLKI(def.Id, top.ControllerIndex);
-            QueueTrigger(top.ControllerIndex, def.Id, top.SourceObjectId, $"{def.Name} reflexive", CardEffect.DamageAny, 0, _log[^1].Seq, lki, null,
-                pump: r with { TriggerObject = hostT.Id }, targetSpec: e.ReflexiveTargetSpec, reflexive: true);
-        }
+            QueueReflexive(top.ControllerIndex, def, top.SourceObjectId, r, hostT.Id, _log[^1].Seq, e.ReflexiveTargetSpec); // 603.12 (E8b W3)
         RunTail(tail, null);
     }
 

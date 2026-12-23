@@ -107,8 +107,12 @@ public static class PreviewTests
                     ReplacementOrderRequest ro => new ReplacementOrderResponse(ro.RequestId, ro.PlayerIndex, Ord(ro.CandidateReplacementIds)),
                     AbilityTargetsRequest a => new AbilityTargetsResponse(a.RequestId, a.PlayerIndex, ImmutableArray.Create(new Target(a.Options[0].Type, a.Options[0].Id))),
                     OptionalEffectRequest o => new OptionalEffectResponse(o.RequestId, o.PlayerIndex, true),
+                    ManaSourcesRequest { SourceStackId: not null } ms => new ManaSourcesResponse(ms.RequestId, ms.PlayerIndex, ms.Suggested), // E8b (118.12)
+                    AbilityManaPaymentRequest { SourceStackId: not null } am => new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, 0),
                     CommanderZoneChoiceRequest c => new CommanderZoneChoiceResponse(c.RequestId, c.PlayerIndex, true),
                     DiscardRequest dr => new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()),
+                    LibraryLookRequest ll => new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty), // E8b
+                    ChooseWordRequest cw => new ChooseWordResponse(cw.RequestId, cw.PlayerIndex, cw.Options[0]), // E8b
                     ChooseObjectsRequest co => new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.Take(co.Count).ToImmutableArray()),
                     ScryRequest sq => new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards, ImmutableArray<int>.Empty), // 0.3.50
                     EntryChoiceRequest e => new EntryChoiceResponse(e.RequestId, e.PlayerIndex, e.Options.IsEmpty ? "none" : e.Options[0]),
@@ -793,13 +797,13 @@ public static class PreviewTests
         var known = new HashSet<string>
         {
             // the six readers of delta §1
-            "QueueBatchEntryTriggers", "LastKnownFromLog", "get_Status", "VerifyReplay", "TestFork", "KnownDefinitions",
+            "QueueBatchEntryTriggers", "EntryChoiceOf" /* E8b (W4): from SandboxLogFloor on */, "LastKnownFromLog", "get_Status", "VerifyReplay", "TestFork", "KnownDefinitions",
             // writers and plumbing
             "CommitLogged", "get_Log", ".ctor", "SandboxFor",
             // the sandbox's own (D67): reads its suffix
             "Drive", "FlagSuffix", "RunCombat",
             // 0.3.42 (Thorin, 603.12): reads only the Seq of the event it appended just before, in the same call (the sandbox's own)
-            "ResolveAttachManyThenReflexive",
+            "ResolveAttachManyThenReflexive", "RunResolutionPay", // E8b (603.12): the payment's own Seq, likewise
             // 0.3.49 (D84; 400.7): which objects the previous effect of the same resolution exiled; reads back no further than the sandbox's floor
             "ExiledByPreviousEffect",
             // 0.3.51 (D86; 706.2): the roll this resolution appended (its Seq rides the run); in a sandbox that roll is in the suffix

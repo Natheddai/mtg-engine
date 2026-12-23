@@ -79,7 +79,7 @@ public sealed partial class GameEngine
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
-        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
+        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
         ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestListAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
     };
 
@@ -225,9 +225,11 @@ public sealed partial class GameEngine
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
+        [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
+        [typeof(ChooseWordRequest)] = true, // E8b: the first word listed
         [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
-        [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
-        [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = false, [typeof(ManaChoiceRequest)] = false,
+        [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = true /* E8b: a payment during resolution, the suggested sources */,
+        [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = true /* E8b, as above: the first allocation */, [typeof(ManaChoiceRequest)] = false,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
         [typeof(AssignFoundCardsRequest)] = false, [typeof(MulliganRequest)] = false, [typeof(BottomCardsRequest)] = false,
     };
@@ -393,6 +395,22 @@ public sealed partial class GameEngine
                     run.Choose(acq.PlayerIndex, "508.1h", $"the attack's cost {acq.Cost} → paid with the suggested sources");
                     resp = new AttackCostResponse(acq.RequestId, acq.PlayerIndex, acq.Suggested);
                     break;
+                case ManaSourcesRequest { SourceStackId: not null } msq: // E8b (608.2g): as the attack's cost above
+                    run.Choose(msq.PlayerIndex, "118.12", $"the payment {msq.Cost} → paid with the suggested sources");
+                    resp = new ManaSourcesResponse(msq.RequestId, msq.PlayerIndex, msq.Suggested);
+                    break;
+                case AbilityManaPaymentRequest { SourceStackId: not null } rpq: // E8b
+                    run.Choose(rpq.PlayerIndex, "118.12", $"the payment {rpq.Cost} → the first way to pay it");
+                    resp = new AbilityManaPaymentResponse(rpq.RequestId, rpq.PlayerIndex, 0);
+                    break;
+                case ChooseWordRequest cwq when !cwq.Options.IsEmpty: // E8b (608.2d): the player is not asked
+                    run.Choose(cwq.PlayerIndex, "608.2d", $"{cwq.Description} → the first option listed: {cwq.Options[0]}");
+                    resp = new ChooseWordResponse(cwq.RequestId, cwq.PlayerIndex, cwq.Options[0]);
+                    break;
+                case LibraryLookRequest lq: // E8b (701.20e): a redacted library; nothing is taken or revealed
+                    run.Choose(lq.PlayerIndex, "701.20e", $"{lq.Description} → no card taken");
+                    resp = new LibraryLookResponse(lq.RequestId, lq.PlayerIndex, ImmutableArray<int>.Empty, ImmutableArray<int>.Empty);
+                    break;
                 case ScryRequest sq: // 0.3.50 (701.22a): a redacted library; nothing moves, nothing is revealed
                     run.Choose(sq.PlayerIndex, "701.22a", $"{sq.Description} → every card stays on top in its order");
                     resp = new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards, ImmutableArray<int>.Empty);
@@ -461,7 +479,7 @@ public sealed partial class GameEngine
         for (int k = run.Prefix; k < _log.Count; k++)
             switch (_log[k])
             {
-                case RandomChosenEvent or DiceRolledEvent or CoinFlippedEvent or LibraryShuffledEvent:
+                case RandomChosenEvent or DiceRolledEvent or CoinFlippedEvent or LibraryShuffledEvent or LibraryBottomedEvent:
                     run.Flag("Random", $"the run used a random result ({_log[k].GetType().Name.Replace("Event", "")}); the outcome is one possible result");
                     break;
                 case CardDrawnEvent or DrawAttemptedEmptyEvent:

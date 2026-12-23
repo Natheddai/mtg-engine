@@ -334,6 +334,12 @@ public static class Describe
             },
             CardEffect.EffectList when e.List is { } el => ListText(el, name, db, targetSpec, eventKind), // 0.3.46 (v0.30, D81)
             CardEffect.Discard => e.Value == 1 ? "discard a card" : $"discard {NumberWord(e.Value)} cards", // 0.3.48 (701.9)
+            CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {(Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false) is var ln ? Article(ln) + " " + ln : "")} from among them and put it into your hand"
+                + (e.Word == "bottomRandom" ? "; put the rest on the bottom in a random order" : e.Word == "topOrGraveyard" ? "; if you don't, you may put the card into your graveyard" : ""), // E8b (701.20e)
+            CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
+            CardEffect.PutBackOnTop => $"put {(e.Value == 1 ? "a card" : NumberWord(e.Value) + " cards")} from your hand on top of your library{(e.Value == 1 ? "" : " in any order")}", // E8b (401.4)
+            CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
+            CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
             CardEffect.Scry => $"scry {e.Value}", // 0.3.50 (701.22a)
             CardEffect.AdditionalLand => e.Value == 1 ? "you may play an additional land this turn" : $"you may play {NumberWord(e.Value)} additional lands this turn", // E8a (305.2)
             CardEffect.CreateToken when e.TokenId != null => (e.Word == "targetController" ? "its controller creates " : "create ") // 0.3.48: in a list
@@ -421,6 +427,7 @@ public static class Describe
     private static string? CounterTarget(AbilityEffect e, string name, string? targetSpec) => e.Word switch
     {
         "targetCreature" => TargetCreature(e.TargetQuality),
+        "targetCreatureYouControl" => "target creature you control", // E8b
         "target" when targetSpec != null => TargetPhrase(targetSpec), // 0.3.53 (v0.36, D87): the trigger's one chosen target
         "self" => name,
         "host" => "equipped creature",
@@ -978,6 +985,7 @@ public static class Describe
             TriggerEvent.Draw => scoped("Whenever you draw a card", "Whenever a player draws a card"),
             TriggerEvent.FirstMainPhase => scoped("At the beginning of your first main phase", "At the beginning of each player's first main phase"), // G1: 505.1
             TriggerEvent.RollsDice => scoped("Whenever you roll one or more dice", "Whenever a player rolls one or more dice"), // 0.3.30 (706)
+            TriggerEvent.GainsLife => scoped("Whenever you gain life", "Whenever a player gains life"), // E8b (119.9)
             TriggerEvent.CastSpell => "Whenever you cast a spell",
             TriggerEvent.None => Marker,
             _ => (t.Event is TriggerEvent.EntersBattlefield or TriggerEvent.Dies or TriggerEvent.LeavesBattlefield && t.OrOn == null ? "When " : "Whenever ")
@@ -1034,7 +1042,7 @@ public static class Describe
         {
             // A pump or grant of the trigger's own subject reads "it gets" (702.45a's bushido wording): "Whenever X blocks …, it gets +1/+1".
             if (p.Word == "self" && t.Source == null && p.Effect is CardEffect.Pump or CardEffect.GrantKeyword
-                && t.Event is not (TriggerEvent.CastSpell or TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase or TriggerEvent.RollsDice))
+                && t.Event is not (TriggerEvent.CastSpell or TriggerEvent.Upkeep or TriggerEvent.EndStep or TriggerEvent.Draw or TriggerEvent.FirstMainPhase or TriggerEvent.RollsDice or TriggerEvent.GainsLife))
                 return EffectClause(p, "it", db, t.TargetSpec, eventKind)?.Replace("it get ", "it gets ").Replace("it gain ", "it gains ");
             return EffectClause(p, name, db, t.TargetSpec, eventKind);
         }

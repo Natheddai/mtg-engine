@@ -3,6 +3,15 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.56, ruling ENGINE-2026-12-23-e8b-library-payment-colour, E8b: look at the top cards, pay on resolution, choose a colour (schema v0.39, D90)
+- `lookTop`: look at the top N, take one that matches, the rest to the bottom in a logged random order, on top, or into the graveyard (701.20e).
+- `pay` with `ifYouDid`, and `reflexive` "when you do", as a triggered ability resolves (118.12, 603.12); trigger `gainsLife` (119.9, 702.15e).
+- `choose` a colour or creature type on resolution; protection from it on a target or a locked group (608.2d, 611.2c); a Treasure per creature.
+- Spell lists `addCounters` then more on the same target; cards from the hand onto the library in any order (401.4).
+- PlayerApi 1.12.0: `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, `SourceStackId` on two payment requests.
+- Review b87e790: `PermanentView.Ward` is the cost charged (F1); the random games count casts and ability uses apart (F2); attack cost locked in (F5).
+- Nine deck cards pass check-card; `e8b-*.json` are in the 1000 random games, each played and used; `fuzz-shard <from> <to>` splits the games.
+
 ## [Unreleased] — 0.3.55, ruling ENGINE-2026-12-23-e8a-storied-statics, E8a: storied, enchanted-or-equipped, permissions (schema v0.38, D89)
 - Keyword `storied` and the enduring story: a permanent mark on the player, given by a logged event before that event's triggers (702.195a-c).
 - `while: enduringStory` on statics, `attackCost` and `extraTrigger`; static groups by `anyTypes`, `token`, `attachedBy` (611.3a, 613.4c).

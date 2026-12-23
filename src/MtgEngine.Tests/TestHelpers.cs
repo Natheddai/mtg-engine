@@ -232,6 +232,14 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("ChooseCopyTargets failed: " + r.Rejection?.Reason);
                 continue;
             }
+            // E8b (608.2g): a payment during resolution: the suggested sources, the first way to pay
+            if (eng.Pending is ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null })
+            {
+                var r = eng.SubmitDecision(eng.Pending is ManaSourcesRequest ms ? new ManaSourcesResponse(ms.RequestId, ms.PlayerIndex, ms.Suggested)
+                    : new AbilityManaPaymentResponse(eng.Pending.RequestId, eng.Pending.PlayerIndex, 0));
+                if (!r.Ok) throw new Exception("payment failed: " + r.Rejection?.Reason);
+                continue;
+            }
             if ((AutoOptionalUse is bool || AutoOptionalScript is { Count: > 0 }) && eng.Pending is OptionalEffectRequest oer) // 0.3.29
             {
                 bool use = AutoOptionalScript is { Count: > 0 } script ? script.Dequeue() : AutoOptionalUse!.Value; // 0.3.30
@@ -250,6 +258,18 @@ public static class TestHelpers
             {
                 var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, scq.Cards, ImmutableArray<int>.Empty));
                 if (!r.Ok) throw new Exception("Scry failed: " + r.Rejection?.Reason);
+                continue;
+            }
+            if (eng.Pending is LibraryLookRequest llr) // E8b: the first card that may be taken
+            {
+                var lr = eng.SubmitDecision(new LibraryLookResponse(llr.RequestId, llr.PlayerIndex, llr.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty));
+                if (!lr.Ok) throw new Exception("LibraryLook failed: " + lr.Rejection?.Reason);
+                continue;
+            }
+            if (eng.Pending is ChooseWordRequest cwr) // E8b: the first word
+            {
+                var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[0]));
+                if (!wr.Ok) throw new Exception("ChooseWord failed: " + wr.Rejection?.Reason);
                 continue;
             }
             if (eng.Pending is ChooseObjectsRequest cor) // 0.3.48: the first Count options

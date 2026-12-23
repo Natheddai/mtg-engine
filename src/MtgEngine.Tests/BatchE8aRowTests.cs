@@ -24,6 +24,7 @@ public static partial class BatchE8aTests
         Card("e8_chest", "\"Artifact\"", ",\"subtypes\":[\"Treasure\"]"), Creature("e8_drake", 3, 3, "\"Dragon\""),
         Creature("e8_tally", 1, 1, "\"Bear\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"oneOrMore\":true,\"source\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Treasure\"]}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
         Card("e8_twin", "\"Sorcery\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
+        Card("e8_tax", "\"Enchantment\"", ",\"abilities\":[" + Batch4AttackCostTests.AttackCost("{1}") + "]"),
         // row 10
         Creature("e8_echo", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"extraTrigger\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\"}]"), Creature("e8_horn", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"), Creature("e8_hornbear", 1, 1, "\"Bear\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
         Creature("e8_mourn", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"), Creature("e8_later", 1, 1, "\"Dwarf\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"delayUntil\":\"upkeep\",\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
@@ -192,6 +193,33 @@ public static partial class BatchE8aTests
     {
         TestHelpers.DrawUntilHas(eng, 1, "e8_rock"); Settle(eng);
         eng.TestMoveObject(TestHelpers.HandCardOf(eng, 1, "e8_rock"), Zone.Battlefield); Settle(eng);
+    }
+    /// <summary>508.1h: the cost is locked in when it is worked out: Dáin leaves before the payment, and {2} is still paid; one that comes later adds nothing.</summary>
+    private static void DainTaxLocked(bool leaves)
+    {
+        var eng = Setup(8125, new[] { "e8_bear", "e8_bear" }, leaves ? new[] { "dain_lord_of_the_iron_hills", "e8_rock", "e8_relic" } : new[] { "dain_lord_of_the_iron_hills", "e8_rock", "e8_relic", "e8_tax" });
+        if (!leaves) eng.TestMoveObject(One(eng, "e8_tax", 1), Zone.Hand);
+        Assert.True(Story(eng, 1), "setup: their story");
+        for (int i = 0; i < 4; i++) eng.TestMoveObject(eng.State.Players[0].Library.First(x => O(eng, x).DefinitionId == "plateau"), Zone.Battlefield);
+        var dar = TestHelpers.PassToDeclare(eng, 0);
+        LeaveForced.Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, All(eng, "e8_bear").Select(b => new AttackAssignment(b, 1)).ToImmutableArray())));
+        var q = eng.Pending as AttackCostRequest ?? throw new Exception("no attack cost asked");
+        Assert.Equal("{2}", q.Cost.ToString(), "{1} for each attacker");
+        eng.TestMoveObject(leaves ? One(eng, "dain_lord_of_the_iron_hills", 1) : TestHelpers.HandCardOf(eng, 1, "e8_tax"), leaves ? Zone.Hand : Zone.Battlefield, keepQuestion: true);
+        Assert.True(ReferenceEquals(q, eng.Pending), "setup: the same question");
+        Assert.Equal(leaves ? "{0}" : "{2}", eng.AttackCostOf(1) is var now && now.IsZero ? "{0}" : now.ToString(), "what one attacker would cost now");
+        int tapped() => eng.State.Battlefield.Count(x => O(eng, x).ControllerIndex == 0 && O(eng, x).DefinitionId == "plateau" && O(eng, x).Tapped);
+        int before = tapped(), pool = eng.State.Players[0].Mana.Total;
+        LeaveForced.Ok(eng.SubmitDecision(new AttackCostResponse(q.RequestId, 0, q.Suggested)));
+        Assert.Equal(2, tapped() - before + pool - eng.State.Players[0].Mana.Total, "{2} is spent, neither less nor more");
+        LeaveForced.Until(eng, e => e.Pending is PriorityActionRequest);
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row2_DainTax_LockedIn()
+    {
+        DainTaxLocked(true); DainTaxLocked(false);
+        GameEngine.TestAttackCostReread = true;
+        try { Fails(() => DainTaxLocked(true), "the cost is read again: Dain gone"); Fails(() => DainTaxLocked(false), "the cost is read again: another tax"); } finally { GameEngine.TestAttackCostReread = false; }
     }
     private static void DainTax()
     {
@@ -629,6 +657,8 @@ public static partial class BatchE8aTests
         LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, "e8_kill"))));
         var req = (TargetSelectionRequest)eng.Pending!; int dwarf = One(eng, "e8_warded", 1), mana = eng.State.Players[0].Mana.Total;
         Assert.Equal(("{2}", "{1}"), (req.Options.Single(o => o.Id == dwarf).WardCost?.ToString() ?? "", req.Options.Single(o => o.Id == One(eng, "e8_wardbear", 1)).WardCost?.ToString() ?? ""), "the Dwarf's twice, the Bear's once");
+        var seen = eng.Seat(0).View().Battlefield; // 0.3.56 (review b87e790, F1): the player view says what is charged
+        Assert.Equal(("{2}", "{1}"), (seen.Single(o => o.ObjectId == dwarf).WardCost?.ToString() ?? "", seen.Single(o => o.ObjectId == One(eng, "e8_wardbear", 1)).WardCost?.ToString() ?? ""), "the view shows the same");
         LeaveForced.Ok(eng.SubmitDecision(new TargetSelectionResponse(req.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, dwarf)))));
         Settle(eng); Assert.False(OnBf(eng, dwarf), "destroyed"); Assert.Equal(mana - 2, eng.State.Players[0].Mana.Total, "{2} paid"); Finish(eng);
     }

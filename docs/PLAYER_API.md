@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.11.0)
+# Player surface (`PlayerApi` 1.12.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -50,8 +50,12 @@ other than +1/+1, each a `NamedCounter` (`Name`, `Count`), ordered by name; null
 public (122.1). No new request. Additive.
 **1.11.0 (engine 0.3.55, ruling ENGINE-2026-12-23-e8a-storied-statics, D89):** `SeatView.HasEnduringStory`: this player has an enduring
 story (702.195b), public, kept for the rest of the game. No new request; a cost "sacrifice five Treasures" asks the `AbilityCostChoiceRequest`
-with `CostKind` "sacrifice" again until all are chosen (§4f). `PermanentView.Ward` shows a ward's printed cost, also when an additional
-trigger (Bifur, 603.2d) makes the opponent pay it twice. Additive.
+with `CostKind` "sacrifice" again until all are chosen (§4f). Additive.
+**1.12.0 (engine 0.3.56, ruling ENGINE-2026-12-23-e8b-library-payment-colour, D90):** two new requests, `LibraryLookRequest` (answer
+`LibraryLookResponse`) and `ChooseWordRequest` (answer `ChooseWordResponse`); `ChooseObjectsRequest.Ordered`; `SourceStackId` on
+`ManaSourcesRequest` and `AbilityManaPaymentRequest` (a payment made as an effect resolves); all in §4h. `PermanentView.Ward` is now what an
+opponent is charged: a ward that triggers an additional time (Bifur, 603.2d) shows twice its cost (1.11.0 showed the printed cost). Additive;
+Play must answer the new requests at its next re-pin (P5).
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -238,7 +242,7 @@ see what (draws, searches, reveals, shuffles, 616.1 facts) is its own audited sl
 plus its own requests. When it comes it is additive (1.x). Until then, a program that wants history keeps its own views.
 **Reveals (1.2.0, open item O-46):** a card revealed as a cost of entering ("you may reveal a Mountain card from your hand",
 701.20a) is public for that moment, but no view shows it to the other seats: it is in a hidden zone before and after, and
-`PlayerView` shows only current state. The reveal is in the log (`CardRevealedEvent`). Showing it to opponents is part of
+`PlayerView` shows only current state. The reveal is in the log (`CardRevealedEvent`). The same holds for a card taken from the top of a library (1.12.0; `CardsRevealedEvent`). Showing it to opponents is part of
 these deferred view events.
 
 ## 4. `Payable`, `Affordable`, `ManaPlan`
@@ -440,6 +444,22 @@ public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvan
   bottom card); either may be empty. Only the scrying seat is sent it; no other seat's view, pending or card facts change.
   Scry 0 asks nothing (701.22b); an empty library asks nothing.
 
+## 4h. Look, pay and choose as an effect resolves (1.12.0; D90)
+All of these go only to the controller of the resolving ability, and none can be cancelled.
+- **`LibraryLookRequest`** (701.20e; Dáin's Company, Herald's Horn, Gathering Stone): `Cards` are the top `Count` cards of your own library,
+  top first (fewer when it holds fewer, 609.3), with `CardDefinitions` (never serialized). Answer `LibraryLookResponse(Take, ToGraveyard)`:
+  `Take` at most `MaxTake` ids from `Eligible` (revealed, then put into your hand); `ToGraveyard` cards you did not take, only when
+  `MayGraveyard`. Both may be empty. It is asked even when nothing is `Eligible`: it is how you see the cards. The other cards stay on top or go
+  to the bottom in a random order that nobody is told; `Description` says which. An empty library asks nothing.
+- **`ChooseWordRequest`** (608.2d; Brave the Elements, Feat of Resistance, Orcrist): `WordKind` is "color" or "creatureType", `Options` every
+  legal answer (105.4, 205.3m). Answer `ChooseWordResponse(Choice)` with one of them. It can't be declined.
+- **`ChooseObjectsRequest` with `Ordered` true** (401.4; Brainstone): `Options` are cards of your own hand, and the order counts: `Chosen[0]`
+  ends on top of your library. `Ordered` is left out of the JSON when false.
+- **A payment on resolution** (118.12, 608.2g; Dawn of Hope, Ancestral Katana): "you may pay" is an `OptionalEffectRequest`, not asked when you
+  can't pay. After "yes", a `ManaSourcesRequest` if your pool can't pay, then an `AbilityManaPaymentRequest` if there is more than one way to
+  pay. Both carry `SourceStackId` (the resolving ability; null in every other payment); on the first `HandCardId` and `AbilityIndex` are null, on
+  the second `AbilityIndex` is -1.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -491,6 +511,9 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card) | yes today; see A-3 | "Replacement N is not a candidate…" (id only) |
 | `DiscardRequest` | own hand ids; 1.7.0: `Reason`, the effect's sentence (null for cleanup) | yes | "Card N is not in hand." (id only) |
 | `ChooseObjectsRequest` (1.7.0) | the resolving source's id, public battlefield ids, a count, a sentence | yes (public) | "Object N is not one you can choose." (id only) |
+| `ChooseObjectsRequest` with `Ordered` (1.12.0) | own hand ids, a count, a sentence | yes (own hand); only that seat is sent it (401.4) | as the row above |
+| `LibraryLookRequest` (1.12.0) | the top cards of the seat's own library and their definitions, which of them it may take, a sentence that names no card | yes: that player looks at them (701.20e); only that seat is sent it | "Card #N is not one you can take." (id only) |
+| `ChooseWordRequest` (1.12.0) | the resolving item's id, every colour or creature type, a sentence | yes (public) | no ids taken |
 | `ScryRequest` (1.9.0) | the top cards of the seat's own library and their definitions, a count, a sentence | yes: the scrier looks at them (701.22a); only that seat is sent it | "Card #N is not one of the cards you are scrying." (id only) |
 | `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |
 | `OrderBlockersRequest` | public creatures | yes (slated for removal) | the current blockers' ids only |

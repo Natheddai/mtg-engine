@@ -47,6 +47,8 @@ public static partial class FuzzTests
     public sealed class Reach
     {
         public readonly Dictionary<string, int> ShapesPlayed = new(StringComparer.Ordinal); // 0.3.55
+        /// <summary>0.3.56 (review b87e790, F2): casts, and abilities used: a trigger put on the stack, an activation that uses it, or a spell that resolved.</summary>
+        public readonly Dictionary<string, int> ShapesCast = new(StringComparer.Ordinal), ShapesUsed = new(StringComparer.Ordinal);
         public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, DiceRolled, RollTrigger;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
@@ -403,7 +405,7 @@ public static partial class FuzzTests
         {
             AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             AbilityCostChoiceRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // 0.3.48: a spell's cost choice is cast staging
-            AbilityManaPaymentRequest a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            AbilityManaPaymentRequest { SourceStackId: null } a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E8b: a payment during resolution is an effect's choice
             ManaSourcesRequest { SourceObjectId: int mso, AbilityIndex: int mai } a => (mso, mai, a.PlayerIndex), // 0.3.34 (601.2g)
             _ => ((int, int, int)?)null,
         };
@@ -420,7 +422,7 @@ public static partial class FuzzTests
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
-        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, _ => null }; // 0.3.50: scry
+        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null } => eng.Pending.PlayerIndex, _ => null }; // 0.3.50: scry
         if (ecReq != eng.StagedEffectChoicePlayer)
             throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
@@ -692,6 +694,14 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                         break;
                     }
+                case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
+                    {
+                        var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
+                        var lr = eng.SubmitDecision(new LibraryLookResponse(llr.RequestId, llr.PlayerIndex, tk, llr.MayGraveyard && tk.IsEmpty && rng.Next(2) == 0 ? llr.Cards : ImmutableArray<int>.Empty));
+                        if (!lr.Ok) throw new Exception("LibraryLook: " + lr.Rejection?.Reason); break;
+                    }
+                case ChooseWordRequest cwr: // E8b: a seeded word
+                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
                 case ChooseObjectsRequest cor: // 0.3.48: a seeded choice of Count objects
                     {
                         var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));
@@ -878,6 +888,7 @@ public static partial class FuzzTests
             // Earthquake Dragon ({14}{G}, "gy only") is in for its graveyard ability, so activating that is its play.
             if (reach != null) foreach (var e in eng.Log) if (e is AbilityActivatedEvent { Item.DefinitionId: ShapePrefix + "b6a3-quake" } aa)
                 reach.ShapesPlayed[aa.Item.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(aa.Item.DefinitionId) + 1;
+            if (reach != null && seed % 8 is 4 or 6) CountShapeUse(eng, reach);
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -1226,6 +1237,14 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                     break;
                 }
+                case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
+                    {
+                        var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
+                        var lr = eng.SubmitDecision(new LibraryLookResponse(llr.RequestId, llr.PlayerIndex, tk, llr.MayGraveyard && tk.IsEmpty && rng.Next(2) == 0 ? llr.Cards : ImmutableArray<int>.Empty));
+                        if (!lr.Ok) throw new Exception("LibraryLook: " + lr.Rejection?.Reason); break;
+                    }
+                case ChooseWordRequest cwr: // E8b: a seeded word
+                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
             case ChooseObjectsRequest cor: // 0.3.48
                 {
                     var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));
@@ -1293,7 +1312,9 @@ public static partial class FuzzTests
         if (reach.AbilityCostReduced == 0) zero.Add("abilityCostReduced");
         // 0.3.55: every shape card was cast or entered in some game.
         Console.WriteLine("FUZZ-SHAPES " + string.Join(" ", ShapeIds.Select(i => i[ShapePrefix.Length..] + "=" + reach.ShapesPlayed.GetValueOrDefault(i))));
+        Console.WriteLine("FUZZ-SHAPES-USE " + string.Join(" ", ShapeIds.Select(i => $"{i[ShapePrefix.Length..]}={reach.ShapesCast.GetValueOrDefault(i)}/{reach.ShapesUsed.GetValueOrDefault(i)}"))); // casts/abilities used
         zero.AddRange(ShapeIds.Where(i => !reach.ShapesPlayed.ContainsKey(i)));
+        zero.AddRange(ShapePool().Where(d => d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) && HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
@@ -1339,8 +1360,19 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-" };
     private static List<CardDefinition>? _shapes;
+    internal static int Shard(ulong a, ulong b)
+    {
+        var reach = new Reach(); int bad = 0;
+        for (ulong s = a; s < b; s++)
+            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 4 or 6)
+                try { RunOneManaAwareSeed(s, reach); }
+                catch (Exception e) { bad++; Console.WriteLine($"BAD seed {s}: {(e.InnerException ?? e).GetType().Name} {e.Message} @ {string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(4).Select(x => x.Trim().Split(" in ")[0]))}"); }
+        Console.WriteLine(reach);
+        Console.WriteLine("SH " + string.Join(" ", ShapePool().Select(d => $"{d.Id}={reach.ShapesPlayed.GetValueOrDefault(d.Id)}/{reach.ShapesCast.GetValueOrDefault(d.Id)}/{reach.ShapesUsed.GetValueOrDefault(d.Id)}/{(HasUse(d) ? 1 : 0)}")));
+        Console.WriteLine($"DONE {a}-{b} bad={bad}"); return bad > 0 ? 1 : 0;
+    }
     /// <summary>One card per shape file, under the id s_[file name], so no example card with the same id leaves the pool.</summary>
     internal static List<CardDefinition> ShapePool() => _shapes ??= System.IO.Directory.GetFiles(System.IO.Path.Combine(HardeningTests.FindRepoRoot()!, "src", "MtgEngine.Tests", "data", "shapes"), "*.json")
         .Where(f => ShapeFilePrefixes.Any(x => System.IO.Path.GetFileName(f).StartsWith(x, StringComparison.Ordinal))).OrderBy(f => System.IO.Path.GetFileName(f), StringComparer.Ordinal)
@@ -1351,6 +1383,22 @@ public static partial class FuzzTests
             var d = DslLoader.LoadFromJson(n.ToJsonString()).All.First();
             return d.Supported ? d : throw new Exception($"shape {d.Id}: {d.UnsupportedReason}");
         }).ToList();
+    /// <summary>A card with something to use: a spell effect, a trigger or an activated ability that isn't a mana ability.</summary>
+    private static bool HasUse(CardDefinition d) => d.Types!.Any(t => t is "Instant" or "Sorcery") || d.Triggers is { Count: > 0 } || (d.Activated ?? Enumerable.Empty<ActivatedDef>()).Any(a => !a.IsManaAbility);
+    private static void CountShapeUse(GameEngine eng, Reach reach)
+    {
+        static void Add(Dictionary<string, int> to, string id) { if (id.StartsWith(ShapePrefix, StringComparison.Ordinal)) to[id] = to.GetValueOrDefault(id) + 1; }
+        var spells = new Dictionary<int, string>(); // a spell's stack id -> its card
+        foreach (var e in eng.Log)
+            switch (e)
+            {
+                case ObjectMovedZoneEvent { NewObject.Zone: Zone.Stack } m: Add(reach.ShapesCast, m.NewObject.DefinitionId); break;
+                case SpellCastEvent c: spells[c.StackId] = c.DefinitionId; break;
+                case SpellResolvedEvent { Outcome: not (SpellOutcome.Fizzle or SpellOutcome.EnterBattlefield) } r when spells.TryGetValue(r.StackId, out var id): Add(reach.ShapesUsed, id); break;
+                case TriggerPlacedEvent t: Add(reach.ShapesUsed, t.DefinitionId); break;
+                case AbilityActivatedEvent a: Add(reach.ShapesUsed, a.Item.DefinitionId); break;
+            }
+    }
     internal static List<string> ShapeIds => ShapePool().Select(d => d.Id).ToList();
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k)
