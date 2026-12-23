@@ -402,8 +402,9 @@ public static class B3EntryTests
     [MtgTest]
     public static void Test_B3_Entry_ChosenReference_Loader()
     {
-        string Card(string affected) => B3ManaTests.Card("b3_x", "\"Artifact\"", "\"abilities\":[{\"kind\":\"costModifier\",\"appliesTo\":\"spell\","
-            + "\"direction\":\"reduce\",\"amount\":{\"mana\":\"{1}\"},\"affected\":" + affected + "}]");
+        string Card(string affected) => B3ManaTests.Card("b3_x", "\"Artifact\"", "\"abilities\":[" // the choice too: from 0.3.57 a reference that nothing chooses is refused (607.2d)
+            + "{\"kind\":\"replacement\",\"replaces\":{\"event\":\"entersBattlefield\",\"scope\":\"self\"},\"instead\":{\"node\":\"choose\",\"choose\":\"" + (affected.Contains("\"colors\"") ? "color" : "creatureType") + "\"},\"duration\":\"indefinite\"},"
+            + "{\"kind\":\"costModifier\",\"appliesTo\":\"spell\",\"direction\":\"reduce\",\"amount\":{\"mana\":\"{1}\"},\"affected\":" + affected + "}]");
         CardDefinition Load(string ver, string c) => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + ver + "\",\"cards\":[" + c + "]}").All.Single(d => d.Id == "b3_x");
         string ok = "{\"of\":\"spell\",\"subtypes\":[{\"chosen\":\"creatureType\"}]}";
         Assert.True(Load(V, Card(ok)).Supported, "chosen creature type at costAffected (v0.27)");

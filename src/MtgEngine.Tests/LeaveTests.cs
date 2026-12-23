@@ -107,6 +107,7 @@ public static class LeaveTests
             OrderBlockersRequest ob => eng.SubmitDecision(new OrderBlockersResponse(ob.RequestId, ob.PlayerIndex, ob.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
             LibraryLookRequest ll => eng.SubmitDecision(new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty)), // E8b
             ChooseWordRequest cw => eng.SubmitDecision(new ChooseWordResponse(cw.RequestId, cw.PlayerIndex, cw.Options[0])), // E8b
+            AlternativeCostRequest al => eng.SubmitDecision(new AlternativeCostResponse(al.RequestId, al.PlayerIndex, al.Options.ToList().FindIndex(o => o.Affordable))), // E9a
             ChooseObjectsRequest co => eng.SubmitDecision(new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.OrderBy(_ => rng.Next()).Take(co.Count).ToImmutableArray())),
             ScryRequest sq => eng.SubmitDecision(new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards.Take(1).ToImmutableArray(), sq.Cards.Skip(1).ToImmutableArray())), // 0.3.50
             _ => throw new Exception("leave test: unknown request " + pend.GetType().Name),

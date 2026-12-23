@@ -177,6 +177,7 @@ public sealed record QueuedTrigger(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null, // 0.3.26: a triggered pump on its source
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TokenId = null, // 0.3.27: a triggered createToken's token definition
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetSpec = null // 0.3.28: the chosen target's selector (603.3d, 608.2b)
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OncePerTurn = null // E9a row 8: this trigger uses up the ability's one each turn
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false // 0.3.29: "you may" (603.5, 608.2d)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4)
 );

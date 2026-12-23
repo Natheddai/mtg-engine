@@ -1,0 +1,21 @@
+{
+  "oldVersion": "0.39",
+  "newVersion": "0.40",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/abilityV06/oneOf/2/if/properties/static/enum: \u002BequipAtInstantSpeed",
+    "enum #/$defs/abilityV06/oneOf/2/if/properties/static/enum: \u002BfreeFirstEquip",
+    "required(new) #/$defs/card/properties/alternativeCost: \u002Bif",
+    "required(new) #/$defs/card/properties/alternativeCost: \u002Bmana",
+    "required(new) #/$defs/card/properties/alternativeCost/properties/if: \u002Bcondition",
+    "property #/$defs/card: \u002BalternativeCost",
+    "property #/$defs/card/properties/alternativeCost: \u002Bif",
+    "property #/$defs/card/properties/alternativeCost: \u002Bmana",
+    "property #/$defs/card/properties/alternativeCost/properties/if: \u002Bcondition",
+    "property #/$defs/selector: \u002Bhistoric"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}

@@ -204,7 +204,7 @@ public sealed partial class GameEngine
             switch (a.Type)
             {
                 case PriorityActionType.CastSpell:
-                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId), pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, all,
+                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId, FreeSpell(pi, Cards.Get(a.DefinitionId))), pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, all,
                         State.Players[pi].Life)); // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life
                     break;
                 case PriorityActionType.CastAdventure:
@@ -214,6 +214,7 @@ public sealed partial class GameEngine
                 case PriorityActionType.ActivateAbility:
                     {
                         TryAbility(a.CardObjectId, a.AbilityIndex, out _, out var def, out var ab);
+                        ab = EasiestWay(pi, ab); // E9a
                         if (!needsMana.Contains(a))
                         {
                             // Offered as before: payable now (an untargeted total, or some target's). Computed for the agreement test.

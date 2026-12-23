@@ -16,7 +16,7 @@ namespace MtgEngine;
 /// <summary>Choices made so far for the activation in progress (engine memory, like PendingCast; nothing is logged until commit).</summary>
 internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, int Player, ImmutableArray<Target> Targets, bool TargetsChosen,
     ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null, ImmutableArray<ManaSourceOption>? ManaSources = null,
-    ImmutableArray<string> HybridAs = default, ImmutableArray<int>? SacrificeIds = null); // 0.3.49: SacrificeIds, a chosen sacrifice cost (D84) // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
+    ImmutableArray<string> HybridAs = default, ImmutableArray<int>? SacrificeIds = null, string? Alternative = null); // E9a: Alternative, the way to pay chosen (null: not asked) // 0.3.49: SacrificeIds, a chosen sacrifice cost (D84) // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
 
 /// <summary>A routed (pausable) cost still to pay: intent only. No proposed event, no Seq, no precomputed life total.</summary>
 internal abstract record CostStep;
@@ -75,7 +75,7 @@ public sealed partial class GameEngine
     /// runs on the resume path. Null in production; never set by engine code (I1 IL scan).</summary>
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
-    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
+    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AlternativeCostRequest { SpellObjectId: null } or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
         or ManaSourcesRequest { SourceStackId: not null } // E8b (608.2g)
@@ -156,9 +156,10 @@ public sealed partial class GameEngine
 
     // ------------------------------------------------------------------ legality (offer and submit)
     /// <summary>Null when the ability can be activated now (targets and ward aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
-    private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false, bool withSources = false)
+    private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false, bool withSources = false, bool printedOnly = false)
     {
         if (!TryAbility(objId, idx, out var o, out var def, out var ab)) return $"Object {objId} has no activated ability #{idx}.";
+        if (!printedOnly) ab = EasiestWay(player, ab); // E9a: {0} is payable whenever the printed cost is
         if (!def.Supported) return $"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.";
         string name = $"{def.Name} #{objId}";
         if (ab.Zone == "battlefield")
@@ -171,7 +172,7 @@ public sealed partial class GameEngine
             if (o.Zone != Zone.Graveyard || o.OwnerIndex != player || !State.Players[player].Graveyard.Contains(objId)) return $"{name} is not in your graveyard.";
         }
         else if (o.Zone != Zone.Hand || !State.Players[player].Hand.Contains(objId)) return $"{name} is not in your hand.";
-        if (ab.Timing == "sorcery" && !CanPlaySorcerySpeed(player))
+        if (ab.Timing == "sorcery" && !CanPlaySorcerySpeed(player) && !EquipAtInstantSpeed(player, ab)) // E9a row 2
             return $"{name}: activate only as a sorcery (602.5d): your main phase, empty stack.";
         if (ab.OncePerTurn && State.ActivationsThisTurn?.Contains(new ActivationUse(objId, idx)) == true)
             return $"{name}: this ability was already activated this turn (602.5b).";
@@ -259,7 +260,7 @@ public sealed partial class GameEngine
             foreach (var ab in def.Activated)
             {
                 var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards), IsManaAbility = ab.IsManaAbility, TargetsRequired = ab.TargetsRequired };
-                if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && PoolPayableTargetOptions(id, def, ab, pi).IsEmpty))
+                if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && PoolPayableTargetOptions(id, def, EasiestWay(pi, ab), pi).IsEmpty))
                 {
                     yield return (act, false);
                     continue;
@@ -279,7 +280,7 @@ public sealed partial class GameEngine
     {
         string? why = WhyCannotActivate(player, objId, idx, withSources: true);
         if (why != null || !TryAbility(objId, idx, out _, out var def, out var ab) || ab.TargetsRequired == 0
-            || !AbilityTargetOptions(objId, def, ab, player).IsEmpty) return why;
+            || !AbilityTargetOptions(objId, def, ab = EasiestWay(player, ab), player).IsEmpty) return why;
         var legal = LegalTargetOptions(AbilityAsSpell(def, ab, objId), player);
         if (legal.IsEmpty) return $"{def.Name}: no legal target; cannot activate (602.2, 601.2c).";
         var cheapest = legal.Select(t => TotalAbilityCost(objId, ab, ImmutableArray.Create(new Target(t.Type, t.Id)), player))
@@ -301,6 +302,12 @@ public sealed partial class GameEngine
         var a = _activation!;
         if (!TryAbility(a.SourceObjectId, a.AbilityIndex, out var o, out var def, out var ab))
             throw new InvalidOperationException("activation source vanished during choices (state is frozen between requests)");
+        if (a.Alternative == null && EquipChoice(a, def, ab) is { } acr) // E9a (601.2b via 602.2b): before the targets and the total
+        {
+            Pending = acr;
+            return SubmitResult.Success();
+        }
+        ab = AsChosen(a, ab);
         if (!a.TargetsChosen)
         {
             // 0.3.48 (O-50, 601.2c; retires D68 (2)): every legal target is offered, priced or not; a target whose total the pool and
@@ -400,6 +407,7 @@ public sealed partial class GameEngine
         // 0.3.48 (O-50): the total for this target (601.2f via 602.2b) must be payable by the pool plus the payer's sources (601.2g-h).
         if (TryAbility(a.SourceObjectId, a.AbilityIndex, out _, out var tdef, out var tab))
         {
+            tab = AsChosen(a, tab); // E9a
             var cost = TotalAbilityCost(a.SourceObjectId, tab, resp.Targets, a.Player);
             var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, tab));
             if (!Feasible(State.Players[a.Player].Mana, cost, src))
@@ -452,7 +460,8 @@ public sealed partial class GameEngine
             var item = new StackItem(sid, StackItemKind.ActivatedAbility, def.Id, a.Player, o.Id, a.Targets,
                 TriggerName: $"{def.Name}: {ab.Text}", Effect: p.Effect, EffectValue: p.Value, EffectTargetPlayer: p.TargetPlayer,
                 AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull(), GrantedFrom: ab.GrantedFrom, GrantedIndex: ab.GrantedIndex);
-            Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn)); // 602.2a: on the stack before any cost is paid
+            Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn) { Equip = ab.Keyword == "equip" }); // E9a: Equip
+            // // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
         var cost = (Costs.LockIn ? a.LockedCost : null) ?? TotalAbilityCost(o.Id, ab, a.Targets, a.Player);

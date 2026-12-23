@@ -64,6 +64,7 @@ public sealed record PlayerState(
     // CZ (0.3.23, CR 903.8): times this player has cast each commander card (by key) from the command zone. Folded from
     // SpellCastEvent.FromCommandZone. Null when empty (serialized only when set).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderCount>? CommanderCasts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int EquipsThisTurn = 0, // E9a: equip abilities this player activated this turn, however paid
     // CZ (903.10a, 704.6c): combat damage this player has been dealt by each commander card (by key) over the game. Folded
     // from DamageDealtEvent.CommanderKey. Null when empty.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<CommanderDamageTaken>? CommanderDamage = null,
@@ -89,7 +90,12 @@ public sealed record CommanderCount(int Key, int Casts);
 public sealed record CommanderDamageTaken(int Key, int Amount);
 
 /// <summary>One use of a once-each-turn activated ability (602.5b): the object and its ability index.</summary>
-public sealed record ActivationUse(int ObjectId, int AbilityIndex);
+public sealed record ActivationUse(int ObjectId, int AbilityIndex)
+{
+    /// <summary>E9a row 8: a triggered ability that "triggers only once each turn" has triggered: its place among the card's triggered
+    /// abilities, below zero so that no activated ability shares it.</summary>
+    public static ActivationUse OfTrigger(int objectId, int index) => new(objectId, -1 - index);
+}
 /// <summary>When a player's most recent turn began: its turn number and the Seq of the PlayerTurnBeganEvent (302.6).</summary>
 public sealed record TurnMark(int Player, int TurnNumber, int Seq);
 

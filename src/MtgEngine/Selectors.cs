@@ -61,6 +61,8 @@ public sealed record Selector(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     ImmutableArray<string> NotKeywords = default, // 0.3.38 (v0.27, §5): has none of these keywords ("doesn't have first strike, ...")
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Historic = null, // E9a (v0.40, 700.6): true = legendary, an artifact or a Saga (totalManaValue only)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     bool? AttackedThisTurn = null, // 0.3.38 (v0.27, §5): true = declared as an attacker this turn (508.1; removal from combat keeps it)
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     ImmutableArray<string> State = default); // 0.3.42 (v0.28, §7): each of "attacking", "blocking" holds (506.4, 509.1); the other `state` values stay unhandled
@@ -75,7 +77,7 @@ public static class Selectors
 
     /// <summary>Fields with behaviour in A2. Any other field present is recorded in Unhandled and Matches refuses it.</summary>
     private static readonly HashSet<string> Handled = new(StringComparer.Ordinal)
-        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats", "notSupertypes", "commander", "keywords", "attachedBy", "anyOf", "anyKeywords", "notKeywords", "attackedThisTurn" };
+        { "of", "mode", "self", "relation", "controller", "other", "types", "notTypes", "subtypes", "notSubtypes", "supertypes", "token", "anyTypes", "anySubtypes", "name", "colors", "anyColors", "attacking", "stats", "notSupertypes", "commander", "keywords", "attachedBy", "anyOf", "anyKeywords", "notKeywords", "attackedThisTurn", "historic" };
 
     // CR 115.4: "any target" = a creature, a player, a planeswalker or a battle.
     private static readonly string[] AnyTargetPermanentTypes = { "Creature", "Planeswalker", "Battle" };
@@ -135,6 +137,7 @@ public static class Selectors
                 ? ao.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(Parse).ToImmutableArray() : default,
             e.TryGetProperty("anyKeywords", out _) ? List("anyKeywords") : default,
             e.TryGetProperty("notKeywords", out _) ? List("notKeywords") : default,
+            e.TryGetProperty("historic", out var hi) && hi.ValueKind is JsonValueKind.True or JsonValueKind.False ? hi.GetBoolean() : null,
             e.TryGetProperty("attackedThisTurn", out var att) && att.ValueKind is JsonValueKind.True or JsonValueKind.False ? att.GetBoolean() : null,
             combatState ? List("state") : default);
     }
@@ -199,6 +202,7 @@ public static class Selectors
         var sups = c.View.Supertypes ?? Array.Empty<string>();
         if (!s.Supertypes.IsEmpty && (c.Kind == CandidateKind.Player || !s.Supertypes.All(t => sups.Contains(t)))) return false;
         if (!s.NotSupertypes.IsDefaultOrEmpty && c.Kind != CandidateKind.Player && s.NotSupertypes.Any(t => sups.Contains(t))) return false; // 0.3.36
+        if (s.Historic is bool hist && (c.Kind == CandidateKind.Player || hist != (sups.Contains("Legendary") || c.View.Types.Contains("Artifact") || c.View.Subtypes?.Contains("Saga") == true))) return false; // E9a (700.6)
         if (s.Commander is bool cmd && (c.Kind != CandidateKind.Permanent || c.View.IsCommander != cmd)) return false; // 0.3.36 (903.3)
         if (!s.Keywords.IsDefaultOrEmpty && (c.Kind != CandidateKind.Permanent || c.View.Keywords is not { } vk || !s.Keywords.All(vk.Contains))) return false; // 0.3.36
         // 0.3.38 (v0.27, §5, rule 10): keyword filters read the caller's view (I21); a view without keywords fails (never guessed).

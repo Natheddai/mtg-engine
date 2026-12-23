@@ -98,6 +98,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D88 | 0.3.54, E7b (the chosen type, counters and counted bonuses) | A chosen type is bound from the ability's own source at every read (607.2d); a counter without a rule of its own is a name and a number in one store on the object, and names that have rules are refused until built; counted bonuses are static amounts read live in layer 7c; "lose [keywords]" is one layer-6 removal per keyword on a group fixed at resolution; "cast or copy" is a flag on the cast trigger |
 | D89 | 0.3.55, E8a (storied, enchanted-or-equipped, permissions) | The enduring story is a flag on the player set by a logged event right after the event or group that earns it, before that event's triggers; gates and groups of statics reuse the existing readers; a dies trigger finds its card only in the graveyard it went to; sacrifice N is chosen one at a time and paid as one event; flash, land and extra-trigger permissions have one reader each; an extra trigger instance is queued and logged like the first |
 | D90 | 0.3.56, E8b (look at the top cards, pay on resolution, choose a colour) | Every question asked inside an effect is staged as one pending effect choice with the rest of the list as its tail and read again from live state at the answer; a payment commits nothing before its last answer; a chosen word is bound into the run, never stored on the source; the random bottom order is a logged fact, not a shuffle; "when you do" is one queued reflexive trigger, never doubled |
+| D91 | 0.3.57, E9a (equip and casting costs) | One staged question picks one way to pay ({0} or printed) before targets, and only the base cost changes; "first equip each turn" is a count on the player folded from the activation event; "triggers only once each turn" caps the number after additional triggers |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1089,3 +1090,14 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (6) Life gain is one event per committed raise and per lifelink source (119.9, 702.15e). (7) A preview never asks and never reads the library:
   a trigger with a look is left out and flagged. Declared limits: one card taken; `top` and `topOrGraveyard` with one looked-at card only; `pay`
   is mana only; "when you do" is one attach of the source to the trigger object; the reveal is in the log but in no view (O-46). No per-card code (I9).
+- 2026-12-23 (0.3.57, E9a) — **D91.** *Equip and casting costs.*
+  Walkthrough `docs/walkthroughs/2026-12-23-e9a-equip-casting-costs.md`. (1) `AlternativeCostRequest` is the first question of an activation or a
+  cast (601.2b, 602.2b), staged, cancelable, one answer (118.9a). {0} replaces the printed cost only: tax, increases, reductions and ward still
+  apply (118.9d), and the mana value does not change (118.9c). Offers read the cheapest permitted way. (2) `PlayerState.EquipsThisTurn` is folded
+  from `AbilityActivatedEvent.Equip` (I3, I4), so a rejected, cancelled or previewed activation never counts, and equips made before the permission
+  arrived do (INT-55). An equip is `Keyword == "equip"`; one written out as an activated ability would escape it and is refused from v0.40.
+  (3) `equipAtInstantSpeed` lifts the sorcery-timing gate only. (4) A leaves-graveyard trigger reads watchers and cards from the state before
+  the event (603.10a), one trigger per event (603.2c). (5) `limit: oncePerTurn` caps the number of triggers after `extraTrigger` is counted
+  (603.2d, INT-56), kept per object in `ActivationsThisTurn`. Declared limits: no alternative cost but {0} with a commander; `limit` on a printed
+  "whenever a permanent enters" ability only; no engine effect moves several cards out of a graveyard at once, so that batch is tested by a hook;
+  granted equip to Equipment only; name mode sees only your own commander (O-24). No per-card code (I9).

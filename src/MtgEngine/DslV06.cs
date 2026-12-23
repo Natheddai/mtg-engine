@@ -145,11 +145,13 @@ public sealed class V06Checker
             if (c.TryGetProperty(key, out _))
                 Fail(RejectionCauses.Unimplemented, $"card key '{key}' not implemented" + (key == "faces" && _minor >= DslVocabulary.DfcMinor ? " outside layout 'dfc'" : "")); // 0.3.38
         ManaCostSymbols(c, "");
+        if (c.TryGetProperty("alternativeCost", out var alt) && InVersion(DslVocabulary.Batch9aSince) && !E9aLists.IsFreeWithCommander(alt)) // E9a row 4 (manifest alternativeCost)
+            Fail(alt.ValueKind == JsonValueKind.Object ? RejectionCauses.Unimplemented : RejectionCauses.Structure, E9aLists.AlternativeCostRefused);
         // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
         if (c.TryGetProperty("costModifier", out var scm) && InVersion(V06Tables.CardFieldsSince["costModifier"]))
         {
             if (scm.ValueKind != JsonValueKind.Object) Fail(RejectionCauses.Structure, "costModifier must be an object");
-            else { Fields(scm, V06Tables.CostModifierFields(withAffected: false), new Ctx("costModifier", null, null)); CostModifierParams(scm); }
+            else { Fields(scm, V06Tables.CostModifierFields(withAffected: false), new Ctx("costModifier", null, null)); CostModifierParams(scm, ofCard: true); }
         }
         // 0.3.22 (ruling 11dcff7 P1, v0.17): the colour indicator (204): a non-empty list of colours, each at most once.
         if (c.TryGetProperty("colors", out var ci) && InVersion(V06Tables.CardFieldsSince["colors"]))
@@ -180,6 +182,7 @@ public sealed class V06Checker
             else AbilityBody(sp, "spell", sp);
         }
         Adventure(c, typeNames);
+        if (F.Count == 0 && E9aLists.NeverChosen(c) is string nc) Fail(RejectionCauses.Constraint, $"a chosen {nc} on a card that never chooses a {nc} (607.2d)"); // E9a (manifest selector.chosen.needsChoice)
     }
 
     /// <summary>F (0.3.13, CR 716): `adventure` (since 0.13) needs layout `adventure` and the reverse; the card itself is a
@@ -237,10 +240,18 @@ public sealed class V06Checker
         if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
+        if (kind == "triggered" && a.TryGetProperty("limit", out _) && InVersion(DslVocabulary.Batch9aSince) && (depth > 0 || !E9aLists.IsLimitedAsWritten(a)))
+            Fail(RejectionCauses.Unimplemented, E9aLists.TriggerLimitRefused); // E9a row 8 (manifest triggerLimit)
+        if (depth == 0) WrittenOutEquip(a, kind); // depth 1: the keyword's own expansion
         if (kind == "keyword") KeywordParams(a, true); // 0.3.36
         if (kind == "keyword" && a.TryGetProperty("target", out _) && !(a.TryGetProperty("keyword", out var tk) && tk.ValueKind == JsonValueKind.String && tk.GetString() == "equip"))
             Fail(RejectionCauses.Slot, "'target' belongs to equip only (702.6c)");
         if (kind == "keyword" && depth == 0) Expand(a);
+    }
+
+    private void WrittenOutEquip(JsonElement a, string? kind) // E9a (702.6a; manifest writtenOutEquip)
+    {
+        if (kind == "activated" && InVersion(DslVocabulary.Batch9aSince) && E9aLists.IsWrittenOutEquip(a)) Fail(RejectionCauses.Unimplemented, E9aLists.WrittenOutEquipRefused);
     }
 
     private void AbilityBody(JsonElement obj, string kind, JsonElement owner)
@@ -279,7 +290,7 @@ public sealed class V06Checker
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §6): rules of a cost modifier the field walk can't state. A reduction by
     /// coloured or colorless mana is Unimplemented by name in part 1 (manifest `costModifier.reductionGenericOnly`; 118.7b-d).</summary>
-    private void CostModifierParams(JsonElement a)
+    private void CostModifierParams(JsonElement a, bool ofCard = false)
     {
         // 0.3.22: a counted amount: {mana, per} or {totalManaValue}; never both counts, never mana with totalManaValue (Parameter).
         // Its selector counts permanents (`of` permanent) with the implemented fields only (manifest costModifier.countFields).
@@ -287,9 +298,11 @@ public sealed class V06Checker
         {
             bool per = amt.TryGetProperty("per", out var pe), tmv = amt.TryGetProperty("totalManaValue", out var te);
             if (tmv && (per || amt.TryGetProperty("mana", out _))) Fail(RejectionCauses.Parameter, "costModifier totalManaValue takes no mana and no per");
-            foreach (var (on, sel) in new[] { (per, pe), (tmv, te) })
+            foreach (var (on, sel, isPer) in new[] { (per, pe, true), (tmv, te, false) })
             {
                 if (!on || sel.ValueKind != JsonValueKind.Object) continue;
+                if (InVersion(DslVocabulary.Batch9aSince) && E9aLists.WhyNotCount(sel, isPer, ofCard) is { } e9) // E9a (manifest costModifier.graveyardCount, historic)
+                { if (e9.Length > 0) Fail(RejectionCauses.Unimplemented, e9); continue; }
                 if (!(sel.TryGetProperty("of", out var of) && of.ValueKind == JsonValueKind.String && of.GetString() == "permanent"))
                     Fail(RejectionCauses.Unimplemented, "costModifier count of anything but permanents not implemented");
                 foreach (var p in sel.EnumerateObject())
@@ -380,6 +393,11 @@ public sealed class V06Checker
             if (s.GetString() == "castAsThoughFlash" && (V06Tables.RuleStaticWithout["castAsThoughFlash"].Any(f => a.TryGetProperty(f, out _))
                 || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
                 Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: only for as long as its source remains, without affected, while or zone, is implemented");
+        }
+        if (InVersion(DslVocabulary.Batch9aSince) && s.GetString() is "freeFirstEquip" or "equipAtInstantSpeed") // E9a (manifest equipStatics)
+        {
+            string G(string k) => a.TryGetProperty(k, out var gv) ? gv.ValueKind == JsonValueKind.String ? gv.GetString()! : gv.GetRawText() : "";
+            if (E9aLists.WhyNotEquipStatic(s.GetString()!, G("players"), G("duration"), G("while"), a.TryGetProperty("zone", out _) || a.TryGetProperty("affected", out _)) is { } eqw) Fail(RejectionCauses.Unimplemented, eqw);
         }
         if (s.GetString() == "extraTrigger" && V06Tables.RuleStaticWithout["extraTrigger"].Any(f => a.TryGetProperty(f, out _))) // E8a row 10
             Fail(RejectionCauses.Unimplemented, "extraTrigger: only from the battlefield, without zone, is implemented");
@@ -559,6 +577,14 @@ public sealed class V06Checker
                     // E8a row 2 (manifest selfOrAnother): "~ or another nontoken Dwarf you control enters".
                     if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.SelfOrAnother(v) is JsonElement soa
                         && ctx.Owner is System.Text.Json.JsonElement soo && V06Tables.IsEntersOnly(soo)) { Selector(soa, "triggerSource", out _); break; }
+                    // E9a row 6 (manifest leavesGraveyard): judged whole; the zone is not a watcher field elsewhere.
+                    if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch9aSince) && ctx.Owner is System.Text.Json.JsonElement lgo
+                        && lgo.TryGetProperty("on", out var lgn) && lgn.ValueKind == JsonValueKind.String && lgn.GetString() == "leavesGraveyard")
+                    {
+                        if (!E9aLists.IsLeavesGraveyard(lgo, v)) Fail(RejectionCauses.Unimplemented, E9aLists.LeavesGraveyardRefused);
+                        else Selector(E9aLists.WithoutZone(v), "triggerSource", out _);
+                        break;
+                    }
                     // 0.3.49 (v0.33, D84): "this creature or a commander you control" (manifest zoneReturns.triggerSourceAnyOf) rides whole.
                     if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch6a3Since) && V06Tables.IsSelfOrCommanderSource(v)) break;
                     // 0.3.49 (v0.33, D84): a zone return's target (manifest zoneReturns) is checked whole by ZoneReturnShape.
@@ -683,10 +709,13 @@ public sealed class V06Checker
                 // 0.3.42 (v0.28, §9; manifest v06.grantedKeywordAbility): a keyword ability whose expansion is granted ("has myriad").
                 bool gkw = v.TryGetProperty("kind", out var gk0) && gk0.ValueKind == JsonValueKind.String && gk0.GetString() == "keyword"
                            && InVersion(DslVocabulary.Batch4Since) && v.TryGetProperty("keyword", out var gkn) && gkn.ValueKind == JsonValueKind.String
-                           && V06Tables.GrantedKeywordAbilities.Contains(gkn.GetString());
+                           && V06Tables.GrantedKeywordAbilities.Contains(gkn.GetString())
+                           && (!V06Tables.GrantedKeywordAbilitiesSince.TryGetValue(gkn.GetString()!, out var gks) || InVersion(gks));
+                if (gkw && v.GetProperty("keyword").GetString() == "equip" && !E9aLists.GrantsToEquipment(ctx.Owner)) // E9a row 3 (301.5): only an Equipment can use it
+                { Fail(RejectionCauses.Unimplemented, "a granted equip on anything but Equipment not implemented"); break; }
                 if (!gkw && !(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
                 { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated, triggered or a granted keyword ability not implemented"); break; }
-                { var keep = _lastTarget; Ability(v, 1); _lastTarget = keep; }
+                { var keep = _lastTarget; Ability(v, 1); if (v.ValueKind == JsonValueKind.Object) WrittenOutEquip(v, v.TryGetProperty("kind", out var wok) && wok.ValueKind == JsonValueKind.String ? wok.GetString() : null); _lastTarget = keep; }
                 break;
             case "abilities": // 0.3.27 (v0.20, 111.3): a token's own abilities, judged as a card's (one ability vocabulary)
                 if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"'{name}' must be an array"); break; }

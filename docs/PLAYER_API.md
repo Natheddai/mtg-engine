@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.12.0)
+# Player surface (`PlayerApi` 1.13.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -56,6 +56,8 @@ with `CostKind` "sacrifice" again until all are chosen (§4f). Additive.
 `ManaSourcesRequest` and `AbilityManaPaymentRequest` (a payment made as an effect resolves); all in §4h. `PermanentView.Ward` is now what an
 opponent is charged: a ward that triggers an additional time (Bifur, 603.2d) shows twice its cost (1.11.0 showed the printed cost). Additive;
 Play must answer the new requests at its next re-pin (P5).
+**1.13.0 (engine 0.3.57, ruling ENGINE-2026-12-23-e9a-equip-casting-costs, D91):** one new request, `AlternativeCostRequest` (answer
+`AlternativeCostResponse`), §4i. Additive; Play must answer it at its next re-pin (P5).
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -98,7 +100,7 @@ every listed member's shape and meaning unchanged is a **patch**. Only the membe
 | `PlayerSeat.CardFacts(string definitionId) → CardFactsView?` | A card's printed facts, only for cards this seat may know (section 2a). | Bots need costs, types and P/T of what they see. |
 | every `DecisionRequest` / `DecisionResponse` record in `Decisions.cs`, and the records they carry (`AvailableAction`, `ManaStep`, `TargetOption`, `Target`, `ManaAllocation`, `AttackerOption`, `AttackerInfo`, `BlockerOption`, `AttackAssignment`, `BlockAssignment`) | The decision protocol: each request lists every legal answer; the program picks one. | Already shaped for this. |
 | `AvailableAction.Payable`, `.Affordable`, `.ManaPlan`; `ManaStep` | Section 4. | So no program re-derives costs. |
-| `AvailableAction.IsManaAbility`, `.TargetsRequired` (1.5.0, never serialized) | Whether the entry is a mana ability by the engine's own test (605.1a); how many targets its next target request asks for (0 or 1 today). | So a bot needn't guess either from the card. |
+| `AvailableAction.IsManaAbility`, `.TargetsRequired` (1.5.0, never serialized) | Whether the entry is a mana ability by the engine's own test (605.1a); how many targets its next target request asks for (0 or 1 today; a cost question, §4i, may come first). | So a bot needn't guess either from the card. |
 | `CardFactsView.TargetsRequired`, `.AdventureTargetsRequired`, `.EntersTapped` (1.5.0) | Targets of the card's spell and of its Adventure; true when it always enters tapped (a conditional one is false: the engine decides as it enters). | Planning a turn. |
 | `PlayerSeat.PreviewCombat`, `.PreviewBlocks` (1.5.0) | Section 4c. | So a bot can weigh attacks and blocks with the engine's own rules. |
 | `PlayerView` and the records it carries; `CardFactsView`; `GameStatusView` | Sections 2, 2a, 5. | |
@@ -460,6 +462,13 @@ All of these go only to the controller of the resolving ability, and none can be
   pay. Both carry `SourceStackId` (the resolving ability; null in every other payment); on the first `HandCardId` and `AbilityIndex` are null, on
   the second `AbilityIndex` is -1.
 
+## 4i. Which cost to pay (1.13.0; D91)
+**`AlternativeCostRequest`** (118.9, 601.2b): asked first, before targets, when you may pay {0} rather than an equip ability's cost (Kíli, Bruenor,
+Forge Anew: `SourceObjectId`, `AbilityIndex`) or rather than a spell's mana cost (Flawless Maneuver: `SpellObjectId` set, `AbilityIndex` -1).
+`Options` are `free` and `printed`, each with `Cost` (before tax, increases, reductions and ward), `Affordable` and, for `free`, `PermittedBy`.
+Answer `AlternativeCostResponse(OptionIndex)` with an affordable one; an unaffordable one is refused and asked again. Cancelable. Paying the
+printed cost still uses up the turn's first equip. `Payable` and `Affordable` of the offered action are true when either way is.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -513,6 +522,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ChooseObjectsRequest` (1.7.0) | the resolving source's id, public battlefield ids, a count, a sentence | yes (public) | "Object N is not one you can choose." (id only) |
 | `ChooseObjectsRequest` with `Ordered` (1.12.0) | own hand ids, a count, a sentence | yes (own hand); only that seat is sent it (401.4) | as the row above |
 | `LibraryLookRequest` (1.12.0) | the top cards of the seat's own library and their definitions, which of them it may take, a sentence that names no card | yes: that player looks at them (701.20e); only that seat is sent it | "Card #N is not one you can take." (id only) |
+| `AlternativeCostRequest` (1.13.0) | the seat's own permanent or the card it is casting, two costs, the permitting permanent | yes (public, or its own card) | "Option N is not offered." / the cost only |
 | `ChooseWordRequest` (1.12.0) | the resolving item's id, every colour or creature type, a sentence | yes (public) | no ids taken |
 | `ScryRequest` (1.9.0) | the top cards of the seat's own library and their definitions, a count, a sentence | yes: the scrier looks at them (701.22a); only that seat is sent it | "Card #N is not one of the cards you are scrying." (id only) |
 | `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |

@@ -48,7 +48,7 @@ public sealed partial class GameEngine
         if (req == null) return null;
         bool staged = _cast != null || _activation != null;
         bool cancelable = (staged && req is TargetSelectionRequest or ManaSourcesRequest or ManaPaymentRequest
-            or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null })
+            or AlternativeCostRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null })
             || req is AttackCostRequest; // 0.3.42 (D77): always cancelable (back to the declaration)
         if (req.Cancelable != cancelable)
             return $"{req.GetType().Name} #{req.RequestId}: Cancelable is {req.Cancelable}, but a cast or activation is {(staged ? "" : "not ")}staged";
@@ -317,6 +317,7 @@ public sealed partial class GameEngine
         else if (_activation is { } a && Pending is ManaSourcesRequest or AbilityManaPaymentRequest
                  && TryAbility(a.SourceObjectId, a.AbilityIndex, out _, out _, out var ab))
         {
+            ab = AsChosen(a, ab); // E9a
             var ex = PaymentExclude(a.SourceObjectId, ab);
             bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, ex)).SequenceEqual(ms.Options)
                 : !StagedSourcesLive(p, a.ManaSources, ex);
@@ -343,6 +344,7 @@ public sealed partial class GameEngine
             return SubmitResult.Fail("No matching activation in progress (stale mana-source request).");
         if (!TryAbility(a.SourceObjectId, a.AbilityIndex, out _, out _, out var ab))
             return SubmitResult.Fail("The activation's source is gone.");
+        ab = AsChosen(a, ab); // E9a
         if (CheckSourcesAnswer(req, resp, PaymentExclude(a.SourceObjectId, ab)) is string why2) return SubmitResult.Fail(why2);
         _activation = a with { ManaSources = ChosenOptions(req, resp) };
         return ContinueActivationChoices();
