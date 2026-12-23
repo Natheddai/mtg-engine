@@ -1406,7 +1406,8 @@ public static partial class FuzzTests
         int groups = (ShapePool().Count + ShapeGroupSize - 1) / ShapeGroupSize;
         var g = ShapePool().Where((_, i) => i % groups == k % groups).ToList();
         return g.SelectMany(d => Enumerable.Repeat(d.Id, (d.Cost?.Total ?? 0) switch { >= 6 => 5, >= 4 => 3, _ => 2 }))
-            .Concat(Enumerable.Repeat("mountain", g.Any(d => d.Cost is { Red: >= 3 }) ? 14 : 0)); // {R}{R}{R}: the bots tap at random
+            .Concat(Enumerable.Repeat("mountain", g.Any(d => d.Cost is { Red: >= 3 }) ? 14 : 0)) // {R}{R}{R}: the bots tap at random
+            .Concat(Enumerable.Repeat("plains", g.Any(d => d.Cost is { Total: >= 7, White: >= 2 }) ? 14 : 0)); // E9b: Ori
     }
     internal static IEnumerable<CardDefinition> Batch4Pool()
     {
