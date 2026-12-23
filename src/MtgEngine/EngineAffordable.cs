@@ -110,7 +110,7 @@ public sealed partial class GameEngine
             // a sacrifice-only Spawn token). Each object is still used at most once: it taps or it leaves.
             bool sac = k.SacrificeSelf && (TestTreasureAblation & TreasureAblation.SacrificeNotPlanned) == 0;
             if (k.SacrificeSelf && !sac) continue;
-            if (!(k.Tap || sac) || k.Untap || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0) continue;
+            if (!(k.Tap || sac) || k.Untap || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0 || k.RemoveNamed != null) continue;
             if (!TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue;
             if (ab.Effects.Any(e => e.Effect != CardEffect.AddMana || e.Optional || e.IfYouDid)) continue;
             // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as

@@ -454,6 +454,11 @@ public sealed class V06Checker
         {
             case "enum":
                 if (v.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, $"'{name}' must be a string"); break; }
+                if (spec.NamedSince != null && InVersion(spec.NamedSince) && !spec.Values!.Contains(v.GetString()!, StringComparer.Ordinal)) // batch 7b (122.1)
+                {
+                    if (NamedCounters.IsNamed(v.GetString())) break;
+                    if (NamedCounters.Ruled.Contains(v.GetString()!, StringComparer.Ordinal)) { Fail(RejectionCauses.Unimplemented, $"'{name}' value '{v.GetString()}' not implemented (a counter with rules of its own)"); break; }
+                }
                 if (!spec.Values!.Contains(v.GetString()!, StringComparer.Ordinal)
                     || (spec.ValuesSince != null && spec.ValuesSince.TryGetValue(v.GetString()!, out var vs) && !InVersion(vs))) // G1: a value from a later MINOR
                     Fail(RejectionCauses.Vocabulary, $"'{name}' value '{v.GetString()}' unknown");
@@ -534,6 +539,9 @@ public sealed class V06Checker
                     if (ok && spec.Position == "target" && ctx.Kind == "spell" && InVersion(DslVocabulary.Batch6bSince)
                         && ctx.Owner is System.Text.Json.JsonElement sge && sge.TryGetProperty("node", out var sgn) && sgn.ValueKind == JsonValueKind.String
                         && DslVocabulary.SpellGroupNodes.Contains(sgn.GetString()!) && V06Tables.IsSpellGroupShape(v)) { _lastTarget = "group"; break; }
+                    if (ok && spec.Position == "target" && ctx.Kind == "activated" && InVersion(DslVocabulary.Batch7bSince) // batch 7b (manifest removeKeywordGroup)
+                        && ctx.Owner is System.Text.Json.JsonElement rke && rke.TryGetProperty("node", out var rkn) && rkn.ValueKind == JsonValueKind.String
+                        && rkn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(v)) break;
                     // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10): damage to each [selector] in any ability, and a pick at
                     // random among a [selector] (destroy in an activated ability): one general shape, word or not (the alias
                     // eachCreatureOpponentsControl canonicalises to it); the manifest's eachTarget / randomTarget list where.
@@ -639,7 +647,7 @@ public sealed class V06Checker
     /// <summary>0.3.38 (v0.27, walkthrough §2.6): `{"chosen":"creatureType"}` in subtypes / anySubtypes, `{"chosen":"color"}` in
     /// colors / anyColors: the value the ability's source chose as it entered (614.1c), bound before evaluation (I21). Implemented
     /// at costAffected only (Urza's Incubator); elsewhere a named rejection.</summary>
-    private void ChosenRef(JsonElement e, string field, string position)
+    private void ChosenRef(JsonElement e, string field, string position, JsonElement sel)
     {
         if (!InVersion(DslVocabulary.Batch3Since)) { Fail(RejectionCauses.Vocabulary, $"selector '{field}' value 'chosen' not implemented before DSL {DslVocabulary.Batch3Since}"); return; }
         if (e.EnumerateObject().Count() != 1 || e.GetProperty("chosen").ValueKind != JsonValueKind.String)
@@ -647,6 +655,8 @@ public sealed class V06Checker
         string kind = e.GetProperty("chosen").GetString()!;
         string want = V06Tables.ChosenRefFields.TryGetValue(field, out var wk) ? wk : ""; // the manifest's selector.chosen.fields
         if (kind != want) { Fail(RejectionCauses.Parameter, $"selector '{field}' cannot hold a chosen '{kind}'"); return; }
+        if (V06Tables.ChosenPositionsSince.TryGetValue(position, out var cps) && InVersion(cps) // batch 7b (607.2d)
+            && (position != "triggerSource" || (sel.TryGetProperty("of", out var sof) && sof.ValueKind == JsonValueKind.String && sof.GetString() == "spell"))) return;
         if (position != V06Tables.CostAffected) Fail(RejectionCauses.Unimplemented, $"selector '{field}' chosen reference at position {position} not implemented (costAffected only)");
     }
 
@@ -694,7 +704,7 @@ public sealed class V06Checker
                     if (v.ValueKind != JsonValueKind.Array) { Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array"); break; }
                     if (v.GetArrayLength() == 0) Fail(RejectionCauses.Parameter, $"selector '{p.Name}' must not be empty");
                     foreach (var e in v.EnumerateArray())
-                        if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("chosen", out _)) ChosenRef(e, p.Name, position); // 0.3.38 (v0.27, §2.6)
+                        if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("chosen", out _)) ChosenRef(e, p.Name, position, s); // 0.3.38 (v0.27, §2.6)
                         else if (e.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"selector '{p.Name}' must be an array of strings");
                         else if (!f.Values!.Contains(p.Name is "subtypes" or "notSubtypes" ? SubtypeTable.Normalize(e.GetString()!) : e.GetString()!, StringComparer.Ordinal)
                                  || (f.ValuesSince != null && f.ValuesSince.TryGetValue(e.GetString()!, out var evs) && !InVersion(evs))) Fail(RejectionCauses.Vocabulary, $"selector '{p.Name}' value '{e.GetString()}' unknown"); // 0.3.37
@@ -973,6 +983,9 @@ public sealed class V06Checker
             if (node == "addCounters" && e.TryGetProperty("kind", out var ckEl) && ckEl.ValueKind == JsonValueKind.String
                 && V06Tables.CounterKindKinds.TryGetValue(ckEl.GetString()!, out var ckk) && !ckk.Contains(kind))
             { Fail(RejectionCauses.Unimplemented, $"addCounters kind '{ckEl.GetString()}' not implemented in a {kind}"); continue; }
+            if (node == "addCounters" && e.TryGetProperty("kind", out var nkEl) && nkEl.ValueKind == JsonValueKind.String && InVersion(DslVocabulary.Batch7bSince)
+                && NamedCounters.IsNamed(nkEl.GetString()) && !V06Tables.NamedCounterKinds.Contains(kind)) // batch 7b
+            { Fail(RejectionCauses.Unimplemented, $"addCounters kind '{nkEl.GetString()}' not implemented in a {kind}"); continue; }
             if (V06Tables.EffectSlotKinds.TryGetValue(node, out var esk) && esk.FirstOrDefault(x => e.TryGetProperty(x.Key, out _) && !x.Value.Contains(kind)) is { Key: not null } bsk)
             { Fail(RejectionCauses.Unimplemented, $"{node} '{bsk.Key}' not implemented in a {kind}"); continue; }
             // 0.3.49 (v0.33, D84): zone returns (manifest zoneReturns), judged whole.
@@ -1434,7 +1447,7 @@ public sealed class V06Checker
             if ((string?)e["node"] == "rollDice" && e["results"] is JsonArray rows)
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
-            if (spell && e["target"] is JsonObject sgo && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "") && IsSpellGroupNode(sgo))
+            if (e["target"] is JsonObject sgo && ((spell && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "")) || (string?)e["node"] == "removeKeyword") && IsSpellGroupNode(sgo)) // removeKeyword: batch 7b
             { var whole = sgo.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }
             ReduceSlots(e, triggered, skipTarget: false);
         }

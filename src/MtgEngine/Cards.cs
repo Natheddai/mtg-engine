@@ -120,6 +120,9 @@ public enum CardEffect
     /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
     /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
     UntapGroup,
+    /// <summary>Batch 7b (113.10b, 611.2c, 613.1f): "[group] lose [keywords] until end of turn": one layer-6 removal per keyword on the
+    /// permanents that match as the ability resolves.</summary>
+    RemoveKeyword,
 }
 
 public enum TriggerEvent
@@ -154,7 +157,8 @@ public sealed record AbilityCosts(
     bool DiscardSelf = false,    // "discard this card" (hand-zone abilities, e.g. cycling)
     int PayLife = 0,
     int RemoveP1P1 = 0,
-    string? SacrificeSelector = null); // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
+    string? SacrificeSelector = null, // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
+    NamedCounter? RemoveNamed = null);   // batch 7b: "remove N [name] counters from ~" (122.1, 602.2b)
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell
 /// (Effect/Value/TargetsRequired/TargetType/TargetPlayer/CounterKind, via the spell triple table); AddMana carries a color or a
@@ -353,6 +357,7 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null,
     // 0.3.38 (v0.27, §5; 508.3d): attacks with at least this many matching attackers (0 = no threshold); implies one trigger.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AtLeast = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OrCopied = false, // batch 7b: "whenever you cast or copy" (707.10)
     // 0.3.42 (v0.28, §1.6): dealsDamage watcher over any source: one source's final damage to one recipient is at least this (0 = none).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AmountAtLeast = 0,
     // 0.3.45 (v0.29, §2): the keyword ability this trigger is the expansion of ("bushido"; read by a static's keywordValue amount).

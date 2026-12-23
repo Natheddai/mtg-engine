@@ -95,7 +95,7 @@ public static class DslVocabulary
         CardEffect.EffectList => true, // 0.3.46 (D81): a list may hold a moveZone (spells and triggers only; never a mana ability)
         CardEffect.None or CardEffect.DestroyTargetCreature or CardEffect.CounterTargetSpell or CardEffect.GainLife or CardEffect.DamageAny
             or CardEffect.LoseLife or CardEffect.CreateToken or CardEffect.AddCounters or CardEffect.CopyPermanent or CardEffect.CopySpell
-            or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl
+            or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.RemoveKeyword or CardEffect.GainControl
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.RollDice or CardEffect.AttachSourceTo or CardEffect.TapTarget
             or CardEffect.Transform or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
             // 0.3.42 (batch 4): none moves a library card
@@ -118,7 +118,7 @@ public static class DslVocabulary
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
         CardEffect.None or CardEffect.DestroyTargetCreature or CardEffect.CounterTargetSpell or CardEffect.GainLife or CardEffect.DamageAny
             or CardEffect.LoseLife or CardEffect.CreateToken or CardEffect.AddCounters or CardEffect.CopyPermanent or CardEffect.CopySpell
-            or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl
+            or CardEffect.DestroyAll or CardEffect.AddMana or CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.RemoveKeyword or CardEffect.GainControl
             or CardEffect.Attach or CardEffect.Sacrifice or CardEffect.AttachSourceTo or CardEffect.TapTarget or CardEffect.Transform
             or CardEffect.MoveZoneTo or CardEffect.PreventDamageShield or CardEffect.RedirectNextDamage
             or CardEffect.EffectList // 0.3.46 (D81): the list node itself; the preview checks each listed effect (SandboxDropsTrigger)
@@ -280,6 +280,8 @@ public static class DslVocabulary
     public const int Batch6a4Minor = 34;
     public const string Batch6bSince = "0.35";          // 0.3.51: card batch 6b (spell continuous effects, effect conditions, dice results tables; D86)
     public const int Batch6bMinor = 35;
+    /// <summary>Card batch 7b (ruling e7b): every new shape is gated on this one constant (0.35 while the pair is built; its own MINOR at the merge).</summary>
+    public const string Batch7bSince = "0.35";
     /// <summary>0.3.48 (v0.32, D83): effect-list shapes that exist from a later schema MINOR only (manifest `v06.effectLists.shapesSince`).</summary>
     public static readonly Dictionary<string, string> EffectListShapesSince = new(StringComparer.Ordinal)
     {
@@ -1511,6 +1513,7 @@ public static partial class DslLoader
                         || (V06Tables.TriggerGroupNodes.ContainsKey(gpn.GetString()!) && V06Tables.IsGroupPumpShape(p.Value))
                         || (V06Tables.TriggerTargetAnyNodes.Contains(gpn.GetString()!) && V06Tables.IsTriggerTargetAnyShape(p.Value))
                         || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
+                        || (gpn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(p.Value)) // batch 7b
                         || (DslVocabulary.SpellGroupNodes.Contains(gpn.GetString()!) && V06Tables.IsSpellGroupShape(p.Value)) // 0.3.51 (v0.35): a spell's group rides whole
                         || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value))
                         || (gpn.GetString() == "castFromGraveyard" && V06Tables.IsGraveyardCardTargetShape(p.Value))
@@ -1615,6 +1618,14 @@ public static partial class DslLoader
             bool selfT = word == "self" || (e.TryGetProperty("target", out var asEl) && asEl.ValueKind == JsonValueKind.Object && asEl.TryGetProperty("self", out var asv) && asv.ValueKind == JsonValueKind.True);
             if (selfT && az == Zone.Hand) return new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.SelfFromGraveyard, Destination: az);
             why = "activated effect 'moveZone' with this target not implemented"; return null;
+        }
+        if (v06Words && node == "removeKeyword") // batch 7b (113.10b, 611.2c): "[group] lose [keywords] until end of turn"
+        {
+            if (!e.TryGetProperty("target", out var rkT) || !V06Tables.IsSpellGroupShape(rkT)) { why = "removeKeyword with this target not implemented"; return null; }
+            var rk = GrantedKeywordsOf(e);
+            if (rk is not { Count: > 0 } || rk.Any(x => !DslVocabulary.Keywords.Contains(x))) { why = "removeKeyword needs known keywords"; return null; }
+            return new AbilityEffect(CardEffect.RemoveKeyword, 0, 0, "", null, null, "group", Keyword: rk[0], Keywords: rk.ToImmutableArray(),
+                Duration: Str0("duration") ?? "untilEndOfTurn", GroupSelector: rkT.GetRawText());
         }
         if (v06Words && node is "damage" or "destroy" && GroupTargetOf(e, word) is string gsel) // 0.3.38 (v0.27, §5): each / random
         {
@@ -1793,6 +1804,11 @@ public static partial class DslLoader
                 case "payLife": k = k with { PayLife = Int("amount", 0) }; break;
                 case "removeCounters":
                     string kind = co.TryGetProperty("kind", out var kd) && kd.ValueKind == JsonValueKind.String ? kd.GetString()! : "";
+                    if (v06Words && NamedCounters.IsNamed(kind)) // batch 7b
+                    {
+                        if (Int("count", 0) < 1) { why = "removeCounters needs count >= 1"; return null; }
+                        k = k with { RemoveNamed = new NamedCounter(kind, Int("count", 0)) }; break;
+                    }
                     if (kind != "p1p1") { why = $"removeCounters kind '{kind}' not implemented"; return null; }
                     k = k with { RemoveP1P1 = Int("count", 0) }; break;
             }
@@ -1819,7 +1835,7 @@ public static partial class DslLoader
         if (timing is not ("instant" or "sorcery")) { why = $"timing '{timing}' not implemented"; return null; }
         if (zone is not ("battlefield" or "hand" or "graveyard") || (zone == "graveyard" && !v06Words)) { why = $"zone '{zone}' not implemented"; return null; }
         // 0.3.49 (v0.33, D84; 113.6, 602.2): an ability that works from the graveyard returns that card only (the checker's shape).
-        if (zone == "graveyard" && (effs.Count != 1 || effs[0].Word != ZoneReturnWords.SelfFromGraveyard || k.Tap || k.Untap || k.SacrificeSelf || k.RemoveP1P1 > 0 || k.DiscardSelf))
+        if (zone == "graveyard" && (effs.Count != 1 || effs[0].Word != ZoneReturnWords.SelfFromGraveyard || k.Tap || k.Untap || k.SacrificeSelf || k.RemoveP1P1 > 0 || k.RemoveNamed != null || k.DiscardSelf))
         { why = "an ability from the graveyard: only \"return this card to your hand\" is implemented"; return null; }
         if (zone != "graveyard" && effs.Any(x => x.Word == ZoneReturnWords.SelfFromGraveyard)) { why = "return this card from your graveyard: needs an ability that works from the graveyard"; return null; }
         bool once = Str("limit", "") == "oncePerTurn";
@@ -2129,7 +2145,7 @@ public static partial class DslLoader
                     || !aws.TryGetProperty("of", out var awo) || awo.GetString() != "any")
                 { why = "trigger amountAtLeast takes a source of 'any' with only 'controller'"; return null; }
             }
-            td0 = td0 with { Alone = alone, By = by, EnterState = entered, Condition = cond, AtLeast = atLeast, OneOrMore = td0.OneOrMore || atLeast > 0, AmountAtLeast = amountAtLeast };
+            td0 = td0 with { Alone = alone, By = by, EnterState = entered, Condition = cond, AtLeast = atLeast, OrCopied = ev == TriggerEvent.CastSpell && tr.TryGetProperty("orCopied", out var ocEl) && ocEl.ValueKind == JsonValueKind.True, OneOrMore = td0.OneOrMore || atLeast > 0, AmountAtLeast = amountAtLeast };
         }
         return td0 == null ? null : orOn == null ? td0 : td0 with { OrOn = orOn };
     }
@@ -2338,7 +2354,7 @@ public static partial class DslLoader
             if (!v06Words) { why = "trigger effect node 'addCounters' not implemented in Phase 2"; return null; } // pre-0.6 files keep their verdict
             if (delayed != null) { why = "delayed trigger addCounters not implemented"; return null; }
             string ck = e.TryGetProperty("kind", out var ckEl) && ckEl.ValueKind == JsonValueKind.String ? ckEl.GetString()! : "";
-            if (ck is not ("p1p1" or "hone")) { why = $"trigger addCounters kind '{ck}' not implemented"; return null; }
+            if (ck is not ("p1p1" or "hone") && !NamedCounters.IsNamed(ck)) { why = $"trigger addCounters kind '{ck}' not implemented"; return null; }
             var cAmt = ComputedOf(e, "count");
             int cnt = e.TryGetProperty("count", out var cntEl) && cntEl.TryGetInt32(out int cnn) ? cnn : 0;
             if (cAmt == null && cnt < 1) { why = "addCounters needs count >= 1"; return null; }

@@ -61,7 +61,9 @@ public sealed record PermanentView(
     // 1.2.0 (engine 0.3.38, D71/D73): the creature type or colour chosen as it entered (public, 614.1c), and whether it is
     // transformed (its back face up, 712.8). Left out of the JSON when unset, so 1.1.x readers see the same bytes.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Chosen = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Transformed = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Transformed = false,
+    // Batch 7b: its counters other than +1/+1, by name (public, 122.1). Left out of the JSON when there are none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<NamedCounter>? Counters = null);
 
 public sealed record StackItemView(
     int StackId, StackItemKind Kind, string DefinitionId, int Controller,
@@ -301,7 +303,7 @@ public sealed partial class GameEngine
             o.Damage, o.IsToken, o.PlusOneCounters, host?.Id, hostPlayer, here,
             types.ToImmutableArray(), subtypes.ToImmutableArray(), EffectHooks.EffectiveColors(o, s, Cards).ToImmutableArray(), p, t,
             EffectHooks.EffectiveKeywords(o, s, Cards).OrderBy(k => k, StringComparer.Ordinal).ToImmutableArray(),
-            EffectHooks.EffectiveWard(o, s, Cards), o.CommanderKey, attacking, blocking, o.ChosenType ?? o.ChosenColor, o.Transformed); // 0.3.38: the face that is up is public (712.8)
+            EffectHooks.EffectiveWard(o, s, Cards), o.CommanderKey, attacking, blocking, o.ChosenType ?? o.ChosenColor, o.Transformed, NamedCounters.Visible(o)); // 0.3.38: the face that is up is public (712.8)
     }
 
     // ------------------------------------------------------------------ card facts (ruling f6653ff item 4)
