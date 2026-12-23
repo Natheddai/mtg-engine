@@ -200,7 +200,7 @@ public sealed partial class GameEngine
             n++;
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea, lookBack: lookBack);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea, lookBack: lookBack, oncePerTurn: tr.OncePerTurn);
         }
     }
 

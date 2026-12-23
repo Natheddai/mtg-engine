@@ -624,7 +624,7 @@ public sealed record V06Tables(
                     ["delayUntil"] = Enum(DslVocabulary.DefinedDelaySteps.OrderBy(s => s, StringComparer.Ordinal).ToArray(), false, DslVocabulary.DelaySteps),
                     ["effects"] = new("effects", true),
                     ["interveningIf"] = Cond("interveningIf"),
-                    ["limit"] = Enum(new[] { "oncePerTurn" }, false, Array.Empty<string>()),
+                    ["limit"] = Enum(new[] { "oncePerTurn" }, false, Array.Empty<string>()) with { ImplementedSince = new() { ["oncePerTurn"] = DslVocabulary.Batch9aSince } }, // E9a row 8
                     ["trigger"] = new("object", true, Fields: new()
                     {
                         ["on"] = Enum(DslVocabulary.TriggerEventsByName.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray(), true)
@@ -859,6 +859,8 @@ public sealed record V06Tables(
             new("oneOrMoreNeedsWatcherSource", "ability", "implies",
                 new[] { M("trigger.oneOrMore", "eq", "true"), M("trigger.on", "ne", "\"leavesGraveyard\"") }, new[] { M("trigger.source.of", "eq", "\"permanent\"") }),
             // E9a row 6: the source is the cards that leave; no effect reads one of them.
+            new("triggerLimitNeedsEntersWatcher", "ability", "implies", new[] { M("kind", "eq", "\"triggered\""), M("limit", "present") },
+                new[] { M("trigger.on", "eq", "\"entersBattlefield\""), M("trigger.source.of", "eq", "\"permanent\""), M("trigger.orOn", "absent") }), // E9a row 8
             new("leavesGraveyardNeedsSource", "ability", "implies", new[] { M("trigger.on", "eq", "\"leavesGraveyard\"") }, new[] { M("trigger.source.of", "eq", "\"card\"") }),
             new("leavesGraveyardHasNoTriggerObject", "ability", "forbids", new[] { M("trigger.on", "eq", "\"leavesGraveyard\""), M("effects[*].target.ref", "eq", "\"triggerObject\"") }, Array.Empty<Match>()),
             new("asLongAsNeedsWhile", "ability", "implies", new[] { M("duration", "eq", "\"asLongAs\"") }, new[] { M("while", "present") }),

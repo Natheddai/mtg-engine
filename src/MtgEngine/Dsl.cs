@@ -1042,6 +1042,11 @@ public static partial class DslLoader
                         else
                         {
                             if (a.TryGetProperty("expandedFrom", out var tkf) && tkf.ValueKind == JsonValueKind.String) td = td with { KeywordOf = tkf.GetString() }; // 0.3.45
+                            if (a.TryGetProperty("limit", out _) && dslMinor >= 40) // E9a row 8
+                            {
+                                if (!E9aLists.IsLimited(a)) { bad = E9aLists.TriggerLimitRefused; break; }
+                                td = td with { OncePerTurn = trigs.Count };
+                            }
                             trigs.Add(a.TryGetProperty("effects", out var tes) && tes.ValueKind == JsonValueKind.Array && tes.GetArrayLength() == 1
                                 ? td with { Amount = ComputedOfAny(tes[0]) } : td); // 0.3.25 (v0.18)
                         }
@@ -1074,6 +1079,7 @@ public static partial class DslLoader
                                 {
                                     var gtd = TryTrigger(ga, out string? gwhy, v06Words, id, oracleId, extra);
                                     if (gtd == null) { bad = gwhy; break; }
+                                    if (ga.TryGetProperty("limit", out _)) { bad = E9aLists.TriggerLimitRefused; break; } // E9a row 8
                                     granted.Add(new GrantedAbility(null, ga.TryGetProperty("effects", out var gtes) && gtes.ValueKind == JsonValueKind.Array && gtes.GetArrayLength() == 1
                                         ? gtd with { Amount = ComputedOfAny(gtes[0]) } : gtd));
                                 }

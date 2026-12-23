@@ -1035,7 +1035,7 @@ public static class Describe
         int xi = what.IndexOf(". X is ", StringComparison.Ordinal); // a computed amount's "X is …" stays after the timing tail
         if (xi >= 0) { x = what[xi..]; what = what[..xi]; }
         if (t.DelayedUntilStep.HasValue) return $"{when}, {what} at the beginning of the next end step{x}.";
-        return EndSentence($"{when}, {what}{x}");
+        return EndSentence($"{when}, {what}{x}") + (t.OncePerTurn != null ? " This ability triggers only once each turn." : ""); // E9a row 8
     }
 
     /// <summary>A sentence that ends in a quoted ability ends with the quote's own full stop (no `.".`).</summary>

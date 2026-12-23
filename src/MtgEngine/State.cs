@@ -90,7 +90,12 @@ public sealed record CommanderCount(int Key, int Casts);
 public sealed record CommanderDamageTaken(int Key, int Amount);
 
 /// <summary>One use of a once-each-turn activated ability (602.5b): the object and its ability index.</summary>
-public sealed record ActivationUse(int ObjectId, int AbilityIndex);
+public sealed record ActivationUse(int ObjectId, int AbilityIndex)
+{
+    /// <summary>E9a row 8: a triggered ability that "triggers only once each turn" has triggered: its place among the card's triggered
+    /// abilities, below zero so that no activated ability shares it.</summary>
+    public static ActivationUse OfTrigger(int objectId, int index) => new(objectId, -1 - index);
+}
 /// <summary>When a player's most recent turn began: its turn number and the Seq of the PlayerTurnBeganEvent (302.6).</summary>
 public sealed record TurnMark(int Player, int TurnNumber, int Seq);
 

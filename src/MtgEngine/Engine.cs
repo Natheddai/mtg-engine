@@ -1963,16 +1963,19 @@ public sealed partial class GameEngine
 
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
         CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false,
-        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null)
+        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null, int? oncePerTurn = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
         if (condition != null && !TriggerConditionHolds(condition, controller, sourceObjectId)) return; // 0.3.37 (603.4): when it triggers
+        // E9a row 8 (603.2d, INT-56): the ability has already triggered this turn, so it doesn't trigger.
+        if (oncePerTurn is int k && !TestTriggerLimitIgnored && State.ActivationsThisTurn?.Contains(ActivationUse.OfTrigger(sourceObjectId, k)) == true) return;
         // 0.3.37 (v0.26, §5.2-5.3): "that player" / "that much" are stamped on the effect now (in state, I7).
         if (pump != null && (eventPlayer != null || eventAmount != null)) pump = pump with { EventPlayer = eventPlayer, EventAmount = eventAmount };
         int tid = State.NextTriggerId;
         var queued = (TriggerQueuedEvent)Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition, OncePerTurn = oncePerTurn }));
+        if (oncePerTurn != null && !TestTriggerLimitBeforeExtra) return; // INT-56: Bifur raises how many times it would trigger; its own limit still leaves one
         if (fromDelayed || reflexive || !Cards.AnyExtraTrigger) return; // E8a row 10 (603.2d): neither delayed nor reflexive triggers
         // Inside a simultaneous event the count waits for its end (CloseGroup): what enters with the source, and the enduring story, count.
         if (_group != null && !TestExtraNotAtClose) _group.Queued.Add((queued.Trigger, lookBack)); else QueueExtra(queued.Trigger, lookBack);

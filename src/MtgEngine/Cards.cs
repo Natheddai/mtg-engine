@@ -352,6 +352,8 @@ public sealed record TriggerDef(
     // 0.3.26 (v0.19, ruling 684f7ce): further trigger events of the same ability ("whenever ~ enters or attacks"); 603.2c: it
     // triggers once per event that occurs. Object events only; one occurrence triggers the ability at most once.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TriggerEvent>? OrOn = null,
+    // E9a row 8 (v0.40): "this ability triggers only once each turn": the ability's place among the card's triggered abilities; null = no limit.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OncePerTurn = null,
     // 0.3.26 (v0.19): a triggered pump on the ability's own source ("it gets +N/+N until end of turn"; bushido, 702.45a). It
     // resolves through the activated-ability effect path (EngineActivated.RunAbilityEffect), the one pump code path.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null,

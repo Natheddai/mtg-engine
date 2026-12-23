@@ -16,6 +16,10 @@ public static class E9aLists
     /// <summary>`per` cards in your graveyard (Cyan): of card, zone graveyard, controller you, and optionally types.</summary>
     public static bool IsGraveyardCount(JsonElement e) => S(e, "of") == "card" && S(e, "zone") == "graveyard" && S(e, "controller") == "you"
         && e.EnumerateObject().All(p => p.Name is "of" or "zone" or "controller" or "types");
+    /// <summary>Row 8: "this ability triggers only once each turn" (603.2d), on a printed "whenever a [permanent] enters" ability.</summary>
+    public const string TriggerLimitRefused = "\"triggers only once each turn\" on anything but a printed \"whenever a permanent enters\" ability not implemented";
+    public static bool IsLimited(JsonElement a) => S(a, "limit") == "oncePerTurn" && a.TryGetProperty("trigger", out var t) && S(t, "on") == "entersBattlefield"
+        && !t.TryGetProperty("orOn", out _) && t.TryGetProperty("watcherSource", out var w) && S(w, "of") == "permanent";
     /// <summary>Row 6: a leavesGraveyard trigger is "whenever one or more [type] cards leave your graveyard", nothing else.</summary>
     public const string LeavesGraveyardRefused = "a leavesGraveyard trigger other than \"whenever one or more cards leave your graveyard\" not implemented";
     public static bool IsLeavesGraveyard(JsonElement trigger, JsonElement source) => IsGraveyardCount(source)
@@ -69,6 +73,8 @@ public sealed partial class GameEngine
     private static ActivatedDef WithoutCosts(ActivatedDef ab) => ab with { Costs = new AbilityCosts(ManaCost.Zero) };
     private static bool CostsNothing(ActivatedDef ab) => ab.Costs with { Mana = null } == new AbilityCosts() && (ab.Costs.Mana ?? ManaCost.Zero).IsZero;
 
+    /// <summary>TEST-ONLY ablations (row 8): the limit is ignored; the limit is applied before the additional triggers (603.2d), not after.</summary>
+    internal static bool TestTriggerLimitIgnored, TestTriggerLimitBeforeExtra;
     /// <summary>TEST-ONLY: one instruction moves several objects to one zone (one trigger group).</summary>
     internal void TestMoveTogetherTo(Zone to, params int[] ids)
     {

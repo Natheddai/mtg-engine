@@ -679,3 +679,19 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-19-batch6b, D86 (2026-12-19); coded in 0.3.51 (rows take untargeted effects only).
 - **Level.** 2.
 - **Tests.** `Batch6bTests.Test_B6b_ResultsTable_PicksRowAtBoundaries` (ablation: row off by one), `Test_B6b_ResultsTable_PauseInRow_ResumesSameRow` (ablation: row not spliced).
+
+## INT-55 — "The first equip ability you activate each turn" counts equips made before the permanent arrived
+- **Question.** Kíli, Bruenor, Forge Anew: does an equip activated earlier this turn, before the card was on the battlefield, use up "the first"?
+- **Ruling.** Yes. "First each turn" is a fact about the turn: the {0} choice is offered only while no equip ability was activated this turn.
+- **Sources.** Level 1: the card's words. None on equip; level 2 by analogy, official rulings on the same wording ("for the first time each turn", "your second spell each turn"), quoted under B in ruling ENGINE-2026-12-23-0a5d4c0-e9a-walkthrough-review.
+- **Date.** 2026-12-23, D91; coded in 0.3.57.
+- **Level.** 1 (2 by analogy).
+- **Tests.** `BatchE9aTests.Test_E9a_FreeFirstEquip_OncePerTurn`.
+
+## INT-56 — "This ability triggers only once each turn" with an additional-trigger effect (Kíli with Bifur)
+- **Question.** Bifur makes an ability trigger an additional time. Does Kíli draw one card or two?
+- **Ruling.** One. How many times the ability triggers is worked out with Bifur first; its own limit then leaves one each turn. The limit is per object (400.7).
+- **Sources.** Level 1: CR 603.2d. No official ruling on the pair. Level 4: the answer quoted under A in the same review.
+- **Date.** 2026-12-23, D91; coded in 0.3.57.
+- **Level.** 1.
+- **Tests.** `BatchE9aTriggerTests.Test_E9a_OnceEachTurn_AndAgainNextTurn`, `Test_E9a_OnceEachTurn_WithBifur` (ablations: no limit; limit before the additional triggers).

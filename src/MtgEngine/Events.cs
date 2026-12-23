@@ -871,6 +871,8 @@ public static class EventApplier
         {
             NextTriggerId = s.NextTriggerId + 1,
             QueuedTriggers = s.QueuedTriggers.Add(e.Trigger),
+            ActivationsThisTurn = e.Trigger.OncePerTurn is int k // E9a row 8: per object (400.7), cleared with the turn
+                ? (s.ActivationsThisTurn ?? ImmutableList<ActivationUse>.Empty).Add(ActivationUse.OfTrigger(e.Trigger.SourceObjectId, k)) : s.ActivationsThisTurn,
         };
     }
 
