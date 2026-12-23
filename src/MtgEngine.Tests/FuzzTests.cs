@@ -46,6 +46,7 @@ public static partial class FuzzTests
     /// must exercise (0.2.18 slice A). Pause = AppendReplaced with ≥2 candidates (616.1).</summary>
     public sealed class Reach
     {
+        public readonly Dictionary<string, int> ShapesPlayed = new(StringComparer.Ordinal); // 0.3.55
         public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, DiceRolled, RollTrigger;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
@@ -83,6 +84,7 @@ public static partial class FuzzTests
         foreach (var d in B2TriggerTests.Db().All.Where(d => Batch2FuzzIds.Contains(d.Id))) merged[d.Id] = d; // 0.3.37: card batch 2
         foreach (var d in B3FacesTests.Db().All.Where(d => Batch3FuzzIds.Concat(Batch3SeatIds).Contains(d.Id.Split("::")[0]))) merged[d.Id] = d; // 0.3.38: batch 3 (and back faces)
         foreach (var d in Batch4Pool()) merged[d.Id] = d; // 0.3.42: card batch 4
+        foreach (var d in ShapePool()) merged.Add(d.Id, d); // 0.3.55: the shape cards of batches 5, 6, E7a, E7b, E8a
         var ids = new List<string>();
         int skipped = 0;
         foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(f => f, StringComparer.Ordinal))
@@ -829,6 +831,9 @@ public static partial class FuzzTests
                 // combat and Thorin's equip; added without drawing from any random stream. TestExcludeBatch4 (fuzz-digest exclude-batch4,
                 // or restore-0.3.41) leaves them out.
                 if (seed % 8 == 5 && !TestExcludeBatch4) d.AddRange(p % 2 == 0 ? Batch4EvenIds : Batch4OddIds);
+                // 0.3.55 (Sir, 2026-12-23): every shape card since batch 5 in seed % 8 is 4 or 6, one group of them per seat in turn with lands
+                // for them; added without drawing from any random stream. TestExcludeShapes (fuzz-digest exclude-shapes) leaves them out.
+                if (seed % 8 is 4 or 6 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + (seed % 8 == 6 ? 3 : 0) + p)); d.AddRange(new[] { "plains", "plains", "plains", "mountain", "mountain", "mountain", "forest", "forest", "island" }); }
                 decks.Add(d);
             }
             GameEngine eng;
@@ -866,6 +871,8 @@ public static partial class FuzzTests
                 if (steps % 200 == 0) ValidateState(eng);
             }
             ValidateState(eng);
+            if (reach != null) foreach (var e in eng.Log) if (e is ObjectMovedZoneEvent { NewObject.Zone: Zone.Battlefield or Zone.Stack } zm && zm.NewObject.DefinitionId.StartsWith(ShapePrefix, StringComparison.Ordinal))
+                reach.ShapesPlayed[zm.NewObject.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(zm.NewObject.DefinitionId) + 1;
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -1279,6 +1286,9 @@ public static partial class FuzzTests
         if (reach.CostIncreased == 0) zero.Add("costIncreased");
         if (reach.CostCounted == 0) zero.Add("costCounted");
         if (reach.AbilityCostReduced == 0) zero.Add("abilityCostReduced");
+        // 0.3.55: every shape card was cast or entered in some game.
+        Console.WriteLine("FUZZ-SHAPES " + string.Join(" ", ShapeIds.Select(i => i[ShapePrefix.Length..] + "=" + reach.ShapesPlayed.GetValueOrDefault(i))));
+        zero.AddRange(ShapeIds.Where(i => !reach.ShapesPlayed.ContainsKey(i)));
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
@@ -1320,6 +1330,29 @@ public static partial class FuzzTests
     /// <summary>0.3.42: card batch 4's fuzz cards (one of each real card's test definition), split by seat parity.</summary>
     internal static readonly string[] Batch4EvenIds = { "b4_worship", "b4_torbran", "b4_opaleye", "b4_annex", "b4_prison", "b4_law", "b4_silence", "b4_tower" };
     internal static readonly string[] Batch4OddIds = { "b4_genji", "b4_thorin", "b4_norika", "b4_eiganjo", "b4_desert", "b4_goldspan", "b4_blade", "b4_hook" };
+    internal const string ShapePrefix = "s_";
+    internal const int ShapeGroupSize = 9;
+    internal static bool TestExcludeShapes;
+    /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-" };
+    private static List<CardDefinition>? _shapes;
+    /// <summary>One card per shape file, under the id s_[file name], so no example card with the same id leaves the pool.</summary>
+    internal static List<CardDefinition> ShapePool() => _shapes ??= System.IO.Directory.GetFiles(System.IO.Path.Combine(HardeningTests.FindRepoRoot()!, "src", "MtgEngine.Tests", "data", "shapes"), "*.json")
+        .Where(f => ShapeFilePrefixes.Any(x => System.IO.Path.GetFileName(f).StartsWith(x, StringComparison.Ordinal))).OrderBy(f => System.IO.Path.GetFileName(f), StringComparer.Ordinal)
+        .Select(f =>
+        {
+            var n = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(f))!;
+            n["cards"]![0]!["id"] = ShapePrefix + System.IO.Path.GetFileNameWithoutExtension(f);
+            var d = DslLoader.LoadFromJson(n.ToJsonString()).All.First();
+            return d.Supported ? d : throw new Exception($"shape {d.Id}: {d.UnsupportedReason}");
+        }).ToList();
+    internal static List<string> ShapeIds => ShapePool().Select(d => d.Id).ToList();
+    /// <summary>Every n-th card, so each group mixes the batches.</summary>
+    private static IEnumerable<string> ShapeGroup(int k)
+    {
+        int groups = (ShapePool().Count + ShapeGroupSize - 1) / ShapeGroupSize;
+        return ShapeIds.Where((_, i) => i % groups == k % groups);
+    }
     internal static IEnumerable<CardDefinition> Batch4Pool()
     {
         var want = new HashSet<string>(Batch4EvenIds.Concat(Batch4OddIds), StringComparer.OrdinalIgnoreCase);
@@ -1335,8 +1368,9 @@ public static partial class FuzzTests
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
     internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
     internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false,
-        bool restore0339 = false, bool restore0340 = false, bool excludeBatch4 = false, bool restore0341 = false)
+        bool restore0339 = false, bool restore0340 = false, bool excludeBatch4 = false, bool restore0341 = false, bool excludeShapes = false)
     {
+        TestExcludeShapes = excludeShapes || restore0341;
         TestExcludeBatch4 = excludeBatch4 || restore0341; // 0.3.42: 0.3.41's pool (its paths are unchanged without the batch's cards)
         // 0.3.41 (O-48): the 0.3.40 block legality (D7 M1 and menace attackers listed for a lone blocker), for the digest proof.
         GameEngine.TestBlockAblation = restore0340 ? GameEngine.BlockAblation.AcceptShortMenace | GameEngine.BlockAblation.ListShortMenace : GameEngine.BlockAblation.None;
@@ -1361,7 +1395,7 @@ public static partial class FuzzTests
                 try { RunOneManaAwareSeed(seed); }
                 catch (Exception e) { throw new InvalidOperationException($"fuzz-digest: seed {seed} threw", e); } // name the seed
         }
-        finally { OnGameEnd = null; GameEngine.TestBlockAblation = GameEngine.BlockAblation.None; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; TestExcludeBatch4 = false; }
+        finally { OnGameEnd = null; GameEngine.TestBlockAblation = GameEngine.BlockAblation.None; GameEngine.TestTreasureAblation = GameEngine.TreasureAblation.None; GameEngine.TestHideAffordableOffers = false; TestExcludeMultiType = false; TestExcludeBatch1 = false; TestExcludeBatch2 = false; TestExcludeBatch3 = false; TestExcludeBatch4 = false; TestExcludeShapes = false; }
         var text = lines.ToString();
         if (path != null) System.IO.File.WriteAllText(path, text);
         Console.WriteLine($"events={events} file-sha256={Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))}");
