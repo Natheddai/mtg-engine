@@ -76,3 +76,13 @@ Refused, cancelled and previewed equips leave the count at 0; a non-mana equip c
 ## 8. Files (for E9b to avoid)
 - **This slice only:** `Costs.cs`, `Amounts.cs`, `EngineActivated.cs`, `EngineAffordable.cs`, `EngineManaPayment.cs`, `EnginePreview.cs`, `PlayerApi.cs`, `Decisions.cs`, `State.cs`, `Serialization.cs`, the ruling's shared files.
 - **Both slices likely:** `Dsl.cs`, `DslV06.cs`, `DslV06Tables.cs`, `Cards.cs`, `Effects.cs`, `Selectors.cs`, `Describe.cs`, `Events.cs`, `Objects.cs`, `ManifestOracle.cs`, `FuzzTests.cs`, `CheckCard.cs`; `Engine.cs` (`BeginCast` to `RunCastPay`); `EngineWatchers.cs` (`WatchMove`, `DetectWatchers`, `QueueWatcher`).
+
+## 9. Build state after part 3 (remove before the pull request)
+Done: Cyan (`e9a-cyan.json`, `DetectGraveyardLeaves`), Kíli (`e9a-kili.json`, `TriggerDef.OncePerTurn`), INT-55, INT-56, `BatchE9aTriggerTests`. The one effect that takes several cards out of a graveyard at once is the state-based check that moves commanders (704.6d); tested through it.
+
+Left, in order:
+1. **Failing since part 1 or 2** (also fails at cea2ab8): `CostModifierPart2Tests.Test_CM2_Loader_ShapesAndRejections`, "Index was outside the bounds of the array".
+2. Herald's Horn loader fix, not started (section 5, "Chosen type"; `ChosenRef` in `DslV06.cs`; `ManifestOracle.cs`).
+3. Game tests for Flawless Maneuver and for instant-speed equip on your turn only; the remaining refusals of review item 3; review item 4.
+4. check-card passes Kíli without driving his draw: the driver (`CheckCard.SmokeWatchers`) has no Dwarf or Equipment probe.
+5. Items 6 to 8 of commit cea2ab8's message. Not rerun after part 3: V06Grid, DslTests, Hardening, CommandZone, Preview, GraveyardCast, the rest of the suite, random games, single-assembly. `contract/capabilities.json` is stale until the shared files are refreshed.
