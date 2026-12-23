@@ -1604,6 +1604,7 @@ public static partial class DslLoader
                         || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
                         || (gpn.GetString() == "destroy" && V06Tables.IsDestroyGroupShape(p.Value)) // E9b
                         || (gpn.GetString() == "sacrifice" && V06Tables.IsPlayerSacrificeShape(p.Value)) // E9b
+                        || (gpn.GetString() == "tap" && V06Tables.IsPerOpponentTargetShape(p.Value)) // E9b
                         || (gpn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(p.Value)) // batch 7b
                         || (DslVocabulary.SpellGroupNodes.Contains(gpn.GetString()!) && V06Tables.IsSpellGroupShape(p.Value)) // 0.3.51 (v0.35): a spell's group rides whole
                         || (gpn.GetString() == "destroy" && V06Tables.IsRandomShape(p.Value))
@@ -2165,6 +2166,16 @@ public static partial class DslLoader
             if (sl == null) return null;
             td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: sl));
+        }
+        else if (v06Words && node == "tap" && ef.GetArrayLength() == 1 && e.TryGetProperty("target", out var poEl) && V06Tables.IsPerOpponentTargetShape(poEl))
+        {
+            // E9b (603.3d, 115.1d): one optional target per opponent; the spec's "opponent" is narrowed to one player per question.
+            if (delayed != null || partner != null) { why = "a target for each opponent needs a trigger that is not delayed and has no partner"; return null; }
+            td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                TargetSpec: "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"opponent\"}",
+                Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, GameEngine.PerOpponentWord,
+                    List: ImmutableArray.Create(new AbilityEffect(CardEffect.TapTarget, 0, 0, "", null, null, GameEngine.PerOpponentWord))));
+            why = null;
         }
         else if (v06Words && node == "sacrifice" && ef.GetArrayLength() == 1 && e.TryGetProperty("target", out var psEl) && V06Tables.IsPlayerSacrificeShape(psEl))
         {

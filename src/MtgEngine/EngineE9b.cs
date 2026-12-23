@@ -10,7 +10,7 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE9bTests): indestructible permanents are destroyed; a victim exiled instead isn't counted;
     /// victims leave one event at a time.</summary>
-    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8 }
+    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16 }
     internal E9bAblation TestE9bAblation { get; set; }
 
     /// <summary>701.21a: "that player sacrifices a permanent of their choice": chosen as it resolves (no target), among the permanents that player
@@ -20,6 +20,28 @@ public sealed partial class GameEngine
     /// <summary>Who makes an effect's choice of objects: the event's player for "that player sacrifices" (-1: none), else the ability's controller.</summary>
     private int Chooser(AbilityRun run, AbilityEffect e)
         => IsPlayerSacrifice(e) && (TestE9bAblation & E9bAblation.ControllerChooses) == 0 ? run.EventPlayer ?? -1 : run.Controller;
+
+    /// <summary>603.3d, 115.1d: "for each opponent, tap up to one target creature that player controls" (Pump.Word): one optional target per living
+    /// opponent, asked in turn order from the controller. An answer changes nothing in state before the last one, and a player leaving asks
+    /// everything again (800.4a), so the group order can't shift under a question.</summary>
+    internal const string PerOpponentWord = "perOpponent";
+    internal static bool IsPerPlayerTarget(AbilityEffect? pump) => pump?.Word == PerOpponentWord;
+    private ImmutableArray<(string Spec, int Min, int Max, int? Seat)> PerPlayerGroups(QueuedTrigger q)
+    {
+        int n = State.Players.Length;
+        return Enumerable.Range(1, n - 1).Select(i => (q.Controller + i) % n).Where(p => State.Players[p].IsAlive)
+            .Select(p => (q.TargetSpec!, 0, 1, (int?)p)).ToImmutableArray();
+    }
+    /// <summary>I23: the derived controller of a chosen permanent; -1 when it is gone.</summary>
+    private int TargetSeat(Target t) => t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var o) && o.Zone == Zone.Battlefield ? Ctl(o) : -1;
+    /// <summary>608.2b: the targets still legal, each also still controlled by the player it was chosen for.</summary>
+    private ImmutableArray<Target> LegalPerPlayerTargets(StackItem top)
+    {
+        var sel = ParseTargetSpec(top.TargetSpec!);
+        var seats = top.Pump!.TargetPlayers ?? ImmutableArray<int>.Empty;
+        return top.Targets.Where((t, i) => TriggerTargetLegal(sel, t, top.ControllerIndex, top.SourceObjectId)
+            && ((TestE9bAblation & E9bAblation.AnyOpponentsCreature) != 0 || (i < seats.Length && TargetSeat(t) == seats[i]))).ToImmutableArray();
+    }
 
     private const string DestroyGroupKind = "destroyGroup";
 

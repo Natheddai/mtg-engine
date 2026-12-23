@@ -134,6 +134,8 @@ public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int S
     /// of target Equipment", "up to one target creature"), how many to choose, inclusive. Both absent: exactly one (old logs keep their bytes).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Min { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Max { get; init; }
+    /// <summary>E9b (603.3d): the player this target is chosen for ("for each opponent, ... target creature that player controls"); absent otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? ForPlayer { get; init; }
 }
 
 /// <summary>Choose which cards pay a "discard N cards" activation cost (601.2h). Options are every legal set of exactly

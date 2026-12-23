@@ -789,6 +789,7 @@ public sealed partial class GameEngine
                         $"{Cards.Get(run.DefId).Name}: choose a source; the next time it would deal damage this turn, that damage is dealt to {Cards.Get(run.DefId).Name} instead (609.7a).");
                     return false;
                 }
+            case CardEffect.TapTarget when e.Word == PerOpponentWord: TryRunListEffect(run, e, next, out bool pr); return pr; // E9b (EngineLists)
             case CardEffect.TapTarget:
                 // 0.3.36 (701.26a): tap it; an already-tapped permanent stays tapped (nothing happens).
                 if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var tt) && tt.Zone == Zone.Battlefield && !tt.Tapped)

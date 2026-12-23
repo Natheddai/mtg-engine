@@ -255,7 +255,10 @@ public sealed record AbilityEffect(
     // 0.3.51 (v0.35, E6b; 608.2c): the effect happens only if this holds when it is reached (Blacksmith's Skill, Strength-Testing Hammer).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EffectCondition? If = null,
     // 0.3.51 (v0.35, E6b, D86; 706.3a-b): rollDice's results table; the row holding the result runs right after the roll.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<DiceRow>? Results = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<DiceRow>? Results = null,
+    // E9b (603.3d, 608.2b): a trigger whose targets are chosen for given players ("for each opponent, up to one target creature that player
+    // controls"): the player each chosen target (same index) was chosen for, stamped as it is put on the stack; rechecked on resolution.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? TargetPlayers = null);
 
 /// <summary>0.3.51 (v0.35, E6b; 608.2c): an effect's condition, read when the effect is reached. Kind "is": the ability's target (Of
 /// "target") is on the battlefield and matches Selector (JSON), derived characteristics (I21). Kind "compare": Left Op Right, two

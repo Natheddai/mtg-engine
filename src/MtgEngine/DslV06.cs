@@ -432,6 +432,8 @@ public sealed class V06Checker
     private void Expand(JsonElement kw)
     {
         if (!kw.TryGetProperty("keyword", out var k) || k.ValueKind != JsonValueKind.String || !T.KeywordExpansions.TryGetValue(k.GetString()!, out var tmpl)) return;
+        // E9b (manifest grantedKeywordAbility.printedSince): a printed one is the same engine ability as a granted one; not judged as a hand-written effect.
+        if (InVersion(DslVocabulary.Batch9bSince) && V06Tables.GrantedKeywordAbilities.Contains(k.GetString())) return;
         // 0.3.26: a keyword from a later MINOR (valuesSince) is not expanded in an older file (its value is already Vocabulary).
         if (T.AbilityKinds["keyword"].Fields["keyword"].ValuesSince is { } kvs && kvs.TryGetValue(k.GetString()!, out var ksince) && !InVersion(ksince)) return;
         string costs = kw.TryGetProperty("costs", out var c) ? c.GetRawText() : "[]";
@@ -565,6 +567,9 @@ public sealed class V06Checker
                     if (spec.Position == "target" && ctx.Kind != null && InVersion(DslVocabulary.Batch6a3Since)
                         && ctx.Owner is System.Text.Json.JsonElement zre && zre.TryGetProperty("node", out var zrn) && zrn.ValueKind == JsonValueKind.String && zrn.GetString() == "moveZone"
                         && ZoneReturnTargetKind(v, ctx.Kind, zre) is string zk) { _lastTarget = zk == "word" ? ListWord(v) : null; break; }
+                    if (spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) // E9b (manifest perOpponentTarget): rides whole
+                        && ctx.Owner is System.Text.Json.JsonElement poe && poe.TryGetProperty("node", out var pon) && pon.ValueKind == JsonValueKind.String
+                        && pon.GetString() == "tap" && V06Tables.IsPerOpponentTargetShape(v)) { _lastTarget = null; break; }
                     if (spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) // E9b (manifest playerSacrifice): rides whole
                         && ctx.Owner is System.Text.Json.JsonElement pse && pse.TryGetProperty("node", out var psn) && psn.ValueKind == JsonValueKind.String
                         && psn.GetString() == "sacrifice" && V06Tables.IsPlayerSacrificeShape(v)) { _lastTarget = null; break; }
@@ -1560,6 +1565,7 @@ public sealed class V06Checker
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
             if (triggered && (string?)e["node"] == "destroy" && e["target"] is JsonObject dgo && IsDestroyGroupNode(dgo)) continue; // E9b: rides whole
+            if (triggered && (string?)e["node"] == "tap" && e["target"] is JsonObject poo && poo["controller"] is JsonValue pov && pov.ToString() == "eachOpponent") continue; // E9b: rides whole
             if (triggered && (string?)e["node"] == "sacrifice" && e["target"] is JsonObject pso && (string?)pso["mode"] == "chosen") continue; // E9b: rides whole
             if (e["target"] is JsonObject sgo && ((spell && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "")) || (string?)e["node"] == "removeKeyword") && IsSpellGroupNode(sgo)) // removeKeyword: batch 7b
             { var whole = sgo.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }

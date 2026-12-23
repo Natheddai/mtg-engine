@@ -2856,6 +2856,7 @@ public sealed partial class GameEngine
         if (q.TargetSpec != null && targets.Length == 1 && targets[0].Type == TargetType.Permanent && State.Objects.TryGetValue(targets[0].Id, out var wo)
             && TriggerWard(wo, q.Controller) is ManaCost wc && State.Players[q.Controller].Mana.TryPay(wc) is ManaPool after)
             Append(new ManaPoolSetEvent(0, q.Controller, after));
+        if (IsPerPlayerTarget(q.Pump)) q = q with { Pump = q.Pump! with { TargetPlayers = targets.Select(TargetSeat).ToImmutableArray() } }; // E9b
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
@@ -2865,17 +2866,18 @@ public sealed partial class GameEngine
     /// <summary>0.3.42 (v0.28, walkthrough 2026-12-17 §10; 601.2c, 603.3d, 115.1d): a trigger's target groups, asked in order, when it
     /// has more than one or a group whose count isn't exactly 1 ("any number of target", "up to one target"). Null for the plain one
     /// chosen target. Thorin: the Equipment (0..n), then the creature (1); its reflexive trigger: the creature it damages (0..1).</summary>
-    private static ImmutableArray<(string Spec, int Min, int Max)>? TriggerTargetGroups(QueuedTrigger q)
+    private ImmutableArray<(string Spec, int Min, int Max, int? Seat)>? TriggerTargetGroups(QueuedTrigger q)
     {
         if (q.TargetSpec == null) return null;
+        if (IsPerPlayerTarget(q.Pump)) return PerPlayerGroups(q); // E9b
         if (q.Pump is { GroupTargetSpec: string g })
         {
             var (gmin, gmax) = TargetQuantity(g);
             var (tmin, tmax) = TargetQuantity(q.TargetSpec);
-            return ImmutableArray.Create((g, gmin, gmax), (q.TargetSpec, tmin, tmax));
+            return ImmutableArray.Create((g, gmin, gmax, (int?)null), (q.TargetSpec, tmin, tmax, (int?)null));
         }
         var (min, max) = TargetQuantity(q.TargetSpec);
-        return min == 1 && max == 1 ? null : ImmutableArray.Create((q.TargetSpec, min, max));
+        return min == 1 && max == 1 ? null : ImmutableArray.Create((q.TargetSpec, min, max, (int?)null));
     }
 
     /// <summary>0.3.42 (§10): a chosen target's count from its selector's `quantity`: absent is exactly one; {kind:"upTo", n} is 0..n,
@@ -2895,12 +2897,13 @@ public sealed partial class GameEngine
     /// <summary>0.3.42 (§10; 603.3d): choose each target group in order. A group whose minimum can't be met drops the trigger (603.3d); a
     /// group with no options and minimum 0 chooses none; a group with exactly its minimum of options takes them (a forced choice is not
     /// asked); otherwise the controller is asked with Min/Max and this returns false. Targets are kept in group order.</summary>
-    private bool PlaceTargetGroups(QueuedTrigger q, ImmutableArray<(string Spec, int Min, int Max)> groups, int from, ImmutableArray<Target> chosen)
+    private bool PlaceTargetGroups(QueuedTrigger q, ImmutableArray<(string Spec, int Min, int Max, int? Seat)> groups, int from, ImmutableArray<Target> chosen)
     {
         for (int g = from; g < groups.Length; g++)
         {
-            var (spec, min, max) = groups[g];
+            var (spec, min, max, seat) = groups[g];
             var opts = TriggerTargetOptions(spec, q.Controller, q.SourceObjectId);
+            if (seat is int of) opts = opts.Where(o => TargetSeat(new Target(o.Type, o.Id)) == of).ToImmutableArray(); // E9b
             if (opts.Length < min)
             {
                 Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
@@ -2910,8 +2913,8 @@ public sealed partial class GameEngine
             if (opts.Length == min) { chosen = chosen.AddRange(opts.Select(o => new Target(o.Type, o.Id))); continue; }
             int cap = Math.Min(max, opts.Length);
             Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1,
-                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")} for {q.TriggerName} (603.3d).", opts, q.TriggerId)
-                { Sentence = TriggerTargetSentence(q), Min = min, Max = cap };
+                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")}{(seat is int sp ? $" player {State.Players[sp].Name} controls" : "")} for {q.TriggerName} (603.3d).", opts, q.TriggerId)
+                { Sentence = TriggerTargetSentence(q), Min = min, Max = cap, ForPlayer = seat };
             _groupAsk = new GroupAsk(g, chosen, min, cap);
             return false;
         }
@@ -4518,7 +4521,7 @@ public sealed partial class GameEngine
             if (top.TargetSpec != null && !top.Targets.IsEmpty && (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0)
             {
                 var tsel = ParseTargetSpec(top.TargetSpec);
-                if (!top.Targets.Any(t => TriggerTargetLegal(tsel, t, top.ControllerIndex, top.SourceObjectId)))
+                if (IsPerPlayerTarget(top.Pump) ? LegalPerPlayerTargets(top).IsEmpty : !top.Targets.Any(t => TriggerTargetLegal(tsel, t, top.ControllerIndex, top.SourceObjectId)))
                 {
                     Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
                     return;

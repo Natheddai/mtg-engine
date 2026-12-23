@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE9bTests
 {
     internal const string V = DslVocabulary.Batch9bSince;
-    private static readonly string[] ShapeFiles = { "ori", "michiko" };
+    private static readonly string[] ShapeFiles = { "ori", "michiko", "hammers" };
     internal static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9b-" + f + ".json"));
     private static string Perm(string id, string types, string abilities, string more = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + ",\"abilities\":[" + abilities + "]}";
@@ -26,7 +26,7 @@ public static class BatchE9bTests
         var merged = B2TriggerTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
         void Add(string json) { foreach (var d in DslLoader.LoadFromJson(json).All) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); merged[d.Id] = d; } }
         Add(Shape("ori")); Add(Shape("ori").Replace("ori_plate_stacker", "e9_ori").Replace("{5}{W}{W}", "{0}"));
-        Add(Shape("michiko"));
+        Add(Shape("michiko")); Add(Shape("hammers"));
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
             Perm("e9_rock", "Artifact", ""), Perm("e9_aura", "Enchantment", ""), Perm("e9_both", "Artifact Enchantment", ""), Perm("e9_golem", "Artifact Creature", "", PT22),
             Perm("e9_hard", "Artifact", "", ",\"keywords\":[\"indestructible\"]"), Perm("e9_bear", "Creature", "", PT22),
@@ -278,6 +278,132 @@ public static class BatchE9bTests
         Bad("\"mode\":\"chosen\"", "\"mode\":\"target\"", "triggerPlayer");
         Bad("\"node\":\"sacrifice\"", "\"node\":\"destroy\"", "triggerPlayer");
         Bad("\"0.39\"", "\"0.38\"", "triggerPlayer");
+    }
+
+    // ------------------------------------------------------------------------------------------------ Hammers of Moradin (row 3, printed myriad)
+    private const string Hm = "hammers_of_moradin";
+    /// <summary>Player 0's Hammers attacks player 1; both triggers wait. Stops at the first target question.</summary>
+    private static (GameEngine Eng, int Hammers) HammersAttack(ulong seed, params (int, string[])[] boards)
+    {
+        var eng = CostModifierTests.SetupWith(Db(), "plateau", 4, seed, boards.Prepend((0, new[] { Hm })).ToArray(), Array.Empty<(int, string)>());
+        int h = One(eng, Hm);
+        var dar = TestHelpers.SetupAttack(eng, 0);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray.Create(new AttackAssignment(h, 1)))));
+        Settle(eng, q => q is AbilityTargetsRequest);
+        return (eng, h);
+    }
+    private static AbilityTargetsRequest Ask(GameEngine eng, int seat)
+    {
+        var r = eng.Pending as AbilityTargetsRequest ?? throw new Exception($"the target for player {seat} is asked, not {eng.Pending?.GetType().Name}");
+        Assert.True(r.PlayerIndex == 0 && r.ForPlayer == seat && r.Min == 0 && r.Max == 1, $"up to one, for player {seat} (asked for {r.ForPlayer})");
+        Assert.True(r.Options.All(o => O(eng, o.Id).ControllerIndex == seat), "only that player's creatures");
+        return r;
+    }
+    private static void Pick(GameEngine eng, AbilityTargetsRequest r, params int[] ids)
+        => Ok(eng.SubmitDecision(new AbilityTargetsResponse(r.RequestId, 0, ids.Select(i => new Target(TargetType.Permanent, i)).ToImmutableArray())));
+    /// <summary>Resolves everything on the stack, declining or accepting the myriad copies.</summary>
+    private static void Resolve(GameEngine eng, bool copies)
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            Settle(eng, q => q is OptionalEffectRequest);
+            if (eng.Pending is not OptionalEffectRequest o) return;
+            Ok(eng.SubmitDecision(new OptionalEffectResponse(o.RequestId, o.PlayerIndex, copies)));
+        }
+    }
+
+    /// <summary>603.3d, 115.6: one question per opponent in turn order, none for an opponent without a creature; none chosen is allowed; another
+    /// player's creature, two creatures or a land is a rejection (I15). 702.116a, 508.4: the copies attack the other opponents and, never
+    /// declared, trigger nothing.</summary>
+    [MtgTest]
+    public static void Test_E9b_Hammers_ATargetForEachOpponent()
+    {
+        var (eng, h) = HammersAttack(49030, (1, new[] { "e9_bear", "e9_golem", "e9_rock" }), (3, new[] { "e9_bear", "e9_golem" }));
+        int log = eng.Log.Count, b1 = One(eng, "e9_bear", 1), g1 = One(eng, "e9_golem", 1), b3 = One(eng, "e9_bear", 3);
+        var r = Ask(eng, 1);
+        Assert.Equal(2, r.Options.Length, "both creatures, not the artifact");
+        foreach (var bad in new[] { new[] { b3 }, new[] { b1, g1 }, new[] { b1, b1 }, new[] { One(eng, "e9_rock", 1) }, new[] { h } })
+            Assert.True(!eng.SubmitDecision(new AbilityTargetsResponse(r.RequestId, 0, bad.Select(i => new Target(TargetType.Permanent, i)).ToImmutableArray())).Ok, "not a legal choice");
+        Pick(eng, r, b1);
+        Pick(eng, Ask(eng, 3)); // player 2 has no creature; none for player 3
+        Resolve(eng, copies: true);
+        Assert.True(O(eng, b1).Tapped && !O(eng, g1).Tapped && !O(eng, b3).Tapped, "only the chosen one is tapped");
+        var added = eng.Log.Skip(log).OfType<AttackerAddedEvent>().ToList();
+        Assert.True(added.Count == 2 && added.All(a => O(eng, a.AttackerId).DefinitionId == Hm && O(eng, a.AttackerId).Tapped), "two copies, tapped and attacking");
+        Assert.Equal(0, eng.Log.Skip(log).OfType<TriggerQueuedEvent>().Count(q => added.Any(a => a.AttackerId == q.Trigger.SourceObjectId)), "a copy was never declared");
+        Finish(eng);
+    }
+
+    /// <summary>608.2b: each target is rechecked alone; one that is now another opponent's is illegal; one that left is skipped.</summary>
+    [MtgTest]
+    public static void Test_E9b_Hammers_RecheckedForItsPlayer()
+    {
+        void Run(E9bAblation a)
+        {
+            var (eng, _) = HammersAttack(49031, (1, new[] { "e9_bear" }), (2, new[] { "e9_golem" }), (3, new[] { "e9_bear" }));
+            eng.TestE9bAblation = a;
+            int b1 = One(eng, "e9_bear", 1), g2 = One(eng, "e9_golem", 2), b3 = One(eng, "e9_bear", 3);
+            Pick(eng, Ask(eng, 1), b1); Pick(eng, Ask(eng, 2), g2); Pick(eng, Ask(eng, 3), b3);
+            eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, b1, "e9_bear", "setController", 0, 0, "", "indefinite", null, false, seq,
+                Origin: "resolution", AffectedIds: ImmutableArray.Create(b1), ControllerPlayer: 2, CreatedTurn: eng.State.TurnNumber));
+            eng.TestMoveObject(g2, Zone.Exile);
+            Resolve(eng, copies: false);
+            Assert.True(!O(eng, b1).Tapped, "player 2 controls it now: illegal, though still an opponent's creature");
+            Assert.True(O(eng, b3).Tapped, "the legal one is tapped");
+            Finish(eng);
+        }
+        Run(E9bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E9bAblation.AnyOpponentsCreature), "ablation: any opponent's creature will do");
+    }
+
+    /// <summary>800.4a: an opponent leaves while a later target is asked: the choice starts again for the players left.</summary>
+    [MtgTest]
+    public static void Test_E9b_Hammers_APlayerLeavesBetweenTargets()
+    {
+        var (eng, _) = HammersAttack(49032, (1, new[] { "e9_bear" }), (2, new[] { "e9_golem" }), (3, new[] { "e9_bear" }));
+        int b1 = One(eng, "e9_bear", 1), b3 = One(eng, "e9_bear", 3);
+        Pick(eng, Ask(eng, 1), b1); Ask(eng, 2);
+        eng.LeavePlayer(2);
+        Pick(eng, Ask(eng, 1), b1); Pick(eng, Ask(eng, 3), b3);
+        Resolve(eng, copies: false);
+        Assert.True(O(eng, b1).Tapped && O(eng, b3).Tapped, "both tapped");
+        Finish(eng);
+    }
+
+    /// <summary>KNOWN LIMIT (D78; review, change 6): under 608.2h and 702.116a a Hammers that left is still copied from last known information; the
+    /// engine makes no copies then. Its second ability resolves all the same (113.7a).</summary>
+    [MtgTest]
+    public static void Test_E9b_Hammers_KnownLimit_NoCopiesOnceItLeft()
+    {
+        var (eng, h) = HammersAttack(49033, (1, new[] { "e9_bear" }));
+        int log = eng.Log.Count, b1 = One(eng, "e9_bear", 1);
+        Pick(eng, Ask(eng, 1), b1);
+        eng.TestMoveObject(h, Zone.Graveyard);
+        Resolve(eng, copies: true);
+        Assert.Equal(0, eng.Log.Skip(log).OfType<AttackerAddedEvent>().Count(), "the declared limit: no copies (the rules would make two)");
+        Assert.True(O(eng, b1).Tapped, "the target is tapped");
+        Finish(eng);
+    }
+
+    /// <summary>Loading: only this one target shape, never optional, from this version on; the hand-written myriad effect stays refused.</summary>
+    [MtgTest]
+    public static void Test_E9b_Hammers_Refusals()
+    {
+        string m = Shape("hammers");
+        void Bad(string from, string to, string why)
+        {
+            Assert.True(m.Contains(from, StringComparison.Ordinal), "setup " + from);
+            var d = DslLoader.LoadFromJson(m.Replace(from, to)).All.Single(x => x.Id == Hm);
+            Assert.True(!d.Supported && (d.UnsupportedReason ?? "").Contains(why), $"{to}: {d.Supported} {d.UnsupportedReason}");
+        }
+        Bad("\"node\":\"tap\"", "\"node\":\"tap\",\"optional\":true", "perOpponentTargetNotOptional");
+        Bad("\"n\":1", "\"n\":2", "eachOpponent");
+        Bad("[\"Creature\"],\"controller\"", "[\"Artifact\"],\"controller\"", "eachOpponent");
+        Bad("\"node\":\"tap\"", "\"node\":\"destroy\"", "eachOpponent");
+        Bad("\"0.39\"", "\"0.38\"", "eachOpponent");
+        var old = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.38\",\"cards\":[" + Perm("e9_old", "Creature", "{\"kind\":\"keyword\",\"keyword\":\"myriad\"}", PT22) + "]}").All.Single(x => x.Id == "e9_old");
+        Assert.True(!old.Supported && (old.UnsupportedReason ?? "").Contains("attackingCopies"), "printed myriad in an older file: " + old.UnsupportedReason);
+        Bad("{\"kind\":\"keyword\",\"keyword\":\"myriad\"}", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"attackingCopies\",\"for\":\"otherOpponents\",\"exileAtEndOfCombat\":true,\"optional\":true}]}", "attackingCopies");
     }
 
     /// <summary>The loader and the manifest oracle agree on every one-step change of the shape files (a field dropped, a string or number

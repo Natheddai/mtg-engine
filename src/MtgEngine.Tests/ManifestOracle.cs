@@ -513,6 +513,7 @@ public sealed class ManifestOracle
     {
         var k = Str(kw, "keyword");
         if (k == null || !V.GetProperty("keywordExpansions").TryGetProperty(k, out var t)) return;
+        if (V.TryGetProperty("grantedKeywordAbility", out var gkp) && Has(gkp.GetProperty("keywords"), k) && Prop(gkp, "printedSince", out var psi) && int.Parse(psi.GetString()!.Split('.')[1]) <= minor) return; // E9b: a printed myriad
         // 0.3.26: a keyword value from a later MINOR (abilityKinds.keyword.fields.keyword.valuesSince) is not expanded in an older file.
         if (Prop(V.GetProperty("abilityKinds").GetProperty("keyword").GetProperty("fields").GetProperty("keyword"), "valuesSince", out var kvs)
             && Prop(kvs, k, out var kv) && int.Parse(kv.GetString()!.Split('.')[1]) > minor) return;
@@ -646,6 +647,8 @@ public sealed class ManifestOracle
                     if (pos == "triggerSource" && ZrOn(out var zrs) && ZrSelfOrCommander(v, zrs)) break;
                     if (pos == "target" && kind != null && Str(owner, "node") == "moveZone" && ZrOn(out var zrt) && ZrTargetKind(v, kind, owner, zrt) is string zk)
                     { lastWord = zk == "word" ? ZrWord(v, zrt) : null; break; }
+                    if (pos == "target" && kind != null && V.TryGetProperty("perOpponentTarget", out var pot) && InVersion(pot) && Has(pot.GetProperty("kinds"), kind)
+                        && Str(owner, "node") == Str(pot, "node") && Canon(v) == Canon(pot.GetProperty("target"))) { lastWord = null; break; } // E9b
                     // E9b (manifest playerSacrifice): exactly that target object, whole
                     if (pos == "target" && kind != null && V.TryGetProperty("playerSacrifice", out var pls) && InVersion(pls) && Has(pls.GetProperty("kinds"), kind)
                         && Str(owner, "node") == Str(pls, "node") && Canon(v) == Canon(pls.GetProperty("target"))) { lastWord = null; break; }

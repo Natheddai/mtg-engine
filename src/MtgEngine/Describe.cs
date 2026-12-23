@@ -370,6 +370,7 @@ public static class Describe
             CardEffect.RemoveKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (rw, rone) && rw != null
                 ? $"{rw} {(rone ? "loses" : "lose")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null, // batch 7b
             CardEffect.GainControl => e.Word == "targetCreature" ? "gain control of target creature" + DurationTail(e.Duration) : null,
+            CardEffect.TapTarget when e.Word == GameEngine.PerOpponentWord => "for each opponent, tap up to one target creature that player controls", // E9b
             CardEffect.TapTarget => e.Word == "targetCreature" ? "tap " + TargetCreature(e.TargetQuality)
                 : e.Word == "target" && targetSpec != null ? "tap " + TargetPhrase(targetSpec) : null, // 0.3.53
             CardEffect.Attach => e.Word == "targetCreatureYouControl"

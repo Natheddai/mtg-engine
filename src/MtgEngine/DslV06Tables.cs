@@ -847,6 +847,7 @@ public sealed record V06Tables(
             new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
             // E9b (701.21a): "that player sacrifices" needs an event with a source's controller, and is that player's choice of what, not whether
             new("playerSacrificeNeedsDamageFrom", "ability", "implies", new[] { M("effects[*].target.controller", "eq", "\"triggerPlayer\"") }, new[] { M("trigger.amountAtLeast", "present") }),
+            new("perOpponentTargetNotOptional", "ability", "forbids", new[] { M("effects[*].target.controller", "eq", "\"eachOpponent\""), M("effects[*].optional", "present") }, Array.Empty<Match>()), // E9b: "up to one" is the choice
             new("playerSacrificeNotOptional", "ability", "forbids", new[] { M("effects[*].target.controller", "eq", "\"triggerPlayer\""), M("effects[*].optional", "present") }, Array.Empty<Match>()),
             // 0.3.26 (702.45a): bushido has a number and no cost; only bushido takes a number.
             new("bushidoNeedsN", "ability", "implies", new[] { M("kind", "eq", "\"keyword\""), M("keyword", "eq", "\"bushido\"") }, new[] { M("n", "present") }),
@@ -992,7 +993,7 @@ public sealed record V06Tables(
         // 0.3.42 (v0.28, §7): "target attacking (or blocking) creature" in an activated damage: types [Creature] and `state`, or `anyOf` of
         // one-value `state` members (Eiganjo, Desert); the target word targetCreature ANDed with the state (targetQuality).
         ["grantedManaAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since }, // 0.3.42 (§8): grantAbility of a mana ability (605.1a)
-        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities }, // 0.3.42 (§9): "equipped creature has myriad"
+        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities, ["printedSince"] = DslVocabulary.Batch9bSince }, // 0.3.42 (§9): "equipped creature has myriad"
         ["grantAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", // 0.3.42 (§8)
             ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
         // 0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §3): a filtered `affected` for modifyPT, grantKeyword and grantAbility ("each other
@@ -1103,6 +1104,7 @@ public sealed record V06Tables(
         ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
         ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
+        ["perOpponentTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "tap", ["kinds"] = new[] { "triggered" }, ["target"] = PerOpponentTarget }, // E9b (603.3d)
         ["playerSacrifice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "sacrifice", ["kinds"] = new[] { "triggered" }, ["target"] = PlayerSacrificeTarget }, // E9b (701.21a)
         ["removeKeywordGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["fields"] = DslVocabulary.SpellGroupFields, ["kinds"] = new[] { "activated" } }, // batch 7b (611.2c)
         ["counterKindsImplemented"] = CounterKindKinds.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object> { ["kinds"] = k.Value, ["since"] = DslVocabulary.Batch2Since }),
@@ -1426,6 +1428,9 @@ public sealed record V06Tables(
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
            && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
            && s.EnumerateObject().All(p => DslVocabulary.DestroyGroupFields.Contains(p.Name, StringComparer.Ordinal));
+    /// <summary>E9b (603.3d, 115.1d; manifest perOpponentTarget): exactly "up to one target creature that player controls", for each opponent.</summary>
+    private static readonly System.Text.Json.JsonElement PerOpponentTarget = J("{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"eachOpponent\",\"quantity\":{\"kind\":\"upTo\",\"n\":1}}");
+    public static bool IsPerOpponentTargetShape(System.Text.Json.JsonElement s) => System.Text.Json.JsonElement.DeepEquals(s, PerOpponentTarget);
     /// <summary>E9b (701.21a; manifest playerSacrifice): exactly {of: permanent, mode: chosen, controller: triggerPlayer}.</summary>
     public static bool IsPlayerSacrificeShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.EnumerateObject().Count() == PlayerSacrificeTarget.Count
