@@ -142,5 +142,171 @@ public static class BatchE9aTests
         No(C(Reduce("{\"totalManaValue\":{\"of\":\"permanent\",\"controller\":\"you\",\"historic\":false}}")), "historic");
         No(C(Abilities("{\"kind\":\"static\",\"static\":\"grantAbility\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"controller\":\"you\",\"types\":[\"Creature\"]},\"ability\":{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{0}\"}]},\"duration\":\"whileSourceRemains\"}")), "granted equip on anything but Equipment");
         No(C(Reduce("{\"mana\":\"{1}\",\"per\":{\"of\":\"card\",\"zone\":\"hand\",\"controller\":\"you\"}}")), "graveyard");
+        No(C(Abilities(Rule("freeFirstEquip", "\"duration\":\"asLongAs\",\"while\":{\"condition\":\"controls\",\"selector\":{\"of\":\"permanent\",\"types\":[\"Artifact\"]}}"))), "with this while");
+        No(C(",\"alternativeCost\":{\"mana\":\"{0}\",\"if\":{\"condition\":\"enduringStory\"}}"), "alternative cost other than {0}");
+        // the graveyard count belongs to the card's own cost: not to "creature spells you cast cost less", not to a fixed-size static
+        No(C(Abilities("{\"kind\":\"costModifier\",\"appliesTo\":\"spell\",\"direction\":\"reduce\",\"amount\":" + GraveCreatures + ",\"affected\":{\"of\":\"spell\",\"controller\":\"you\"}}")), "graveyard");
+    }
+
+    /// <summary>702.6a: equip written out as an activated ability is refused from v0.40 (it would not count as an equip); an older file loads
+    /// (I13), and so does the same attach at instant speed, which is not equip.</summary>
+    [MtgTest] public static void Test_E9a_WrittenOutEquip_Refused()
+    {
+        string Blade(string to, string timing = ",\"timing\":\"sorcery\"") => Card("t", "\"Artifact\"", ",\"subtypes\":[\"Equipment\"]" + Abilities(
+            "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]" + timing + ",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":" + to + "}]}"));
+        const string Whole = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}";
+        CostModifierTests.Rejected(Blade(Whole), RejectionCauses.Unimplemented, "use the keyword equip", "0.40");
+        string granted = Card("t", "\"Enchantment\"", Abilities("{\"kind\":\"static\",\"static\":\"grantAbility\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"controller\":\"you\",\"subtypes\":[\"Equipment\"]},\"ability\":"
+            + JsonDocument.Parse(Blade(Whole)).RootElement.GetProperty("abilities")[0].GetRawText() + ",\"duration\":\"whileSourceRemains\"}"));
+        var g = CostModifierTests.Load(granted, "0.40"); Assert.False(g.Supported, "granted, too"); CostModifierTests.OracleAgrees(granted, "0.40", g);
+        foreach (var (card, v) in new[] { (Blade(Whole), "0.39"), (Blade(Whole, ""), "0.40") })
+        {
+            var d = CostModifierTests.Load(card, v); Assert.True(d.Supported, v + ": " + d.UnsupportedReason); CostModifierTests.OracleAgrees(card, v, d);
+        }
+    }
+
+    /// <summary>607.2d (Herald's Horn): a chosen type is refused on a card that never chooses one, at every schema version.</summary>
+    [MtgTest] public static void Test_E9a_ChosenTypeNeedsAChoice()
+    {
+        string Horn(params int[] keep)
+        {
+            var c = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8b-heralds-horn.json")))!["cards"]![0]!;
+            var a = c["abilities"]!.AsArray(); for (int i = a.Count - 1; i >= 0; i--) if (!keep.Contains(i)) a.RemoveAt(i);
+            c["id"] = "t"; return c.ToJsonString();
+        }
+        foreach (var v in new[] { "0.39", "0.40" })
+        {
+            var d = CostModifierTests.Load(Horn(0, 1, 2), v); Assert.True(d.Supported, "the real Horn: " + d.UnsupportedReason); CostModifierTests.OracleAgrees(Horn(0, 1, 2), v, d);
+            CostModifierTests.Rejected(Horn(1, 2), RejectionCauses.Constraint, "never chooses a creatureType", v);
+            CostModifierTests.Rejected(Horn(2), RejectionCauses.Constraint, "never chooses a creatureType", v); // the look alone
+        }
+        foreach (var v in new[] { "0.27", "0.35", "0.40" })
+        {
+            CostModifierTests.Rejected(Horn(1), RejectionCauses.Constraint, "never chooses a creatureType", v); // its reduction alone
+            CostModifierTests.Rejected(Horn(0, 1).Replace("\"choose\":\"creatureType\"", "\"choose\":\"color\""), RejectionCauses.Constraint, "never chooses a creatureType", v); // a choice of the wrong kind
+        }
+    }
+
+    // ------------------------------------------------------------------ row 2: equip at instant speed (702.6a, 602.5d, 117.1b)
+    private static bool Turn_(GameEngine e, int active, TurnStep step) => e.Pending is PriorityActionRequest { PlayerIndex: 0 } && e.State.ActivePlayer == active && e.State.Step == step && e.State.Stack.IsEmpty;
+    [MtgTest] public static void Test_E9a_InstantEquip_YourTurnOnly()
+    {
+        foreach (bool forge in new[] { true, false })
+        {
+            var e = Setup(9906, new[] { forge ? "e9_forge" : "e9_free", "e9_sword", "e9_bear" });
+            int sword = One(e, "e9_sword"), bear = One(e, "e9_bear"), turn = e.State.TurnNumber;
+            foreach (var step in new[] { TurnStep.Upkeep, TurnStep.Main1 }) // an opponent's turn
+            {
+                LeaveForced.Until(e, x => x.State.TurnNumber > turn && Turn_(x, 1, step));
+                Assert.False(Start(e, sword).Ok, $"refused on an opponent's turn ({step})");
+            }
+            LeaveForced.Until(e, x => Turn_(x, 0, TurnStep.Upkeep));
+            if (!forge) { Assert.False(Start(e, sword).Ok, "without the permission: sorcery timing only, though the {0} is offered"); CostModifierTests.Finish(e); continue; }
+            Assert.True(Start(e, sword).Ok, "in your upkeep"); Way(e, "free"); Target(e, bear);
+            B2TriggerTests.ResolveOne(e);
+            Assert.Equal(bear, EffectHooks.HostOf(e.State.Objects[sword], e.State)?.Id ?? -1, "attached in the upkeep");
+            CostModifierTests.Finish(e);
+        }
+    }
+    [MtgTest] public static void Test_E9a_InstantEquip_Ablation()
+    {
+        bool failed = false; GameEngine.TestNoInstantEquip = true;
+        try { Test_E9a_InstantEquip_YourTurnOnly(); } catch { failed = true; } finally { GameEngine.TestNoInstantEquip = false; }
+        Assert.True(failed, "the test must fail without the permission");
+        failed = false; GameEngine.TestFreeEquipEveryTime = true;
+        try { Test_E9a_FreeFirstEquip_OncePerTurn(); } catch { failed = true; } finally { GameEngine.TestFreeEquipEveryTime = false; }
+        Assert.True(failed, "the test must fail when every equip is free");
+    }
+
+    // ------------------------------------------------------------------ row 4: Flawless Maneuver (118.9, 601.2b, 903.3d)
+    /// <summary>A command-zone game: player 0 in its first main phase after turn 6, no mana in the pool, the spell in hand, bears out.</summary>
+    private static GameEngine Maneuver(ulong seed)
+    {
+        var all = BatchE9aTestDb().All.Concat(CostModifierTests.Db().All.Where(d => d.Id is "sphere_of_resistance" or "c_thief")).GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        foreach (var d in DslLoader.LoadFromJson(File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9a-flawless-maneuver.json"))).All
+            .Concat(Load(Card("e9_chief", "\"Creature\"", ",\"supertypes\":[\"Legendary\"],\"subtypes\":[\"Bear\"],\"power\":2,\"toughness\":2")).All)) { Assert.True(d.Supported, d.UnsupportedReason ?? ""); all[d.Id] = d; }
+        List<string> Deck() => TestHelpers.Deck(("plains", 20), ("flawless_maneuver", 4), ("e9_bear", 8), ("sphere_of_resistance", 3), ("c_thief", 3));
+        var e = GameEngine.NewGame(new NewGameOptions { PlayerCount = 2, Seed = seed, Cards = new CardDatabase(all.Values), Decklists = new() { Deck(), Deck() }, CommandZone = new() { new() { "e9_chief" }, new() { "e9_chief" } } });
+        TestHelpers.KeepAllMulligans(e);
+        LeaveForced.Until(e, x => LeaveForced.PriorityFor(x, 0, true) && x.State.TurnNumber > 6);
+        foreach (int p in new[] { 0, 1 }) Put(e, p, "e9_bear", Zone.Battlefield);
+        if (TestHelpers.HandCardOf(e, 0, "flawless_maneuver") < 0) Put(e, 0, "flawless_maneuver", Zone.Hand);
+        return e;
+    }
+    private static int Put(GameEngine e, int owner, string id, Zone to)
+    {
+        e.TestMoveObject(e.State.Objects.Values.Where(o => o.OwnerIndex == owner && o.DefinitionId == id && o.Zone is Zone.Library or Zone.Command).Min(o => o.Id), to);
+        return e.State.Objects.Values.Where(o => o.OwnerIndex == owner && o.DefinitionId == id && o.Zone == to).Max(o => o.Id);
+    }
+    private static bool CastIt(GameEngine e)
+    {
+        var p = (PriorityActionRequest)e.Pending!; Assert.Equal(0, p.PlayerIndex, "player 0 acts");
+        return e.SubmitDecision(new PriorityActionResponse(p.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(e, 0, "flawless_maneuver"))).Ok;
+    }
+    private static bool Hard(GameEngine e, int id) => EffectHooks.HasKeyword(e.State.Objects[id], "indestructible", e.State, e.Cards);
+    private static void PayIfAsked(GameEngine e, string cost)
+    {
+        if (e.Pending is not ManaPaymentRequest m) { Assert.Equal("{0}", cost, "no payment asked"); return; }
+        Assert.Equal(ManaCost.Parse(cost), m.Cost, "the cost asked");
+        Assert.True(e.SubmitDecision(new ManaPaymentResponse(m.RequestId, 0, null)).Ok, "paid");
+    }
+
+    [MtgTest] public static void Test_E9a_FlawlessManeuver_FreeWithACommander()
+    {
+        var e = Maneuver(9907);
+        Assert.False(CastIt(e), "no mana and the commander in the command zone: no");
+        Put(e, 0, "e9_chief", Zone.Battlefield);
+        Assert.True(CastIt(e), "with a commander, without mana");
+        var q = (AlternativeCostRequest)e.Pending!;
+        Assert.False(q.Options.First(o => o.Kind == "printed").Affordable, "{2}{W} can't be paid");
+        Way(e, "free"); PayIfAsked(e, "{0}");
+        Assert.Equal(1, e.State.Stack.Count(), "on the stack");
+        TestHelpers.ResolveAll(e);
+        var mine = e.State.Battlefield.Where(x => e.State.Objects[x].OwnerIndex == 0 && e.State.Objects[x].DefinitionId is "e9_bear" or "e9_chief").ToList();
+        Assert.True(mine.Count >= 2 && mine.All(x => Hard(e, x)), "my creatures are indestructible");
+        Assert.False(e.State.Battlefield.Any(x => e.State.Objects[x].OwnerIndex == 1 && Hard(e, x)), "theirs are not");
+        Assert.False(Hard(e, Put(e, 0, "e9_bear", Zone.Battlefield)), "one that enters later is not (611.2c)");
+        int turn = e.State.TurnNumber; LeaveForced.Until(e, x => x.State.TurnNumber > turn && x.Pending is PriorityActionRequest);
+        Assert.False(e.State.Battlefield.Any(x => Hard(e, x)), "until end of turn"); CostModifierTests.Finish(e);
+    }
+
+    /// <summary>The printed cost stays a choice (118.9), and an increase applies to the {0} too (118.9d, 601.2f).</summary>
+    [MtgTest] public static void Test_E9a_FlawlessManeuver_PrintedCostAndTax()
+    {
+        var e = Maneuver(9908); Put(e, 0, "e9_chief", Zone.Battlefield); for (int i = 0; i < 3; i++) Put(e, 0, "plains", Zone.Battlefield);
+        TestHelpers.PlayLandThenTapAll(e, 0); int had = e.State.Players[0].Mana.Total; Assert.True(had >= 3, "setup: three lands");
+        Assert.True(CastIt(e), "cast"); Way(e, "printed"); PayIfAsked(e, "{2}{W}");
+        Assert.Equal(had - 3, e.State.Players[0].Mana.Total, "{2}{W} paid"); TestHelpers.ResolveAll(e); CostModifierTests.Finish(e);
+
+        e = Maneuver(9909); Put(e, 0, "e9_chief", Zone.Battlefield); Put(e, 1, "sphere_of_resistance", Zone.Battlefield);
+        Assert.False(CastIt(e), "{0} and {1} more, with no land: no"); Put(e, 0, "plains", Zone.Battlefield);
+        TestHelpers.PlayLandThenTapAll(e, 0); had = e.State.Players[0].Mana.Total;
+        Assert.True(CastIt(e), "with mana"); Way(e, "free"); PayIfAsked(e, "{1}");
+        Assert.Equal(had - 1, e.State.Players[0].Mana.Total, "{1} paid"); TestHelpers.ResolveAll(e); CostModifierTests.Finish(e);
+    }
+
+    /// <summary>903.3d: "a commander" is any commander you control, an opponent's too; theirs under their control is not enough.</summary>
+    [MtgTest] public static void Test_E9a_FlawlessManeuver_AnyCommanderYouControl()
+    {
+        var e = Maneuver(9910); Put(e, 1, "e9_chief", Zone.Battlefield);
+        Assert.False(CastIt(e), "the opponent controls it");
+        Put(e, 0, "c_thief", Zone.Battlefield); // you control all creatures
+        Assert.True(CastIt(e), "now you do"); Way(e, "free"); PayIfAsked(e, "{0}"); TestHelpers.ResolveAll(e); CostModifierTests.Finish(e);
+    }
+
+    /// <summary>The published checker really triggers Kíli's draw, and sees that a second Dwarf in the same turn draws nothing.</summary>
+    [MtgTest] public static void Test_E9a_Checker_DrivesTheDraw()
+    {
+        (string Outcome, string Reason) Run(string f)
+        {
+            using var doc = JsonDocument.Parse(CheckCard.RunJson(File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/" + f + ".json"))));
+            var r = doc.RootElement.GetProperty("results")[0]; return (r.GetProperty("outcome").GetString()!, r.ToString());
+        }
+        foreach (var (f, words) in new[] { ("e9a-kili", "driven by a blank Dwarf entering twice, cards drawn counted") })
+        {
+            var (o, r) = Run(f); Assert.Equal("pass", o, r); Assert.True(r.Contains(words, StringComparison.Ordinal), r);
+        }
+        GameEngine.TestTriggerLimitIgnored = true;
+        try { Assert.Equal("fail", Run("e9a-kili").Outcome, "without the limit the checker must fail"); } finally { GameEngine.TestTriggerLimitIgnored = false; }
     }
 }
