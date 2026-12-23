@@ -5,9 +5,9 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.57, DSL schema v0.40, `PlayerApi` 1.13.0, .NET 10 (D66). `dist/` at 0.3.57 (built from the
-  E9a code commit CODESHA). CI `dist-check` rebuilds the newest folders; CI test job limit 120 minutes.
+  E9a code commit 837ea65). CI `dist-check` rebuilds the newest folders; CI test job limit 120 minutes.
 - **Last slice:** E9a (ruling `ENGINE-2026-12-23-e9a-equip-casting-costs`, D91): equip and casting costs.
-  Report `reports/2026-12-23-CODESHA.md`. Before it: E8b (0.3.56, `reports/2026-12-23-65ebbc7.md`).
+  Report `reports/2026-12-23-837ea65.md`. Before it: E8b (0.3.56, `reports/2026-12-23-65ebbc7.md`).
 - **Next:** E9b; it merges main in first.
 - **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it.
 - **Play:** a re-pin brings `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
