@@ -843,7 +843,7 @@ public sealed record V06Tables(
             new("eventAmountIsDamage", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("effects[*].node", "ne", "\"damage\"") }, Array.Empty<Match>()),
             new("eventAmountNotWithOrOn", "ability", "forbids", new[] { M("effects[*].amount.kind", "eq", "\"eventAmount\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsPlayerEvent", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""),
-                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
+                M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"leavesGraveyard\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
             new("triggerPlayerNotWithOrOn", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
             // 0.3.26 (702.45a): bushido has a number and no cost; only bushido takes a number.
@@ -857,7 +857,10 @@ public sealed record V06Tables(
                 Array.Empty<Match>()),
             // E1: "one or more" counts matching objects of one event; a self source is one object.
             new("oneOrMoreNeedsWatcherSource", "ability", "implies",
-                new[] { M("trigger.oneOrMore", "eq", "true") }, new[] { M("trigger.source.of", "eq", "\"permanent\"") }),
+                new[] { M("trigger.oneOrMore", "eq", "true"), M("trigger.on", "ne", "\"leavesGraveyard\"") }, new[] { M("trigger.source.of", "eq", "\"permanent\"") }),
+            // E9a row 6: the source is the cards that leave; no effect reads one of them.
+            new("leavesGraveyardNeedsSource", "ability", "implies", new[] { M("trigger.on", "eq", "\"leavesGraveyard\"") }, new[] { M("trigger.source.of", "eq", "\"card\"") }),
+            new("leavesGraveyardHasNoTriggerObject", "ability", "forbids", new[] { M("trigger.on", "eq", "\"leavesGraveyard\""), M("effects[*].target.ref", "eq", "\"triggerObject\"") }, Array.Empty<Match>()),
             new("asLongAsNeedsWhile", "ability", "implies", new[] { M("duration", "eq", "\"asLongAs\"") }, new[] { M("while", "present") }),
             new("whileNeedsAsLongAs", "ability", "implies", new[] { M("duration", "ne", "\"asLongAs\"") }, new[] { M("while", "absent") }),
             new("sorceryTimingNotFromHand", "ability", "forbids", new[] { M("timing", "eq", "\"sorcery\""), M("zone", "eq", "\"hand\"") }, Array.Empty<Match>()),
@@ -1006,6 +1009,7 @@ public sealed record V06Tables(
         ["ruleStaticPlayers"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["players"] = RuleStaticPlayers,
             ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
+        ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6
         ["equipStatics"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["players"] = "you", ["whiles"] = E9aLists.EquipWhiles, ["durations"] = new[] { "whileSourceRemains", "asLongAs" } }, // E9a: `while` whole ("" = none, with whileSourceRemains)
         ["alternativeCost"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["mana"] = "{0}", ["if"] = new Dictionary<string, object> { ["condition"] = "controlsCommander" } }, // E9a
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
@@ -1235,7 +1239,7 @@ public sealed record V06Tables(
     /// <summary>E1 (walkthrough 2026-11-20-e §3.4): trigger events whose source may be a selector over permanents other than the
     /// ability's own source (manifest `watcherSource.events`). At position triggerSource a selector with `of: "permanent"` and only
     /// these fields is implemented even though it reduces to no shorthand word (manifest `watcherSource.fields`).</summary>
-    public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "castSpell", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" }; // 0.3.37: + becomesTapped, becomesTarget, castSpell (v0.26 files: TriggerEventsSince) // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
+    public static readonly string[] WatcherEvents = { "attacks", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "castSpell", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield", "leavesGraveyard" }; // E9a: + leavesGraveyard // 0.3.37: + becomesTapped, becomesTarget, castSpell (v0.26 files: TriggerEventsSince) // E2: + attacks, dealsDamage; 0.3.26: + blocks, becomesBlocked, isDealtDamage
     /// <summary>0.3.37 (B1): static fields that are not node parameters (manifest `staticCommonFields`).</summary>
     public static readonly string[] StaticCommonFields = { "affected", "duration", "while", "zone" };
     /// <summary>0.3.37 (B1): multi-effect triggered shapes, node sequence -> first MINOR (manifest `triggerEffectSequences`).</summary>

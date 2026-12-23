@@ -933,7 +933,7 @@ public static class CheckCard
             var view = new CharView(0, c.Types ?? new List<string>(), subs,
                 c.IsLegendary ? new[] { "Legendary" } : Array.Empty<string>(), false);
             var probe = s with { Controller = null, Other = false, Relation = null };
-            return Selectors.Matches(probe, new Candidate(CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0));
+            return Selectors.Matches(probe, new Candidate(s.Of == "card" ? CandidateKind.Card : CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0));
         }
         var drivable = watchers.Where(t => t.Source!.Relation == null && t.Source.Token != true).ToList();
         var probeDef = db.All.Where(c => c.Supported && c.IsCreature && !c.IsLegendary && c.Triggers == null && c.Statics == null
@@ -985,6 +985,12 @@ public static class CheckCard
                 if (!eng.State.Battlefield.Contains(id)) continue;
                 TestHelpers.Cast(eng, q, m, id);
                 TestHelpers.ResolveAll(eng);
+            }
+        if (watchers.Any(t => t.On(TriggerEvent.LeavesGraveyard))) // E9a row 6: a probe card goes to the graveyard, then to its owner's hand
+            foreach (var (p, id) in probes)
+            {
+                eng.TestMoveObject(id, Zone.Graveyard); TestHelpers.ResolveAll(eng);
+                eng.TestMoveObject(eng.State.Players[p].Graveyard.Last(x => eng.State.Objects[x].DefinitionId == probeDef.Id), Zone.Hand); TestHelpers.ResolveAll(eng);
             }
         // 0.3.26: combat watcher events (attacks, blocks, becomes blocked, deals / is dealt combat damage): fresh probes meet in
         // two combats, player 0's probe attacking and player 1's blocking, then the other way round (each side's watcher sees its

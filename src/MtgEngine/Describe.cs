@@ -1015,6 +1015,8 @@ public static class Describe
         }
         if (t.AmountAtLeast > 0) // 0.3.42 (v0.28): "Whenever a source you control deals 5 or more damage to a player"
             return $"Whenever a source{s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" }} {EventVerbs(t, false, false)}";
+        if (t.Event == TriggerEvent.LeavesGraveyard) // E9a row 6
+            return $"Whenever one or more {string.Concat(L(s.Types).Select(x => x.ToLowerInvariant() + " "))}cards leave your graveyard";
         bool creature = CreatureNoun(s);
         if (!L(s.AnyOf).IsEmpty && s.AnyOf.Length == 2 && s.AnyOf.Any(x => x.Self) && s.AnyOf.FirstOrDefault(x => !x.Self) is { } rest) // E8a (and 0.3.49): "Whenever ~ or another nontoken Dwarf you control enters"
             return $"Whenever {def.Name} or {ANoun(rest, false)} {EventVerbs(t, true, false)}";

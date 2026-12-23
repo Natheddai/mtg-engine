@@ -72,7 +72,7 @@ public sealed partial class GameEngine
     /// before its commit (CommitLogged).</summary>
     private void WatchMove(ObjectMovedZoneEvent ev)
     {
-        if (ev.FromZone != Zone.Battlefield && ev.NewObject.Zone != Zone.Battlefield) return;
+        if (ev.FromZone is not (Zone.Battlefield or Zone.Graveyard) && ev.NewObject.Zone != Zone.Battlefield) return; // E9a row 6: + out of a graveyard
         if (_preMove.Seq != ev.Seq) throw new InvalidOperationException($"E1: no pre-move state for move #{ev.Seq}.");
         if (_group != null && (TestWatcherAblation & WatcherAblation.PerMemberDetection) == 0) { _group.Moves.Add(ev); return; }
         var g = new TriggerGroup { Kind = "move", S0 = _preMove.S0 };
@@ -103,6 +103,8 @@ public sealed partial class GameEngine
         foreach (var (q, back) in g.Queued) if (State.QueuedTriggers.Any(x => x.TriggerId == q.TriggerId)) QueueExtra(q, back); // E8a row 10
         var left = g.Moves.Where(m => m.FromZone == Zone.Battlefield).ToList();
         if (left.Count > 0) DetectLeaveWatchers(left, (TestWatcherAblation & WatcherAblation.LiveLookBack) != 0 ? State : g.S0);
+        var unburied = g.Moves.Where(m => m.FromZone == Zone.Graveyard && m.NewObject.Zone != Zone.Graveyard).ToList(); // E9a row 6
+        if (unburied.Count > 0) DetectGraveyardLeaves(unburied, TestGraveyardWatchersLive ? State : g.S0);
         var entered = g.Moves.Where(m => m.NewObject.Zone == Zone.Battlefield).Select(m => (m.NewObject.Id, m.Seq))
             .Concat(g.Created.Select(t => (t.Token.Id, t.Seq))).ToList();
         if (entered.Count > 0) DetectEnterWatchers(entered);

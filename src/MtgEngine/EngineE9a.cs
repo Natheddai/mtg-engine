@@ -16,6 +16,10 @@ public static class E9aLists
     /// <summary>`per` cards in your graveyard (Cyan): of card, zone graveyard, controller you, and optionally types.</summary>
     public static bool IsGraveyardCount(JsonElement e) => S(e, "of") == "card" && S(e, "zone") == "graveyard" && S(e, "controller") == "you"
         && e.EnumerateObject().All(p => p.Name is "of" or "zone" or "controller" or "types");
+    /// <summary>Row 6: a leavesGraveyard trigger is "whenever one or more [type] cards leave your graveyard", nothing else.</summary>
+    public const string LeavesGraveyardRefused = "a leavesGraveyard trigger other than \"whenever one or more cards leave your graveyard\" not implemented";
+    public static bool IsLeavesGraveyard(JsonElement trigger, JsonElement source) => IsGraveyardCount(source)
+        && trigger.TryGetProperty("oneOrMore", out var o) && o.ValueKind == JsonValueKind.True && !trigger.TryGetProperty("orOn", out _);
     public static JsonElement WithoutZone(JsonElement e)
         => JsonSerializer.SerializeToElement(e.EnumerateObject().Where(p => p.Name != "zone").ToDictionary(p => p.Name, p => p.Value));
 
@@ -64,6 +68,37 @@ public sealed partial class GameEngine
 
     private static ActivatedDef WithoutCosts(ActivatedDef ab) => ab with { Costs = new AbilityCosts(ManaCost.Zero) };
     private static bool CostsNothing(ActivatedDef ab) => ab.Costs with { Mana = null } == new AbilityCosts() && (ab.Costs.Mana ?? ManaCost.Zero).IsZero;
+
+    /// <summary>TEST-ONLY: one instruction moves several objects to one zone (one trigger group).</summary>
+    internal void TestMoveTogetherTo(Zone to, params int[] ids)
+    {
+        OpenGroup(ExileGroupKind, State, ids.ToImmutableHashSet());
+        ContinueMoves(ids.Select(id => new MoveIntent(id, to, null, "test hook", null, false, false, null)).ToImmutableArray(), new CloseGroupTail(ExileGroupKind, NoTail.Instance));
+        if (Paused()) return;
+        Pending = null; AutoAdvance();
+    }
+    /// <summary>TEST-ONLY ablation (row 6): the watchers are read after the event, not before it.</summary>
+    internal static bool TestGraveyardWatchersLive;
+
+    /// <summary>Row 6 (603.10a, 603.2c, 603.3a): "whenever one or more creature cards leave your graveyard": once per event; the watchers and
+    /// the cards are read from `view`, the state before the event. "Your graveyard" = the owner's (404.2); a token is no card (108.2b).</summary>
+    private void DetectGraveyardLeaves(List<ObjectMovedZoneEvent> left, GameState view)
+    {
+        var cards = left.Where(m => view.Objects.TryGetValue(m.OldObjectId, out var o) && !o.IsToken)
+            .Select(m => (m.Seq, Id: m.OldObjectId, View: GraveyardCardView(view.Objects[m.OldObjectId]))).ToList();
+        if (cards.Count == 0) return;
+        foreach (var wid in view.Battlefield)
+        {
+            if (!view.Objects.TryGetValue(wid, out var w) || !EffectHooks.TryEffectiveDef(w, view, Cards, out var wdef) || wdef == null) continue;
+            int wctl = EffectHooks.DerivedController(w, view, Cards);
+            foreach (var tr in EffectHooks.EffectiveTriggers(w, view, Cards))
+            {
+                if (tr.Source == null || !tr.On(TriggerEvent.LeavesGraveyard)) continue;
+                var hits = cards.Where(c => Selectors.Matches(tr.Source, new Candidate(CandidateKind.Card, c.Id, c.View), new SelectorContext(wid, wctl))).ToList();
+                QueueWatcher(tr, wdef, wid, wctl, hits.Select(c => c.Seq).ToList(), EffectHooks.LastKnownOf(w, view, Cards), "leaves graveyard", hits.Select(c => c.Id).ToList());
+            }
+        }
+    }
 
     /// <summary>A permanent <paramref name="player"/> controls with this rule static (its `while` holding), or null.</summary>
     private int? RuleStaticSource(int player, string node)

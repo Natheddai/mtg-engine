@@ -210,6 +210,7 @@ public static class DslVocabulary
         ["isDealtDamage"] = TriggerEvent.IsDealtDamage,   // 0.3.26 (schema 0.19): 603.2c, 603.2g
         ["rollsDice"] = TriggerEvent.RollsDice,           // 0.3.30 (schema 0.23): 706, once per roll instruction
         ["gainsLife"] = TriggerEvent.GainsLife,           // E8b: 119.9
+        ["leavesGraveyard"] = TriggerEvent.LeavesGraveyard, // E9a: 603.10a
         ["castSpell"] = TriggerEvent.CastSpell,           // 0.3.37 (schema 0.26): 601.2i
         ["becomesTapped"] = TriggerEvent.BecomesTapped,   // 0.3.37 (schema 0.26): 603.2e
         ["becomesTarget"] = TriggerEvent.BecomesTarget,   // 0.3.37 (schema 0.26): 601.2i, 602.2b, 603.3d
@@ -218,7 +219,7 @@ public static class DslVocabulary
     /// them with valuesSince; the pre-0.6 loader never accepts them).</summary>
     public static readonly Dictionary<string, string> TriggerEventsSince = new(StringComparer.Ordinal)
     { ["becomesBlocked"] = "0.19", ["blocks"] = "0.19", ["firstMainPhase"] = "0.14", ["isDealtDamage"] = "0.19", ["rollsDice"] = "0.23",
-      ["becomesTapped"] = Batch2Since, ["becomesTarget"] = Batch2Since, ["castSpell"] = Batch2Since, ["gainsLife"] = Batch8bSince }; // 0.3.37
+      ["becomesTapped"] = Batch2Since, ["becomesTarget"] = Batch2Since, ["castSpell"] = Batch2Since, ["gainsLife"] = Batch8bSince, ["leavesGraveyard"] = Batch9aSince }; // 0.3.37
     /// <summary>0.3.30: a trigger effect (node, target word) that exists from a later schema MINOR only: older files keep the verdict they
     /// had (Constraint, "not an implemented shape"). Manifest `triggerShapesSince`.</summary>
     public static readonly Dictionary<string, string> TriggerShapesSince = new(StringComparer.Ordinal)
@@ -2055,7 +2056,8 @@ public static partial class DslLoader
         {
             if (!v06Words || !V06Tables.WatcherEvents.Contains(on, StringComparer.Ordinal) || !tr.TryGetProperty("watcherSource", out var wsEl))
             { why = $"trigger scope 'watcher' not implemented for '{on}'"; return null; }
-            watch = Selectors.Parse(wsEl);
+            if (ev == TriggerEvent.LeavesGraveyard && !E9aLists.IsLeavesGraveyard(tr, wsEl)) { why = E9aLists.LeavesGraveyardRefused; return null; } // E9a row 6
+            watch = Selectors.Parse(ev == TriggerEvent.LeavesGraveyard ? E9aLists.WithoutZone(wsEl) : wsEl);
             scope = "self"; // passes the legacy event/scope gate below; Source decides the runtime path
         }
         if (selfOnly && scope != "self") { why = $"trigger scope '{scope}' not implemented for '{on}' in Phase 2"; return null; }
@@ -2245,7 +2247,7 @@ public static partial class DslLoader
         if ((td0?.Pump?.Word == "triggerObject" || td0?.Pump?.DamageSource == "triggerObject")
             && !(partner != null || (watch != null && ev == TriggerEvent.Attacks)
                  || (watch != null && ev == TriggerEvent.Dies && td0.Pump.List is { Length: 1 } dl && dl[0].Effect == CardEffect.MoveZoneTo) // E8a row 4
-                 || (watch != null && ev != TriggerEvent.CastSpell && IsB2TriggerObjectEffect(td0.Pump))))
+                 || (watch != null && ev is not (TriggerEvent.CastSpell or TriggerEvent.LeavesGraveyard) && IsB2TriggerObjectEffect(td0.Pump))))
         { why = "an effect on the trigger object needs a watcher of 'attacks' or a 'partner'"; return null; }
         if (td0 != null && v06Words)
         {

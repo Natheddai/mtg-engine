@@ -663,6 +663,14 @@ public sealed class ManifestOracle
                         && som.EnumerateArray().Count(m => m.ValueKind == JsonValueKind.Object && m.EnumerateObject().Count() == 1 && Flag(m, "self")) == 1
                         && som.EnumerateArray().Any(m => m.ValueKind == JsonValueKind.Object && Str(m, "of") == "permanent" && Flag(m, "other") && m.EnumerateObject().All(x => Has(soa.GetProperty("fields"), x.Name))))
                     { Selector(som.EnumerateArray().First(m => Flag(m, "other")), pos, out _); break; }
+                    if (pos == "triggerSource" && V.TryGetProperty("leavesGraveyard", out var lg) && InVersion(lg) && Str(owner, "on") == Str(lg, "event"))
+                    { // E9a (manifest leavesGraveyard): judged whole, the zone taken out before the fields are checked
+                        if (v.ValueKind != JsonValueKind.Object || Str(v, "of") != Str(lg, "of") || Str(v, "zone") != Str(lg, "zone") || Str(v, "controller") != Str(lg, "controller")
+                            || !v.EnumerateObject().All(x => x.Name is "of" or "zone" or "controller" || Has(lg.GetProperty("optional"), x.Name))
+                            || !Flag(owner!, "oneOrMore") || Prop(owner, "orOn", out _)) Bad("Unimplemented");
+                        else Selector(JsonSerializer.SerializeToElement(v.EnumerateObject().Where(x => x.Name != "zone").ToDictionary(x => x.Name, x => x.Value)), pos, out _);
+                        break;
+                    }
                     if (pos == "triggerSource" && ZrOn(out var zrs) && ZrSelfOrCommander(v, zrs)) break;
                     if (pos == "target" && kind != null && Str(owner, "node") == "moveZone" && ZrOn(out var zrt) && ZrTargetKind(v, kind, owner, zrt) is string zk)
                     { lastWord = zk == "word" ? ZrWord(v, zrt) : null; break; }

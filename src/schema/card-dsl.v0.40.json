@@ -1925,7 +1925,7 @@
       "properties": {
         "on": {
           "type": "string",
-          "description": "Trigger event; the manifest (v06.triggers) is normative. v0.14 adds `firstMainPhase`: at the beginning of your precombat main phase (CR 505.1), not the postcombat one. v0.19 adds `blocks`, `becomesBlocked` and `isDealtDamage`. v0.23 adds `rollsDice`."
+          "description": "Trigger event; the manifest (v06.triggers) is normative. v0.40 adds `leavesGraveyard` with source {of: card, zone: graveyard, controller: you, types} and oneOrMore: true (CR 603.10a). v0.14 adds `firstMainPhase`: at the beginning of your precombat main phase (CR 505.1), not the postcombat one. v0.19 adds `blocks`, `becomesBlocked` and `isDealtDamage`. v0.23 adds `rollsDice`."
         },
         "source": {
           "$ref": "#/$defs/selector"

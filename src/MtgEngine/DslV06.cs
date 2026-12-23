@@ -568,6 +568,14 @@ public sealed class V06Checker
                     // E8a row 2 (manifest selfOrAnother): "~ or another nontoken Dwarf you control enters".
                     if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.SelfOrAnother(v) is JsonElement soa
                         && ctx.Owner is System.Text.Json.JsonElement soo && V06Tables.IsEntersOnly(soo)) { Selector(soa, "triggerSource", out _); break; }
+                    // E9a row 6 (manifest leavesGraveyard): judged whole; the zone is not a watcher field elsewhere.
+                    if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch9aSince) && ctx.Owner is System.Text.Json.JsonElement lgo
+                        && lgo.TryGetProperty("on", out var lgn) && lgn.ValueKind == JsonValueKind.String && lgn.GetString() == "leavesGraveyard")
+                    {
+                        if (!E9aLists.IsLeavesGraveyard(lgo, v)) Fail(RejectionCauses.Unimplemented, E9aLists.LeavesGraveyardRefused);
+                        else Selector(E9aLists.WithoutZone(v), "triggerSource", out _);
+                        break;
+                    }
                     // 0.3.49 (v0.33, D84): "this creature or a commander you control" (manifest zoneReturns.triggerSourceAnyOf) rides whole.
                     if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch6a3Since) && V06Tables.IsSelfOrCommanderSource(v)) break;
                     // 0.3.49 (v0.33, D84): a zone return's target (manifest zoneReturns) is checked whole by ZoneReturnShape.

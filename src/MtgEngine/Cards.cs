@@ -158,6 +158,7 @@ public enum TriggerEvent
     CastSpell,         // 0.3.37 (v0.26): "whenever you cast a ... spell" (601.2i: when it becomes cast; a copy is not cast, 707.10)
     BecomesTapped,     // 0.3.37 (v0.26): "whenever ~ becomes tapped" (603.2e: not on entering tapped; a no-op tap is no event)
     GainsLife,         // E8b (119.9): "whenever you gain life" (once per life-gain event, however much; lifelink: once per source and damage event)
+    LeavesGraveyard,   // E9a (v0.40, 603.10a): "whenever one or more [type] cards leave your graveyard" (once per event, 603.2c)
     BecomesTarget,     // 0.3.37 (v0.26): "whenever ~ becomes the target of a spell or ability [an opponent controls]" (601.2i, 602.2b, 603.3d)
 }
 
