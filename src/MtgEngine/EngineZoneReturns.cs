@@ -176,6 +176,9 @@ public sealed partial class GameEngine
             Append(new ExileLinkEndedEvent(0, link.LinkId, "610.3"));
             returns.AddRange(ReturnIntents(link.ExiledIds.Where(StillExiledCard).ToImmutableArray(), link.Under, link.Controller, "returned to the battlefield (610.3)", null));
         }
+        // 0.3.55: a link ended, so the state is not the one the last state-based check left (no INT-1 repeat); its mark must not outlive a
+        // 616.1 pause of the return (two entry replacements on the returned card).
+        _sbaMark = null; _sbaMarkRequest = null;
         if (returns.Count > 0) ContinueMoves(returns.ToImmutable(), NoTail.Instance, ImmutableArray<int>.Empty);
         return true;
     }

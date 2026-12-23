@@ -833,7 +833,7 @@ public static partial class FuzzTests
                 if (seed % 8 == 5 && !TestExcludeBatch4) d.AddRange(p % 2 == 0 ? Batch4EvenIds : Batch4OddIds);
                 // 0.3.55 (Sir, 2026-12-23): every shape card since batch 5 in seed % 8 is 4 or 6, one group of them per seat in turn with lands
                 // for them; added without drawing from any random stream. TestExcludeShapes (fuzz-digest exclude-shapes) leaves them out.
-                if (seed % 8 is 4 or 6 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + (seed % 8 == 6 ? 3 : 0) + p)); d.AddRange(new[] { "plains", "plains", "plains", "mountain", "mountain", "mountain", "forest", "forest", "island" }); }
+                if (seed % 8 is 4 or 6 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + (seed % 8 == 6 ? 3 : 0) + p)); foreach (var (l, n) in new[] { ("plateau", 14), ("forest", 4), ("island", 2) }) d.AddRange(Enumerable.Repeat(l, n)); }
                 decks.Add(d);
             }
             GameEngine eng;
@@ -853,6 +853,8 @@ public static partial class FuzzTests
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
+            else if (seed % 8 is 4 or 6 && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
+                eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40 });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
             int steps = 0;
             // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
@@ -873,6 +875,9 @@ public static partial class FuzzTests
             ValidateState(eng);
             if (reach != null) foreach (var e in eng.Log) if (e is ObjectMovedZoneEvent { NewObject.Zone: Zone.Battlefield or Zone.Stack } zm && zm.NewObject.DefinitionId.StartsWith(ShapePrefix, StringComparison.Ordinal))
                 reach.ShapesPlayed[zm.NewObject.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(zm.NewObject.DefinitionId) + 1;
+            // Earthquake Dragon ({14}{G}, "gy only") is in for its graveyard ability, so activating that is its play.
+            if (reach != null) foreach (var e in eng.Log) if (e is AbilityActivatedEvent { Item.DefinitionId: ShapePrefix + "b6a3-quake" } aa)
+                reach.ShapesPlayed[aa.Item.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(aa.Item.DefinitionId) + 1;
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -1347,11 +1352,13 @@ public static partial class FuzzTests
             return d.Supported ? d : throw new Exception($"shape {d.Id}: {d.UnsupportedReason}");
         }).ToList();
     internal static List<string> ShapeIds => ShapePool().Select(d => d.Id).ToList();
-    /// <summary>Every n-th card, so each group mixes the batches.</summary>
+    /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k)
     {
         int groups = (ShapePool().Count + ShapeGroupSize - 1) / ShapeGroupSize;
-        return ShapeIds.Where((_, i) => i % groups == k % groups);
+        var g = ShapePool().Where((_, i) => i % groups == k % groups).ToList();
+        return g.SelectMany(d => Enumerable.Repeat(d.Id, (d.Cost?.Total ?? 0) switch { >= 6 => 5, >= 4 => 3, _ => 2 }))
+            .Concat(Enumerable.Repeat("mountain", g.Any(d => d.Cost is { Red: >= 3 }) ? 14 : 0)); // {R}{R}{R}: the bots tap at random
     }
     internal static IEnumerable<CardDefinition> Batch4Pool()
     {

@@ -11,7 +11,8 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 li
 - `castAsThoughFlash` (601.3b), `additionalLand` (305.2), `extraTrigger` (603.2d; never delayed or reflexive triggers).
 - check-card: a gate the second copy holds open is closed (F4); a counted team bonus on a creature is summed as it is now (review d654818, F1).
 - Manifest oracle: search filter `of`, search destination, protection `from` (review f4da175, F2). PlayerApi 1.11.0: `SeatView.HasEnduringStory`.
-- Nine deck cards pass check-card; shape files `e8a-*.json`.
+- Fix (older, 0.3.49): a linked-exile return after a state-based action no longer throws when two replacements apply to the entry (610.3, 616.1).
+- Nine deck cards pass check-card. All 67 shape cards since batch 5 are in the 1000 random games, each checked as played; `fuzz-digest exclude-shapes`.
 
 ## [Unreleased] — 0.3.54, ruling ENGINE-2026-12-23-e7b-chosen-type-counts, E7b: the chosen type, counters and counted bonuses (schema v0.37, D88)
 - The chosen creature type in a static's group and in a cast trigger's source, read from that object's own choice (607.2d).
