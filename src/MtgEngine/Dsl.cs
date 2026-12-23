@@ -2104,6 +2104,16 @@ public static partial class DslLoader
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: ImmutableArray.Create(ce)));
             why = null;
         }
+        else if (v06Words && node == "moveZone" && e.TryGetProperty("target", out var dcEl) && V06Tables.IsTriggerObjectRef(dcEl))
+        {
+            // E8a row 4 (603.10a, 400.7e): "whenever another [creature] dies, return it to its owner's hand".
+            if (delayed != null || partner != null) { why = "a return of the card that died needs a trigger that is not delayed and has no partner"; return null; }
+            if (!V06Tables.DiedCardReturnOk(tr, e)) { why = "moveZone of the trigger object: only the card of another permanent that died, to its owner's hand, is implemented"; return null; }
+            var de = new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.DiedCard, Destination: Zone.Hand);
+            td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "triggerObject", List: ImmutableArray.Create(de)));
+            why = null;
+        }
         else if (v06Words && node == "moveZone" && e.TryGetProperty("target", out var zrEl) && zrEl.ValueKind == JsonValueKind.Object
                  && (V06Tables.IsGraveyardCardTargetShapeV33(zrEl) || (V06Tables.IsExileUntilTargetShape(zrEl) && e.TryGetProperty("until", out _))))
         {
@@ -2155,6 +2165,7 @@ public static partial class DslLoader
         // event but castSpell (its object is a spell); also for a damage `source`.
         if ((td0?.Pump?.Word == "triggerObject" || td0?.Pump?.DamageSource == "triggerObject")
             && !(partner != null || (watch != null && ev == TriggerEvent.Attacks)
+                 || (watch != null && ev == TriggerEvent.Dies && td0.Pump.List is { Length: 1 } dl && dl[0].Effect == CardEffect.MoveZoneTo) // E8a row 4
                  || (watch != null && ev != TriggerEvent.CastSpell && IsB2TriggerObjectEffect(td0.Pump))))
         { why = "an effect on the trigger object needs a watcher of 'attacks' or a 'partner'"; return null; }
         if (td0 != null && v06Words)

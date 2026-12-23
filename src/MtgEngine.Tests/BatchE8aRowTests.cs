@@ -9,7 +9,7 @@ namespace MtgEngine.Tests;
 
 public static partial class BatchE8aTests
 {
-    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield" };
+    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield", "koll-the-forgemaster" };
     private static string Card(string id, string types, string extra)
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + types + "]" + extra + "}";
     private static string Creature(string id, int p, int t, string subtypes = "\"Bear\"", string more = "")
@@ -20,6 +20,7 @@ public static partial class BatchE8aTests
         Card("e8_rock", "\"Artifact\"", ""), Card("e8_relic", "\"Artifact\"", ",\"supertypes\":[\"Legendary\"]"),
         Card("e8_press", "\"Enchantment\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"changeTypes\",\"addTypes\":[\"Artifact\"],\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\"}]"),
         Card("e8_kill", "\"Instant\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
+        Card("e8_ring", "\"Artifact\"", ",\"subtypes\":[\"Equipment\"],\"abilities\":[{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{0}\"}]}]"),
         Card("e8_twin", "\"Sorcery\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
     };
 
@@ -235,5 +236,117 @@ public static partial class BatchE8aTests
         Assert.True(T("fili_the_pathfinder").Contains("Whenever F\u00EDli the Pathfinder or another nontoken Dwarf you control enters the battlefield, create a 2/2 red Dwarf creature token.", StringComparison.Ordinal), T("fili_the_pathfinder"));
         Assert.True(T("thorin_oakenshield").Contains("Artifacts and creatures you control have ward {1} as long as you have an enduring story.", StringComparison.Ordinal), T("thorin_oakenshield"));
         Assert.True(T("dain_lord_of_the_iron_hills").Contains("As long as you have an enduring story, creatures can't attack you unless their controller pays {1}", StringComparison.Ordinal), T("dain_lord_of_the_iron_hills"));
+    }
+
+    // ------------------------------------------------------------------ rows 3 and 4, Koll, the Forgemaster (613.4c, 603.10a, 400.7e)
+    private static void Equip(GameEngine e, int ring, int host)
+    { ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(e, 0, ring, 0, target: host), "equip"); Settle(e); }
+    private static void KollBonus()
+    {
+        var eng = Setup(8131, new[] { "koll_the_forgemaster", "fili_the_pathfinder", "e8_ring", "e8_ring" }, Array.Empty<string>());
+        int dwarf = One(eng, "Dwarf"), fili = One(eng, "fili_the_pathfinder"); var rings = All(eng, "e8_ring");
+        Assert.Equal((3, 3), PT(eng, dwarf), "a 2/2 token with nothing attached (F\u00EDli's story gives +1/+1)");
+        Equip(eng, rings[0], dwarf); Assert.Equal((4, 4), PT(eng, dwarf), "equipped");
+        Equip(eng, rings[1], dwarf); Assert.Equal((4, 4), PT(eng, dwarf), "+1/+1 once, however many (ruling 2021-02-05)");
+        var theirs = eng.State with { Objects = rings.Aggregate(eng.State.Objects, (o, r) => o.SetItem(r, o[r] with { ControllerIndex = 1 })) };
+        Assert.Equal((4, 4), EffectHooks.LayeredPT(theirs.Objects[dwarf], theirs, eng.Cards), "whoever controls the Equipment");
+        Equip(eng, rings[1], fili); Assert.Equal((3, 3), PT(eng, fili), "a nontoken creature gets nothing"); Assert.Equal((4, 4), PT(eng, dwarf), "one left");
+        Drop(eng, rings[0]); Assert.Equal((3, 3), PT(eng, dwarf), "the last one left");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row3_EquippedTokens() => KollBonus();
+    [MtgTest] public static void Test_E8a_Row3_Ablation()
+    {
+        EffectHooks.TestIgnoreAttachedBy = true;
+        try { Fails(KollBonus, "attachments ignored"); } finally { EffectHooks.TestIgnoreAttachedBy = false; }
+    }
+
+    private static int InHand(GameEngine e, string id) => e.State.Players[0].Hand.Count(h => O(e, h).DefinitionId == id);
+    private static int InGrave(GameEngine e, string id) => e.State.Players[0].Graveyard.Count(h => O(e, h).DefinitionId == id);
+    private static int Triggered(GameEngine e, string id) => e.Log.OfType<TriggerPlacedEvent>().Count(t => t.DefinitionId == id);
+    /// <summary>Equipped and unequipped, token and nontoken, Koll himself: who comes back.</summary>
+    [MtgTest] public static void Test_E8a_Row4_WhoComesBack()
+    {
+        var eng = Setup(8132, new[] { "koll_the_forgemaster", "e8_bear", "e8_bear", "e8_dwarf", "fili_the_pathfinder", "e8_ring" }, Array.Empty<string>());
+        int koll = One(eng, "koll_the_forgemaster"), ring = One(eng, "e8_ring"); var bears = All(eng, "e8_bear");
+        int hand = InHand(eng, "e8_bear");
+        Equip(eng, ring, bears[0]);
+        Drop(eng, bears[1]); Assert.Equal((hand, 1), (InHand(eng, "e8_bear"), InGrave(eng, "e8_bear")), "not equipped: stays");
+        Drop(eng, bears[0]); Assert.Equal((hand + 1, 1), (InHand(eng, "e8_bear"), InGrave(eng, "e8_bear")), "it was equipped (603.10a): back to hand");
+        Equip(eng, ring, One(eng, "Dwarf")); int n = Triggered(eng, "koll_the_forgemaster");
+        Drop(eng, One(eng, "Dwarf")); Assert.Equal(n, Triggered(eng, "koll_the_forgemaster"), "a token doesn't trigger it");
+        Equip(eng, ring, koll); Drop(eng, koll); Assert.Equal(1, InGrave(eng, "koll_the_forgemaster"), "another creature, not Koll himself");
+        Finish(eng);
+    }
+    /// <summary>603.10a: Koll, the creature and its Equipment all leave in one event, and the ability still sees it.</summary>
+    [MtgTest] public static void Test_E8a_Row4_AllLeaveTogether()
+    {
+        var eng = Setup(8133, new[] { "koll_the_forgemaster", "e8_bear", "e8_ring" }, Array.Empty<string>());
+        Equip(eng, One(eng, "e8_ring"), One(eng, "e8_bear"));
+        int hand = InHand(eng, "e8_bear");
+        eng.TestMoveTogether(One(eng, "e8_ring"), One(eng, "koll_the_forgemaster"), One(eng, "e8_bear")); Settle(eng);
+        Assert.True(InGrave(eng, "koll_the_forgemaster") == 1 && InGrave(eng, "e8_ring") == 1, "all gone at once");
+        Assert.Equal((hand + 1, 0), (InHand(eng, "e8_bear"), InGrave(eng, "e8_bear")), "the Bear comes back");
+        Finish(eng);
+    }
+    private static GameEngine KollTriggerOnStack(ulong seed, out int dead, Func<GameEngine, int, GameEngine>? before = null)
+    {
+        var eng = Setup(seed, new[] { "koll_the_forgemaster", "e8_bear", "e8_ring" }, Array.Empty<string>());
+        int bear = One(eng, "e8_bear"); Equip(eng, One(eng, "e8_ring"), bear);
+        if (before != null) eng = before(eng, bear);
+        eng.TestMoveObject(bear, Zone.Graveyard);
+        for (int i = 0; i < 20 && !(eng.Pending is PriorityActionRequest && !eng.State.Stack.IsEmpty); i++)
+            if (eng.Pending is CommanderZoneChoiceRequest cz) Assert.True(eng.SubmitDecision(new CommanderZoneChoiceResponse(cz.RequestId, cz.PlayerIndex, false)).Ok, "stay in the graveyard"); else TestHelpers.AutoHandleNonPriority(eng);
+        dead = eng.Log.OfType<ObjectMovedZoneEvent>().Last(m => m.OldObjectId == bear).NewObject.Id;
+        Assert.Equal(Zone.Graveyard, O(eng, dead).Zone, "in the graveyard, the trigger on the stack");
+        return eng;
+    }
+    private static void MovedOn()
+    {
+        var eng = KollTriggerOnStack(8134, out int dead);
+        eng.TestMoveObject(dead, Zone.Exile);
+        int now = eng.Log.OfType<ObjectMovedZoneEvent>().Last(m => m.OldObjectId == dead).NewObject.Id;
+        Settle(eng); Assert.Equal(Zone.Exile, O(eng, now).Zone, "exiled in response: nothing");
+        Finish(eng);
+        eng = KollTriggerOnStack(8135, out dead);
+        eng.TestMoveObject(dead, Zone.Battlefield); now = One(eng, "e8_bear");
+        Settle(eng); Assert.True(OnBf(eng, now), "back on the battlefield, a new object (400.7): it stays");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row4_CardMovedOn() => MovedOn();
+    [MtgTest] public static void Test_E8a_Row4_Ablation()
+    {
+        GameEngine.TestDiedCardAnywhere = true;
+        try { Fails(MovedOn, "the card is found anywhere"); } finally { GameEngine.TestDiedCardAnywhere = false; }
+    }
+    /// <summary>903.9b: a commander returned to its owner's hand may go to the command zone instead.</summary>
+    [MtgTest] public static void Test_E8a_Row4_CommanderMayGoToTheCommandZone()
+    {
+        foreach (bool command in new[] { true, false })
+        {
+            var eng = KollTriggerOnStack(8136, out int dead, (e, b) => e.TestFork(e.State with { CommandZoneMode = true, Objects = e.State.Objects.SetItem(b, O(e, b) with { CommanderKey = 77 }) }));
+            bool asked = false;
+            for (int i = 0; i < 20 && !(eng.Pending is PriorityActionRequest && eng.State.Stack.IsEmpty); i++)
+                if (eng.Pending is CommanderZoneChoiceRequest cz) { asked = true; Assert.True(eng.SubmitDecision(new CommanderZoneChoiceResponse(cz.RequestId, cz.PlayerIndex, command)).Ok, "answer"); }
+                else if (eng.Pending is PriorityActionRequest pr) Assert.True(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)).Ok, "pass"); else TestHelpers.AutoHandleNonPriority(eng);
+            Assert.True(asked, "its owner is asked");
+            Assert.Equal(command ? Zone.Command : Zone.Hand, eng.State.Objects.Values.Single(o => o.CommanderKey == 77).Zone, "where it goes");
+        }
+    }
+    [MtgTest] public static void Test_E8a_Row34_LoaderOracleDescribe()
+    {
+        var bad = new List<string>();
+        AgreeOn(bad, "koll-the-forgemaster", "dies", "moveZone", "hand", "modifyPT", "Equipment", "triggerObject");
+        string c = CardOf("koll-the-forgemaster");
+        foreach (var (a, b) in new[] { ("\"on\":\"dies\"", "\"on\":\"dies\",\"oneOrMore\":true"), ("\"on\":\"dies\"", "\"on\":\"dies\",\"orOn\":[\"attacks\"]"), ("\"on\":\"dies\"", "\"on\":\"leavesBattlefield\""), ("\"on\":\"dies\"", "\"on\":\"entersBattlefield\""),
+            ("\"destination\":\"hand\"", "\"destination\":\"battlefield\""), ("\"destination\":\"hand\"", "\"destination\":\"exile\""), ("\"destination\":\"hand\"", "\"destination\":\"hand\",\"optional\":true"),
+            ("\"destination\":\"hand\"", "\"destination\":\"hand\",\"delayUntil\":\"endStep\"") })
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", b, false); }
+        Compare(bad, c.Replace("\"other\":true,", "", StringComparison.Ordinal), "0.36", "Koll too", true);
+        Compare(bad, c, "0.35", "before the batch", false);
+        None(bad);
+        string t = Describe.Card(Db().Get("koll_the_forgemaster"), Db());
+        Assert.True(t.Contains("Whenever another nontoken creature you control that's enchanted or equipped dies, return it to its owner's hand.", StringComparison.Ordinal), t);
+        Assert.True(t.Contains("Creature tokens you control that are enchanted or equipped get +1/+1", StringComparison.Ordinal), t);
     }
 }

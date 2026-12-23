@@ -82,6 +82,13 @@ public sealed partial class GameEngine
                     result = !Paused(); return true;
                 }
                 result = RunTail(next, null); return true;
+            case ZoneReturnWords.DiedCard:
+                if (DiedCardInGraveyard(run.TriggerObject) is int dead)
+                {
+                    MoveZone(dead, Zone.Hand, cause, "returned to hand", tail: next); // a commander's owner may choose the command zone (903.9b)
+                    result = !Paused(); return true;
+                }
+                result = RunTail(next, null); return true;
             case ZoneReturnWords.ExileUntil:
                 // Banishing Light (card ruling 2014-04-26; 610.3b, a triggered ability whose source already left): if it left the
                 // battlefield before its ability resolved, nothing is exiled.

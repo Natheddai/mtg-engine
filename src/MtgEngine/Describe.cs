@@ -317,6 +317,7 @@ public static class Describe
                 ? $"return {Article(Noun(ParseSelector(e.GroupSelector), false))} {Noun(ParseSelector(e.GroupSelector), false)} to its owner's hand" : null,
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.GraveyardCard => e.Destination == Zone.Battlefield // 0.3.49 (v0.33, D84)
                 ? "return target card from your graveyard to the battlefield" : e.Destination == Zone.Hand ? "return target card from your graveyard to your hand" : null,
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.DiedCard => "return it to its owner's hand", // E8a row 4
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.SelfFromGraveyard => $"return {name} from your graveyard to your hand",
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.ExileUntil => $"exile target permanent until {name} leaves the battlefield", // 610.3
             CardEffect.MoveZoneTo when e.Word == "targetCreatureYouControl" && e.Destination == Zone.Exile => "exile target creature you control",

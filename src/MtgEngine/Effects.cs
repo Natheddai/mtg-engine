@@ -187,8 +187,11 @@ public static class EffectHooks
             new SelectorContext(src.Id, SourceYou(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
     }
 
+    /// <summary>TEST-ONLY ablation (E8a row 3): "enchanted or equipped" sees nothing attached.</summary>
+    internal static bool TestIgnoreAttachedBy;
     private static List<CharView> AttachedViews(GameObject host, GameState state, CardDatabase cards)
     {
+        if (TestIgnoreAttachedBy) return new();
         var r = new List<CharView>();
         foreach (var id in state.Battlefield)
             if (id != host.Id && state.Objects.TryGetValue(id, out var a) && HostOf(a, state)?.Id == host.Id)

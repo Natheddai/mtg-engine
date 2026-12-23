@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+
 namespace MtgEngine;
 
 /// <summary>E8a (ruling ENGINE-2026-12-23-e8a-storied-statics).</summary>
@@ -36,6 +41,33 @@ public sealed partial class GameEngine
             if (v.Types.Contains("Artifact") || v.Subtypes!.Contains("Saga") || v.Supertypes!.Contains("Legendary")) n++;
         }
         return n >= 3;
+    }
+
+    /// <summary>TEST-ONLY ablation (row 4): the card is found wherever it is now, not only in the graveyard it went to.</summary>
+    internal static bool TestDiedCardAnywhere;
+    /// <summary>E8a row 4 (400.7e, 603.10a): the object the permanent `oldId` became when it died, if it is still that card in its owner's
+    /// graveyard. A token's is gone (111.7), and a card that left the graveyard and came back is a new object (400.7).</summary>
+    private int? DiedCardInGraveyard(int? oldId)
+    {
+        if (oldId is not int old) return null;
+        for (int k = _log.Count - 1; k >= SandboxLogFloor; k--)
+            if (_log[k] is ObjectMovedZoneEvent mv && mv.OldObjectId == old)
+            {
+                int id = mv.NewObject.Id;
+                if (TestDiedCardAnywhere) return State.Objects.Values.Where(o => o.DefinitionId == mv.NewObject.DefinitionId && o.OwnerIndex == mv.NewObject.OwnerIndex && o.Zone != Zone.Hand).Select(o => (int?)o.Id).LastOrDefault();
+                return mv.NewObject.Zone == Zone.Graveyard && State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Graveyard && !o.IsToken
+                    && State.Players[o.OwnerIndex].Graveyard.Contains(id) ? id : null;
+            }
+        return null;
+    }
+
+    /// <summary>TEST-ONLY: several permanents go to the graveyard in one event (a trigger group, as one "destroy all" is).</summary>
+    internal void TestMoveTogether(params int[] ids)
+    {
+        OpenGroup(ExileGroupKind, State, ids.ToImmutableHashSet());
+        ContinueMoves(ids.Select(id => new MoveIntent(id, Zone.Graveyard, null, "test hook", null, false, false, null)).ToImmutableArray(), new CloseGroupTail(ExileGroupKind, NoTail.Instance));
+        if (Paused()) return;
+        Pending = null; AutoAdvance();
     }
 
     internal static bool HasLandPlayLeft(PlayerState p) => p.LandsPlayedThisTurn < 1 + (TestNoExtraLands ? 0 : p.ExtraLandsThisTurn);

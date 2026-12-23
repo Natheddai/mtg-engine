@@ -1181,6 +1181,7 @@ public sealed class V06Checker
         if (t.ValueKind != JsonValueKind.Object) return null;
         if (V06Tables.IsGraveyardCardTargetShapeV33(t)) return "graveyardCard";
         if (kind == "activated" && Canon(t) == "{\"self\":true}") return "self";
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.IsTriggerObjectRef(t)) return "diedCard"; // E8a row 4
         if (kind == "spell" && ListWord(t) is "targetCreatureYouControl" or "movedByPreviousEffect") return "word";
         if (kind == "triggered" && effect.TryGetProperty("until", out _) && V06Tables.IsExileUntilTargetShape(t)) return "exileUntil";
         return null;
@@ -1209,6 +1210,9 @@ public sealed class V06Checker
                     return Bad("moveZone of {self: true} is implemented only from a graveyard ability (zone graveyard) to its owner's hand");
                 if (until != null || delay != null || under != null || flags) return Bad("moveZone of this card from your graveyard takes no under/until/delayUntil/flags");
                 return true;
+            case "diedCard":
+                return !isList && owner.TryGetProperty("trigger", out var dtr) && dtr.ValueKind == JsonValueKind.Object && V06Tables.DiedCardReturnOk(dtr, e) ? true
+                    : Bad("moveZone of the trigger object: only the card of another permanent that died, to its owner's hand, is implemented");
             case "exileUntil":
                 if (kind != "triggered" || dest != "exile" || until != "sourceLeaves") return Bad("moveZone of a chosen permanent: only a triggered exile 'until' sourceLeaves is implemented");
                 if (delay != null || under != null || flags) return Bad("exile until ~ leaves takes no under/delayUntil/flags");

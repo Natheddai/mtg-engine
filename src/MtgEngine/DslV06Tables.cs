@@ -1243,7 +1243,7 @@ public sealed record V06Tables(
         if (node == "addCounters" && S(e, "kind") != "p1p1") return false;
         return !(node is "pump" or "grantKeyword") || !e.TryGetProperty("duration", out _) || S(e, "duration") == "untilEndOfTurn";
     }
-    private static bool IsTriggerObjectRef(System.Text.Json.JsonElement s)
+    internal static bool IsTriggerObjectRef(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.String ? s.GetString() == "triggerObject"
             : s.ValueKind == System.Text.Json.JsonValueKind.Object && s.EnumerateObject().Count() == 2 && s.TryGetProperty("of", out var o) && o.ValueKind == System.Text.Json.JsonValueKind.String && o.GetString() == "permanent"
               && s.TryGetProperty("ref", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.String && r.GetString() == "triggerObject";
@@ -1529,6 +1529,15 @@ public sealed record V06Tables(
     public static string[] SelfFromGraveyardCostsNot => new[] { "removeCounters", "tap", "untap" };
     public static string[] SelfFromGraveyardSelfCostsNot => new[] { "discard", "sacrifice" };
 
+    /// <summary>E8a row 4 (manifest zoneReturns.diedCard): "whenever another [creature] dies, return it to its owner's hand": the one effect
+    /// of a trigger that sees another permanent die ("one or more" and a second event have no single card), without flags or later slots.</summary>
+    internal static bool DiedCardReturnOk(System.Text.Json.JsonElement trigger, System.Text.Json.JsonElement e)
+    {
+        static string? S(System.Text.Json.JsonElement x, string f) => x.TryGetProperty(f, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        return S(trigger, "on") == "dies" && !trigger.TryGetProperty("orOn", out _) && !trigger.TryGetProperty("oneOrMore", out _)
+            && (trigger.TryGetProperty("watcherSource", out var src) || trigger.TryGetProperty("source", out src)) && src.ValueKind == System.Text.Json.JsonValueKind.Object && S(src, "of") == "permanent"
+            && S(e, "destination") == "hand" && e.EnumerateObject().All(p => p.Name is "node" or "destination" or "target");
+    }
     private static Dictionary<string, object> ZoneReturnsManifest() => new()
     {
         ["since"] = DslVocabulary.Batch6a3Since,
@@ -1555,6 +1564,10 @@ public sealed record V06Tables(
             ["delayUntil"] = ZoneReturnDelay, ["after"] = "moveZone.targetCreatureYouControl", ["afterDestination"] = "exile" },
         // "Any number of target ...": the spell's targeted list effect's selector may hold quantity {kind: upTo} with no `n` (601.2c, 115.1d).
         ["targetQuantity"] = new Dictionary<string, object> { ["kinds"] = new[] { "upTo" }, ["shapes"] = new[] { "moveZone.targetCreatureYouControl" } },
+        // E8a row 4: a triggered ability's only effect, on a trigger of `event` alone (not "one or more") whose source is `sourceOf`: the card
+        // the trigger object became returns to its owner's hand. No other slot or flag.
+        ["diedCard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["kind"] = "triggered", ["event"] = "dies", ["sourceOf"] = "permanent", ["node"] = "moveZone",
+            ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["ref"] = "triggerObject" }, ["destinations"] = new[] { "hand" } },
         // A trigger source "this creature or a commander you control": `anyOf` of exactly these two members (either order), any event.
         ["triggerSourceAnyOf"] = new Dictionary<string, object> {
             ["members"] = new object[] { new Dictionary<string, object> { ["self"] = true }, new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["commander"] = true } } },

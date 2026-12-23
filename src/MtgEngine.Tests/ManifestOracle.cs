@@ -1317,6 +1317,7 @@ public sealed class ManifestOracle
         var sfg = zr.GetProperty("selfFromGraveyard");
         if (kind == Str(sfg, "kind") && Canon(t) == Canon(sfg.GetProperty("target"))) return "self";
         if (kind == "spell" && ZrWord(t, zr) is string w && (w == ZrAfterWord(zr) || w == ZrMovedWord(zr))) return "word";
+        if (Prop(zr, "diedCard", out var dc) && InVersion(dc) && kind == Str(dc, "kind") && Canon(t) == Canon(dc.GetProperty("target"))) return "diedCard"; // E8a row 4
         var eu = zr.GetProperty("exileUntil");
         if (kind == Str(eu, "kind") && Prop(effect, "until", out _) && ZrOfModeFields(t, eu.GetProperty("target"))) return "exileUntil";
         return null;
@@ -1343,6 +1344,13 @@ public sealed class ManifestOracle
             if (Str(owner, "zone") != Str(sfg, "zone") || dest == null || !Has(sfg.GetProperty("destinations"), dest)) return No();
             if (until != null || delay != null || under != null || flags) return No();
             return true;
+        }
+        if (w == "diedCard")
+        {
+            var dc = zr.GetProperty("diedCard");
+            return !isList && Prop(owner, "trigger", out var tr) && Str(tr, "on") == Str(dc, "event") && !Prop(tr, "orOn", out _) && !Prop(tr, "oneOrMore", out _)
+                && Prop(tr, "source", out var ts) && Str(ts, "of") == Str(dc, "sourceOf") && dest != null && Has(dc.GetProperty("destinations"), dest)
+                && e.EnumerateObject().All(x => x.Name is "node" or "destination" or "target") || No();
         }
         if (w == "exileUntil")
         {
