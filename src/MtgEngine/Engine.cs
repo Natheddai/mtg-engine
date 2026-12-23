@@ -1708,11 +1708,11 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Test hook (slice F): move an object as "another effect" would (no shipped effect moves a card out of exile).</summary>
-    internal void TestMoveObject(int objectId, Zone to)
+    internal void TestMoveObject(int objectId, Zone to, bool keepQuestion = false) // keepQuestion (0.3.56): the pending question stays, as asked
     {
         if (State.IsGameOver) return;
         MoveZone(objectId, to, null, "test hook");
-        if (Paused()) return;
+        if (Paused() || keepQuestion) return;
         Pending = null;
         AutoAdvance();
     }

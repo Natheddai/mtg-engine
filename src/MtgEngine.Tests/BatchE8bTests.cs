@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE8bTests
 {
     internal const string V = DslVocabulary.Batch8bSince;
-    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone", "dawn-of-hope", "ancestral-katana", "brainstone" };
+    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone", "dawn-of-hope", "ancestral-katana", "brainstone", "dains-company" };
     private static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8b-" + f + ".json"));
     private static string Bear(string id, string color, string subtypes) => B1ProtectionTests.CreatureCard(id, 2, 2, "", color, "", subtypes);
     private static readonly string Sword = B1ProtectionTests.EquipmentCard("e8_sword", B1ProtectionTests.EquipAbility("{0}"));
@@ -32,6 +32,7 @@ public static class BatchE8bTests
             "{\"id\":\"e8_census\",\"oracleId\":\"e8_census\",\"name\":\"e8_census\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":" + list + "}]}") + "]}");
         Add(Shape("heralds-horn").Replace("herald_s_horn", "e8_horn").Replace("{3}", "{0}"));
         Add(Shape("gathering-stone").Replace("gathering_stone", "e8_stone").Replace("{4}", "{0}"));
+        Add(Shape("dains-company").Replace("dain_s_company", "e8_company").Replace("{R}{W}", "{0}"));
         // Dáin's Company's look on an entry trigger
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[{\"id\":\"e8_scout\",\"oracleId\":\"e8_scout\",\"name\":\"e8_scout\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},"
             + "\"effects\":[{\"node\":\"lookTop\",\"count\":4,\"take\":{\"filter\":{\"of\":\"card\",\"anySubtypes\":[\"Goblin\",\"Equipment\"]},\"upTo\":1},\"rest\":\"bottomRandom\"}]}]}]}");
@@ -42,7 +43,9 @@ public static class BatchE8bTests
             Perm("e8_doubler", "Artifact", doubler), B3ManaTests.Fili,
             Perm("e8_tonic", "Artifact", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"gainLife\",\"amount\":2" + you + "}]}"),
             Perm("e8_treasure", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[" + B3ManaTests.AddMana(",\"color\":\"R\",\"amount\":1") + "]}"),
-            Bear("e8_samurai", "W", "\"Samurai\""), Bear("e8_warrior", "R", "\"Warrior\""),
+            Perm("e8_echo_eq", "Artifact", "{\"kind\":\"static\",\"static\":\"extraTrigger\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Equipment\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\"}"),
+            Perm("e8_echo_dw", "Artifact", "{\"kind\":\"static\",\"static\":\"extraTrigger\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"subtypes\":[\"Dwarf\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\"}"),
+            Bear("e8_dwarf", "R", "\"Dwarf\""), Bear("e8_samurai", "W", "\"Samurai\""), Bear("e8_warrior", "R", "\"Warrior\""),
             Perm("e8_prism", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[" + B3ManaTests.AddMana(",\"color\":\"G\",\"amount\":1") + "]}"),
             B1ProtectionTests.CreatureCard("e8_link", 4, 5, "", "W", "\"lifelink\"", "\"Cat\""), B1ProtectionTests.CreatureCard("e8_linkping", 2, 5,
                 "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"of\":\"player\",\"controller\":\"opponent\",\"mode\":\"each\"}}]}", "W", "\"lifelink\"", "\"Cat\"")) + "]}");
@@ -636,6 +639,73 @@ public static class BatchE8bTests
         Attack(poor, One(poor, "e8_samurai"));
         Assert.True(Next<OptionalEffectRequest>(poor) == null && Queued(poor, KatanaReflex) == 0 && poor.Log.OfType<TriggerQueuedEvent>().Any(t => t.Trigger.DefinitionId == "ancestral_katana"), "triggered, but it can't be paid");
         Finish(poor);
+    }
+
+    /// <summary>603.2d, 603.12 (review b87e790): with "triggers an additional time" for Equipment, the Katana's attack trigger triggers twice and each
+    /// asks for its own {1}; each "when you do" triggers once, not twice. Paying once: one.</summary>
+    [MtgTest]
+    public static void Test_E8b_Katana_WhenYouDo_NotDoubled()
+    {
+        foreach (bool both in new[] { true, false })
+        {
+            var eng = Setup(48255, 2, new[] { "ancestral_katana", "e8_samurai", "e8_echo_eq" }, Array.Empty<string>());
+            int sam = One(eng, "e8_samurai");
+            Lands(eng, 3);
+            Attack(eng, sam);
+            Assert.Equal(2, eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId == "ancestral_katana" && t.Trigger.TriggerName != KatanaReflex), "the attack trigger twice (603.2d)");
+            foreach (bool yes in new[] { true, both })
+            {
+                Answer(eng, yes);
+                if (eng.Pending is ManaSourcesRequest q) Ok(eng.SubmitDecision(new ManaSourcesResponse(q.RequestId, 0, q.Suggested)));
+            }
+            Assert.True(Next<OptionalEffectRequest>(eng) == null, "asked twice");
+            Assert.Equal(both ? 2 : 1, Queued(eng, KatanaReflex), "one 'when you do' for each payment, never two");
+            Assert.Equal((int?)sam, Host(eng, One(eng, "ancestral_katana")), "attached");
+            Finish(eng);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ part 6: Dáin's Company
+    /// <summary>The card itself: lifelink only beside another Dwarf (611.3a), then its look: a Dwarf or Equipment card taken, the rest bottomed; nothing
+    /// taken is allowed; with Dwarves' triggers doubled (603.2d) it looks twice, the second time at the next four.</summary>
+    [MtgTest]
+    public static void Test_E8b_Company()
+    {
+        bool Link(GameEngine e, int id) => EffectHooks.HasKeyword(O(e, id), "lifelink", e.State, e.Cards);
+        foreach (bool take in new[] { true, false })
+        {
+            var eng = Setup(48270, 2, Array.Empty<string>(), new[] { "e8_dwarf" }, "e8_company", "e8_dwarf", "e8_red", "e8_sword");
+            _ = Hand(eng, "e8_company");
+            DigTo(eng, d => d == "e8_sword");
+            var lib = Lib(eng);
+            Cast(eng, "e8_company");
+            var q = Next<LibraryLookRequest>(eng) ?? throw new Exception("a look is asked");
+            Assert.True(q.Cards.SequenceEqual(lib.Take(4)) && q.Eligible.SequenceEqual(lib.Take(4).Where(x => O(eng, x).DefinitionId is "e8_dwarf" or "e8_sword" or "e8_company")), "the top four; Dwarf and Equipment cards");
+            int co = One(eng, "e8_company"), hand = HandSize(eng);
+            Assert.False(Link(eng, co), "their Dwarf doesn't count, nor does it count itself");
+            Ok(Look(eng, q, take ? Ids(lib[0]) : Ids(), Ids()));
+            Assert.Equal(hand + (take ? 1 : 0), HandSize(eng), "taken or not");
+            Assert.True(Lib(eng).Length == lib.Length - (take ? 1 : 0) && Lib(eng).Take(lib.Length - 4).SequenceEqual(lib.Skip(4)), "the rest are on the bottom");
+            _ = Next<LibraryLookRequest>(eng);
+            int dwarf = Hand(eng, "e8_dwarf");
+            eng.TestMoveObject(dwarf, Zone.Battlefield);
+            Assert.True(Link(eng, co) && !Link(eng, One(eng, "e8_dwarf")), "lifelink beside another Dwarf, for itself only");
+            eng.TestMoveObject(One(eng, "e8_dwarf"), Zone.Graveyard);
+            Assert.False(Link(eng, co), "and no longer");
+            Finish(eng);
+        }
+        var two = Setup(48271, 2, new[] { "e8_echo_dw" }, Array.Empty<string>(), "e8_company");
+        _ = Hand(two, "e8_company");
+        var l = Lib(two);
+        Cast(two, "e8_company");
+        foreach (int skip in new[] { 0, 4 })
+        {
+            var q = Next<LibraryLookRequest>(two) ?? throw new Exception("two looks");
+            Assert.True(q.Cards.SequenceEqual(l.Skip(skip).Take(4)), "the first four went to the bottom before the second look");
+            Ok(Look(two, q, Ids(), Ids()));
+        }
+        Assert.True(Next<LibraryLookRequest>(two) == null, "twice, not more");
+        Finish(two);
     }
 
     /// <summary>400.7, 608.2b, 701.3b: in response to the reflexive ability the creature or the Equipment leaves: nothing is attached, nothing

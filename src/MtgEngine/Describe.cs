@@ -334,7 +334,7 @@ public static class Describe
             },
             CardEffect.EffectList when e.List is { } el => ListText(el, name, db, targetSpec, eventKind), // 0.3.46 (v0.30, D81)
             CardEffect.Discard => e.Value == 1 ? "discard a card" : $"discard {NumberWord(e.Value)} cards", // 0.3.48 (701.9)
-            CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false)} from among them and put it into your hand"
+            CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {(Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false) is var ln ? Article(ln) + " " + ln : "")} from among them and put it into your hand"
                 + (e.Word == "bottomRandom" ? "; put the rest on the bottom in a random order" : e.Word == "topOrGraveyard" ? "; if you don't, you may put the card into your graveyard" : ""), // E8b (701.20e)
             CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
             CardEffect.PutBackOnTop => $"put {(e.Value == 1 ? "a card" : NumberWord(e.Value) + " cards")} from your hand on top of your library{(e.Value == 1 ? "" : " in any order")}", // E8b (401.4)

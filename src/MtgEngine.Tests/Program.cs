@@ -62,6 +62,7 @@ public static class Program
         if (args[0] == "check-card" && args.Length >= 2) { TestHelpers.EmbeddedOnly = true; return CheckCard.RunFile(args[1]); } // D0: reads only its argument
         if (args[0] == "describe" && args.Length >= 2) return Describe.RunFile(args[1]);
         if (args[0] == "schema-diff" && args.Length >= 3) return SchemaDiff.RunFiles(args[1], args[2]);
+        if (args[0] == "fuzz-shard") return FuzzTests.Shard(ulong.Parse(args[1]), ulong.Parse(args[2])); // 0.3.56: seeds [from, to) of the 1000 games, so a local run can be split; env ONLY46=1: only those with shape cards
         if (args[0] == "fuzz-digest") // 0.3.32: per-seed log digests; `fuzz-digest [path] [hide-new-offers] [exclude-multitype] [exclude-batch1] [exclude-batch2] [exclude-batch3] [restore-0.3.39] [restore-0.3.40] [exclude-batch4] [restore-0.3.41]`
             return FuzzTests.RunDigest(args.Length >= 2 && args[1] != "-" ? args[1] : null, args.Skip(2).Contains("hide-new-offers"), args.Skip(2).Contains("exclude-multitype"), args.Skip(2).Contains("exclude-batch1"), args.Skip(2).Contains("exclude-batch2"), args.Skip(2).Contains("exclude-batch3"), args.Skip(2).Contains("restore-0.3.39"), args.Skip(2).Contains("restore-0.3.40"), args.Skip(2).Contains("exclude-batch4"), args.Skip(2).Contains("restore-0.3.41"), excludeShapes: args.Skip(2).Contains("exclude-shapes"));
         if (args[0] == "preview-cost") return PreviewTests.RunCost(int.Parse(args[1]), int.Parse(args[2]), args.Length >= 4 ? int.Parse(args[3]) : 128); // 0.3.41: prints only
