@@ -1314,7 +1314,7 @@ public static partial class FuzzTests
         Console.WriteLine("FUZZ-SHAPES " + string.Join(" ", ShapeIds.Select(i => i[ShapePrefix.Length..] + "=" + reach.ShapesPlayed.GetValueOrDefault(i))));
         Console.WriteLine("FUZZ-SHAPES-USE " + string.Join(" ", ShapeIds.Select(i => $"{i[ShapePrefix.Length..]}={reach.ShapesCast.GetValueOrDefault(i)}/{reach.ShapesUsed.GetValueOrDefault(i)}"))); // casts/abilities used
         zero.AddRange(ShapeIds.Where(i => !reach.ShapesPlayed.ContainsKey(i)));
-        zero.AddRange(ShapePool().Where(d => d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) && HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
+        zero.AddRange(ShapePool().Where(d => (d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9b-", StringComparison.Ordinal)) && HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
         if (zero.Count > 0) throw new Exception("fuzz reach floor failed (count 0): " + string.Join(", ", zero));
     }
@@ -1360,7 +1360,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9b-" };
     private static List<CardDefinition>? _shapes;
     internal static int Shard(ulong a, ulong b)
     {

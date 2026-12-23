@@ -8,9 +8,9 @@ namespace MtgEngine;
 /// <summary>E9b (ruling ENGINE-2026-12-23-e9b, walkthrough 2026-12-23): triggers, targets and mass effects.</summary>
 public sealed partial class GameEngine
 {
-    /// <summary>TEST-ONLY ablations (BatchE9bTests): the number matched is used as the number destroyed; anything this ability destroyed counts;
+    /// <summary>TEST-ONLY ablations (BatchE9bTests): indestructible permanents are destroyed; a victim exiled instead isn't counted;
     /// victims leave one event at a time.</summary>
-    [Flags] internal enum E9bAblation { None = 0, CountMatched = 1, CountMovesOnly = 2, OneByOne = 4 }
+    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4 }
     internal E9bAblation TestE9bAblation { get; set; }
 
     private const string DestroyGroupKind = "destroyGroup";
@@ -21,7 +21,7 @@ public sealed partial class GameEngine
     private bool RunDestroyGroup(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
         var sources = new HashSet<int>(State.ReplacementEffects.Select(r => r.SourceObjectId));
-        var victims = GroupNow(run, e.GroupSelector!).Where(id => !HasKeyword(State.Objects[id], Keywords.Indestructible)).OrderBy(id => sources.Contains(id) ? 1 : 0).ToImmutableArray();
+        var victims = GroupNow(run, e.GroupSelector!).Where(id => (TestE9bAblation & E9bAblation.IndestructibleToo) != 0 || !HasKeyword(State.Objects[id], Keywords.Indestructible)).OrderBy(id => sources.Contains(id) ? 1 : 0).ToImmutableArray();
         if (next is AbilityEffectsTail n) next = n with { Run = n.Run with { DestroyVictims = (n.Run.DestroyVictims ?? ImmutableArray<int>.Empty).AddRange(victims) } };
         if (victims.IsEmpty) return RunTail(next, null);
         int cause = run.StackId < 0 ? -1 : run.StackId;
@@ -37,12 +37,11 @@ public sealed partial class GameEngine
     private int DestroyedThisWay(AbilityRun run)
     {
         if (run.DestroyVictims is not { } vs) return 0;
-        if ((TestE9bAblation & E9bAblation.CountMatched) != 0) return vs.Length;
         int cause = run.StackId < 0 ? -1 : run.StackId, count = 0;
         var mine = vs.ToHashSet();
         for (int k = _log.Count - 1; k >= SandboxLogFloor; k--)
-            if (_log[k] is ObjectMovedZoneEvent { FromZone: Zone.Battlefield } mv && mv.CauseStackId == cause && mv.Reason == "destroyed" && mv.NewObject.Zone != Zone.Battlefield
-                && (mine.Contains(mv.OldObjectId) || (TestE9bAblation & E9bAblation.CountMovesOnly) != 0)) count++;
+            if (_log[k] is ObjectMovedZoneEvent { FromZone: Zone.Battlefield } mv && mv.CauseStackId == cause && mv.Reason == "destroyed" && mv.NewObject.Zone != Zone.Battlefield && mine.Contains(mv.OldObjectId)
+                && ((TestE9bAblation & E9bAblation.GraveyardOnly) == 0 || mv.NewObject.Zone == Zone.Graveyard)) count++;
         return count;
     }
 }
