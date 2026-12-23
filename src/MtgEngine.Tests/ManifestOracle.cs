@@ -449,6 +449,10 @@ public sealed class ManifestOracle
         // 0.3.45 (manifest v06.staticAmountNodes): an amount object in power/toughness only on these nodes.
         if (V.TryGetProperty("staticAmountNodes", out var san) && !Has(san.GetProperty("nodes"), node))
             foreach (var pf in new[] { "power", "toughness" }) if (Prop(a, pf, out var pv) && pv.ValueKind == JsonValueKind.Object) Bad("Unimplemented");
+        // E8a row 2 (manifest v06.ruleStaticWhile): these nodes' `while` is one of the listed conditions, from `since`.
+        if (V.TryGetProperty("ruleStaticWhile", out var rsw) && Has(rsw.GetProperty("nodes"), node) && Prop(a, "while", out var rsc)
+            && !(InVersion(rsw) && Str(rsc, "condition") is string rcc && Has(rsw.GetProperty("conditions"), rcc))) Bad("Unimplemented");
+        if (node == "grantKeyword" && Str(a, "keyword") == "ward" && !Prop(a, "cost", out _)) Bad("Slot"); // 0.3.36: a granted ward names its cost
         var allowed = rule.GetProperty("allowed"); var required = rule.GetProperty("required");
         foreach (var f in V.GetProperty("abilityKinds").GetProperty("static").GetProperty("fields").EnumerateObject().Select(p => p.Name))
         {
@@ -587,6 +591,12 @@ public sealed class ManifestOracle
                 {
                     string pos = Str(spec, "position")!;
                     // 0.3.49 (manifest v06.zoneReturns): "this creature or a commander you control", and a zone return's target, ride whole.
+                    // E8a row 2 (manifest v06.selfOrAnother): exactly {self: true} and a watcher source with other: true, on the listed events alone.
+                    if (pos == "triggerSource" && V.TryGetProperty("selfOrAnother", out var soa) && InVersion(soa) && Has(soa.GetProperty("events"), Str(owner, "on") ?? "") && !Prop(owner, "orOn", out _)
+                        && v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 1 && Prop(v, "anyOf", out var som) && som.ValueKind == JsonValueKind.Array && som.GetArrayLength() == 2
+                        && som.EnumerateArray().Count(m => m.ValueKind == JsonValueKind.Object && m.EnumerateObject().Count() == 1 && Flag(m, "self")) == 1
+                        && som.EnumerateArray().Any(m => m.ValueKind == JsonValueKind.Object && Str(m, "of") == "permanent" && Flag(m, "other") && m.EnumerateObject().All(x => Has(soa.GetProperty("fields"), x.Name))))
+                    { Selector(som.EnumerateArray().First(m => Flag(m, "other")), pos, out _); break; }
                     if (pos == "triggerSource" && ZrOn(out var zrs) && ZrSelfOrCommander(v, zrs)) break;
                     if (pos == "target" && kind != null && Str(owner, "node") == "moveZone" && ZrOn(out var zrt) && ZrTargetKind(v, kind, owner, zrt) is string zk)
                     { lastWord = zk == "word" ? ZrWord(v, zrt) : null; break; }
@@ -638,7 +648,7 @@ public sealed class ManifestOracle
                     // you control": of and mode as given, only `fields`, at least one of `requiredOneOf` non-empty; no word.
                     if (ok && w == null && pos == "staticAffected" && V.TryGetProperty("filteredAffected", out var fa) && InVersion(fa) && Str(owner, "static") is string fst
                         && Has(fa.GetProperty("nodes"), fst) && Str(v, "of") == Str(fa, "of") && Str(v, "mode") == Str(fa, "mode")
-                        && v.EnumerateObject().All(x => Has(fa.GetProperty("fields"), x.Name))
+                        && v.EnumerateObject().All(x => Has(fa.GetProperty("fields"), x.Name) || Prop(fa, "fieldsSince", out var faf) && Prop(faf, x.Name, out var fav) && int.Parse(fav.GetString()!.Split('.')[1]) <= minor)
                         && fa.GetProperty("requiredOneOf").EnumerateArray().Any(r => Prop(v, r.GetString()!, out var rv) && rv.ValueKind == JsonValueKind.Array && rv.GetArrayLength() > 0)) break;
                     // 0.3.46 (manifest v06.playerOrPlaneswalker): a dealsDamage recipient "a player or planeswalker", exactly that selector.
                     if (ok && w == null && pos == "damageRecipient" && V.TryGetProperty("playerOrPlaneswalker", out var pp) && InVersion(pp)

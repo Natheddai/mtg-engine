@@ -8,5 +8,35 @@ public sealed partial class GameEngine
 
     /// <summary>Row 8 (305.2, 305.2a-b): the one reader of "how many lands may this player play this turn": one, plus what was granted.
     /// Used by the offer list and by the play check.</summary>
+    /// <summary>TEST-ONLY ablations (E8a row 1): no story is ever given; an open trigger group doesn't delay the check; the check waits
+    /// for state-based actions.</summary>
+    internal static bool TestNoStory, TestStoryLate;
+
+    /// <summary>E8a row 1 (702.195a, c): a player with a storied permanent and three or more permanents that are artifacts, Sagas or
+    /// legendary (each counted once) has an enduring story from this moment. Asked after every committed event or simultaneous group,
+    /// before that event's triggers are looked for and before state-based actions; never in replay (the logged event is the fact).</summary>
+    private void CheckStory(bool atSba = false)
+    {
+        if (_group != null || TestNoStory || TestStoryLate && !atSba) return;
+        if (!Cards.AnyStoried && !State.ContinuousEffects.Any(e => e.Keyword == Keywords.Storied)) return;
+        foreach (var p in State.Players)
+            if (p.IsAlive && !p.HasEnduringStory && StoryHolds(p.Index)) Append(new EnduringStoryEvent(0, p.Index));
+    }
+    /// <summary>TEST-ONLY (check-card): give a player the designation, logged like the real one.</summary>
+    internal void TestGiveStory(int player) => Append(new EnduringStoryEvent(0, player));
+    private bool StoryHolds(int player)
+    {
+        if (State.Battlefield.Length < 3 || !State.Battlefield.Any(id => State.Objects.TryGetValue(id, out var o)
+                && HasKeyword(o, Keywords.Storied) && Ctl(o) == player)) return false;
+        int n = 0;
+        foreach (var id in State.Battlefield)
+        {
+            if (!State.Objects.TryGetValue(id, out var o) || Ctl(o) != player) continue;
+            var v = Amounts.PermanentCandidate(o, State, Cards, colors: false).View;
+            if (v.Types.Contains("Artifact") || v.Subtypes!.Contains("Saga") || v.Supertypes!.Contains("Legendary")) n++;
+        }
+        return n >= 3;
+    }
+
     internal static bool HasLandPlayLeft(PlayerState p) => p.LandsPlayedThisTurn < 1 + (TestNoExtraLands ? 0 : p.ExtraLandsThisTurn);
 }

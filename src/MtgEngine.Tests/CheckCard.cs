@@ -630,7 +630,8 @@ public static class CheckCard
               else if (TestB3GateBasicAblation == B3CheckerAblation.None && !LandDeck(def.Cost, 20).Contains(b, StringComparer.OrdinalIgnoreCase) && b != other0 && !need.Contains(b)) need.Add(b);
               gi++;
           } }
-        if (statics.Count > 0 || (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0)
+        if (CheckCardHelpers.NeedsStory(def)) need.Add(CheckCardHelpers.StoryId); // E8a: two artifacts
+        if (statics.Count > 0 || CheckCardHelpers.NeedsStory(def) || (def.Replacements ?? Enumerable.Empty<ReplacementDef>().ToList()).Count > 0)
         {
             // Duration/static/replacement cards stock the complement basic (colored
             // buddies) plus any named while-permanent the gate needs (castable via
@@ -829,7 +830,8 @@ public static class CheckCard
                      && t.Condition == null) // 0.3.37: a v0.6 intervening-if the smoke game may not meet (TriggerConditionTests pin both ways)
                 throw new Exception($"trigger ({t.Event}) never placed on the stack");
         }
-        string staticNote = (def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) + ValidateGraveyardStatics(db, eng, def, me) : "";
+        string storyNote = OpenStory(eng, db, def, me); // E8a: gates closed before the enduring story, open after it
+        string staticNote = storyNote + ((def.Statics != null && def.Statics.Count > 0) ? ValidateStaticPump(db, eng, def, me) + ValidateGraveyardStatics(db, eng, def, me) : "");
         string replNote = (def.Replacements != null && def.Replacements.Count > 0) ? ValidateReplacements(db, eng, def, me) : "";
         Validate(eng);
         string watchNote = (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source != null) ? SmokeWatchers(db, def) : "";
@@ -931,6 +933,16 @@ public static class CheckCard
                 && c.Replacements == null && c.Activated == null && c.Cost != null && c.Cost.Total <= 4 && c.Toughness >= 2
                 && drivable.All(t => Fits(c, t.Source!)))
             .OrderBy(c => c.Id == "grizzly" ? 0 : 1).ThenBy(c => c.Cost!.Total).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault();
+        if (probeDef == null && drivable.Count > 0 && drivable.All(t => t.On(TriggerEvent.EntersBattlefield) && !t.Source!.AnyOf.IsDefaultOrEmpty && t.Source.AnyOf.Any(x => x.Self)))
+        { // E8a: "~ or another ... enters": its own entry is the event
+            var own = NewGame(db, LandDeck(def.Cost, 20).Concat(TestHelpers.Deck((def.Id, 4))).ToList(), 2004);
+            TestHelpers.KeepAllMulligans(own); TestHelpers.AdvanceRamping(own, 7);
+            SetupPaid(own, 0, def.Id);
+            int placed = own.Log.OfType<TriggerPlacedEvent>().Count(e => e.DefinitionId == def.Id);
+            if (placed != drivable.Count) throw new Exception($"watcher trigger placed {placed} times on the card's own entry, expected {drivable.Count}");
+            Validate(own);
+            return "; watcher trigger(s) driven by the card's own entry";
+        }
         if (probeDef == null) return "; watcher trigger(s) not driven (no probe creature matches their source)";
         string land = LandFor(def.Cost), pland = LandFor(probeDef.Cost);
         // 0.3.42 (§6): a castFromGraveyard trigger needs a matching card in its controller's graveyard to be put on the stack (603.3d).
@@ -1688,6 +1700,8 @@ public static class CheckCard
         if (CheckCardHelpers.AffectedSubtypes(def) != null)
         {
             int ab = SetupPaid(eng, 0, CheckCardHelpers.AffectedId(def));
+            foreach (var s in statics.Where(CheckCardHelpers.AffectsTokensOrAttached)) AssertTokenOrAttached(db, eng, def, s, ab);
+            statics = statics.Where(s => !CheckCardHelpers.AffectsTokensOrAttached(s)).ToList();
             var sel = statics.Where(s => s.Target != null && s.Target.StartsWith("{", StringComparison.Ordinal)).ToList();
             bool Inside(ContinuousEffectEntry e, int o) => !TestF3Ablation && Selectors.Matches(EffectHooks.ParseSelectorCached(e.Target), Amounts.FullCandidate(eng.State.Objects[o], eng.State, db),
                 new SelectorContext(e.SourceObjectId, EffectHooks.DerivedController(eng.State.Objects[e.SourceObjectId], eng.State, db)));
@@ -1826,6 +1840,32 @@ public static class CheckCard
             note += "; turn gate closed";
         }
         return note;
+    }
+
+    /// <summary>E8a row 3 (613.4c): the entry applies to a creature that is a token with an Equipment attached (as far as its selector asks
+    /// for each), and to neither a nontoken nor an unattached one: read on copies of the state, nothing is played.</summary>
+    private static void AssertTokenOrAttached(CardDatabase db, GameEngine eng, CardDefinition def, StaticDef s, int ab)
+    {
+        var sel = EffectHooks.ParseSelectorCached(s.Target);
+        foreach (var e in eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && e.Node == s.Node && e.Target == s.Target))
+        {
+            bool Applies(bool token, bool attached)
+            {
+                var st = eng.State; var o = st.Objects[ab] with { IsToken = token };
+                st = st with { Objects = st.Objects.SetItem(ab, o) };
+                if (attached)
+                {
+                    int nid = st.NextObjectId;
+                    var eq = new GameObject(nid, CheckCardHelpers.AttachmentId, 1, 1, Zone.Battlefield) { AttachedTo = new Target(TargetType.Permanent, ab) };
+                    st = st with { Objects = st.Objects.SetItem(nid, eq), Battlefield = st.Battlefield.Add(nid), NextObjectId = nid + 1 };
+                }
+                return EffectHooks.EntryAppliesTo(e, o, st, db);
+            }
+            bool tokenOk = sel.Token ?? true;
+            if (!Applies(tokenOk, true)) throw new Exception($"live: entry #{e.Id} ({e.Node}) does not apply to an equipped {(tokenOk ? "token" : "nontoken")}");
+            if (sel.Token != null && Applies(!tokenOk, true)) throw new Exception($"live: entry #{e.Id} ({e.Node}) ignores `token`");
+            if (sel.AttachedBy != null && Applies(tokenOk, false)) throw new Exception($"live: entry #{e.Id} ({e.Node}) applies with nothing attached");
+        }
     }
 
     private static void AssertStaticNotLive(CardDatabase db, GameEngine eng, CardDefinition def, StaticDef s, int buddy, int sourceId, string phase)
@@ -1994,6 +2034,24 @@ public static class CheckCard
 
     /// <summary>Put a named permanent onto the battlefield under the player's
     /// control, ramping until its exact cost is payable (colors included).</summary>
+    /// <summary>E8a rows 1-2 (702.195a, 611.3a): before the enduring story none of the gated statics applies; two artifacts later (three with
+    /// the storied legendary card itself) its controller has the story, the opponent doesn't, and an attackCost is charged.</summary>
+    private static string OpenStory(GameEngine eng, CardDatabase db, CardDefinition def, int sourceId)
+    {
+        if (!CheckCardHelpers.NeedsStory(def)) return "";
+        if (eng.State.Players[0].HasEnduringStory) throw new Exception("enduring story before three artifacts, Sagas or legendary permanents");
+        var gated = (def.Statics ?? new List<StaticDef>()).Where(s => s.WhileCond?.Contains("enduringStory", StringComparison.Ordinal) == true).ToList();
+        foreach (var s in gated) AssertStaticNotLive(db, eng, def, s, sourceId, sourceId, "before the story");
+        bool tax = def.RuleStatics?.Any(r => r.Node == "attackCost") == true;
+        if (tax && !eng.AttackCostOf(0).IsZero) throw new Exception("attackCost charged before the enduring story");
+        bool storied = def.Keywords?.Contains(Keywords.Storied) == true && def.IsLegendary;
+        for (int i = 0; i < 2 && storied; i++) SetupNamed(eng, db, 0, CheckCardHelpers.StoryId);
+        if (!storied) eng.TestGiveStory(0); // the card reads a story it can't give itself
+        if (!eng.State.Players[0].HasEnduringStory || eng.State.Players[1].HasEnduringStory) throw new Exception("enduring story: expected the controller alone to have it (702.195a)");
+        if (tax && eng.AttackCostOf(0).IsZero) throw new Exception("attackCost not charged with the enduring story");
+        return "; enduring story ok";
+    }
+
     private static int SetupNamed(GameEngine eng, CardDatabase db, int player, string defId)
     {
         TestHelpers.DrawUntilHas(eng, player, defId, 1);

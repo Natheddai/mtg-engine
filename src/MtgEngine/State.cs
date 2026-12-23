@@ -75,7 +75,9 @@ public sealed record PlayerState(
     // gives no priority in cleanup, so nothing is cast between 514.2 and then). Omitted when false.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CantCastThisTurn = false,
     // E8a row 8 (305.2): additional land plays granted this turn (Explore), set by AdditionalLandEvent, ended at the next turn's start.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExtraLandsThisTurn = 0
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExtraLandsThisTurn = 0,
+    // E8a row 1 (702.195a-b): the enduring story designation, set by EnduringStoryEvent and never removed.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasEnduringStory = false
 )
 {
     public bool IsAlive => !HasLost && !HasLeft;

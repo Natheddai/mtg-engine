@@ -322,7 +322,7 @@ public static class DslVocabulary
     /// <summary>0.3.37 (ruling 6233943 §9 Q4, D70, H3): keyword values from a later schema MINOR, wherever a keyword is named in a v0.6+
     /// file (card `keywords`, grants, token keywords, selector `keywords`); Vocabulary before it. shroud and cant_be_blocked are
     /// retro-gated at 0.25 (they came with card batch 1); every new keyword gets an entry here (manifest `keywordsSince`).</summary>
-    public static readonly Dictionary<string, string> KeywordsSince = new(StringComparer.Ordinal) { ["cant_be_blocked"] = Batch1Since, ["shroud"] = Batch1Since };
+    public static readonly Dictionary<string, string> KeywordsSince = new(StringComparer.Ordinal) { ["cant_be_blocked"] = Batch1Since, ["shroud"] = Batch1Since, ["storied"] = Batch8aSince };
     public static readonly string[] ParamKeywords = { "landwalk", "protection" }; // 0.3.36: keyword abilities with a parameter (from / walk)
     public static readonly string[] ProtectionQualities = { "colorsOutsideCommanderIdentity" }; // 0.3.36 (702.16h): `from.quality`
     /// <summary>0.3.36: a keyword the card/static layer accepts: a plain name, or (v0.6+ only) a canonical parameterised form made by the
@@ -1252,12 +1252,14 @@ public static partial class DslLoader
             case "attackCost":
                 if (Str("target") != "eachCreature") { why = "attackCost affects each creature only (its affected selector)"; return false; }
                 if (Str("defender") != "you") { why = "attackCost: defender 'you' only (attacks on planeswalkers are not implemented)"; return false; }
-                if (Str("duration") != "whileSourceRemains") { why = "attackCost: duration whileSourceRemains only"; return false; }
-                if (a.TryGetProperty("while", out _) || a.TryGetProperty("whileV06", out _)) { why = "attackCost with a while condition not implemented"; return false; }
+                // E8a row 2: "as long as you have an enduring story" (Dain), the one condition read (V06Tables.RuleStaticConditions).
+                string? aw = Str("duration") == "asLongAs" && Str("whileV06") is { Length: > 0 } wj && V06Tables.IsRuleStaticWhile(wj) ? wj : null;
+                if (aw == null && Str("duration") != "whileSourceRemains") { why = "attackCost: duration whileSourceRemains, or asLongAs with enduringStory, only"; return false; }
+                if (aw == null && (a.TryGetProperty("while", out _) || a.TryGetProperty("whileV06", out _))) { why = "attackCost with this while condition not implemented"; return false; }
                 ManaCost cost;
                 try { cost = ManaCost.Parse(Str("cost")); } catch (FormatException fe) { why = $"attackCost cost: {fe.Message}"; return false; }
                 if (cost.IsZero) { why = "attackCost needs a non-zero cost"; return false; }
-                rs = new RuleStaticDef("attackCost", cost, "you");
+                rs = new RuleStaticDef("attackCost", cost, "you", While: aw);
                 return true;
             case "cantCast": // 0.3.42 (§4; 101.2): "Each player can't cast more than one spell each turn." (Rule of Law)
                 if (a.TryGetProperty("affected", out _)) { why = "cantCast names its players in `players`, not `affected`"; return false; }

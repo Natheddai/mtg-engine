@@ -36,7 +36,8 @@ public sealed record SeatView(
     ImmutableArray<CardView> Graveyard,
     ImmutableArray<CardView> CommandZone,
     ImmutableArray<CommanderDamageView> CommanderDamageTaken,
-    ImmutableArray<CommanderCastView> CommanderCasts);
+    ImmutableArray<CommanderCastView> CommanderCasts,
+    bool HasEnduringStory = false); // E8a (702.195b): public information
 
 public sealed record CardView(int ObjectId, string DefinitionId);
 public sealed record CommanderDamageView(int CommanderKey, string DefinitionId, int Amount);
@@ -199,7 +200,7 @@ public sealed partial class GameEngine
             (p.CommanderDamage ?? ImmutableList<CommanderDamageTaken>.Empty).OrderBy(c => c.Key)
                 .Select(c => new CommanderDamageView(c.Key, CommanderDefId(c.Key), c.Amount)).ToImmutableArray(),
             (p.CommanderCasts ?? ImmutableList<CommanderCount>.Empty).OrderBy(c => c.Key)
-                .Select(c => new CommanderCastView(c.Key, CommanderDefId(c.Key), c.Casts)).ToImmutableArray())).ToImmutableArray();
+                .Select(c => new CommanderCastView(c.Key, CommanderDefId(c.Key), c.Casts)).ToImmutableArray(), p.HasEnduringStory)).ToImmutableArray();
 
         if ((TestViewAblation & ViewAblation.LeakOpponentHandDef) != 0)
         {

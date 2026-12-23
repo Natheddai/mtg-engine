@@ -223,6 +223,7 @@ public sealed partial class GameEngine
         var withSeq = proposed with { Seq = _seq++ };
         var before = State;
         CommitLogged(withSeq);
+        if (withSeq is not (ObjectMovedZoneEvent or TokenCreatedEvent)) CheckStory(); // E8a (702.195c); a move or token: once its copy is applied, in DetectWatchers
         DetectB2Triggers(withSeq, before); // 0.3.37 (v0.26): cast / tapped / target triggers (never in replay: I7)
         if (withSeq is TurnStartedEvent ts) Append(new PlayerTurnBeganEvent(0, ts.ActivePlayer, ts.TurnNumber)); // 0.3.1: 302.6 marks
         return withSeq;
@@ -951,6 +952,7 @@ public sealed partial class GameEngine
             Append(new CopiedEvent(0, new CopyEntry(cid, ev.NewObject.Id,
                 copy.CopiedDefId, copy.ExceptKeywords.ToImmutableOrNull(), copy.ExceptTypes.ToImmutableOrNull(), ev.Seq)));
         }
+        CheckStory(); // E8a (702.195c): before this move's own triggers
         DetectZoneTriggers(ev, deferEnter && (TestJAblation & JAblation.PerMoveEntryTriggers) == 0 ? EnterMode.SkipEnter : EnterMode.All);
         if (ev.FromZone == Zone.Battlefield)
         {
@@ -4069,6 +4071,7 @@ public sealed partial class GameEngine
     /// second order request is asked. Returns true when the loop should re-run from the top.</summary>
     private bool SbaStep()
     {
+        CheckStory(atSba: true); // E8a (702.195a, "any time"): the last chance before state-based actions, for a change no seam above saw
         if (_sbaMark != null && GameSerialization.StatesEqual(_sbaMark, State))
         {
             Append(new GameEndedEvent(0, null)); // 104.4b: a draw for the whole game; the loop top tears down (clears the mark)
@@ -5049,6 +5052,7 @@ public sealed partial class GameEngine
                     Append(new CopiedEvent(0, new CopyEntry(cid, nid, snap.CopiedDefId, snap.ExceptKeywords.ToImmutableOrNull(), snap.ExceptTypes.ToImmutableOrNull(), tev.Seq)));
                     DetectStaticEntry(nobj, tev.Seq);
                     DetectReplacementEntry(nobj, tev.Seq);
+                    CheckStory(); // E8a (702.195c)
                     DetectTokenEntryTriggers(nobj, tev.Seq);
                     WatchCreated(tev, ts0); // E1: after the CopiedEvent, so watchers see the copy (603.6a, 707.2)
                     var ttail = new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.CopyToken, null, null);

@@ -526,6 +526,9 @@ public sealed class V06Checker
                 break;
             case "selector":
                 {
+                    // E8a row 2 (manifest selfOrAnother): "~ or another nontoken Dwarf you control enters".
+                    if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.SelfOrAnother(v) is JsonElement soa
+                        && ctx.Owner is System.Text.Json.JsonElement soo && V06Tables.IsEntersOnly(soo)) { Selector(soa, "triggerSource", out _); break; }
                     // 0.3.49 (v0.33, D84): "this creature or a commander you control" (manifest zoneReturns.triggerSourceAnyOf) rides whole.
                     if (spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch6a3Since) && V06Tables.IsSelfOrCommanderSource(v)) break;
                     // 0.3.49 (v0.33, D84): a zone return's target (manifest zoneReturns) is checked whole by ZoneReturnShape.
@@ -579,7 +582,7 @@ public sealed class V06Checker
                     // 0.3.45 (v0.29, §3): a modifyPT / grantKeyword / grantAbility static's filtered affected (manifest filteredAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch5Since)
                         && ctx.Owner is System.Text.Json.JsonElement fae && fae.TryGetProperty("static", out var fan) && fan.ValueKind == JsonValueKind.String
-                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v))
+                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v, InVersion(DslVocabulary.Batch8aSince)))
                         break;
                     // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)
@@ -1426,7 +1429,7 @@ public sealed class V06Checker
                             // 0.3.36 (v0.25, §5): host, turn and controls-with-a-selector ride whole (`whileV06`); the static's entry
                             // carries them and EffectHooks.StaticConditionHolds reads them at each application (611.3a).
                             string? wc = (string?)w["condition"];
-                            bool whole = wc is "host" or "turn";
+                            bool whole = wc is "host" or "turn" or "enduringStory";
                             if (wc == "controls" && w["selector"] is JsonNode wsel) { using var wd = JsonDocument.Parse(wsel.ToJsonString()); whole = ControlsDefinition(wd.RootElement) == null; }
                             if (whole) { a["whileV06"] = w.ToJsonString(); a.Remove("while"); }
                             else a["while"] = ReduceCondition(w);

@@ -384,7 +384,8 @@ public sealed record TriggerDef(
 /// has no layer (613): the rule that it changes reads it from the permanents on the battlefield (EffectHooks.EffectiveRuleStatics,
 /// which removeAllAbilities wipes). attackCost (508.1d, 508.1h): each creature attacking its controller (Player "you") costs Cost.
 /// cantCast (§4, 101.2): each player (Player "eachPlayer") can't cast more than N spells each turn (Rule of Law, N = 1).</summary>
-public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0);
+public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? While = null); // E8a row 2: the ability's condition (v0.6 JSON; EffectHooks.EffectiveRuleStatics)
 
 public sealed record StaticDef(
     string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)
@@ -600,6 +601,7 @@ public static class Keywords
     public const string CantAttack = "cant_attack";
     public const string CantBlock = "cant_block";
     public const string Shroud = "shroud"; // 0.3.36 (702.18)
+    public const string Storied = "storied"; // E8a row 1 (702.195a)
     public const string CantBeBlocked = "cant_be_blocked"; // 0.3.36: "can't be blocked" (509.1b), a declared non-CR keyword like cant_block
     // 0.3.36: parameterised keywords live in the same set as canonical strings (walkthrough 2026-12-11 §2); not listed as names.
     /// <summary>0.3.41 (O-48, 509.1b): "can't be blocked except by N or more creatures", by keyword: menace (702.111b) needs 2. Read
@@ -630,6 +632,10 @@ public sealed class CardDatabase
     public bool TryGet(string id, out CardDefinition? def) => _byId.TryGetValue(id, out def);
 
     public IEnumerable<CardDefinition> All => _byId.Values;
+    /// <summary>E8a row 1: whether any card has or statically gives storied (702.195a); CheckStory also looks at effects now applying.</summary>
+    internal bool AnyStoried => _anyStoried ??= _byId.Values.Any(d => d.Keywords?.Contains(Keywords.Storied) == true || d.GrantedKeywords?.Contains(Keywords.Storied) == true
+        || d.Statics?.Any(x => x.Keyword == Keywords.Storied) == true);
+    private bool? _anyStoried;
     public int Count => _byId.Count;
 
     public static CardDatabase FromJson(string json) => DslLoader.LoadFromJson(json);

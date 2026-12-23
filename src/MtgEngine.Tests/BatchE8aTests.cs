@@ -75,6 +75,7 @@ public static partial class BatchE8aTests
     }
     private static void Cast(GameEngine e, string id, bool resolve = true)
     {
+        if (resolve && TestHelpers.HandCardOf(e, 0, id) < 0) { TestHelpers.DrawUntilHas(e, 0, id); LeaveForced.Until(e, x => LeaveForced.PriorityFor(x, 0, true)); }
         TestHelpers.Cast(e, 0, TestHelpers.HandCardOf(e, 0, id));
         if (resolve) LeaveForced.Until(e, x => LeaveForced.PriorityFor(x, 0, true));
     }

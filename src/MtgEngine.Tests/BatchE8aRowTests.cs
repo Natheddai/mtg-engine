@@ -9,14 +9,18 @@ namespace MtgEngine.Tests;
 
 public static partial class BatchE8aTests
 {
-    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith" };
+    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield" };
     private static string Card(string id, string types, string extra)
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + types + "]" + extra + "}";
     private static string Creature(string id, int p, int t, string subtypes = "\"Bear\"", string more = "")
         => Card(id, "\"Creature\"", ",\"subtypes\":[" + subtypes + "],\"power\":" + p + ",\"toughness\":" + t + more);
     private static readonly string[] Extra =
     {
-        Creature("e8_bear", 2, 2),
+        Creature("e8_bear", 2, 2), Creature("e8_dwarf", 1, 1, "\"Dwarf\""),
+        Card("e8_rock", "\"Artifact\"", ""), Card("e8_relic", "\"Artifact\"", ",\"supertypes\":[\"Legendary\"]"),
+        Card("e8_press", "\"Enchantment\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"changeTypes\",\"addTypes\":[\"Artifact\"],\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\"}]"),
+        Card("e8_kill", "\"Instant\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
+        Card("e8_twin", "\"Sorcery\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
     };
 
     private static GameEngine Setup(ulong seed, string[] mine, string[] theirs, params string[] spells)
@@ -84,5 +88,152 @@ public static partial class BatchE8aTests
             Fails(Test_E8a_Row9_AxeTokenEquips, "an Axe without its bonus");
         }
         finally { _db = saved; }
+    }
+
+    // ------------------------------------------------------------------ row 1, the enduring story (702.195a-c)
+    private static bool Story(GameEngine e, int p = 0) => e.State.Players[p].HasEnduringStory;
+    private static int Stories(GameEngine e) => e.Log.Count(x => x is EnduringStoryEvent);
+    private static void Drop(GameEngine e, int id) { e.TestMoveObject(id, Zone.Graveyard); Settle(e); }
+
+    [MtgTest] public static void Test_E8a_Row1_NeedsAStoriedPermanentAtThatMoment()
+    {
+        var eng = Setup(8111, new[] { "e8_rock", "e8_rock", "e8_rock" }, Array.Empty<string>(), "thorin_oakenshield", "e8_rock");
+        Assert.False(Story(eng), "three artifacts, nobody storied");
+        foreach (var id in All(eng, "e8_rock").Take(2)) Drop(eng, id);
+        Cast(eng, "thorin_oakenshield");
+        Assert.False(Story(eng), "Thorin and one artifact: two");
+        Cast(eng, "e8_rock");
+        Assert.True(Story(eng), "the third"); Assert.False(Story(eng, 1), "the opponent has none"); Assert.Equal(1, Stories(eng), "one event");
+        foreach (var id in All(eng, "e8_rock").Append(One(eng, "thorin_oakenshield"))) Drop(eng, id);
+        Assert.True(Story(eng), "for the rest of the game (702.195a), with every storied permanent gone");
+        Finish(eng);
+        int turn = eng.State.TurnNumber; LeaveForced.Until(eng, e => e.State.TurnNumber > turn + 1); Assert.True(Story(eng) && Stories(eng) == 1, "turns later, once");
+        Assert.True(eng.ViewFor(1).Seats[0].HasEnduringStory, "the player view shows it");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row1_EachPermanentCountsOnce()
+    {
+        var eng = Setup(8112, new[] { "thorin_oakenshield", "e8_relic" }, Array.Empty<string>(), "e8_rock");
+        Assert.False(Story(eng), "a legendary artifact is one permanent");
+        Cast(eng, "e8_rock"); Assert.True(Story(eng), "three permanents");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row1_BothPlayers_AndOnlyYourPermanents()
+    {
+        var eng = Setup(8113, new[] { "thorin_oakenshield", "e8_rock" }, new[] { "fili_the_pathfinder", "e8_rock", "e8_rock" }, "e8_rock");
+        Assert.True(Story(eng, 1) && !Story(eng), "each counts only their own permanents");
+        Cast(eng, "e8_rock"); Assert.True(Story(eng) && Story(eng, 1), "both have it (702.195b)"); Assert.Equal(2, Stories(eng), "one each");
+        Finish(eng);
+    }
+    /// <summary>A change that isn't a move: creatures become artifacts (layer 4), and the count is there.</summary>
+    [MtgTest] public static void Test_E8a_Row1_TypeChangeGivesIt()
+    {
+        var eng = Setup(8114, new[] { "thorin_oakenshield", "e8_bear", "e8_bear" }, Array.Empty<string>(), "e8_press");
+        Assert.False(Story(eng), "one legendary permanent");
+        Cast(eng, "e8_press"); Assert.True(Story(eng), "three artifacts now");
+        Finish(eng);
+    }
+    /// <summary>Ruling 2026-06-29: the second Thorin is the third permanent; the legend rule comes after the story.</summary>
+    private static void LegendRule()
+    {
+        var eng = Setup(8115, new[] { "thorin_oakenshield", "e8_rock" }, Array.Empty<string>(), "thorin_oakenshield");
+        Assert.False(Story(eng), "two permanents");
+        int from = eng.Log.Count;
+        Cast(eng, "thorin_oakenshield");
+        Assert.Equal(1, All(eng, "thorin_oakenshield").Count, "the legend rule (704.5j)");
+        Assert.True(Story(eng), "the story was given first");
+        var since = eng.Log.Skip(from).ToList();
+        Assert.True(since.FindIndex(e => e is EnduringStoryEvent) < since.FindIndex(e => e is StateBasedActionsEvent), "before state-based actions");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row1_ThirdLegendDiesAtOnce() => LegendRule();
+    [MtgTest] public static void Test_E8a_Row1_Ablation()
+    {
+        GameEngine.TestNoStory = true;
+        try { Fails(LegendRule, "no story"); } finally { GameEngine.TestNoStory = false; }
+    }
+
+    // ------------------------------------------------------------------ row 2, while you have an enduring story
+    private static void Fili()
+    {
+        var eng = Setup(8121, new[] { "fili_the_pathfinder", "e8_bear" }, new[] { "e8_bear" }, "e8_rock", "e8_dwarf", "e8_twin");
+        int fili = One(eng, "fili_the_pathfinder"), foe = One(eng, "e8_bear", 1);
+        int Tokens() => All(eng, "Dwarf").Count;
+        Assert.Equal(1, Tokens(), "his own entry, one token; the Bear that entered with him isn't a Dwarf");
+        Assert.Equal((2, 2), PT(eng, fili), "no story yet");
+        Cast(eng, "e8_dwarf"); Settle(eng); Assert.Equal(2, Tokens(), "another nontoken Dwarf (the Dwarf tokens make none)");
+        TestHelpers.DrawUntilHas(eng, 0, "e8_twin"); Settle(eng);
+        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "e8_twin"), fili); Settle(eng);
+        Assert.Equal(3, Tokens(), "a token copy of Fili triggers for itself, and only itself"); Assert.Equal(1, All(eng, "fili_the_pathfinder").Count, "the legend rule");
+        fili = One(eng, "fili_the_pathfinder");
+        Cast(eng, "e8_rock"); Assert.False(Story(eng), "two"); Cast(eng, "e8_rock"); Assert.True(Story(eng), "three");
+        Assert.Equal((3, 3), PT(eng, fili), "+1/+1"); Assert.Equal((3, 3), PT(eng, One(eng, "Dwarf")), "every creature you control"); Assert.Equal((2, 2), PT(eng, foe), "not the opponent's");
+        Drop(eng, All(eng, "e8_rock")[0]); Assert.Equal((3, 3), PT(eng, fili), "still");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row2_Fili() => Fili();
+    [MtgTest] public static void Test_E8a_Row2_Ablation_ConditionIgnored()
+    {
+        EffectHooks.TestIgnoreStaticCondition = true;
+        try { Fails(Fili, "condition ignored: Fili"); Fails(DainTax, "condition ignored: Dain"); Fails(ThorinWard, "condition ignored: Thorin"); } finally { EffectHooks.TestIgnoreStaticCondition = false; }
+    }
+    private static GameEngine TheirsPlusRock(ulong seed, string legend, params string[] spells)
+        => CostModifierTests.SetupWith(Db(), "plateau", 2, seed, new[] { (0, new[] { "e8_bear", "e8_bear" }), (1, new[] { legend, "e8_rock" }) }, new[] { (1, "e8_rock") }, spells);
+    /// <summary>The opponent's third permanent, put onto the battlefield during player 0's main phase.</summary>
+    private static void TheirRock(GameEngine eng)
+    {
+        TestHelpers.DrawUntilHas(eng, 1, "e8_rock"); Settle(eng);
+        eng.TestMoveObject(TestHelpers.HandCardOf(eng, 1, "e8_rock"), Zone.Battlefield); Settle(eng);
+    }
+    private static void DainTax()
+    {
+        var eng = TheirsPlusRock(8122, "dain_lord_of_the_iron_hills");
+        var bears = All(eng, "e8_bear");
+        DeclareAttackersRequest Dar() { int t = eng.State.TurnNumber; LeaveForced.Until(eng, e => e.State.TurnNumber > t && LeaveForced.PriorityFor(e, 0, true)); return TestHelpers.PassToDeclare(eng, 0); }
+        SubmitResult Attack(DeclareAttackersRequest d) => eng.SubmitDecision(new DeclareAttackersResponse(d.RequestId, 0, bears.Select(b => new AttackAssignment(b, 1)).ToImmutableArray()));
+        Assert.True(Attack(Dar()).Ok, "attack"); Assert.False(eng.Pending is AttackCostRequest, "no tax before the story");
+        LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, false) || e.Pending is PriorityActionRequest);
+        foreach (var b in bears.Where(b => !OnBf(eng, b)).ToList()) throw new Exception("setup: a bear died");
+        TheirRock(eng); Assert.True(Story(eng, 1), "their story");
+        Assert.True(eng.AttackCostOf(0).IsZero, "attacking the player without Dain is free");
+        var dar = Dar(); Assert.True(Attack(dar).Ok, "legal");
+        var q = eng.Pending as AttackCostRequest ?? throw new Exception("no attack cost asked");
+        Assert.Equal("{2}", q.Cost.ToString(), "{1} for each of two attackers, locked in (508.1h)");
+        LeaveForced.Until(eng, e => e.Pending is PriorityActionRequest);
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row2_DainTax() => DainTax();
+    private static void ThorinWard()
+    {
+        var eng = TheirsPlusRock(8123, "thorin_oakenshield", "e8_kill");
+        int thorin = One(eng, "thorin_oakenshield", 1), rock = One(eng, "e8_rock", 1), bear = One(eng, "e8_bear");
+        bool Ward(int id) => EffectHooks.EffectiveKeywords(O(eng, id), eng.State, eng.Cards).Contains("ward:{1}");
+        Assert.False(Ward(thorin) || Ward(rock), "no ward before the story");
+        TheirRock(eng);
+        Assert.True(Ward(thorin) && Ward(rock), "artifacts and creatures"); Assert.False(Ward(bear), "only that player's");
+        Assert.False(Ward(eng.State.Battlefield.First(x => O(eng, x).DefinitionId == "plateau" && O(eng, x).ControllerIndex == 1)), "not lands");
+        TestHelpers.DrawUntilHas(eng, 0, "e8_kill"); Settle(eng);
+        var pr = (PriorityActionRequest)eng.Pending!;
+        Assert.True(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, "e8_kill"))).Ok, "cast");
+        var options = ((TargetSelectionRequest)eng.Pending!).Options;
+        Assert.True(options.Where(x => x.Id == thorin).All(x => x.WardCost?.ToString() == "{1}"), "targeting Thorin costs {1} more (702.21a)");
+        Assert.True(options.Single(x => x.Id == bear).WardCost == null, "your own Bear doesn't");
+        Settle(eng); Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row2_ThorinWard() => ThorinWard();
+    [MtgTest] public static void Test_E8a_Row2_LoaderOracleDescribe()
+    {
+        var bad = new List<string>();
+        AgreeOn(bad, "dain-lord-of-the-iron-hills", "attackCost", "modifyPT", "enduringStory", "turn", "asLongAs", "whileSourceRemains");
+        AgreeOn(bad, "fili-the-pathfinder", "dies", "attacks", "entersBattlefield", "Dwarf");
+        AgreeOn(bad, "thorin-oakenshield", "grantKeyword", "removeKeyword", "changeTypes", "enduringStory", "Land");
+        string dain = CardOf("dain-lord-of-the-iron-hills"), story = "{\"condition\":\"enduringStory\"}";
+        foreach (var w in new[] { "{\"condition\":\"not\",\"of\":" + story + "}", "{\"condition\":\"all\",\"of\":[" + story + "]}", "{\"condition\":\"any\",\"of\":[" + story + "," + story + "]}", "{\"condition\":\"turn\",\"whose\":\"you\"}", "{\"condition\":\"controlsCommander\"}" })
+            foreach (var c in new[] { dain, CardOf("fili-the-pathfinder"), CardOf("thorin-oakenshield") }) Compare(bad, c.Replace(story, w, StringComparison.Ordinal), "0.36", w);
+        None(bad);
+        string T(string id) => Describe.Card(Db().Get(id), Db());
+        Assert.True(T("fili_the_pathfinder").Contains("Whenever F\u00EDli the Pathfinder or another nontoken Dwarf you control enters the battlefield, create a 2/2 red Dwarf creature token.", StringComparison.Ordinal), T("fili_the_pathfinder"));
+        Assert.True(T("thorin_oakenshield").Contains("Artifacts and creatures you control have ward {1} as long as you have an enduring story.", StringComparison.Ordinal), T("thorin_oakenshield"));
+        Assert.True(T("dain_lord_of_the_iron_hills").Contains("As long as you have an enduring story, creatures can't attack you unless their controller pays {1}", StringComparison.Ordinal), T("dain_lord_of_the_iron_hills"));
     }
 }

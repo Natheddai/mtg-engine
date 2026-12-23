@@ -580,6 +580,7 @@ public static class Describe
     /// <summary>0.3.42 (D77): a rule static's line (Ghostly Prison's Oracle wording for attackCost).</summary>
     private static string RuleStaticSentence(RuleStaticDef rs) => rs.Node switch
     {
+        "attackCost" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", " + char.ToLowerInvariant(RuleStaticSentence(rs with { While = null })[0]) + RuleStaticSentence(rs with { While = null })[1..],
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
         "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
         "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
@@ -609,7 +610,7 @@ public static class Describe
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);
         // 0.3.45 (v0.29, filteredAffected): "Other Samurai creatures you control".
-        if (d.RootElement.TryGetProperty("types", out _)) { string n = Noun(ParseSelector(json), true); return char.ToUpperInvariant(n[0]) + n[1..]; }
+        if (d.RootElement.TryGetProperty("types", out _) || d.RootElement.TryGetProperty("anyTypes", out _)) { string n = Noun(ParseSelector(json), true); return char.ToUpperInvariant(n[0]) + n[1..]; }
         var subs = d.RootElement.TryGetProperty("subtypes", out var se) ? se.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
         return subs.Count == 1 ? subs[0] + "s you control" : null;
     }
@@ -682,6 +683,7 @@ public static class Describe
         return kind switch
         {
             "turn" => r.TryGetProperty("whose", out var w) && w.GetString() == "opponent" ? "during an opponent's turn" : "during your turn",
+            "enduringStory" => "as long as you have an enduring story", // E8a
             "host" when sel != null => "as long as equipped creature is " + (sel.Commander == true ? "a commander"
                 : OnlySupertypes(sel) ? AndList(L(sel.Supertypes).Select(x => x.ToLowerInvariant()).ToList()) : ANoun(sel, false, false)),
             "controls" when sel != null => $"as long as you control {ANoun(sel, false, false)}",
@@ -973,7 +975,7 @@ public static class Describe
             _ => (t.Event is TriggerEvent.EntersBattlefield or TriggerEvent.Dies or TriggerEvent.LeavesBattlefield && t.OrOn == null ? "When " : "Whenever ")
                  + def.Name + " " + EventVerbs(t, def.IsCreature || def.Types == null || def.Name == "this creature", false),
         };
-        if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(t); // E1 (G1: a step trigger's source is "you")
+        if (t.Source != null && t.Event != TriggerEvent.FirstMainPhase) when = WatcherWhen(def, t); // E1 (G1: a step trigger's source is "you")
         if (t.IfControls != null) when += $", if you control {DefNoun(t.IfControls, db)}";
         if (t.RequiresCommander) when += ", if you control your commander";
         if (t.Condition != null) when += ", if " + CondPhrase(t.Condition);
@@ -981,7 +983,7 @@ public static class Describe
     }
 
     /// <summary>E1: "Whenever another nontoken Goblin creature you control dies"; "Whenever you cast an instant or sorcery spell".</summary>
-    private static string WatcherWhen(TriggerDef t)
+    private static string WatcherWhen(CardDefinition def, TriggerDef t)
     {
         var s = t.Source!;
         if (t.Event == TriggerEvent.CastSpell)
@@ -992,6 +994,8 @@ public static class Describe
         if (t.AmountAtLeast > 0) // 0.3.42 (v0.28): "Whenever a source you control deals 5 or more damage to a player"
             return $"Whenever a source{s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" }} {EventVerbs(t, false, false)}";
         bool creature = CreatureNoun(s);
+        if (!L(s.AnyOf).IsEmpty && s.AnyOf.Length == 2 && s.AnyOf.Any(x => x.Self) && s.AnyOf.FirstOrDefault(x => !x.Self) is { } rest) // E8a (and 0.3.49): "Whenever ~ or another nontoken Dwarf you control enters"
+            return $"Whenever {def.Name} or {ANoun(rest, false)} {EventVerbs(t, true, false)}";
         if (t.AtLeast > 0) return $"Whenever {NumberWord(t.AtLeast)} or more {Noun(s, true)} {EventVerbs(t, creature, true)}";
         if (t.OneOrMore) return $"Whenever one or more {Noun(s, true)} {EventVerbs(t, creature, true)} at once";
         return $"Whenever {ANoun(s, false)} {EventVerbs(t, creature, false)}";
@@ -1287,7 +1291,7 @@ public static class Describe
         else if (slots.Count == 0) slots.Add(new List<string> { "permanent" });
         if (s.Token == true) slots.Add(new List<string> { "token" });
         if (plural) slots[^1] = slots[^1].Select(Plural).ToList();
-        var words = pre.Concat(slots.Select(sl => OrList(sl))).ToList();
+        var words = pre.Concat(slots.Select(sl => plural && !L(s.AnyTypes).IsEmpty && ReferenceEquals(sl, slots[^1]) ? AndList(sl) : OrList(sl))).ToList(); // "artifacts and creatures you control"
         string noun = string.Join(" ", words);
         if (s.Name != null) noun += " named " + s.Name;
         if (ctl && of != "player")

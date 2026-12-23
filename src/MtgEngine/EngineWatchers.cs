@@ -98,6 +98,7 @@ public sealed partial class GameEngine
 
     private void DetectWatchers(TriggerGroup g)
     {
+        CheckStory(); // E8a (702.195c): the event or simultaneous group is complete, its triggers not yet looked for
         var left = g.Moves.Where(m => m.FromZone == Zone.Battlefield).ToList();
         if (left.Count > 0) DetectLeaveWatchers(left, (TestWatcherAblation & WatcherAblation.LiveLookBack) != 0 ? State : g.S0);
         var entered = g.Moves.Where(m => m.NewObject.Zone == Zone.Battlefield).Select(m => (m.NewObject.Id, m.Seq))

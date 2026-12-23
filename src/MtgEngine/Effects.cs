@@ -178,8 +178,25 @@ public static class EffectHooks
             : null;
         // I23: a static's "you" is its source's derived controller (a stolen anthem pumps the thief's team); retires the
         // D1 approximation "layers 5-7 read the stored controller".
-        return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, subs == null ? new CharView(controller, types) : new CharView(controller, types, subs)),
+        var cv = subs == null ? new CharView(controller, types) : new CharView(controller, types, subs);
+        // E8a row 3 (613.4c): "each creature token you control that's enchanted or equipped": the token flag and what is attached now
+        // (ids, layer-4 types and stored attachments only: layers 5-7 ask, none of them is read here).
+        if (sel is { Token: not null }) cv = cv with { IsToken = obj.IsToken };
+        if (sel is { AttachedBy: not null }) cv = cv with { Attached = AttachedViews(obj, state, cards) };
+        return sel != null && Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, obj.Id, cv),
             new SelectorContext(src.Id, SourceYou(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
+    }
+
+    private static List<CharView> AttachedViews(GameObject host, GameState state, CardDatabase cards)
+    {
+        var r = new List<CharView>();
+        foreach (var id in state.Battlefield)
+            if (id != host.Id && state.Objects.TryGetValue(id, out var a) && HostOf(a, state)?.Id == host.Id)
+            {
+                var (t, s) = DerivedTypes(a, state, cards);
+                r.Add(new CharView(DerivedController(a, state, cards), t, s.Select(SubtypeTable.Normalize).ToList()));
+            }
+        return r;
     }
 
     /// <summary>0.3.36 (109.5, INT-22): a static's "you": its source's derived controller on the battlefield, its owner in a graveyard
@@ -259,6 +276,7 @@ public static class EffectHooks
         switch (c.Kind)
         {
             case "turn": return TurnHolds(c.Whose!, you, state);
+            case "enduringStory": return you >= 0 && you < state.Players.Length && state.Players[you].HasEnduringStory; // E8a row 2 (702.195b); reads no characteristics
             case "host":
                 {
                     var h = HostOf(src, state);
@@ -796,7 +814,9 @@ public static class EffectHooks
     public static IReadOnlyList<RuleStaticDef> EffectiveRuleStatics(GameObject obj, GameState state, CardDatabase cards)
     {
         if (!TryEffectiveDef(obj, state, cards, out var def) || def?.RuleStatics == null) return Array.Empty<RuleStaticDef>();
-        return AbilityWiped(obj, state, cards) ? Array.Empty<RuleStaticDef>() : def.RuleStatics;
+        return AbilityWiped(obj, state, cards) ? Array.Empty<RuleStaticDef>()
+            : def.RuleStatics.All(r => r.While == null) ? def.RuleStatics
+            : def.RuleStatics.Where(r => r.While == null || StaticConditionHolds(r.While, obj, SourceYou(obj, state, cards, StoredCtl.Conditions), state, cards, inPass: false)).ToList(); // E8a row 2 (611.3a)
     }
 
     /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>

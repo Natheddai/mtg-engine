@@ -222,9 +222,9 @@ public sealed record V06Tables(
             // 0.3.23 (compiler report 563b1c0 finding 1): also effectCount, so a cost modifier can count tokens ("for each creature
             // token you control"); CostCountFields already listed it and Selectors reads it. The v0.17 JSON schema already allows
             // the field (schema-diff: no bump); only the legal positions grow.
-            ["token"] = new("bool", null, new[] { "triggerSource", "effectCount" }, Since: "0.9"),
+            ["token"] = new("bool", null, new[] { "triggerSource", "effectCount", "staticAffected" }, PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch8aSince }, Since: "0.9"),
             // G1 (schema v0.14): "artifact or creature": at least one of these types (types = all of them). Chosen targets only.
-            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search", CostAffected }, Since: "0.14"),
+            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search", CostAffected, "staticAffected" }, PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch8aSince }, Since: "0.14"),
             // I (schema v0.15): "Mountain or Plains card" (at least one of these subtypes) and a card's name (201.2). Search only.
             ["anySubtypes"] = new("enumlist", SubtypeTable.All, new[] { "search", CostAffected }, Since: "0.15"),
             // 0.3.21 (v0.16): a spell's colours, read from its mana cost (105.2, 202.2a). Cost modifiers only.
@@ -249,7 +249,7 @@ public sealed record V06Tables(
             ["ref"] = new("enum", new[] { "chosenTarget", "createdByPreviousEffect", "movedByPreviousEffect", "targetController", "triggerObject", "triggerPlayer" }, new[] { "attachment", "effectSource", "target" }, // 0.3.53: + attachment // 0.3.36: chosenTarget, triggerObject (v0.6-only words)
                 PositionsSince: new() { ["attachment"] = DslVocabulary.Batch7aSince, ["effectSource"] = DslVocabulary.Batch2Since }, ValuesSince: new() { ["triggerPlayer"] = DslVocabulary.Batch2Since, ["targetController"] = DslVocabulary.Batch5bSince }), // 0.3.46 (v0.30, INT-48): "its controller"  // 0.3.37: "that player"; damage `source`
             // 0.3.37 (v0.26, §3.2-3.3): "enchanted or equipped" (a permanent attached to it matches) and "creature or Vehicle" (any one).
-            ["attachedBy"] = new("selector", null, new[] { "conditionObject", "target", "triggerSource" }, new() { ["position"] = new[] { "attachedBy" } }, Since: DslVocabulary.Batch2Since),
+            ["attachedBy"] = new("selector", null, new[] { "conditionObject", "target", "triggerSource", "staticAffected" }, new() { ["position"] = new[] { "attachedBy" } }, PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch8aSince }, Since: DslVocabulary.Batch2Since),
             ["anyOf"] = new("selectors", null, new[] { "conditionObject", "target", "triggerSource" }, new() { ["position"] = new[] { "anyOfMember" } }, Since: DslVocabulary.Batch2Since),
             ["keywords"] = new("enumlist", DslVocabulary.Keywords, new[] { "triggerPartner" }, Since: DslVocabulary.Batch1Since, ValuesSince: new(DslVocabulary.KeywordsSince)), // 0.3.36: "with deathtouch"
             ["definition"] = new("string", null, new[] { "conditionObject" }),
@@ -425,6 +425,8 @@ public sealed record V06Tables(
             // 0.3.36 (v0.25, walkthrough 2026-12-11 §5.1): "as long as equipped creature is <quality>": the static's source is attached
             // and its host matches (printed/copied characteristics: no layer changes supertypes here, I21).
             ["host"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "while" }, true, Since: DslVocabulary.Batch1Since),
+            // E8a row 2 (702.195b): "as long as you have an enduring story": the source's controller has the designation.
+            ["enduringStory"] = new(new(), new[] { "while" }, true, Since: DslVocabulary.Batch8aSince),
             // 0.3.37 (v0.26, §6): "if it's enchanted or equipped": the ability's source is on the battlefield and matches (603.4).
             ["is"] = new(new() { ["selector"] = Sel("conditionObject", true) }, new[] { "interveningIf" }, true, Since: DslVocabulary.Batch2Since),
             // 0.3.42 (v0.28, §5; 603.4): "if it's the first combat phase of the turn" (Genji Glove).
@@ -961,7 +963,10 @@ public sealed record V06Tables(
         // 0.3.45 (v0.29, §2): the static nodes whose power/toughness may hold an amount object (static position); others keep integers.
         ["staticAmountNodes"] = new Dictionary<string, object> { ["nodes"] = StaticAmountNodes, ["since"] = DslVocabulary.Batch5Since },
         ["filteredAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5Since, ["of"] = "permanent", ["mode"] = "each",
-            ["fields"] = FilteredAffectedFields, ["requiredOneOf"] = new[] { "subtypes", "types" }, ["nodes"] = FilteredAffectedNodes },
+            ["fields"] = FilteredAffectedFields, ["requiredOneOf"] = new[] { "anyTypes", "subtypes", "types" }, ["nodes"] = FilteredAffectedNodes,
+            ["fieldsSince"] = FilteredAffectedFieldsSince }, // E8a rows 2-3
+        ["selfOrAnother"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["events"] = new[] { "entersBattlefield" }, ["fields"] = WatcherSourceFields.Where(f => f != "relation").ToArray() }, // E8a row 2
+        ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = new[] { "attackCost" }, ["conditions"] = RuleStaticConditions },
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
             ["fields"] = PlayerAffectedFields, ["nodes"] = PlayerAffectedNodes },
         // 0.3.42 (v0.28, §10; 603.12): Thorin's attach-then-reflexive pair, the one shape of node `reflexive` (IsAttachThenReflexiveShape).
@@ -1470,15 +1475,24 @@ public sealed record V06Tables(
     /// <summary>0.3.45 (v0.29, §3): the filtered static `affected` (manifest `filteredAffected`): of permanent, mode each, at least one of
     /// types/subtypes, the other fields from FilteredAffectedFields. It rides whole as the static's target (TeamMatches parses it).</summary>
     public static readonly string[] FilteredAffectedFields = { "controller", "mode", "notTypes", "of", "other", "subtypes", "types" };
+    /// <summary>E8a: "artifacts and creatures you control" (Thorin), "creature token that's enchanted or equipped" (Koll).</summary>
+    public static readonly Dictionary<string, string> FilteredAffectedFieldsSince = new() { ["anyTypes"] = DslVocabulary.Batch8aSince, ["attachedBy"] = DslVocabulary.Batch8aSince, ["token"] = DslVocabulary.Batch8aSince };
+    /// <summary>E8a row 2: the conditions a rule static's `while` may be (manifest `ruleStaticWhile`), and only alone.</summary>
+    public static readonly string[] RuleStaticConditions = { "enduringStory" };
+    public static bool IsRuleStaticWhile(string json)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(json);
+        return d.RootElement.TryGetProperty("condition", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.String && RuleStaticConditions.Contains(c.GetString()!, StringComparer.Ordinal);
+    }
     public static readonly string[] FilteredAffectedNodes = { "grantAbility", "grantKeyword", "modifyPT" };
     /// <summary>0.3.45 (v0.29): static nodes taking an amount object in power/toughness (manifest `staticAmountNodes`).</summary>
     public static readonly string[] StaticAmountNodes = { "modifyPT" };
-    public static bool IsFilteredAffectedShape(System.Text.Json.JsonElement s)
+    public static bool IsFilteredAffectedShape(System.Text.Json.JsonElement s, bool e8a = true)
     {
         static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
         static bool L(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Array && v.GetArrayLength() >= 1;
-        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "each" && (L(s, "subtypes") || L(s, "types"))
-               && s.EnumerateObject().All(p => FilteredAffectedFields.Contains(p.Name, StringComparer.Ordinal));
+        return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "each" && (L(s, "subtypes") || L(s, "types") || e8a && L(s, "anyTypes"))
+               && s.EnumerateObject().All(p => FilteredAffectedFields.Contains(p.Name, StringComparer.Ordinal) || e8a && FilteredAffectedFieldsSince.ContainsKey(p.Name));
     }
 
     /// <summary>0.3.42 (v0.28, §8, Reliquary Tower): a rule static's affected player "you" (manifest `playerAffected`): exactly
@@ -1569,6 +1583,19 @@ public sealed record V06Tables(
         return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "target"
                && s.EnumerateObject().All(p => ExileUntilTargetFields.Contains(p.Name, StringComparer.Ordinal));
     }
+    /// <summary>E8a row 2 (Fíli, 603.2c): "whenever ~ or another [selector] enters": {"anyOf":[{"self":true}, W]}, W a watcher source with
+    /// `other: true` (either order; manifest `selfOrAnother`). One trigger per permanent that enters, the card itself included. Returns W.</summary>
+    public static System.Text.Json.JsonElement? SelfOrAnother(System.Text.Json.JsonElement s)
+    {
+        if (s.ValueKind != System.Text.Json.JsonValueKind.Object || s.EnumerateObject().Count() != 1 || !s.TryGetProperty("anyOf", out var ao)
+            || ao.ValueKind != System.Text.Json.JsonValueKind.Array || ao.GetArrayLength() != 2) return null;
+        bool Self(System.Text.Json.JsonElement m) => m.ValueKind == System.Text.Json.JsonValueKind.Object && m.EnumerateObject().Count() == 1 && m.TryGetProperty("self", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
+        bool Other(System.Text.Json.JsonElement m) => IsWatcherShape(m) && !m.TryGetProperty("relation", out _) && m.TryGetProperty("other", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
+        return Self(ao[0]) && Other(ao[1]) ? ao[1] : Self(ao[1]) && Other(ao[0]) ? ao[0] : null;
+    }
+    /// <summary>The trigger event is entersBattlefield alone (the only one selfOrAnother is implemented for).</summary>
+    public static bool IsEntersOnly(System.Text.Json.JsonElement trigger) => trigger.ValueKind == System.Text.Json.JsonValueKind.Object
+        && trigger.TryGetProperty("on", out var on) && on.ValueKind == System.Text.Json.JsonValueKind.String && on.GetString() == "entersBattlefield" && !trigger.TryGetProperty("orOn", out _);
     /// <summary>{"anyOf":[{"self":true},{"of":"permanent","controller":"you","commander":true}]} (members in either order).</summary>
     public static bool IsSelfOrCommanderSource(System.Text.Json.JsonElement s)
     {
