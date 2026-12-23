@@ -1605,6 +1605,7 @@ public static partial class DslLoader
                         || (gpn.GetString() == "damage" && V06Tables.IsDamageEachShape(p.Value))
                         || (gpn.GetString() == "destroy" && V06Tables.IsDestroyGroupShape(p.Value)) // E9b
                         || (gpn.GetString() == "sacrifice" && V06Tables.IsPlayerSacrificeShape(p.Value)) // E9b
+                        || (gpn.GetString() == "moveZone" && (V06Tables.IsDiedCardOfSubtype(p.Value) || V06Tables.IsExileHostTarget(p.Value))) // E9b
                         || (gpn.GetString() == "tap" && V06Tables.IsPerOpponentTargetShape(p.Value)) // E9b
                         || (gpn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(p.Value)) // batch 7b
                         || (DslVocabulary.SpellGroupNodes.Contains(gpn.GetString()!) && V06Tables.IsSpellGroupShape(p.Value)) // 0.3.51 (v0.35): a spell's group rides whole
@@ -2213,12 +2214,25 @@ public static partial class DslLoader
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: ImmutableArray.Create(ce)));
             why = null;
         }
-        else if (v06Words && node == "moveZone" && e.TryGetProperty("target", out var dcEl) && V06Tables.IsTriggerObjectRef(dcEl))
+        else if (v06Words && node == "moveZone" && e.TryGetProperty("target", out var ehEl) && V06Tables.IsExileHostTarget(ehEl))
+        {
+            // E9b row 11 (603.10a): "when this is put into a graveyard from the battlefield, exile equipped creature".
+            if (delayed != null || partner != null || watch != null || ev != TriggerEvent.Dies || !V06Tables.IsExileHostShape(e))
+            { why = "moveZone of the equipped creature: only an exile when this is put into a graveyard from the battlefield is implemented"; return null; }
+            var he = new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.LeftHost, Destination: Zone.Exile);
+            td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
+                Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, ZoneReturnWords.LeftHost, List: ImmutableArray.Create(he)));
+            why = null;
+        }
+        else if (v06Words && node == "moveZone" && e.TryGetProperty("target", out var dcEl) && (V06Tables.IsTriggerObjectRef(dcEl) || V06Tables.IsDiedCardOfSubtype(dcEl)))
         {
             // E8a row 4 (603.10a, 400.7e): "whenever another [creature] dies, return it to its owner's hand".
             if (delayed != null || partner != null) { why = "a return of the card that died needs a trigger that is not delayed and has no partner"; return null; }
             if (!V06Tables.DiedCardReturnOk(tr, e)) { why = "moveZone of the trigger object: only the card of another permanent that died, to its owner's hand, is implemented"; return null; }
-            var de = new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.DiedCard, Destination: Zone.Hand);
+            var de = V06Tables.IsDiedCardOfSubtype(dcEl) // E9b row 10: "return that card to the battlefield under your control if it's a Samurai card"
+                ? new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.DiedCard, Destination: Zone.Battlefield, Under: "you",
+                    GroupSelector: "{\"of\":\"card\",\"subtypes\":" + dcEl.GetProperty("subtypes").GetRawText() + "}")
+                : new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.DiedCard, Destination: Zone.Hand);
             td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "triggerObject", List: ImmutableArray.Create(de)));
             why = null;

@@ -287,6 +287,7 @@ public static class ZoneReturnWords
     public const string SelfFromGraveyard = "selfFromGraveyard";    // the ability's source card, from your graveyard (not targeted)
     public const string ExileUntil = "exileUntil";                  // the chosen target permanent, only while the source is still there (610.3)
     public const string DiedCard = "triggerObject";                 // E8a row 4: "return that card": the card the creature the trigger saw die became (400.7e)
+    public const string LeftHost = "leftHost";                      // E9b: the permanent the source was attached to as it left the battlefield (603.10a)
     public const string MovedByPreviousEffect = "movedByPreviousEffect"; // "that card" / "those cards": what the previous effect moved (400.7)
 }
 

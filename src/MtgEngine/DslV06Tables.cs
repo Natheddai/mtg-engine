@@ -1633,10 +1633,26 @@ public sealed record V06Tables(
     internal static bool DiedCardReturnOk(System.Text.Json.JsonElement trigger, System.Text.Json.JsonElement e)
     {
         static string? S(System.Text.Json.JsonElement x, string f) => x.TryGetProperty(f, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        bool toBattlefield = e.TryGetProperty("target", out var tgt) && IsDiedCardOfSubtype(tgt); // E9b
         return S(trigger, "on") == "dies" && !trigger.TryGetProperty("orOn", out _) && !trigger.TryGetProperty("oneOrMore", out _)
             && (trigger.TryGetProperty("watcherSource", out var src) || trigger.TryGetProperty("source", out src)) && src.ValueKind == System.Text.Json.JsonValueKind.Object && S(src, "of") == "permanent"
-            && S(e, "destination") == "hand" && e.EnumerateObject().All(p => p.Name is "node" or "destination" or "target");
+            && S(e, "destination") == (toBattlefield ? "battlefield" : "hand") && (!toBattlefield || S(e, "under") == "you")
+            && e.EnumerateObject().All(p => p.Name is "node" or "destination" or "target" || (toBattlefield && p.Name == "under"));
     }
+    /// <summary>E9b (603.10a, 400.7e; manifest zoneReturns.diedCardToBattlefield): "return that card to the battlefield under your control if it's a
+    /// [subtype] card": the card's subtypes, judged as it resolves. Same triggers as diedCard.</summary>
+    internal static bool IsDiedCardOfSubtype(System.Text.Json.JsonElement t)
+        => t.ValueKind == System.Text.Json.JsonValueKind.Object && t.EnumerateObject().Count() == 3
+           && t.TryGetProperty("of", out var o) && o.ValueKind == System.Text.Json.JsonValueKind.String && o.GetString() == "card"
+           && t.TryGetProperty("ref", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.String && r.GetString() == "triggerObject"
+           && t.TryGetProperty("subtypes", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.Array && s.GetArrayLength() > 0
+           && s.EnumerateArray().All(x => x.ValueKind == System.Text.Json.JsonValueKind.String && x.GetString()!.Length > 0);
+    /// <summary>E9b (603.10a; manifest zoneReturns.exileHost): "when this is put into a graveyard from the battlefield, exile equipped creature".</summary>
+    private static readonly System.Text.Json.JsonElement ExileHostTrigger = J("{\"on\":\"dies\",\"source\":{\"self\":true}}");
+    private static readonly System.Text.Json.JsonElement ExileHost = J("{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":{\"of\":\"permanent\",\"relation\":\"host\"}}");
+    internal static bool IsExileHostTarget(System.Text.Json.JsonElement t) => System.Text.Json.JsonElement.DeepEquals(t, ExileHost.GetProperty("target"));
+    internal static bool IsExileHostShape(System.Text.Json.JsonElement e) => System.Text.Json.JsonElement.DeepEquals(e, ExileHost);
+    internal static bool ExileHostOk(System.Text.Json.JsonElement trigger, System.Text.Json.JsonElement e) => System.Text.Json.JsonElement.DeepEquals(trigger, ExileHostTrigger) && IsExileHostShape(e);
     private static Dictionary<string, object> ZoneReturnsManifest() => new()
     {
         ["since"] = DslVocabulary.Batch6a3Since,
@@ -1668,6 +1684,11 @@ public sealed record V06Tables(
         // the trigger object became returns to its owner's hand. No other slot or flag.
         ["diedCard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["kind"] = "triggered", ["event"] = "dies", ["sourceOf"] = "permanent", ["node"] = "moveZone",
             ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["ref"] = "triggerObject" }, ["destinations"] = new[] { "hand" } },
+        // E9b: the same triggers as `diedCard`; `target` plus a non-empty `subtypes` (any of them, the card's own, judged as it resolves).
+        ["diedCardToBattlefield"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["kind"] = "triggered", ["node"] = "moveZone",
+            ["target"] = new Dictionary<string, object> { ["of"] = "card", ["ref"] = "triggerObject" }, ["targetAlso"] = "subtypes", ["destination"] = "battlefield", ["under"] = "you" },
+        // E9b: exactly this one effect of exactly this trigger (the permanent it was attached to as it left).
+        ["exileHost"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["kind"] = "triggered", ["trigger"] = ExileHostTrigger, ["effect"] = ExileHost },
         // A trigger source "this creature or a commander you control": `anyOf` of exactly these two members (either order), any event.
         ["triggerSourceAnyOf"] = new Dictionary<string, object> {
             ["members"] = new object[] { new Dictionary<string, object> { ["self"] = true }, new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["commander"] = true } } },

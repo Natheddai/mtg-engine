@@ -1261,6 +1261,8 @@ public sealed class V06Checker
         if (V06Tables.IsGraveyardCardTargetShapeV33(t)) return "graveyardCard";
         if (kind == "activated" && Canon(t) == "{\"self\":true}") return "self";
         if (kind == "triggered" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.IsTriggerObjectRef(t)) return "diedCard"; // E8a row 4
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsDiedCardOfSubtype(t)) return "diedCard"; // E9b row 10
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsExileHostTarget(t)) return "exileHost"; // E9b row 11
         if (kind == "spell" && ListWord(t) is "targetCreatureYouControl" or "movedByPreviousEffect") return "word";
         if (kind == "triggered" && effect.TryGetProperty("until", out _) && V06Tables.IsExileUntilTargetShape(t)) return "exileUntil";
         return null;
@@ -1292,6 +1294,9 @@ public sealed class V06Checker
             case "diedCard":
                 return !isList && owner.TryGetProperty("trigger", out var dtr) && dtr.ValueKind == JsonValueKind.Object && V06Tables.DiedCardReturnOk(dtr, e) ? true
                     : Bad("moveZone of the trigger object: only the card of another permanent that died, to its owner's hand, is implemented");
+            case "exileHost":
+                return !isList && owner.TryGetProperty("trigger", out var htr) && V06Tables.ExileHostOk(htr, e) ? true
+                    : Bad("moveZone of the equipped creature: only an exile when this is put into a graveyard from the battlefield is implemented");
             case "exileUntil":
                 if (kind != "triggered" || dest != "exile" || until != "sourceLeaves") return Bad("moveZone of a chosen permanent: only a triggered exile 'until' sourceLeaves is implemented");
                 if (delay != null || under != null || flags) return Bad("exile until ~ leaves takes no under/delayUntil/flags");
@@ -1543,6 +1548,7 @@ public sealed class V06Checker
     private static bool IsEachOrRandomNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDamageEachShape(d.RootElement) || V06Tables.IsRandomShape(d.RootElement); }
 
     private static bool IsGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGroupPumpShape(d.RootElement); }
+    private static bool IsWholeMoveNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDiedCardOfSubtype(d.RootElement) || V06Tables.IsExileHostTarget(d.RootElement); } // E9b
     private static bool IsDestroyGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDestroyGroupShape(d.RootElement); } // E9b
     private static bool IsSpellGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsSpellGroupShape(d.RootElement); }
 
@@ -1569,6 +1575,7 @@ public sealed class V06Checker
             if ((string?)e["node"] == "rollDice" && e["results"] is JsonArray rows)
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
+            if (triggered && (string?)e["node"] == "moveZone" && e["target"] is JsonObject mzo && IsWholeMoveNode(mzo)) continue; // E9b rows 10-11: rides whole
             if (triggered && (string?)e["node"] == "destroy" && e["target"] is JsonObject dgo && IsDestroyGroupNode(dgo)) continue; // E9b: rides whole
             if (triggered && (string?)e["node"] == "tap" && e["target"] is JsonObject poo && poo["controller"] is JsonValue pov && pov.ToString() == "eachOpponent") continue; // E9b: rides whole
             if (triggered && (string?)e["node"] == "sacrifice" && e["target"] is JsonObject pso && (string?)pso["mode"] == "chosen") continue; // E9b: rides whole

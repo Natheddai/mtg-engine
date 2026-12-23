@@ -13,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE9bTests
 {
     internal const string V = DslVocabulary.Batch9bSince;
-    private static readonly string[] ShapeFiles = { "ori", "michiko", "hammers", "auron" };
+    private static readonly string[] ShapeFiles = { "ori", "michiko", "hammers", "auron", "oathkeeper" };
     internal static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9b-" + f + ".json"));
     private static string Perm(string id, string types, string abilities, string more = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + ",\"abilities\":[" + abilities + "]}";
@@ -28,7 +28,11 @@ public static class BatchE9bTests
         Add(Shape("ori")); Add(Shape("ori").Replace("ori_plate_stacker", "e9_ori").Replace("{5}{W}{W}", "{0}"));
         Add(Shape("michiko")); Add(Shape("hammers")); Add(Shape("auron"));
         Add(Shape("hammers").Replace("hammers_of_moradin", "e9_tapper").Replace("{2}{W}", "{0}").Replace("\"on\":\"attacks\"", "\"on\":\"entersBattlefield\"").Replace("{\"kind\":\"keyword\",\"keyword\":\"myriad\"},", ""));
+        Add(Shape("oathkeeper")); Add(Shape("oathkeeper").Replace("oathkeeper_takenos_daisho", Oa).Replace("{3}", "{0}").Replace("{2}", "{0}"));
+        Add("{\"schemaVersion\":\"0.5\",\"cards\":[{\"id\":\"e9_clone\",\"oracleId\":\"e9_clone\",\"name\":\"e9_clone\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[],"
+            + "\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":\"targetCreature\"}]}}]}");
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
+            Perm("e9_sam", "Creature", "", ",\"subtypes\":[\"Human\",\"Samurai\"]" + PT22),
             Perm("e9_rock", "Artifact", ""), Perm("e9_aura", "Enchantment", ""), Perm("e9_both", "Artifact Enchantment", ""), Perm("e9_golem", "Artifact Creature", "", PT22),
             Perm("e9_hard", "Artifact", "", ",\"keywords\":[\"indestructible\"]"), Perm("e9_bear", "Creature", "", PT22),
             Perm("e9_ward", "Creature", "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}]}", PT22),
@@ -572,6 +576,172 @@ public static class BatchE9bTests
         Bad("\"countersPut\"", "\"paid\"", "2 effects not implemented");
         Bad("\"count\":1", "\"count\":2", "2 effects not implemented");
         Bad("\"0.39\"", "\"0.38\"", "2 effects not implemented");
+    }
+
+    // ------------------------------------------------------------------------------------------------ Oathkeeper, Takeno's Daisho (rows 10-11)
+    private const string Oa = "e9_oath";
+    /// <summary>Player 0's Oathkeeper attached to a creature of `mine`; `foe`: then player 1 owns the creature, player 0 only controls it.</summary>
+    private static (GameEngine Eng, int Oath, int Host) Armed(ulong seed, string host, bool foe = false, params string[] more)
+    {
+        var eng = Setup(seed, 2, new[] { Oa, host }, more);
+        int oath = One(eng, Oa), h = One(eng, host);
+        if (foe) eng = eng.TestFork(eng.State with { Objects = eng.State.Objects.SetItem(h, O(eng, h) with { OwnerIndex = 1 }) });
+        Ok(ActivatedAbilityTests.Act(eng, 0, oath, 0, target: h));
+        Settle(eng);
+        Assert.Equal(h, EffectHooks.HostOf(O(eng, oath), eng.State)?.Id, "attached");
+        return (eng, oath, h);
+    }
+    private static bool InGrave(GameEngine eng, string id, int p = 0) => eng.State.Players[p].Graveyard.Any(x => O(eng, x).DefinitionId == id);
+    private static int Triggers(GameEngine eng, int from) => eng.Log.Skip(from).OfType<TriggerPlacedEvent>().Count();
+
+    /// <summary>603.10a, 400.7: a Samurai card returns as a new object, unattached; any other creature's card stays, though the ability still triggered
+    /// (its "if" is judged on resolution). An opponent's Samurai card returns under your control, and its owner keeps owning it.</summary>
+    [MtgTest]
+    public static void Test_E9b_Oathkeeper_ReturnsASamuraiCard()
+    {
+        foreach (var (host, foe) in new[] { ("e9_sam", false), ("e9_bear", false), ("e9_sam", true) })
+        {
+            var (eng, oath, h) = Armed(49070, host, foe);
+            int log = eng.Log.Count, owner = foe ? 1 : 0;
+            eng.TestMoveObject(h, Zone.Graveyard); Settle(eng);
+            Assert.Equal(1, Triggers(eng, log), "triggers either way");
+            bool back = host == "e9_sam";
+            Assert.Equal(back ? 1 : 0, Count(eng, host, 0), "back under your control");
+            Assert.Equal(!back, InGrave(eng, host, owner), "or still in its owner's graveyard");
+            if (back)
+            {
+                int now = One(eng, host);
+                Assert.True(now != h && O(eng, now).OwnerIndex == owner && EffectHooks.HostOf(O(eng, oath), eng.State) == null, $"a new object, not equipped: {h} -> {now}, owner {O(eng, now).OwnerIndex}, foe {foe}, on {EffectHooks.HostOf(O(eng, oath), eng.State)?.Id}");
+            }
+            Finish(eng);
+        }
+    }
+
+    /// <summary>Wizards ruling 2004-12-01: the card's type in the graveyard, not what the creature was: one that only became a Samurai, or was a copy of
+    /// one, stays; a Samurai card that lost the type comes back. A token doesn't (111.7).</summary>
+    [MtgTest]
+    public static void Test_E9b_Oathkeeper_TheCardNotTheCreature()
+    {
+        void Types(GameEngine eng, int obj, string[]? add, string[]? remove) => eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, obj, O(eng, obj).DefinitionId, "changeTypes", 0, 0, "self",
+            "untilEndOfTurn", null, false, seq, AddSubtypes: add?.ToImmutableArray(), RemoveSubtypes: remove?.ToImmutableArray(), Origin: "resolution", AffectedIds: ImmutableArray.Create(obj), CreatedTurn: eng.State.TurnNumber));
+        void Became(E9bAblation ab)
+        {
+            var (eng, _, h) = Armed(49071, "e9_bear"); eng.TestE9bAblation = ab;
+            Types(eng, h, new[] { "Samurai" }, null);
+            eng.TestMoveObject(h, Zone.Graveyard); Settle(eng);
+            Assert.True(Count(eng, "e9_bear", 0) == 0 && InGrave(eng, "e9_bear"), "only became a Samurai");
+            Finish(eng);
+        }
+        void Lost(E9bAblation ab)
+        {
+            var (eng, _, h) = Armed(49072, "e9_sam"); eng.TestE9bAblation = ab;
+            Types(eng, h, null, new[] { "Samurai" });
+            eng.TestMoveObject(h, Zone.Graveyard); Settle(eng);
+            Assert.Equal(1, Count(eng, "e9_sam", 0), "the card is still a Samurai card");
+            Finish(eng);
+        }
+        void Copy(E9bAblation ab)
+        {
+            var eng = Setup(49073, 2, new[] { Oa, "e9_sam" }, Array.Empty<string>(), "e9_clone"); eng.TestE9bAblation = ab;
+            Cast(eng, "e9_clone"); Settle(eng);
+            int clone = eng.State.Battlefield.Max();
+            Assert.True(EffectHooks.TryEffectiveDef(O(eng, clone), eng.State, Db(), out var cd) && cd!.Subtypes!.Contains("Samurai"), "setup: a copy of the Samurai");
+            Ok(ActivatedAbilityTests.Act(eng, 0, One(eng, Oa), 0, target: clone)); Settle(eng);
+            eng.TestMoveObject(clone, Zone.Graveyard); Settle(eng);
+            Assert.True(InGrave(eng, "e9_clone") && Count(eng, "e9_sam", 0) == 1, "the card isn't a Samurai card");
+            Finish(eng);
+        }
+        foreach (var run in new Action<E9bAblation>[] { Became, Lost, Copy })
+        {
+            run(E9bAblation.None);
+            B1ProtectionTests.Fails(() => run(E9bAblation.WhatTheCreatureWas), "ablation: what the creature was, " + run.Method.Name);
+        }
+        var (t, _, th) = Armed(49074, "e9_sam");
+        t = t.TestFork(t.State with { Objects = t.State.Objects.SetItem(th, O(t, th) with { IsToken = true }) });
+        t.TestMoveObject(th, Zone.Graveyard); Settle(t);
+        Assert.Equal(0, Count(t, "e9_sam", 0), "a token doesn't return");
+    }
+
+    /// <summary>400.7: the card left the graveyard in response, even if it came back to it: nothing returns.</summary>
+    [MtgTest]
+    public static void Test_E9b_Oathkeeper_CardGoneFromTheGraveyard()
+    {
+        foreach (bool again in new[] { false, true })
+        {
+            var (eng, _, h) = Armed(49075, "e9_sam");
+            eng.TestMoveObject(h, Zone.Graveyard);
+            Assert.Equal(1, eng.State.Stack.Count(), "on the stack");
+            int card = eng.State.Players[0].Graveyard.Single(x => O(eng, x).DefinitionId == "e9_sam");
+            eng.TestMoveObject(card, Zone.Exile);
+            if (again) eng.TestMoveObject(eng.State.Exile.Single(x => O(eng, x).DefinitionId == "e9_sam"), Zone.Graveyard);
+            Settle(eng);
+            Assert.True(Count(eng, "e9_sam", 0) == 0 && (again ? InGrave(eng, "e9_sam") : Exiled(eng, "e9_sam")), "a new object isn't followed");
+            Finish(eng);
+        }
+    }
+
+    /// <summary>603.10a: Oathkeeper put into a graveyard while attached exiles that creature; unattached, or itself exiled, nothing. Another player's
+    /// creature you equipped goes too.</summary>
+    [MtgTest]
+    public static void Test_E9b_Oathkeeper_ExilesWhatItWasOn()
+    {
+        foreach (bool foe in new[] { false, true })
+        {
+            var (eng, oath, _) = Armed(49076, "e9_sam", foe, "e9_bear");
+            eng.TestMoveObject(oath, Zone.Graveyard); Settle(eng);
+            Assert.True(Exiled(eng, "e9_sam") && Count(eng, "e9_bear", 1) == 1, "only the equipped creature");
+            Finish(eng);
+        }
+        var un = Setup(49077, 2, new[] { Oa, "e9_sam" }, Array.Empty<string>());
+        un.TestMoveObject(One(un, Oa), Zone.Graveyard); Settle(un);
+        Assert.Equal(1, Count(un, "e9_sam", 0), "unattached: nothing"); Finish(un);
+        var (ex, o2, _) = Armed(49078, "e9_sam");
+        ex.TestMoveObject(o2, Zone.Exile); Settle(ex);
+        Assert.Equal(1, Count(ex, "e9_sam", 0), "Oathkeeper exiled: no trigger"); Finish(ex);
+    }
+
+    /// <summary>400.7 (review, change 1): the creature died, or left and came back, before the exile resolves: a new object, not exiled.</summary>
+    [MtgTest]
+    public static void Test_E9b_Oathkeeper_ExileNeedsTheSameObject()
+    {
+        void Died(E9bAblation ab)
+        {
+            var (eng, oath, h) = Armed(49079, "e9_bear"); eng.TestE9bAblation = ab;
+            eng.TestMoveObject(oath, Zone.Graveyard); Assert.Equal(1, eng.State.Stack.Count(), "on the stack");
+            eng.TestMoveObject(h, Zone.Graveyard); Settle(eng);
+            Assert.True(InGrave(eng, "e9_bear") && !Exiled(eng, "e9_bear"), "the card stays in the graveyard");
+            Finish(eng);
+        }
+        Died(E9bAblation.None);
+        B1ProtectionTests.Fails(() => Died(E9bAblation.FollowHost), "ablation: followed into the graveyard");
+        var (e2, o2, h2) = Armed(49080, "e9_bear");
+        e2.TestMoveObject(o2, Zone.Graveyard); Assert.Equal(1, e2.State.Stack.Count(), "on the stack");
+        e2.TestMoveObject(h2, Zone.Exile); e2.TestMoveObject(e2.State.Exile.Single(x => O(e2, x).DefinitionId == "e9_bear"), Zone.Battlefield); Settle(e2);
+        Assert.Equal(1, Count(e2, "e9_bear", 0), "left and came back: it stays"); Finish(e2);
+    }
+
+    /// <summary>603.10a, 603.3b: both die together: both abilities trigger, in either order. A Samurai card returns and isn't exiled; another creature's
+    /// card stays in the graveyard, not exiled.</summary>
+    [MtgTest]
+    public static void Test_E9b_Oathkeeper_BothDieTogether()
+    {
+        void Run(string host, bool reverse, E9bAblation ab)
+        {
+            var (eng, oath, h) = Armed(49081, host); eng.TestE9bAblation = ab;
+            int log = eng.Log.Count;
+            eng.TestMoveTogether(oath, h);
+            Settle(eng, q => q is TriggerOrderRequest);
+            var r = eng.Pending as TriggerOrderRequest ?? throw new Exception("the order is asked");
+            Assert.Equal(2, r.TriggerIds.Length, "both triggered");
+            Ok(eng.SubmitDecision(new TriggerOrderResponse(r.RequestId, r.PlayerIndex, reverse ? r.TriggerIds.Reverse().ToImmutableArray() : r.TriggerIds)));
+            Settle(eng);
+            bool back = host == "e9_sam";
+            Assert.True(Triggers(eng, log) == 2 && !Exiled(eng, host), "nothing is exiled");
+            Assert.True(Count(eng, host, 0) == (back ? 1 : 0) && InGrave(eng, host) == !back, "returned only if a Samurai card");
+            Finish(eng);
+        }
+        foreach (bool reverse in new[] { false, true }) { Run("e9_sam", reverse, E9bAblation.None); Run("e9_bear", reverse, E9bAblation.None); }
+        B1ProtectionTests.Fails(() => Run("e9_bear", false, E9bAblation.FollowHost), "ablation: followed into the graveyard");
     }
 
     /// <summary>The loader and the manifest oracle agree on every one-step change of the shape files (a field dropped, a string or number

@@ -10,7 +10,7 @@ public sealed partial class GameEngine
 {
     /// <summary>TEST-ONLY ablations (BatchE9bTests): indestructible permanents are destroyed; a victim exiled instead isn't counted;
     /// victims leave one event at a time.</summary>
-    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16, PrintedPower = 32, WardsOneByOne = 64 }
+    [Flags] internal enum E9bAblation { None = 0, IndestructibleToo = 1, GraveyardOnly = 2, OneByOne = 4, ControllerChooses = 8, AnyOpponentsCreature = 16, PrintedPower = 32, WardsOneByOne = 64, WhatTheCreatureWas = 128, FollowHost = 256 }
     internal E9bAblation TestE9bAblation { get; set; }
 
     /// <summary>701.21a: "that player sacrifices a permanent of their choice": chosen as it resolves (no target), among the permanents that player
@@ -70,6 +70,22 @@ public sealed partial class GameEngine
         int seq = Append(new CounterChangedEvent(0, run.SourceId, o.PlusOneCounters + e.Value)).Seq;
         return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = seq } } : next, null);
     }
+
+    /// <summary>Row 10 (603.10a doesn't reach the "if", which is judged on resolution): the graveyard card's characteristics match (I21).</summary>
+    private bool DiedCardMatches(AbilityRun run, AbilityEffect e, int cardId)
+    {
+        var sel = EffectHooks.ParseSelectorCached(e.GroupSelector!);
+        var view = GraveyardCardView(State.Objects[cardId]);
+        if ((TestE9bAblation & E9bAblation.WhatTheCreatureWas) != 0) view = view with { Subtypes = LastKnownFromLog(run.TriggerObject!.Value)?.Subtypes?.ToList() ?? new List<string>() };
+        return Selectors.Matches(sel, new Candidate(CandidateKind.Card, cardId, view), new SelectorContext(-1, run.Controller));
+    }
+    /// <summary>Row 11 (603.10a): what a departing attachment was attached to, in the state it looks back at; stamped on its own trigger.</summary>
+    private AbilityEffect? StampLeftHost(AbilityEffect? pump, ObjectMovedZoneEvent mv)
+        => pump is { Word: ZoneReturnWords.LeftHost } p && LeaverView(mv) is { } back && back.Objects.TryGetValue(mv.OldObjectId, out var o)
+            ? p with { TriggerObject = EffectHooks.HostOf(o, back)?.Id } : pump;
+    private int? HostStillThere(int? hostId)
+        => hostId is not int h ? null : State.Objects.TryGetValue(h, out var o) && o.Zone == Zone.Battlefield ? h
+            : (TestE9bAblation & E9bAblation.FollowHost) != 0 ? DiedCardInGraveyard(h) : null;
 
     /// <summary>702.21a (D70): the ward costs of these chosen targets together; each must be paid. Null: none has ward.</summary>
     private ManaCost? WardsOf(ImmutableArray<Target> targets, int controller)

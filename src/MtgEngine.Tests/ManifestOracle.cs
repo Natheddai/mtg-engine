@@ -1463,9 +1463,17 @@ public sealed class ManifestOracle
         if (kind == Str(sfg, "kind") && Canon(t) == Canon(sfg.GetProperty("target"))) return "self";
         if (kind == "spell" && ZrWord(t, zr) is string w && (w == ZrAfterWord(zr) || w == ZrMovedWord(zr))) return "word";
         if (Prop(zr, "diedCard", out var dc) && InVersion(dc) && kind == Str(dc, "kind") && Canon(t) == Canon(dc.GetProperty("target"))) return "diedCard"; // E8a row 4
+        if (Prop(zr, "diedCardToBattlefield", out var db) && InVersion(db) && kind == Str(db, "kind") && ZrDiedCardToBattlefield(t, db)) return "diedCardToBattlefield"; // E9b row 10
+        if (Prop(zr, "exileHost", out var eh) && InVersion(eh) && kind == Str(eh, "kind") && Canon(t) == Canon(eh.GetProperty("effect").GetProperty("target"))) return "exileHost"; // E9b row 11
         var eu = zr.GetProperty("exileUntil");
         if (kind == Str(eu, "kind") && Prop(effect, "until", out _) && ZrOfModeFields(t, eu.GetProperty("target"))) return "exileUntil";
         return null;
+    }
+    private static bool ZrDiedCardToBattlefield(JsonElement t, JsonElement db)
+    {
+        string also = Str(db, "targetAlso")!; var want = db.GetProperty("target");
+        return Prop(t, also, out var st) && st.ValueKind == JsonValueKind.Array && st.GetArrayLength() > 0 && st.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String && x.GetString() != "")
+            && t.EnumerateObject().Count() == want.EnumerateObject().Count() + 1 && want.EnumerateObject().All(p => Prop(t, p.Name, out var v) && Canon(v) == Canon(p.Value));
     }
     /// <summary>A moveZone that is a zone return: true (implemented), false (a zone-return target with a fault: Unimplemented), null (not one).</summary>
     private bool? ZrShape(JsonElement e, string kind, bool isList, JsonElement owner, JsonElement list, JsonElement zr)
@@ -1489,6 +1497,18 @@ public sealed class ManifestOracle
             if (Str(owner, "zone") != Str(sfg, "zone") || dest == null || !Has(sfg.GetProperty("destinations"), dest)) return No();
             if (until != null || delay != null || under != null || flags) return No();
             return true;
+        }
+        if (w == "exileHost")
+        {
+            var eh = zr.GetProperty("exileHost");
+            return !isList && Prop(owner, "trigger", out var ht) && Canon(ht) == Canon(eh.GetProperty("trigger")) && Canon(e) == Canon(eh.GetProperty("effect")) || No();
+        }
+        if (w == "diedCardToBattlefield")
+        {
+            var db = zr.GetProperty("diedCardToBattlefield"); var like = zr.GetProperty("diedCard");
+            return !isList && Prop(owner, "trigger", out var tr) && Str(tr, "on") == Str(like, "event") && !Prop(tr, "orOn", out _) && !Prop(tr, "oneOrMore", out _)
+                && Prop(tr, "source", out var ts) && Str(ts, "of") == Str(like, "sourceOf") && dest == Str(db, "destination") && under == Str(db, "under")
+                && e.EnumerateObject().All(x => x.Name is "node" or "destination" or "target" or "under") || No();
         }
         if (w == "diedCard")
         {
