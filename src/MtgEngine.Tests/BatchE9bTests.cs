@@ -785,6 +785,14 @@ public static class BatchE9bTests
         B1ProtectionTests.Fails(() => Run(E9bAblation.OneKindOnly), "ablation: one kind only");
     }
 
+    internal static GameEngine LeaveSetupProliferate()
+    {
+        var eng = Bastion(49096, 3, new[] { "e9_bear", "e9_ogre" }, "e9_golem");
+        foreach (var (id, p) in new[] { ("e9_bear", 0), ("e9_ogre", 0), ("e9_golem", 1) }) eng.TestSetCounters(One(eng, id, p), 1);
+        _ = AskBastion(eng) ?? throw new Exception("asked");
+        return eng;
+    }
+
     /// <summary>701.34a: choosing nothing is legal; with no counter anywhere nobody is asked. A chooser or another player leaving while asked.</summary>
     [MtgTest]
     public static void Test_E9b_Proliferate_NothingAndLeaving()

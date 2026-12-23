@@ -155,6 +155,7 @@ internal static class LeaveForced
         ("DiscardRequest (effect, 701.9)", Batch6a2Tests.LeaveSetupDiscard), // 0.3.48 (D83): an effect's discard; the discarding player leaving skips it
         ("AbilityCostChoiceRequest (sacrifice)", Batch6a3Tests.LeaveSetupSacrifice), // 0.3.49 (D84): "sacrifice a land" from the graveyard; the activator leaving ends it (800.4a)
         ("TargetSelectionRequest (any number)", Batch6a3Tests.LeaveSetupAnyNumber), // 0.3.49 (D84): Eerie Interlude's target range
+        ("ProliferateRequest", BatchE9bTests.LeaveSetupProliferate), // E9b: the chooser leaving skips it, anyone else is re-asked
         ("ScryRequest", Batch6a4Tests.LeaveSetupScry), // 0.3.50 (701.22a): the scrier leaving skips it; anyone else leaving re-asks the same request (800.4a)
         ("TargetSelectionRequest", () =>
         {
