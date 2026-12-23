@@ -1060,7 +1060,7 @@ public sealed class ManifestOracle
                 if (Has(tt.GetProperty("kinds"), kind) && Prop(tt.GetProperty("implements"), node, out var tslot)
                     && !(Prop(e, tslot.GetString()!, out var tsv) && TriggerTargetShape(tsv, tt)) && !alsoOk && AttachTriggerObject(e, kind) == null) { Bad("Unimplemented"); continue; }
             }
-            if (isList) listWords.Add(bad.Count == before ? lastWord : null);
+            if (isList) listWords.Add(bad.Count != before ? null : InVersionMinor("resolutionChoice") && node == Str(V.GetProperty("resolutionChoice"), "node") ? Str(V.GetProperty("resolutionChoice"), "word") : lastWord); // E8b: `choose` has no target
             if (bad.Count == before) EffectIfO(e, kind, trueList, spellTargets); // 0.3.51 (manifest v06.effectIf)
             {
                 bool iyd2 = Prop(e, "ifYouDid", out var iv2) && iv2.ValueKind == JsonValueKind.True, iydn2 = Prop(e, "ifYouDidNot", out var inv2) && inv2.ValueKind == JsonValueKind.True;
