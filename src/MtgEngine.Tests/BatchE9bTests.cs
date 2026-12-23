@@ -103,15 +103,18 @@ public static class BatchE9bTests
     [MtgTest]
     public static void Test_E9b_Ori_ReplacedMovesCount()
     {
-        foreach (var mine in new[] { true, false })
+        void Run(bool mine, E9bAblation a)
         {
             var eng = Setup(49002, 2, mine ? new[] { "e9_rest" } : Array.Empty<string>(), mine ? new[] { "e9_golem", "e9_rock" } : new[] { "e9_rest", "e9_golem", "e9_rock" }, "e9_ori");
+            eng.TestE9bAblation = a;
             int before = eng.State.Players[0].Life;
             Cast(eng, "e9_ori"); Settle(eng);
             Assert.Equal(before + (mine ? 2 : 3), eng.State.Players[0].Life, "the exiled one counts");
             Assert.True(eng.State.Exile.Any(x => O(eng, x).DefinitionId == "e9_golem"), "exiled instead, also when the enchantment is destroyed too");
             Finish(eng);
         }
+        Run(true, E9bAblation.None); Run(false, E9bAblation.None);
+        B1ProtectionTests.Fails(() => Run(true, E9bAblation.GraveyardOnly), "ablation: an exiled victim isn't counted");
         foreach (int pick in new[] { 0, 1 })
         {
             var eng = Setup(49003, 2, new[] { "e9_rest", "e9_rest2" }, new[] { "e9_golem", "e9_rock" }, "e9_ori");

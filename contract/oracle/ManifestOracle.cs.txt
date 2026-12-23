@@ -538,6 +538,7 @@ public sealed class ManifestOracle
     {
         var k = Str(kw, "keyword");
         if (k == null || !V.GetProperty("keywordExpansions").TryGetProperty(k, out var t)) return;
+        if (V.TryGetProperty("grantedKeywordAbility", out var gkp) && Has(gkp.GetProperty("keywords"), k) && Prop(gkp, "printedSince", out var psi) && int.Parse(psi.GetString()!.Split('.')[1]) <= minor) return; // E9b: a printed myriad
         // 0.3.26: a keyword value from a later MINOR (abilityKinds.keyword.fields.keyword.valuesSince) is not expanded in an older file.
         if (Prop(V.GetProperty("abilityKinds").GetProperty("keyword").GetProperty("fields").GetProperty("keyword"), "valuesSince", out var kvs)
             && Prop(kvs, k, out var kv) && int.Parse(kv.GetString()!.Split('.')[1]) > minor) return;
@@ -679,6 +680,11 @@ public sealed class ManifestOracle
                     if (pos == "triggerSource" && ZrOn(out var zrs) && ZrSelfOrCommander(v, zrs)) break;
                     if (pos == "target" && kind != null && Str(owner, "node") == "moveZone" && ZrOn(out var zrt) && ZrTargetKind(v, kind, owner, zrt) is string zk)
                     { lastWord = zk == "word" ? ZrWord(v, zrt) : null; break; }
+                    if (pos == "target" && kind != null && V.TryGetProperty("perOpponentTarget", out var pot) && InVersion(pot) && Has(pot.GetProperty("kinds"), kind)
+                        && Str(owner, "node") == Str(pot, "node") && Canon(v) == Canon(pot.GetProperty("target"))) { lastWord = null; break; } // E9b
+                    // E9b (manifest playerSacrifice): exactly that target object, whole
+                    if (pos == "target" && kind != null && V.TryGetProperty("playerSacrifice", out var pls) && InVersion(pls) && Has(pls.GetProperty("kinds"), kind)
+                        && Str(owner, "node") == Str(pls, "node") && Canon(v) == Canon(pls.GetProperty("target"))) { lastWord = null; break; }
                     var w = Selector(v, pos, out bool ok);
                     // 0.3.21: a selector slot whose `implemented` list is empty is defined but not implemented (cost modifier amounts, part 2).
                     if (ok && spec.TryGetProperty("implemented", out var simp) && simp.ValueKind == JsonValueKind.Array && simp.GetArrayLength() == 0) { Bad("Unimplemented"); break; }
@@ -688,6 +694,9 @@ public sealed class ManifestOracle
                         && wof.GetString() == wsrc.GetProperty("of").GetString()
                         && v.EnumerateObject().All(x => Has(wsrc.GetProperty("fields"), x.Name)
                             || (Prop(wsrc, "fieldsSince", out var wfs) && Prop(wfs, x.Name, out var wfv) && int.Parse(wfv.GetString()!.Split('.')[1]) <= minor)); // 0.3.37
+                    // manifest v06.amountSource (0.3.42; read here since E9b): dealsDamage's "a source [you / an opponent] control(s)"
+                    watcher |= pos == "triggerSource" && V.TryGetProperty("amountSource", out var ams) && InVersion(ams) && Str(owner, "on") == Str(ams, "event") && Prop(owner, "amountAtLeast", out _)
+                        && Str(v, "of") == Str(ams, "of") && v.EnumerateObject().All(x => Has(ams.GetProperty("fields"), x.Name));
                     // 0.3.37 (manifest v06.castSource): castSpell's source, a selector over the spell (of, fields, since).
                     watcher |= pos == "triggerSource" && V.TryGetProperty("castSource", out var csr) && int.Parse(csr.GetProperty("since").GetString()!.Split('.')[1]) <= minor
                         && Str(v, "of") == Str(csr, "of") && v.EnumerateObject().All(x => Has(csr.GetProperty("fields"), x.Name));
@@ -702,6 +711,7 @@ public sealed class ManifestOracle
                         && TriggerTargetShape(v, tt) && AlsoSlot(owner, name, tt);
                     if (ok && E7aTarget(v, owner, name, pos, kind, w)) break; // 0.3.53 (triggerListTarget, attachTriggerObject, qualifiedTarget, activatedGroups)
                     if (ok && alsoTarget) break;
+                    if (ok && pos == "target" && kind != null && owner is JsonElement dgo && DestroyGroupO(v, Str(dgo, "node"), kind)) { lastWord = "group"; break; } // E9b
                     // Batch 7b (manifest v06.removeKeywordGroup): "[group] lose [keywords]".
                     if (ok && pos == "target" && kind != null && owner is JsonElement rko && Str(rko, "node") == "removeKeyword" && V.GetProperty("removeKeywordGroup") is var rkg
                         && Since(rkg.GetProperty("since")) && Has(rkg.GetProperty("kinds"), kind) && Str(v, "of") == "permanent" && Str(v, "mode") == "each"
@@ -1045,6 +1055,11 @@ public sealed class ManifestOracle
         var ak = V.GetProperty("abilityKinds").GetProperty(kind);
         int count = v.GetArrayLength();
         if (count == 0) { Bad("Structure"); return; }
+        if (V.TryGetProperty("counterThenExile", out var cte) && InVersion(cte) && Has(cte.GetProperty("kinds"), kind) && Canon(v) == Canon(cte.GetProperty("effects")))
+        { // E9b (manifest counterThenExile): whole, of exactly that trigger
+            if (!Prop(owner, "trigger", out var ctt) || Canon(ctt) != Canon(cte.GetProperty("trigger"))) Bad("Unimplemented");
+            return;
+        }
         if (AttachThenReflexive(v, kind)) return; // 0.3.42 (manifest v06.attachThenReflexive): Thorin's pair is checked whole
         // 0.3.46 (manifest v06.effectLists): a spell's or triggered ability's list, each effect a listed node.word (checked per effect
         // below, with the spell targets its word needs); the count rules give way to the list's.
@@ -1333,6 +1348,7 @@ public sealed class ManifestOracle
     /// <summary>A list effect's word: a spell's group (manifest spellGroups) is its `word`; a string is itself; a selector, its target word.</summary>
     private string? ListWordO(string node, JsonElement t, string kind)
     {
+        if (DestroyGroupO(t, node, kind)) return "group"; // E9b
         if (kind == "spell" && SpellGroup(t, node)) return V.GetProperty("spellGroups").GetProperty("word").GetString();
         if (t.ValueKind == JsonValueKind.String) return t.GetString();
         if (t.ValueKind != JsonValueKind.Object) return null;
@@ -1340,6 +1356,10 @@ public sealed class ManifestOracle
         if (!(wordOf.TryGetValue("target", out var m) && m.TryGetValue(Canon(t), out var w))) return null;
         return V.TryGetProperty("targetWordsSince", out var tws) && Prop(tws, w, out var twv) && int.Parse(twv.GetString()!.Split('.')[1]) > minor ? null : w;
     }
+    /// <summary>E9b (manifest destroyGroup): a triggered `destroy` of a group: of, mode as given; only `fields`.</summary>
+    private bool DestroyGroupO(JsonElement t, string? node, string? kind)
+        => node == "destroy" && kind != null && V.TryGetProperty("destroyGroup", out var g) && InVersion(g) && Has(g.GetProperty("kinds"), kind)
+            && t.ValueKind == JsonValueKind.Object && Str(t, "of") == "permanent" && Str(t, "mode") == "each" && t.EnumerateObject().All(x => Has(g.GetProperty("fields"), x.Name));
     /// <summary>manifest spellGroups: a spell's node in `nodes` on a group (of, mode as given; only `fields`), from `since`.</summary>
     private bool SpellGroup(JsonElement t, string? node)
         => V.TryGetProperty("spellGroups", out var g) && InVersion(g) && node != null && Has(g.GetProperty("nodes"), node)
@@ -1408,6 +1428,16 @@ public sealed class ManifestOracle
     /// table's row it is in.</summary>
     private void DiceResultAmountsO(JsonElement effects, bool inRow)
     {
+        if (V.TryGetProperty("destroyGroup", out var dg) && InVersion(dg))
+        { // E9b: that amount kind needs an earlier destroy of a group in the same effects
+            bool did = false;
+            foreach (var e in effects.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object) continue;
+                if (!did && e.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Object && Str(p.Value, "kind") == Str(dg, "amount"))) Bad("Constraint");
+                if (Prop(e, "target", out var dt) && DestroyGroupO(dt, Str(e, "node"), "triggered")) did = true;
+            }
+        }
         if (!V.TryGetProperty("diceResults", out var dr) || !InVersion(dr)) return;
         string k = dr.GetProperty("amount").GetString()!;
         int maxDice = dr.GetProperty("maxDice").GetInt32();
@@ -1492,9 +1522,17 @@ public sealed class ManifestOracle
         if (kind == Str(sfg, "kind") && Canon(t) == Canon(sfg.GetProperty("target"))) return "self";
         if (kind == "spell" && ZrWord(t, zr) is string w && (w == ZrAfterWord(zr) || w == ZrMovedWord(zr))) return "word";
         if (Prop(zr, "diedCard", out var dc) && InVersion(dc) && kind == Str(dc, "kind") && Canon(t) == Canon(dc.GetProperty("target"))) return "diedCard"; // E8a row 4
+        if (Prop(zr, "diedCardToBattlefield", out var db) && InVersion(db) && kind == Str(db, "kind") && ZrDiedCardToBattlefield(t, db)) return "diedCardToBattlefield"; // E9b row 10
+        if (Prop(zr, "exileHost", out var eh) && InVersion(eh) && kind == Str(eh, "kind") && Canon(t) == Canon(eh.GetProperty("effect").GetProperty("target"))) return "exileHost"; // E9b row 11
         var eu = zr.GetProperty("exileUntil");
         if (kind == Str(eu, "kind") && Prop(effect, "until", out _) && ZrOfModeFields(t, eu.GetProperty("target"))) return "exileUntil";
         return null;
+    }
+    private static bool ZrDiedCardToBattlefield(JsonElement t, JsonElement db)
+    {
+        string also = Str(db, "targetAlso")!; var want = db.GetProperty("target");
+        return Prop(t, also, out var st) && st.ValueKind == JsonValueKind.Array && st.GetArrayLength() > 0 && st.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String && x.GetString() != "")
+            && t.EnumerateObject().Count() == want.EnumerateObject().Count() + 1 && want.EnumerateObject().All(p => Prop(t, p.Name, out var v) && Canon(v) == Canon(p.Value));
     }
     /// <summary>A moveZone that is a zone return: true (implemented), false (a zone-return target with a fault: Unimplemented), null (not one).</summary>
     private bool? ZrShape(JsonElement e, string kind, bool isList, JsonElement owner, JsonElement list, JsonElement zr)
@@ -1518,6 +1556,18 @@ public sealed class ManifestOracle
             if (Str(owner, "zone") != Str(sfg, "zone") || dest == null || !Has(sfg.GetProperty("destinations"), dest)) return No();
             if (until != null || delay != null || under != null || flags) return No();
             return true;
+        }
+        if (w == "exileHost")
+        {
+            var eh = zr.GetProperty("exileHost");
+            return !isList && Prop(owner, "trigger", out var ht) && Canon(ht) == Canon(eh.GetProperty("trigger")) && Canon(e) == Canon(eh.GetProperty("effect")) || No();
+        }
+        if (w == "diedCardToBattlefield")
+        {
+            var db = zr.GetProperty("diedCardToBattlefield"); var like = zr.GetProperty("diedCard");
+            return !isList && Prop(owner, "trigger", out var tr) && Str(tr, "on") == Str(like, "event") && !Prop(tr, "orOn", out _) && !Prop(tr, "oneOrMore", out _)
+                && Prop(tr, "source", out var ts) && Str(ts, "of") == Str(like, "sourceOf") && dest == Str(db, "destination") && under == Str(db, "under")
+                && e.EnumerateObject().All(x => x.Name is "node" or "destination" or "target" or "under") || No();
         }
         if (w == "diedCard")
         {

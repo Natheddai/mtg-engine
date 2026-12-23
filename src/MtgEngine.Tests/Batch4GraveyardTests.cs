@@ -43,10 +43,12 @@ public static class Batch4GraveyardTests
     /// <summary>Seat 0 has the poet (and a bear) on the battlefield and <paramref name="toGraveyard"/> in its graveyard, at the start of a
     /// fresh turn of its own with priority in its first main phase. Returns the engine and the graveyard cards' ids.</summary>
     private static (GameEngine Eng, List<int> Grave) Setup(ulong seed, string poet, string[] toGraveyard, string[]? board = null, params string[] p0Spells)
+        => SetupDb(Db(), seed, poet, toGraveyard, board, p0Spells);
+    private static (GameEngine Eng, List<int> Grave) SetupDb(CardDatabase db, ulong seed, string poet, string[] toGraveyard, string[]? board = null, params string[] p0Spells)
     {
         var perms = new[] { poet, "b4_gbear" }.Concat(board ?? Array.Empty<string>()).ToArray();
         var later = toGraveyard.Where(g => g != "plateau").Select(g => (0, g)).ToArray();
-        var eng = CostModifierTests.SetupWith(Db(), 2, seed, new[] { (0, perms) }, later, p0Spells);
+        var eng = CostModifierTests.SetupWith(db, 2, seed, new[] { (0, perms) }, later, p0Spells);
         var grave = new List<int>();
         foreach (var g in toGraveyard)
         {
@@ -133,6 +135,27 @@ public static class Batch4GraveyardTests
         TestHelpers.ResolveAll(eng);
         Assert.True(eng.State.Battlefield.Any(x => eng.State.Objects[x].DefinitionId == "b4_ench" && eng.State.Objects[x].OwnerIndex == 0), "the enchantment resolved");
         Assert.False(Permitted(eng, ench), "the permission left with the card (400.7)");
+        Batch4DamageTests.Done(eng);
+    }
+
+    /// <summary>E9a review F6 (601.2a, 603.6, 603.10a): casting an enchantment creature card from the graveyard with Norika's permission puts it
+    /// on the stack, so Cyan triggers once, before the spell resolves.</summary>
+    [MtgTest]
+    public static void Test_E9a_Cyan_TriggersOnACastFromTheGraveyard()
+    {
+        var merged = Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in DslLoader.LoadFromJson(System.IO.File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9a-cyan.json"))).All
+                     .Concat(DslLoader.LoadFromJson(Batch4DamageTests.Doc(Card("e9_spirit", "{0}", "\"Enchantment\",\"Creature\"", "\"power\":1,\"toughness\":1"))).All)) { Assert.True(d.Supported, d.UnsupportedReason ?? ""); merged[d.Id] = d; }
+        var (eng, grave) = SetupDb(new CardDatabase(merged.Values), 42306, "b4_norika", new[] { "e9_spirit" }, new[] { "cyan_vengeful_samurai" });
+        int cyan = One(eng, "cyan_vengeful_samurai", 0);
+        int Triggers() => eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.TriggerName.Contains("leaves graveyard", StringComparison.Ordinal));
+        AttackThenMain2(eng, new[] { One(eng, "b4_norika", 0) });
+        int t0 = Triggers(), c0 = eng.State.Objects[cyan].PlusOneCounters;
+        TestHelpers.Cast(eng, 0, grave[0]);
+        Assert.Equal(t0 + 1, Triggers(), "one trigger, as the card becomes a spell");
+        Assert.False(eng.State.Battlefield.Any(x => eng.State.Objects[x].DefinitionId == "e9_spirit" && eng.State.Objects[x].OwnerIndex == 0), "the spell hasn't resolved");
+        TestHelpers.ResolveAll(eng);
+        Assert.Equal(t0 + 1, Triggers(), "none as it resolves"); Assert.Equal(c0 + 1, eng.State.Objects[cyan].PlusOneCounters, "one +1/+1 counter");
         Batch4DamageTests.Done(eng);
     }
 

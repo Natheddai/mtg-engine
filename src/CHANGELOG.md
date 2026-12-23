@@ -3,6 +3,16 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.58, ruling ENGINE-2026-12-23-e9b-triggers-mass-effects, E9b: triggers, targets and mass effects (schema v0.41, D92)
+- `proliferate` (701.34a) and ten poison counters lose the game (704.5c, closes O-40).
+- A triggered ability's "destroy all [group]", then `destroyedThisWay`: only what was really destroyed counts (701.8, 608.2h).
+- "For each opponent, up to one target creature that player controls" (603.3d, 608.2b); `myriad` printed on a card (702.116a).
+- A +1/+1 counter, then "when you do, exile a weaker creature defending player controls until this leaves" (603.12, 508.5, 610.3b).
+- "That player sacrifices a permanent of their choice" on damage to you (701.21a); a died Samurai card returns; the equipped creature is exiled (603.10a).
+- Fix: a trigger's targets are offered only when all their wards can be paid together (D70's shortcut for 702.21a stays, see D92).
+- PlayerApi 1.14.0: `ProliferateRequest`, `AbilityTargetsRequest.ForPlayer`. Six deck cards pass check-card, each played and used in the random games.
+- Eight tests carried from the E9a review; INT-55 names the late-arrival test.
+
 ## [Unreleased] — 0.3.57, ruling ENGINE-2026-12-23-e9a-equip-casting-costs, E9a: equip and casting costs (schema v0.40, D91)
 - `freeFirstEquip` ({0} rather than the first equip cost each turn; INT-55) and `equipAtInstantSpeed` (702.6a, 602.5d), each with its `while`.
 - `equip` granted to a group of Equipment while a condition holds (702.6d); `alternativeCost`: {0} while you control a commander (118.9, 903.3d).
