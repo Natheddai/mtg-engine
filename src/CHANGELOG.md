@@ -3,6 +3,17 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
 
+## [Unreleased] — 0.3.55, ruling ENGINE-2026-12-23-e8a-storied-statics, E8a: storied, enchanted-or-equipped, permissions (schema v0.38, D89)
+- Keyword `storied` and the enduring story: a permanent mark on the player, given by a logged event before that event's triggers (702.195a-c).
+- `while: enduringStory` on statics, `attackCost` and `extraTrigger`; static groups by `anyTypes`, `token`, `attachedBy` (611.3a, 613.4c).
+- A dies trigger returns the card itself to hand (603.10a, 400.7e); "~ or another [selector] enters" is one trigger (603.2c).
+- Sacrifice N as one cost, chosen one by one (601.2h); `search` with `anyOf`; artifact tokens with abilities (111.3).
+- `castAsThoughFlash` (601.3b), `additionalLand` (305.2), `extraTrigger` (603.2d; never delayed or reflexive triggers).
+- check-card: a gate the second copy holds open is closed (F4); a counted team bonus on a creature is summed as it is now (review d654818, F1).
+- Manifest oracle: search filter `of`, search destination, protection `from` (review f4da175, F2). PlayerApi 1.11.0: `SeatView.HasEnduringStory`.
+- Fix (older, 0.3.49): a linked-exile return after a state-based action no longer throws when two replacements apply to the entry (610.3, 616.1).
+- Nine deck cards pass check-card. All 67 shape cards since batch 5 are in the 1000 random games, each checked as played; `fuzz-digest exclude-shapes`.
+
 ## [Unreleased] — 0.3.54, ruling ENGINE-2026-12-23-e7b-chosen-type-counts, E7b: the chosen type, counters and counted bonuses (schema v0.37, D88)
 - The chosen creature type in a static's group and in a cast trigger's source, read from that object's own choice (607.2d).
 - Counters with any plain name ("charge", "gold"): one store on the object, put by triggers, paid as a cost, gone on a zone change (122.1, 122.2).

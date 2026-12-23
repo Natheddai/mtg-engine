@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.10.0)
+# Player surface (`PlayerApi` 1.11.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -48,6 +48,10 @@ re-pin (P5: an unanswered or illegal answer is the agent's bug).
 **1.10.0 (engine 0.3.54, ruling ENGINE-2026-12-23-e7b-chosen-type-counts, D88):** `PermanentView.Counters`: the permanent's counters
 other than +1/+1, each a `NamedCounter` (`Name`, `Count`), ordered by name; null, and left out of the JSON, when it has none. Counters are
 public (122.1). No new request. Additive.
+**1.11.0 (engine 0.3.55, ruling ENGINE-2026-12-23-e8a-storied-statics, D89):** `SeatView.HasEnduringStory`: this player has an enduring
+story (702.195b), public, kept for the rest of the game. No new request; a cost "sacrifice five Treasures" asks the `AbilityCostChoiceRequest`
+with `CostKind` "sacrifice" again until all are chosen (§4f). `PermanentView.Ward` shows a ward's printed cost, also when an additional
+trigger (Bifur, 603.2d) makes the opponent pay it twice. Additive.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -150,7 +154,8 @@ public sealed record SeatView(
     ImmutableArray<CardView> Graveyard,           // graveyard order, index 0 = bottom
     ImmutableArray<CardView> CommandZone,         // objects in the command zone this seat owns
     ImmutableArray<CommanderDamageView> CommanderDamageTaken,   // 903.10a: combat damage dealt to this seat by each commander
-    ImmutableArray<CommanderCastView> CommanderCasts);          // 903.8: casts from the command zone (the tax is 2 per cast)
+    ImmutableArray<CommanderCastView> CommanderCasts,           // 903.8: casts from the command zone (the tax is 2 per cast)
+    bool HasEnduringStory = false);                             // 1.11.0: 702.195b
 
 public sealed record CardView(int ObjectId, string DefinitionId);
 public sealed record CommanderDamageView(int CommanderKey, string DefinitionId, int Amount);
@@ -423,6 +428,8 @@ public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvan
   `Min` and `Max` different options (zero allowed when `Min` is 0). Both null: exactly the spell's `TargetsRequired`, as before.
 - **Sacrifice another permanent as a cost** (602.2, 118.3; Earthquake Dragon, Buried Ruin): an `AbilityCostChoiceRequest` with
   `CostKind` "sacrifice": each option is one permanent you control that the cost allows. Asked only when there is more than one.
+  (1.11.0) "Sacrifice N": the same request, once per permanent, without those already chosen; nothing is sacrificed until all N are
+  chosen (one payment, 601.2h), and cancel backs out. Not asked when exactly N qualify.
 - **From the graveyard** (602.1; Earthquake Dragon): an ability that works only while its card is in your graveyard is offered
   as an `ActivateAbility` action whose `CardObjectId` is the graveyard card.
 

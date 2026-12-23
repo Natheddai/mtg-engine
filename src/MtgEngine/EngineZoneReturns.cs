@@ -82,6 +82,13 @@ public sealed partial class GameEngine
                     result = !Paused(); return true;
                 }
                 result = RunTail(next, null); return true;
+            case ZoneReturnWords.DiedCard:
+                if (DiedCardInGraveyard(run.TriggerObject) is int dead)
+                {
+                    MoveZone(dead, Zone.Hand, cause, "returned to hand", tail: next); // a commander's owner may choose the command zone (903.9b)
+                    result = !Paused(); return true;
+                }
+                result = RunTail(next, null); return true;
             case ZoneReturnWords.ExileUntil:
                 // Banishing Light (card ruling 2014-04-26; 610.3b, a triggered ability whose source already left): if it left the
                 // battlefield before its ability resolved, nothing is exiled.
@@ -169,6 +176,9 @@ public sealed partial class GameEngine
             Append(new ExileLinkEndedEvent(0, link.LinkId, "610.3"));
             returns.AddRange(ReturnIntents(link.ExiledIds.Where(StillExiledCard).ToImmutableArray(), link.Under, link.Controller, "returned to the battlefield (610.3)", null));
         }
+        // 0.3.55: a link ended, so the state is not the one the last state-based check left (no INT-1 repeat); its mark must not outlive a
+        // 616.1 pause of the return (two entry replacements on the returned card).
+        _sbaMark = null; _sbaMarkRequest = null;
         if (returns.Count > 0) ContinueMoves(returns.ToImmutable(), NoTail.Instance, ImmutableArray<int>.Empty);
         return true;
     }

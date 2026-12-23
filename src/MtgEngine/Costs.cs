@@ -193,7 +193,7 @@ public static class Costs
         {
             if (t.Type != TargetType.Permanent || !state.Objects.TryGetValue(t.Id, out var o)) continue;
             if (EffectHooks.Ctl(o, state, cards, StoredCtl.Protection) == payer) continue; // I23; ward only vs opponents' spells/abilities (702.21a)
-            if (EffectHooks.EffectiveWard(o, state, cards) is ManaCost w) cost = Add(cost, w);
+            if (EffectHooks.WardPayment(o, state, cards) is ManaCost w) cost = Add(cost, w);
         }
         return cost;
     }

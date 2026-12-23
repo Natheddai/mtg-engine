@@ -27,6 +27,7 @@ public sealed partial class GameEngine
         public List<ObjectMovedZoneEvent> Moves { get; } = new();
         public List<TokenCreatedEvent> Created { get; } = new();
         public List<DamageDealtEvent> Damage { get; } = new(); // E2: combat | damage groups
+        public List<(QueuedTrigger Trigger, GameState? LookBack)> Queued { get; } = new(); // E8a row 10: triggers queued while the group is open
         public int DealingId { get; init; } // 0.3.42 (D76): one simultaneous dealing (combat | damage groups): the Seq at its open
     }
     /// <summary>0.3.42 (D76, Q1): the simultaneous dealing now under way (a combat damage step or one damage instruction), or null.</summary>
@@ -98,6 +99,8 @@ public sealed partial class GameEngine
 
     private void DetectWatchers(TriggerGroup g)
     {
+        CheckStory(); // E8a (702.195c): the event or simultaneous group is complete, its triggers not yet looked for
+        foreach (var (q, back) in g.Queued) if (State.QueuedTriggers.Any(x => x.TriggerId == q.TriggerId)) QueueExtra(q, back); // E8a row 10
         var left = g.Moves.Where(m => m.FromZone == Zone.Battlefield).ToList();
         if (left.Count > 0) DetectLeaveWatchers(left, (TestWatcherAblation & WatcherAblation.LiveLookBack) != 0 ? State : g.S0);
         var entered = g.Moves.Where(m => m.NewObject.Zone == Zone.Battlefield).Select(m => (m.NewObject.Id, m.Seq))
@@ -139,7 +142,7 @@ public sealed partial class GameEngine
                         if (Selectors.Matches(tr.Source, cand, new SelectorContext(wid, wctl, host))) { hits.Add(m.Seq); hitObjs.Add(m.OldObjectId); hitPlayers.Add(ctl); }
                     }
                     QueueWatcher(tr, wdef, wid, wctl, hits, EffectHooks.LastKnownOf(w, view, Cards),
-                        tr.On(TriggerEvent.LeavesBattlefield) ? "leaves" : "dies", hitObjs, hitPlayers); // 0.3.37: "that player" = the mover's controller (603.10a)
+                        tr.On(TriggerEvent.LeavesBattlefield) ? "leaves" : "dies", hitObjs, hitPlayers, lookBack: view); // 0.3.37: "that player" = the mover's controller (603.10a)
                 }
             }
         }
@@ -181,7 +184,7 @@ public sealed partial class GameEngine
     /// <summary>603.2c / INT-4: one trigger per matching member, or one per event for "one or more". The triggered ability's
     /// source is the watcher (113.7a: it resolves without it), its controller the watcher's (603.3a).</summary>
     private void QueueWatcher(TriggerDef tr, CardDefinition wdef, int wid, int wctl, List<int> hits, LastKnownInfo wlki, string what, List<int>? objects = null,
-        List<int?>? players = null, List<int?>? amounts = null) // 0.3.37: per hit, the trigger object, the event's player and amount (§5.2-5.3)
+        List<int?>? players = null, List<int?>? amounts = null, GameState? lookBack = null) // 0.3.37: per hit, the trigger object, the event's player and amount (§5.2-5.3)
     {
         if (hits.Count == 0) return;
         bool once = tr.OneOrMore && (TestWatcherAblation & WatcherAblation.PerMemberOneOrMore) == 0;
@@ -195,7 +198,7 @@ public sealed partial class GameEngine
             n++;
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea, lookBack: lookBack);
         }
     }
 

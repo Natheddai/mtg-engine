@@ -4,13 +4,13 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.54, DSL schema v0.37, `PlayerApi` 1.10.0, .NET 10 (D66). `dist/` at 0.3.54 (built from the
-  E7b code commit 6187625). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E7b (ruling `ENGINE-2026-12-23-e7b-chosen-type-counts`, D88): the chosen type in statics and cast triggers, named
-  counters, counted static bonuses, a group losing keywords, "cast or copy". Report `reports/2026-12-23-6187625.md`. Before it: E7a
-  (0.3.53, `reports/2026-12-23-e19ac35.md`).
-- **Next:** E8a and E8b (their own branches and rulings; each merges main in first). Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
-- **Play:** a re-pin brings `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Version:** engine 0.3.55, DSL schema v0.38, `PlayerApi` 1.11.0, .NET 10 (D66). `dist/` at 0.3.55 (built from the
+  E8a code commit 75b9b6f). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E8a (ruling `ENGINE-2026-12-23-e8a-storied-statics`, D89): storied, enchanted-or-equipped groups, flash, land and
+  extra-trigger permissions, sacrifice N. Report `reports/2026-12-23-75b9b6f.md`. Before it: E7b (0.3.54, `reports/2026-12-23-6187625.md`).
+- **Next:** E8b (branch `claude/project-thread-c56r7x`; it merges main in first). Brainstone is not scry: its own shape there.
+- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played.
+- **Play:** a re-pin brings `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
@@ -27,6 +27,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Archived: O-23. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
+- **O-57** E8a's limits: D89.
 - **O-56** E7b's limits: D88.
 - **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
 - **O-54** Forge Anew: only its entry trigger is built; equip at instant speed on your turn and the first equip each turn for {0} need statics (later slice).

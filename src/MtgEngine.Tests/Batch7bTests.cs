@@ -379,7 +379,7 @@ public static class Batch7bTests
             string card = doc.RootElement.GetProperty("cards")[0].GetRawText();
             foreach (var v in new[] { "0.35", "0.36", V }) Compare(card, v, "whole");
             foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words, everywhere: true))
-                if (!BatchE7aTests.OlderGaps.Concat(NotJudged).Any(g => what.Contains(g, StringComparison.Ordinal))
+                if (!NotJudged.Any(g => what.Contains(g, StringComparison.Ordinal))
                     && !(card.Contains("\"replaces\"", StringComparison.Ordinal) && what.Contains("$.abilities[0].duration", StringComparison.Ordinal)) // that replacement's own duration
                     && what != "without $.abilities[1].cost") Compare(mutant, V, what);
         }

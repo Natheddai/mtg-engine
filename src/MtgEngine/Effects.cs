@@ -178,8 +178,28 @@ public static class EffectHooks
             : null;
         // I23: a static's "you" is its source's derived controller (a stolen anthem pumps the thief's team); retires the
         // D1 approximation "layers 5-7 read the stored controller".
-        return sel != null && Selectors.Matches(Batch7bAmounts.Bind(sel, src), new Candidate(CandidateKind.Permanent, obj.Id, subs == null ? new CharView(controller, types) : new CharView(controller, types, subs)),
+        var cv = subs == null ? new CharView(controller, types) : new CharView(controller, types, subs);
+        // E8a row 3 (613.4c): "each creature token you control that's enchanted or equipped": the token flag and what is attached now
+        // (ids, layer-4 types and stored attachments only: layers 5-7 ask, none of them is read here).
+        if (sel is { Token: not null }) cv = cv with { IsToken = obj.IsToken };
+        if (sel is { AttachedBy: not null }) cv = cv with { Attached = AttachedViews(obj, state, cards) };
+        return sel != null && Selectors.Matches(Batch7bAmounts.Bind(sel, src), new Candidate(CandidateKind.Permanent, obj.Id, cv),
             new SelectorContext(src.Id, SourceYou(src, state, cards, StoredCtl.Layers), HostOf(src, state)?.Id));
+    }
+
+    /// <summary>TEST-ONLY ablation (E8a row 3): "enchanted or equipped" sees nothing attached.</summary>
+    internal static bool TestIgnoreAttachedBy;
+    private static List<CharView> AttachedViews(GameObject host, GameState state, CardDatabase cards)
+    {
+        if (TestIgnoreAttachedBy) return new();
+        var r = new List<CharView>();
+        foreach (var id in state.Battlefield)
+            if (id != host.Id && state.Objects.TryGetValue(id, out var a) && HostOf(a, state)?.Id == host.Id)
+            {
+                var (t, s) = DerivedTypes(a, state, cards);
+                r.Add(new CharView(DerivedController(a, state, cards), t, s.Select(SubtypeTable.Normalize).ToList()));
+            }
+        return r;
     }
 
     /// <summary>0.3.36 (109.5, INT-22): a static's "you": its source's derived controller on the battlefield, its owner in a graveyard
@@ -259,6 +279,7 @@ public static class EffectHooks
         switch (c.Kind)
         {
             case "turn": return TurnHolds(c.Whose!, you, state);
+            case "enduringStory": return you >= 0 && you < state.Players.Length && state.Players[you].HasEnduringStory; // E8a row 2 (702.195b); reads no characteristics
             case "host":
                 {
                     var h = HostOf(src, state);
@@ -796,7 +817,37 @@ public static class EffectHooks
     public static IReadOnlyList<RuleStaticDef> EffectiveRuleStatics(GameObject obj, GameState state, CardDatabase cards)
     {
         if (!TryEffectiveDef(obj, state, cards, out var def) || def?.RuleStatics == null) return Array.Empty<RuleStaticDef>();
-        return AbilityWiped(obj, state, cards) ? Array.Empty<RuleStaticDef>() : def.RuleStatics;
+        return AbilityWiped(obj, state, cards) ? Array.Empty<RuleStaticDef>()
+            : def.RuleStatics.All(r => r.While == null) ? def.RuleStatics
+            : def.RuleStatics.Where(r => r.While == null || StaticConditionHolds(r.While, obj, SourceYou(obj, state, cards, StoredCtl.Conditions), state, cards, inPass: false)).ToList(); // E8a row 2 (611.3a)
+    }
+
+    /// <summary>TEST-ONLY ablation (E8a row 10): extraTrigger statics ignored.</summary>
+    internal static bool TestNoExtraTrigger;
+    /// <summary>E8a row 10 (603.2d): how many additional times a triggered ability of this permanent triggers in <paramref name="view"/>:
+    /// one for each extraTrigger static that is about it, never compounding (two make three triggers, not four). The one reader; only a
+    /// permanent counts ("of a Dwarf you control").</summary>
+    public static int ExtraTriggers(int sourceId, GameState view, CardDatabase cards)
+    {
+        if (!cards.AnyExtraTrigger || TestNoExtraTrigger) return 0;
+        if (!view.Objects.TryGetValue(sourceId, out var src) || src.Zone != Zone.Battlefield) return 0;
+        int n = 0; Candidate? cand = null;
+        foreach (var id in view.Battlefield)
+            if (view.Objects.TryGetValue(id, out var o))
+                foreach (var rs in EffectiveRuleStatics(o, view, cards))
+                    if (rs.Node == "extraTrigger" && Selectors.Matches(ParseSelectorCached(rs.Affected!), cand ??= Amounts.FullCandidate(src, view, cards),
+                            new SelectorContext(id, DerivedController(o, view, cards)))) n++;
+        return n;
+    }
+
+    /// <summary>What targeting this permanent costs an opponent for its ward. Ward is a triggered ability (702.21a) that this engine
+    /// collects as a cost (D29, D69), so an ability that makes it trigger an additional time (603.2d) is paid once more.</summary>
+    public static ManaCost? WardPayment(GameObject obj, GameState state, CardDatabase cards)
+    {
+        if (EffectiveWard(obj, state, cards) is not ManaCost w) return null;
+        var total = w;
+        for (int i = ExtraTriggers(obj.Id, state, cards); i > 0; i--) total = Costs.Add(total, w);
+        return total;
     }
 
     /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>

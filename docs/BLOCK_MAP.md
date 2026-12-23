@@ -13,11 +13,11 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | # | Block | Status | Engine vocabulary (or what's missing) |
 |---:|---|---|---|
 | 1 | `effect:Pump` | supported | effect `pump` (±N/±N or a computed amount, until end of turn or indefinite), `grantKeyword`; targeted, or the ability's own source (activated; triggered since 0.3.26) |
-| 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams, the equipped creature and (0.3.36) the source itself; (0.3.36) `grantAbility` (an activated or triggered ability, layer 6), `while` conditions `host`, `turn` and `controls` a selector, statics that work from the graveyard (`zone`). Missing: land-wide statics (O-20), the enchanted creature (O-10) |
+| 2 | `static:Continuous` | partial | statics `modifyPT`, `setPT`, `definePT`, `grantKeyword`, `removeKeyword`, `changeTypes`, `changeColors`, `setController`, `removeAllAbilities`; affected sets are creature teams, the equipped creature and (0.3.36) the source itself; (0.3.36) `grantAbility` (an activated or triggered ability, layer 6), `while` conditions `host`, `turn` and `controls` a selector, statics that work from the graveyard (`zone`). Missing: land-wide statics (O-20), the enchanted creature (O-10); (0.3.55) groups by `anyTypes`, `token`, `attachedBy`; `while` `enduringStory`; rule statics `castAsThoughFlash`, `extraTrigger` |
 | 3 | `effect:DealDamage` | supported | effect `damage` to a target (any, creature, player, opponent) or a fixed player set; fixed or computed amount; (0.3.37) triggered: "that player" (`triggerPlayer`), a chosen target of any controller, "that much" (`eventAmount`), dealt by the trigger object (`source`); (0.3.38) triggered `targetCreature` / `targetAny` (115.4), damage to each [selector] in any ability (`eachTarget`) |
 | 4 | `effect:Mana` | supported | `addMana` (one colour, or one of `orColors`), `addManaIdentity` (INT-7), intrinsic land mana (305.6); (0.3.38) spend restrictions and riders (106.6), "any colour that [selector] could produce" (106.7), fixed combinations, hybrid costs (107.4e), `activateIf` on mana abilities |
 | 5 | `effect:Destroy` | supported | effect `destroy` (target); (0.3.38) a creature chosen at random among a [selector] (`randomTarget`) |
-| 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords, their own abilities since 0.3.27), predefined Treasure, living weapon's Germ; from spells and (0.3.27) triggered abilities. Missing: token supertypes such as legendary (O-3), from activated abilities |
+| 6 | `effect:Token` | partial | `createToken`: generated creature/artifact tokens (P/T, types, colours, keywords, their own abilities since 0.3.27), predefined Treasure, living weapon's Germ; from spells and (0.3.27) triggered abilities. Missing: token supertypes such as legendary (O-3), from activated abilities; (0.3.55) artifact tokens with abilities (Equipment) |
 | 7 | `trigger:ChangesZone` | supported | `entersBattlefield`, `dies`, `leavesBattlefield`; self and watcher sources, "one or more" (I22); "enters or attacks" and other lists (`orOn`, 0.3.26) |
 | 8 | `effect:Draw` | supported | effect `draw` |
 | 9 | `keyword:Flying` | supported | keyword `flying` |
@@ -33,7 +33,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 19 | `effect:Effect` | missing | no temporary rules effects or emblems |
 | 20 | `effect:Dig` | missing | `search` looks at the whole library; no "look at the top N" |
 | 21 | `effect:ChangeZone[Battlefield->Hand]` | supported | `moveZone` to `hand`, target permanent |
-| 22 | `effect:ChangeZone[Graveyard->Hand]` | missing | no graveyard card targets (`targetModeNotOnCard`) |
+| 22 | `effect:ChangeZone[Graveyard->Hand]` | missing | no graveyard card targets (`targetModeNotOnCard`); (0.3.55) only "return the card that just died" on a dies trigger (`zoneReturns.diedCard`) |
 | 23 | `effect:Animate` | partial | type and P/T changes exist as statics (`changeTypes`, `setPT`); "becomes a creature until end of turn" as a resolving effect is missing (O-5) |
 | 24 | `keyword:Trample` | supported | keyword `trample` |
 | 25 | `effect:Sacrifice` | partial | a cost; and (0.3.27) a triggered ability's "sacrifice it" (self). Missing: a chosen sacrifice ("sacrifice a creature", O-29), in spells and activated abilities |
@@ -48,7 +48,7 @@ triggered and activated abilities (`ifYouDid`: activated only), not in spells ye
 | 34 | `effect:Scry` | missing | — |
 | 35 | `keyword:Vigilance` | supported | keyword `vigilance` |
 | 36 | `static:ReduceCost` | supported | (0.3.21–0.3.23) static and self `costModifier`: reduce or increase spells and activated abilities (generic reductions only), fixed or counted amounts (`per`, `totalManaValue`; counts can now name tokens, 0.3.23); the commander tax is added before them (903.8) |
-| 37 | `keyword:Flash` | supported | keyword `flash` |
+| 37 | `keyword:Flash` | supported | keyword `flash`; (0.3.55) `castAsThoughFlash`: you may cast [selector] spells as though they had flash |
 | 38 | `effect:Mill` | missing | — |
 | 39 | `effect:ChangeZone[Battlefield->Exile]` | supported | `moveZone` to `exile`, target permanent |
 | 40 | `keyword:Haste` | supported | keyword `haste` |

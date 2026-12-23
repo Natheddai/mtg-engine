@@ -190,7 +190,7 @@ public sealed partial class GameEngine
         if (k.DiscardSelf && !(o.Zone == Zone.Hand && State.Players[player].Hand.Contains(objId))) return $"{name} is not in your hand to discard (118.3).";
         if (k.DiscardCount > 0 && DiscardCandidates(player, objId, ab).Length < k.DiscardCount) return $"Not enough cards in hand to discard {k.DiscardCount} (118.3).";
         if (k.PayLife > 0 && State.Players[player].Life < k.PayLife) return $"Can't pay {k.PayLife} life with {State.Players[player].Life} (119.4).";
-        if (k.SacrificeSelector != null && SacrificeCandidates(player, k.SacrificeSelector).IsEmpty) return $"{name}: you control nothing to sacrifice for its cost (118.3, 701.21a).";
+        if (k.SacrificeSelector != null && SacrificeCandidates(player, k.SacrificeSelector).Length < k.SacrificeCount) return $"{name}: you control {(k.SacrificeCount == 1 ? "nothing" : "too few permanents")} to sacrifice for its cost (118.3, 701.21a).";
         // D53. 0.3.22 (ruling 11dcff7, 601.2c then 601.2f via 602.2b): a targeted ability is priced per target (a modifier may
         // depend on the target, and ward is per target), so its affordability is AbilityTargetOptions' (some legal target makes it
         // payable), which every caller checks. An untargeted ability is priced here.
@@ -316,11 +316,13 @@ public sealed partial class GameEngine
                 return SubmitResult.Success();
             }
         }
-        if (ab.Costs.SacrificeSelector is string ssel && a.SacrificeIds == null)
+        if (ab.Costs.SacrificeSelector is string ssel && (a.SacrificeIds?.Length ?? 0) < ab.Costs.SacrificeCount)
         {
             // 0.3.49 (v0.33, D84; 601.2h via 602.2b, 701.21a): which permanent pays "sacrifice a [selector]" (asked when there is a choice).
-            var cands = SacrificeCandidates(a.Player, ssel);
-            if (cands.Length == 1) a = _activation = a with { SacrificeIds = cands };
+            // E8a row 5: "sacrifice N": N questions of one permanent each, the ones already chosen left out (never every set of N).
+            var chosen = a.SacrificeIds ?? ImmutableArray<int>.Empty;
+            var cands = SacrificeCandidates(a.Player, ssel).RemoveRange(chosen);
+            if (cands.Length == ab.Costs.SacrificeCount - chosen.Length) a = _activation = a with { SacrificeIds = chosen.AddRange(cands) };
             else
             {
                 Pending = new AbilityCostChoiceRequest(NextReq(), a.Player, o.Id, ab.Index, "sacrifice", 1, cands.Select(c => ImmutableArray.Create(c)).ToImmutableArray()) { Cancelable = true };
@@ -411,7 +413,7 @@ public sealed partial class GameEngine
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale cost request).");
         if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
-        _activation = req.CostKind == "sacrifice" ? a with { SacrificeIds = req.Options[resp.OptionIndex] } : a with { DiscardIds = req.Options[resp.OptionIndex] };
+        _activation = req.CostKind == "sacrifice" ? a with { SacrificeIds = (a.SacrificeIds ?? ImmutableArray<int>.Empty).AddRange(req.Options[resp.OptionIndex]) } : a with { DiscardIds = req.Options[resp.OptionIndex] };
         return ContinueActivationChoices();
     }
 
@@ -475,6 +477,14 @@ public sealed partial class GameEngine
         foreach (var id in t.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, t.Player, "discarded (cost)"));
         if (t.Costs.DiscardSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Hand, t.Player, "discarded (cost)"));
         if (t.Costs.SacrificeSelf) steps.Add(new CostMoveStep(t.SourceId, Zone.Battlefield, t.Player, "sacrificed (cost)"));
+        if (t.SacrificeIds.Length > 1 && !TestSacrificeOneByOne)
+        {
+            // E8a row 5 (118.3, 603.10a): the ability's only cost, N permanents sacrificed in one event: one trigger group.
+            OpenGroup("sacrifice", State, t.SacrificeIds.ToImmutableHashSet());
+            ContinueMoves(t.SacrificeIds.Select(id => new MoveIntent(id, Zone.Graveyard, t.StackId < 0 ? null : t.StackId, "sacrificed (cost)", null, false, false, null)).ToImmutableArray(),
+                new CloseGroupTail("sacrifice", t.Tail));
+            return !Paused();
+        }
         foreach (var id in t.SacrificeIds) steps.Add(new CostMoveStep(id, Zone.Battlefield, t.Player, "sacrificed (cost)")); // 0.3.49 (D84)
         return RunActivationSteps(t.StackId, steps.ToImmutable(), t.Tail, resume: false);
     }
@@ -603,6 +613,7 @@ public sealed partial class GameEngine
             case CardEffect.GainLife when e.Word == "targetController":
             case CardEffect.Discard or CardEffect.CreateToken: // 0.3.48 (v0.32, D83)
             case CardEffect.Scry: // 0.3.50 (v0.34; 701.22a)
+            case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();
