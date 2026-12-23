@@ -1,0 +1,69 @@
+{
+ "schemaVersion": "0.35",
+ "cards": [
+  {
+   "id": "thran_power_suit",
+   "oracleId": "thran_power_suit",
+   "name": "Thran Power Suit",
+   "manaCost": "{2}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": {
+      "kind": "attachedTo",
+      "of": {
+       "anySubtypes": [
+        "Aura",
+        "Equipment"
+       ]
+      },
+      "to": "affected"
+     },
+     "toughness": {
+      "kind": "attachedTo",
+      "of": {
+       "anySubtypes": [
+        "Aura",
+        "Equipment"
+       ]
+      },
+      "to": "affected"
+     }
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "static": "grantKeyword",
+     "keyword": "ward",
+     "cost": "{2}"
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{2}"
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Equipment"
+   ]
+  }
+ ]
+}

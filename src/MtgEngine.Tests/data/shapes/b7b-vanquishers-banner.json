@@ -1,0 +1,76 @@
+{
+ "schemaVersion": "0.35",
+ "cards": [
+  {
+   "id": "vanquishers_banner",
+   "oracleId": "vanquishers_banner",
+   "name": "Vanquisher's Banner",
+   "manaCost": "{5}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "self"
+     },
+     "instead": {
+      "node": "choose",
+      "choose": "creatureType"
+     },
+     "duration": "indefinite"
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       {
+        "chosen": "creatureType"
+       }
+      ]
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": 1,
+     "toughness": 1
+    },
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "castSpell",
+      "source": {
+       "of": "spell",
+       "controller": "you",
+       "types": [
+        "Creature"
+       ],
+       "subtypes": [
+        {
+         "chosen": "creatureType"
+        }
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "draw",
+       "count": 1,
+       "target": {
+        "of": "player",
+        "controller": "you"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,60 @@
+{
+ "schemaVersion": "0.35",
+ "cards": [
+  {
+   "id": "stoneforge_masterwork",
+   "oracleId": "stoneforge_masterwork",
+   "name": "Stoneforge Masterwork",
+   "manaCost": "{1}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": {
+      "kind": "sharesType",
+      "of": {
+       "of": "permanent",
+       "controller": "you",
+       "types": [
+        "Creature"
+       ]
+      },
+      "with": "affected"
+     },
+     "toughness": {
+      "kind": "sharesType",
+      "of": {
+       "of": "permanent",
+       "controller": "you",
+       "types": [
+        "Creature"
+       ]
+      },
+      "with": "affected"
+     }
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{2}"
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Equipment"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,81 @@
+{
+ "schemaVersion": "0.35",
+ "cards": [
+  {
+   "id": "door_of_destinies",
+   "oracleId": "door_of_destinies",
+   "name": "Door of Destinies",
+   "manaCost": "{4}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "self"
+     },
+     "instead": {
+      "node": "choose",
+      "choose": "creatureType"
+     },
+     "duration": "indefinite"
+    },
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "castSpell",
+      "source": {
+       "of": "spell",
+       "controller": "you",
+       "subtypes": [
+        {
+         "chosen": "creatureType"
+        }
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "addCounters",
+       "kind": "charge",
+       "count": 1,
+       "target": {
+        "self": true
+       }
+      }
+     ]
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       {
+        "chosen": "creatureType"
+       }
+      ]
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": {
+      "kind": "countersOn",
+      "counter": "charge",
+      "of": "source"
+     },
+     "toughness": {
+      "kind": "countersOn",
+      "counter": "charge",
+      "of": "source"
+     }
+    }
+   ]
+  }
+ ]
+}

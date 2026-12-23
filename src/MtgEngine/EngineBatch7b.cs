@@ -65,7 +65,7 @@ internal static class Batch7bAmounts
     /// <summary>TEST-ONLY ablations: the chosen type is dropped from a static or a cast trigger; a creature counts once per shared type;
     /// every attached permanent counts; the affected creature counts itself; a copy doesn't trigger "cast or copy"; named counters
     /// are not read.</summary>
-    [Flags] internal enum Ablation { None = 0, ChosenUnbound = 1, OncePerType = 2, AnyAttachment = 4, CountsItself = 8, CopyIgnored = 16, CountersUnread = 32, KeywordKept = 64, CountersSurviveMove = 128 }
+    [Flags] internal enum Ablation { None = 0, ChosenUnbound = 1, OncePerType = 2, AnyAttachment = 4, CountsItself = 8, CopyIgnored = 16, CountersUnread = 32, KeywordKept = 64 }
     internal static Ablation Test { get; set; }
     internal static bool Off(Ablation a) => (Test & a) != 0;
 

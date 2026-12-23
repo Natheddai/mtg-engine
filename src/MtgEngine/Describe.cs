@@ -1241,6 +1241,8 @@ public static class Describe
     {
         if (s.Relation == "host") return plural ? "equipped creatures" : "equipped creature";
         if (s.Self) return plural ? "these" : "it";
+        if (L(s.Subtypes).Any(x => x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal))) // batch 7b: "creatures you control of the chosen type"
+            return Noun(s with { Subtypes = s.Subtypes.Where(x => !x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal)).ToImmutableArray() }, plural, ctl) + " of the chosen type";
         var pre = new List<string>();
         if (s.Other && plural) pre.Add("other");
         if (s.Attacking == true) pre.Add("attacking");

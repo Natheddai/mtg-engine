@@ -616,7 +616,7 @@ public static class EffectHooks
                 foreach (var k in ProtectionOutsideIdentity(who, state, cards)) acc[k] = g;
             }
             else if (e.Node == "grantKeyword" && e.Keyword != null) acc[e.Keyword] = g;
-            else if (e.Node == "removeKeyword" && e.Keyword != null)
+            else if (e.Node == "removeKeyword" && e.Keyword != null && !Batch7bAmounts.Off(Batch7bAmounts.Ablation.KeywordKept))
             {
                 if (acc.TryGetValue(e.Keyword, out var eg) && eg != g) acc.Remove(e.Keyword);
             }
