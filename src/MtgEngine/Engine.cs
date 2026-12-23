@@ -3648,7 +3648,7 @@ public sealed partial class GameEngine
     /// <summary>0.3.36 (702.6c): an equip quality, read through the full characteristics view (I21). True when there is none.</summary>
     private bool QualityMatches(CardDefinition def, GameObject o, int caster)
         => def.TargetQuality == null || TestIgnoreEquipQuality
-           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards), CasterContext(caster));
+           || Selectors.Matches(EffectHooks.ParseSelectorCached(def.TargetQuality), Amounts.PermanentCandidate(o, State, Cards), new SelectorContext(def.TargetSourceId, caster)); // 0.3.53: the source, for "another"
     /// <summary>TEST-ONLY ablation (0.3.36 §7): equip qualities are ignored.</summary>
     internal static bool TestIgnoreEquipQuality;
     // A chosen target's selector is relative to the caster; target words name no `self`/`other`, so no source object.
@@ -4500,7 +4500,15 @@ public sealed partial class GameEngine
                     return;
                 }
             }
+            // 0.3.53 (v0.36, E7a, D87; 608.2h, 118.12): an attach whose object the trigger saw is gone, or can't be made (701.3b), is not offered.
+            if (AttachesTriggerObject(top) && !TriggerObjectAttachPossible(top)) { RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null); return; }
             if (AskTriggerOptional(top, def)) return; // 0.3.29 (603.5, 608.2d): "you may", asked on resolution after the 608.2b recheck
+            if (AttachesTriggerObject(top))
+            {
+                ResolveTriggerObjectAttach(top); // 0.3.53 (v0.36, E7a): Hero's Blade, Hammer of Nazahn
+                if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
+                return;
+            }
             if (top.Effect == CardEffect.AttachSourceTo && top.TargetSpec != null)
             {
                 // 0.3.35 (ruling deb93ed-card-pool; 301.5b, 701.3a-c, 301.5c): attach the ability's source (an Equipment) to the target.

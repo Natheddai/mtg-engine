@@ -534,6 +534,25 @@ public sealed class V06Checker
                     if (ok && spec.Position == "target" && ctx.Kind == "spell" && InVersion(DslVocabulary.Batch6bSince)
                         && ctx.Owner is System.Text.Json.JsonElement sge && sge.TryGetProperty("node", out var sgn) && sgn.ValueKind == JsonValueKind.String
                         && DslVocabulary.SpellGroupNodes.Contains(sgn.GetString()!) && V06Tables.IsSpellGroupShape(v)) { _lastTarget = "group"; break; }
+                    // 0.3.53 (v0.36, E7a, D87): a triggered ability's one chosen target (603.3d), word or not; an activated ability's group or
+                    // qualified creature target (manifest triggerListTarget, attachTriggerObject, qualifiedTarget, activatedGroups).
+                    if (ok && spec.Position == "target" && ctx.Kind is "triggered" or "activated" && InVersion(DslVocabulary.Batch7aSince)
+                        && ctx.Owner is System.Text.Json.JsonElement e7 && e7.TryGetProperty("node", out var e7n) && e7n.ValueKind == JsonValueKind.String)
+                    {
+                        string n7 = e7n.GetString()!;
+                        if (ctx.Kind == "triggered" && name == "to" && n7 == "attach" && V06Tables.AttachTriggerObjectShape(e7) == "attachment") break;
+                        if (ctx.Kind == "triggered" && name == "target" && V06Tables.TriggerListTargetNodes.Contains(n7) && V06Tables.IsTriggerTargetAnyShape(v)
+                            && !(word != null && T.TriggerShapes.TryGetValue(n7, out var ts7) && ts7.Contains(word))
+                            && (word != null || V06Tables.TriggerSingleTargetNodes.Contains(n7)))
+                        {
+                            if (n7 != "damage" && v.GetProperty("of").GetString() != "permanent") Fail(RejectionCauses.Unimplemented, $"triggered '{n7}' on a chosen target other than a permanent not implemented");
+                            else if (V06Tables.TriggerSingleTargetNodes.Contains(n7) && !V06Tables.ListTargetEffectOk(e7)) Fail(RejectionCauses.Unimplemented, $"triggered '{n7}' on a chosen target with this duration not implemented");
+                            break;
+                        }
+                        if (ctx.Kind == "activated" && V06Tables.ActivatedGroupNodes.Contains(n7) && V06Tables.IsGroupPumpShape(v)) break;
+                        if (ctx.Kind == "activated" && V06Tables.QualifiedTargetNodes.Contains(n7) && V06Tables.IsQualifiedCreatureTarget(v)
+                            && !(word != null && T.ActivatedTargets.TryGetValue(n7, out var at7) && at7.Contains(word))) { _lastTarget = "targetCreature"; break; }
+                    }
                     // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3 §5, rule 10): damage to each [selector] in any ability, and a pick at
                     // random among a [selector] (destroy in an activated ability): one general shape, word or not (the alias
                     // eachCreatureOpponentsControl canonicalises to it); the manifest's eachTarget / randomTarget list where.
@@ -573,6 +592,8 @@ public sealed class V06Checker
                     // 0.3.42 (v0.28, §1.6): dealsDamage's "a source you control" (any source, spells too); the constraints pair `of: any`
                     // with amountAtLeast.
                     else if (ok && word == null && spec.Position == "triggerSource" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAmountSourceShape(v)) { }
+                    else if (ok && word == null && spec.Position == "attachment" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch7aSince)
+                             && ctx.Owner is System.Text.Json.JsonElement ae7 && V06Tables.AttachTriggerObjectShape(ae7) == "attachment") { } // 0.3.53 (v0.36, E7a)
                     // 0.3.28 (v0.21): a triggered ability's chosen target (manifest `triggerTarget`) needs no word.
                     else if (ok && word == null && spec.Position == "attachment" && ctx.Kind == "triggered" && InVersion(DslVocabulary.TriggerTargetSince)
                              && V06Tables.IsTriggerTargetShape(v)) { }
@@ -931,7 +952,7 @@ public sealed class V06Checker
                 && v[0].TryGetProperty("target", out var st0) && ListWordOf(sn0.GetString()!, st0, kind) is { } sw0 && singles.Contains(sn0.GetString() + "." + sw0));
         bool isList = InVersion(DslVocabulary.Batch5bSince) && DslVocabulary.EffectListShapes.TryGetValue(kind, out var lshapes) && lenOk
             && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("node", out var xn) && xn.ValueKind == JsonValueKind.String
-                && x.TryGetProperty("target", out var xt) && ListWordOf(xn.GetString()!, xt, kind) is { } xw && lshapes.Contains(xn.GetString() + "." + xw)
+                && ListWordOfEffect(xn.GetString()!, x, kind) is { } xw && lshapes.Contains(xn.GetString() + "." + xw)
                 && !(DslVocabulary.EffectListShapesSince.TryGetValue(xn.GetString() + "." + xw, out var lss) && !InVersion(lss))); // 0.3.48 (v0.32)
         if (count > ak.MaxEffects && !isList) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if (isList) { }
@@ -939,6 +960,15 @@ public sealed class V06Checker
                  && !(kind == "triggered" && InVersion(DslVocabulary.Batch1Since) && V06Tables.IsAttachThenGrantShape(v)) // 0.3.36 (§8.3)
                  && !(kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsUntapThenExtraCombatShape(v))) // 0.3.42 (§5)
             Fail(RejectionCauses.Unimplemented, $"{kind} with {count} effects not implemented");
+        // 0.3.53 (v0.36, E7a, D87): at most one chosen target in a triggered list; a search by the target's controller follows an earlier effect
+        // of a list and needs a permanent target (608.2h).
+        if (isList && kind == "triggered" && v.EnumerateArray().Count(x => ListWordOfEffect(x.GetProperty("node").GetString()!, x, kind) == "target") > 1)
+            Fail(RejectionCauses.Unimplemented, "a triggered effect list with more than 1 chosen target not implemented");
+        for (int i7 = 0; i7 < count; i7++)
+            if (v[i7].ValueKind == JsonValueKind.Object && v[i7].TryGetProperty("node", out var n7) && n7.ValueKind == JsonValueKind.String && n7.GetString() == "search"
+                && v[i7].TryGetProperty("library", out var l7) && l7.ValueKind == JsonValueKind.String && l7.GetString() == "targetController" && InVersion(DslVocabulary.Batch7aSince)
+                && !(isList && i7 > 0 && owner.TryGetProperty("targets", out var o7) && o7.ValueKind == JsonValueKind.String && DslVocabulary.SearchControllerTargets.Contains(o7.GetString()!)))
+                Fail(RejectionCauses.Unimplemented, "a search by the target's controller outside a spell's effect list after an effect on its permanent target not implemented");
         int targeted = 0; bool hasTarget = false, sawOptional = false, afterTable = false;
         var sharedSeen = new HashSet<string>(StringComparer.Ordinal);
         string? spellTargets = owner.TryGetProperty("targets", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
@@ -990,7 +1020,7 @@ public sealed class V06Checker
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind}"); continue; }
             // 0.3.28 (manifest triggerTarget.implements): implemented in a triggered ability only with a chosen target in that slot.
             // 0.3.35: or as the other slot of `triggerTarget.implementsAlso` (`to`, with attachment {self: true}).
-            if (kind == "triggered" && V06Tables.TriggerTargetSlotOk(node, e) == false)
+            if (kind == "triggered" && V06Tables.TriggerTargetSlotOk(node, e, InVersion(DslVocabulary.Batch7aSince)) == false)
             { Fail(RejectionCauses.Unimplemented, $"effect node '{node}' not implemented in a {kind} without a chosen target as its {V06Tables.TriggerTargetImplements.GetValueOrDefault(node, "target")}"); continue; }
             // 0.3.48 (v0.32, D83): a triggered moveZone of a chosen permanent (manifest chosenObjects) goes to its owner's hand only.
             if (node == "moveZone" && kind == "triggered" && F.Count == before && e.TryGetProperty("target", out var cmt) && V06Tables.IsChosenShape(cmt)
@@ -1000,6 +1030,7 @@ public sealed class V06Checker
             if (F.Count == before && afterTable && (iyd || iydn))
                 Fail(RejectionCauses.Constraint, "'ifYouDid' / 'ifYouDidNot' on the effect after a results table (its previous effect is ambiguous)"); // 0.3.51 (D86)
             afterTable = node == "rollDice" && e.TryGetProperty("results", out _);
+            if (kind == "triggered" && (isList || V06Tables.TriggerSingleTargetNodes.Contains(node)) && ListWordOfEffect(node, e, kind) == "target") { hasTarget = true; if (isList) _lastTarget = null; } // 0.3.53: judged by its list shape
             if (F.Count != before || _lastTarget == null) continue;
             string w = _lastTarget;
             // 0.3.51 (v0.35; manifest effectLists.sameTargetSince): list effects naming the spell's `targets` word share its one target.
@@ -1028,6 +1059,18 @@ public sealed class V06Checker
         : t.ValueKind == JsonValueKind.Object && _wordByCanon.TryGetValue("target", out var m) && m.TryGetValue(Canon(StripQuantity(t)), out var w)
             && !(DslVocabulary.TargetWordsSince.TryGetValue(w, out var ws) && !InVersion(ws)) ? w : null;
     /// <summary>0.3.51 (v0.35, E6b; manifest spellGroups): a spell's group of a group node is the list word "group".</summary>
+    /// <summary>0.3.53 (v0.36, E7a): the list word of a whole effect: "target" for a triggered effect on the ability's chosen target,
+    /// "targetController" for a search by that player, else its target's word; null = no list shape.</summary>
+    private string? ListWordOfEffect(string node, JsonElement e, string kind)
+    {
+        if (InVersion(DslVocabulary.Batch7aSince))
+        {
+            if (kind == "spell" && node == "search") return e.TryGetProperty("library", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString() : null;
+            if (kind == "triggered" && V06Tables.TriggerListTargetNodes.Contains(node) && e.TryGetProperty("target", out var ct) && V06Tables.TriggerTargetSpecOf(ct) != null)
+                return V06Tables.ListTargetEffectOk(e) ? "target" : null;
+        }
+        return e.TryGetProperty("target", out var t) ? ListWordOf(node, t, kind) : null;
+    }
     private string? ListWordOf(string node, JsonElement t, string kind)
         => kind == "spell" && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.SpellGroupNodes.Contains(node) && V06Tables.IsSpellGroupShape(t) ? "group" : ListWord(t);
 
@@ -1436,6 +1479,16 @@ public sealed class V06Checker
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
             if (spell && e["target"] is JsonObject sgo && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "") && IsSpellGroupNode(sgo))
             { var whole = sgo.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }
+            // 0.3.53 (v0.36, E7a): an activated group rides whole; a qualified creature target is the word targetCreature plus its quality.
+            if (!triggered && !spell && e["target"] is JsonObject a7 && (string?)e["node"] is string an7)
+            {
+                using var d7 = JsonDocument.Parse(a7.ToJsonString());
+                if (V06Tables.ActivatedGroupNodes.Contains(an7) && V06Tables.IsGroupPumpShape(d7.RootElement))
+                { var whole = a7.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }
+                if (V06Tables.QualifiedTargetNodes.Contains(an7) && V06Tables.IsQualifiedCreatureTarget(d7.RootElement)
+                    && !(TryWordNode("target", a7) is string w7 && T.ActivatedTargets.TryGetValue(an7, out var at7) && at7.Contains(w7)))
+                { ReduceSlots(e, triggered, skipTarget: true); e["target"] = "targetCreature"; e["targetQuality"] = V06Tables.TargetQualityOf(a7); continue; }
+            }
             ReduceSlots(e, triggered, skipTarget: false);
         }
     }
