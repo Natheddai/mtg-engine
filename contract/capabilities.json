@@ -1521,7 +1521,9 @@
         "equip": "0.40"
       },
       "equipNeedsAffectedSubtype": "Equipment",
-      "printedSince": "0.41"
+      "printedSince": {
+        "myriad": "0.41"
+      }
     },
     "grantAffected": {
       "since": "0.28",

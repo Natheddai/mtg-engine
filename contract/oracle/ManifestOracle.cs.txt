@@ -538,7 +538,7 @@ public sealed class ManifestOracle
     {
         var k = Str(kw, "keyword");
         if (k == null || !V.GetProperty("keywordExpansions").TryGetProperty(k, out var t)) return;
-        if (V.TryGetProperty("grantedKeywordAbility", out var gkp) && Has(gkp.GetProperty("keywords"), k) && Prop(gkp, "printedSince", out var psi) && int.Parse(psi.GetString()!.Split('.')[1]) <= minor) return; // E9b: a printed myriad
+        if (V.TryGetProperty("grantedKeywordAbility", out var gkp) && Prop(gkp, "printedSince", out var psi) && Prop(psi, k, out var psk) && int.Parse(psk.GetString()!.Split('.')[1]) <= minor) return; // E9b: a printed myriad
         // 0.3.26: a keyword value from a later MINOR (abilityKinds.keyword.fields.keyword.valuesSince) is not expanded in an older file.
         if (Prop(V.GetProperty("abilityKinds").GetProperty("keyword").GetProperty("fields").GetProperty("keyword"), "valuesSince", out var kvs)
             && Prop(kvs, k, out var kv) && int.Parse(kv.GetString()!.Split('.')[1]) > minor) return;

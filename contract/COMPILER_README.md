@@ -64,7 +64,7 @@ Needs `schemaVersion` 0.41. Every shape has an example in the engine's shape fil
   permanent destroyed this way" after it: `gainLife` with `amount: {"kind":"destroyedThisWay"}`. Not in spells or activated abilities.
 - "For each opponent, tap up to one target creature that player controls": triggered `tap`, target `controller: "eachOpponent"`,
   `quantity: {"kind":"upTo","n":1}`, no `optional` (manifest `perOpponentTarget`).
-- `myriad` printed on a creature: `{"kind":"keyword","keyword":"myriad"}` (manifest `grantedKeywordAbility.printedSince`).
+- `myriad` printed on a creature: `{"kind":"keyword","keyword":"myriad"}` (manifest `grantedKeywordAbility.printedSince.myriad`).
 - "Whenever this attacks, put a +1/+1 counter on it. When you do, exile target creature defending player controls with power less than this
   creature's power until this leaves the battlefield": `addCounters` on self, then `reflexive` with `when: {"countersPut":true}` (manifest
   `counterThenExile`; the target's `controller: "defendingPlayer"` and `stats` `<` with `statOf` are taken only there).

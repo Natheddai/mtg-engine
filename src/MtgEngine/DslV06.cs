@@ -451,7 +451,7 @@ public sealed class V06Checker
     {
         if (!kw.TryGetProperty("keyword", out var k) || k.ValueKind != JsonValueKind.String || !T.KeywordExpansions.TryGetValue(k.GetString()!, out var tmpl)) return;
         // E9b (manifest grantedKeywordAbility.printedSince): a printed one is the same engine ability as a granted one; not judged as a hand-written effect.
-        if (InVersion(DslVocabulary.Batch9bSince) && V06Tables.GrantedKeywordAbilities.Contains(k.GetString())) return;
+        if (V06Tables.PrintedKeywordAbilitiesSince.TryGetValue(k.GetString()!, out var ps) && InVersion(ps)) return;
         // 0.3.26: a keyword from a later MINOR (valuesSince) is not expanded in an older file (its value is already Vocabulary).
         if (T.AbilityKinds["keyword"].Fields["keyword"].ValuesSince is { } kvs && kvs.TryGetValue(k.GetString()!, out var ksince) && !InVersion(ksince)) return;
         string costs = kw.TryGetProperty("costs", out var c) ? c.GetRawText() : "[]";

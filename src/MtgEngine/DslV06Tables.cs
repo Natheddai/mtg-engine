@@ -999,7 +999,7 @@ public sealed record V06Tables(
         // 0.3.42 (v0.28, §7): "target attacking (or blocking) creature" in an activated damage: types [Creature] and `state`, or `anyOf` of
         // one-value `state` members (Eiganjo, Desert); the target word targetCreature ANDed with the state (targetQuality).
         ["grantedManaAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since }, // 0.3.42 (§8): grantAbility of a mana ability (605.1a)
-        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities, ["keywordsSince"] = GrantedKeywordAbilitiesSince, ["equipNeedsAffectedSubtype"] = "Equipment", ["printedSince"] = DslVocabulary.Batch9bSince }, // 0.3.42 (§9): "equipped creature has myriad"
+        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities, ["keywordsSince"] = GrantedKeywordAbilitiesSince, ["equipNeedsAffectedSubtype"] = "Equipment", ["printedSince"] = PrintedKeywordAbilitiesSince }, // 0.3.42 (§9): "equipped creature has myriad"
         ["grantAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", // 0.3.42 (§8)
             ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
         // 0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §3): a filtered `affected` for modifyPT, grantKeyword and grantAbility ("each other
@@ -1534,6 +1534,8 @@ public sealed record V06Tables(
 
     /// <summary>0.3.42 (v0.28, §9): the keyword abilities a grantAbility may give (its expansion is the granted ability).</summary>
     public static readonly string[] GrantedKeywordAbilities = { "equip", "myriad" };
+    /// <summary>E9b: the granted ones that are also the same engine ability when printed (myriad). Printed equip keeps its expansion (702.6a).</summary>
+    public static readonly Dictionary<string, string> PrintedKeywordAbilitiesSince = new() { ["myriad"] = DslVocabulary.Batch9bSince };
     public static readonly Dictionary<string, string> GrantedKeywordAbilitiesSince = new() { ["equip"] = DslVocabulary.Batch9aSince }; // E9a row 3 (Puresteel Paladin)
 
     /// <summary>0.3.42 (v0.28, §5): Genji Glove's two effects: untap the trigger object, then an additional combat phase.</summary>
