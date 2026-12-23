@@ -1,6 +1,8 @@
 name: ci
+# Branches are tested by their pull request; a push runs CI only on main (Sir, 2026-12-23).
 on:
   push:
+    branches: [main]
     paths-ignore: ["reports/**", "rulings/**"]
   pull_request:
     paths-ignore: ["reports/**", "rulings/**"]
@@ -165,7 +167,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          [ -f floors.txt ] && grep -E '^(FUZZ-REACH|FUZZ-FLOORS)' floors.txt | sed 's/.*/`&`\n/' >> "$GITHUB_STEP_SUMMARY" || echo "1000 games: floors not checked" >> "$GITHUB_STEP_SUMMARY"
+          [ -f floors.txt ] && grep -E '^(FUZZ-REACH|FUZZ-TIME|FUZZ-FLOORS)' floors.txt | sed 's/.*/`&`\n/' >> "$GITHUB_STEP_SUMMARY" || echo "1000 games: floors not checked" >> "$GITHUB_STEP_SUMMARY"
   dist-check:
     # Release check (0.3.39, D74): rebuilds the newest dist/engine-*-<version>/ folders from the commit, SDK and command
     # their BUILD.txt names, in a git worktree, and compares every file byte for byte (tools/dist-check.sh).

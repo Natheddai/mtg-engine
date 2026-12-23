@@ -36,7 +36,7 @@ public static partial class FuzzTests
                 Dictionary<string, int> d => new JsonObject(d.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)JsonValue.Create(kv.Value)))),
                 _ => throw new Exception($"Reach.{f.Name}: a field type the games jobs cannot add up"),
             };
-        System.IO.File.WriteAllText(path, new JsonObject { ["seeds"] = seeds, ["targetCancels"] = FuzzTargetCancels, ["reach"] = counts }.ToJsonString());
+        System.IO.File.WriteAllText(path, new JsonObject { ["seeds"] = seeds, ["targetCancels"] = FuzzTargetCancels, ["secs"] = sw.Elapsed.TotalSeconds, ["reach"] = counts }.ToJsonString());
         Console.WriteLine($"GAMES {from}-{to} played={seeds.Count} secs={sw.Elapsed.TotalSeconds:F1}");
         return 0;
     }
@@ -47,12 +47,14 @@ public static partial class FuzzTests
         var reach = new Reach();
         var seeds = new List<ulong>();
         int cancels = 0;
+        double secs = 0;
         var files = System.IO.Directory.GetFiles(dir, "games-*.json", System.IO.SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal).ToList();
         foreach (var file in files)
         {
             var n = JsonNode.Parse(System.IO.File.ReadAllText(file))!;
             seeds.AddRange(n["seeds"]!.AsArray().Select(x => x!.GetValue<ulong>()));
             cancels += n["targetCancels"]!.GetValue<int>();
+            secs += n["secs"]!.GetValue<double>();
             var counts = n["reach"]!.AsObject();
             foreach (var f in typeof(Reach).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
             {
@@ -75,6 +77,9 @@ public static partial class FuzzTests
         reach.CappedSeeds.Sort();
         Console.WriteLine($"FUZZ-TARGET-CANCELS {cancels}");
         Console.WriteLine(reach + $" poolExamples={ExamplePool()!.Value.exampleIds.Length} skippedExamples={ExamplePool()!.Value.skipped}");
+        // Time is each job's own play time, summed (a slower runner shows here too); an action is one answered decision.
+        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"FUZZ-TIME games={reach.Games} actions={reach.Actions} secs={secs:F0} msPerGame={1000 * secs / reach.Games:F0} msPerAction={1000 * secs / reach.Actions:F2}"));
         try { CheckReachFloors(reach); }
         catch (Exception ex) { Console.WriteLine("FUZZ-FLOORS: FAIL " + ex.Message); return 1; }
         Console.WriteLine($"FUZZ-FLOORS: ALL PASS ({files.Count} files, {seeds.Count} seeds)");
