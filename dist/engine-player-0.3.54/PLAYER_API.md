@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.9.0)
+# Player surface (`PlayerApi` 1.10.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -45,6 +45,9 @@ Additive; a 1.6.0 program that never meets these cards sees no difference.
 **1.9.0 (engine 0.3.50, ruling ENGINE-2026-12-19-batch6a-part4, D85):** a new request, `ScryRequest` (§4g), answered with a
 `ScryResponse`. Additive; a 1.8.0 program that never meets a scry card sees no difference, but Play must answer it at its next
 re-pin (P5: an unanswered or illegal answer is the agent's bug).
+**1.10.0 (engine 0.3.54, ruling ENGINE-2026-12-23-e7b-chosen-type-counts, D88):** `PermanentView.Counters`: the permanent's counters
+other than +1/+1, each a `NamedCounter` (`Name`, `Count`), ordered by name; null, and left out of the JSON, when it has none. Counters are
+public (122.1). No new request. Additive.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is

@@ -1061,4 +1061,5 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (4) `removeKeyword` fixes its group on resolution (611.2c) and adds one layer-6 entry per keyword; one gained later stays (613.7).
   (5) `orCopied` lets a cast trigger also see a spell copied onto the stack, once per copy (707.10, 603.2c). Declared limits: named counters
   are put by triggered abilities only; `removeKeyword` on a group in activated abilities only; in triggers the chosen type only on
-  `castSpell`; the Aura half of `attachedTo` is untested with a real Aura (O-10). No per-card code (I9).
+  `castSpell`; the Aura half of `attachedTo` is untested with a real Aura (O-10); no card text for "as this enters, choose
+  a creature type" (older than this slice). No per-card code (I9).
