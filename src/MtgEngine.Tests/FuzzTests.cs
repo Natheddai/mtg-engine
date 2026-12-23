@@ -1438,11 +1438,19 @@ public static partial class FuzzTests
     private static readonly Dictionary<string, string[]> ShapePartners = new(StringComparer.Ordinal)
     {
         [ShapePrefix + "e9a-cyan"] = new[] { ShapePrefix + "e9a-cyan", "e9a_shrine", "e9a_shrine", "e9a_shrine", "e9a_shrine", "plains", "plains", "plains", "plains" },
-        [ShapePrefix + "e9a-excalibur"] = new[] { "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent" },
+        [ShapePrefix + "e9a-excalibur"] = new[] { ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_blade", "e9a_blade", "t_sword", "t_sword" },
         [ShapePrefix + "e9a-forge-anew"] = new[] { ShapePrefix + "e9a-forge-anew", ShapePrefix + "e9a-forge-anew", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "plains", "plains", "plains" },
         [ShapePrefix + "e9a-bruenor"] = new[] { ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade" },
         [ShapePrefix + "e9a-kili"] = new[] { "t_sword", "t_sword", "t_sword", "e9a_regent", "e9a_regent" },
         [ShapePrefix + "e9a-puresteel-paladin"] = new[] { ShapePrefix + "e9a-puresteel-paladin", ShapePrefix + "e9a-puresteel-paladin", "e9a_blade", "e9a_blade", "e9a_blade", "plains", "plains" },
+        // E9b: with both E9 slices' cards in one pool these were unplayed or unused in the 250 games; copies and lands of their colour
+        [ShapePrefix + "b5-scourge"] = Enumerable.Repeat(ShapePrefix + "b5-scourge", 4).Concat(Enumerable.Repeat("mountain", 4)).ToArray(),
+        [ShapePrefix + "e7a-chain-reaction"] = Enumerable.Repeat(ShapePrefix + "e7a-chain-reaction", 5).Concat(Enumerable.Repeat("mountain", 6)).ToArray(),
+        [ShapePrefix + "e9b-auron"] = Enumerable.Repeat(ShapePrefix + "e9b-auron", 5).Concat(Enumerable.Repeat("plains", 8)).ToArray(),
+        [ShapePrefix + "e9b-michiko"] = Enumerable.Repeat(ShapePrefix + "e9b-michiko", 2).Concat(Enumerable.Repeat("plains", 4)).ToArray(),
+        [ShapePrefix + "e9b-ori"] = Enumerable.Repeat(ShapePrefix + "e9b-ori", 5).Concat(Enumerable.Repeat("plains", 12)).ToArray(),
+        [ShapePrefix + "b6a4-imperial-oath"] = Enumerable.Repeat(ShapePrefix + "b6a4-imperial-oath", 4).Concat(Enumerable.Repeat("plains", 10)).ToArray(),
+        [ShapePrefix + "b5-torbran"] = Enumerable.Repeat(ShapePrefix + "b5-torbran", 4).Concat(Enumerable.Repeat("mountain", 6)).ToArray(), // beside Imperial Oath's plains
         [ShapePrefix + "e8a-bifur"] = new[] { ShapePrefix + "e8a-bifur", ShapePrefix + "e8a-bifur" }, // the regrouping left these two unplayed
         [ShapePrefix + "e8a-thorin-oakenshield"] = new[] { ShapePrefix + "e8a-thorin-oakenshield", ShapePrefix + "e8a-thorin-oakenshield" },
     };
