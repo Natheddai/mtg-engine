@@ -542,6 +542,7 @@ public static class CheckCard
             ActivatedAbilityTests.NextMain(eng, 0);
             if (acts[idx].Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am); // ruling 8e30398: ramp to the ability's own cost, colours included
             else ActivatedAbilityTests.Mana(eng, 0);
+            if (acts[idx].Costs.RemoveNamed is { } rnc) eng.TestSetCounters(me, rnc.Count, rnc.Name); // batch 7b: the counters its cost removes (602.2b)
             int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
             // 0.3.42 (§11): an activateIf no helper can meet (a step, an opponents' count) is not applicable to the smoke; a met one must pass.

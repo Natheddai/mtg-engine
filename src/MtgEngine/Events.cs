@@ -1124,6 +1124,7 @@ public static class EventApplier
     {
         if (!s.Objects.TryGetValue(e.ObjectId, out var o)) return s;
         if (e.Kind == "hone") return s with { Objects = s.Objects.SetItem(e.ObjectId, o with { HoneCounters = e.NewPlusOneCounters }) };
+        if (e.Kind != null) return s with { Objects = s.Objects.SetItem(e.ObjectId, NamedCounters.Set(o, e.Kind, e.NewPlusOneCounters)) }; // batch 7b: any other name (122.1)
         return s with { Objects = s.Objects.SetItem(e.ObjectId, o with { PlusOneCounters = e.NewPlusOneCounters }) };
     }
 

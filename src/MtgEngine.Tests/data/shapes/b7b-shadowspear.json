@@ -1,0 +1,87 @@
+{
+ "schemaVersion": "0.37",
+ "cards": [
+  {
+   "id": "shadowspear",
+   "oracleId": "shadowspear",
+   "name": "Shadowspear",
+   "manaCost": "{1}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": 1,
+     "toughness": 1
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "static": "grantKeyword",
+     "keyword": "trample"
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "relation": "host"
+     },
+     "duration": "whileSourceRemains",
+     "static": "grantKeyword",
+     "keyword": "lifelink"
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{1}"
+      }
+     ],
+     "effects": [
+      {
+       "node": "removeKeyword",
+       "keywords": [
+        "hexproof",
+        "indestructible"
+       ],
+       "duration": "untilEndOfTurn",
+       "target": {
+        "of": "permanent",
+        "mode": "each",
+        "controller": "opponent"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "keyword",
+     "keyword": "equip",
+     "costs": [
+      {
+       "cost": "mana",
+       "amount": "{2}"
+      }
+     ]
+    }
+   ],
+   "subtypes": [
+    "Equipment"
+   ],
+   "supertypes": [
+    "Legendary"
+   ]
+  }
+ ]
+}

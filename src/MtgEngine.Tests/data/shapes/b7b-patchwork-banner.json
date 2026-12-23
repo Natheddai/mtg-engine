@@ -1,0 +1,72 @@
+{
+ "schemaVersion": "0.37",
+ "cards": [
+  {
+   "id": "patchwork_banner",
+   "oracleId": "patchwork_banner",
+   "name": "Patchwork Banner",
+   "manaCost": "{3}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "self"
+     },
+     "instead": {
+      "node": "choose",
+      "choose": "creatureType"
+     },
+     "duration": "indefinite"
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       {
+        "chosen": "creatureType"
+       }
+      ]
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": 1,
+     "toughness": 1
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "color": "W",
+       "orColors": [
+        "U",
+        "B",
+        "R",
+        "G"
+       ],
+       "target": {
+        "of": "player",
+        "controller": "you"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

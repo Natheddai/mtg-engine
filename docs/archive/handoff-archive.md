@@ -246,3 +246,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-18, from 0a41cdf (0.3.48, E6a part 2):** the O-50 line of `HANDOFF.md` as it stood before 0.3.48 closed it (D83), verbatim.
 
 - **O-50** Activations could offer every legal target now that cancel exists (601.2c); target-dependent reduction offer.
+
+**Block 2026-12-23, from 6187625 (0.3.54, E7b):** the O-23 line of `HANDOFF.md`, a record only, moved out for room, verbatim.
+
+- **O-23** One-off `A2OrderGateTests` failure in 0.3.21 (record only).

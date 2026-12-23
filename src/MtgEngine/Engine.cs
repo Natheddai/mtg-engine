@@ -208,6 +208,9 @@ public sealed partial class GameEngine
             case SpellCopiedEvent cp when (TestB2Ablation & B2Ablation.CopyIsCast) != 0:
                 DetectCastTriggers(cp.Seq, cp.Controller, CastSpellCandidate(new SpellCastEvent(cp.Seq, cp.CopyStackId, cp.Controller, cp.Copy.DefinitionId, cp.Copy.Id, cp.Targets)));
                 break;
+            case SpellCopiedEvent mc when !Batch7bAmounts.Off(Batch7bAmounts.Ablation.CopyIgnored): // batch 7b (707.10, 603.2c): "cast or copy", once per copy
+                DetectCastTriggers(mc.Seq, mc.Controller, CastSpellCandidate(new SpellCastEvent(mc.Seq, mc.CopyStackId, mc.Controller, mc.Copy.DefinitionId, mc.Copy.Id, mc.Targets)), copied: true);
+                break;
             case AbilityActivatedEvent ae:
                 DetectTargetTriggers(ae.Seq, ae.Item.ControllerIndex, ae.Item.Targets);
                 break;
@@ -2027,7 +2030,7 @@ public sealed partial class GameEngine
                 foreach (var id in ids)
                 {
                     var o = State.Objects[id];
-                    Append(e.CounterKind == "hone" ? new CounterChangedEvent(0, id, o.HoneCounters + n, "hone") : new CounterChangedEvent(0, id, o.PlusOneCounters + n));
+                    Append(NamedCounters.Changed(o, e.CounterKind ?? "p1p1", NamedCounters.CountOf(o, e.CounterKind ?? "p1p1") + n));
                 }
             return RunTail(tail, null);
         }

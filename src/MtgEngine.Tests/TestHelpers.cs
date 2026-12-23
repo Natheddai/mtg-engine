@@ -122,8 +122,10 @@ public static class TestHelpers
     public static bool AutoAnswerReplacementOrder = true;
     /// <summary>0.3.38 (D71): answer EntryChoiceRequests (reveal / copy / choose as it enters) automatically.</summary>
     internal static bool AutoAnswerEntryChoice = true;
+    internal static string? EntryWant;
     internal static string EntryPick(EntryChoiceRequest ecr, Random? rng)
     {
+        if (EntryWant is { } want && ecr.Options.Contains(want)) return want; // batch 7b: a test names the type to choose
         if (rng == null) return ecr.Options.Length > 0 ? ecr.Options[0] : "none";
         int n = ecr.Options.Length + (ecr.AllowNone ? 1 : 0);
         int i = rng.Next(n);

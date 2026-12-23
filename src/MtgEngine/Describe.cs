@@ -182,6 +182,7 @@ public static class Describe
         if (c.Tap) l.Add("{T}");
         if (c.Untap) l.Add("{Q}");
         if (c.PayLife > 0) l.Add($"Pay {c.PayLife} life");
+        if (c.RemoveNamed is { } rn) l.Add(rn.Count == 1 ? $"Remove a {rn.Name} counter from {name}" : $"Remove {NumberWord(rn.Count)} {rn.Name} counters from {name}");
         if (c.RemoveP1P1 > 0) l.Add(c.RemoveP1P1 == 1 ? $"Remove a +1/+1 counter from {name}" : $"Remove {NumberWord(c.RemoveP1P1)} +1/+1 counters from {name}");
         if (c.DiscardSelf) l.Add($"Discard {name}");
         if (c.DiscardCount > 0) l.Add(c.DiscardCount == 1 ? "Discard a card" : $"Discard {NumberWord(c.DiscardCount)} cards");
@@ -355,6 +356,8 @@ public static class Describe
                 ? $"{sw} {(one ? "gets" : "get")} {PumpPT(e)}{DurationTail(e.Duration)}" : null,
             CardEffect.GrantKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec, e.TargetQuality) is var (gw, gone) && gw != null
                 ? $"{gw} {(gone ? "gains" : "gain")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null,
+            CardEffect.RemoveKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (rw, rone) && rw != null
+                ? $"{rw} {(rone ? "loses" : "lose")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null, // batch 7b
             CardEffect.GainControl => e.Word == "targetCreature" ? "gain control of target creature" + DurationTail(e.Duration) : null,
             CardEffect.TapTarget => e.Word == "targetCreature" ? "tap " + TargetCreature(e.TargetQuality)
                 : e.Word == "target" && targetSpec != null ? "tap " + TargetPhrase(targetSpec) : null, // 0.3.53
@@ -408,7 +411,7 @@ public static class Describe
 
     private static string CounterCount(AbilityEffect e, string amount)
     {
-        string kind = e.CounterKind == "hone" ? "hone" : "+1/+1";
+        string kind = e.CounterKind is null or "p1p1" ? "+1/+1" : e.CounterKind;
         return e.Amount == null && e.Value == 1 ? $"a {kind} counter" : $"{amount} {kind} counters";
     }
 
@@ -646,6 +649,7 @@ public static class Describe
                 => $"{who} {V("has", "have")} myriad{tail}.", // 0.3.42 (702.116a): a granted keyword reads as the keyword
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
                 GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
+            "modifyPT" when s.Amounts != null && (s.Power != 0 || s.Toughness != 0) => Marker, // batch 7b: a computed side and a fixed one
             "modifyPT" when s.Amounts != null => StaticAmountSentence(who, V("gets", "get"), s.Amounts, tail), // 0.3.45 (v0.29)
             "pump" or "modifyPT" => $"{who} {V("gets", "get")} {Signed(s.Power)}/{Signed(s.Toughness)}{tail}.",
             "definePT" => $"{who} {V("has", "have")} base power and toughness {s.Power}/{s.Toughness}{tail}.",
@@ -985,7 +989,7 @@ public static class Describe
         var s = t.Source!;
         if (t.Event == TriggerEvent.CastSpell)
         {
-            string who = s.Controller switch { "you" => "you cast", "opponent" => "an opponent casts", _ => "a player casts" };
+            string who = s.Controller switch { "you" => t.OrCopied ? "you cast or copy" : "you cast", "opponent" => t.OrCopied ? "an opponent casts or copies" : "an opponent casts", _ => t.OrCopied ? "a player casts or copies" : "a player casts" };
             return $"Whenever {who} {ANoun(s with { Controller = null }, false)}";
         }
         if (t.AmountAtLeast > 0) // 0.3.42 (v0.28): "Whenever a source you control deals 5 or more damage to a player"
@@ -1184,18 +1188,23 @@ public static class Describe
     private static string StaticAmountSentence(string who, string gets, string amountsJson, string tail)
     {
         using var d = JsonDocument.Parse(amountsJson);
-        if (!d.RootElement.TryGetProperty("power", out var p) || !d.RootElement.TryGetProperty("toughness", out var t) || p.GetRawText() != t.GetRawText()) return Marker;
-        string kind = p.GetProperty("kind").GetString()!;
-        var a = kind == "count" ? ComputedAmount.FromJson(p) : null;
+        bool hp = d.RootElement.TryGetProperty("power", out var p), ht = d.RootElement.TryGetProperty("toughness", out var t);
+        if (!hp && !ht || (hp && ht && p.GetRawText() != t.GetRawText())) return Marker;
+        var am = hp ? p : t; // batch 7b: "+1/+0 for each ...": one side computed, the other 0
+        string kind = am.GetProperty("kind").GetString()!;
+        var a = kind == "count" ? ComputedAmount.FromJson(am) : null;
         string? each = kind switch
         {
             "count" when a!.Of != null => Noun(a.Of, false),
-            "keywordValue" when p.TryGetProperty("keyword", out var k) => $"point of {k.GetString()} it has",
+            "keywordValue" when am.TryGetProperty("keyword", out var k) => $"point of {k.GetString()} it has",
+            "countersOn" => $"{(am.GetProperty("counter").GetString() is "p1p1" ? "+1/+1" : am.GetProperty("counter").GetString())} counter on this permanent", // batch 7b
+            "attachedTo" => $"{Noun(ParseSelector(am.GetProperty("of").GetRawText()), false)} attached to it",
+            "sharesType" => $"other {Noun(ParseSelector(am.GetProperty("of").GetRawText()), false)} that shares a creature type with it",
             _ => null,
         };
         if (each == null) return Marker;
-        int n = a?.Times ?? 1;
-        return $"{who} {gets} +{n}/+{n} for each {each}{tail}.";
+        int n = am.TryGetProperty("times", out var tm) && tm.TryGetInt32(out int tn) ? tn : 1;
+        return $"{who} {gets} +{(hp ? n : 0)}/+{(ht ? n : 0)} for each {each}{tail}.";
     }
 
     /// <summary>0.3.39: "X is the number of Dwarves you control." (a computed amount, read when the effect is applied, 608.2h).</summary>
@@ -1249,6 +1258,8 @@ public static class Describe
     {
         if (s.Relation == "host") return plural ? "equipped creatures" : "equipped creature";
         if (s.Self) return plural ? "these" : "it";
+        if (L(s.Subtypes).Any(x => x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal))) // batch 7b: "creatures you control of the chosen type"
+            return Noun(s with { Subtypes = s.Subtypes.Where(x => !x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal)).ToImmutableArray() }, plural, ctl) + " of the chosen type";
         var pre = new List<string>();
         if (s.Other && plural) pre.Add("other");
         if (s.Attacking == true) pre.Add("attacking");

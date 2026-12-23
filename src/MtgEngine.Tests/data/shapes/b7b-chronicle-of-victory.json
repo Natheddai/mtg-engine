@@ -1,0 +1,114 @@
+{
+ "schemaVersion": "0.37",
+ "cards": [
+  {
+   "id": "chronicle_of_victory",
+   "oracleId": "chronicle_of_victory",
+   "name": "Chronicle of Victory",
+   "manaCost": "{6}",
+   "types": [
+    "Artifact"
+   ],
+   "abilities": [
+    {
+     "kind": "replacement",
+     "replaces": {
+      "event": "entersBattlefield",
+      "scope": "self"
+     },
+     "instead": {
+      "node": "choose",
+      "choose": "creatureType"
+     },
+     "duration": "indefinite"
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       {
+        "chosen": "creatureType"
+       }
+      ]
+     },
+     "duration": "whileSourceRemains",
+     "static": "modifyPT",
+     "power": 2,
+     "toughness": 2
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       {
+        "chosen": "creatureType"
+       }
+      ]
+     },
+     "duration": "whileSourceRemains",
+     "static": "grantKeyword",
+     "keyword": "first_strike"
+    },
+    {
+     "kind": "static",
+     "affected": {
+      "of": "permanent",
+      "mode": "each",
+      "controller": "you",
+      "types": [
+       "Creature"
+      ],
+      "subtypes": [
+       {
+        "chosen": "creatureType"
+       }
+      ]
+     },
+     "duration": "whileSourceRemains",
+     "static": "grantKeyword",
+     "keyword": "trample"
+    },
+    {
+     "kind": "triggered",
+     "trigger": {
+      "on": "castSpell",
+      "source": {
+       "of": "spell",
+       "controller": "you",
+       "subtypes": [
+        {
+         "chosen": "creatureType"
+        }
+       ]
+      }
+     },
+     "effects": [
+      {
+       "node": "draw",
+       "count": 1,
+       "target": {
+        "of": "player",
+        "controller": "you"
+       }
+      }
+     ]
+    }
+   ],
+   "supertypes": [
+    "Legendary"
+   ]
+  }
+ ]
+}
