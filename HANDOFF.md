@@ -5,10 +5,11 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.55, DSL schema v0.38, `PlayerApi` 1.11.0, .NET 10 (D66). `dist/` at 0.3.55 (built from the
-  E8a code commit a0347b7). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+  E8a code commit 75b9b6f). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
 - **Last slice:** E8a (ruling `ENGINE-2026-12-23-e8a-storied-statics`, D89): storied, enchanted-or-equipped groups, flash, land and
-  extra-trigger permissions, sacrifice N. Report `reports/2026-12-23-a0347b7.md`. Before it: E7b (0.3.54, `reports/2026-12-23-6187625.md`).
+  extra-trigger permissions, sacrifice N. Report `reports/2026-12-23-75b9b6f.md`. Before it: E7b (0.3.54, `reports/2026-12-23-6187625.md`).
 - **Next:** E8b (branch `claude/project-thread-c56r7x`; it merges main in first). Brainstone is not scry: its own shape there.
+- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played.
 - **Play:** a re-pin brings `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
