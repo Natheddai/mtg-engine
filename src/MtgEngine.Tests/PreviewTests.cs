@@ -795,7 +795,7 @@ public static class PreviewTests
         var known = new HashSet<string>
         {
             // the six readers of delta §1
-            "QueueBatchEntryTriggers", "LastKnownFromLog", "get_Status", "VerifyReplay", "TestFork", "KnownDefinitions",
+            "QueueBatchEntryTriggers", "EntryChoiceOf" /* E8b (W4): from SandboxLogFloor on */, "LastKnownFromLog", "get_Status", "VerifyReplay", "TestFork", "KnownDefinitions",
             // writers and plumbing
             "CommitLogged", "get_Log", ".ctor", "SandboxFor",
             // the sandbox's own (D67): reads its suffix
