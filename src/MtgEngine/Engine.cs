@@ -3593,7 +3593,7 @@ public sealed partial class GameEngine
         if (!TurnStructure.IsMainPhase(State.Step)) return "Lands can only be played during a main phase (116.2a).";
         if (player != State.ActivePlayer) return "Lands can only be played during your own main phase.";
         if (!State.Stack.IsEmpty) return "Lands cannot be played while the stack is non-empty.";
-        if (pl.LandsPlayedThisTurn >= 1) return "You have already played a land this turn (one per turn).";
+        if (!HasLandPlayLeft(pl)) return "You have no land plays left this turn (305.2).";
         return null;
     }
 
@@ -4317,7 +4317,7 @@ public sealed partial class GameEngine
         var pl = State.Players[pi];
         var avail = ImmutableArray.CreateBuilder<AvailableAction>();
         avail.Add(new AvailableAction(PriorityActionType.Pass, 0, ""));
-        if (TurnStructure.IsMainPhase(State.Step) && pi == State.ActivePlayer && State.Stack.IsEmpty && pl.LandsPlayedThisTurn < 1)
+        if (TurnStructure.IsMainPhase(State.Step) && pi == State.ActivePlayer && State.Stack.IsEmpty && HasLandPlayLeft(pl))
         {
             foreach (var hid in pl.Hand)
             {

@@ -73,7 +73,9 @@ public sealed record PlayerState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpellsCastThisTurn = 0,
     // 0.3.42 (§4): "can't cast spells this turn" (Silence), set by CastProhibitedEvent, ended at the next turn's start (the engine
     // gives no priority in cleanup, so nothing is cast between 514.2 and then). Omitted when false.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CantCastThisTurn = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CantCastThisTurn = false,
+    // E8a row 8 (305.2): additional land plays granted this turn (Explore), set by AdditionalLandEvent, ended at the next turn's start.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExtraLandsThisTurn = 0
 )
 {
     public bool IsAlive => !HasLost && !HasLeft;

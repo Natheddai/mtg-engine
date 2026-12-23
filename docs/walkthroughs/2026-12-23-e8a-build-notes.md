@@ -1,6 +1,12 @@
-# E8a build notes (no engine code yet)
+# E8a build notes
 
-For the session that builds `rulings/ENGINE-2026-12-23-e8a-storied-statics.md`. Read from the code at `f4da175`; nothing below is built or tested. Delete this file when the slice is finished.
+## Status
+**Built: row 8, engine half only.** `AdditionalLandEvent`, `PlayerState.ExtraLandsThisTurn` (reset with `CantCastThisTurn`), and one reader, `HasLandPlayLeft` (EngineE8a.cs), used by the offer list and the play check. Tests: `only E8a_` (2). Nothing emits the event yet, and Explore is still refused.
+**Row 8 left:** the DSL node `additionalLand`, its resolve, the turn-end test, the timing, offer-list and replay tests, Describe, the shape file. Model it on Silence's `cantCast`, whose places are: `SpellEffectNodes` (Dsl.cs 83), the parse at Dsl.cs 2547, `EffectSpecs` and the two spell lists in DslV06Tables.cs (510, 574, 586), `ApplyCantCast` (EngineCastLimits.cs); HardeningTests.cs 874 and 899 exclude it from the grid. `cantCast` stands alone, so the list "additionalLand, then draw" needs its own look.
+**Row 9 found:** three places refuse it: `power`/`toughness`/`types` specs (DslV06Tables.cs 481-487: `types` implements only Creature), the "missing" check (DslV06.cs 442), and `TryTokenDef` (Dsl.cs near 2751-2757: creature tokens only, integer power needed).
+**Not started:** rows 1-7, 9, 10, carried F4.
+
+For the session that builds `rulings/ENGINE-2026-12-23-e8a-storied-statics.md`. Read from the code at `f4da175`; nothing below is built or tested unless Status says so. Delete this file when the slice is finished.
 
 ## Where each row goes
 1. **Story.** Add `Storied` to `Keywords` (Cards.cs; `DslVocabulary.Keywords` is reflected from it) and to `KeywordsSince`; a `PlayerState` flag set by a new event, modelled on `CastProhibitedEvent` / `CantCastThisTurn` (Events.cs, omitted from JSON when false) but never reset. Check for it:
