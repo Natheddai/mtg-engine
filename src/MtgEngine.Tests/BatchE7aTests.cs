@@ -593,8 +593,8 @@ public static class BatchE7aTests
     }
     /// <summary>Field rules the oracle has never checked (older than E7a, in the 0.3.53 report): a search filter's `of`, a search with no
     /// destination, a protection grant's `from`.</summary>
-    private static readonly string[] OlderGaps = { ".filter.of=", ".destination", ".from" };
-    private static IEnumerable<(string Card, string What)> Mutants(string card, string[] words)
+    internal static readonly string[] OlderGaps = { ".filter.of=", ".destination", ".from" };
+    internal static IEnumerable<(string Card, string What)> Mutants(string card, string[] words, bool everywhere = false)
     {
         var paths = new List<string>();
         void Walk(System.Text.Json.Nodes.JsonNode? n) { if (n == null) return; if (n.GetPath() != "$") paths.Add(n.GetPath()); if (n is System.Text.Json.Nodes.JsonObject o) foreach (var p in o) Walk(p.Value); else if (n is System.Text.Json.Nodes.JsonArray a) foreach (var x in a) Walk(x); }
@@ -611,7 +611,7 @@ public static class BatchE7aTests
             var r = Root(); var n = At(r, p);
             if (n.Parent is System.Text.Json.Nodes.JsonObject po) po.Remove(n.GetPropertyName()); else ((System.Text.Json.Nodes.JsonArray)n.Parent!).RemoveAt(n.GetElementIndex());
             yield return (r.ToJsonString(), "without " + p);
-            if (n is not System.Text.Json.Nodes.JsonValue v || !v.TryGetValue<string>(out var was) || !p.Contains(".effects", StringComparison.Ordinal)) continue;
+            if (n is not System.Text.Json.Nodes.JsonValue v || !v.TryGetValue<string>(out var was) || !(everywhere || p.Contains(".effects", StringComparison.Ordinal))) continue;
             foreach (var w in words.Where(w => w != was)) { r = Root(); At(r, p).ReplaceWith(w); yield return (r.ToJsonString(), $"{p}={w}"); }
         }
     }

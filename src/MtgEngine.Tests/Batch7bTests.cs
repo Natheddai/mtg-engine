@@ -351,4 +351,38 @@ public static class Batch7bTests
         Check(spear.Replace("\"mode\": \"each\"", "\"mode\": \"target\""), false, "a targeted loss of keywords");
         Check(Body("dragons-hoard").Replace("\"Dragon\"", "{\"chosen\":\"creatureType\"}"), false, "the chosen type in a watcher of permanents");
     }
+
+    /// <summary>A replacement ability's body, which the oracle doesn't judge (O-5): the banners' "as this enters, choose a creature type"
+    /// (with its duration, skipped below). Also older than this slice and skipped: a granted ward without its cost (the loader refuses it).</summary>
+    private static readonly string[] NotJudged = { ".replaces", ".instead" };
+    /// <summary>The loader and the manifest oracle give the same verdict on every one-step mutation of the shape files (a field removed, or any
+    /// string replaced by a word of these shapes), and on each file at every MINOR from 0.35; the loader never throws.</summary>
+    [MtgTest]
+    public static void Test_B7b_Mutations_LoaderAgreesWithTheManifestOracle()
+    {
+        var oracle = new ManifestOracle(DslCapabilities.ToJson());
+        var bad = new List<string>(); int cells = 0;
+        string[] words = { "you", "self", "source", "affected", "host", "each", "target", "permanent", "spell", "gold", "stun", "p1p1", "hone", "countersOn", "attachedTo",
+            "sharesType", "count", "removeKeyword", "addCounters", "grantKeyword", "castSpell", "attacks", "modifyPT" };
+        void Compare(string card, string v, string what)
+        {
+            cells++;
+            var o = oracle.Check(card, v);
+            CardDefinition d;
+            try { d = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First(); }
+            catch (Exception ex) { bad.Add($"{what} at {v}: the loader throws {ex.GetType().Name}: {ex.StackTrace!.Split('\n').FirstOrDefault(l => l.Contains("MtgEngine"))?.Trim()}"); return; }
+            if (d.Supported != o.Supported) bad.Add($"{d.Id} {what} at {v}: loader {(d.Supported ? "supported" : d.UnsupportedReason)}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
+        }
+        foreach (var f in ShapeFiles)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(Shape(f));
+            string card = doc.RootElement.GetProperty("cards")[0].GetRawText();
+            foreach (var v in new[] { "0.35", "0.36", V }) Compare(card, v, "whole");
+            foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words, everywhere: true))
+                if (!BatchE7aTests.OlderGaps.Concat(NotJudged).Any(g => what.Contains(g, StringComparison.Ordinal))
+                    && !(card.Contains("\"replaces\"", StringComparison.Ordinal) && what.Contains("$.abilities[0].duration", StringComparison.Ordinal)) // that replacement's own duration
+                    && what != "without $.abilities[1].cost") Compare(mutant, V, what);
+        }
+        Assert.True(cells > 1000 && bad.Count == 0, $"{bad.Count}/{cells} cells disagree:\n  " + string.Join("\n  ", bad.Take(25)));
+    }
 }
