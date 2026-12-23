@@ -51,9 +51,10 @@ public sealed partial class GameEngine
     private int? DiedCardInGraveyard(int? oldId)
     {
         if (oldId is not int old) return null;
-        for (int k = _log.Count - 1; k >= SandboxLogFloor; k--)
+        for (int k = _log.Count - 1; k >= 0; k--)
             if (_log[k] is ObjectMovedZoneEvent mv && mv.OldObjectId == old)
             {
+                if (HiddenPrefixMove(k, mv)) return null; // D67: dying is public, so a sandbox may read it from before its start; a hidden move answers nothing
                 int id = mv.NewObject.Id;
                 if (TestDiedCardAnywhere) return State.Objects.Values.Where(o => o.DefinitionId == mv.NewObject.DefinitionId && o.OwnerIndex == mv.NewObject.OwnerIndex && o.Zone != Zone.Hand).Select(o => (int?)o.Id).LastOrDefault();
                 return mv.NewObject.Zone == Zone.Graveyard && State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Graveyard && !o.IsToken

@@ -39,7 +39,7 @@ public static partial class BatchE8aTests
     private static string ShapeFile(string n) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8a-" + n + ".json"));
     private static string Spell(string id, string effects, string type = "Sorcery", string targets = "")
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[\"" + type + "\"],\"spell\":{" + targets + "\"effects\":[" + effects + "]}}";
-    private static CardDefinition Load(string card, string v) => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.Last();
+    private static CardDefinition Load(string card, string v) => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First(x => !x.Id.Contains("::", StringComparison.Ordinal));
 
     private static CardDatabase? _db;
     private static CardDatabase Db()

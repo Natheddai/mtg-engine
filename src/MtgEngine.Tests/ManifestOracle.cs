@@ -317,7 +317,16 @@ public sealed class ManifestOracle
         Body(a, kind);
         if (kind == "activated") ZrActivated(a); // 0.3.49 (manifest v06.zoneReturns)
         if (kind == "triggered") Delayed(a);
+        if (kind == "keyword") ProtectionFrom(a);
         if (kind == "keyword" && depth == 0) Expand(a);
+    }
+
+    /// <summary>Review f4da175 F2: a protection keyword (its own or granted by a static) names `from`, with exactly one of colors/quality.</summary>
+    private void ProtectionFrom(JsonElement a)
+    {
+        if (Str(a, "keyword") != "protection") return;
+        if (!Prop(a, "from", out var from)) Bad("Slot");
+        else if (from.ValueKind == JsonValueKind.Object && Prop(from, "colors", out _) == Prop(from, "quality", out _)) Bad("Parameter");
     }
 
     /// <summary>0.3.31 (manifest `prevention`): a replacement body is the loader's own shape and passes through, except what the
@@ -461,6 +470,7 @@ public sealed class ManifestOracle
             if (Prop(rsp.GetProperty("without"), node, out var rwl) && rwl.EnumerateArray().Any(f => Prop(a, f.GetString()!, out _))) Bad("Unimplemented");
         }
         if (node == "grantKeyword" && Str(a, "keyword") == "ward" && !Prop(a, "cost", out _)) Bad("Slot"); // 0.3.36: a granted ward names its cost
+        if (node == "grantKeyword") ProtectionFrom(a);
         var allowed = rule.GetProperty("allowed"); var required = rule.GetProperty("required");
         foreach (var f in V.GetProperty("abilityKinds").GetProperty("static").GetProperty("fields").EnumerateObject().Select(p => p.Name))
         {
@@ -1007,6 +1017,9 @@ public sealed class ManifestOracle
                 if (isList || Has(tl.GetProperty("singleNodes"), node)) hasTarget = true;
             }
             if (kind == "spell" && isList && node == "search" && InVersionMinor("triggerListTarget")) lastWord = Str(e, "library"); // 0.3.53 (effectLists.searchTargets)
+            // Review f4da175 F2: a search looks for cards (filter `of: card`) and says once where they go (destination or destinations).
+            if (node == "search" && (Prop(e, "filter", out var sfl) && Str(sfl, "of") is string sfo && sfo != "card"
+                || Prop(e, "destination", out _) == Prop(e, "destinations", out _))) Bad("Unimplemented");
             if (node == "search" && Str(e, "library") == "targetController" && bad.Count == before
                 && !(isList && index > 0 && spellTargets != null && Prop(el, "searchTargets", out var srt) && Has(srt, spellTargets))) Bad("Unimplemented");
             index++;

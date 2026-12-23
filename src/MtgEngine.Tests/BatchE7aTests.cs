@@ -579,7 +579,7 @@ public static class BatchE7aTests
             cells++;
             var o = oracle.Check(card, v);
             CardDefinition d;
-            try { d = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First(); }
+            try { d = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First(x => !x.Id.Contains("::", StringComparison.Ordinal)); } // the card, not a token definition it makes
             catch (Exception ex) { bad.Add($"{what} at {v}: the loader throws {ex.GetType().Name} {ex.StackTrace!.Split('\n').FirstOrDefault(l => l.Contains("MtgEngine"))?.Trim()}"); return; }
             if (d.Supported != o.Supported) bad.Add($"{d.Id} {what} at {v}: loader {(d.Supported ? "supported" : d.UnsupportedReason)}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
         }
@@ -587,13 +587,10 @@ public static class BatchE7aTests
         {
             for (int m = 25; m <= 36; m++) Compare(card, "0." + m, "whole");
             foreach (var (mutant, what) in Mutants(card, words))
-                if (!OlderGaps.Any(g => what.Contains(g, StringComparison.Ordinal))) Compare(mutant, "0.36", what);
+                Compare(mutant, "0.36", what);
         }
         Assert.True(cells > 1000 && bad.Count == 0, $"{bad.Count}/{cells} cells disagree:\n  " + string.Join("\n  ", bad.Take(25)));
     }
-    /// <summary>Field rules the oracle has never checked (older than E7a, in the 0.3.53 report): a search filter's `of`, a search with no
-    /// destination, a protection grant's `from`.</summary>
-    private static readonly string[] OlderGaps = { ".filter.of=", ".destination", ".from" };
     internal static IEnumerable<(string Card, string What)> Mutants(string card, string[] words)
     {
         var paths = new List<string>();

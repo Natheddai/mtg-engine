@@ -321,6 +321,18 @@ public static partial class BatchE8aTests
         Finish(eng);
     }
     [MtgTest] public static void Test_E8a_Row4_CardMovedOn() => MovedOn();
+    /// <summary>I24, D67: a preview started with the trigger already on the stack finds the card that died before it started.</summary>
+    [MtgTest] public static void Test_E8a_Row4_PreviewSeesTheEarlierDeath()
+    {
+        var eng = KollTriggerOnStack(8137, out int dead);
+        int hand = InHand(eng, "e8_bear"), log = eng.Log.Count;
+        var sandbox = (GameEngine)typeof(GameEngine).GetMethod("SandboxFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(eng, new object[] { 0 })!;
+        for (int i = 0; i < 20 && !sandbox.State.Stack.IsEmpty && sandbox.Pending is PriorityActionRequest pr; i++)
+            Assert.True(sandbox.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)).Ok, "pass");
+        Assert.Equal(hand + 1, InHand(sandbox, "e8_bear"), "the Bear comes back in the preview");
+        Assert.True(eng.Log.Count == log && O(eng, dead).Zone == Zone.Graveyard, "the real game is unchanged");
+        Settle(eng); Finish(eng);
+    }
     [MtgTest] public static void Test_E8a_Row4_Ablation()
     {
         GameEngine.TestDiedCardAnywhere = true;
