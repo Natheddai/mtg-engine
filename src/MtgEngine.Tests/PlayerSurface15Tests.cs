@@ -80,7 +80,7 @@ public static class PlayerSurface15Tests
     [MtgTest]
     public static void Test_PS15_TargetsRequired_MatchesTheNextRequest()
     {
-        int taken = 0, targeted = 0;
+        int taken = 0, targeted = 0, costAsked = 0;
         var bad = new List<string>();
         PlayerSurfaceTests.Drive((at, eng) =>
         {
@@ -91,9 +91,25 @@ public static class PlayerSurface15Tests
                 if (a.Type != PriorityActionType.ActivateAbility && !a.Affordable) continue;
                 var f = eng.TestFork();
                 if (!f.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, a.Type, a.CardObjectId, a.AbilityIndex)).Ok) continue;
-                int asked = f.Pending is TargetSelectionRequest or AbilityTargetsRequest ? 1 : 0;
-                taken++; targeted += asked;
-                if (asked != a.TargetsRequired && bad.Count < 5) bad.Add($"{at}: {a.Type} {a.DefinitionId} says {a.TargetsRequired}, next request {f.Pending?.GetType().Name}");
+                // E9a (601.2b): which cost to pay is asked before targets (601.2c); the count is of the next target request, whichever is chosen.
+                var next = new List<GameEngine> { f };
+                if (f.Pending is AlternativeCostRequest alt)
+                {
+                    next.Clear();
+                    for (int o = 0; o < alt.Options.Length; o++)
+                    {
+                        if (!alt.Options[o].Affordable) continue;
+                        var g = f.TestFork();
+                        Assert.True(g.SubmitDecision(new AlternativeCostResponse(alt.RequestId, alt.PlayerIndex, o)).Ok, $"{at}: {a.DefinitionId}: affordable option {o} accepted");
+                        next.Add(g); costAsked++;
+                    }
+                }
+                foreach (var g in next)
+                {
+                    int asked = g.Pending is TargetSelectionRequest or AbilityTargetsRequest ? 1 : 0;
+                    taken++; targeted += asked;
+                    if (asked != a.TargetsRequired && bad.Count < 5) bad.Add($"{at}: {a.Type} {a.DefinitionId} says {a.TargetsRequired}, next request {g.Pending?.GetType().Name}");
+                }
             }
         }, every: 11, fuzzSeeds: 16, deckSeeds: 6);
         Assert.True(bad.Count == 0, "TargetsRequired disagrees: " + string.Join("; ", bad));
@@ -104,7 +120,7 @@ public static class PlayerSurface15Tests
         var facts = eng2.Seat(0).CardFacts(GTests.BofurId)!;
         Assert.True(facts.TargetsRequired == 0 && facts.AdventureTargetsRequired == 1, "Bofur's facts: the creature 0, Concerted Care 1");
         CostModifierTests.Finish(eng2);
-        Console.WriteLine($"  PS15 TargetsRequired: {taken} actions taken on forks, {targeted} asked for a target");
+        Console.WriteLine($"  PS15 TargetsRequired: {taken} actions taken on forks, {targeted} asked for a target, {costAsked} after a cost question");
     }
 
     /// <summary>Ablation AdventureTargetsFromCard: Bofur's Adventure reports the creature's count (0), and the test above fails.</summary>

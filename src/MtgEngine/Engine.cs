@@ -38,7 +38,7 @@ public sealed record SubmitResult(bool Ok, Rejection? Rejection = null)
 
 internal sealed record PendingCast(int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, bool HasTargets, ManaCost? LockedCost = null,
     ImmutableArray<ManaSourceOption>? ManaSources = null, // 0.3.21: LockedCost (601.2f); 0.3.34: ManaSources (601.2g)
-    ImmutableArray<int>? DiscardIds = null); // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
+    ImmutableArray<int>? DiscardIds = null, string? Alternative = null); // E9a: the one cost chosen (118.9a) // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
 
 public sealed partial class GameEngine
 {
@@ -1327,6 +1327,7 @@ public sealed partial class GameEngine
             (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),
             (OrderBlockersRequest obr, OrderBlockersResponse obresp) => SubmitOrderBlockers(obr, obresp),
             (AbilityTargetsRequest atr, AbilityTargetsResponse atresp) => SubmitAbilityTargets(atr, atresp),
+            (AlternativeCostRequest altr, AlternativeCostResponse altp) => SubmitAlternativeCost(altr, altp), // E9a
             (AbilityCostChoiceRequest acr, AbilityCostChoiceResponse acresp) => SubmitAbilityCostChoice(acr, acresp),
             (AbilityManaPaymentRequest amr, AbilityManaPaymentResponse amresp) => SubmitAbilityMana(amr, amresp),
             (ManaChoiceRequest mcr, ManaChoiceResponse mcresp) => SubmitManaChoice(mcr, mcresp),
@@ -1963,16 +1964,19 @@ public sealed partial class GameEngine
 
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
         CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false,
-        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null)
+        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null, int? oncePerTurn = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
         if (condition != null && !TriggerConditionHolds(condition, controller, sourceObjectId)) return; // 0.3.37 (603.4): when it triggers
+        // E9a row 8 (603.2d, INT-56): the ability has already triggered this turn, so it doesn't trigger.
+        if (oncePerTurn is int k && !TestTriggerLimitIgnored && State.ActivationsThisTurn?.Contains(ActivationUse.OfTrigger(sourceObjectId, k)) == true) return;
         // 0.3.37 (v0.26, §5.2-5.3): "that player" / "that much" are stamped on the effect now (in state, I7).
         if (pump != null && (eventPlayer != null || eventAmount != null)) pump = pump with { EventPlayer = eventPlayer, EventAmount = eventAmount };
         int tid = State.NextTriggerId;
         var queued = (TriggerQueuedEvent)Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition, OncePerTurn = oncePerTurn }));
+        if (oncePerTurn != null && !TestTriggerLimitBeforeExtra) return; // INT-56: Bifur raises how many times it would trigger; its own limit still leaves one
         if (fromDelayed || reflexive || !Cards.AnyExtraTrigger) return; // E8a row 10 (603.2d): neither delayed nor reflexive triggers
         // Inside a simultaneous event the count waits for its end (CloseGroup): what enters with the source, and the enduring story, count.
         if (_group != null && !TestExtraNotAtClose) _group.Queued.Add((queued.Trigger, lookBack)); else QueueExtra(queued.Trigger, lookBack);
@@ -2445,23 +2449,36 @@ public sealed partial class GameEngine
         // 0.3.40 (D75; ruling d4d8d32-treasure-cancel item 5, 601.2h, 734.1, I15): refuse a cast nothing can pay for, with nothing
         // staged and this priority request still pending. The untargeted total (the offer's price) is a lower bound of every
         // target's total unless a target-dependent reduction applies (ruling 0848ff3 Q2); then the chosen target is checked.
+        _cast = null; // E9a: no answer yet
         if ((TestTreasureAblation & TreasureAblation.NoRefusal) == 0
             && TotalCastCost(def, ImmutableArray<Target>.Empty, req.PlayerIndex, handCardId) is var startCost
             && !CastAffordable(req.PlayerIndex, def, startCost, out var refPool, out var refSources)
             && !(def.NeedsTargets && Costs.TargetDependentReduction(State, Cards, req.PlayerIndex, def)))
             return SubmitResult.Fail(CantPayMessage($"cast {def.Name}", startCost, refPool, refSources));
+        if (SpellChoice(req.PlayerIndex, handCardId, def) is { } acq) // E9a (601.2b, 118.9): before the targets and the total
+        {
+            _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false);
+            Pending = acq;
+            return SubmitResult.Success();
+        }
+        return ChooseCastTargets(req.PlayerIndex, handCardId, def, null);
+    }
+
+    /// <summary>601.2c on: the targets, then the costs. <paramref name="way"/>: the answered alternative cost (E9a), null when none was asked.</summary>
+    private SubmitResult ChooseCastTargets(int player, int handCardId, CardDefinition def, string? way)
+    {
         if (def.NeedsTargets)
         {
-            var options = LegalTargetOptions(def, req.PlayerIndex);
-            _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false);
-            Pending = new TargetSelectionRequest(NextReq(), req.PlayerIndex, handCardId, def.Id, def.TargetType, options)
+            var options = LegalTargetOptions(def, player);
+            _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false, Alternative: way);
+            Pending = new TargetSelectionRequest(NextReq(), player, handCardId, def.Id, def.TargetType, options)
                 { Cancelable = true, Min = def.AnyNumberOfTargets ? 0 : null, Max = def.AnyNumberOfTargets ? options.Length : null }; // 0.3.49 (D84)
             return SubmitResult.Success();
         }
         else
         {
-            _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, true);
-            return ContinueCastCosts(req.PlayerIndex, handCardId, def, ImmutableArray<Target>.Empty);
+            _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, true, Alternative: way);
+            return ContinueCastCosts(player, handCardId, def, ImmutableArray<Target>.Empty);
         }
     }
 
@@ -2551,7 +2568,8 @@ public sealed partial class GameEngine
     private ManaCost TotalCastCost(CardDefinition def, ImmutableArray<Target> targets, int caster, int cardId)
         => Costs.SpellTotal(State, Cards, caster, def, targets,
             (TestCzAblation & CzAblation.PerObjectCount) != 0 && CommanderKeyIfInCommandZone(cardId) != cardId ? (CommanderKeyIfInCommandZone(cardId) is null ? null : -1)
-            : CommanderKeyIfInCommandZone(cardId));
+            : CommanderKeyIfInCommandZone(cardId), cardId,
+            _cast is { Alternative: { } way } pc && pc.HandCardId == cardId ? way == "free" : FreeSpell(caster, def)); // E9a: before the answer, the cheapest allowed way
 
     /// <summary>CZ (903.8): the commander key of a card being cast from the command zone (null otherwise).</summary>
     private int? CommanderKeyIfInCommandZone(int cardId)

@@ -256,3 +256,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-23, from 65ebbc7:** open item moved here whole for the budget (still open, unreachable today).
 
 - **O-41** `DealAbilityDamage`: a gone noncreature source loses deathtouch/lifelink (unreachable).
+
+---
+
+**Block 2026-12-23, from E9a (0.3.57):** open item closed (D91), its line verbatim.
+
+- **O-54** Forge Anew: only its entry trigger is built; equip at instant speed on your turn and the first equip each turn for {0} need statics (later slice).

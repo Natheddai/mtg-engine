@@ -4,34 +4,33 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.56, DSL schema v0.39, `PlayerApi` 1.12.0, .NET 10 (D66). `dist/` at 0.3.56 (built from the
-  E8b code commit 65ebbc7). CI `dist-check` rebuilds the newest folders; CI test job limit 120 minutes.
-- **Last slice:** E8b (ruling `ENGINE-2026-12-23-e8b-library-payment-colour`, D90): look at the top cards, pay on resolution, choose a colour.
-  Report `reports/2026-12-23-65ebbc7.md`. Before it: E8a (0.3.55, `reports/2026-12-23-75b9b6f.md`).
-- **Next:** no ruling yet (the reviewer writes the next engine pair's).
-- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played.
-- **Play:** a re-pin brings `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Version:** engine 0.3.57, DSL schema v0.40, `PlayerApi` 1.13.0, .NET 10 (D66). `dist/` at 0.3.57 (built from the
+  E9a code commit 837ea65). CI `dist-check` rebuilds the newest folders; CI test job limit 120 minutes.
+- **Last slice:** E9a (ruling `ENGINE-2026-12-23-e9a-equip-casting-costs`, D91): equip and casting costs.
+  Report `reports/2026-12-23-837ea65.md`. Before it: E8b (0.3.56, `reports/2026-12-23-65ebbc7.md`).
+- **Next:** E9b; it merges main in first.
+- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it.
+- **Play:** a re-pin brings `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
-- **Partly built:** command zone A+B done; cost modifiers parts 1-2 (not: coloured reductions, {X}, alternative costs,
-  "costs N", "historic").
+- **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, {X}, "costs N"; alternative costs only {0} with a commander).
 - **Queued (no work now):** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
 Green Sun's Twilight (with X); Sword of the Animist;
-Magmaquake, Tyvar's Stand ({X}; Magmaquake also `notKeywords` in `anyOf`); Buster Sword, Kentaro, Excalibur, Bruenor (free equip only);
+Magmaquake, Tyvar's Stand ({X}; Magmaquake also `notKeywords` in `anyOf`); Buster Sword, Kentaro;
 Ethereal Armor, All That Glitters (E8). Planeswalkers are not an engine card type yet.
-Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Forge Anew (O-54); Path of Ancestry (O-55).
+Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Path of Ancestry (O-55).
 
 ## Open items <!-- budget 4300 -->
-One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83).
+One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83), O-54 (0.3.57, D91).
+- **O-59** E9a's limits: D91.
 - **O-58** E8b's limits: D90.
 - **O-57** E8a's limits: D89.
 - **O-56** E7b's limits: D88.
 - **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
-- **O-54** Forge Anew: only its entry trigger is built; equip at instant speed on your turn and the first equip each turn for {0} need statics (later slice).
 - **O-53** D84: a linked return (610.3 "immediately") runs at the main loop's next pass, before SBAs and any priority (declared approximation).
 - **O-52** Mask of Memory's granted trigger reads "you" as the equipped creature's controller, not the Mask's; differs only after a control change (PR 23 review).
 - **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.

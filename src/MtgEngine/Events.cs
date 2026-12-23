@@ -116,7 +116,11 @@ public sealed record TurnStartedEvent(int Seq, int TurnNumber, int ActivePlayer)
 public sealed record PlayerTurnBeganEvent(int Seq, int Player, int TurnNumber) : GameEvent(Seq);
 /// <summary>0.3.1 (slice B1): an activated ability was put on the stack (602.2a), before its costs are paid. States the stack
 /// item (id validated against NextStackId) and whether it spends a once-each-turn use (602.5b).</summary>
-public sealed record AbilityActivatedEvent(int Seq, StackItem Item, bool OncePerTurn) : GameEvent(Seq);
+public sealed record AbilityActivatedEvent(int Seq, StackItem Item, bool OncePerTurn) : GameEvent(Seq)
+{
+    /// <summary>E9a: an equip ability (702.6), counted for "the first equip ability you activate each turn" (a fact, I3).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Equip { get; init; }
+}
 /// <summary>0.3.2 (slice B2): a mana ability was activated (605.3b: no stack). Logged before its costs, for the audit trail
 /// and the once-each-turn use (602.5b).</summary>
 public sealed record ManaAbilityActivatedEvent(int Seq, int Player, int SourceObjectId, int AbilityIndex, bool OncePerTurn) : GameEvent(Seq);
@@ -569,7 +573,7 @@ public static class EventApplier
             PassCount = 0,
             Status = GameStatus.InProgress,
             StepsSkippedThisTurn = ImmutableHashSet<TurnStep>.Empty,
-            Players = players,
+            Players = players.Select(p => p.EquipsThisTurn == 0 ? p : p with { EquipsThisTurn = 0 }).ToImmutableArray(), // E9a: every player's count, as ActivationsThisTurn
             ExtraTurns = extra,
             Combat = null,
             Mulligan = null,
@@ -835,6 +839,7 @@ public static class EventApplier
             throw new InvalidOperationException($"AbilityActivated: item kind {it.Kind}.");
         var uses = s.ActivationsThisTurn;
         if (e.OncePerTurn) uses = (uses ?? ImmutableList<ActivationUse>.Empty).Add(new ActivationUse(it.SourceObjectId, it.AbilityIndex));
+        if (e.Equip) s = s with { Players = s.Players.SetItem(it.ControllerIndex, s.Players[it.ControllerIndex] with { EquipsThisTurn = s.Players[it.ControllerIndex].EquipsThisTurn + 1 }) }; // E9a
         return s with { NextStackId = s.NextStackId + 1, Stack = s.Stack.Add(it), ActivationsThisTurn = uses };
     }
 
@@ -869,6 +874,8 @@ public static class EventApplier
         {
             NextTriggerId = s.NextTriggerId + 1,
             QueuedTriggers = s.QueuedTriggers.Add(e.Trigger),
+            ActivationsThisTurn = e.Trigger.OncePerTurn is int k // E9a row 8: per object (400.7), cleared with the turn
+                ? (s.ActivationsThisTurn ?? ImmutableList<ActivationUse>.Empty).Add(ActivationUse.OfTrigger(e.Trigger.SourceObjectId, k)) : s.ActivationsThisTurn,
         };
     }
 

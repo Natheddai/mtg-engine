@@ -162,6 +162,7 @@ public enum TriggerEvent
     CastSpell,         // 0.3.37 (v0.26): "whenever you cast a ... spell" (601.2i: when it becomes cast; a copy is not cast, 707.10)
     BecomesTapped,     // 0.3.37 (v0.26): "whenever ~ becomes tapped" (603.2e: not on entering tapped; a no-op tap is no event)
     GainsLife,         // E8b (119.9): "whenever you gain life" (once per life-gain event, however much; lifelink: once per source and damage event)
+    LeavesGraveyard,   // E9a (v0.40, 603.10a): "whenever one or more [type] cards leave your graveyard" (once per event, 603.2c)
     BecomesTarget,     // 0.3.37 (v0.26): "whenever ~ becomes the target of a spell or ability [an opponent controls]" (601.2i, 602.2b, 603.3d)
 }
 
@@ -359,6 +360,8 @@ public sealed record TriggerDef(
     // 0.3.26 (v0.19, ruling 684f7ce): further trigger events of the same ability ("whenever ~ enters or attacks"); 603.2c: it
     // triggers once per event that occurs. Object events only; one occurrence triggers the ability at most once.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TriggerEvent>? OrOn = null,
+    // E9a row 8 (v0.40): "this ability triggers only once each turn": the ability's place among the card's triggered abilities; null = no limit.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OncePerTurn = null,
     // 0.3.26 (v0.19): a triggered pump on the ability's own source ("it gets +N/+N until end of turn"; bushido, 702.45a). It
     // resolves through the activated-ability effect path (EngineActivated.RunAbilityEffect), the one pump code path.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null,
@@ -548,6 +551,7 @@ public sealed record CardDefinition(
     SearchSpec? Search = null, // I (0.3.16): a search spell's instruction (Effect = Search)
     bool ProducesIsIntrinsic = false, // H1 (0.3.15): `Produces` is a printed basic land type's intrinsic ability written out (305.6), folded on load
     List<CostModifierDef>? CostModifiers = null, // 0.3.21 (v0.16): static cost modifiers this permanent has (read through EffectHooks.EffectiveCostModifiers)
+    bool FreeWithCommander = false, // E9a (118.9, 903.3d): "If you control a commander, you may cast this spell without paying its mana cost."
     CostModifierDef? SelfCostModifier = null, // 0.3.21 (v0.16): "this spell costs ... less/more" (read by Costs while the card is being cast)
     List<string>? ColorIdentity = null, // 0.3.22 (ruling 11dcff7 P1): `colorIdentity` data (903.4); commander identity and deck legality only, never colour
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? EffectAmount = null, // 0.3.25 (v0.18): the spell effect's amount, read when it is applied (608.2h); EffectValue is then a placeholder

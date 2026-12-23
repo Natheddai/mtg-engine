@@ -32,7 +32,7 @@ public static class Costs
     /// for an Adventure) with <paramref name="targets"/>: printed cost, cost modifiers (static ones on the battlefield and the
     /// card's own self modifier), then ward of targeted opponents' permanents.</summary>
     public static ManaCost SpellTotal(GameState state, CardDatabase cards, int caster, CardDefinition def, ImmutableArray<Target> targets,
-        int? commanderKey = null)
+        int? commanderKey = null, int? castId = null, bool free = false)
     {
         var inc = new List<ManaCost>();
         var red = new List<ManaCost>();
@@ -53,13 +53,15 @@ public static class Costs
             }
         }
         if (def.SelfCostModifier is CostModifierDef self && TurnHolds(self, caster, state))
-            (self.Increases ? inc : red).Add(AmountOf(self, -1, caster, state, cards)); // "you" = the caster (the spell's controller)
+            (self.Increases ? inc : red).Add(AmountOf(self, castId ?? -1, caster, state, cards)); // "you" = the caster (the spell's controller)
+        // E9a (118.9d): an alternative cost replaces the mana cost only; the tax, increases, reductions and ward still apply to {0}.
+        var printed = free ? ManaCost.Zero : def.Cost ?? ManaCost.Zero;
         // CZ (903.8, 601.2f): the commander tax is an additional cost: added to the base before increases and reductions, so the
         // floor applies to the sum and a generic reduction can lower the tax. Ward stays last.
         var tax = commanderKey is int key ? CommanderTax(state, caster, key) : ManaCost.Zero;
         if ((TestAblation & Ablation.TaxAfterReductions) != 0)
-            return AddWard(state, cards, caster, Add(Modified(def.Cost ?? ManaCost.Zero, inc, red), tax), targets);
-        return AddWard(state, cards, caster, Modified(Add(def.Cost ?? ManaCost.Zero, tax), inc, red), targets);
+            return AddWard(state, cards, caster, Add(Modified(printed, inc, red), tax), targets);
+        return AddWard(state, cards, caster, Modified(Add(printed, tax), inc, red), targets);
     }
 
     /// <summary>0.3.40 (D75, ruling 0848ff3 Q2): whether a cost reduction whose `targeting` depends on the spell's targets applies to
@@ -88,11 +90,11 @@ public static class Costs
 
     /// <summary>CZ: the untargeted total for <paramref name="caster"/> to cast card object <paramref name="cardId"/> from where it
     /// is (the tax when it is a commander in the command zone). For drivers and checkers; the engine's own path is the same.</summary>
-    public static ManaCost CastTotal(GameState state, CardDatabase cards, int caster, int cardId)
+    public static ManaCost CastTotal(GameState state, CardDatabase cards, int caster, int cardId, bool free = false)
     {
         var o = state.Objects[cardId];
         int? key = state.Command.Contains(cardId) ? o.CommanderKey : null;
-        return SpellTotal(state, cards, caster, cards.Get(o.DefinitionId), ImmutableArray<Target>.Empty, key);
+        return SpellTotal(state, cards, caster, cards.Get(o.DefinitionId), ImmutableArray<Target>.Empty, key, cardId, free);
     }
 
     /// <summary>CZ (903.8): {2} for each previous time <paramref name="caster"/> cast commander card <paramref name="key"/> from the
@@ -145,6 +147,7 @@ public static class Costs
     {
         // 0.3.25 (D57): the count and the total are read by Amounts, the reader every computed effect amount uses.
         if (m.TotalManaValue is Selector tmv) return ManaCost.Zero with { Generic = Amounts.TotalManaValue(tmv, srcId, ctl, state, cards) };
+        if (m.Per is { Of: "card" } gy) return Times(m.Amount, Amounts.GraveyardCards(gy, srcId, ctl, state, cards)); // E9a: the card's own modifier; srcId = the card being cast
         if (m.Per is Selector per) return Times(m.Amount, Amounts.Count(per, srcId, ctl, state, cards));
         return m.Amount;
     }

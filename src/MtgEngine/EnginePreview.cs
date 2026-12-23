@@ -225,6 +225,7 @@ public sealed partial class GameEngine
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
+        [typeof(AlternativeCostRequest)] = true, // E9a: the first affordable way, {0} first
         [typeof(ProliferateRequest)] = true, // E9b: nothing chosen
         [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
         [typeof(ChooseWordRequest)] = true, // E8b: the first word listed
@@ -408,6 +409,13 @@ public sealed partial class GameEngine
                     run.Choose(cwq.PlayerIndex, "608.2d", $"{cwq.Description} → the first option listed: {cwq.Options[0]}");
                     resp = new ChooseWordResponse(cwq.RequestId, cwq.PlayerIndex, cwq.Options[0]);
                     break;
+                case AlternativeCostRequest aq when aq.Options.Any(o => o.Affordable): // E9a (601.2b): the first affordable way, {0} first
+                    {
+                        int w = aq.Options.TakeWhile(o => !o.Affordable).Count();
+                        run.Choose(aq.PlayerIndex, "601.2b", $"which cost to pay → {(aq.Options[w].Kind == "free" ? "{0}" : "the printed cost " + aq.Options[w].Cost)}");
+                        resp = new AlternativeCostResponse(aq.RequestId, aq.PlayerIndex, w);
+                        break;
+                    }
                 case ProliferateRequest plq: // E9b (701.34a): the player is not asked; none is a legal choice
                     run.Choose(plq.PlayerIndex, "701.34a", $"{plq.Description} → nothing chosen");
                     resp = new ProliferateResponse(plq.RequestId, plq.PlayerIndex, ImmutableArray<int>.Empty, ImmutableArray<int>.Empty);

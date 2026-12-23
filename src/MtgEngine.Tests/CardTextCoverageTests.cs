@@ -143,6 +143,7 @@ public static class CardTextCoverageTests
                 foreach (var a in def.Activated)
                     if (!parts.Any(p => p.Ref.Kind == Describe.PartKind.Activated && p.Ref.Index == a.Index) && !AllowList.ContainsKey($"{def.Id} activated {a.Index}"))
                         o.Add($"{def.Id} activated {a.Index}: no text");
+            if (def.FreeWithCommander && Count(Describe.PartKind.AlternativeCost) == 0) o.Add($"{def.Id} alternative cost: no text"); // E9a
             if (def.SelfCostModifier != null && Count(Describe.PartKind.SelfCostModifier) == 0) o.Add($"{def.Id} self cost modifier: no text");
             // A granted ability is printed inside the static that grants it (113.10).
             for (int g = 0; g < (def.GrantedAbilities?.Count ?? 0); g++)

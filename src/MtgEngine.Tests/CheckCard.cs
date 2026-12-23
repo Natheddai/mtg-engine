@@ -627,7 +627,7 @@ public static class CheckCard
           foreach (var (_, sel) in CheckCardHelpers.GateSelectors(def))
           {
               var b = CheckCardHelpers.BasicFor(sel);
-              if (b == null) need.Add(CheckCardHelpers.GateId(def, gi));
+              if (b == null) { need.Add(CheckCardHelpers.GateId(def, gi)); if (def.Statics?.Any(x => x.WhileCond?.Contains("\"atLeast\"", StringComparison.Ordinal) == true) == true) need.Add(CheckCardHelpers.GateId(def, gi)); } // E9a row 3: four copies
               else if (TestB3GateBasicAblation == B3CheckerAblation.None && !LandDeck(def.Cost, 20).Contains(b, StringComparer.OrdinalIgnoreCase) && b != other0 && !need.Contains(b)) need.Add(b);
               gi++;
           } }
@@ -672,7 +672,7 @@ public static class CheckCard
             && (def.Triggers ?? Enumerable.Empty<TriggerDef>()).Any(t => t.Source == null && (t.On(TriggerEvent.BecomesBlocked) || t.On(TriggerEvent.IsDealtDamage)));
         var opp = flierBlocked ? OppDeck.Concat(TestHelpers.Deck(("giant_spider", 3))).ToList() : null;
         // 0.3.37 (A2): a gate the smoke closes by Murdering its helper needs a longer opposing deck with more Murders.
-        if (CheckCardHelpers.GateSelectors(def).Count > 0) opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("murder", 3))).ToList();
+        if (CheckCardHelpers.GateSelectors(def).Count > 0) opp = (opp ?? OppDeck).Concat(TestHelpers.Deck(("swamp", 10), ("murder", def.Statics?.Any(x => x.WhileCond?.Contains("\"atLeast\"", StringComparison.Ordinal) == true) == true ? 8 : 3))).ToList();
         // 0.3.37 (B1, Nagao): a card that both blocks and is blocked (bushido) meets two grizzlies in two combats, after its own
         // attack: the opposing deck is longer, with more grizzlies, so it isn't decked before the second combat.
         if (bothCombats)
@@ -920,6 +920,41 @@ public static class CheckCard
         TestHelpers.ResolveAll(eng);
     }
 
+    /// <summary>E9a (Kíli, Puresteel Paladin): "whenever a [Dwarf or Equipment] enters", which no pool creature matches: two blank cards made to
+    /// match its source enter one after the other in one turn. Each entry places the trigger, a `limit: oncePerTurn` one only the first
+    /// time (603.2d), and a drawing trigger draws its cards each time. Null: more than one trigger, or a source asking for more than types.</summary>
+    private static string? DriveEntries(CardDatabase db, CardDefinition def, List<TriggerDef> triggers)
+    {
+        static string First(ImmutableArray<string> all, ImmutableArray<string> any) => !all.IsDefaultOrEmpty ? all[0] : !any.IsDefaultOrEmpty ? any[0] : "";
+        if (triggers.Count != 1) return null;
+        var t = triggers[0];
+        string sub = First(t.Source!.Subtypes, t.Source.AnySubtypes), type = First(t.Source.Types, t.Source.AnyTypes);
+        if (type == "") type = SubtypeTable.Normalize(sub) == SubtypeTable.Normalize("Equipment") ? "Artifact" : "Creature";
+        var blank = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.40\",\"cards\":[{\"id\":\"check_blank\",\"oracleId\":\"check_blank\",\"name\":\"Check Blank\",\"manaCost\":\"{1}\",\"types\":[\"" + type + "\"]"
+            + (sub == "" ? "" : ",\"subtypes\":[\"" + sub + "\"]") + (type == "Creature" ? ",\"power\":1,\"toughness\":3" : "") + "}]}").All.First();
+        var view = new CharView(0, blank.Types ?? new List<string>(), (blank.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList(), Array.Empty<string>(), false);
+        if (!blank.Supported || !Selectors.Matches(t.Source with { Controller = null, Other = false }, new Candidate(CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0))) return null;
+        var eng = NewGame(new CardDatabase(db.All.Append(blank)), LandDeck(def.Cost, 20).Concat(TestHelpers.Deck((def.Id, 4), (blank.Id, 6))).ToList(), 2005);
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.AdvanceRamping(eng, 7);
+        SetupPaid(eng, 0, def.Id);
+        int Placed() => eng.Log.OfType<TriggerPlacedEvent>().Count(e => e.DefinitionId == def.Id);
+        int Drawn() => eng.Log.OfType<CardDrawnEvent>().Count(e => e.PlayerIndex == 0);
+        bool draws = t.Effect == CardEffect.DrawCards;
+        for (int n = 1; n <= 2; n++)
+        {
+            int placed = Placed(), drawn = Drawn(), want = n == 2 && t.OncePerTurn != null ? 0 : 1;
+            int card = eng.State.Objects.Values.Where(o => o.OwnerIndex == 0 && o.DefinitionId == blank.Id && o.Zone is Zone.Library or Zone.Hand).Select(o => o.Id).DefaultIfEmpty(-1).Min();
+            if (card < 0) throw new Exception("entry driver: no blank card left");
+            eng.TestMoveObject(card, Zone.Battlefield);
+            TestHelpers.ResolveAll(eng);
+            if (Placed() - placed != want) throw new Exception($"watcher trigger placed {Placed() - placed} times on entry {n} of a matching permanent, expected {want}");
+            if (draws && Drawn() - drawn != want * t.EffectValue) throw new Exception($"watcher trigger drew {Drawn() - drawn} cards on entry {n} of a matching permanent, expected {want * t.EffectValue}");
+        }
+        Validate(eng);
+        return $"; watcher trigger driven by a blank {(sub == "" ? type : sub)} entering twice" + (draws ? ", cards drawn counted" : "");
+    }
+
     /// <summary>E1 watcher driver (data-driven): a probe creature from the database whose printed characteristics match every
     /// watcher source (ignoring controller/other) enters under each player in turn; for dies/leaves watchers each probe is then
     /// destroyed with Murder by the other player. Every watcher trigger must have been placed, except one whose source no probe
@@ -933,7 +968,7 @@ public static class CheckCard
             var view = new CharView(0, c.Types ?? new List<string>(), subs,
                 c.IsLegendary ? new[] { "Legendary" } : Array.Empty<string>(), false);
             var probe = s with { Controller = null, Other = false, Relation = null };
-            return Selectors.Matches(probe, new Candidate(CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0));
+            return Selectors.Matches(probe, new Candidate(s.Of == "card" ? CandidateKind.Card : CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0));
         }
         var drivable = watchers.Where(t => t.Source!.Relation == null && t.Source.Token != true).ToList();
         var probeDef = db.All.Where(c => c.Supported && c.IsCreature && !c.IsLegendary && c.Triggers == null && c.Statics == null
@@ -950,6 +985,7 @@ public static class CheckCard
             Validate(own);
             return "; watcher trigger(s) driven by the card's own entry";
         }
+        if (probeDef == null && drivable.Count > 0 && drivable.All(t => t.On(TriggerEvent.EntersBattlefield) && t.Source!.Of == "permanent") && DriveEntries(db, def, drivable) is string entries) return entries;
         if (probeDef == null) return "; watcher trigger(s) not driven (no probe creature matches their source)";
         string land = LandFor(def.Cost), pland = LandFor(probeDef.Cost);
         // 0.3.42 (§6): a castFromGraveyard trigger needs a matching card in its controller's graveyard to be put on the stack (603.3d).
@@ -985,6 +1021,12 @@ public static class CheckCard
                 if (!eng.State.Battlefield.Contains(id)) continue;
                 TestHelpers.Cast(eng, q, m, id);
                 TestHelpers.ResolveAll(eng);
+            }
+        if (watchers.Any(t => t.On(TriggerEvent.LeavesGraveyard))) // E9a row 6: a probe card goes to the graveyard, then to its owner's hand
+            foreach (var (p, id) in probes)
+            {
+                eng.TestMoveObject(id, Zone.Graveyard); TestHelpers.ResolveAll(eng);
+                eng.TestMoveObject(eng.State.Players[p].Graveyard.Last(x => eng.State.Objects[x].DefinitionId == probeDef.Id), Zone.Hand); TestHelpers.ResolveAll(eng);
             }
         // 0.3.26: combat watcher events (attacks, blocks, becomes blocked, deals / is dealt combat damage): fresh probes meet in
         // two combats, player 0's probe attacking and player 1's blocking, then the other way round (each side's watcher sees its
@@ -1819,6 +1861,8 @@ public static class CheckCard
             {
                 string hid = CheckCardHelpers.GateId(def, idx);
                 helper = SetupNamed(eng, db, 0, hid);
+                using (var gd = System.Text.Json.JsonDocument.Parse(st.WhileCond!)) // E9a row 3: "three or more": the other helpers
+                    if (gd.RootElement.TryGetProperty("atLeast", out var gn)) for (int k = 1; k < gn.GetInt32(); k++) SetupNamed(eng, db, 0, hid);
                 bySelector[key] = helper;
             }
             ids[st] = helper;

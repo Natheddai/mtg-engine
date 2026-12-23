@@ -323,7 +323,10 @@ public static class CostModifierPart2Tests
         CostModifierTests.Rejected(T(",\"costModifier\":{\"direction\":\"reduce\",\"amount\":{\"totalManaValue\":{\"of\":\"permanent\",\"controller\":\"you\",\"anyTypes\":[\"Artifact\"]}}}"), RejectionCauses.Position, "anyTypes", "0.17");
         CostModifierTests.Rejected(T(",\"costModifier\":{\"direction\":\"reduce\",\"amount\":{\"totalManaValue\":{\"of\":\"permanent\",\"controller\":\"you\",\"anySupertypes\":[\"Legendary\"]}}}"), RejectionCauses.Vocabulary, "anySupertypes", "0.17");
         using var man = JsonDocument.Parse(DslCapabilities.ToJson());
-        Assert.Contains(man.RootElement.GetProperty("v06").GetProperty("costModifier").GetProperty("notExpressible")[0].GetString()!, "Excalibur");
+        // 0.3.57 (E9a row 7): the one entry was Excalibur's "historic", a legal selector from v0.40: the list is empty and the card loads.
+        Assert.Equal(0, man.RootElement.GetProperty("v06").GetProperty("costModifier").GetProperty("notExpressible").GetArrayLength(), "notExpressible");
+        var ex = DslLoader.LoadFromJson(System.IO.File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9a-excalibur.json"))).All.First();
+        Assert.True(ex.Supported, ex.Id + ": " + ex.UnsupportedReason);
         // The colour indicator's own rules.
         CostModifierTests.Rejected(T(",\"colors\":[]"), RejectionCauses.Parameter, "colors", "0.17");
         CostModifierTests.Rejected(T(",\"colors\":[\"G\",\"G\"]"), RejectionCauses.Parameter, "twice", "0.17");

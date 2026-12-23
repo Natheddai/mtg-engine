@@ -18,7 +18,7 @@ public static class Describe
     public const string Marker = "(an ability this text doesn't describe yet)";
 
     /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
-    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic }
+    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost }
     public readonly record struct AbilityRef(PartKind Kind, int Index)
     {
         public override string ToString() => Kind switch
@@ -26,7 +26,7 @@ public static class Describe
             PartKind.EntersTapped => "enters tapped", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
             PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
             PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
-            PartKind.Spell => "spell", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
+            PartKind.Spell => "spell", PartKind.AlternativeCost => "alternative cost", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
         };
     }
 
@@ -55,6 +55,7 @@ public static class Describe
         var kws = def.Keywords ?? new List<string>();
         for (int i = 0; i < kws.Count; i++) o.Add((new(PartKind.Keyword, i), KeywordSentence(def, kws[i])));
         var printedCm = Costs.PrintedModifiers(def); // I11: cost modifiers are read through Costs (0.3.39)
+        if (def.FreeWithCommander) o.Add((new(PartKind.AlternativeCost, 0), "If you control a commander, you may cast this spell without paying its mana cost.")); // E9a (118.9)
         if (printedCm.Self is { } scm) o.Add((new(PartKind.SelfCostModifier, 0), SelfCostSentence(scm, "spell", "cast", def.Name)));
         if (def.Statics != null)
             for (int i = 0; i < def.Statics.Count; i++) o.Add((new(PartKind.Static, i), StaticSentence(def, def.Statics[i], db)));
@@ -604,6 +605,10 @@ public static class Describe
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
         "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
         "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
+        "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
+        "freeFirstEquip" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", y" + RuleStaticSentence(rs with { While = null })[1..],
+        "freeFirstEquip" => "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.",
+        "equipAtInstantSpeed" => "During your turn, you may activate equip abilities any time you could cast an instant.",
         "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
         "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
         _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
@@ -613,7 +618,7 @@ public static class Describe
     private static string SelfCostSentence(CostModifierDef m, string what, string verb, string name)
     {
         string amount = m.TotalManaValue != null ? "{X}" : m.Amount.ToString();
-        string per = m.Per != null ? " for each " + Noun(m.Per, false) : "";
+        string per = m.Per is { Of: "card" } gy ? " for each " + Noun(gy, false, false) + " in your graveyard" : m.Per != null ? " for each " + Noun(m.Per, false) : "";
         string x = m.TotalManaValue != null ? $", where X is the total mana value of {Noun(m.TotalManaValue, true)}" : "";
         string turn = m.Turn switch { "casterTurn" => " during your turn", "notCasterTurn" => " during other players' turns", _ => "" };
         string tg = m.Targets is { } t ? $" if it targets {(t.Self ? name : ANoun(t, false))}" : "";
@@ -634,7 +639,7 @@ public static class Describe
         // 0.3.45 (v0.29, filteredAffected): "Other Samurai creatures you control".
         if (d.RootElement.TryGetProperty("types", out _) || d.RootElement.TryGetProperty("anyTypes", out _)) { string n = Noun(ParseSelector(json), true); return char.ToUpperInvariant(n[0]) + n[1..]; }
         var subs = d.RootElement.TryGetProperty("subtypes", out var se) ? se.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
-        return subs.Count == 1 ? subs[0] + "s you control" : null;
+        return subs.Count == 1 ? Plural(subs[0]) + " you control" : null;
     }
 
     private static string StaticSentence(CardDefinition def, StaticDef s, CardDatabase? db)
@@ -668,6 +673,8 @@ public static class Describe
             "grantKeyword" => $"{who} {V("has", "have")} {KeywordPhrase(s.Keyword ?? "")}{tail}.",
             "grantAbility" when s.GrantIndex is int mgi && def.GrantedAbilities is { } mga && mgi < mga.Count && mga[mgi].Trigger is { Effect: CardEffect.AttackingCopies }
                 => $"{who} {V("has", "have")} myriad{tail}.", // 0.3.42 (702.116a): a granted keyword reads as the keyword
+            "grantAbility" when s.GrantIndex is int egi && def.GrantedAbilities is { } ega && egi < ega.Count && ega[egi].Activated is { Keyword: "equip" } eqa
+                => $"{who} {V("has", "have")} equip {eqa.Costs.Mana ?? ManaCost.Zero}{tail}.", // E9a row 3
             "grantAbility" when s.GrantIndex is int gi && def.GrantedAbilities is { } ga && gi < ga.Count =>
                 GrantedText(ga[gi], db, s.Target is { } gtj && gtj.StartsWith("{", StringComparison.Ordinal) && gtj.Contains("\"Treasure\"") ? "this artifact" : "this creature") is var gt && gt.Contains(Marker) ? Marker : $"{who} {V("has", "have")} \"{gt}\"" + (tail == "" ? "" : tail + "."), // 0.3.36 (113.10); 0.3.39 the quote ends the sentence
             "modifyPT" when s.Amounts != null && (s.Power != 0 || s.Toughness != 0) => Marker, // batch 7b: a computed side and a fixed one
@@ -709,7 +716,7 @@ public static class Describe
             "enduringStory" => "as long as you have an enduring story", // E8a
             "host" when sel != null => "as long as equipped creature is " + (sel.Commander == true ? "a commander"
                 : OnlySupertypes(sel) ? AndList(L(sel.Supertypes).Select(x => x.ToLowerInvariant()).ToList()) : ANoun(sel, false, false)),
-            "controls" when sel != null => $"as long as you control {ANoun(sel, false, false)}",
+            "controls" when sel != null => $"as long as you control {(r.TryGetProperty("atLeast", out var wal) && wal.TryGetInt32(out int wn) && wn > 1 ? $"{NumberWord(wn)} or more {Noun(sel, true, false)}" : ANoun(sel, false, false))}",
             _ => "as long as " + Marker,
         };
     }
@@ -1017,6 +1024,8 @@ public static class Describe
         }
         if (t.AmountAtLeast > 0) // 0.3.42 (v0.28): "Whenever a source you control deals 5 or more damage to a player"
             return $"Whenever a source{s.Controller switch { "you" => " you control", "opponent" => " an opponent controls", _ => "" }} {EventVerbs(t, false, false)}";
+        if (t.Event == TriggerEvent.LeavesGraveyard) // E9a row 6
+            return $"Whenever one or more {string.Concat(L(s.Types).Select(x => x.ToLowerInvariant() + " "))}cards leave your graveyard";
         bool creature = CreatureNoun(s);
         if (!L(s.AnyOf).IsEmpty && s.AnyOf.Length == 2 && s.AnyOf.Any(x => x.Self) && s.AnyOf.FirstOrDefault(x => !x.Self) is { } rest) // E8a (and 0.3.49): "Whenever ~ or another nontoken Dwarf you control enters"
             return $"Whenever {def.Name} or {ANoun(rest, false)} {EventVerbs(t, true, false)}";
@@ -1035,7 +1044,7 @@ public static class Describe
         int xi = what.IndexOf(". X is ", StringComparison.Ordinal); // a computed amount's "X is …" stays after the timing tail
         if (xi >= 0) { x = what[xi..]; what = what[..xi]; }
         if (t.DelayedUntilStep.HasValue) return $"{when}, {what} at the beginning of the next end step{x}.";
-        return EndSentence($"{when}, {what}{x}");
+        return EndSentence($"{when}, {what}{x}") + (t.OncePerTurn != null ? " This ability triggers only once each turn." : ""); // E9a row 8
     }
 
     /// <summary>A sentence that ends in a quoted ability ends with the quote's own full stop (no `.".`).</summary>
@@ -1295,6 +1304,7 @@ public static class Describe
             return Noun(s with { Subtypes = s.Subtypes.Where(x => !x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal)).ToImmutableArray() }, plural, ctl) + " of the chosen type";
         var pre = new List<string>();
         if (s.Other && plural) pre.Add("other");
+        if (s.Historic == true) pre.Add("historic"); // E9a (700.6)
         if (s.Attacking == true) pre.Add("attacking");
         if (s.Token == false) pre.Add("nontoken");
         pre.AddRange(L(s.Colors).Select(ColorWord));
