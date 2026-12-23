@@ -424,7 +424,7 @@ public static class DslVocabulary
         { "setController", "changeTypes", "changeColors", "grantKeyword", "grantAbility", "removeKeyword", "removeAllAbilities", "definePT", "setPT", "modifyPT" };
     public static readonly string[] StaticTargets = { "otherCreaturesYouControl", "creaturesYouControl", "eachCreature" };
     /// <summary>0.3.42 (v0.28, D77): static nodes that change a game rule and have no layer (Dsl.TryRuleStatic; RuleStaticDef).</summary>
-    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast", "noMaximumHandSize" }; // 0.3.42 (D77): cantCast (§4, Rule of Law); noMaximumHandSize (§8, Reliquary Tower)
+    public static readonly string[] RuleStaticNodes = { "attackCost", "cantCast", "noMaximumHandSize", "castAsThoughFlash" }; // 0.3.42 (D77): cantCast (§4, Rule of Law); noMaximumHandSize (§8, Reliquary Tower)
     // Every (effect node, effect target, spell targets) shape a spell effect may take. TrySpellEffect
     // consults this table before dispatching (parameter guards stay in the switch); the manifest
     // "spellTriples" key is this table (I12). "you"/"eachOpponent"/"eachPlayer" are the fixed player sets.
@@ -1268,6 +1268,14 @@ public static partial class DslLoader
                 if (Str("duration") != "whileSourceRemains") { why = "cantCast: duration whileSourceRemains only"; return false; }
                 if (a.TryGetProperty("while", out _) || a.TryGetProperty("whileV06", out _)) { why = "cantCast with a while condition not implemented"; return false; }
                 rs = new RuleStaticDef("cantCast", null, "eachPlayer", more);
+                return true;
+            case "castAsThoughFlash": // E8a row 7 (601.3b, 702.8a): "You may cast Aura and Equipment spells as though they had flash." (Sigarda's Aid)
+                if (dslMinor < int.Parse(DslVocabulary.Batch8aSince.Split('.')[1])) { why = $"static 'castAsThoughFlash' needs schema {DslVocabulary.Batch8aSince}"; return false; }
+                if (Str("players") != "you") { why = "castAsThoughFlash: players 'you' only"; return false; }
+                if (Str("duration") != "whileSourceRemains") { why = "castAsThoughFlash: duration whileSourceRemains only"; return false; }
+                if (new[] { "affected", "target", "while", "whileV06", "zone" }.Any(f => a.TryGetProperty(f, out _))) { why = "castAsThoughFlash takes no affected, while or zone"; return false; }
+                if (!a.TryGetProperty("spells", out var csp) || csp.ValueKind != JsonValueKind.Object || Selectors.Parse(csp).Of != "spell") { why = "castAsThoughFlash needs `spells`, a selector of: spell"; return false; }
+                rs = new RuleStaticDef("castAsThoughFlash", null, "you", Spells: csp.GetRawText());
                 return true;
             case "noMaximumHandSize": // 0.3.42 (§8; 402.2, 514.1): "You have no maximum hand size." (Reliquary Tower)
                 if (Str("target") != "you") { why = "noMaximumHandSize affects you only (its affected selector)"; return false; }

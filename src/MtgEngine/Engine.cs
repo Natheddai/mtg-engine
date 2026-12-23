@@ -3610,7 +3610,7 @@ public sealed partial class GameEngine
     {
         if (def.IsInstant) return true;
         if (def.Keywords != null && def.Keywords.Contains(Keywords.Flash)) return true;
-        return CanPlaySorcerySpeed(player);
+        return CanPlaySorcerySpeed(player) || CastAsThoughFlash(player, def); // E8a row 7
     }
 
     /// <summary>The spell's chosen-target selector (0.3.0, slice A2): its spellTriples target word, read through the

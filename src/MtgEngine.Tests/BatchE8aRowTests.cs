@@ -9,7 +9,7 @@ namespace MtgEngine.Tests;
 
 public static partial class BatchE8aTests
 {
-    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield", "koll-the-forgemaster", "magda-brazen-outlaw" };
+    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield", "koll-the-forgemaster", "magda-brazen-outlaw", "sigardas-aid" };
     private static string Card(string id, string types, string extra)
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + types + "]" + extra + "}";
     private static string Creature(string id, int p, int t, string subtypes = "\"Bear\"", string more = "")
@@ -442,5 +442,68 @@ public static partial class BatchE8aTests
         None(bad);
         string t = Describe.Card(Db().Get("magda_brazen_outlaw"), Db());
         Assert.True(t.Contains("Sacrifice five Treasures: Search your library for an artifact or Dragon card, put it onto the battlefield, then shuffle.", StringComparison.Ordinal), t);
+    }
+
+    // ------------------------------------------------------------------ row 7, Sigarda's Aid (601.3b, 702.8a)
+    private static bool CanCast(GameEngine e, string id) => ((PriorityActionRequest)e.Pending!).Available.Any(a => a.Type == PriorityActionType.CastSpell && O(e, a.CardObjectId).DefinitionId == id);
+    private static SubmitResult TryCast(GameEngine e, string id)
+    { var pr = (PriorityActionRequest)e.Pending!; return e.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.CastSpell, TestHelpers.HandCardOf(e, pr.PlayerIndex, id))); }
+    /// <summary>Player 0 has priority in the opponent's turn, an Equipment, a creature and a sorcery in hand.</summary>
+    private static GameEngine TheirTurn(ulong seed, string[] mine, string[] theirs)
+    {
+        var eng = Setup(seed, mine, theirs, "e8_ring", "e8_bear", "explore");
+        foreach (var c in new[] { "e8_ring", "e8_bear", "explore" }) TestHelpers.DrawUntilHas(eng, 0, c);
+        LeaveForced.Until(eng, e => e.State.ActivePlayer == 1 && e.State.Step == TurnStep.Upkeep && e.Pending is PriorityActionRequest { PlayerIndex: 0 });
+        foreach (var c in new[] { "e8_ring", "e8_bear", "explore" }) // discarded at cleanup since
+            if (TestHelpers.HandCardOf(eng, 0, c) < 0) eng.TestMoveObject(eng.State.Players[0].Graveyard.First(id => O(eng, id).DefinitionId == c), Zone.Hand);
+        Assert.True(eng.Pending is PriorityActionRequest { PlayerIndex: 0 } && eng.State.ActivePlayer == 1, "setup: priority in the opponent's turn");
+        return eng;
+    }
+    private static void Aid()
+    {
+        var eng = TheirTurn(8171, new[] { "sigardas_aid", "e8_dwarf" }, new[] { "e8_bear" });
+        int log = eng.Log.Count;
+        Assert.True(CanCast(eng, "e8_ring"), "an Equipment is offered in the opponent's upkeep");
+        Assert.False(CanCast(eng, "e8_bear") || CanCast(eng, "explore"), "a creature or a sorcery isn't");
+        Assert.False(TryCast(eng, "e8_bear").Ok, "refused"); Assert.Equal(log, eng.Log.Count, "nothing logged (I15)");
+        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "e8_ring")); Assert.False(eng.State.Stack.IsEmpty, "on the stack");
+        for (int i = 0; i < 40 && !(eng.State.Stack.IsEmpty && All(eng, "e8_ring").Count == 1 && eng.Pending is PriorityActionRequest); i++)
+            if (eng.Pending is OptionalEffectRequest op) Assert.True(eng.SubmitDecision(new OptionalEffectResponse(op.RequestId, 0, true)).Ok, "you may");
+            else if (eng.Pending is PriorityActionRequest pr) Assert.True(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)).Ok, "pass");
+            else TestHelpers.AutoHandleNonPriority(eng);
+        Assert.Equal(One(eng, "e8_dwarf"), O(eng, One(eng, "e8_ring")).AttachedTo?.Id ?? -1, "and attached to the only creature you control as it entered");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row7_EquipmentInTheOpponentsTurn() => Aid();
+    [MtgTest] public static void Test_E8a_Row7_Ablation()
+    {
+        GameEngine.TestNoCastAsThoughFlash = true;
+        try { Fails(Aid, "permission ignored"); } finally { GameEngine.TestNoCastAsThoughFlash = false; }
+    }
+    [MtgTest] public static void Test_E8a_Row7_OnlyItsController_OnlyWhileThere()
+    {
+        var eng = TheirTurn(8172, new[] { "e8_dwarf" }, new[] { "sigardas_aid" });
+        Assert.False(CanCast(eng, "e8_ring") || TryCast(eng, "e8_ring").Ok, "the opponent's Aid gives you nothing"); Finish(eng);
+        eng = TheirTurn(8173, new[] { "sigardas_aid" }, new[] { "e8_bear" });
+        Assert.True(CanCast(eng, "e8_ring"), "with it");
+        eng.TestMoveObject(One(eng, "sigardas_aid"), Zone.Graveyard);
+        LeaveForced.Until(eng, e => e.State.ActivePlayer == 1 && e.Pending is PriorityActionRequest { PlayerIndex: 0 });
+        Assert.False(CanCast(eng, "e8_ring") || TryCast(eng, "e8_ring").Ok, "gone with it"); Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row7_LoaderOracleDescribe()
+    {
+        var bad = new List<string>();
+        AgreeOn(bad, "sigardas-aid", "castAsThoughFlash", "you", "Aura", "whileSourceRemains", "attach", "spell");
+        string c = CardOf("sigardas-aid"); const string S = "\"static\":\"castAsThoughFlash\"";
+        foreach (var (a, b, ok) in new (string, string, bool?)[] { ("\"players\":\"you\"", "\"players\":\"eachPlayer\"", false), ("\"players\":\"you\",", "", false), ("\"whileSourceRemains\"", "\"untilEndOfTurn\"", false),
+            (S, S + ",\"affected\":{\"of\":\"player\",\"controller\":\"you\"}", false), (S, S + ",\"zone\":\"graveyard\"", false), (S, S + ",\"while\":{\"condition\":\"enduringStory\"}", false), (S, S + ",\"moreThan\":1", false),
+            ("\"spells\":{\"of\":\"spell\",", "\"spells\":{\"of\":\"permanent\",", false), ("\"spells\":{\"of\":\"spell\",", "\"spells\":{", false), ("\"anySubtypes\":[\"Aura\",\"Equipment\"]", "\"types\":[\"Artifact\"]", true),
+            (S, "\"static\":\"cantCast\"", false) })
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", b, ok); }
+        Compare(bad, Card("e8_law", "\"Enchantment\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"cantCast\",\"players\":\"you\",\"moreThan\":1,\"duration\":\"whileSourceRemains\"}]"), "0.36", "cantCast you", false);
+        Compare(bad, c, "0.35", "before the batch", false);
+        None(bad);
+        string t = Describe.Card(Db().Get("sigardas_aid"), Db());
+        Assert.True(t.Contains("You may cast Aura and Equipment spells as though they had flash.", StringComparison.Ordinal), t);
     }
 }

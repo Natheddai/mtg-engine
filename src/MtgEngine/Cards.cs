@@ -387,6 +387,7 @@ public sealed record TriggerDef(
 /// which removeAllAbilities wipes). attackCost (508.1d, 508.1h): each creature attacking its controller (Player "you") costs Cost.
 /// cantCast (§4, 101.2): each player (Player "eachPlayer") can't cast more than N spells each turn (Rule of Law, N = 1).</summary>
 public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Spells = null, // E8a row 7: castAsThoughFlash's spells (selector JSON)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? While = null); // E8a row 2: the ability's condition (v0.6 JSON; EffectHooks.EffectiveRuleStatics)
 
 public sealed record StaticDef(

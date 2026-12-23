@@ -452,6 +452,14 @@ public sealed class ManifestOracle
         // E8a row 2 (manifest v06.ruleStaticWhile): these nodes' `while` is one of the listed conditions, from `since`.
         if (V.TryGetProperty("ruleStaticWhile", out var rsw) && Has(rsw.GetProperty("nodes"), node) && Prop(a, "while", out var rsc)
             && !(InVersion(rsw) && Str(rsc, "condition") is string rcc && Has(rsw.GetProperty("conditions"), rcc))) Bad("Unimplemented");
+        // E8a row 7 (manifest v06.ruleStaticPlayers): the players of a rule static, its durations, the common fields it does not take.
+        if (V.TryGetProperty("ruleStaticPlayers", out var rsp) && InVersion(rsp))
+        {
+            if (Prop(rsp.GetProperty("players"), node, out var rpl) && Str(a, "players") is string rpv && !Has(rpl, rpv)) Bad("Unimplemented");
+            if (Prop(rsp.GetProperty("players"), node, out _) && Prop(a, "spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && Str(rsv, "of") != Str(rsp, "spellsOf")) Bad("Unimplemented");
+            if (Prop(rsp.GetProperty("durations"), node, out var rdl) && Str(a, "duration") is string rdv && !Has(rdl, rdv)) Bad("Unimplemented");
+            if (Prop(rsp.GetProperty("without"), node, out var rwl) && rwl.EnumerateArray().Any(f => Prop(a, f.GetString()!, out _))) Bad("Unimplemented");
+        }
         if (node == "grantKeyword" && Str(a, "keyword") == "ward" && !Prop(a, "cost", out _)) Bad("Slot"); // 0.3.36: a granted ward names its cost
         var allowed = rule.GetProperty("allowed"); var required = rule.GetProperty("required");
         foreach (var f in V.GetProperty("abilityKinds").GetProperty("static").GetProperty("fields").EnumerateObject().Select(p => p.Name))

@@ -658,9 +658,10 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
-                    ["players"] = Enum(new[] { "eachPlayer" }) with { Since = DslVocabulary.Batch4Since },
+                    ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
+                    ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
                     ["moreThan"] = Int() with { Since = DslVocabulary.Batch4Since },
                     // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack; no planeswalker attacks).
                     ["defender"] = Enum(new[] { "you" }) with { Since = DslVocabulary.Batch4Since },
@@ -710,6 +711,7 @@ public sealed record V06Tables(
             ["setPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
             ["attackCost"] = new(new[] { "cost", "defender" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
             ["cantCast"] = new(new[] { "moreThan", "players" }, new[] { "moreThan", "players" }, false), // 0.3.42 (v0.28, §4; 101.2)
+            ["castAsThoughFlash"] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // E8a row 7 (601.3b, 702.8a)
             ["noMaximumHandSize"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // 0.3.42 (v0.28, §8; 402.2)
         };
 
@@ -966,6 +968,10 @@ public sealed record V06Tables(
             ["fields"] = FilteredAffectedFields, ["requiredOneOf"] = new[] { "anyTypes", "subtypes", "types" }, ["nodes"] = FilteredAffectedNodes,
             ["fieldsSince"] = FilteredAffectedFieldsSince }, // E8a rows 2-3
         ["selfOrAnother"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["events"] = new[] { "entersBattlefield" }, ["fields"] = WatcherSourceFields.Where(f => f != "relation").ToArray() }, // E8a row 2
+        // E8a row 7: the `players` a rule static takes (from `since`; before it only cantCast had the field), and for castAsThoughFlash
+        // its durations and the common fields it does not take.
+        ["ruleStaticPlayers"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["players"] = RuleStaticPlayers,
+            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" } }, ["without"] = new Dictionary<string, object> { ["castAsThoughFlash"] = CastFlashWithout }, ["spellsOf"] = "spell" },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = new[] { "attackCost" }, ["conditions"] = RuleStaticConditions },
         ["playerAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "player", ["controller"] = "you", // 0.3.42 (§8): a rule static's "you"
             ["fields"] = PlayerAffectedFields, ["nodes"] = PlayerAffectedNodes },
@@ -1479,6 +1485,8 @@ public sealed record V06Tables(
     public static readonly Dictionary<string, string> FilteredAffectedFieldsSince = new() { ["anyTypes"] = DslVocabulary.Batch8aSince, ["attachedBy"] = DslVocabulary.Batch8aSince, ["token"] = DslVocabulary.Batch8aSince };
     /// <summary>E8a row 2: the conditions a rule static's `while` may be (manifest `ruleStaticWhile`), and only alone.</summary>
     public static readonly string[] RuleStaticConditions = { "enduringStory" };
+    public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" } };
+    public static readonly string[] CastFlashWithout = { "affected", "while", "zone" };
     public static bool IsRuleStaticWhile(string json)
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);

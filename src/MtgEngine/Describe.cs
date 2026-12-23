@@ -584,6 +584,7 @@ public static class Describe
     {
         "attackCost" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", " + char.ToLowerInvariant(RuleStaticSentence(rs with { While = null })[0]) + RuleStaticSentence(rs with { While = null })[1..],
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
+        "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
         "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
         "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
         _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),

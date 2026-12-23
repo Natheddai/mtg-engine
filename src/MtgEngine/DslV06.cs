@@ -369,6 +369,17 @@ public sealed class V06Checker
         if (!V06Tables.StaticAmountNodes.Contains(s.GetString()!, StringComparer.Ordinal))
             foreach (var f in new[] { "power", "toughness" })
                 if (a.TryGetProperty(f, out var pv) && pv.ValueKind == JsonValueKind.Object) Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with an amount object for '{f}' not implemented"); // 0.3.42: attackCost's own `cost` (its field table)
+        // E8a row 7 (manifest ruleStaticPlayers): whose spells a rule static is about, and castAsThoughFlash's one form.
+        if (InVersion(DslVocabulary.Batch8aSince) && V06Tables.RuleStaticPlayers.TryGetValue(s.GetString()!, out var rsp))
+        {
+            if (a.TryGetProperty("players", out var rpv) && rpv.ValueKind == JsonValueKind.String && !rsp.Contains(rpv.GetString()!, StringComparer.Ordinal))
+                Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with players '{rpv.GetString()}' not implemented");
+            if (a.TryGetProperty("spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && !(rsv.TryGetProperty("of", out var rso) && rso.ValueKind == JsonValueKind.String && rso.GetString() == "spell"))
+                Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: `spells` is a selector of: spell");
+            if (s.GetString() == "castAsThoughFlash" && (V06Tables.CastFlashWithout.Any(f => a.TryGetProperty(f, out _))
+                || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
+                Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: only for as long as its source remains, without affected, while or zone, is implemented");
+        }
         // 0.3.36 (§5.3, ruling 3e2c7b6 change 8): "controls <selector>" reads other permanents' types (layer 4) and controllers
         // (layer 2), so on a layer-2 or layer-4 static it would be a 613.8 dependency this engine doesn't order: rejected by name.
         if (a.TryGetProperty("while", out var wh) && wh.ValueKind == JsonValueKind.Object && wh.TryGetProperty("condition", out var whc)
