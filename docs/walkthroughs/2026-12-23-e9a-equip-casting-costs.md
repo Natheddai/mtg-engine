@@ -82,7 +82,7 @@ Done: random games (all seven cards used, 250 affected games on the current `Fuz
 
 Left, in order:
 1. `RandomOracleCrossCheck.Test_Contract_RandomOracle2000_LoaderVsCompiler` fails: 13 old lines (n=224, 321, 327, ...) have `limit` on a trigger that isn't an enters trigger. The new manifest constraint `triggerLimitNeedsEntersWatcher` (`DslV06Tables.cs` 862) makes their cause `Constraint`; the compiler says `Unimplemented`, which is right: the ability is legal Magic, only not built. All 13 stay refused. Best fix: drop that constraint and refuse with `Unimplemented` in `DslV06.cs` through `E9aLists.IsLimited`, with a manifest key that `ManifestOracle.cs` reads. The test's `manifestSkew` list is the other way, only if the reviewer agrees. Then regenerate `contract/capabilities.json`, the oracle copy and `contract/oracle/verdicts-random-2000.jsonl` (its 13 changed lines should go back to main's), and run `tools/check-contract.sh`.
-2. `HardeningTests.Test_DslVersion_AcceptRejectMatrix` lacked 0.40: fixed after the run, not rerun.
+2. `HardeningTests.Test_DslVersion_AcceptRejectMatrix` lacked 0.40: fixed after the run, see the last commit.
 3. Rerun those two, `BatchE9a`, `Vocab`, `V06Grid`; rebuild single-assembly (`FuzzTests.cs` changed since).
 4. Project files `e9a-close/`: `dist.sh <code commit>` (untested) moves dist to 0.3.57, `report-draft.md` is the report with GITLOG, FUZZLINES and GATES to fill in, `fz.sh` runs the 250 games.
 5. Remove this section, commit report, HANDOFF and dist, push without [skip ci], open the PR. Last CI: 88f85e1 green twice (67 and 87 min); main's run on 7e0817f (51387396606) was still going.
