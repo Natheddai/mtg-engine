@@ -78,7 +78,7 @@ public sealed partial class GameEngine
     private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
-        or ChooseWordRequest; // E8b
+        or ChooseWordRequest or LibraryLookRequest; // E8b
 
     private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
 
@@ -610,6 +610,8 @@ public sealed partial class GameEngine
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
             case CardEffect.ChooseWord: // E8b (608.2d)
                 return RunChooseWord(run, e, next);
+            case CardEffect.LookTop: // E8b (701.20e)
+                return RunLookTop(run, e, next);
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();
             case CardEffect.RollDice: // 0.3.30 (706): one instruction, one event; its triggers are queued now and wait for priority

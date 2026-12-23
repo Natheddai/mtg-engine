@@ -109,6 +109,7 @@ public static class PreviewTests
                     OptionalEffectRequest o => new OptionalEffectResponse(o.RequestId, o.PlayerIndex, true),
                     CommanderZoneChoiceRequest c => new CommanderZoneChoiceResponse(c.RequestId, c.PlayerIndex, true),
                     DiscardRequest dr => new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()),
+                    LibraryLookRequest ll => new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty), // E8b
                     ChooseWordRequest cw => new ChooseWordResponse(cw.RequestId, cw.PlayerIndex, cw.Options[0]), // E8b
                     ChooseObjectsRequest co => new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.Take(co.Count).ToImmutableArray()),
                     ScryRequest sq => new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards, ImmutableArray<int>.Empty), // 0.3.50

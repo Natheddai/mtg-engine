@@ -82,6 +82,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(ExileLinkCreatedEvent), "exileLinkCreated")]
 [JsonDerivedType(typeof(ExileLinkEndedEvent), "exileLinkEnded")]
 [JsonDerivedType(typeof(LibraryScriedEvent), "scried")]
+[JsonDerivedType(typeof(LibraryBottomedEvent), "libraryBottomed")]
 [JsonDerivedType(typeof(PlayPermissionEndedEvent), "playPermissionEnded")]
 [JsonDerivedType(typeof(GameEndedEvent), "ended")]
 [JsonDerivedType(typeof(AbilityActivatedEvent), "abilityActivated")]
@@ -312,6 +313,9 @@ public sealed record ExileLinkEndedEvent(int Seq, int LinkId, string Rule) : Gam
 /// cards stay in the library, 701.22a). Empty lists: the library was empty, the scry still happened (701.22d, 609.3). The ids are in a
 /// hidden zone: no player view shows them (I24, P2; PlayerView never carries library ids).</summary>
 public sealed record LibraryScriedEvent(int Seq, int PlayerIndex, int Count, ImmutableArray<int> Top, ImmutableArray<int> Bottom) : GameEvent(Seq);
+/// <summary>E8b: looked-at cards put on the bottom of their owner's library in a random order: Bottom states the order (its last one is the new
+/// bottom card) and NewRngS the stream's new state (I8, the DiceRolledEvent pattern). Not a shuffle (701.24a). No player view shows it.</summary>
+public sealed record LibraryBottomedEvent(int Seq, int PlayerIndex, ImmutableArray<int> Bottom, ulong NewRngS) : GameEvent(Seq);
 public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
@@ -406,6 +410,8 @@ public static class EventApplier
                 : throw new InvalidOperationException($"CommanderReturnDeclined: {e.ObjectId} is not a commander."),
             ExileLinkCreatedEvent e => s with { ExileLinks = (s.ExileLinks ?? ImmutableList<ExileLink>.Empty).Add(new ExileLink(e.Seq, e.SourceObjectId, e.Controller, e.ExiledIds, e.Under)) },
             LibraryScriedEvent e => ApplyScried(s, e),
+            LibraryBottomedEvent e => s with { Rng = new RngState(e.NewRngS), Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with
+                { Library = s.Players[e.PlayerIndex].Library.Where(id => !e.Bottom.Contains(id)).Concat(e.Bottom).ToImmutableArray() }) }, // E8b
             ExileLinkEndedEvent e => s with { ExileLinks = s.ExileLinks?.RemoveAll(l => l.LinkId == e.LinkId) is { Count: > 0 } rest ? rest : null },
             PlayPermissionGrantedEvent e => ApplyPermissionGranted(s, e),
             PlayPermissionEndedEvent e => ApplyPermissionEnded(s, e),

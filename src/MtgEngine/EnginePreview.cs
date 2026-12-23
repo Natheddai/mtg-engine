@@ -225,6 +225,7 @@ public sealed partial class GameEngine
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
+        [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
         [typeof(ChooseWordRequest)] = true, // E8b: the first word listed
         [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = false,
@@ -398,6 +399,10 @@ public sealed partial class GameEngine
                     run.Choose(cwq.PlayerIndex, "608.2d", $"{cwq.Description} → the first option listed: {cwq.Options[0]}");
                     resp = new ChooseWordResponse(cwq.RequestId, cwq.PlayerIndex, cwq.Options[0]);
                     break;
+                case LibraryLookRequest lq: // E8b (701.20e): a redacted library; nothing is taken or revealed
+                    run.Choose(lq.PlayerIndex, "701.20e", $"{lq.Description} → no card taken");
+                    resp = new LibraryLookResponse(lq.RequestId, lq.PlayerIndex, ImmutableArray<int>.Empty, ImmutableArray<int>.Empty);
+                    break;
                 case ScryRequest sq: // 0.3.50 (701.22a): a redacted library; nothing moves, nothing is revealed
                     run.Choose(sq.PlayerIndex, "701.22a", $"{sq.Description} → every card stays on top in its order");
                     resp = new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards, ImmutableArray<int>.Empty);
@@ -466,7 +471,7 @@ public sealed partial class GameEngine
         for (int k = run.Prefix; k < _log.Count; k++)
             switch (_log[k])
             {
-                case RandomChosenEvent or DiceRolledEvent or CoinFlippedEvent or LibraryShuffledEvent:
+                case RandomChosenEvent or DiceRolledEvent or CoinFlippedEvent or LibraryShuffledEvent or LibraryBottomedEvent:
                     run.Flag("Random", $"the run used a random result ({_log[k].GetType().Name.Replace("Event", "")}); the outcome is one possible result");
                     break;
                 case CardDrawnEvent or DrawAttemptedEmptyEvent:

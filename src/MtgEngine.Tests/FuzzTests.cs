@@ -418,7 +418,7 @@ public static partial class FuzzTests
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
-        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, _ => null }; // 0.3.50: scry
+        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, _ => null }; // 0.3.50: scry
         if (ecReq != eng.StagedEffectChoicePlayer)
             throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
@@ -689,6 +689,12 @@ public static partial class FuzzTests
                         var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, mix.Take(k).ToImmutableArray(), mix.Skip(k).ToImmutableArray()));
                         if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                         break;
+                    }
+                case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
+                    {
+                        var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
+                        var lr = eng.SubmitDecision(new LibraryLookResponse(llr.RequestId, llr.PlayerIndex, tk, llr.MayGraveyard && tk.IsEmpty && rng.Next(2) == 0 ? llr.Cards : ImmutableArray<int>.Empty));
+                        if (!lr.Ok) throw new Exception("LibraryLook: " + lr.Rejection?.Reason); break;
                     }
                 case ChooseWordRequest cwr: // E8b: a seeded word
                     { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
@@ -1216,6 +1222,12 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                     break;
                 }
+                case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
+                    {
+                        var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
+                        var lr = eng.SubmitDecision(new LibraryLookResponse(llr.RequestId, llr.PlayerIndex, tk, llr.MayGraveyard && tk.IsEmpty && rng.Next(2) == 0 ? llr.Cards : ImmutableArray<int>.Empty));
+                        if (!lr.Ok) throw new Exception("LibraryLook: " + lr.Rejection?.Reason); break;
+                    }
                 case ChooseWordRequest cwr: // E8b: a seeded word
                     { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
             case ChooseObjectsRequest cor: // 0.3.48

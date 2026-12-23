@@ -198,6 +198,7 @@ public sealed partial class GameEngine
         var ec = _effectChoice!;
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
         if (ec.Effect.Effect == CardEffect.ChooseWord) { Pending = asked; return false; } // E8b (W1): the options are the rules' own lists
+        if (ec.Effect.Effect == CardEffect.LookTop) { Pending = asked; return false; } // E8b (W1): the looker's own library is unchanged by another's leaving
         if (ec.Effect.Effect == CardEffect.Scry) { Pending = asked; return false; } // 0.3.50: the scrier's own library is unchanged by another's leaving
         if (ec.Effect.Effect == CardEffect.Discard)
         {

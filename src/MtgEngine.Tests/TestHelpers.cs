@@ -252,6 +252,12 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("Scry failed: " + r.Rejection?.Reason);
                 continue;
             }
+            if (eng.Pending is LibraryLookRequest llr) // E8b: the first card that may be taken
+            {
+                var lr = eng.SubmitDecision(new LibraryLookResponse(llr.RequestId, llr.PlayerIndex, llr.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty));
+                if (!lr.Ok) throw new Exception("LibraryLook failed: " + lr.Rejection?.Reason);
+                continue;
+            }
             if (eng.Pending is ChooseWordRequest cwr) // E8b: the first word
             {
                 var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[0]));

@@ -120,6 +120,9 @@ public enum CardEffect
     /// <summary>E8b (608.2d, 105.4, 205.3m): the controller chooses a colour or a creature type as the effect is reached (Word: color |
     /// creatureType); later effects of the same run read it as {"chosen": kind} (AbilityRun.ChosenColor / ChosenType).</summary>
     ChooseWord,
+    /// <summary>E8b (701.20e, 608.2d): the controller looks at the top Value cards of their library, may reveal one that GroupSelector matches
+    /// and put it into their hand; Word says where the rest goes: bottomRandom | top | topOrGraveyard (it may be put into the graveyard).</summary>
+    LookTop,
     /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
     /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
     UntapGroup,

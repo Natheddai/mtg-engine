@@ -1034,6 +1034,7 @@ public sealed class V06Checker
                 if (prot && e.TryGetProperty("keywords", out _)) { Fail(RejectionCauses.Unimplemented, "protection together with 'keywords' not implemented"); continue; }
                 if (prot && !isList) { Fail(RejectionCauses.Unimplemented, $"an effect granting protection outside an effect list not implemented"); continue; }
             }
+            if (node == "lookTop" && F.Count == before && E8bLists.LookTopOf(e, out string? lwhy) == null) { Fail(RejectionCauses.Unimplemented, lwhy!); continue; } // E8b (manifest lookTop)
             // 0.3.49 (v0.33, D84): zone returns (manifest zoneReturns), judged whole.
             if (node == "moveZone" && F.Count == before && InVersion(DslVocabulary.Batch6a3Since) && ZoneReturnShape(e, kind, isList, owner, v) is bool zr)
             {
@@ -1080,7 +1081,7 @@ public sealed class V06Checker
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmounts(v, null); // 0.3.51 (v0.35, E6b)
-        if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.UnboundChosen(v) is string ub) Fail(RejectionCauses.Unimplemented, ub); // E8b
+        if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.UnboundChosen(v, kind) is string ub) Fail(RejectionCauses.Unimplemented, ub); // E8b
     }
 
     /// <summary>0.3.46 (v0.30, D81): a list effect's shape; a spell's targeted effect uses its `targets`, and "its controller"
@@ -1093,7 +1094,7 @@ public sealed class V06Checker
     /// "targetController" for a search by that player, else its target's word; null = no list shape.</summary>
     private string? ListWordOfEffect(string node, JsonElement e, string kind)
     {
-        if (node == "choose" && InVersion(DslVocabulary.Batch8bSince)) return "you"; // E8b
+        if (node is "choose" or "lookTop" && InVersion(DslVocabulary.Batch8bSince)) return "you"; // E8b
         if (InVersion(DslVocabulary.Batch7aSince))
         {
             if (kind == "spell" && node == "search") return e.TryGetProperty("library", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString() : null;

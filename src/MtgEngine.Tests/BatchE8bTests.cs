@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using MtgEngine;
@@ -12,7 +13,7 @@ namespace MtgEngine.Tests;
 public static class BatchE8bTests
 {
     internal const string V = DslVocabulary.Batch8bSince;
-    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist" };
+    private static readonly string[] ShapeFiles = { "brave-the-elements", "feat-of-resistance", "orcrist", "heralds-horn", "gathering-stone" };
     private static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e8b-" + f + ".json"));
     private static string Bear(string id, string color, string subtypes) => B1ProtectionTests.CreatureCard(id, 2, 2, "", color, "", subtypes);
     private static readonly string Sword = B1ProtectionTests.EquipmentCard("e8_sword", B1ProtectionTests.EquipAbility("{0}"));
@@ -29,6 +30,11 @@ public static class BatchE8bTests
         string list = orc.RootElement.GetProperty("cards")[0].GetProperty("abilities")[0].GetProperty("effects").GetRawText();
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",", Bear("e8_white", "W", "\"Goblin\""), Bear("e8_red", "R", "\"Goblin\""), Sword, BlackSword,
             "{\"id\":\"e8_census\",\"oracleId\":\"e8_census\",\"name\":\"e8_census\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":" + list + "}]}") + "]}");
+        Add(Shape("heralds-horn").Replace("herald_s_horn", "e8_horn").Replace("{3}", "{0}"));
+        Add(Shape("gathering-stone").Replace("gathering_stone", "e8_stone").Replace("{4}", "{0}"));
+        // Dáin's Company's look on an entry trigger
+        Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[{\"id\":\"e8_scout\",\"oracleId\":\"e8_scout\",\"name\":\"e8_scout\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},"
+            + "\"effects\":[{\"node\":\"lookTop\",\"count\":4,\"take\":{\"filter\":{\"of\":\"card\",\"anySubtypes\":[\"Goblin\",\"Equipment\"]},\"upTo\":1},\"rest\":\"bottomRandom\"}]}]}]}");
         return new CardDatabase(merged.Values);
     }
     private static GameEngine Setup(ulong seed, int players, string[] mine, string[] theirs, params string[] spells)
@@ -73,6 +79,111 @@ public static class BatchE8bTests
         Cast(eng, "brave_the_elements");
         _ = Next<ChooseWordRequest>(eng) ?? throw new Exception("a word is asked");
         return eng;
+    }
+
+    private static ImmutableArray<int> Ids(params int[] x) => x.ToImmutableArray();
+    private static ImmutableArray<int> Lib(GameEngine eng) => eng.State.Players[0].Library;
+    private static void DigTo(GameEngine eng, Func<string, bool> top) { while (!top(O(eng, Lib(eng)[0]).DefinitionId)) eng.TestMoveObject(Lib(eng)[0], Zone.Graveyard); }
+    private static void EnterChoosing(GameEngine eng, string id)
+    {
+        Cast(eng, id);
+        var q = Next<EntryChoiceRequest>(eng) ?? throw new Exception("a type is asked");
+        Ok(eng.SubmitDecision(new EntryChoiceResponse(q.RequestId, 0, "Goblin")));
+    }
+    private static LibraryLookRequest UntilLook(GameEngine eng, Action? withTriggerOnStack = null)
+    {
+        for (int i = 0; i < 400; i++)
+        {
+            if (eng.Pending is LibraryLookRequest q) return q;
+            if (withTriggerOnStack != null && !eng.State.Stack.IsEmpty && eng.State.Step == TurnStep.Upkeep) { withTriggerOnStack(); withTriggerOnStack = null; }
+            if (eng.Pending is PriorityActionRequest pr) Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass)));
+            else TestHelpers.AutoHandleNonPriority(eng);
+        }
+        throw new Exception("no look");
+    }
+    private static SubmitResult Look(GameEngine eng, LibraryLookRequest q, ImmutableArray<int> take, ImmutableArray<int> gy) => eng.SubmitDecision(new LibraryLookResponse(q.RequestId, 0, take, gy));
+    /// <summary>800.4a (LeaveForced): three players, a look at the top four cards waiting.</summary>
+    internal static GameEngine LeaveSetupLook()
+    {
+        var eng = Setup(48210, 3, new[] { "e8_white" }, Array.Empty<string>(), "e8_scout");
+        Cast(eng, "e8_scout");
+        _ = Next<LibraryLookRequest>(eng) ?? throw new Exception("a look is asked");
+        return eng;
+    }
+
+    /// <summary>701.20a, 701.20e, 701.24a: Dáin's Company's look: four cards, one matching card revealed and taken, the rest on the bottom in a logged
+    /// random order; the cards below stay in order. The other seat learns nothing from the request (I24).</summary>
+    [MtgTest]
+    public static void Test_E8b_LookFour_TakeOne_RestToTheBottom()
+    {
+        void Run(E8bAblation a)
+        {
+            var eng = Setup(48211, 2, Array.Empty<string>(), Array.Empty<string>(), "e8_scout", "e8_red", "e8_sword");
+            eng.TestE8bAblation = a;
+            int scout = Hand(eng, "e8_scout");
+            DigTo(eng, d => d is "e8_red" or "e8_sword");
+            var lib = Lib(eng);
+            Cast(eng, "e8_scout");
+            var q = Next<LibraryLookRequest>(eng) ?? throw new Exception("a look is asked");
+            Assert.True(q.PlayerIndex == 0 && q.Cards.SequenceEqual(lib.Take(4)) && q.Eligible.Contains(lib[0]) && !q.MayGraveyard && q.MaxTake == 1, "the top four, top first");
+            Assert.True(q.Eligible.All(x => O(eng, x).DefinitionId.StartsWith("e8_red", StringComparison.Ordinal) || O(eng, x).DefinitionId.Contains("sword", StringComparison.Ordinal)), "only Goblins and Equipment");
+            Assert.False(Look(eng, q, Ids(lib[4]), Ids()).Ok || Look(eng, q, Ids(), Ids(lib[1])).Ok || Look(eng, q, Ids(lib[0], lib[0]), Ids()).Ok, "illegal answers are refused (I15)");
+            Ok(Look(eng, q, Ids(lib[0]), Ids()));
+            Assert.True(eng.Log.OfType<CardsRevealedEvent>().Last().CardIds.SequenceEqual(new[] { lib[0] }), "the taken card is revealed");
+            Assert.True(Lib(eng).Take(lib.Length - 4).SequenceEqual(lib.Skip(4)), "the library below keeps its order, now on top");
+            Assert.True(Lib(eng).TakeLast(3).OrderBy(x => x).SequenceEqual(lib.Skip(1).Take(3).OrderBy(x => x)), "the other three are on the bottom");
+            Assert.True(eng.Log.OfType<LibraryBottomedEvent>().Single().Bottom.SequenceEqual(Lib(eng).TakeLast(3)), "in the logged order (I8)");
+            Finish(eng);
+        }
+        Run(E8bAblation.None);
+        B1ProtectionTests.Fails(() => Run(E8bAblation.LookNothingTaken), "ablation: nothing is taken");
+        B1ProtectionTests.Fails(() => Run(E8bAblation.LookRestStays), "ablation: the rest stays on top");
+    }
+
+    /// <summary>607.2d, 608.2h (W4): Herald's Horn in your upkeep, destroyed with its trigger on the stack, still knows its type; a card not of
+    /// the type is looked at, can't be taken and stays on top.</summary>
+    [MtgTest]
+    public static void Test_E8b_Horn_ReadsTheEntryChoice_AlsoWhenGone()
+    {
+        void Run(string top, bool gone, E8bAblation a)
+        {
+            var eng = Setup(48212, 2, Array.Empty<string>(), Array.Empty<string>(), "e8_horn", "e8_red");
+            eng.TestE8bAblation = a;
+            EnterChoosing(eng, "e8_horn");
+            _ = Next<ChooseWordRequest>(eng);
+            int horn = One(eng, "e8_horn");
+            DigTo(eng, d => d == top);
+            int card = Lib(eng)[0], hand = eng.State.Players[0].Hand.Length;
+            var q = UntilLook(eng, gone ? () => eng.TestMoveObject(horn, Zone.Graveyard) : null);
+            Assert.True(eng.State.Step == TurnStep.Upkeep && eng.State.ActivePlayer == 0 && q.Cards.SequenceEqual(new[] { card }), "your upkeep, the top card");
+            Assert.Equal(top == "e8_red", q.Eligible.Contains(card), "a Goblin can be taken, another card can't");
+            Ok(Look(eng, q, q.Eligible, Ids()));
+            if (top == "e8_red") Assert.True(!Lib(eng).Contains(card), "taken"); else Assert.Equal(card, Lib(eng)[0], "it stays on top");
+            Finish(eng);
+        }
+        Run("e8_red", false, E8bAblation.None); Run("e8_red", true, E8bAblation.None); Run("plateau", false, E8bAblation.None);
+        B1ProtectionTests.Fails(() => Run("e8_red", true, E8bAblation.EntryChoiceUnread), "ablation: the entry choice is not read");
+    }
+
+    /// <summary>Gathering Stone (2025-11-17): as it enters: take it, keep it on top, or put it into your graveyard, a matching card too.</summary>
+    [MtgTest]
+    public static void Test_E8b_Stone_TakeKeepOrGraveyard()
+    {
+        foreach (var (top, act) in new[] { ("e8_red", "take"), ("e8_red", "graveyard"), ("plateau", "graveyard"), ("plateau", "keep") })
+        {
+            var eng = Setup(48213, 2, Array.Empty<string>(), Array.Empty<string>(), "e8_stone", "e8_red");
+            Hand(eng, "e8_stone");
+            DigTo(eng, d => d == top);
+            int card = Lib(eng)[0], gy = eng.State.Players[0].Graveyard.Length;
+            EnterChoosing(eng, "e8_stone");
+            var q = Next<LibraryLookRequest>(eng) ?? throw new Exception("a look is asked");
+            Assert.True(q.MayGraveyard && q.Eligible.Contains(card) == (top == "e8_red"), "what may be done");
+            Assert.False(Look(eng, q, Ids(card), Ids(card)).Ok, "not both");
+            Ok(Look(eng, q, act == "take" ? Ids(card) : Ids(), act == "graveyard" ? Ids(card) : Ids()));
+            Assert.Equal(act == "keep", Lib(eng)[0] == card, "on top only when kept");
+            Assert.Equal(gy + (act == "graveyard" ? 1 : 0), eng.State.Players[0].Graveyard.Length, act);
+            Finish(eng);
+        }
     }
 
     /// <summary>105.4, 611.2c, 702.16a: only the white creatures you control as it resolves; one that turns white later doesn't get it
@@ -208,7 +319,7 @@ public static class BatchE8bTests
     {
         var oracle = new ManifestOracle(DslCapabilities.ToJson());
         var bad = new List<string>(); int cells = 0;
-        string[] words = { "you", "self", "each", "target", "permanent", "color", "creatureType", "choose", "protection", "flying", "W", "p1p1", "hone", "grantKeyword", "createToken" };
+        string[] words = { "you", "self", "each", "target", "permanent", "color", "creatureType", "choose", "protection", "flying", "W", "p1p1", "hone", "grantKeyword", "createToken", "lookTop", "top", "topOrGraveyard", "bottomRandom", "card" };
         void Compare(string card, string v, string what)
         {
             cells++;
@@ -225,8 +336,9 @@ public static class BatchE8bTests
             foreach (var v in new[] { "0.35", "0.36", V }) Compare(card, v, "whole");
             foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words, everywhere: true))
                 if (what != "$.abilities[1].keyword=protection" // an older gap, not an E8b shape: the oracle lets a protection keyword ability go without `from`
+                    && (f is not ("heralds-horn" or "gathering-stone") || what.Contains(".effects", StringComparison.Ordinal)) // the entry choice and the cost modifier are older shapes with their own older gaps
                     && !BatchE7aTests.OlderGaps.Any(g => what.Contains(g, StringComparison.Ordinal))) Compare(mutant, V, what);
         }
-        Assert.True(cells > 200 && bad.Count == 0, $"{bad.Count}/{cells} cells disagree:\n  " + string.Join("\n  ", bad.Take(12)));
+        Assert.True(cells > 200 && bad.Count == 0, $"{bad.Count}/{cells} cells disagree:\n  " + string.Join("\n  ", bad.Take(6)));
     }
 }

@@ -35,17 +35,20 @@ public sealed partial class GameEngine
 
     /// <summary>The library cards the filter matches, in library order. A library card's view is its printed characteristics:
     /// no layer applies outside the battlefield here (no vocabulary effect reaches a library), so I21 holds.</summary>
-    private ImmutableArray<int> SearchEligible(SearchSpec spec, int owner)
+    private ImmutableArray<int> SearchEligible(SearchSpec spec, int owner) => LibraryMatches(spec.Filter, State.Players[owner].Library, owner);
+
+    /// <summary>E8b: which of these library cards of <paramref name="owner"/> the filter matches, in the given order (the search's reader).</summary>
+    private ImmutableArray<int> LibraryMatches(Selector filter, ImmutableArray<int> cards, int owner)
     {
         var b = ImmutableArray.CreateBuilder<int>();
-        foreach (int id in State.Players[owner].Library)
+        foreach (int id in cards)
         {
             if (!State.Objects.TryGetValue(id, out var o) || !Cards.TryGet(o.DefinitionId, out var d) || d == null) continue;
             var sups = new List<string>();
             if (d.IsBasicLand) sups.Add("Basic");
             if (d.IsLegendary) sups.Add("Legendary");
             var view = new CharView(owner, d.Types ?? new List<string>(), d.Subtypes ?? new List<string>(), sups, false, d.Name);
-            if (Selectors.Matches(spec.Filter, new Candidate(CandidateKind.Card, id, view), new SelectorContext(-1, owner))) b.Add(id);
+            if (Selectors.Matches(filter, new Candidate(CandidateKind.Card, id, view), new SelectorContext(-1, owner))) b.Add(id);
         }
         return b.ToImmutable();
     }

@@ -1034,6 +1034,12 @@ public sealed class ManifestOracle
                 && !Has(V.GetProperty("namedCounters").GetProperty("kinds"), kind)) { Bad("Unimplemented"); continue; } // batch 7b
             if (V.TryGetProperty("effectSlotKinds", out var esk) && Prop(esk, node, out var eskn)
                 && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
+            if (bad.Count == before && InVersionMinor("lookTop") && V.GetProperty("lookTop") is var lt && node == Str(lt, "node"))
+            { // E8b (manifest lookTop)
+                var tk = e.GetProperty("take");
+                if (tk.GetProperty("upTo").GetInt32() > lt.GetProperty("maxTake").GetInt32() || Str(tk.GetProperty("filter"), "of") != Str(lt, "of")
+                    || Has(lt.GetProperty("restsOneCard"), Str(e, "rest")!) && e.GetProperty("count").GetInt32() > 1) { Bad("Unimplemented"); continue; }
+            }
             if (bad.Count == before && InVersionMinor("resolutionChoice") && V.GetProperty("resolutionChoice").GetProperty("grant") is var rcg && node == Str(rcg, "node"))
             { // E8b (manifest resolutionChoice.grant)
                 bool rcp = Str(e, "keyword") == Str(rcg, "keyword");
@@ -1060,7 +1066,7 @@ public sealed class ManifestOracle
                 if (Has(tt.GetProperty("kinds"), kind) && Prop(tt.GetProperty("implements"), node, out var tslot)
                     && !(Prop(e, tslot.GetString()!, out var tsv) && TriggerTargetShape(tsv, tt)) && !alsoOk && AttachTriggerObject(e, kind) == null) { Bad("Unimplemented"); continue; }
             }
-            if (isList) listWords.Add(bad.Count != before ? null : InVersionMinor("resolutionChoice") && node == Str(V.GetProperty("resolutionChoice"), "node") ? Str(V.GetProperty("resolutionChoice"), "word") : lastWord); // E8b: `choose` has no target
+            if (isList) listWords.Add(bad.Count != before ? null : Wordless(node) ?? lastWord); // E8b: `choose` has no target
             if (bad.Count == before) EffectIfO(e, kind, trueList, spellTargets); // 0.3.51 (manifest v06.effectIf)
             {
                 bool iyd2 = Prop(e, "ifYouDid", out var iv2) && iv2.ValueKind == JsonValueKind.True, iydn2 = Prop(e, "ifYouDidNot", out var inv2) && inv2.ValueKind == JsonValueKind.True;
@@ -1093,7 +1099,7 @@ public sealed class ManifestOracle
         }
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmountsO(v, false); // 0.3.51 (manifest v06.diceResults.amount)
-        if (InVersionMinor("resolutionChoice")) ResolutionChoiceO(v);
+        if (InVersionMinor("resolutionChoice")) ResolutionChoiceO(v, kind);
     }
 
     // ---------------------------------------------------------------- 0.3.51 (v0.35, E6b): lists, `if`, results tables
@@ -1107,14 +1113,17 @@ public sealed class ManifestOracle
             && e.ValueKind == JsonValueKind.Object && Str(e, "node") is string n && Prop(e, "target", out var t) && ListWordO(n, t, kind) is string w && Has(sk, n + "." + w);
     // ---------------------------------------------------------------- 0.3.53 (v0.36, E7a, D87)
     /// <summary>E8b (manifest resolutionChoice): every {"chosen": kind} has one earlier `choose` of its kind in the list; no kind twice.</summary>
-    private void ResolutionChoiceO(JsonElement list)
+    private void ResolutionChoiceO(JsonElement list, string kind)
     {
+        var lt = V.GetProperty("lookTop");
+        bool Any(JsonElement x) => x.ValueKind == JsonValueKind.Array ? x.EnumerateArray().Any(Any) : x.ValueKind == JsonValueKind.Object && (Prop(x, "chosen", out _) || x.EnumerateObject().Any(p => p.Name is not ("ability" or "abilities") && Any(p.Value)));
+        bool Aimed(JsonElement x) => x.ValueKind == JsonValueKind.Array ? x.EnumerateArray().Any(Aimed) : x.ValueKind == JsonValueKind.Object && (Str(x, "mode") == "target" ? Any(x) : x.EnumerateObject().Any(p => p.Name is not ("ability" or "abilities") && Aimed(p.Value)));
         var rc = V.GetProperty("resolutionChoice"); var seen = new HashSet<string>();
         bool Unbound(JsonElement x) => x.ValueKind == JsonValueKind.Array ? x.EnumerateArray().Any(Unbound)
             : x.ValueKind == JsonValueKind.Object && (x.EnumerateObject().Count() == 1 && Str(x, "chosen") is string k ? !seen.Contains(k)
                 : x.EnumerateObject().Any(p => p.Name is not ("ability" or "abilities") && Unbound(p.Value)));
         foreach (var e in list.EnumerateArray())
-            if (Unbound(e) || (e.ValueKind == JsonValueKind.Object && Str(e, "node") == Str(rc, "node") && Str(e, Str(rc, "field")!) is string c && !seen.Add(c))) { Bad("Unimplemented"); return; }
+            if (Aimed(e) || Unbound(e) && !(Str(e, "node") == Str(lt, "node") && Has(lt.GetProperty("entryChoiceKinds"), kind)) || (e.ValueKind == JsonValueKind.Object && Str(e, "node") == Str(rc, "node") && Str(e, Str(rc, "field")!) is string c && !seen.Add(c))) { Bad("Unimplemented"); return; }
     }
     private bool InVersionMinor(string key) => V.TryGetProperty(key, out var k) && InVersion(k);
     /// <summary>manifest triggerListTarget: the selector (a word's own, too) of a triggered effect's chosen target: mode as given, `of` any of
@@ -1172,10 +1181,16 @@ public sealed class ManifestOracle
         lastWord = "targetCreature";
         return true;
     }
+    /// <summary>E8b: the list word of a node without a target (manifest resolutionChoice, lookTop), or null.</summary>
+    private string? Wordless(string? node)
+    {
+        foreach (var k in new[] { "resolutionChoice", "lookTop" }) if (InVersionMinor(k) && node == Str(V.GetProperty(k), "node")) return Str(V.GetProperty(k), "word");
+        return null;
+    }
     /// <summary>A whole effect's list word: a triggered chosen target's, a search's `library`, else its target's.</summary>
     private string? EffectWordO(string node, JsonElement e, string kind)
     {
-        if (InVersionMinor("resolutionChoice") && node == Str(V.GetProperty("resolutionChoice"), "node")) return Str(V.GetProperty("resolutionChoice"), "word"); // E8b
+        if (Wordless(node) is { } wlw) return wlw; // E8b
         if (InVersionMinor("triggerListTarget"))
         {
             if (kind == "spell" && node == "search") return Str(e, "library");
