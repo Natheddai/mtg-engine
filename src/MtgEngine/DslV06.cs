@@ -267,6 +267,9 @@ public sealed class V06Checker
         if (costs.Any(c => S(c, "cost") == "sacrifice" && c.TryGetProperty("selector", out var sl) && V06Tables.IsSacrificeChosenShape(sl))
             && effs.Any(e => S(e, "node") is string n && V06Tables.SacrificeChosenNotWithEffects.Contains(n)))
             Fail(RejectionCauses.Unimplemented, "a mana ability with a sacrifice cost of another permanent not implemented");
+        if (costs.Any(c => S(c, "cost") == "sacrifice" && c.TryGetProperty("count", out var ct)
+                && (!(c.TryGetProperty("selector", out var csl) && V06Tables.IsSacrificeChosenShape(csl)) || (ct.TryGetInt32(out int cn2) && cn2 > 1 && costs.Count > 1))))
+            Fail(RejectionCauses.Unimplemented, "a sacrifice cost with a count: only of a chosen permanent you control, and above 1 only as the ability's one cost"); // E8a row 5
         if (S(a, "zone") != "graveyard") return;
         if (effs.Count != 1 || S(effs[0], "node") != "moveZone" || !effs[0].TryGetProperty("target", out var t) || Canon(t) != "{\"self\":true}"
             || costs.Any(c => S(c, "cost") is string cn && (V06Tables.SelfFromGraveyardCostsNot.Contains(cn) || (V06Tables.SelfFromGraveyardSelfCostsNot.Contains(cn) && SelfSel(c)))))

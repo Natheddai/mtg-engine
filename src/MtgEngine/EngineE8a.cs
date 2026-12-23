@@ -70,5 +70,8 @@ public sealed partial class GameEngine
         Pending = null; AutoAdvance();
     }
 
+    /// <summary>TEST-ONLY ablation (row 5): the N permanents of one cost are sacrificed one event after another.</summary>
+    internal static bool TestSacrificeOneByOne;
+
     internal static bool HasLandPlayLeft(PlayerState p) => p.LandsPlayedThisTurn < 1 + (TestNoExtraLands ? 0 : p.ExtraLandsThisTurn);
 }

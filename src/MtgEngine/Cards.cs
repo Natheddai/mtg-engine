@@ -156,6 +156,7 @@ public sealed record AbilityCosts(
     bool DiscardSelf = false,    // "discard this card" (hand-zone abilities, e.g. cycling)
     int PayLife = 0,
     int RemoveP1P1 = 0,
+    int SacrificeCount = 1, // E8a row 5: "sacrifice N [selector]": how many the SacrificeSelector takes, all in one event
     string? SacrificeSelector = null); // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell

@@ -250,7 +250,7 @@ public sealed record V06Tables(
                 PositionsSince: new() { ["attachment"] = DslVocabulary.Batch7aSince, ["effectSource"] = DslVocabulary.Batch2Since }, ValuesSince: new() { ["triggerPlayer"] = DslVocabulary.Batch2Since, ["targetController"] = DslVocabulary.Batch5bSince }), // 0.3.46 (v0.30, INT-48): "its controller"  // 0.3.37: "that player"; damage `source`
             // 0.3.37 (v0.26, §3.2-3.3): "enchanted or equipped" (a permanent attached to it matches) and "creature or Vehicle" (any one).
             ["attachedBy"] = new("selector", null, new[] { "conditionObject", "target", "triggerSource", "staticAffected" }, new() { ["position"] = new[] { "attachedBy" } }, PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch8aSince }, Since: DslVocabulary.Batch2Since),
-            ["anyOf"] = new("selectors", null, new[] { "conditionObject", "target", "triggerSource" }, new() { ["position"] = new[] { "anyOfMember" } }, Since: DslVocabulary.Batch2Since),
+            ["anyOf"] = new("selectors", null, new[] { "conditionObject", "target", "triggerSource", "search" }, new() { ["position"] = new[] { "anyOfMember" } }, PositionsSince: new() { ["search"] = DslVocabulary.Batch8aSince }, Since: DslVocabulary.Batch2Since),
             ["keywords"] = new("enumlist", DslVocabulary.Keywords, new[] { "triggerPartner" }, Since: DslVocabulary.Batch1Since, ValuesSince: new(DslVocabulary.KeywordsSince)), // 0.3.36: "with deathtouch"
             ["definition"] = new("string", null, new[] { "conditionObject" }),
             // 0.3.36 (v0.25): "nonbasic landwalk" (702.14c, without a supertype); "Equip commander" (702.6c, 903.3).
@@ -404,7 +404,7 @@ public sealed record V06Tables(
             ["mana"] = new(new() { ["amount"] = new("mana", true) }, Array.Empty<string>(), new[] { "activated", "ward" }),
             ["tap"] = new(new(), Array.Empty<string>(), new[] { "activated" }),
             ["untap"] = new(new(), Array.Empty<string>(), new[] { "activated" }),
-            ["sacrifice"] = new(new() { ["selector"] = Sel("costObject", true) }, new[] { "self" }, new[] { "activated" }),
+            ["sacrifice"] = new(new() { ["selector"] = Sel("costObject", true), ["count"] = Int(false, 1) with { Since = DslVocabulary.Batch8aSince } }, new[] { "self" }, new[] { "activated" }), // count: E8a row 5, zoneReturns.sacrificeChosen
             ["discard"] = new(new() { ["count"] = Int(false, 1), ["selector"] = Sel("costObject") }, new[] { "self" }, new[] { "activated" }),
             ["payLife"] = new(new() { ["amount"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
             ["removeCounters"] = new(new() { ["kind"] = Enum(new[] { "p1p1" }, true), ["count"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
@@ -1553,8 +1553,9 @@ public sealed record V06Tables(
         // selector {self: true}); a graveyard card target is not implemented from such an ability (`graveyardCard.notFromZone`).
         ["selfFromGraveyard"] = new Dictionary<string, object> { ["kind"] = "activated", ["zone"] = "graveyard", ["node"] = "moveZone", ["target"] = new Dictionary<string, object> { ["self"] = true }, ["destinations"] = new[] { "hand" },
             ["effects"] = 1, ["costsNot"] = SelfFromGraveyardCostsNot, ["selfCostsNot"] = SelfFromGraveyardSelfCostsNot },
+        // E8a row 5: `countOnlyCost`: a sacrifice cost with `count` has this selector shape, and with a count above 1 is the ability's only cost.
         // "Sacrifice a land": an activated ability's sacrifice cost whose selector is this shape (one such cost; never in a mana ability).
-        ["sacrificeChosen"] = new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["fields"] = SacrificeChosenFields, ["max"] = 1, ["notWithEffects"] = SacrificeChosenNotWithEffects },
+        ["sacrificeChosen"] = new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["fields"] = SacrificeChosenFields, ["max"] = 1, ["countOnlyCost"] = true, ["notWithEffects"] = SacrificeChosenNotWithEffects },
         // Banishing Light: a triggered moveZone to exile with `until` sourceLeaves and a chosen target (of permanent, any controller).
         ["exileUntil"] = new Dictionary<string, object> { ["kind"] = "triggered", ["node"] = "moveZone", ["destination"] = "exile", ["until"] = ZoneReturnUntil,
             ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "target", ["fields"] = ExileUntilTargetFields } },

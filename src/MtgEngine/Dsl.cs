@@ -1834,7 +1834,7 @@ public static partial class DslLoader
                 case "untap": k = k with { Untap = true }; break;
                 case "sacrifice":
                     if (!self && v06Words && co.TryGetProperty("selector", out var scEl) && V06Tables.IsSacrificeChosenShape(scEl))
-                    { k = k with { SacrificeSelector = scEl.GetRawText() }; break; } // 0.3.49 (v0.33, D84): "sacrifice a land"
+                    { k = k with { SacrificeSelector = scEl.GetRawText(), SacrificeCount = Int("count", 1) }; break; } // 0.3.49 (v0.33, D84): "sacrifice a land"
                     if (!self) { why = "sacrifice cost of another permanent not implemented"; return null; }
                     k = k with { SacrificeSelf = true }; break;
                 case "discard":
@@ -1893,6 +1893,7 @@ public static partial class DslLoader
         // 605.1a: no target, could add mana, not loyalty, and (2026-11-06) its cost and effect move no card to or from a library.
         bool libraryMove = effs.Any(x => DslVocabulary.EffectMovesLibraryCard(x.Effect)); // 0.3.41 (O-39, F1): the table, not draw alone
         bool isMana = effs.Any(x => x.Effect == CardEffect.AddMana) && effs.All(x => x.TargetsRequired == 0) && !libraryMove;
+        if (k.SacrificeCount != 1 && (k.SacrificeCount < 1 || k with { SacrificeSelector = null, SacrificeCount = 1 } != new AbilityCosts())) { why = "a cost that sacrifices several permanents is implemented as the ability's only cost"; return null; } // E8a row 5
         if (isMana && k.SacrificeSelector != null) { why = "a mana ability with a sacrifice cost of another permanent not implemented"; return null; } // 0.3.49 (D84)
         return new ActivatedDef(index, k, timing, once, zone, effs, isMana, ifDef, ifCmd, string.Join(", ", effs.Select(x => $"{x.Effect} {x.Word}")),
             keywordOf, selfCm, IfCondV06: ifV06);
@@ -2510,7 +2511,7 @@ public static partial class DslLoader
     /// <summary>I (0.3.16, schema v0.15, walkthrough 2026-11-27-library-search §3-§8): the `search` node. The filter is a general
     /// selector over library cards; any field with no meaning in a library is a named rejection. A filter with a stated quality
     /// lets the searcher find fewer (701.23b); one with none forces the count (701.23d).</summary>
-    internal static readonly string[] SearchFilterFields = { "anySubtypes", "anyTypes", "name", "notSubtypes", "notTypes", "of", "subtypes", "supertypes", "types" };
+    internal static readonly string[] SearchFilterFields = { "anySubtypes", "anyTypes", "name", "notSubtypes", "notTypes", "of", "subtypes", "supertypes", "types", "anyOf" }; // anyOf: E8a row 6
     internal static readonly string[] SearchDestinations = { "battlefield", "battlefieldTapped", "exile", "graveyard", "hand", "libraryTop" };
     internal static readonly string[] SearchShuffles = { "after", "beforePlacing", "none" };
     /// <summary>0.3.53 (v0.36, E7a): the chosen-target selector a triggered damage's target word stands for, if it is one.</summary>

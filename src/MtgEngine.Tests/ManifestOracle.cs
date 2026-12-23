@@ -1384,6 +1384,8 @@ public sealed class ManifestOracle
         var sc = zr.GetProperty("sacrificeChosen");
         if (costs.Any(c => Str(c, "cost") == "sacrifice" && Prop(c, "selector", out var sl) && ZrSacrificeChosen(sl, zr))
             && effs.Any(e => Str(e, "node") is string n && Has(sc.GetProperty("notWithEffects"), n))) Bad("Unimplemented");
+        if (Prop(sc, "countOnlyCost", out _) && costs.Any(c => Str(c, "cost") == "sacrifice" && Prop(c, "count", out var ct) // E8a row 5
+                && (!(Prop(c, "selector", out var csl) && ZrSacrificeChosen(csl, zr)) || (ct.TryGetInt32(out int ctn) && ctn > 1 && costs.Count > 1)))) Bad("Unimplemented");
         var sfg = zr.GetProperty("selfFromGraveyard");
         if (Str(a, "zone") != Str(sfg, "zone")) return;
         bool SelfSel(JsonElement c) => Prop(c, "selector", out var sl) && Canon(sl) == "{\"self\":true}";

@@ -9,7 +9,7 @@ namespace MtgEngine.Tests;
 
 public static partial class BatchE8aTests
 {
-    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield", "koll-the-forgemaster" };
+    private static readonly string[] Shapes = { "explore", "iron-hills-blacksmith", "dain-lord-of-the-iron-hills", "fili-the-pathfinder", "thorin-oakenshield", "koll-the-forgemaster", "magda-brazen-outlaw" };
     private static string Card(string id, string types, string extra)
         => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{0}\",\"types\":[" + types + "]" + extra + "}";
     private static string Creature(string id, int p, int t, string subtypes = "\"Bear\"", string more = "")
@@ -21,6 +21,8 @@ public static partial class BatchE8aTests
         Card("e8_press", "\"Enchantment\"", ",\"abilities\":[{\"kind\":\"static\",\"static\":\"changeTypes\",\"addTypes\":[\"Artifact\"],\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\"}]"),
         Card("e8_kill", "\"Instant\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
         Card("e8_ring", "\"Artifact\"", ",\"subtypes\":[\"Equipment\"],\"abilities\":[{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{0}\"}]}]"),
+        Card("e8_chest", "\"Artifact\"", ",\"subtypes\":[\"Treasure\"]"), Creature("e8_drake", 3, 3, "\"Dragon\""),
+        Creature("e8_tally", 1, 1, "\"Bear\"", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"oneOrMore\":true,\"source\":{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Treasure\"]}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]"),
         Card("e8_twin", "\"Sorcery\"", ",\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":{\"of\":\"permanent\",\"mode\":\"target\",\"types\":[\"Creature\"]}}]}"),
     };
 
@@ -348,5 +350,97 @@ public static partial class BatchE8aTests
         string t = Describe.Card(Db().Get("koll_the_forgemaster"), Db());
         Assert.True(t.Contains("Whenever another nontoken creature you control that's enchanted or equipped dies, return it to its owner's hand.", StringComparison.Ordinal), t);
         Assert.True(t.Contains("Creature tokens you control that are enchanted or equipped get +1/+1", StringComparison.Ordinal), t);
+    }
+
+    // ------------------------------------------------------------------ rows 5 and 6, Magda, Brazen Outlaw (118.3, 601.2h, 701.21a, 701.23a-b)
+    private static string[] Board(int chests, params string[] more) => new[] { "magda_brazen_outlaw" }.Concat(more).Concat(Enumerable.Repeat("e8_chest", chests)).ToArray();
+    private static AbilityCostChoiceRequest StartMagda(GameEngine e)
+    {
+        var pr = ActivatedAbilityTests.Prio(e, 0);
+        ActivatedAbilityTests.Must(e.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.ActivateAbility, One(e, "magda_brazen_outlaw"), 0)), "activate");
+        return e.Pending as AbilityCostChoiceRequest ?? throw new Exception("no choice asked");
+    }
+    /// <summary>One permanent per question; returns the five chosen.</summary>
+    private static List<int> PayFive(GameEngine e, int have)
+    {
+        var req = StartMagda(e); var chosen = new List<int>();
+        for (int k = 0; k < 5; k++)
+        {
+            Assert.Equal((have - k, 1, "sacrifice", true), (req.Options.Length, req.Count, req.CostKind, req.Cancelable), $"question {k + 1}: what is left, one each");
+            Assert.True(req.Options.All(o => o.Length == 1 && !chosen.Contains(o[0])), "chosen ones left out");
+            Assert.Equal(have, All(e, "e8_chest").Count, "nothing sacrificed until all are chosen");
+            chosen.Add(req.Options[^1][0]);
+            Assert.True(e.SubmitDecision(new AbilityCostChoiceResponse(req.RequestId, 0, req.Options.Length - 1)).Ok, "choose");
+            if (k < 4) req = e.Pending as AbilityCostChoiceRequest ?? throw new Exception($"question {k + 2} not asked");
+        }
+        return chosen;
+    }
+    private static void FiveAsOne()
+    {
+        var eng = Setup(8151, Board(7, "e8_tally"), Array.Empty<string>());
+        int life = eng.State.Players[0].Life;
+        var chosen = PayFive(eng, 7);
+        Assert.Equal(2, All(eng, "e8_chest").Count, "five sacrificed"); Assert.True(chosen.All(id => !OnBf(eng, id)), "the chosen ones");
+        Assert.True(eng.State.Stack.Any(s => s.Kind == StackItemKind.ActivatedAbility), "then the ability is on the stack");
+        Settle(eng);
+        Assert.Equal(life + 1, eng.State.Players[0].Life, "one payment, one event: \"one or more\" triggers once");
+        Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row5_FiveSacrificedAsOnePayment() => FiveAsOne();
+    [MtgTest] public static void Test_E8a_Row5_Ablation()
+    {
+        GameEngine.TestSacrificeOneByOne = true;
+        try { Fails(FiveAsOne, "one after another"); } finally { GameEngine.TestSacrificeOneByOne = false; }
+    }
+    [MtgTest] public static void Test_E8a_Row5_FourAreTooFew_ExactlyFiveAsksNothing()
+    {
+        var eng = Setup(8152, Board(4), Array.Empty<string>(), "e8_chest");
+        int magda = One(eng, "magda_brazen_outlaw");
+        Assert.False(ActivatedAbilityTests.Avail(eng, 0, magda), "four Treasures: not offered (118.3)");
+        int log = eng.Log.Count; var pr = (PriorityActionRequest)eng.Pending!;
+        Assert.False(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.ActivateAbility, magda, 0)).Ok, "refused"); Assert.Equal(log, eng.Log.Count, "nothing logged (I15)");
+        Cast(eng, "e8_chest"); Assert.True(ActivatedAbilityTests.Avail(eng, 0, magda), "five: offered");
+        ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, magda), "activate"); Assert.Equal(0, All(eng, "e8_chest").Count, "all five, no question");
+        Settle(eng); Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row5_CancelBacksOut()
+    {
+        var eng = Setup(8154, Board(6), Array.Empty<string>());
+        var before = eng.State; var req = StartMagda(eng);
+        for (int k = 0; k < 3; k++) { Assert.True(eng.SubmitDecision(new AbilityCostChoiceResponse(req.RequestId, 0, 0)).Ok, "choose"); req = (AbilityCostChoiceRequest)eng.Pending!; }
+        Assert.True(eng.SubmitDecision(new CancelResponse(req.RequestId, 0)).Ok, "cancel after three");
+        Assert.Equal(6, All(eng, "e8_chest").Count, "nothing sacrificed"); Assert.True(eng.State.Stack.IsEmpty && eng.State.Battlefield.SequenceEqual(before.Battlefield), "as it was");
+        PayFive(eng, 6); Assert.Equal(1, All(eng, "e8_chest").Count, "a fresh start asks for all five again");
+        Settle(eng); Finish(eng);
+    }
+    [MtgTest] public static void Test_E8a_Row6_ArtifactOrDragon()
+    {
+        foreach (string want in new[] { "e8_drake", "e8_rock" })
+        {
+            var eng = CostModifierTests.SetupWith(Db(), "plateau", 2, 8161, new[] { (0, Board(5)), (1, Array.Empty<string>()) }, new[] { (0, "e8_drake"), (0, "e8_bear"), (0, "e8_rock") });
+            int had = All(eng, want).Count;
+            ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, One(eng, "magda_brazen_outlaw")), "activate");
+            LeaveForced.Until(eng, e => e.Pending is SearchLibraryRequest);
+            var req = (SearchLibraryRequest)eng.Pending!;
+            string Def(int id) => O(eng, id).DefinitionId;
+            Assert.True(req.Eligible.Select(Def).ToHashSet().SetEquals(new[] { "e8_drake", "e8_rock", "e8_chest" }.Where(d => req.Cards.Any(c => Def(c) == d))), "artifacts and Dragons, not Bears, lands or Magda: " + string.Join(",", req.Eligible.Select(Def).Distinct()));
+            Assert.True(req.Min == 0 && req.Max == 1, "one card, or fail to find (701.23b)");
+            Assert.True(eng.SubmitDecision(new SearchLibraryResponse(req.RequestId, 0, ImmutableArray.Create(req.Eligible.First(c => Def(c) == want)))).Ok, "find");
+            Settle(eng); Assert.Equal(had + 1, All(eng, want).Count, "onto the battlefield"); Finish(eng);
+        }
+    }
+    [MtgTest] public static void Test_E8a_Row56_LoaderOracleDescribe()
+    {
+        var bad = new List<string>();
+        AgreeOn(bad, "magda-brazen-outlaw", "sacrifice", "Treasure", "search", "anyOf", "Dragon", "becomesTapped", "count");
+        string c = CardOf("magda-brazen-outlaw"); const string N = "\"count\":5";
+        foreach (var (a, b, ok) in new (string, string, bool?)[] { (N, "\"count\":0", false), (N, "\"count\":1", true), (N, "\"count\":2", true), (N, "\"count\":-1", false),
+            (N + "}]", N + "},{\"cost\":\"tap\"}]", false), (N + "}]", "\"count\":1},{\"cost\":\"tap\"}]", true), (N + "}]", N + "},{\"cost\":\"mana\",\"amount\":\"{1}\"}]", false),
+            ("{\"of\":\"permanent\",\"controller\":\"you\",\"subtypes\":[\"Treasure\"]}," + N, "{\"self\":true}," + N, false), ("{\"types\":[\"Artifact\"]}", "{\"controller\":\"you\"}", false), ("{\"types\":[\"Artifact\"]}", "{\"supertypes\":[\"Legendary\"]}", true) })
+            { Assert.True(c.Contains(a, StringComparison.Ordinal), a); Compare(bad, c.Replace(a, b, StringComparison.Ordinal), "0.36", b, ok); }
+        Compare(bad, c, "0.35", "before the batch", false); Compare(bad, c, "0.5", "pre-0.6", false);
+        None(bad);
+        string t = Describe.Card(Db().Get("magda_brazen_outlaw"), Db());
+        Assert.True(t.Contains("Sacrifice five Treasures: Search your library for an artifact or Dragon card, put it onto the battlefield, then shuffle.", StringComparison.Ordinal), t);
     }
 }

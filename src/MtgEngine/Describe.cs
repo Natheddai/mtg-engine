@@ -186,7 +186,8 @@ public static class Describe
         if (c.DiscardSelf) l.Add($"Discard {name}");
         if (c.DiscardCount > 0) l.Add(c.DiscardCount == 1 ? "Discard a card" : $"Discard {NumberWord(c.DiscardCount)} cards");
         if (c.SacrificeSelf) l.Add($"Sacrifice {name}");
-        if (c.SacrificeSelector != null) { var n = Noun(ParseSelector(c.SacrificeSelector), false, false); l.Add($"Sacrifice {Article(n)} {n}"); } // 0.3.49 (v0.33)
+        if (c.SacrificeSelector != null && c.SacrificeCount > 1) l.Add($"Sacrifice {NumberWord(c.SacrificeCount)} {Noun(ParseSelector(c.SacrificeSelector), true, false)}"); // E8a row 5
+        else if (c.SacrificeSelector != null) { var n = Noun(ParseSelector(c.SacrificeSelector), false, false); l.Add($"Sacrifice {Article(n)} {n}"); } // 0.3.49 (v0.33)
         return l;
     }
 
