@@ -4,12 +4,12 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.52, DSL schema v0.35, `PlayerApi` 1.9.0, .NET 10 (D66). `dist/` at 0.3.52 (built from the
-  E6c code commit ce7f7c6). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
-- **Last slice:** E6c (ruling `ENGINE-2026-12-19-checker-gaps`, PR 28): checker and manifest gaps: spell `scry` in
-  `effectsImplemented`, check-card smoke probe board, draw-then-discard count, second creature for ETB returns, H1 Hammer test.
-  No schema change. Report `reports/2026-12-19-ce7f7c6.md`. Before E6c: E6b (0.3.51, `reports/2026-12-19-8e694e9.md`).
-- **Next:** per the coordinator's next ruling. Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
+- **Version:** engine 0.3.53, DSL schema v0.36, `PlayerApi` 1.9.0, .NET 10 (D66). `dist/` at 0.3.53 (built from the
+  E7a code commit e19ac35). CI `dist-check` rebuilds the newest folders; CI test job timeout 75 minutes.
+- **Last slice:** E7a (ruling `ENGINE-2026-12-23-e7a-triggers-abilities`, D87): one chosen target in triggered lists, attach with
+  the trigger object, "another target", activated tokens and group counters, search by the target's controller, checker F1/F3.
+  Report `reports/2026-12-23-e19ac35.md`. Before it: E6c (0.3.52, `reports/2026-12-19-ce7f7c6.md`).
+- **Next:** E7b (its own branch; merges main after this slice), then the coordinator's next ruling. Brainstone is not scry ("draw three, then put two back on top"): its own shape, later.
 - **Play:** a re-pin brings `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
@@ -20,8 +20,8 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
-Green Sun's Twilight (E7a, with X); Path to Exile, Sword of the Animist, Chain Reaction (later E6a parts);
-Magmaquake, Tyvar's Stand (E7a: {X}; Magmaquake also `notKeywords` in `anyOf`); Buster Sword, Kentaro, Excalibur, Bruenor (E7a);
+Green Sun's Twilight (with X); Sword of the Animist;
+Magmaquake, Tyvar's Stand ({X}; Magmaquake also `notKeywords` in `anyOf`); Buster Sword, Kentaro, Excalibur, Bruenor;
 Ethereal Armor, All That Glitters, Stoneforge Masterwork (E8). Planeswalkers are not an engine card type yet.
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Forge Anew (O-54); Path of Ancestry (O-55).
 
@@ -55,15 +55,15 @@ One line each; full text in the archive block. Closed: O-26 (0.3.44, D79), O-31 
 - **O-5** `resolutionAffected`/`staticCount` have no hosting slot; `replacement` bodies via the v0.6 checker.
 - **O-6** Fuzz pool has no skip-dies card (F1 fixed since D34).
 - **O-7** Layer 2/4 applicability not re-checked after 613.8a ordering (walkthrough first).
-- **O-21** Search gaps: another player's library, Open the Armory's Aura half, changeling.
+- **O-21** Search gaps: another player's library (the target's controller's own: built), Open the Armory's Aura half, changeling.
 - **O-22** `PlaceOneTrigger` rechecks an intervening "if" at placement (603.4; record only, repro in archive).
 - **O-20** No card data reaches a land with layer-4 type change or layer-6 lose-all-abilities.
 - **O-23** One-off `A2OrderGateTests` failure in 0.3.21 (record only).
 - **O-24** Retire name mode (`CommanderDefIds`/`PartnerDefIds`) for command-zone mode (903.3).
 - **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.
 - **O-32** Dice results tables built (0.3.51, D86: spell and triggered, one die, untargeted rows); roll modifiers (706.3) and tables in activated abilities not built.
-- **O-30** Triggered targets: living weapon still `Unimplemented`; detail in archive.
-- **O-29** `sacrifice` is a trigger's own source only; chosen sacrifice only as an activation cost (0.3.49); no tokens in activated abilities.
+- **O-30** Triggered targets: one chosen target built, also in lists; not two, not a listed `destroy`, not living weapon.
+- **O-29** `sacrifice` is a trigger's own source only; chosen sacrifice only as an activation cost (0.3.49).
 - **O-28** Not yet: a blocker blocking several attackers, "beginning of combat", "put into a graveyard from the battlefield",
   `orOn` with `combat`/`recipient`, `dealsDamage` with `isDealtDamage` in one ability.
 
