@@ -601,6 +601,7 @@ public sealed partial class GameEngine
             case CardEffect.GainLife when e.Word == "targetController":
             case CardEffect.Discard or CardEffect.CreateToken: // 0.3.48 (v0.32, D83)
             case CardEffect.Scry: // 0.3.50 (v0.34; 701.22a)
+            case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
             case CardEffect.DrawCards:
                 DrawN(ctl, e.Value, next); return !Paused();

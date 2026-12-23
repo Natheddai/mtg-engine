@@ -332,6 +332,7 @@ public static class Describe
             CardEffect.EffectList when e.List is { } el => ListText(el, name, db, targetSpec, eventKind), // 0.3.46 (v0.30, D81)
             CardEffect.Discard => e.Value == 1 ? "discard a card" : $"discard {NumberWord(e.Value)} cards", // 0.3.48 (701.9)
             CardEffect.Scry => $"scry {e.Value}", // 0.3.50 (701.22a)
+            CardEffect.AdditionalLand => e.Value == 1 ? "you may play an additional land this turn" : $"you may play {NumberWord(e.Value)} additional lands this turn", // E8a (305.2)
             CardEffect.CreateToken when e.TokenId != null => (e.Word == "targetController" ? "its controller creates " : "create ") // 0.3.48: in a list
                 + TappedToken(TokenPhrase(e.TokenId, e.Amount != null ? int.MinValue : e.Value, db), e.Tapped),
             CardEffect.LoseLife => PlayerWord(e.Word != "" ? e.Word : e.TargetPlayer) switch

@@ -1,0 +1,1 @@
+{"schemaVersion":"0.36","cards":[{"id":"explore","oracleId":"explore","name":"Explore","manaCost":"{1}{G}","types":["Sorcery"],"spell":{"effects":[{"node":"additionalLand","count":1,"target":{"controller":"you","of":"player"}},{"node":"draw","count":1,"target":{"controller":"you","of":"player"}}]}}]}

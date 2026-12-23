@@ -2448,6 +2448,8 @@ public static class CheckCard
                 TestHelpers.ResolveAll(eng);
                 if (!eng.Log.OfType<SpellResolvedEvent>().Any(e => e.Outcome == SpellOutcome.AbilityEffects))
                     throw new Exception("the list spell did not resolve through the runner");
+                if (def.SpellEffects.Value.Where(x => x.Effect == CardEffect.AdditionalLand && x.If == null).Sum(x => x.Value) is int xl && eng.State.Players[0].ExtraLandsThisTurn < xl) // E8a row 8 (305.2)
+                    throw new Exception($"additionalLand: {eng.State.Players[0].ExtraLandsThisTurn} extra land plays after the spell, not {xl}");
             }
             else throw new Exception($"spell effect {def.Effect} has no smoke driver");
         }
