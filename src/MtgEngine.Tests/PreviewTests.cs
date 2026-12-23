@@ -803,7 +803,7 @@ public static class PreviewTests
             // the sandbox's own (D67): reads its suffix
             "Drive", "FlagSuffix", "RunCombat",
             // 0.3.42 (Thorin, 603.12): reads only the Seq of the event it appended just before, in the same call (the sandbox's own)
-            "ResolveAttachManyThenReflexive",
+            "ResolveAttachManyThenReflexive", "RunResolutionPay", // E8b (603.12): the payment's own Seq, likewise
             // 0.3.49 (D84; 400.7): which objects the previous effect of the same resolution exiled; reads back no further than the sandbox's floor
             "ExiledByPreviousEffect",
             // 0.3.51 (D86; 706.2): the roll this resolution appended (its Seq rides the run); in a sandbox that roll is in the suffix

@@ -676,7 +676,7 @@ public static class BatchE8bTests
 
     // ------------------------------------------------------------------------------------------------ part 5: Brainstone
     /// <summary>800.4a (LeaveForced): three players, Brainstone waiting on the two cards.</summary>
-    internal static GameEngine LeaveSetupPutBack() => Brain(48260, 3, -1);
+    internal static GameEngine LeaveSetupPutBack() => Brain(48263, 3, -1);
     private static GameEngine Brain(ulong seed, int players, int handBefore, E8bAblation a = E8bAblation.None)
     {
         var eng = Setup(seed, players, new[] { "brainstone" }, Array.Empty<string>());

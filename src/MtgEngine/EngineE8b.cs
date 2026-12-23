@@ -248,7 +248,7 @@ public sealed partial class GameEngine
     /// and carrying the object the outer trigger saw; not paid: nothing.</summary>
     private void RunWhenPaid(AbilityRun run, AbilityEffect e)
     {
-        int? cause = (TestE8bAblation & E8bAblation.ReflexiveUnpaid) != 0 ? _log[^1].Seq : run.PaidSeq;
+        int? cause = run.PaidSeq ?? ((TestE8bAblation & E8bAblation.ReflexiveUnpaid) != 0 ? 0 : null);
         if (cause is not int seq || e.Reflexive is not { } r || (TestE8bAblation & E8bAblation.NoReflexive) != 0) return;
         QueueReflexive(run.Controller, Cards.Get(run.DefId), run.SourceId, r, run.TriggerObject, seq, null);
     }
