@@ -1828,8 +1828,19 @@ public static class CheckCard
             if (!eng.State.Battlefield.Contains(helper)) continue;
             OpponentMurders(eng, helper);
             if (eng.State.Battlefield.Contains(helper)) throw new Exception("gate helper survived Murder");
+            // E8a (carried F4): the second copy of the card can itself be "another Dwarf you control": every other permanent that meets
+            // the gate goes too. Found by the selector, never by asking whether the gate holds, so an ignored gate still fails below.
+            int src = eng.State.Battlefield.Contains(sourceId) ? sourceId : buddy;
+            var buddyWas = eng.State.Objects.GetValueOrDefault(buddy);
+            foreach (var cond in gateIds.Where(kv => kv.Value == helper).Select(kv => kv.Key.WhileCond).OfType<string>().Distinct().ToList())
+                foreach (var id in GateHolders(eng, db, cond, src))
+                {
+                    OpponentMurders(eng, id);
+                    if (eng.State.Battlefield.Contains(id)) throw new Exception($"#{id}, which also meets the gate, survived Murder");
+                    note += "; another permanent meeting the gate removed";
+                }
             foreach (var st in gateIds.Where(kv => kv.Value == helper).Select(kv => kv.Key))
-                AssertStaticNotLive(db, eng, def, st, buddy, sourceId, "gate-closed");
+                AssertStaticNotLive(db, eng, def, st, buddy, sourceId, "gate-closed", buddyWas);
             note += "; while gate closed";
         }
         var turnGated = statics.Where(s => s.WhileCond != null && s.WhileCond.Contains("\"turn\"") && s.WhileCond.Contains("\"you\"")).ToList();
@@ -1840,6 +1851,15 @@ public static class CheckCard
             note += "; turn gate closed";
         }
         return note;
+    }
+
+    private static List<int> GateHolders(GameEngine eng, CardDatabase db, string cond, int src)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(cond);
+        if (!d.RootElement.TryGetProperty("condition", out var c) || c.GetString() != "controls" || !d.RootElement.TryGetProperty("selector", out var sel)) return new();
+        var s = Selectors.Parse(sel);
+        return eng.State.Battlefield.Where(id => id != src && eng.State.Objects[id].ControllerIndex == 0
+            && Selectors.Matches(s, Amounts.FullCandidate(eng.State.Objects[id], eng.State, db), new SelectorContext(src, 0))).ToList();
     }
 
     /// <summary>E8a row 3 (613.4c): the entry applies to a creature that is a token with an Equipment attached (as far as its selector asks
@@ -1868,10 +1888,14 @@ public static class CheckCard
         }
     }
 
-    private static void AssertStaticNotLive(CardDatabase db, GameEngine eng, CardDefinition def, StaticDef s, int buddy, int sourceId, string phase)
+    private static void AssertStaticNotLive(CardDatabase db, GameEngine eng, CardDefinition def, StaticDef s, int buddy, int sourceId, string phase, GameObject? buddyWas = null)
     {
         int subject = s.Target == "self" ? sourceId : buddy;
-        if (!eng.State.Objects.TryGetValue(subject, out var so) || so.Zone != Zone.Battlefield) return;
+        if (!eng.State.Objects.TryGetValue(subject, out var so) || so.Zone != Zone.Battlefield)
+        {
+            if (subject != buddy || buddyWas == null) return;
+            so = buddyWas; // the buddy left with the gate: asked of it as it was
+        }
         foreach (var e in eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && e.Node == s.Node && e.Duration == s.Duration))
             if (EffectHooks.EntryAppliesTo(e, so, eng.State, db))
                 throw new Exception($"{phase}: entry #{e.Id} ({s.Node}) still applies with its gate closed");

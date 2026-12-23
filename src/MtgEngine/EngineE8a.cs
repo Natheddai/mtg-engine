@@ -15,7 +15,8 @@ public sealed partial class GameEngine
     /// Used by the offer list and by the play check.</summary>
     /// <summary>TEST-ONLY ablations (E8a row 1): no story is ever given; an open trigger group doesn't delay the check; the check waits
     /// for state-based actions.</summary>
-    internal static bool TestNoStory, TestStoryLate;
+    internal static bool TestNoStory { get; set; }
+    internal static bool TestStoryLate { get; set; }
 
     /// <summary>E8a row 1 (702.195a, c): a player with a storied permanent and three or more permanents that are artifacts, Sagas or
     /// legendary (each counted once) has an enduring story from this moment. Asked after every committed event or simultaneous group,

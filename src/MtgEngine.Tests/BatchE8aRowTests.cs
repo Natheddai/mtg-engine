@@ -506,4 +506,19 @@ public static partial class BatchE8aTests
         string t = Describe.Card(Db().Get("sigardas_aid"), Db());
         Assert.True(t.Contains("You may cast Aura and Equipment spells as though they had flash.", StringComparison.Ordinal), t);
     }
+
+    // ------------------------------------------------------------------ carried F4: the checker's second copy holds "another Dwarf" open
+    private static void CheckerGate()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(CheckCard.RunJson(ShapeFile("gate-another-dwarf")));
+        var r = doc.RootElement.GetProperty("results")[0];
+        Assert.Equal("pass", r.GetProperty("outcome").GetString(), r.GetProperty("reason").GetString() ?? "");
+        Assert.True(r.GetProperty("reason").GetString()!.Contains("another permanent meeting the gate removed; while gate closed", StringComparison.Ordinal), "closed for real");
+    }
+    [MtgTest] public static void Test_E8a_RowF4_CheckerClosesTheGate() => CheckerGate();
+    [MtgTest] public static void Test_E8a_RowF4_Ablation_ConditionIgnored()
+    {
+        EffectHooks.TestIgnoreStaticCondition = true;
+        try { Fails(CheckerGate, "condition ignored"); } finally { EffectHooks.TestIgnoreStaticCondition = false; }
+    }
 }
