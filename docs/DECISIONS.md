@@ -94,6 +94,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D84 | 0.3.49, E6a part 3 (zone returns, blinks, linked exile) | A zone return is one routed move of a new object (400.7); "until this leaves" and "at the next end step" are an exile link built from events (`ExileLinkCreated`/`Ended`), read by one watcher in the main loop or by a delayed trigger; tokens and moved cards never return; any number of targets reuses selector `quantity` |
 | D85 | 0.3.50, E6a part 4 (scry) | Scry is one decision (`ScryRequest`, staged in `_effectChoice`, to the scrying seat only) and one non-zone-change library event (`LibraryScriedEvent`: top and bottom lists); scry 0 is nothing, an empty library still scries; a blink's exile of several targets is one trigger group, and links ended at one pass return in one batch (610.3d) |
 | D86 | 0.3.51, E6b (dice results tables, spell effects until end of turn) | A results table's chosen row is spliced into the running effect list right after the roll (one tail, so a pause in the row resumes it, I18); "the result" is read from the logged roll; spell lists create until-end-of-turn effects on a target, the trigger object or a locked group through one helper; an effect may carry its own `if` |
+| D87 | 0.3.53, E7a (triggers and abilities that do one more thing) | A triggered ability has one chosen target (`TargetSpec`), and every listed effect that names it reads that target through the one effect runner (list word `target`); an attach may name the trigger object as host or as attachment; "its controller may search" is asked of, and shown to, the target's last-known controller only |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1037,3 +1038,15 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   `CreateResolutionEffect` (one entry per keyword, each its own Seq, 613.7b); cleanup ends them (514.2). (3) An effect's own `if`
   (`is` of the target, `compare` atLeast) is read as the effect is reached (608.2c). Declared limits: lists of up to 3 effects, one
   target shared by the list's effects. No per-card code (I9).
+- 2026-12-23 (0.3.53, E7a) — **D87.** *Triggers and abilities that do one more thing.*
+  (1) A triggered ability keeps at most one chosen target, its `TargetSpec`: chosen as the trigger goes on the stack (603.3d), checked
+  again once before anything resolves (608.2b: illegal means the whole list does nothing). A listed `pump`, `grantKeyword`, `tap`,
+  `addCounters` or `damage` whose selector is a target has the list word `target` and reads that one target; a single such effect is a
+  list of one. (2) A triggered `attach` may name the trigger object (400.7: only while it is that same permanent) as the host or as the
+  attachment. If the attach can't be made at resolution (gone, not a creature, protection, already there: 701.3b, 301.5c), nobody is asked.
+  (3) An activated effect's target creature may carry more of the selector (`TargetQuality`); "another" reads the source object. It is
+  chosen before costs are paid (602.2b), so a sacrificed source was never a legal target. (4) A spell list's `search` by the target's
+  controller uses the existing search staging with that player as searcher (608.2h: last-known controller); only that seat gets the
+  "may" and the search request; declining does not shuffle. Declared limits: one chosen target per list; +1/+1 counters only in a
+  list; `destroy` on a general chosen target not in lists; that search only in a spell list after an effect on its permanent target.
+  No per-card code (I9).

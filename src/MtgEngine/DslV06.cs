@@ -1503,6 +1503,7 @@ public sealed class V06Checker
                 if (skipTarget && slot == "target") continue; // 0.3.51: the caller keeps it whole
                 if (spec.Type == "selector" && spec.Position == "search") { } // I: a search filter is a full selector (no shorthand word)
                 else if (spec.Type == "selector" && spec.Position == "attachment" && TryWordNode(spec.Position, v) == null) e[slot] = v.DeepClone(); // 0.3.28: a chosen target rides whole
+                else if (spec.Type == "selector" && triggered && slot == "to" && TryWordNode(spec.Position!, v) == null) e[slot] = v.DeepClone(); // 0.3.53 (E7a): an attach's chosen host of any controller rides whole
                 else if (spec.Type == "selector" && slot == alsoSlot) e[slot] = v.DeepClone(); // 0.3.35: so does one in `implementsAlso`'s slot
                 else if (spec.Type == "selector" && triggered && slot == "target" && (TryWordNode(spec.Position!, v) == null || (V06Tables.TriggerGroupNodes.ContainsKey((string)e["node"]!) && IsGroupNode(v)))) e[slot] = v.DeepClone(); // 0.3.36: a group; 0.3.37: or a chosen target of any controller
                 else if (spec.Type == "selector" && !_wordByCanon.ContainsKey(spec.Position!)) e[slot] = v.DeepClone(); // 0.3.38: a position with no shorthand words (spellSpent, couldProduce) rides whole

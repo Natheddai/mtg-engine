@@ -449,11 +449,11 @@ public static class BatchE7aTests
         void Run(string spell, int each)
         {
             var eng = Setup(7014, new[] { "e7_bear", "e7_wall" }, new[] { "e7_foe", "e7_cub" }, spell);
-            int wall = One(eng, "e7_wall"), mark = eng.Log.Count;
+            int wall = One(eng, "e7_wall"), life = Life(eng, 0) + Life(eng, 1);
             Cast(eng, spell); Done(eng);
             Assert.Equal(each, O(eng, wall).Damage, "damage on the wall");
             Assert.Equal(1, eng.State.Battlefield.Count(x => EffectHooks.DerivedTypes(O(eng, x), eng.State, eng.Cards).types.Contains("Creature")), "the 2/2s are gone");
-            Assert.Equal(0, Life(eng, 1) - Life(eng, 1), "players take none");
+            Assert.Equal(life, Life(eng, 0) + Life(eng, 1), "players take none");
             Finish(eng);
         }
         Run("chain_reaction", 4); Run("e7_quake", 2);
@@ -562,6 +562,58 @@ public static class BatchE7aTests
             ("hone counters in a list", Creature("e7_r3", 1, 1, "\"Elf\"", Etb("{\"node\":\"addCounters\",\"kind\":\"hone\",\"count\":1,\"target\":" + AnyCreature + "},{\"node\":\"draw\",\"count\":1,\"target\":" + You + "}"))),
         })
             Assert.True(Verdict(Wrap(card)).StartsWith("unsupported", StringComparison.Ordinal), what + ": " + Verdict(Wrap(card)));
+    }
+
+    /// <summary>C1: on every v0.36 shape with one field or list element removed, or one word swapped, and at every MINOR, the loader and the
+    /// manifest-only oracle agree on supported or not.</summary>
+    [MtgTest]
+    public static void Test_E7a_Mutations_LoaderAgreesWithTheManifestOracle()
+    {
+        var oracle = new ManifestOracle(DslCapabilities.ToJson());
+        var bad = new List<string>(); int cells = 0;
+        var cards = Shapes.Select(n => JsonDocument.Parse(ShapeFile(n)).RootElement.GetProperty("cards")[0].GetRawText())
+            .Concat(Extra.Where(c => !c.Contains("e7_plate", StringComparison.Ordinal))).ToList();
+        string[] words = { "you", "opponent", "self", "triggerObject", "pump", "tap", "damage", "addCounters", "destroy", "target", "each", "permanent", "player", "any", "targetController", "p1p1", "hone", "Creature" };
+        void Compare(string card, string v, string what)
+        {
+            cells++;
+            var o = oracle.Check(card, v);
+            CardDefinition d;
+            try { d = DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First(); }
+            catch (Exception ex) { bad.Add($"{what} at {v}: the loader throws {ex.GetType().Name} {ex.StackTrace!.Split('\n').FirstOrDefault(l => l.Contains("MtgEngine"))?.Trim()}"); return; }
+            if (d.Supported != o.Supported) bad.Add($"{d.Id} {what} at {v}: loader {(d.Supported ? "supported" : d.UnsupportedReason)}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
+        }
+        foreach (var card in cards)
+        {
+            for (int m = 25; m <= 36; m++) Compare(card, "0." + m, "whole");
+            foreach (var (mutant, what) in Mutants(card, words))
+                if (!OlderGaps.Any(g => what.Contains(g, StringComparison.Ordinal))) Compare(mutant, "0.36", what);
+        }
+        Assert.True(cells > 1000 && bad.Count == 0, $"{bad.Count}/{cells} cells disagree:\n  " + string.Join("\n  ", bad.Take(25)));
+    }
+    /// <summary>Field rules the oracle has never checked (older than E7a, in the 0.3.53 report): a search filter's `of`, a search with no
+    /// destination, a protection grant's `from`.</summary>
+    private static readonly string[] OlderGaps = { ".filter.of=", ".destination", ".from" };
+    private static IEnumerable<(string Card, string What)> Mutants(string card, string[] words)
+    {
+        var paths = new List<string>();
+        void Walk(System.Text.Json.Nodes.JsonNode? n) { if (n == null) return; if (n.GetPath() != "$") paths.Add(n.GetPath()); if (n is System.Text.Json.Nodes.JsonObject o) foreach (var p in o) Walk(p.Value); else if (n is System.Text.Json.Nodes.JsonArray a) foreach (var x in a) Walk(x); }
+        System.Text.Json.Nodes.JsonNode Root() => System.Text.Json.Nodes.JsonNode.Parse(card)!;
+        System.Text.Json.Nodes.JsonNode At(System.Text.Json.Nodes.JsonNode root, string path)
+        {
+            var n = root;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(path, "\\.([A-Za-z0-9_]+)|\\[([0-9]+)\\]")) n = m.Groups[1].Success ? n[m.Groups[1].Value]! : n[int.Parse(m.Groups[2].Value)]!;
+            return n;
+        }
+        Walk(Root()["abilities"] ?? Root()["spell"]);
+        foreach (var p in paths)
+        {
+            var r = Root(); var n = At(r, p);
+            if (n.Parent is System.Text.Json.Nodes.JsonObject po) po.Remove(n.GetPropertyName()); else ((System.Text.Json.Nodes.JsonArray)n.Parent!).RemoveAt(n.GetElementIndex());
+            yield return (r.ToJsonString(), "without " + p);
+            if (n is not System.Text.Json.Nodes.JsonValue v || !v.TryGetValue<string>(out var was) || !p.Contains(".effects", StringComparison.Ordinal)) continue;
+            foreach (var w in words.Where(w => w != was)) { r = Root(); At(r, p).ReplaceWith(w); yield return (r.ToJsonString(), $"{p}={w}"); }
+        }
     }
 
     private const string ReturnEtb = "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"entersBattlefield\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"moveZone\",\"destination\":\"hand\",\"target\":"

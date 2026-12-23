@@ -2108,9 +2108,10 @@
         },
         "library": {
           "enum": [
+            "targetController",
             "you"
           ],
-          "description": "v0.15, search: whose library (yours)."
+          "description": "v0.15, search: whose library (yours). v0.36: targetController (a spell list's search by the last-known controller of the spell's target, in their own library)."
         },
         "abilities": {
           "type": "array",

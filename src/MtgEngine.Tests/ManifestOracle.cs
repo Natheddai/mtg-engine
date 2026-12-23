@@ -1124,7 +1124,7 @@ public sealed class ManifestOracle
         var g = V.GetProperty("activatedGroups");
         if (Has(g.GetProperty("nodes"), node) && Str(v, "of") == Str(g, "of") && Str(v, "mode") == Str(g, "mode") && v.EnumerateObject().All(x => Has(g.GetProperty("fields"), x.Name))) return true;
         var q = V.GetProperty("qualifiedTarget");
-        if (!Has(q.GetProperty("nodes"), node) || Str(v, "of") != Str(q, "of") || Str(v, "mode") != Str(q, "mode") || !Prop(v, "types", out var ty) || !JsonSame(ty, q.GetProperty("types"))
+        if (!Has(q.GetProperty("nodes"), node) || Str(v, "of") != Str(q, "of") || Str(v, "mode") != Str(q, "mode") || !Prop(v, "types", out var ty) || ty.ValueKind != JsonValueKind.Array || Canon(ty) != Canon(q.GetProperty("types"))
             || v.EnumerateObject().Count() <= 3 || !v.EnumerateObject().All(x => Has(q.GetProperty("fields"), x.Name))
             || w != null && Prop(V.GetProperty("activatedTargets"), node, out var at) && Has(at, w)) return false;
         lastWord = "targetCreature";
@@ -1238,6 +1238,7 @@ public sealed class ManifestOracle
     {
         string key = node + "." + w;
         if (!Has(shapes, key)) return true; // judged by the count rules after the loop
+        if (node == "search" || w == "target") return true; // 0.3.53: judged above (effectLists.searchTargets, triggerListTarget)
         if (Prop(el, "spellTargets", out var st) && Prop(st, key, out var need)) return spellTargets == need.GetString();
         return !w.StartsWith("target", StringComparison.Ordinal);
     }

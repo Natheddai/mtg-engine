@@ -30,7 +30,7 @@ public sealed partial class GameEngine
 
     /// <summary>701.3b, 301.5c: can the attach be made now? If not, the player isn't asked and nothing moves.</summary>
     private bool TriggerObjectAttachPossible(StackItem top)
-        => (TestE7aAblation & E7aAblation.AskGoneAttach) != 0 || (TriggerObjectAttachPair(top) is { } p && LegalEquipHost(p.Equipment, p.Host));
+        => (TestE7aAblation & E7aAblation.AskGoneAttach) != 0 || (TriggerObjectAttachPair(top) is { } p && ResolveAttach(p.Equipment.Id, p.Host, top.StackId, probe: true));
 
     private void ResolveTriggerObjectAttach(StackItem top)
     {
