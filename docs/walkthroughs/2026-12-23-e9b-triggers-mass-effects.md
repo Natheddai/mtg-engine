@@ -52,15 +52,7 @@
 - Known limit: no changeling support (702.73a).
 
 ## 7. Card table
-| Card | Section | Left out |
-|---|---|---|
-| Ori, Plate Stacker | 2 | — |
-| Hammers of Moradin | 3 + `keyword: myriad` | — |
-| Auron, Venerated Guardian | 4 | planeswalker attack |
-| Michiko Konda, Truth Seeker | 5 | — |
-| Oathkeeper, Takeno's Daisho | 6 | changeling |
-| Karn's Bastion | 1 | — |
-
+Built in full: Ori (2), Hammers of Moradin (3 + `keyword: myriad`), Michiko (5), Karn's Bastion (1). Auron (4): no planeswalker attack. Oathkeeper (6): no changeling.
 Row 12: not designed here, only if room. No row needs casting, layers or replacement code.
 
 ## 8. Code and tests
