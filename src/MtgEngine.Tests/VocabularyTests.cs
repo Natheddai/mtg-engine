@@ -20,7 +20,7 @@ public static class VocabularyTests
     private static string Wrath()
         => "{\"id\":\"t_wrath\",\"oracleId\":\"t-wrath\",\"name\":\"Wrath\",\"manaCost\":\"{2}{W}{W}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"destroyAll\",\"target\":\"eachCreature\"}]}}";
     private static string FireballAny()
-        => "{\"id\":\"t_fire\",\"oracleId\":\"t-fire\",\"name\":\"Fireball\",\"manaCost\":\"{R}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"amount\":3}]}}";
+        => "{\"id\":\"t_fire\",\"oracleId\":\"t-fire\",\"name\":\"Test Fire\",\"manaCost\":\"{R}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"target\":\"targetAny\",\"amount\":3}]}}";
     private static string DrainPlayer()
         => "{\"id\":\"t_drain\",\"oracleId\":\"t-drain\",\"name\":\"Drain\",\"manaCost\":\"{1}{B}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"targetPlayer\",\"effects\":[{\"node\":\"loseLife\",\"target\":\"targetPlayer\",\"amount\":2}]}}";
     private static string BoltOpponent()
@@ -265,7 +265,7 @@ public static class VocabularyTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.41", root.GetProperty("dsl").GetString());
+        Assert.Equal("0.42", root.GetProperty("dsl").GetString());
         var nodes = root.GetProperty("effectNodes").EnumerateArray().Select(e => e.GetString()).ToList();
         Assert.True(nodes.Contains("destroyAll"), "manifest must list destroyAll");
         var st = root.GetProperty("spellTargets").EnumerateArray().Select(e => e.GetString()).ToList();

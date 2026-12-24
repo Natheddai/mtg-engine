@@ -372,6 +372,7 @@ public static class CheckCard
         int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
         if (hid < 0) throw new Exception("land never drawn");
         TestHelpers.PlayLand(eng, 0, hid);
+        TestHelpers.AutoHandleNonPriority(eng); // E10: "as this enters, choose ..." (614.12) is answered before the land is there
         int me = eng.State.Battlefield.FirstOrDefault(id => eng.State.Objects[id].DefinitionId == def.Id, -1);
         if (me < 0) throw new Exception("land did not enter the battlefield");
         Validate(eng);
@@ -646,6 +647,7 @@ public static class CheckCard
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
             if (CheckCardHelpers.AffectedSubtypes(def) != null) deck.AddRange(TestHelpers.Deck((CheckCardHelpers.AffectedId(def), 2))); // 0.3.42 (§8)
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
+            if (CheckCardHelpers.NeedsStory(def) && statics.Count > 0) deck.AddRange(TestHelpers.Deck(("grizzly", 2))); // E10: the creature beside it while the gate is closed (OpenStory)
         }
         else if (TestF4Ablation == 0 && IfControlsNeeds(def) is { Count: > 0 } trig)
         {
@@ -2125,7 +2127,12 @@ public static class CheckCard
         if (!CheckCardHelpers.NeedsStory(def)) return "";
         if (eng.State.Players[0].HasEnduringStory) throw new Exception("enduring story before three artifacts, Sagas or legendary permanents");
         var gated = (def.Statics ?? new List<StaticDef>()).Where(s => s.WhileCond?.Contains("enduringStory", StringComparison.Ordinal) == true).ToList();
-        foreach (var s in gated) AssertStaticNotLive(db, eng, def, s, sourceId, sourceId, "before the story");
+        // E10: asked of every permanent, not of the source alone (a bonus may only affect others), with a creature beside it.
+        if (gated.Count > 0 && eng.State.Players[0].Library.Concat(eng.State.Players[0].Hand).Any(id => eng.State.Objects[id].DefinitionId == "grizzly")) SetupNamed(eng, db, 0, "grizzly");
+        int[] Affected(StaticDef s) => eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && e.Node == s.Node && e.Duration == s.Duration)
+            .SelectMany(e => eng.State.Battlefield.Where(x => EffectHooks.EntryAppliesTo(e, eng.State.Objects[x], eng.State, db))).Distinct().ToArray();
+        foreach (var s in gated)
+            if (Affected(s) is { Length: > 0 } early) throw new Exception($"before the story: {s.Node} already applies to {eng.State.Objects[early[0]].DefinitionId} with its gate closed");
         bool tax = def.RuleStatics?.Any(r => r.Node == "attackCost") == true;
         if (tax && !eng.AttackCostOf(0).IsZero) throw new Exception("attackCost charged before the enduring story");
         bool storied = def.Keywords?.Contains(Keywords.Storied) == true && def.IsLegendary;
@@ -2133,11 +2140,12 @@ public static class CheckCard
         if (!storied) eng.TestGiveStory(0); // the card reads a story it can't give itself
         if (!eng.State.Players[0].HasEnduringStory || eng.State.Players[1].HasEnduringStory) throw new Exception("enduring story: expected the controller alone to have it (702.195a)");
         if (tax && eng.AttackCostOf(0).IsZero) throw new Exception("attackCost not charged with the enduring story");
+        string untested = string.Concat(gated.Where(s => Affected(s).Length == 0).Select(s => $"; {s.Node} affects no permanent here, its gate is not tested"));
         // E8a row 10: with the story, the card's own triggered abilities (if it is one of the permanents it names) trigger an additional time.
         foreach (var rs in (def.RuleStatics ?? new List<RuleStaticDef>()).Where(r => r.Node == "extraTrigger"))
             if (Selectors.Matches(EffectHooks.ParseSelectorCached(rs.Affected!), Amounts.FullCandidate(eng.State.Objects[sourceId], eng.State, db), new SelectorContext(sourceId, 0))
                 && EffectHooks.ExtraTriggers(sourceId, eng.State, db) < 1) throw new Exception("extraTrigger: no additional trigger with the enduring story (603.2d)");
-        return "; enduring story ok";
+        return "; enduring story ok" + untested;
     }
 
     private static int SetupNamed(GameEngine eng, CardDatabase db, int player, string defId)

@@ -182,6 +182,7 @@ public static class Describe
         if (c.Mana != null) l.Add(c.Mana.ToString());
         if (c.Tap) l.Add("{T}");
         if (c.Untap) l.Add("{Q}");
+        if (c.Exert) l.Add($"Exert {name}"); // E10
         if (c.PayLife > 0) l.Add($"Pay {c.PayLife} life");
         if (c.RemoveNamed is { } rn) l.Add(rn.Count == 1 ? $"Remove a {rn.Name} counter from {name}" : $"Remove {NumberWord(rn.Count)} {rn.Name} counters from {name}");
         if (c.RemoveP1P1 > 0) l.Add(c.RemoveP1P1 == 1 ? $"Remove a +1/+1 counter from {name}" : $"Remove {NumberWord(c.RemoveP1P1)} +1/+1 counters from {name}");
@@ -240,6 +241,8 @@ public static class Describe
             var t = AmountTail(a, name);
             return t == Marker ? null : t[5..^1];
         }
+        if (c.Kind == "resultBeats") return $"if the result is greater than the damage dealt or the result is {c.RightN} or more"; // E10
+        if (c.Kind == "enduringStory") return "if you have an enduring story"; // E10
         if (c.Kind == "is" && c.Selector != null) return "if it's " + ANoun(ParseSelector(c.Selector), false);
         if (c.Kind == "compare" && c.Op == "atLeast" && Amt(c.Left, c.LeftN) is { } l && Amt(c.Right, c.RightN) is { } r) return $"if {l} is at least {r}";
         return null;
@@ -269,6 +272,9 @@ public static class Describe
         else if (e.FromCommanderIdentity) clause = "add one mana of any color in your commander's color identity";
         else if (e.Combinations is { } cb) clause = "add " + OrList(cb.Select(c => string.Concat(c.Select(ManaLetter))).ToList());
         else if (e.CouldProduce != null) clause = "add one mana of any color that " + Noun(ParseSelector(e.CouldProduce), true) + " could produce";
+        else if (e.Amount is { Kind: "count", Of: { } per } && e.Choice is { Length: 5 }) // E10 (Three Tree City)
+            clause = $"choose a color and add an amount of mana of that color equal to the number of {Noun(per, true)}";
+        else if (e.Amount != null) return Marker;
         else if (e.Choice is { } ch)
         {
             bool all = new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green }.All(ch.Contains);
@@ -278,6 +284,7 @@ public static class Describe
         }
         else if (e.Color is { } col) clause = "add " + string.Concat(Enumerable.Repeat(ManaLetter(col), Math.Max(1, e.Value)));
         else return Marker;
+        if (e.KeepMana) extra.Add("Until end of turn, you don't lose this mana as steps and phases end."); // E10 (500.5)
         if (e.SpendOnlyCast != null) extra.Add("Spend this mana only to cast " + Noun(ParseSelector(e.SpendOnlyCast), true, false) + ".");
         if (e.RiderSpentOn != null && e.RiderKeyword != null)
             extra.Add($"If that mana is spent on {ANoun(ParseSelector(e.RiderSpentOn), false)}, that spell gains {KeywordPhrase(e.RiderKeyword)} until end of turn.");
@@ -302,12 +309,21 @@ public static class Describe
         return "you may " + clause;
     }
 
+    private static string CounterName(string? kind) => kind is null or "p1p1" ? "+1/+1" : kind;
+
     /// <summary>0.3.39: one effect's clause (lower-case start, no full stop), or null when it has no template. The one function for
     /// activated, granted and triggered effects (I9). <paramref name="eventKind"/> names who "that player" is for a triggered
     /// damage to the trigger's player.</summary>
     private static string? EffectClause(AbilityEffect e, string name, CardDatabase? db, string? targetSpec, string? eventKind)
     {
         string amount = e.Amount != null ? "X" : NumberWord(e.Value);
+        // E10: "that many", "the result" (603.2, 706.2)
+        if (e.Amount?.Kind == "eventAmount" && e.Effect == CardEffect.DrawCards) return "draw that many cards";
+        if (e.Effect == CardEffect.AddCounters && e.Amount?.Kind == "eventAmount") return $"put that many {CounterName(e.CounterKind)} counters on {(e.Word == "self" ? name : "that creature")}";
+        if (e.Effect == CardEffect.AddCounters && e.Word == "self" && e.Amount == null && e.CounterKind is not (null or "p1p1"))
+            return $"put {(e.Value == 1 ? "a" : NumberWord(e.Value))} {CounterName(e.CounterKind)} counter{(e.Value == 1 ? "" : "s")} on {name}";
+        if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
+        if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
         string? tail = e.Amount != null ? AmountTail(e.Amount, name) : null;
         if (tail == null && (e.PowerAmount ?? e.ToughnessAmount) is { Kind: "diceResult" } dra) tail = AmountTail(dra, name); // 0.3.51: "X is the result"
         string? c = e.Effect switch
@@ -602,6 +618,9 @@ public static class Describe
     private static string RuleStaticSentence(RuleStaticDef rs) => rs.Node switch
     {
         "attackCost" or "extraTrigger" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", " + char.ToLowerInvariant(RuleStaticSentence(rs with { While = null })[0]) + RuleStaticSentence(rs with { While = null })[1..],
+        "attackCost" when rs.Per != null => rs.Cost!.ToString() == "{1}" // E10 (Sphere of Safety)
+            ? $"Creatures can't attack you unless their controller pays {{X}} for each of those creatures, where X is the number of {Noun(ParseSelector(rs.Per), true)}."
+            : $"Creatures can't attack you unless their controller pays {rs.Cost} for each of those creatures for each {Noun(ParseSelector(rs.Per), false)}.",
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
         "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
         "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
@@ -1257,6 +1276,7 @@ public static class Describe
             "count" when a.Of != null => (a.Times != 1 ? $"{NumberWord(a.Times)} times " : "") + "the number of " + Noun(a.Of, true),
             "greatest" when a.Of != null => $"the greatest {Stat(a.Stat)} among {Noun(a.Of, true)}",
             "total" when a.Of != null => $"the total {Stat(a.Stat)} of {Noun(a.Of, true)}",
+            "discardedThisWay" => "the number of cards discarded this way", // E10
             "destroyedThisWay" => "the number of permanents destroyed this way", // E9b (608.2h)
             "diceResult" => "the result", // 0.3.51 (706.2)
             "statOf" => a.Ref == "source" ? $"{name}'s {Stat(a.Stat)}" : a.Ref == "triggerObject" ? $"that creature's {Stat(a.Stat)}" : $"the target's {Stat(a.Stat)}", // 0.3.46: triggerObject

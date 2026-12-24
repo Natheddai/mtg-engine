@@ -476,7 +476,7 @@ public static class AeEquipmentTests
         Rejected("0.8", Eq("x_rc", "{\"kind\":\"keyword\",\"keyword\":\"reconfigure\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}]}"), "x_rc", "reconfigure", RejectionCauses.Unimplemented);
         Rejected("0.8", Eq("x_en", "{\"kind\":\"keyword\",\"keyword\":\"enchant\"}"), "x_en", "enchant", RejectionCauses.Unimplemented);
         // 0.3.33 (ruling 5d9d7e3): these two rows load now (multi-type cards; MultiTypeTests has the rest of the rows).
-        Assert.True(DslLoader.LoadFromJson(Doc("0.8", "{\"id\":\"x_den\",\"oracleId\":\"x_den\",\"name\":\"Ancient Den\",\"types\":[\"Artifact\",\"Land\"]}")).Get("x_den").Supported, "x_den (Artifact Land) loads");
+        Assert.True(DslLoader.LoadFromJson(Doc("0.8", "{\"id\":\"x_den\",\"oracleId\":\"x_den\",\"name\":\"x_den\",\"types\":[\"Artifact\",\"Land\"]}")).Get("x_den").Supported, "x_den (Artifact Land) loads");
         Assert.True(DslLoader.LoadFromJson(Doc("0.8", "{\"id\":\"x_ac\",\"oracleId\":\"x_ac\",\"name\":\"x_ac\",\"manaCost\":\"{2}\",\"types\":[\"Artifact\",\"Creature\"],\"power\":2,\"toughness\":2}")).Get("x_ac").Supported, "x_ac (Artifact Creature) loads");
         // AE fix (0.3.5): a spell body on an Artifact is a Constraint (the tables used to over-promise it; the loader rejected it).
         Rejected("0.8", "{\"id\":\"x_artsp\",\"oracleId\":\"x_artsp\",\"name\":\"x_artsp\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],"

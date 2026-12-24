@@ -23,7 +23,7 @@ public static class C0Tests
 
     // Sorcery: put target creature onto the battlefield (a battlefield-to-battlefield move: a new object, 400.7).
     private const string Blink =
-        "{\"id\":\"c0_blink\",\"oracleId\":\"c0_blink\",\"name\":\"Reset\",\"manaCost\":\"{G}\",\"types\":[\"Sorcery\"],"
+        "{\"id\":\"c0_blink\",\"oracleId\":\"c0_blink\",\"name\":\"Test Blink\",\"manaCost\":\"{G}\",\"types\":[\"Sorcery\"],"
         + "\"abilities\":[],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"moveZone\",\"target\":\"targetCreature\",\"destination\":\"battlefield\"}]}}";
 
     private static string Repl(string ev, string scope, string node, string insteadParams)

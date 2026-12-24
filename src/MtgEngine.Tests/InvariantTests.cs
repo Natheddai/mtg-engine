@@ -553,8 +553,8 @@ public static class InvariantTests
     }
 
     /// <summary>I11 (D1 Part B, ruling 368d9d7): `LayerPass` is the only ordering of layer-2/4 entries. IL: `PickNext` (613.8a-c)
-    /// is called only by `ComputeLayerPass`, which only `LayerPass` calls, which only `Derive24` calls (the reader behind
-    /// `DerivedController`, `DerivedTypes`, `AppliedLayerEntries`); `LayerEntriesFor` refuses layers 2 and 4. Behaviour: over the
+    /// is called only by `ComputeLayerPass`, which only `LayerPass` calls, which only `Derive24` (the reader behind
+    /// `DerivedTypes`, `AppliedLayerEntries`) and, since 0.3.59, `DerivedController` (the controller alone, for speed) call; `LayerEntriesFor` refuses layers 2 and 4. Behaviour: over the
     /// six recorded A2 dependency logs (every 7th prefix with two or more layer-2/4 entries), every object's applied layer-2/4
     /// lists are unchanged when the state's entry list is reversed (no list-order tiebreak).</summary>
     [MtgTest]
@@ -569,7 +569,7 @@ public static class InvariantTests
         }
         Assert.Equal("ComputeLayerPass", CallersOf("PickNext"), "613.8a-c ordering is reached only from the pass");
         Assert.Equal("LayerPass", CallersOf("ComputeLayerPass"), "the pass is computed only behind the memo");
-        Assert.Equal("Derive24", CallersOf("LayerPass"), "one reader of the pass");
+        Assert.Equal("Derive24,DerivedController", CallersOf("LayerPass"), "the readers of the pass: all of it, or the controller alone");
         var lef = typeof(EffectHooks).GetMethod("LayerEntriesFor", BindingFlags.NonPublic | BindingFlags.Static)!;
         foreach (int layer in new[] { 2, 4 })
         {
@@ -680,7 +680,7 @@ public static class InvariantTests
     {
         foreach (var v in new[] { "0.1", "0.2", "0.3", "0.4", "0.5" })
             DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}");
-        foreach (var v in new[] { "1.0", "0.42", "9.9" })
+        foreach (var v in new[] { "1.0", "0.43", "9.9" })
         {
             try { DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[]}"); Assert.Fail(v + " must be rejected"); }
             catch (System.IO.InvalidDataException) { }
@@ -1331,7 +1331,7 @@ public static class InvariantTests
 
     private static readonly Dictionary<Type, string[]> I23Allow = new()
     {
-        [typeof(EffectHooks)] = new[] { "StoredForAblation", "AppliesInPass", "GivesController", "ComputeLayerPass", "Derive24" },
+        [typeof(EffectHooks)] = new[] { "StoredForAblation", "AppliesInPass", "GivesController", "ComputeLayerPass", "Derive24", "DerivedController" },
         [typeof(GameEngine)] = new[] { "AppendReplaced", "RebuildProposed", "MoveZone" },
     };
 

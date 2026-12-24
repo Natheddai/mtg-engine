@@ -23,7 +23,8 @@ public sealed partial class GameEngine
     /// <summary>The pile an addMana effect's mana goes to (null: plain mana).</summary>
     private static ManaPile? PileFor(AbilityEffect e, string defId, int abilityIndex)
         => e.SpendOnlyCast != null || e.RiderSpentOn != null
-            ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Restricted: e.SpendOnlyCast != null) : null;
+            ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Restricted: e.SpendOnlyCast != null)
+            : e.KeepMana ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Kept: true) : null; // E10 (500.5): spent like plain mana, after it
 
     /// <summary>Whether a cast of <paramref name="spell"/> by <paramref name="caster"/> matches a selector (JSON) read at position
     /// spellSpent: the spell as it will be on the stack (Costs.SpellView, I21), "you" = the caster.</summary>

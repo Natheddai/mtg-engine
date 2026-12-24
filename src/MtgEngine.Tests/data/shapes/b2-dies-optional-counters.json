@@ -4,7 +4,7 @@
   {
    "id": "indebted_samurai",
    "oracleId": "Indebted Samurai",
-   "name": "Indebted Samurai",
+   "name": "Indebted Samurai (test shape)",
    "manaCost": "{2}",
    "types": [
     "Creature"

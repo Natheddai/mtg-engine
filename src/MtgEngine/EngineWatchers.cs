@@ -189,6 +189,7 @@ public sealed partial class GameEngine
         List<int?>? players = null, List<int?>? amounts = null, GameState? lookBack = null) // 0.3.37: per hit, the trigger object, the event's player and amount (§5.2-5.3)
     {
         if (hits.Count == 0) return;
+        if (tr.OneOrMore && amounts is { Count: > 1 }) amounts = new List<int?> { amounts.Sum(a => a ?? 0) }; // E10: one trigger for the whole event: all of it
         bool once = tr.OneOrMore && (TestWatcherAblation & WatcherAblation.PerMemberOneOrMore) == 0;
         int n = 0;
         foreach (var seq in once ? hits.Take(1) : hits)
@@ -200,7 +201,7 @@ public sealed partial class GameEngine
             n++;
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea, lookBack: lookBack, oncePerTurn: tr.OncePerTurn);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea, lookBack: lookBack, oncePerTurn: tr.OncePerTurn);
         }
     }
 
@@ -279,8 +280,8 @@ public sealed partial class GameEngine
                         : mine.Where(x => x.RecipientPlayerIndex == d.RecipientPlayerIndex && x.RecipientObjectId == d.RecipientObjectId).Sum(x => x.Amount);
                     QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
                         EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition,
-                        eventAmount: tr.Pump is { AmountFromEvent: true } ? much : null);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition,
+                        eventAmount: UsesEventAmount(tr) ? much : null);
                 }
             }
         }
@@ -300,24 +301,27 @@ public sealed partial class GameEngine
                     // 0.3.42 (v0.28, §1.6): any source (a spell too), combat or not. The source's controller is the one the event states
                     // (I23, read when the damage was dealt); one trigger per (source, recipient) whose committed final amount is at least
                     // N (603.2c; Torbran and prevention already applied, Worship leaves Amount alone, 120.4c). Unqualified: per source (INT-5).
-                    var from = tr.Pump?.List is { } pl && pl.Any(IsPlayerSacrifice) ? new List<int?>() : null; // E9b: "that player" = the source's controller as the damage was dealt
+                    var from = tr.Pump?.List is { } pl && pl.Any(IsPlayerSacrifice) ? new List<int?>() : null; var fromObj = new List<int>(); var fromAmt = new List<int?>(); // E10: "it", "that much". E9b: "that player" = the source's controller as the damage was dealt
                     foreach (var g in members.Where(d => (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, wctl)
                                  && (tr.Source.Controller switch { "you" => d.SourceController == wctl, "opponent" => d.SourceController != wctl, _ => true }))
                              .GroupBy(d => tr.Recipient == null ? (d.SourceObjectId, (int?)null, (int?)null) : (d.SourceObjectId, d.RecipientPlayerIndex, d.RecipientObjectId)))
-                        if (g.Sum(d => d.Amount) >= tr.AmountAtLeast) { hits.Add(g.First().Seq); from?.Add(g.First().SourceController); }
-                    QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals damage", players: from);
+                        if (g.Sum(d => d.Amount) >= tr.AmountAtLeast) { hits.Add(g.First().Seq); from?.Add(g.First().SourceController); fromObj.Add(g.Key.SourceObjectId); fromAmt.Add(g.Sum(d => d.Amount)); }
+                    QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals damage", fromObj, from, UsesEventAmount(tr) ? fromAmt : null);
                     continue;
                 }
+                var hitObj = new List<int>(); var hitAmt = new List<int?>(); // E10: the source that dealt it and how much, per trigger
                 foreach (var sid in sources)
                 {
                     if (!State.Objects.TryGetValue(sid, out var so) || so.Zone != Zone.Battlefield) continue;
                     if (!Selectors.Matches(tr.Source, LiveCandidate(so), new SelectorContext(wid, wctl, host))) continue;
                     var mine = members.Where(d => d.SourceObjectId == sid && (!tr.Combat || d.IsCombat) && RecipientOk(tr.Recipient, d, wctl)).ToList();
                     if (mine.Count == 0) continue;
-                    hits.AddRange(tr.Recipient == null || perSource ? new[] { mine[0].Seq }
-                        : mine.GroupBy(d => d.RecipientPlayerIndex).Select(g => g.First().Seq));
+                    foreach (var part in tr.Recipient == null || perSource ? new[] { mine } : mine.GroupBy(d => d.RecipientPlayerIndex).Select(g => g.ToList()).ToArray())
+                    {
+                        hits.Add(part[0].Seq); hitObj.Add(sid); hitAmt.Add(part.Sum(d => d.Amount));
+                    }
                 }
-                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals combat damage");
+                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals combat damage", hitObj, amounts: UsesEventAmount(tr) ? hitAmt : null);
             }
         }
         DetectDealtDamage(members);
@@ -408,7 +412,7 @@ public sealed partial class GameEngine
                     }
                     QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
                         EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
                 }
             }
         // ---- watchers
@@ -421,14 +425,15 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
                 if (tr.Source == null) continue;
-                var hits = new List<int>();
+                var hits = new List<int>(); var hobj = new List<int>(); // E10: the creature that blocks / is blocked ("it")
                 foreach (var (ids, ev) in new[] { (blockers, TriggerEvent.Blocks), (blocked, TriggerEvent.BecomesBlocked) })
                 {
                     if (!tr.On(ev)) continue;
-                    hits.AddRange(ids.Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield
-                        && Selectors.Matches(tr.Source, LiveCandidate(o), new SelectorContext(wid, wctl, host))).Select(_ => dev.Seq));
+                    hobj.AddRange(ids.Where(id => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Battlefield
+                        && Selectors.Matches(tr.Source, LiveCandidate(o), new SelectorContext(wid, wctl, host))));
                 }
-                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "blocks / becomes blocked");
+                hits.AddRange(hobj.Select(_ => dev.Seq));
+                QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "blocks / becomes blocked", hobj);
             }
         }
     }
@@ -477,7 +482,7 @@ public sealed partial class GameEngine
     {
         var pump = tr.Pump is { } tp && (tp.Word == "triggerObject" || tp.DamageSource == "triggerObject") && triggerObject is int to ? tp with { TriggerObject = to } : tr.Pump;
         QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what}", tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-            targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: pump, tokenId: tr.TokenId,
+            targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: pump, tokenId: tr.TokenId,
             targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: eventPlayer, eventAmount: eventAmount);
     }
 

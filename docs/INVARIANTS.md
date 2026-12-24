@@ -207,7 +207,7 @@ itself silently.
   `EffectHooks.Ctl`). No engine method reads the stored
   `GameObject.ControllerIndex` except the allowlist: `GameObject`'s own members,
   `EventApplier` (appliers write and carry it), the layer-2 derivation
-  (`EffectHooks.Derive24`, `AppliesInPass`, `GivesController`, `ComputeLayerPass`,
+  (`EffectHooks.Derive24`, `DerivedController` itself, `AppliesInPass`, `GivesController`, `ComputeLayerPass`,
   and lambdas compiled from them), the ablation seam
   (`EffectHooks.StoredForAblation`), and the construction sites that carry the
   stored base into a new object (`GameEngine.AppendReplaced`, `RebuildProposed`,

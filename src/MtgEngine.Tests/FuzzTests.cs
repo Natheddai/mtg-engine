@@ -605,7 +605,7 @@ public static partial class FuzzTests
                     }
                 case EntryChoiceRequest ecr:
                     {
-                        var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, TestHelpers.EntryPick(ecr, rng)));
+                        var r = eng.SubmitDecision(new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, ecr.EntryKind == "creatureType" ? SeededWord(eng, ecr.PlayerIndex, ecr.Options, rng) : TestHelpers.EntryPick(ecr, rng)));
                         if (!r.Ok) throw new Exception($"seed {seed}: entry choice rejected: {r.Rejection}");
                         break;
                     }
@@ -715,7 +715,7 @@ public static partial class FuzzTests
                         if (!lr.Ok) throw new Exception("LibraryLook: " + lr.Rejection?.Reason); break;
                     }
                 case ChooseWordRequest cwr: // E8b: a seeded word
-                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
+                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, SeededWord(eng, cwr.PlayerIndex, cwr.Options, rng))); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
                 case ChooseObjectsRequest cor: // 0.3.48: a seeded choice of Count objects
                     {
                         var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));
@@ -858,6 +858,8 @@ public static partial class FuzzTests
                 // 0.3.55 (Sir, 2026-12-23): every shape card since batch 5 in seed % 8 is 4 or 6, one group of them per seat in turn with lands
                 // for them; added without drawing from any random stream. TestExcludeShapes (fuzz-digest exclude-shapes) leaves them out.
                 if (seed % 8 is 4 or 6 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + (seed % 8 == 6 ? 3 : 0) + p)); foreach (var (l, n) in new[] { ("plateau", 14), ("forest", 4), ("island", 2) }) d.AddRange(Enumerable.Repeat(l, n)); }
+                // E10: the later groups in seed % 8 == 1, the same way (not 7: the only paused activation is there).
+                if (seed % 8 == 1 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + p, later: true)); d.AddRange(Enumerable.Repeat("plateau", 10)); }
                 decks.Add(d);
             }
             GameEngine eng;
@@ -877,7 +879,7 @@ public static partial class FuzzTests
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
-            else if (seed % 8 is 4 or 6 && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
+            else if (seed % 8 is 1 or 4 or 6 && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40 });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
             int steps = 0;
@@ -902,7 +904,7 @@ public static partial class FuzzTests
             // Earthquake Dragon ({14}{G}, "gy only") is in for its graveyard ability, so activating that is its play.
             if (reach != null) foreach (var e in eng.Log) if (e is AbilityActivatedEvent { Item.DefinitionId: ShapePrefix + "b6a3-quake" } aa)
                 reach.ShapesPlayed[aa.Item.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(aa.Item.DefinitionId) + 1;
-            if (reach != null && seed % 8 is 4 or 6) CountShapeUse(eng, reach);
+            if (reach != null && seed % 8 is 1 or 4 or 6) CountShapeUse(eng, reach);
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -1106,7 +1108,7 @@ public static partial class FuzzTests
                 }
             case EntryChoiceRequest ecr2:
                 {
-                    var r = eng.SubmitDecision(new EntryChoiceResponse(ecr2.RequestId, ecr2.PlayerIndex, TestHelpers.EntryPick(ecr2, rng)));
+                    var r = eng.SubmitDecision(new EntryChoiceResponse(ecr2.RequestId, ecr2.PlayerIndex, ecr2.EntryKind == "creatureType" ? SeededWord(eng, ecr2.PlayerIndex, ecr2.Options, rng) : TestHelpers.EntryPick(ecr2, rng)));
                     if (!r.Ok) throw new Exception($"seed {seed}: entry choice: {r.Rejection}");
                     break;
                 }
@@ -1271,7 +1273,7 @@ public static partial class FuzzTests
                         if (!lr.Ok) throw new Exception("LibraryLook: " + lr.Rejection?.Reason); break;
                     }
                 case ChooseWordRequest cwr: // E8b: a seeded word
-                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, cwr.Options[rng.Next(cwr.Options.Length)])); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
+                    { var wr = eng.SubmitDecision(new ChooseWordResponse(cwr.RequestId, cwr.PlayerIndex, SeededWord(eng, cwr.PlayerIndex, cwr.Options, rng))); if (!wr.Ok) throw new Exception("ChooseWord: " + wr.Rejection?.Reason); break; }
             case ChooseObjectsRequest cor: // 0.3.48
                 {
                     var r = eng.SubmitDecision(new ChooseObjectsResponse(cor.RequestId, cor.PlayerIndex, cor.Options.OrderBy(_ => rng.Next()).Take(cor.Count).ToImmutableArray()));
@@ -1347,7 +1349,8 @@ public static partial class FuzzTests
         Console.WriteLine("FUZZ-SHAPES " + string.Join(" ", ShapeIds.Select(i => i[ShapePrefix.Length..] + "=" + reach.ShapesPlayed.GetValueOrDefault(i))));
         Console.WriteLine("FUZZ-SHAPES-USE " + string.Join(" ", ShapeIds.Select(i => $"{i[ShapePrefix.Length..]}={reach.ShapesCast.GetValueOrDefault(i)}/{reach.ShapesUsed.GetValueOrDefault(i)}"))); // casts/abilities used
         zero.AddRange(ShapeIds.Where(i => !reach.ShapesPlayed.ContainsKey(i)));
-        zero.AddRange(ShapePool().Where(d => (d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9a-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9b-", StringComparison.Ordinal))
+        zero.AddRange(ShapePool().Where(d => (d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9a-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e10-", StringComparison.Ordinal)
+                || UsedSinceE10.Contains(d.Id))
             && HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
         zero.AddRange(ShapePool().Where(d => (d.RuleStatics?.Any(x => x.Node == "freeFirstEquip") == true) && !reach.ShapesFree.ContainsKey(d.Id)).Select(d => d.Id + " never gave a free equip")); // E9a
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
@@ -1395,13 +1398,15 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-" };
+    /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
+    private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     private static List<CardDefinition>? _shapes;
     internal static int Shard(ulong a, ulong b)
     {
         var reach = new Reach(); int bad = 0;
         for (ulong s = a; s < b; s++)
-            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 4 or 6)
+            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 1 or 4 or 6)
                 try { RunOneManaAwareSeed(s, reach); }
                 catch (Exception e) { bad++; Console.WriteLine($"BAD seed {s}: {(e.InnerException ?? e).GetType().Name} {e.Message} @ {string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(4).Select(x => x.Trim().Split(" in ")[0]))}"); }
         Console.WriteLine(reach);
@@ -1418,6 +1423,16 @@ public static partial class FuzzTests
             var d = DslLoader.LoadFromJson(n.ToJsonString()).All.First();
             return d.Supported ? d : throw new Exception($"shape {d.Id}: {d.UnsupportedReason}");
         }).ToList();
+    /// <summary>E10: a seeded answer to "choose a color / a creature type": three times in four the commonest type of the player's own creature
+    /// cards (a random one of all types is nearly never theirs, so "the chosen type" did nothing), otherwise any word offered.</summary>
+    private static string SeededWord(GameEngine eng, int player, ImmutableArray<string> options, Random rng)
+    {
+        var p = eng.State.Players[player];
+        var own = p.Library.Concat(p.Hand).Concat(eng.State.Battlefield.Where(x => eng.State.Objects[x].ControllerIndex == player))
+            .Select(x => eng.Cards.Get(eng.State.Objects[x].DefinitionId)).Where(d => d.Types?.Contains("Creature") == true).SelectMany(d => d.Subtypes ?? Enumerable.Empty<string>())
+            .Where(options.Contains).ToList();
+        return own.Count > 0 && rng.Next(4) > 0 ? own.GroupBy(x => x).OrderByDescending(x => x.Count()).ThenBy(x => x.Key, StringComparer.Ordinal).First().Key : options[rng.Next(options.Length)];
+    }
     /// <summary>A card with something to use: a spell effect, a trigger or an activated ability that isn't a mana ability.</summary>
     private static bool HasUse(CardDefinition d) => d.Types!.Any(t => t is "Instant" or "Sorcery") || d.Triggers is { Count: > 0 } || (d.Activated ?? Enumerable.Empty<ActivatedDef>()).Any(a => !a.IsManaAbility);
     private static void CountShapeUse(GameEngine eng, Reach reach)
@@ -1440,12 +1455,25 @@ public static partial class FuzzTests
             }
         }
     }
+    /// <summary>E10: older cards that were played but never used their ability until their decks got what they need.</summary>
+    private static readonly HashSet<string> UsedSinceE10 = new(StringComparer.Ordinal) { ShapePrefix + "b5-dragonborn", ShapePrefix + "b5-takeno", ShapePrefix + "b6a-argentum",
+        ShapePrefix + "b7b-chronicle-of-victory", ShapePrefix + "b7b-door-of-destinies", ShapePrefix + "b7b-vanquishers-banner", ShapePrefix + "e8a-koll-the-forgemaster" };
+    /// <summary>Three decks for them (Balin and Savage Ventmaw in the third), after the other groups: many creatures of one type for "the chosen type", mana for {6} and equip {6}.</summary>
+    private static readonly string[][] UsedGroups =
+    {
+        new[] { ("b7b-chronicle-of-victory", 4), ("b7b-door-of-destinies", 4), ("b7b-vanquishers-banner", 4) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
+            .Concat(Enumerable.Repeat("e10_recruit", 16)).Concat(Enumerable.Repeat("e10_vein", 8)).ToArray(),
+        new[] { ("b5-dragonborn", 4), ("b5-takeno", 4), ("e8a-koll-the-forgemaster", 6) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
+            .Concat(Enumerable.Repeat("e10_recruit", 12)).Concat(Enumerable.Repeat("t_sword", 9)).Concat(Enumerable.Repeat("e10_vein", 8)).ToArray(),
+        new[] { ("b6a-argentum", 6), ("e10-savage-ventmaw", 5), ("e10-balin", 5) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
+            .Concat(Enumerable.Repeat("e10_recruit", 8)).Concat(Enumerable.Repeat("e10_vein", 12)).Concat(Enumerable.Repeat("forest", 6)).Concat(Enumerable.Repeat("mountain", 6)).ToArray(),
+    };
     /// <summary>E9a: what a shape card needs beside it before its ability can be used, in decks with that card only: creature cards leaving
     /// the graveyard (Cyan), historic permanents and a legendary creature (Excalibur), Equipment and a creature (Forge Anew, Bruenor, Kíli).</summary>
     private static readonly Dictionary<string, string[]> ShapePartners = new(StringComparer.Ordinal)
     {
         [ShapePrefix + "e9a-cyan"] = new[] { ShapePrefix + "e9a-cyan", "e9a_shrine", "e9a_shrine", "e9a_shrine", "e9a_shrine", "plains", "plains", "plains", "plains" },
-        [ShapePrefix + "e9a-excalibur"] = new[] { ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_blade", "e9a_blade", "t_sword", "t_sword" },
+        [ShapePrefix + "e9a-excalibur"] = new[] { "e10_vein", "e10_vein", "e10_vein", "e10_vein", "e10_vein", "e10_vein", ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_blade", "e9a_blade", "t_sword", "t_sword" },
         [ShapePrefix + "e9a-forge-anew"] = new[] { ShapePrefix + "e9a-forge-anew", ShapePrefix + "e9a-forge-anew", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "plains", "plains", "plains" },
         [ShapePrefix + "e9a-bruenor"] = new[] { ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade" },
         [ShapePrefix + "e9a-kili"] = new[] { "t_sword", "t_sword", "t_sword", "e9a_regent", "e9a_regent" },
@@ -1458,6 +1486,11 @@ public static partial class FuzzTests
         [ShapePrefix + "e9b-ori"] = Enumerable.Repeat(ShapePrefix + "e9b-ori", 5).Concat(Enumerable.Repeat("plains", 12)).ToArray(),
         [ShapePrefix + "b6a4-imperial-oath"] = Enumerable.Repeat(ShapePrefix + "b6a4-imperial-oath", 4).Concat(Enumerable.Repeat("plains", 10)).ToArray(),
         [ShapePrefix + "b5-torbran"] = Enumerable.Repeat(ShapePrefix + "b5-torbran", 4).Concat(Enumerable.Repeat("mountain", 6)).ToArray(), // beside Imperial Oath's plains
+        // E10: copies, its expensive cards' colours, a tapped creature for Mine-Captain's {Q}
+        [ShapePrefix + "e10-savage-ventmaw"] = Enumerable.Repeat(ShapePrefix + "e10-savage-ventmaw", 3).Concat(Enumerable.Repeat("forest", 6)).ToArray(),
+        [ShapePrefix + "e10-balin"] = Enumerable.Repeat(ShapePrefix + "e10-balin", 3).Concat(Enumerable.Repeat("mountain", 6)).ToArray(),
+        [ShapePrefix + "e10-sphere-of-safety"] = Enumerable.Repeat(ShapePrefix + "e10-sphere-of-safety", 2).ToArray(),
+        [ShapePrefix + "e10-duergar-mine-captain"] = Enumerable.Repeat(ShapePrefix + "e10-duergar-mine-captain", 4).ToArray(),
         [ShapePrefix + "e8a-bifur"] = new[] { ShapePrefix + "e8a-bifur", ShapePrefix + "e8a-bifur" }, // the regrouping left these two unplayed
         [ShapePrefix + "e8a-thorin-oakenshield"] = new[] { ShapePrefix + "e8a-thorin-oakenshield", ShapePrefix + "e8a-thorin-oakenshield" },
     };
@@ -1466,15 +1499,29 @@ public static partial class FuzzTests
     internal const string E9aPartnerCards = """
         {"schemaVersion":"0.40","cards":[
          {"id":"e9a_shrine","oracleId":"e9a-shrine","name":"E9a Shrine","manaCost":"{1}","types":["Artifact"],"abilities":[{"kind":"activated","costs":[{"cost":"mana","amount":"{1}"},{"cost":"tap"}],"effects":[{"node":"moveZone","destination":"hand","target":{"of":"card","mode":"target","controller":"you","zone":"graveyard","types":["Creature"]}}]}]},
+         {"id":"e10_vein","oracleId":"e10-vein","name":"E10 Vein","types":["Land"],"abilities":[{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","color":"C","amount":3,"target":{"controller":"you","of":"player"}}]}]},
+         {"id":"e10_recruit","oracleId":"e10-recruit","name":"E10 Recruit","manaCost":"{1}","types":["Artifact","Creature"],"subtypes":["Samurai"],"power":2,"toughness":1},
          {"id":"e9a_regent","oracleId":"e9a-regent","name":"E9a Regent","manaCost":"{4}","supertypes":["Legendary"],"types":["Artifact","Creature"],"subtypes":["Golem"],"power":2,"toughness":5},
          {"id":"e9a_blade","oracleId":"e9a-blade","name":"E9a Blade","manaCost":"{1}","supertypes":["Legendary"],"types":["Artifact"],"subtypes":["Equipment"],"abilities":[{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{1}"}]}]}]}
         """;
     internal static List<string> ShapeIds => ShapePool().Select(d => d.Id).ToList();
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
-    private static IEnumerable<string> ShapeGroup(int k)
+    private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        int groups = (ShapePool().Count + ShapeGroupSize - 1) / ShapeGroupSize;
-        var g = ShapePool().Where((_, i) => i % groups == k % groups).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> g;
+        if (later)
+        {
+            var mine = Pool(true); int n = (mine.Count + ShapeGroupSize - 1) / ShapeGroupSize;
+            k %= n + UsedGroups.Length;
+            if (k >= n) return UsedGroups[k - n];
+            g = mine.Where((_, i) => i % n == k).ToList();
+        }
+        else
+        {
+            var old = Pool(false); int n = (old.Count + ShapeGroupSize - 1) / ShapeGroupSize;
+            g = old.Where((_, i) => i % n == k % n).ToList();
+        }
         return g.SelectMany(d => Enumerable.Repeat(d.Id, (d.Cost?.Total ?? 0) switch { _ when d.Id == ShapePrefix + "b5-takeno" => 9, >= 6 => 5, >= 4 => 3, _ => 2 }))
             .Concat(g.SelectMany(d => ShapePartners.TryGetValue(d.Id, out var with) ? with : Array.Empty<string>()))
             .Concat(Enumerable.Repeat("mountain", g.Any(d => d.Cost is { Red: >= 3 }) ? 14 : 0)) // {R}{R}{R}: the bots tap at random
@@ -1495,7 +1542,7 @@ public static partial class FuzzTests
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
     internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
     internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false,
-        bool restore0339 = false, bool restore0340 = false, bool excludeBatch4 = false, bool restore0341 = false, bool excludeShapes = false)
+        bool restore0339 = false, bool restore0340 = false, bool excludeBatch4 = false, bool restore0341 = false, bool excludeShapes = false, ulong from = 0, ulong to = 1000)
     {
         TestExcludeShapes = excludeShapes || restore0341;
         TestExcludeBatch4 = excludeBatch4 || restore0341; // 0.3.42: 0.3.41's pool (its paths are unchanged without the batch's cards)
@@ -1518,7 +1565,7 @@ public static partial class FuzzTests
         };
         try
         {
-            for (ulong seed = 0; seed < 1000; seed++)
+            for (ulong seed = from; seed < to; seed++)
                 try { RunOneManaAwareSeed(seed); }
                 catch (Exception e) { throw new InvalidOperationException($"fuzz-digest: seed {seed} threw", e); } // name the seed
         }

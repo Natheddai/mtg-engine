@@ -4,7 +4,7 @@
   {
    "id": "colossal_majesty",
    "oracleId": "Colossal Majesty",
-   "name": "Colossal Majesty",
+   "name": "Colossal Majesty (test shape)",
    "manaCost": "{2}",
    "types": [
     "Enchantment"

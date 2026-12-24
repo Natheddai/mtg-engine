@@ -28,6 +28,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(ManaPoolSetEvent), "manaSet")]
 [JsonDerivedType(typeof(ObjectTappedEvent), "tapped")]
 [JsonDerivedType(typeof(UntapAllEvent), "untapAll")]
+[JsonDerivedType(typeof(PermanentExertedEvent), "permanentExerted")]
 [JsonDerivedType(typeof(ObjectMovedZoneEvent), "movedZone")]
 [JsonDerivedType(typeof(CardDrawnEvent), "drawn")]
 [JsonDerivedType(typeof(DrawAttemptedEmptyEvent), "drawEmpty")]
@@ -141,7 +142,13 @@ public sealed record ObjectTappedEvent(int Seq, int ObjectId, bool Tapped) : Gam
 /// Appended only by GameEngine.AttachObject / UnattachObject; a direct append, never routed (no replacement can match it).
 /// <paramref name="OldHost"/> is the live host before (EffectHooks.HostOf), audit only. Reasons: "equip", "sba 704.5n".</summary>
 public sealed record AttachedEvent(int Seq, int AttachmentId, Target? OldHost, Target? NewHost, string Reason, int? CauseStackId) : GameEvent(Seq);
-public sealed record UntapAllEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+public sealed record UntapAllEvent(int Seq, int PlayerIndex,
+    // E10 (502.3, 701.43a): exactly what untapped, and what stayed tapped because this player exerted it. Both null: every tapped
+    // permanent stored under this player untapped (the event as it was before 0.3.59; written while that is the whole story).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? Untapped = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? StayedTapped = null) : GameEvent(Seq);
+/// <summary>E10 (701.43a): a player exerted a permanent: it doesn't untap during that player's next untap step.</summary>
+public sealed record PermanentExertedEvent(int Seq, int ObjectId, int PlayerIndex) : GameEvent(Seq);
 
 // --- zones (v2: first-class facts; IDs stated by engine, never generated here) ---
 /// <summary>
@@ -366,6 +373,7 @@ public static class EventApplier
             ObjectTappedEvent e => ApplyTapped(s, e),
             AttachedEvent e => ApplyAttached(s, e),
             UntapAllEvent e => ApplyUntapAll(s, e),
+            PermanentExertedEvent e => s.Objects.TryGetValue(e.ObjectId, out var xo) ? s with { Objects = s.Objects.SetItem(e.ObjectId, xo with { ExertedBy = xo.ExertedBy | 1 << e.PlayerIndex }) } : s, // E10
             ObjectMovedZoneEvent e => ApplyZoneMove(s, e),
             CardDrawnEvent e => ApplyDraw(s, e),
             DrawAttemptedEmptyEvent e => ApplyDrawEmpty(s, e),
@@ -560,7 +568,8 @@ public static class EventApplier
         for (int i = 0; i < players.Length; i++)
         {
             var pl = players[i];
-            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, CantCastThisTurn = false, ExtraLandsThisTurn = 0 }); // 0.3.42 (§4)
+            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, CantCastThisTurn = false, ExtraLandsThisTurn = 0, Mana = pl.Mana.HasTagged ? ManaPool.Empty : pl.Mana }); // E10 (514.2): "until end of turn" is over
+            // 0.3.42 (§4)
         }
         var extra = s.ExtraTurns;
         if (extra.Count > 0 && extra[0] == e.ActivePlayer) extra = extra.RemoveAt(0);
@@ -588,7 +597,7 @@ public static class EventApplier
         // 106.4: empty all pools on step change.
         var players = s.Players;
         for (int i = 0; i < players.Length; i++)
-            players = players.SetItem(i, players[i] with { Mana = ManaPool.Empty });
+            players = players.SetItem(i, players[i] with { Mana = s.Step == TurnStep.Cleanup ? ManaPool.Empty : players[i].Mana.AtStepEnd() }); // E10 (500.5)
         var combat = s.Combat;
         if (!TurnStructure.IsCombatStep(e.NewStep)) combat = null;
         // 0.3.42 (§5; 500.8, 505.1): entering BeginningOfCombat begins a combat phase, with a fresh combat (an additional phase
@@ -635,8 +644,10 @@ public static class EventApplier
         var b = s.Objects.ToBuilder();
         foreach (var id in s.Battlefield)
         {
-            if (b.TryGetValue(id, out var o) && o.ControllerIndex == e.PlayerIndex && o.Tapped)
-                b[id] = o with { Tapped = false };
+            if (!b.TryGetValue(id, out var o)) continue;
+            bool untaps = o.Tapped && (e.Untapped is { } l ? l.Contains(id) : o.ControllerIndex == e.PlayerIndex);
+            int exerted = o.ExertedBy & ~(1 << e.PlayerIndex); // E10 (701.43a): this was that player's next untap step
+            if (untaps || exerted != o.ExertedBy) b[id] = o with { Tapped = o.Tapped && !untaps, ExertedBy = exerted };
         }
         return s with { Objects = b.ToImmutable() };
     }

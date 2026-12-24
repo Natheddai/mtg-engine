@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.14.0)
+# Player surface (`PlayerApi` 1.15.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -61,6 +61,9 @@ Play must answer the new requests at its next re-pin (P5).
 **1.14.0 (engine 0.3.58, ruling ENGINE-2026-12-23-e9b-triggers-mass-effects, D92):** one new request, `ProliferateRequest` (answer
 `ProliferateResponse`), and `AbilityTargetsRequest.ForPlayer`; both in §4j. A `ChooseObjectsRequest` for a sacrifice may now go to a player
 who doesn't control the resolving ability. Additive; Play must answer them at its next re-pin (P5).
+**1.15.0 (engine 0.3.59, ruling ENGINE-2026-12-23-e10-mana-dice-counts, D93):** no new request. `ManaPile.Kept`: this mana isn't lost as
+steps and phases end, until the turn ends. A mana ability may now roll a die as it is used, also while paying (Vexing Puzzlebox); planning and
+previews never roll. `ManaChoiceRequest.Amount` can be a counted number, and an `AttackCostRequest` can ask for mana per enchantment. Additive.
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is

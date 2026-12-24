@@ -23,8 +23,8 @@ public static class B3FacesTests
 
     /// <summary>Path of Mettle // Metzali, Tower of Triumph (costs trimmed: Metzali's random destroy costs {T} here).</summary>
     internal static readonly string Path = Dfc("b3_path",
-        "{\"name\":\"Path of Mettle\",\"manaCost\":\"{R}{W}\",\"types\":[\"Enchantment\"],\"supertypes\":[\"Legendary\"],\"abilities\":[" + Scorch + "," + TransformOnTwo + "]}",
-        "{\"name\":\"Metzali, Tower of Triumph\",\"types\":[\"Land\"],\"supertypes\":[\"Legendary\"],\"abilities\":["
+        "{\"name\":\"Test Path\",\"manaCost\":\"{R}{W}\",\"types\":[\"Enchantment\"],\"supertypes\":[\"Legendary\"],\"abilities\":[" + Scorch + "," + TransformOnTwo + "]}",
+        "{\"name\":\"Test Tower\",\"types\":[\"Land\"],\"supertypes\":[\"Legendary\"],\"abilities\":["
         + BCards.Act(BCards.Tap, "{\"node\":\"destroy\",\"target\":{\"mode\":\"random\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"attackedThisTurn\":true}}") + "]}");
     /// <summary>Two transform triggers from one attack (701.27g), with a 3/3 creature back face.</summary>
     internal static readonly string Twin = Dfc("b3_twin",
@@ -70,7 +70,7 @@ public static class B3FacesTests
         var back = Db().Get("b3_path::back");
         Assert.Equal("b3_path::back", front.BackFaceId, "front links its back");
         Assert.Equal("b3_path", back.FrontFaceOf, "back links its front");
-        Assert.Equal("Metzali, Tower of Triumph", back.Name);
+        Assert.Equal("Test Tower", back.Name);
         Assert.NotNull(back.Types); Assert.NotNull(front.Types);
         Assert.True(back.Types.Contains("Land") && !front.Types.Contains("Land"), "each face has its own types");
     }

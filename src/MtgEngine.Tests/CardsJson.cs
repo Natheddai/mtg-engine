@@ -21,7 +21,7 @@ public const string Json = """
       "colorIdentity": [
         "W"
       ],
-      "text": "{T}: Add {W}.",
+      "text": "({T}: Add {W}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -57,7 +57,7 @@ public const string Json = """
       "colorIdentity": [
         "U"
       ],
-      "text": "{T}: Add {U}.",
+      "text": "({T}: Add {U}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -93,7 +93,7 @@ public const string Json = """
       "colorIdentity": [
         "B"
       ],
-      "text": "{T}: Add {B}.",
+      "text": "({T}: Add {B}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -129,7 +129,7 @@ public const string Json = """
       "colorIdentity": [
         "R"
       ],
-      "text": "{T}: Add {R}.",
+      "text": "({T}: Add {R}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -165,7 +165,7 @@ public const string Json = """
       "colorIdentity": [
         "G"
       ],
-      "text": "{T}: Add {G}.",
+      "text": "({T}: Add {G}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -231,7 +231,7 @@ public const string Json = """
       ],
       "power": 2,
       "toughness": 2,
-      "text": "Vanilla 2/2."
+      "text": ""
     },
     {
       "id": "rune_mare",
@@ -270,7 +270,7 @@ public const string Json = """
     {
       "id": "sage_owl",
       "oracleId": "sage-owl-test-001",
-      "name": "Sage Owl",
+      "name": "Test Owl",
       "manaCost": "{1}{U}",
       "types": [
         "Creature"
@@ -283,7 +283,7 @@ public const string Json = """
       ],
       "power": 1,
       "toughness": 1,
-      "text": "Flying. When Sage Owl enters the battlefield, draw a card.",
+      "text": "Flying. When Test Owl enters the battlefield, draw a card.",
       "keywords": [
         "flying"
       ],
@@ -461,7 +461,7 @@ public const string Json = """
     {
       "id": "memoricide_dummy",
       "oracleId": "memoricide-dummy-test-001",
-      "name": "Colossal Dreadmaw",
+      "name": "Test Dreadmaw",
       "manaCost": "{4}{G}{G}",
       "types": [
         "Creature"
@@ -547,7 +547,7 @@ public const string Json = """
       ],
       "power": 2,
       "toughness": 4,
-      "text": "Reach.",
+      "text": "Reach (This creature can block creatures with flying.)",
       "keywords": [
         "reach"
       ]
@@ -639,7 +639,7 @@ public const string Json = """
     {
       "id": "soul_warden",
       "oracleId": "soul-warden-test-001",
-      "name": "Soul Warden",
+      "name": "Test Cleric",
       "manaCost": "{1}{W}",
       "types": [
         "Creature"

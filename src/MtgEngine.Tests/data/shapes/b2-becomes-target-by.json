@@ -4,7 +4,7 @@
   {
    "id": "thunderbreak_regent",
    "oracleId": "Thunderbreak Regent",
-   "name": "Thunderbreak Regent",
+   "name": "Thunderbreak Regent (test shape)",
    "manaCost": "{2}",
    "types": [
     "Creature"

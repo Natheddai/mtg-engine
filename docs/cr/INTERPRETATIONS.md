@@ -1,6 +1,6 @@
 # Rules interpretations
 
-Rulings for questions the Comprehensive Rules leave vague, silent or apparently conflicting (CLAUDE.md, "Rules
+Rulings for questions the Comprehensive Rules leave vague, silent or apparently conflicting (CONTRIBUTING.md, "Rules
 interpretations"). The reviewer supplies each, with source and authority level: **1** CR text; **2** official Wizards card
 rulings / release notes; **3** Wizards rules-team statements; **4** judge sources (persuasive only). Each entry is pinned
 by a test and cited by its ID in code. Where no source settles a point, the point is a declared approximation in
@@ -695,3 +695,19 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** 2026-12-23, D91; coded in 0.3.57. Agreed by the user, 2026-12-23.
 - **Level.** 1.
 - **Tests.** `BatchE9aTriggerTests.Test_E9a_OnceEachTurn_AndAgainNextTurn`, `Test_E9a_OnceEachTurn_WithBifur` (ablations: no limit; limit before the additional triggers).
+
+## INT-57 — "If the result is greater than the damage dealt" with damage dealt to several at once (Sword of Hours)
+- **Question.** The equipped creature deals combat damage to several creatures or to creatures and a player at once (trample, several blockers). Is there one roll, and which damage is it compared with?
+- **Ruling.** One trigger and one roll, compared with all the combat damage it dealt at that time added up. Double strike deals damage twice, so it triggers twice, each with its own damage (510.4).
+- **Sources.** Level 1: CR 603.2, 510.2 (all of it is dealt at the same time). No official ruling on this card settles it. Agreed by the user, 2026-12-23.
+- **Date.** Ruling ENGINE-2026-12-23-e10-mana-dice-counts, 2026-12-23; coded in 0.3.59.
+- **Level.** 1, agreed reading.
+- **Tests.** `ManaDiceCountTests.Test_E10_SwordOfHours_DoubleStrike_Died_Split`.
+
+## INT-58 — "A number of charge counters equal to the result" when several dice are rolled at once (Vexing Puzzlebox)
+- **Question.** "Whenever you roll one or more dice": two dice show 4 and 6. How many counters?
+- **Ruling.** Ten: the results are added up; one trigger.
+- **Sources.** Level 1: CR 706.2 (the result is the number after modifiers), 603.2c (one trigger for "one or more"). No official ruling on this card settles it. Agreed by the user, 2026-12-23.
+- **Date.** Ruling ENGINE-2026-12-23-e10-mana-dice-counts, 2026-12-23; coded in 0.3.59.
+- **Level.** 1, agreed reading.
+- **Tests.** `ManaDiceCountTests.Test_E10_RollTrigger_KnowsTheResult`.

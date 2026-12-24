@@ -1,3 +1,1 @@
-{"schemaVersion":"0.28","cards":[{"id":"mox_jasper","oracleId":"Mox Jasper","name":"Mox Jasper","manaCost":"{0}","types":["Artifact"],"supertypes":["Legendary"],"text":"",
-"abilities":[{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","target":{"controller":"you","of":"player"},"color":"W","orColors":["U","B","R","G"]}],
-"activateIf":{"condition":"controls","selector":{"of":"permanent","subtypes":["Dragon"]}}}]}]}
+{"schemaVersion":"0.28","cards":[{"id":"mox_jasper","oracleId":"Mox Jasper","name":"Mox Jasper","manaCost":"{0}","types":["Artifact"],"supertypes":["Legendary"],"text":"{T}: Add one mana of any color. Activate only if you control a Dragon.","abilities":[{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","target":{"controller":"you","of":"player"},"color":"W","orColors":["U","B","R","G"]}],"activateIf":{"condition":"controls","selector":{"of":"permanent","subtypes":["Dragon"]}}}]}]}

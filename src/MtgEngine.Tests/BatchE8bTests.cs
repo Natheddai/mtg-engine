@@ -83,6 +83,7 @@ public static class BatchE8bTests
         var q = Next<ChooseWordRequest>(eng) ?? throw new Exception("a word is asked");
         Assert.Equal((0, kind), (q.PlayerIndex, q.WordKind), "who is asked, and what (608.2d)");
         Assert.False(eng.SubmitDecision(new ChooseWordResponse(q.RequestId, 0, "nonsense")).Ok, "a word not offered is refused (I15)");
+        Assert.False(eng.SubmitDecision(new ChooseWordResponse(q.RequestId, 0, kind == "color" ? "Goblin" : "R")).Ok, "nor a real word of the other kind");
         Assert.True(ReferenceEquals(q, eng.Pending), "the question stays");
         Ok(eng.SubmitDecision(new ChooseWordResponse(q.RequestId, 0, word)));
     }
@@ -279,6 +280,43 @@ public static class BatchE8bTests
         }
         Run("e8_red", false, E8bAblation.None); Run("e8_red", true, E8bAblation.None); Run("plateau", false, E8bAblation.None);
         B1ProtectionTests.Fails(() => Run("e8_red", true, E8bAblation.EntryChoiceUnread), "ablation: the entry choice is not read");
+    }
+
+    /// <summary>607.2d: a Horn that never asked for its type (put onto the battlefield without its entry choice, as after a type-changing effect)
+    /// has none: the card is looked at, but no card is "of the chosen type".</summary>
+    [MtgTest]
+    public static void Test_E8b_Horn_NoTypeChosen_NothingCanBeTaken()
+    {
+        var eng = Setup(48214, 2, Array.Empty<string>(), Array.Empty<string>(), "e8_horn", "e8_red");
+        EnterChoosing(eng, "e8_horn");
+        int horn = One(eng, "e8_horn");
+        eng = eng.TestFork(eng.State with { Objects = eng.State.Objects.SetItem(horn, O(eng, horn) with { ChosenType = null }) });
+        DigTo(eng, d => d == "e8_red");
+        int card = Lib(eng)[0];
+        var q = UntilLook(eng);
+        Assert.True(q.Cards.SequenceEqual(new[] { card }) && q.Eligible.IsEmpty, "a Goblin on top, no type chosen: it can't be taken");
+        Assert.False(Look(eng, q, Ids(card), Ids()).Ok, "taking it is refused (I15)");
+        Ok(Look(eng, q, Ids(), Ids()));
+        Assert.Equal(card, Lib(eng)[0], "it stays on top");
+        FuzzTests.ValidateState(eng);
+    }
+
+    /// <summary>603.6a, 503.1a (Gathering Stone): the second trigger, at the beginning of your upkeep, looks too, and not in an opponent's.</summary>
+    [MtgTest]
+    public static void Test_E8b_Stone_UpkeepTrigger()
+    {
+        var eng = Setup(48215, 2, Array.Empty<string>(), Array.Empty<string>(), "e8_stone", "e8_red");
+        EnterChoosing(eng, "e8_stone");
+        Ok(Look(eng, Next<LibraryLookRequest>(eng)!, Ids(), Ids())); // as it entered: kept
+        DigTo(eng, d => d == "e8_red");
+        int entered = eng.State.TurnNumber, mark = eng.Log.Count;
+        var q = UntilLook(eng);
+        int card = q.Cards.Single();
+        Assert.True(eng.State.Step == TurnStep.Upkeep && eng.State.ActivePlayer == 0 && eng.State.TurnNumber > entered, "your next upkeep, not the opponent's");
+        Assert.Equal(1, eng.Log.Skip(mark).OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId == "e8_stone"), "one trigger since it entered");
+        Ok(Look(eng, q, q.Eligible, Ids()));
+        Assert.True(!Lib(eng).Contains(card), "a Goblin: taken");
+        Finish(eng);
     }
 
     /// <summary>Gathering Stone (2025-11-17): as it enters: take it, keep it on top, or put it into your graveyard, a matching card too.</summary>
@@ -770,6 +808,9 @@ public static class BatchE8bTests
             var q = eng.Pending as ChooseObjectsRequest ?? throw new Exception("the cards are asked");
             Assert.True(q.Ordered && q.Count == 2 && q.PlayerIndex == 0 && q.Options.SequenceEqual(eng.State.Players[0].Hand) && q.Options.Length == 5, "two of five, in order");
             Assert.True(!eng.State.Battlefield.Any(x => O(eng, x).DefinitionId == "brainstone") && eng.PendingFor(1) is not ChooseObjectsRequest, "sacrificed; the other seat sees no question");
+            var other = eng.ViewFor(1);
+            string seen = System.Text.Json.JsonSerializer.Serialize(other);
+            Assert.True(other.Seats[0].HandSize == 5 && eng.PendingFor(1) == null && !q.Options.Any(x => System.Text.RegularExpressions.Regex.IsMatch(seen, "ObjectId\":" + x + "\\b")), "the other seat's view: five cards, none of them named");
             int x0 = q.Options[4], x1 = q.Options[0], lib = Lib(eng).Length;
             Assert.False(eng.SubmitDecision(new ChooseObjectsResponse(q.RequestId, 0, Ids(x0))).Ok || eng.SubmitDecision(new ChooseObjectsResponse(q.RequestId, 0, Ids(x0, x0))).Ok
                 || eng.SubmitDecision(new ChooseObjectsResponse(q.RequestId, 0, Ids(x0, Lib(eng)[0]))).Ok || eng.SubmitDecision(new CancelResponse(q.RequestId, 0)).Ok, "refused");
@@ -811,6 +852,9 @@ public static class BatchE8bTests
             Assert.True(Prot(eng, w, "R") && !Prot(eng, w, "W"), "the white creature has protection from red only");
             Assert.True(!Prot(eng, r, "R") && !Prot(eng, theirs, "R"), "not the red one, not an opponent's");
             Assert.True(eng.State.ContinuousEffects.Last().AffectedIds!.Value.SequenceEqual(new[] { w }), "the group is fixed (611.2c)");
+            // it turns white later (105.3): still not in the group
+            eng.TestCreateEffect((n, seq) => new ContinuousEffectEntry(n, r, "e8_red", "changeColors", 0, 0, "", "indefinite", null, false, seq, Origin: "resolution", AffectedIds: ImmutableArray.Create(r), CreatedTurn: eng.State.TurnNumber, Colors: ImmutableArray.Create("W")));
+            Assert.True(EffectHooks.EffectiveColors(O(eng, r), eng.State, eng.Cards).SequenceEqual(new[] { "W" }) && !Prot(eng, r, "R"), "white now, no protection");
             Finish(eng);
         }
         Run(E8bAblation.None);

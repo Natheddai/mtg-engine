@@ -261,6 +261,7 @@ public sealed partial class GameEngine
             if (!ab.Costs.SacrificeSelf)
             {
                 foreach (var (col, n) in adds) Append(new ManaAddedEvent(0, pi, col, n));
+                RollWithMana(pi, ab);
                 continue;
             }
             // 605.3b: the mana ability's costs are paid (the sacrifice is routed, I6), then it resolves and adds its mana.
@@ -276,8 +277,10 @@ public sealed partial class GameEngine
     private ImmutableArray<(ManaColor Color, int Amount)> SourceAdds(int pi, ManaSourceOption s, ActivatedDef ab)
     {
         var b = ImmutableArray.CreateBuilder<(ManaColor, int)>();
-        foreach (var e in ab.Effects)
+        foreach (var e0 in ab.Effects)
         {
+            var e = WithCount(e0, pi, s.ObjectId); // E10
+            if (e.Effect != CardEffect.AddMana || e0.Amount != null && e.Value <= 0) continue;
             ImmutableArray<ManaColor>? opts = e.FromCommanderIdentity ? EffectHooks.CommanderIdentity(pi, State, Cards)
                 : e.CouldProduce is string cps ? CouldProduceColors(cps, pi, s.ObjectId) // 0.3.38 (106.7)
                 : e.Choice is { Length: > 1 } ch ? ch : null;

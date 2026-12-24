@@ -13,12 +13,12 @@ public static class B3CheckerTests
 
     /// <summary>Chromatic Star: "{1}, {T}, Sacrifice this artifact: Add one mana of any color." and "When this artifact is put into a
     /// graveyard from the battlefield, draw a card."</summary>
-    internal const string ChromaticStar = "{\"id\":\"chromatic_star\",\"oracleId\":\"chromatic_star\",\"name\":\"Chromatic Star\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],"
+    internal const string ChromaticStar = "{\"id\":\"chromatic_star\",\"oracleId\":\"chromatic_star\",\"name\":\"Chromatic Star\",\"text\":\"{1}, {T}, Sacrifice this artifact: Add one mana of any color.\\nWhen this artifact is put into a graveyard from the battlefield, draw a card.\",\"manaCost\":\"{1}\",\"types\":[\"Artifact\"],"
         + "\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"},{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[" + AnyColor + "]},"
         + "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"self\":true}},\"effects\":[{\"node\":\"draw\",\"count\":1,\"target\":" + You + "}]}]}";
 
     /// <summary>Lotus Petal: "{T}, Sacrifice this artifact: Add one mana of any color."</summary>
-    internal const string LotusPetal = "{\"id\":\"lotus_petal\",\"oracleId\":\"lotus_petal\",\"name\":\"Lotus Petal\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],"
+    internal const string LotusPetal = "{\"id\":\"lotus_petal\",\"oracleId\":\"lotus_petal\",\"name\":\"Lotus Petal\",\"text\":\"{T}, Sacrifice this artifact: Add one mana of any color.\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"],"
         + "\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[" + AnyColor + "]}]}";
 
     static (string outcome, string reason) Result(string json, string card)

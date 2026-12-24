@@ -42,8 +42,9 @@ public sealed partial class GameEngine
     private static int Demand(ManaCost k, int c) => c switch { 0 => k.White, 1 => k.Blue, 2 => k.Black, 3 => k.Red, 4 => k.Green, _ => k.Colorless };
     private static int ColorMask(ManaPool p) { int m = 0; for (int c = 0; c < 6; c++) if (Amount(p, c) > 0) m |= 1 << c; return m; }
     private static int BitCount(int m) { int n = 0; while (m != 0) { n += m & 1; m >>= 1; } return n; }
+    /// <summary>`a` with the plain mana of `b` added; a's piles stay (E10: they used to vanish once a source was chosen beside them).</summary>
     private static ManaPool Plus(ManaPool a, ManaPool b)
-        => new(a.White + b.White, a.Blue + b.Blue, a.Black + b.Black, a.Red + b.Red, a.Green + b.Green, a.Colorless + b.Colorless);
+        => a with { White = a.White + b.White, Blue = a.Blue + b.Blue, Black = a.Black + b.Black, Red = a.Red + b.Red, Green = a.Green + b.Green, Colorless = a.Colorless + b.Colorless };
     private static ManaPool One(ManaColor c, int n) => c switch
     {
         ManaColor.White => new(n, 0, 0, 0, 0, 0), ManaColor.Blue => new(0, n, 0, 0, 0, 0), ManaColor.Black => new(0, 0, n, 0, 0, 0),
@@ -110,17 +111,20 @@ public sealed partial class GameEngine
             // a sacrifice-only Spawn token). Each object is still used at most once: it taps or it leaves.
             bool sac = k.SacrificeSelf && (TestTreasureAblation & TreasureAblation.SacrificeNotPlanned) == 0;
             if (k.SacrificeSelf && !sac) continue;
-            if (!(k.Tap || sac) || k.Untap || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0 || k.RemoveNamed != null) continue;
+            if (!(k.Tap || sac) || k.Untap || k.Exert || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0 || k.RemoveNamed != null) continue;
             if (!TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue;
-            if (ab.Effects.Any(e => e.Effect != CardEffect.AddMana || e.Optional || e.IfYouDid)) continue;
+            if (ab.Effects.Any(e => !(e.Effect == CardEffect.AddMana || e.Effect == CardEffect.RollDice && e.Results == null) || e.Optional || e.IfYouDid)) continue;
             // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as
             // plain mana of its colour: it pays any cost (106.6; the rider only adds a grant), and the default pile order spends it.
             if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.Combinations != null)) continue;
             var fixedPart = new ManaPool(0, 0, 0, 0, 0, 0);
             (int Amount, ImmutableArray<ManaColor> Opts)? choice = null;
             bool usable = true;
-            foreach (var e in ab.Effects)
+            foreach (var e0 in ab.Effects)
             {
+                if (e0.Effect == CardEffect.RollDice) continue; // E10 (605.1a): the roll happens when the ability is used, never while planning (I24)
+                var e = WithCount(e0, pi, o.Id); // E10: "for each" mana, counted now
+                if (e0.Amount != null && e.Value <= 0) continue;
                 ImmutableArray<ManaColor>? opts = e.FromCommanderIdentity ? EffectHooks.CommanderIdentity(pi, State, Cards)
                     : e.CouldProduce is string cps ? CouldProduceColors(cps, pi, o.Id) // 0.3.38 (106.7)
                     : e.Choice is { Length: > 1 } ch ? ch : null;
@@ -132,7 +136,7 @@ public sealed partial class GameEngine
                 }
                 else fixedPart = Plus(fixedPart, One(opts?[0] ?? e.Color ?? e.Choice!.Value[0], e.Value));
             }
-            if (!usable) continue;
+            if (!usable || choice == null && fixedPart.Total == 0) continue; // E10: a count of nothing makes nothing
             if (choice is { } cc)
                 foreach (var col in cc.Opts) Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, Plus(fixedPart, One(col, cc.Amount)), col, sac));
             else Add(o.Id, new PlanVariant(a.Type, a.AbilityIndex, fixedPart, null, sac));

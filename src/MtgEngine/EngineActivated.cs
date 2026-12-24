@@ -37,7 +37,8 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     int? TriggerObject = null, // 0.3.51 (v0.35, E6b): the object a triggered list's trigger saw (stamped at queue time, I7)
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
     int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
-    ImmutableArray<int>? DestroyVictims = null); // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    ImmutableArray<int>? DestroyVictims = null,
+    int? EventAmount = null, int? DiscardedThisWay = null); // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
@@ -191,6 +192,7 @@ public sealed partial class GameEngine
             if (k.Untap && !o.Tapped) return $"{name} is untapped and can't pay {{Q}} (118.3).";
             if (IsCreature(o) && IsSummoningSick(o)) return $"{name} has summoning sickness (302.6, 602.5a).";
         }
+        if (k.Exert && !onBf) return $"{name} can't be exerted: it is not a permanent (701.43c).";
         if (k.SacrificeSelf && !onBf) return $"{name} can't be sacrificed: it is not a permanent (701.21a).";
         if (k.RemoveP1P1 > 0 && (!onBf || o.PlusOneCounters < k.RemoveP1P1)) return $"{name} has fewer than {k.RemoveP1P1} +1/+1 counters (118.3).";
         if (k.RemoveNamed is { } rn && (!onBf || NamedCounters.CountOf(o, rn.Name) < rn.Count)) return $"{name} has fewer than {rn.Count} {rn.Name} counters (118.3).";
@@ -487,6 +489,7 @@ public sealed partial class GameEngine
         }
         if (t.Costs.Tap) Append(new ObjectTappedEvent(0, t.SourceId, true));
         if (t.Costs.Untap) Append(new ObjectTappedEvent(0, t.SourceId, false));
+        if (t.Costs.Exert) Append(new PermanentExertedEvent(0, t.SourceId, t.Player)); // E10 (701.43a)
         if (t.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, t.SourceId, State.Objects[t.SourceId].PlusOneCounters - t.Costs.RemoveP1P1));
         if (t.Costs.RemoveNamed is { } rnc) Append(NamedCounters.Changed(State.Objects[t.SourceId], rnc.Name, NamedCounters.CountOf(State.Objects[t.SourceId], rnc.Name) - rnc.Count));
         var steps = ImmutableArray.CreateBuilder<CostStep>();
@@ -632,8 +635,13 @@ public sealed partial class GameEngine
             case CardEffect.GainLife when e.Word == "targetController":
             case CardEffect.Discard or CardEffect.CreateToken: // 0.3.48 (v0.32, D83)
             case CardEffect.Scry: // 0.3.50 (v0.34; 701.22a)
+            case CardEffect.DiscardHand: // E10 (701.9a)
             case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
+            case CardEffect.DoubleCounters: // E10 (701.10e)
+                return RunDoubleCounters(run, next);
+            case CardEffect.DrawCards or CardEffect.DamageAny or CardEffect.AddMana when e.Amount?.Kind is "discardedThisWay" or "eventAmount" or "count" && e.Value <= 0 && (e.Amount.Kind != "count" || e.Effect == CardEffect.AddMana):
+                return RunTail(next, null); // E10 (107.1b, 120.8): zero cards, damage or mana: nothing happens, and no colour is asked for
             case CardEffect.Proliferate: // E9b (701.34a)
                 return RunProliferate(run, e, next);
             case CardEffect.ChooseWord: // E8b (608.2d)
@@ -675,6 +683,8 @@ public sealed partial class GameEngine
                 return RunTail(next, null);
             case CardEffect.AddCounters when (TestE8bAblation & E8bAblation.NoSpellListCounter) != 0 && e.Word.StartsWith("targetCreature", StringComparison.Ordinal): // TEST-ONLY ablation
                 return RunTail(next, null);
+            case CardEffect.AddCounters when e.Word == "triggerObject" || e.Word == "self" && (e.CounterKind is not (null or "p1p1") || e.Amount != null): // E10: any kind, on this or on "it"
+                return RunCountersOn(e.Word == "self" ? run.SourceId : run.TriggerObject, e, next);
             case CardEffect.AddCounters when e.Word == "self": // E9b (603.12)
                 return RunCounterOnSource(run, e, next);
             case CardEffect.AddCounters:

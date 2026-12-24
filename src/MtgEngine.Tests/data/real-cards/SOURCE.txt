@@ -1,0 +1,3 @@
+Printed facts and official text of 301 cards, for the engine's test-copy check (user, 2026-12-23): every real card named in mtg-engine's test data at 911269f, and every card in the four decks (compiler-card-status-125a93e).
+Cut from relay/oracle/oracle-cards-20261127.jsonl.gz, the same Scryfall file the compiler reads. One JSON object per line, sorted by name, fields unchanged.
+Made by the reviewer. The engine vendors cards.jsonl unchanged; ask for a new cut when a test needs a card that isn't in it.

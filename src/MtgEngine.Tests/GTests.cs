@@ -20,7 +20,7 @@ public static class GTests
         "{\"id\":\"" + BofurId + "\",\"oracleId\":\"" + BofurId + "\",\"name\":\"Bofur, Reliable Guardian\",\"manaCost\":\"{W}\",\"supertypes\":[\"Legendary\"],"
         + "\"types\":[\"Creature\"],\"subtypes\":[\"Dwarf\",\"Scout\"],\"power\":1,\"toughness\":1,\"keywords\":[\"lifelink\"],\"text\":\"Lifelink\",\"layout\":\"adventure\",\"abilities\":[],"
         + "\"adventure\":{\"name\":\"Concerted Care\",\"manaCost\":\"{1}{W}\",\"types\":[\"Instant\"],\"subtypes\":[\"Adventure\"],"
-        + "\"text\":\"Target artifact or creature you control gains hexproof and indestructible until end of turn.\","
+        + "\"text\":\"Target artifact or creature you control gains hexproof and indestructible until end of turn. (Then exile this card. You may cast the creature later from exile.)\","
         + "\"spell\":{\"targets\":\"targetArtifactOrCreatureYouControl\",\"effects\":[{\"node\":\"grantKeyword\",\"keywords\":[\"hexproof\",\"indestructible\"],"
         + "\"duration\":\"untilEndOfTurn\",\"target\":{\"anyTypes\":[\"Artifact\",\"Creature\"],\"controller\":\"you\",\"mode\":\"target\",\"of\":\"permanent\"}}]}}}";
     internal static readonly string Gloin =
@@ -29,7 +29,7 @@ public static class GTests
         + "\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"firstMainPhase\",\"source\":{\"controller\":\"you\",\"of\":\"any\"}},"
         + "\"effects\":[{\"node\":\"addMana\",\"color\":\"R\",\"amount\":2,\"target\":" + You + "}]}],"
         + "\"adventure\":{\"name\":\"Easy Pickings\",\"manaCost\":\"{2}{R}\",\"types\":[\"Sorcery\"],\"subtypes\":[\"Adventure\"],"
-        + "\"text\":\"Easy Pickings deals 1 damage to each creature your opponents control.\","
+        + "\"text\":\"Easy Pickings deals 1 damage to each creature your opponents control. (Then exile this card. You may cast the creature later from exile.)\","
         + "\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"damage\",\"amount\":1,\"target\":{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}]}}}";
     // Helpers: a 1/1 for each side, an artifact, and the lands.
     private static string Plain(string id, string name, string types, string rest)

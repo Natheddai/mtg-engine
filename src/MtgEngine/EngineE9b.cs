@@ -166,7 +166,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>608.2h: how many permanents were destroyed this way: this run's own victims whose committed move off the battlefield this ability
-    /// caused, wherever they went (Wizards ruling 2024-11-08, same wording). Read from the log (I3), never the matched number.</summary>
+    /// caused, wherever they went (rulings on Ori 2026-06-29). Read from the log (I3), never the matched number.</summary>
     private int DestroyedThisWay(AbilityRun run)
     {
         if (run.DestroyVictims is not { } vs) return 0;

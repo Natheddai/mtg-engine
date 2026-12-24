@@ -1,5 +1,1 @@
-{"schemaVersion":"0.28","cards":[{"id":"reliquary_tower","oracleId":"Reliquary Tower","name":"Reliquary Tower","manaCost":"","types":["Land"],"text":"",
-"abilities":[
-{"kind":"static","static":"noMaximumHandSize","affected":{"of":"player","controller":"you"},"duration":"whileSourceRemains"},
-{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","target":{"of":"player","controller":"you"},"color":"C","amount":1}]}
-]}]}
+{"schemaVersion":"0.28","cards":[{"id":"reliquary_tower","oracleId":"Reliquary Tower","name":"Reliquary Tower","manaCost":"","types":["Land"],"text":"You have no maximum hand size.\n{T}: Add {C}.","abilities":[{"kind":"static","static":"noMaximumHandSize","affected":{"of":"player","controller":"you"},"duration":"whileSourceRemains"},{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","target":{"of":"player","controller":"you"},"color":"C","amount":1}]}]}]}

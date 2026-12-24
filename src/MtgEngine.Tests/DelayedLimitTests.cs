@@ -30,6 +30,7 @@ public static class DelayedLimitTests
         // The manifest table is what the loader refuses (I12): each listed effect, delayed, is rejected by name; the oracle agrees.
         var bodies = new System.Collections.Generic.Dictionary<string, string>
         {
+            ["addMana"] = "{\"node\":\"addMana\",\"color\":\"R\",\"target\":" + You + "}",
             ["attach"] = "{\"node\":\"attach\",\"attachment\":{\"of\":\"permanent\",\"mode\":\"target\",\"controller\":\"you\"},\"to\":{\"self\":true}}",
             ["createToken"] = "{\"node\":\"createToken\",\"name\":\"Bird\",\"types\":[\"Creature\"],\"subtypes\":[\"Bird\"],\"power\":1,\"toughness\":1,\"target\":" + You + "}",
             ["pump"] = "{\"node\":\"pump\",\"power\":1,\"toughness\":1,\"target\":{\"self\":true}}",
