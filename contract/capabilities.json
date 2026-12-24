@@ -1,6 +1,6 @@
 {
   "engine": "0.3.69",
-  "dsl": "0.44",
+  "dsl": "0.45",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -45,7 +45,8 @@
     "0.41",
     "0.42",
     "0.43",
-    "0.44"
+    "0.44",
+    "0.45"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -290,7 +291,7 @@
       "fixed"
     ],
     "counted": {
-      "since": "0.44",
+      "since": "0.45",
       "node": "enterWithCounters",
       "namedCounters": true,
       "amountKind": "count",
@@ -807,7 +808,7 @@
       "adventure": "0.13",
       "costModifier": "0.16",
       "colors": "0.17",
-      "attachOnlyTo": "0.44"
+      "attachOnlyTo": "0.45"
     },
     "adventure": {
       "since": "0.13",
@@ -1489,13 +1490,13 @@
       "countersCost": {
         "cost": "removeCounters",
         "field": "count",
-        "since": "0.44"
+        "since": "0.45"
       },
       "payment": {
         "kind": "triggered",
         "node": "pay",
         "field": "mana",
-        "since": "0.44"
+        "since": "0.45"
       },
       "owners": [
         "spell",
@@ -1667,7 +1668,7 @@
         "attachedBy": "0.38",
         "token": "0.38",
         "state": "0.43",
-        "sharesWithHost": "0.44"
+        "sharesWithHost": "0.45"
       },
       "states": [
         "tapped",
@@ -2689,7 +2690,7 @@
           "sub": null,
           "since": "0.15",
           "positionsSince": {
-            "abilitySource": "0.44",
+            "abilitySource": "0.45",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -2733,7 +2734,7 @@
           "sub": null,
           "since": "0.14",
           "positionsSince": {
-            "abilitySource": "0.44",
+            "abilitySource": "0.45",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -3118,7 +3119,7 @@
           ],
           "sub": null,
           "positionsSince": {
-            "abilitySource": "0.44",
+            "abilitySource": "0.45",
             "anyOfMember": "0.27",
             "castFree": "0.44",
             "copySource": "0.27",
@@ -3254,7 +3255,7 @@
             "staticAffected"
           ],
           "sub": null,
-          "since": "0.44"
+          "since": "0.45"
         },
         "state": {
           "type": "enumlist",
@@ -3351,7 +3352,7 @@
           ],
           "sub": null,
           "positionsSince": {
-            "abilitySource": "0.44",
+            "abilitySource": "0.45",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -3468,7 +3469,7 @@
           ],
           "sub": null,
           "positionsSince": {
-            "abilitySource": "0.44",
+            "abilitySource": "0.45",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -4179,7 +4180,7 @@
               "required": true,
               "min": 1,
               "nonEmpty": false,
-              "orXSince": "0.44"
+              "orXSince": "0.45"
             }
           },
           "objectScope": [],
@@ -5766,7 +5767,7 @@
                 "required": false,
                 "position": "abilitySource",
                 "nonEmpty": false,
-                "since": "0.44"
+                "since": "0.45"
               }
             },
             "since": "0.27"
@@ -12389,7 +12390,7 @@
       "Saga"
     ],
     "attachOnlyTo": {
-      "since": "0.44",
+      "since": "0.45",
       "field": "attachOnlyTo",
       "of": "permanent",
       "lists": [
@@ -13268,7 +13269,7 @@
         {
           "name": "putNamedCounters",
           "kind": "activated",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addCounters",
@@ -13283,7 +13284,7 @@
         {
           "name": "manaMixTriggered",
           "kind": "triggered",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13299,7 +13300,7 @@
         {
           "name": "manaMixTriggeredKept",
           "kind": "triggered",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13316,7 +13317,7 @@
         {
           "name": "manaMixTriggeredSpendOnly",
           "kind": "triggered",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13333,7 +13334,7 @@
         {
           "name": "manaMixTriggeredSpendOnlyKept",
           "kind": "triggered",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13351,7 +13352,7 @@
         {
           "name": "manaMix",
           "kind": "activated",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13367,7 +13368,7 @@
         {
           "name": "manaMixKept",
           "kind": "activated",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13384,7 +13385,7 @@
         {
           "name": "manaMixSpendOnly",
           "kind": "activated",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13401,7 +13402,7 @@
         {
           "name": "manaMixSpendOnlyKept",
           "kind": "activated",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "addMana",
@@ -13419,7 +13420,7 @@
         {
           "name": "payXRevealTakeAll",
           "kind": "triggered",
-          "since": "0.44",
+          "since": "0.45",
           "effects": [
             {
               "node": "pay",

@@ -33,7 +33,7 @@ public static class BannerTests
     {
         if (_db != null) return _db;
         var all = ModesTests.DbM().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var d in Files.SelectMany(f => DslLoader.LoadFromJson(AuraTests.Shape(f)).All).Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.44\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
+        foreach (var d in Files.SelectMany(f => DslLoader.LoadFromJson(AuraTests.Shape(f)).All).Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.45\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return _db = new CardDatabase(all.Values);
     }
@@ -57,7 +57,7 @@ public static class BannerTests
         foreach (var f in Files)
         {
             string json = AuraTests.Shape(f), r = CheckCard.RunJson(json); Assert.True(r.Contains("\"pass\"", StringComparison.Ordinal), $"{f}: {r}"); string card = JsonDocument.Parse(json).RootElement.GetProperty("cards")[0].GetRawText();
-            Assert.True(oracle.Check(card, "0.44").Supported && !oracle.Check(card, "0.43").Supported && !DslLoader.LoadFromJson(json.Replace("\"0.44\"", "\"0.43\"")).All.First().Supported, $"{f}: from v0.44");
+            Assert.True(oracle.Check(card, "0.45").Supported && !oracle.Check(card, "0.44").Supported && !DslLoader.LoadFromJson(json.Replace("\"0.45\"", "\"0.44\"")).All.First().Supported, $"{f}: from v0.45");
             string says = Describe.Card(DslLoader.LoadFromJson(json).All.First(), DslLoader.LoadFromJson(json));
             foreach (var part in f == Files[0] ? new[] { "Konda's Banner can be attached only to a legendary creature.", "Creatures that share a color with equipped creature get +1/+1", "Creatures that share a creature type with equipped creature get +1/+1" }
                 : new[] { "As Banner of Kinship enters, choose a creature type.", "Banner of Kinship enters with a fellowship counter on it for each creature you control of the chosen type.", "Creatures you control of the chosen type get +1/+1 for each fellowship counter on this permanent" })
@@ -79,8 +79,8 @@ public static class BannerTests
             (Entry("fellowship", OfChosen), true), (Entry("fellowship", "3"), true), (Entry("p1p1", OfChosen), true), (Entry("stun", "1"), false) /* a counter with a rule of its own */,
             (Entry("fellowship", OfChosen.Replace("\"controller\":\"you\",", "")), false), (Entry("fellowship", OfChosen.Replace("\"count\",", "\"count\",\"times\":2,")), false) })
         {
-            string card = C("z_try", "Artifact", "{1}", more); var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.44\",\"cards\":[" + card + "]}").All.First();
-            Assert.Equal(ok, d.Supported, card + ": " + d.UnsupportedReason); Assert.Equal(ok, oracle.Check(card, "0.44").Supported, "oracle: " + card);
+            string card = C("z_try", "Artifact", "{1}", more); var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.45\",\"cards\":[" + card + "]}").All.First();
+            Assert.Equal(ok, d.Supported, card + ": " + d.UnsupportedReason); Assert.Equal(ok, oracle.Check(card, "0.45").Supported, "oracle: " + card);
         }
     }
 

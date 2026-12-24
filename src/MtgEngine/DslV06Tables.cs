@@ -299,7 +299,7 @@ public sealed record V06Tables(
         // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3): the batch 3 positions and the fields each takes.
         string b3 = DslVocabulary.Batch3Since;
         JoinSince(b3, "spellSpent", "of", "types", "anyTypes", "subtypes", "anySubtypes", "anyOf");              // §3.1: the spell the mana is spent on (601.2h)
-        JoinSince(DslVocabulary.Batch12Since, "abilitySource", "of", "types", "anyTypes", "subtypes", "anySubtypes"); // D102 (106.6): the permanent whose ability the mana activates
+        JoinSince(DslVocabulary.Batch13Since, "abilitySource", "of", "types", "anyTypes", "subtypes", "anySubtypes"); // D102 (106.6): the permanent whose ability the mana activates
         JoinSince(b3, "anyOfMember", "of");                                                                      // "Dwarf, Equipment or Saga spells" members may say of: spell
         JoinSince(b3, "couldProduce", "of", "types", "subtypes", "supertypes", "controller", "other");           // §3.2: the lands whose mana abilities are read (106.7)
         JoinSince(b3, "revealCard", "types", "subtypes", "anySubtypes", "supertypes");                           // §2.3: a card in hand that may be revealed
@@ -482,7 +482,7 @@ public sealed record V06Tables(
                 ["orColors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }, NonEmpty: true, Since: "0.7"), // a choice among color + these
                 // 0.3.38 (v0.27, §3): mana with strings attached (106.6), "could produce" (106.7), fixed combinations. `color` is
                 // excused when couldProduce or combinations is present (a loosening: every v0.26 file still loads, I13).
-                ["spendOnly"] = new("object", Fields: new() { ["cast"] = Sel("spellSpent", true), ["activate"] = Sel("abilitySource") with { Since = DslVocabulary.Batch12Since } }, Since: DslVocabulary.Batch3Since), // D102: or an ability of this permanent
+                ["spendOnly"] = new("object", Fields: new() { ["cast"] = Sel("spellSpent", true), ["activate"] = Sel("abilitySource") with { Since = DslVocabulary.Batch13Since } }, Since: DslVocabulary.Batch3Since), // D102: or an ability of this permanent
                 ["rider"] = new("object", Fields: new()
                 {
                     ["spentOn"] = Sel("spellSpent", true),

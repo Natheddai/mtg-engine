@@ -26,7 +26,7 @@ public static class PayXTests
     {
         if (_db != null) return _db;
         var all = ModesTests.DbM().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var d in DslLoader.LoadFromJson(AuraTests.Shape(File)).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.44\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
+        foreach (var d in DslLoader.LoadFromJson(AuraTests.Shape(File)).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.45\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return _db = new CardDatabase(all.Values);
     }
@@ -68,7 +68,7 @@ public static class PayXTests
     {
         var oracle = new ManifestOracle(DslCapabilities.ToJson()); string json = AuraTests.Shape(File), r = CheckCard.RunJson(json); Assert.True(r.Contains("\"pass\"", StringComparison.Ordinal), r);
         string card = JsonDocument.Parse(json).RootElement.GetProperty("cards")[0].GetRawText();
-        Assert.True(oracle.Check(card, "0.44").Supported && !oracle.Check(card, "0.43").Supported && !DslLoader.LoadFromJson(json.Replace("\"0.44\"", "\"0.43\"")).All.First().Supported, "from v0.44");
+        Assert.True(oracle.Check(card, "0.45").Supported && !oracle.Check(card, "0.44").Supported && !DslLoader.LoadFromJson(json.Replace("\"0.45\"", "\"0.44\"")).All.First().Supported, "from v0.45");
         string says = Describe.Card(DslLoader.LoadFromJson(json).All.First(), DslLoader.LoadFromJson(json));
         foreach (var part in new[] { "Other Dwarves you control get +1/+1", "Vehicle creatures you control get +1/+1", "Whenever Depala, Pilot Exemplar becomes tapped, you may pay {X}. If you do, reveal the top X cards of your library, put all Dwarf and Vehicle cards from among them into your hand, "
             + "then put the rest on the bottom of your library in a random order." })
@@ -88,8 +88,8 @@ public static class PayXTests
             (Card(trig, pay + "," + look.Replace(",\"ifYouDid\":true", "")), false), (Card(trig, pay.Replace("{X}", "{X}{R}") + "," + look), false), (Card(trig, pay + "," + look.Replace("\"all\"", "\"each\"")), false), (Card(trig, pay + "," + look.Replace("[{\"of\":\"card\",\"subtypes\":[\"Dwarf\"]}]", "[]")), false),
             (Card("\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}]", pay + "," + look), false) })
         {
-            var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.44\",\"cards\":[" + card + "]}").All.First();
-            Assert.Equal(ok, d.Supported, card + ": " + d.UnsupportedReason); Assert.Equal(ok, oracle.Check(card, "0.44").Supported, "oracle: " + card);
+            var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.45\",\"cards\":[" + card + "]}").All.First();
+            Assert.Equal(ok, d.Supported, card + ": " + d.UnsupportedReason); Assert.Equal(ok, oracle.Check(card, "0.45").Supported, "oracle: " + card);
         }
     }
 

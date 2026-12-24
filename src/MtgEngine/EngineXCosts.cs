@@ -35,14 +35,14 @@ internal static class XAmounts
     private static bool CostHasX(JsonElement o, string f) => o.TryGetProperty(f, out var c) && c.ValueKind == JsonValueKind.String && c.GetString()!.Contains("{X}", StringComparison.Ordinal);
 
     /// <summary>D102: "remove X [kind] counters": the count of a removeCounters cost is {kind: x}, exactly.</summary>
-    internal const string CountersSince = DslVocabulary.Batch12Since;
+    internal const string CountersSince = DslVocabulary.Batch13Since;
     internal static bool IsPlainX(JsonElement v) => IsX(v) && v.EnumerateObject().Count() == 1;
     private static bool RemovesX(JsonElement c) => c.TryGetProperty("cost", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "removeCounters" && c.TryGetProperty("count", out var n) && IsPlainX(n);
 
     internal const string SymbolRefused = "{X} not implemented here (107.3): only in a card's mana cost and an activated ability's own mana cost";
     private static bool CostsHaveX(JsonElement a) => a.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.Object && (CostHasX(c, "amount") || RemovesX(c)));
     /// <summary>D103 (107.3f): a triggered ability with "you may pay {X}" among its effects: X is chosen as it resolves, and the rest of the ability reads it.</summary>
-    internal const string PaymentSince = DslVocabulary.Batch12Since;
+    internal const string PaymentSince = DslVocabulary.Batch13Since;
     private static bool PaysX(JsonElement a) => a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "triggered" && a.TryGetProperty("effects", out var ef) && ef.ValueKind == JsonValueKind.Array
         && ef.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "pay" && CostHasX(e, "mana"));
     private static bool Activated(JsonElement a) => a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "activated";

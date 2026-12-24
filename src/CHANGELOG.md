@@ -3,7 +3,7 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.69, ruling ENGINE-2026-12-24-left-over-cards, slice 3: paying {X} as an ability resolves, Equipment for some creatures, counters counted on entry, two better ordering texts (schema v0.44, D103)
+## [Unreleased] — 0.3.69, ruling ENGINE-2026-12-24-left-over-cards, slice 3: paying {X} as an ability resolves, Equipment for some creatures, counters counted on entry, two better ordering texts (schema v0.45, D103)
 - Depala, Konda's Banner, Banner of Kinship: `reports/2026-12-24-e91a49a.md`.
 
 ## 0.3.68, ruling ENGINE-2026-12-24-left-over-cards, slice 2: an ordering question says what each item is; mana in any combination of colours (schema v0.44, D102)

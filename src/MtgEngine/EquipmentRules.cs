@@ -1,4 +1,4 @@
-// Konda's Banner (0.3.69, schema v0.44, DECISIONS D103; walkthrough notes/aura-walkthrough.md §7): an Equipment that "can be attached only to" some
+// Konda's Banner (0.3.69, schema v0.45, DECISIONS D103; walkthrough notes/aura-walkthrough.md §7): an Equipment that "can be attached only to" some
 // creatures (301.5b-c, 704.5n), and creatures that share a colour or a creature type with the equipped creature (613.4c).
 using System;
 using System.Collections.Generic;
@@ -11,7 +11,7 @@ namespace MtgEngine;
 /// <summary>The card field `attachOnlyTo` and the selector field `sharesWithHost`: their shapes (manifest `v06.attachOnlyTo`, `v06.filteredAffected`), and how they are read.</summary>
 internal static class EquipmentRules
 {
-    internal const string Since = DslVocabulary.Batch12Since, Field = "attachOnlyTo", Color = "color", CreatureType = "creatureType";
+    internal const string Since = DslVocabulary.Batch13Since, Field = "attachOnlyTo", Color = "color", CreatureType = "creatureType";
     internal static readonly string[] Lists = { "subtypes", "supertypes", "types" }, HostNodes = { "modifyPT" };
     internal const string Refused = "'attachOnlyTo' other than {of: permanent} with types, subtypes or supertypes not implemented", NotEquipment = "'attachOnlyTo' belongs to an Equipment (301.5b)";
 
