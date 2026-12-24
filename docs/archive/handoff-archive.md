@@ -272,3 +272,7 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-23, from E9b (0.3.58):** State line moved out for room, verbatim.
 
 - **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
+
+**Block 2026-12-24, from f1909c1 (0.3.62):** closed by 0.3.63 (D97), verbatim.
+
+- **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
