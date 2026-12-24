@@ -276,3 +276,10 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-24, from f1909c1 (0.3.62):** closed by 0.3.63 (D97), verbatim.
 
 - **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
+
+**Block 2026-12-24, from 2d360ac (0.3.63):** closed or changed by 0.3.64 (D98), verbatim.
+
+- **O-1** Faithful Aura entry (host chosen before 616.1 ordering; declared approximation).
+- **O-10** Auras / attachment (`enchantedCreature`); walkthrough reviewed and sound, parked.
+- **O-21** Search gaps: another player's library (the target's controller's own: built), Open the Armory's Aura half, changeling.
+- Batch 5 cards left: Ethereal Armor, All That Glitters (E8). Planeswalkers are not an engine card type yet.

@@ -76,6 +76,7 @@ public sealed partial class GameEngine
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
         ["_myriad"] = "staging", ["_groupAsk"] = "scratch", ["_effectChoice"] = "staging", // 0.3.48 (D83) // 0.3.42: myriad's pending question; a target group asked and recorded in one call
+        ["<TestShortPaymentThrows>k__BackingField"] = "test", // 0.3.64 (D98, step 0)
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",

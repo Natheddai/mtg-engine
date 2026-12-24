@@ -766,7 +766,7 @@ public static class EventApplier
             throw new InvalidOperationException($"Zone move: object {e.OldObjectId} is in {old.Zone}, event says {e.FromZone}.");
         if (e.NewObject.Id != s.NextObjectId)
             throw new InvalidOperationException($"Zone move: new id {e.NewObject.Id} != NextObjectId {s.NextObjectId}.");
-        var objs = s.Objects.Remove(e.OldObjectId).Add(e.NewObject.Id, e.NewObject.AttachedTo == null ? e.NewObject : e.NewObject with { AttachTimestamp = e.Seq }); // 613.7e (D98)
+        var objs = s.Objects.Remove(e.OldObjectId).Add(e.NewObject.Id, EffectHooks.HostOf(e.NewObject, s) == null ? e.NewObject : e.NewObject with { AttachTimestamp = e.Seq }); // 613.7e (D98): an Aura enters attached
         var players = s.Players;
         ImmutableArray<int> bf = s.Battlefield, ex = s.Exile, cmd = s.Command;
         // Remove old from its zone list (stack objects live in no list).

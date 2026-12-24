@@ -32,7 +32,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D21 | 0.2.18, gates | Gate 2 (single-assembly) is build-only |
 | D22 | 0.2.19, manifest limits | Every capabilities key is now a table |
 | D23 | CR pin | RulesVersion moved from 2025-11-07 to 2026-06-19 |
-| D24 | v0.6 design, approximation | Aura host choice before 616.1 ordering |
+| D24 | v0.6 design, approximation, **retired by D98** | Aura host choice before 616.1 ordering |
 | D25 | SBA approximation | RunOneSBA performs one action per pass |
 | D26 | 0.3.0 slice A1 | v0.6 acceptance is table-driven |
 | D27 | 0.3.0 slice A2 | Selectors is the only place selector semantics live |
@@ -105,6 +105,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D95 | 0.3.61, modes and gift | A card with modes or a gift is checked and parsed once per mode, as the ordinary card it is with that mode alone; what was chosen (modes, each mode's targets, the promised opponent) is one record on the stack item that a copy takes along; targets are judged by their own mode and the spell does nothing only when all of them are illegal; "you and creatures you control" and "all creatures able to block" are read when they matter, never fixed on resolution |
 | D96 | 0.3.62, {X} costs | X is asked after modes, the way to pay and the gift, before targets; it is kept in the record of choices on the stack item (a copy takes it along) and in the mana ability's event; `Costs.AtX` is the only place {X} becomes generic mana, before increases and reductions; the greatest X offered is what the ordinary "can it be paid" check accepts; an X on a card without {X} in the same cost is refused by name |
 | D97 | 0.3.63, convoke, mana riders with effects | A permanent tapped for convoke lowers what is left of the locked total and is one more unit in the one affordability check; it rides on the payment tail and is tapped after the mana abilities, after a last look that takes the cast back if it can't be paid; a rider with effects is queued once per spent mana as a delayed trigger when the spell is cast |
+| D98 | 0.3.64, Auras | An Aura's host rides on the move that puts it onto the battlefield; one legality test for the cast, the entry and 704.5m; an Aura that enters without being cast asks its controller as the last step of the replacement pass, and with nothing to enchant the move does not happen |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1166,6 +1167,18 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   a cost on a mode, pawprints, an opponent's choice, "that hasn't been chosen", gifts other than a card. Unknown fields in a replacement ability of a file older than v0.6 go through
   the lowering and aren't refused. Overload and flashback (rows 4 and 6 of the ruling) aren't built. Everything it adds to the DSL is v0.43; v0.42
   went to the compiler with 0.3.60 and is frozen (I13). No per-card code (I9).
+- 2026-12-24 (0.3.64) — **D98.** *Auras, and a payment that comes up short.*
+  Walkthrough: mtg-reviewer `notes/aura-walkthrough.md`. (1) `enchant` holds a selector for any permanent; the loader gives it to the definition and the spell gets one target (303.4a). (2) `Auras.LegalHost` is the one test of
+  what an Aura may enchant, read with the full characteristics (I21): the selector, "you" = the Aura's controller, protection from its colours. Hexproof and shroud are read only for the target (702.11b). (3) The host is on
+  the move event itself (I4, I5): no trigger and no check ever sees an Aura on the battlefield without one. It is read from the spell's target at the move and again after a pause (I18). (4) 704.5m is a move in the usual
+  batch, so it can be replaced and can pause. An Aura is never unattached. (5) An Aura put there without being cast (303.4f): the last step of the replacement pass asks an `EntryChoiceRequest` of kind `enchant`, after the
+  616.1 order and every other entry choice; this retires D24. The options are read on the state before the event, so an Aura can't go on something entering with it (610.3d). (6) Nothing to enchant (303.4g): the pass
+  answers "stays": no event, no application, the Seq given back; a spell goes to the graveyard instead. (7) Permanents returned in one event move in turn order of the players they enter under (101.4). (8) When a leave makes
+  the engine ask the 616.1 order again, the choices made after the old order are asked again too; only the copy choice comes before it.
+  Step 0 (601.2h, 734.1; review c495a70): a payment tail remembers whether a chosen source made less than it was chosen for, or a player left during it. Then the cast or activation is taken back, the attack is declared
+  again, a payment on resolution counts as not paid. Anything else that can't be paid still throws. What was announced is undone by two events (`activationReversed`, `attackReversed`). Creature types are the CR's own list.
+  Refused by name: enchant player, opponent or a card in a graveyard; an Aura that is also a creature (bestow); two enchant abilities; an Aura token; copying an Aura spell (608.3f); an Aura with an Adventure or as a face of a
+  double-faced card; "enchanted [noncreature] is a [type]" (layer 4 reads the host). Not built: "this effect doesn't remove this Aura" (702.16n). No per-card code (I9).
 - 2026-12-24 (0.3.63) — **D97.** *Convoke, improvise, and mana that triggers when spent.*
   Walkthrough: mtg-reviewer `notes/convoke-walkthrough.md`. (1) `TapRuleOf` turns the keyword into data: which permanents, and whether they pay for colours. (2) One question: `ManaSourcesRequest.Convoke`
   beside the sources. Each pick takes one symbol away; the first way in printed order that can be paid is what is left (I8). (3) In `PlanSource` a permanent is one unit with a mask of its colours, never {C}; one with a

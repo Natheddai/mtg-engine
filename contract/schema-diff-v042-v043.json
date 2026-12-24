@@ -37,6 +37,7 @@
     "required(new) #/$defs/spellBody/anyOf/0: \u002Beffects",
     "required(new) #/$defs/spellBody/anyOf/1: \u002Bmodes",
     "property #/$defs/abilityV06/oneOf/1: \u002Bmodes",
+    "property #/$defs/abilityV06/oneOf/3: \u002Bselector",
     "property #/$defs/amount/oneOf/1: \u002Bplus",
     "property #/$defs/effectV06: \u002Balso",
     "property #/$defs/effectV06: \u002Balternative",

@@ -303,7 +303,7 @@ public sealed record V06Tables(
         JoinSince(b3, "entryAffected", "of", "types", "notTypes", "subtypes", "controller", "token");             // §2.4: the object as it would exist on the battlefield
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
         JoinSince(b3, "conditionObject", "anySubtypes");
-        JoinSince(AuraRules.Since, "enchant", "of", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes", "controller", "anyOf"); // D98 (702.5a, 303.4a)
+        JoinSince(AuraRules.Since, "enchant", "of", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes", "notSupertypes", "controller", "anyOf"); // D98 (702.5a, 303.4a)
         JoinSince(AuraRules.Since, "effectCount", "anyTypes"); JoinSince(AuraRules.Since, "staticCount", "anyTypes"); // D98: "each artifact and/or enchantment you control"
         JoinSince(DslVocabulary.Batch4Since, "anyOfMember", "state");
         JoinSince(DslVocabulary.Batch5bSince, "damageRecipient", "anyOf");                                     // 0.3.46 (v0.30): "to a player or planeswalker" (The Reaver Cleaver)                                            // 0.3.42 (§7): "attacking or blocking" members                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)

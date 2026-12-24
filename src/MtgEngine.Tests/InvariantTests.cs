@@ -1154,9 +1154,21 @@ public static class InvariantTests
                 v.Add($"{n} reads GameObject.AttachedTo (I20: only through EffectHooks.HostOf)");
             if (refs.Any(r => r is MethodInfo mi && mi == legal) && n != "GameEngine.ResolveAttach" && !m.Name.Contains("IllegalAttachments", StringComparison.Ordinal))
                 v.Add($"{n} decides attach legality (I20: only equip resolution and 704.5n)");
+            // D98: the second writer is the move event of an entering Aura (Auras.WithHost); the applier of AttachedEvent writes the state.
+            if (refs.Any(r => r is MethodInfo mi && mi.Name == "set_AttachedTo" && mi.DeclaringType == typeof(GameObject)) && m.DeclaringType != typeof(GameObject)
+                && n != "Auras.WithHost" && !m.Name.Contains("ApplyAttached", StringComparison.Ordinal))
+                v.Add($"{n} writes GameObject.AttachedTo (I20: only Auras.WithHost and AttachedEvent's applier)");
+            if (refs.Any(r => r is MethodInfo mi && mi.DeclaringType?.Name == "Auras" && mi.Name == "LegalHost")
+                && !(n == "GameEngine.WhyNotEnchant" || AuraEntryOrSba(m)))
+                v.Add($"{n} decides what an Aura may enchant (I20: only the cast, the entry pass and 704.5m)");
         }
         return v;
     }
+
+    private static bool AuraEntryOrSba(MethodBase m) => m.DeclaringType?.FullName?.Contains("MtgEngine.Auras", StringComparison.Ordinal) == true // Auras.Entry and its local function
+        || $"{m.DeclaringType?.Name}.{m.Name}".Contains("StrandedAuras", StringComparison.Ordinal);
+    // Decoy for the I20 ablation (D98): writes a host outside the one writer.
+    private static GameObject I20HostDecoy(GameObject o) => o with { AttachedTo = new Target(TargetType.Permanent, 2) };
 
     // Decoy for the I20 ablation: appends the event outside the helpers.
     private static GameEvent I20Decoy() => new AttachedEvent(0, 1, null, new Target(TargetType.Permanent, 2), "decoy", null);
@@ -1178,6 +1190,9 @@ public static class InvariantTests
         // Ablation: a method that appends the event directly is caught.
         var decoy = typeof(InvariantTests).GetMethod(nameof(I20Decoy), BindingFlags.NonPublic | BindingFlags.Static)!;
         Assert.True(I20Violations(engine.Append(decoy)).Any(x => x.StartsWith("InvariantTests.I20Decoy", StringComparison.Ordinal)), "ablation: the decoy is reported");
+        var hostDecoy = typeof(InvariantTests).GetMethod(nameof(I20HostDecoy), BindingFlags.NonPublic | BindingFlags.Static)!;
+        Assert.True(I20Violations(engine.Append(hostDecoy)).Any(x => x.StartsWith("InvariantTests.I20HostDecoy", StringComparison.Ordinal)), "ablation: the host decoy is reported (D98)");
+        Assert.True(engine.Any(m => m.Name == "WithHost" && IlReferences(m).Any(r => r is MethodInfo mi && mi.Name == "set_AttachedTo")), "WithHost is a writer (not vacuous)");
     }
 
     // --- I21: selectors read only the caller's characteristics view ---

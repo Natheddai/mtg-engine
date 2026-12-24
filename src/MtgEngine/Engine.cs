@@ -1087,7 +1087,7 @@ public sealed partial class GameEngine
     /// every battlefield reader. Computed fresh from live state (I18); never committed or stored.</summary>
     private GameState BeforeBatch(ImmutableArray<int>? batch)
     {
-        if (batch is not { IsEmpty: false } b || (TestJAblation & JAblation.NoBatchExclusion) != 0) return State;
+        if (batch is not { IsEmpty: false } b || Auras.Off(Auras.Ablation.LiveHosts) || (TestJAblation & JAblation.NoBatchExclusion) != 0) return State;
         var set = b.ToHashSet();
         return State with
         {
