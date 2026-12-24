@@ -21,8 +21,8 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 Full text in the archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100).
-- **O-69** Boards of 60+ permanents are slow (0.3.66 report). Needs its own slice.
-- **O-68** Casting while resolving, limits: D100.
+- **O-69** Boards of 60+ permanents are slow (0.3.66 report): own slice.
+- **O-68** Cast while resolving: D100.
 - **O-67** Play-from-exile limits: D99. A gone source: printed lifelink only.
 - **O-66** Aura limits: D98. Ossification owes a test with a planeswalker, and with a land that stops being yours or basic.
 - **O-65** Convoke limits: D97 (delve, giving convoke or improvise, "each creature that convoked it").
