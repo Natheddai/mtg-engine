@@ -996,10 +996,7 @@ public sealed partial class GameEngine
     private IReadOnlyList<string> SourceColorsNow(int sourceId)
     {
         if (sourceId < 0 || State.Objects.ContainsKey(sourceId)) return EffectHooks.SourceColors(sourceId, State, Cards);
-        if (!TestGoneSourceColourless)
-            for (int i = _log.Count - 1; i >= 0; i--)
-                if (_log[i] is ObjectMovedZoneEvent mv && mv.OldObjectId == sourceId)
-                    return mv.LastKnown.Colors is { } had ? had : EffectHooks.CardColors(mv.LastKnown.DefinitionId, Cards).ToList();
+        if (!TestGoneSourceColourless && LastKnownFromLog(sourceId) is { } lk) return lk.Colors is { } had ? had : EffectHooks.CardColors(lk.DefinitionId, Cards).ToList();
         return Array.Empty<string>();
     }
     /// <summary>TEST-ONLY ablation: a source that has left has no colour, as before 0.3.66.</summary>

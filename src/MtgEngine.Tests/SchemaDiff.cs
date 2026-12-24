@@ -358,6 +358,8 @@ public static class SchemaDiff
                 if (key == "pattern" && path == "#/properties/schemaVersion") continue;
                 bool ho = o.TryGetProperty(key, out var ov);
                 bool hn = n.TryGetProperty(key, out var nv);
+                // 0.3.66: one type widened to a list that still holds it accepts everything it did: an addition.
+                if (key == "type" && ho && hn && ov.ValueKind == JsonValueKind.String && nv.ValueKind == JsonValueKind.Array && nv.EnumerateArray().Any(t => t.GetString() == ov.GetString())) continue;
                 if (ho && hn && ov.GetRawText() != nv.GetRawText())
                     out_.Add($"{path}/{key}: {ov.GetRawText()} -> {nv.GetRawText()}");
                 else if (ho && !hn && key is "pattern" or "const" or "format" or "minimum" or "maximum")

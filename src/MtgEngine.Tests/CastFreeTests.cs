@@ -34,6 +34,7 @@ public static partial class CastFreeTests
         o["id"] = id; o["oracleId"] = id; o["name"] = id; o["manaCost"] = "{0}";
         return o.ToJsonString().Replace("\"amount\":\"{2}\"", "\"amount\":\"{0}\"");
     }
+    private static string File44(params string[] cards) => File43(cards).Replace("\"0.43\"", "\"0.44\"");
     private static CardDatabase? _db;
     internal static CardDatabase Db()
     {
@@ -42,7 +43,7 @@ public static partial class CastFreeTests
         void Add(string json) { foreach (var d in DslLoader.LoadFromJson(json).All) { if (!d.Supported) bad.Add($"{d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; } }
         foreach (var f in Files.Concat(new[] { "b6a2-big-score", "b6a2-seize-the-spoils", "x-magmaquake", "e9a-flawless-maneuver", "modes-dawns-truce", "modes-return-to-nature", "convoke-obelisk-of-urd" })) Add(Shape(f));
         string onCast = "\"on\":\"castSpell\",\"source\":{\"of\":\"spell\",\"controller\":\"you\"}";
-        Add(File43(Cheap(Files[0], "c_expert"), Cheap(Files[1], "c_sword"),
+        Add(File44(Cheap(Files[0], "c_expert"), Cheap(Files[1], "c_sword"),
             C("c_scry", "Sorcery", List("none", Draw(1), Free(), "{\"node\":\"scry\",\"count\":1,\"target\":" + You + "}")),
             C("c_flags", "Sorcery", List("none", Free(), Gain(3, ",\"ifYouDid\":true"), Gain(7, ",\"ifYouDidNot\":true"))),
             C("c_full", "Sorcery", List("none", Draw(1), Free(), Gain(7, ",\"ifYouDidNot\":true"))), C("c_only", "Sorcery", List("none", Free())), C("c_any", "Artifact", "", Does(Free(""))), C("c_exact", "Artifact", "", Does(Free("\"manaValue\":5,\"compare\":\"=\""))),

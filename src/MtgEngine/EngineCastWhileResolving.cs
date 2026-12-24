@@ -12,7 +12,7 @@ namespace MtgEngine;
 /// absent: no limit) with `compare`, always `optional`.</summary>
 internal static class CastFree
 {
-    internal const string Since = DslVocabulary.Batch11Since, Node = "castFree", Position = "castFree";
+    internal const string Since = DslVocabulary.Batch12Since, Node = "castFree", Position = "castFree";
     internal static readonly string[] From = { "hand" }; // exile, graveyard and library: not built
     internal static readonly string[] Compares = { "<=", "=" };
 

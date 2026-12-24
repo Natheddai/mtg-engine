@@ -151,7 +151,7 @@ public static class CheckCard
                 detail = SmokeArtifact(db, def);
             }
             else return new CheckResult(def.Id, "fail", $"types [{string.Join(", ", def.Types ?? new List<string>())}] have no smoke driver");
-            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckPlayFromExile.Run(db, def)); // D97, D99
+            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckPlayFromExile.Run(db, def) + CheckCastFree.Run(db, def)); // D97, D99, D100
         }
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
