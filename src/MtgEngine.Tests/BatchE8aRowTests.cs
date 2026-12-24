@@ -739,4 +739,40 @@ public static partial class BatchE8aTests
         try { foreach (var c in cards.Take(2)) Assert.True(CheckVerdict(c).Contains("7c delta", StringComparison.Ordinal), "ablation: " + CheckVerdict(c)); } // a subtype group is judged by its selector only
         finally { CheckCard.TestStoredAmountsOnly = false; }
     }
+
+    /// <summary>611.3a, 613.4c: the same counted bonuses in play, with numbers worked out by hand (check-card takes its number from the engine's own
+    /// count): three creatures, +3/+0 each; one leaves, +2/+0; an opponent's creature neither counts nor gets it.</summary>
+    [MtgTest] public static void Test_E8a_CountedTeamBonus_FixedNumbers()
+    {
+        const string N = "{\"kind\":\"count\",\"of\":{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}}";
+        const string Team = "{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"controller\":\"you\"}";
+        foreach (var (toughness, both) in new[] { ("0", false), (N, true) })
+        {
+            var card = DslLoader.LoadFromJson(Counted("f1_fixed", N, toughness, Team)).Get("f1_fixed");
+            Assert.True(card.Supported, "setup: " + card.UnsupportedReason);
+            var db = new CardDatabase(CostModifierTests.Db().All.Concat(new[] { card }));
+            var eng = CostModifierTests.SetupWith(db, "plateau", 2, 48190, new[] { (0, new[] { "f1_fixed", "grizzly", "grizzly" }), (1, new[] { "grizzly" }) }, Array.Empty<(int, string)>());
+            int[] mine = eng.State.Battlefield.Where(x => eng.State.Objects[x].ControllerIndex == 0 && eng.State.Objects[x].DefinitionId is "grizzly").ToArray();
+            int theirs = eng.State.Battlefield.First(x => eng.State.Objects[x].ControllerIndex == 1 && eng.State.Objects[x].DefinitionId == "grizzly");
+            (int, int) Now(int id) => EffectHooks.LayeredPT(eng.State.Objects[id], eng.State, eng.Cards);
+            Assert.Equal((5, both ? 5 : 2), Now(mine[0]), "a 2/2 with three creatures");
+            Assert.Equal((2, 2), Now(theirs), "an opponent's");
+            eng.TestMoveObject(mine[1], Zone.Graveyard);
+            Assert.Equal((4, both ? 4 : 2), Now(mine[0]), "with two");
+            CostModifierTests.Finish(eng);
+        }
+    }
+
+    /// <summary>The checker's story gate is asked of every permanent (E8a review, finding 4): a bonus for other creatures only that ignores its gate
+    /// fails check-card. Ablation: the gate always open.</summary>
+    [MtgTest] public static void Test_E8a_CheckCard_StoryGate_OnABonusForOthers()
+    {
+        string card = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText("src/MtgEngine.Tests/data/shapes/e8a-fili-the-pathfinder.json"))!.ToJsonString()
+            .Replace("\"mode\":\"each\",\"types\":[\"Creature\"]", "\"mode\":\"each\",\"other\":true,\"types\":[\"Creature\"]");
+        Assert.True(card.Contains("other"), "setup: a bonus for the others only");
+        Assert.True(CheckVerdict(card).StartsWith("pass", StringComparison.Ordinal), CheckVerdict(card));
+        EffectHooks.TestStoryGateOpen = true;
+        try { Assert.True(CheckVerdict(card).Contains("gate closed", StringComparison.Ordinal), "ablation: " + CheckVerdict(card)); }
+        finally { EffectHooks.TestStoryGateOpen = false; }
+    }
 }

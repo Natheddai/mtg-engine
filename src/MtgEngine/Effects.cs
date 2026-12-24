@@ -279,7 +279,7 @@ public static class EffectHooks
         switch (c.Kind)
         {
             case "turn": return TurnHolds(c.Whose!, you, state);
-            case "enduringStory": return you >= 0 && you < state.Players.Length && state.Players[you].HasEnduringStory; // E8a row 2 (702.195b); reads no characteristics
+            case "enduringStory": if (TestStoryGateOpen) return true; return you >= 0 && you < state.Players.Length && state.Players[you].HasEnduringStory; // E8a row 2 (702.195b); reads no characteristics
             case "host":
                 {
                     var h = HostOf(src, state);
@@ -363,7 +363,11 @@ public static class EffectHooks
     /// The memo only affects speed: the pass is a pure function of (state, cards).</summary>
     internal static bool BypassLayerMemo;
 
-    private static bool HasLayer24(GameState state) => state.ContinuousEffects.Any(e => LayerOf(e.Node) is 2 or 4);
+    private static bool HasLayer24(GameState state)
+    {
+        foreach (var e in state.ContinuousEffects) if (LayerOf(e.Node) is 2 or 4) return true;
+        return false;
+    }
 
     /// <summary>The layer-2/4 pass for this state, memoised per (state, cards) (ruling 368d9d7 Q1).</summary>
     internal static LayerPassResult LayerPass(GameState state, CardDatabase cards)
@@ -559,7 +563,12 @@ public static class EffectHooks
 
     /// <summary>Derived controller after layer 2 (613.1b), from the battlefield-wide 613.8 pass (`LayerPass`). "you" is the
     /// source's running controller, "opponent" the next alive player after it (INT-2).</summary>
-    public static int DerivedController(GameObject obj, GameState state, CardDatabase cards) => Derive24(obj, state, cards).controller;
+    public static int DerivedController(GameObject obj, GameState state, CardDatabase cards)
+    {
+        // The most frequent read of all: the controller alone, without building the type lists beside it (E10, half the time of a game).
+        if (obj.Zone != Zone.Battlefield || !HasLayer24(state)) return obj.ControllerIndex;
+        return InPass(obj, state) ? LayerPass(state, cards).Controller[obj.Id] : Derive24(obj, state, cards).controller;
+    }
 
     /// <summary>I23 (0.3.9, ruling 7a205ad): the one way rules code reads who controls a permanent: its derived controller
     /// (layer 2, 613.1b). The site group names the ablation that reverts that group of reads to the stored controller.</summary>
@@ -905,6 +914,8 @@ public static class EffectHooks
     /// <summary>TEST-ONLY ablation (0.3.45, E5b): a static's computed amount is read once, at the entry's first read, and kept (the bug
     /// 611.3a rules out; Blackblade must see a land played later).</summary>
     internal static bool TestStaticAmountCached;
+    /// <summary>TEST-ONLY ablation (E10): "as long as you have an enduring story" always holds.</summary>
+    internal static bool TestStoryGateOpen;
     internal static bool TestKeywordValueFirstOnly; // ablation: only the first bushido instance counts
     /// <summary>TEST-ONLY ablation (0.3.46, reviewer test 3 of 13a79f7; I21): a filtered affected reads printed subtypes, not layer 4's.</summary>
     internal static bool TestAffectedPrintedSubtypes;
