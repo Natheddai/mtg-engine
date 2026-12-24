@@ -338,8 +338,8 @@ public static class ManaDuringPaymentTests
     }
 
     // ---------------------------------------------------------------- 9. 0.3.36: F2-F4 of ENGINE-2026-12-10-9907b3c-review
-    /// <summary>F2: a cast whose total depends on its target (ward {2} on the target, D29) taps sources while paying for the whole
-    /// locked total (601.2f-g): Bolt {W} at Ward Mage asks for {2}{W}.</summary>
+    /// <summary>F2, rewritten for D94: Bolt {W} at Ward Mage asks for {W} while casting (601.2f: ward is no cost); its ward {2} is then paid from
+    /// untapped lands as it resolves (605.3a, 608.2g).</summary>
     [MtgTest]
     public static void Test_MP_Cast_WardOnTarget_TapsWhilePaying()
     {
@@ -362,10 +362,17 @@ public static class ManaDuringPaymentTests
         var tr = (TargetSelectionRequest)eng.Pending!;
         Ok(eng.SubmitDecision(new TargetSelectionResponse(tr.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, mage)))));
         var ms = (ManaSourcesRequest)eng.Pending!;
-        Assert.Equal(ManaCost.Parse("{2}{W}"), ms.Cost, "the locked total includes the target's ward (D29, 601.2f)");
-        Assert.Equal(3, ms.Suggested.Length, "three lands");
+        Assert.Equal(ManaCost.Parse("{W}"), ms.Cost, "the locked total is the spell's own (601.2f)");
+        Assert.Equal(1, ms.Suggested.Length, "one land");
         Ok(eng.SubmitDecision(ManaSourcesBot.Respond(ms, null)));
         PayRest(eng);
+        while (eng.Pending is PriorityActionRequest pass) Ok(eng.SubmitDecision(new PriorityActionResponse(pass.RequestId, pass.PlayerIndex, PriorityActionType.Pass)));
+        var ask = (OptionalEffectRequest)eng.Pending!;
+        Assert.Equal((0, "{2}"), (ask.PlayerIndex, ask.Cost?.ToString()), "the bolt's controller is asked to pay ward {2}");
+        Ok(eng.SubmitDecision(new OptionalEffectResponse(ask.RequestId, 0, true)));
+        var ws = (ManaSourcesRequest)eng.Pending!;
+        Assert.True(ws.SourceStackId != null && ws.Suggested.Length == 2, "two more lands, tapped as the ward resolves");
+        Ok(eng.SubmitDecision(ManaSourcesBot.Respond(ws, null)));
         TestHelpers.ResolveAll(eng);
         Assert.True(eng.Log.OfType<DamageDealtEvent>().Any(d => d.RecipientObjectId == mage), "the bolt resolved and hit Ward Mage");
         CostModifierTests.Finish(eng);

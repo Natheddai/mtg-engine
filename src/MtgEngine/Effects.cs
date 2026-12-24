@@ -626,7 +626,11 @@ public static class EffectHooks
     /// Imprisoned / Song intra-application tiebreak, stated globally: no real
     /// card needs grant-then-retract, so no per-effect flag). Later-timestamp
     /// strippers clear earlier grants; later grants re-add after strippers.</summary>
-    public static HashSet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards)
+    public static HashSet<string> EffectiveKeywords(GameObject obj, GameState state, CardDatabase cards) => WalkKeywords(obj, state, cards, null);
+
+    /// <summary>The one layer-6 keyword walk. <paramref name="wards"/>, when given, receives each instance of ward ("ward:{cost}") with the
+    /// application that granted it: the set returned keeps one of two equal grants.</summary>
+    private static HashSet<string> WalkKeywords(GameObject obj, GameState state, CardDatabase cards, List<(string Keyword, string Group)>? wards)
     {
         var acc = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var (types, _) = DerivedTypes(obj, state, cards);
@@ -635,6 +639,7 @@ public static class EffectHooks
             foreach (var k in def0.Keywords)
                 if (k == Keywords.ProtectionOutsideCommanderIdentity) { foreach (var x in ProtectionOutsideIdentity(controller, state, cards)) acc[x] = "printed"; }
                 else acc[k] = "printed";
+        if (wards != null && def0?.WardCost is { } printedWard) wards.Add((Keywords.WardPrefix + printedWard, "printed"));
         var ops = LayerEntriesFor(obj, 6, controller, types, state, cards);
         // Same-application ties: grants before that application's own removals.
         var grantsFirst = ops.OrderBy(e => EffectiveTimestamp(e, state))
@@ -648,15 +653,21 @@ public static class EffectHooks
                 int who = state.Objects.TryGetValue(e.SourceObjectId, out var gsrc) ? Ctl(gsrc, state, cards, StoredCtl.Layers) : controller;
                 foreach (var k in ProtectionOutsideIdentity(who, state, cards)) acc[k] = g;
             }
-            else if (e.Node == "grantKeyword" && e.Keyword != null) acc[e.Keyword] = g;
+            else if (e.Node == "grantKeyword" && e.Keyword != null)
+            {
+                acc[e.Keyword] = g;
+                if (wards != null && e.Keyword.StartsWith(Keywords.WardPrefix, StringComparison.Ordinal)) wards.Add((e.Keyword, g));
+            }
             else if (e.Node == "removeKeyword" && e.Keyword != null && !Batch7bAmounts.Off(Batch7bAmounts.Ablation.KeywordKept))
             {
                 if (acc.TryGetValue(e.Keyword, out var eg) && eg != g) acc.Remove(e.Keyword);
+                wards?.RemoveAll(w => w.Group != g && string.Equals(w.Keyword, e.Keyword, StringComparison.OrdinalIgnoreCase));
             }
             else if (e.Node == "removeAllAbilities")
             {
                 foreach (var k in acc.Keys.ToList())
                     if (acc[k] != g) acc.Remove(k);
+                wards?.RemoveAll(w => w.Group != g);
             }
         }
         return new HashSet<string>(acc.Keys, StringComparer.OrdinalIgnoreCase);
@@ -850,29 +861,23 @@ public static class EffectHooks
         return n;
     }
 
-    /// <summary>What targeting this permanent costs an opponent for its ward. Ward is a triggered ability (702.21a) that this engine
-    /// collects as a cost (D29, D69), so an ability that makes it trigger an additional time (603.2d) is paid once more.</summary>
-    public static ManaCost? WardPayment(GameObject obj, GameState state, CardDatabase cards)
+    /// <summary>702.21a: every ward this permanent has now, one cost each: the printed one, then one per grant that survives layer 6, by
+    /// timestamp. A list, because equal grants are separate abilities (Plate Armor, Wizards ruling 2021-07-23).</summary>
+    public static List<ManaCost> WardCosts(GameObject obj, GameState state, CardDatabase cards)
     {
-        if (EffectiveWard(obj, state, cards) is not ManaCost w) return null;
-        var total = w;
-        for (int i = ExtraTriggers(obj.Id, state, cards); i > 0; i--) total = Costs.Add(total, w);
-        return total;
+        var wards = new List<(string Keyword, string Group)>();
+        WalkKeywords(obj, state, cards, wards);
+        return wards.Select(w => ManaCost.Parse(w.Keyword.Substring(Keywords.WardPrefix.Length))).ToList();
     }
 
-    /// <summary>Effective ward cost after layer 6 (null when wiped).</summary>
-    public static ManaCost? EffectiveWard(GameObject obj, GameState state, CardDatabase cards)
+    /// <summary>Information for a player (TargetOption, PermanentView): what an opponent who targets this permanent will be asked to pay in all,
+    /// additional triggers included (603.2d). Not a price: ward triggers and is paid as it resolves. Null: no ward.</summary>
+    public static ManaCost? WardPayment(GameObject obj, GameState state, CardDatabase cards)
     {
-        ManaCost? total = null;
-        if (TryEffectiveDef(obj, state, cards, out var def) && def?.WardCost != null && !AbilityWiped(obj, state, cards)) total = def.WardCost;
-        // 0.3.36: granted ward (Brotherhood Regalia), canonical "ward:{cost}" in layer 6. Several instances: summed into one cost,
-        // a declared approximation of 702.21a's separate triggers (D29, D69: it differs only for a player who can pay one but not all).
-        foreach (var k in EffectiveKeywords(obj, state, cards).Where(k => k.StartsWith(Keywords.WardPrefix, StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal))
-        {
-            var w = ManaCost.Parse(k.Substring(Keywords.WardPrefix.Length));
-            total = total == null ? w : Costs.Add(total, w);
-        }
-        return total;
+        var each = WardCosts(obj, state, cards);
+        if (each.Count == 0) return null;
+        int times = 1 + ExtraTriggers(obj.Id, state, cards);
+        return Enumerable.Repeat(each, times).SelectMany(x => x).Aggregate(Costs.Add);
     }
 
     /// <summary>Effective P/T after layers 7a/7b/7c + 7d counters: definePT

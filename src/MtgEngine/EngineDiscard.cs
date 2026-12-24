@@ -204,6 +204,7 @@ public sealed partial class GameEngine
     private bool RecheckEffectChoiceAfterLeave(DecisionRequest? asked, int leaver)
     {
         var ec = _effectChoice!;
+        if (ec.Effect.Unless != null) return RecheckUnlessAfterLeave(ec, asked, leaver); // ward (800.4a, 800.4f)
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
         if (IsPlayerSacrifice(ec.Effect) && ec.Run.Controller == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; } // E9b (800.4a): the ability left with its controller
         if (ec.Effect.Effect == CardEffect.Proliferate) return AskProliferate(ec, asked); // E9b: asked again without the leaver

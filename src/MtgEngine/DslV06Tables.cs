@@ -645,6 +645,7 @@ public sealed record V06Tables(
                         ["entered"] = Enum(new[] { "tapped", "untapped" }) with { Since = DslVocabulary.Batch2Since }, // 0.3.37: "if it entered untapped" (self entersBattlefield)
                         ["atLeast"] = Int(false, 2) with { Since = DslVocabulary.Batch3Since }, // 0.3.38 (v0.27, §5; 508.3d): attacks with at least N matching attackers (once)
                         ["orCopied"] = new("bool", Since: DslVocabulary.Batch7bSince), // batch 7b: castSpell "cast or copy" (707.10, 603.2c)
+                        ["nth"] = Int(false, 1) with { Since = DslVocabulary.Batch10Since }, // castSpell: the caster's Nth matching spell this turn
                         ["amountAtLeast"] = Int(false, 1) with { Since = DslVocabulary.Batch4Since }, // 0.3.42 (v0.28, §1.6): deals N or more damage (any source)
                     }),
                 },
@@ -825,6 +826,8 @@ public sealed record V06Tables(
             new("castSpellSourceIsSpell", "ability", "implies", new[] { M("trigger.on", "eq", "\"castSpell\"") }, new[] { M("trigger.source.of", "eq", "\"spell\"") }),
             new("castSpellNotInOrOn", "ability", "forbids", new[] { M("trigger.on", "eq", "\"castSpell\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("orCopiedNeedsCastSpell", "ability", "forbids", new[] { M("trigger.orCopied", "present"), M("trigger.on", "ne", "\"castSpell\"") }, Array.Empty<Match>()), // batch 7b
+            new("nthNeedsCastSpell", "ability", "forbids", new[] { M("trigger.nth", "present"), M("trigger.on", "ne", "\"castSpell\"") }, Array.Empty<Match>()), // "their first spell each turn"
+            new("nthNotWithOrCopied", "ability", "forbids", new[] { M("trigger.nth", "present"), M("trigger.orCopied", "present") }, Array.Empty<Match>()), // a copy isn't cast (707.10)
             new("aloneNeedsAttacks", "ability", "forbids", new[] { M("trigger.alone", "present"), M("trigger.on", "ne", "\"attacks\"") }, Array.Empty<Match>()),
             new("aloneNotWithOrOn", "ability", "forbids", new[] { M("trigger.alone", "present"), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             // 0.3.38 (v0.27, §5; 508.3d): "whenever you attack with at least N [selector]": attacks, a watched attacker, one trigger.
@@ -1117,7 +1120,7 @@ public sealed record V06Tables(
         ["castSource"] = new Dictionary<string, object> { ["event"] = "castSpell", ["of"] = "spell", ["fields"] = CastSourceFields, ["since"] = DslVocabulary.Batch2Since },
         // 0.3.37 (v0.26, §5.1, closes O-30): in a triggered ability, these nodes' `target` may be a chosen target of any controller, or a
         // player (`of` any = "any target", 115.4), with `mode` target and only these fields; chosen as the trigger is put on the stack
-        // (603.3d; ward is paid then from the controller's pool, D70) and checked again on resolution (608.2b).
+        // (603.3d) and checked again on resolution (608.2b).
         ["triggerTargetAny"] = new Dictionary<string, object> { ["nodes"] = TriggerTargetAnyNodes, ["of"] = new[] { "any", "permanent", "player" }, ["mode"] = "target",
             ["fields"] = TriggerTargetAnyFields, ["since"] = DslVocabulary.Batch2Since },
         // 0.3.37 (v0.26): a counter kind implemented only in these ability kinds (hone: triggered, 122.1j); others take every kind implemented.

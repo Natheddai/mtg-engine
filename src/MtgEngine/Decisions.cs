@@ -285,7 +285,12 @@ public sealed record ChooseWordRequest(int RequestId, int PlayerIndex, int Sourc
 /// than the defending player, in turn order from the controller); omitted otherwise.
 public sealed record OptionalEffectRequest(int RequestId, int PlayerIndex, int SourceStackId, int EffectIndex, string Description,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ForPlayer = null)
-    : DecisionRequest(RequestId, PlayerIndex, "OptionalEffect");
+    : DecisionRequest(RequestId, PlayerIndex, "OptionalEffect")
+{
+    /// <summary>PlayerApi 1.16.0 (702.21a, 118.12a): set = "pay this?" (ward; "unless that player pays"). PlayerIndex is the player who may pay, not
+    /// the ability's controller; "yes" pays, "no" lets the effect happen (Description says what). Omitted otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ManaCost? Cost { get; init; }
+}
 
 /// <summary>How much of each color pays the generic part of a mana cost (colored parts are fixed by the cost).</summary>
 /// 0.3.38 (D72): HybridAs = the half paid for each hybrid symbol (one option per payable way); ByRule = pay by the engine's default
@@ -474,8 +479,8 @@ public sealed record Rejection(string Reason)
     public override string ToString() => Reason;
 }
 
-/// <summary>E9a (PlayerApi 1.13.0, D91; 118.9, 601.2b): one way to pay. Kind: "printed" | "free". Cost: the mana part before increases,
-/// reductions and ward. PermittedBy: the permanent (or the card itself) that lets the player pay {0}. Affordable false is refused (I15).</summary>
+/// <summary>E9a (PlayerApi 1.13.0, D91; 118.9, 601.2b): one way to pay. Kind: "printed" | "free". Cost: the mana part before increases
+/// and reductions. PermittedBy: the permanent (or the card itself) that lets the player pay {0}. Affordable false is refused (I15).</summary>
 public sealed record AlternativeCostOption(string Kind, ManaCost Cost, bool Affordable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PermittedBy = null);
 /// <summary>E9a: which cost to pay, asked as an equip ability (SourceObjectId, AbilityIndex) or a spell (SpellObjectId) is announced. Cancelable.</summary>

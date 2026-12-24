@@ -568,7 +568,7 @@ public static class EventApplier
         for (int i = 0; i < players.Length; i++)
         {
             var pl = players[i];
-            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, CantCastThisTurn = false, ExtraLandsThisTurn = 0, Mana = pl.Mana.HasTagged ? ManaPool.Empty : pl.Mana }); // E10 (514.2): "until end of turn" is over
+            players = players.SetItem(i, pl with { LandsPlayedThisTurn = 0, SpellsCastThisTurn = 0, SpellIdsCastThisTurn = null, CantCastThisTurn = false, ExtraLandsThisTurn = 0, Mana = pl.Mana.HasTagged ? ManaPool.Empty : pl.Mana }); // E10 (514.2): "until end of turn" is over
             // 0.3.42 (§4)
         }
         var extra = s.ExtraTurns;
@@ -866,7 +866,7 @@ public static class EventApplier
             int key = so.CommanderKey ?? throw new InvalidOperationException($"Cast: {e.StackObjectId} from the command zone is not a commander.");
             p = p with { CommanderCasts = CommanderFolds.Bump(p.CommanderCasts, key) };
         }
-        p = p with { SpellsCastThisTurn = p.SpellsCastThisTurn + 1 }; // 0.3.42 (§4): every cast counts, countered or not
+        p = p with { SpellsCastThisTurn = p.SpellsCastThisTurn + 1, SpellIdsCastThisTurn = (p.SpellIdsCastThisTurn ?? ImmutableList<string>.Empty).Add(e.DefinitionId) }; // 0.3.42 (§4): every cast counts, countered or not
         var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets, ManaRiders: e.ManaRiders);
         return s with
         {

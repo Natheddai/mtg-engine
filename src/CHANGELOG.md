@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.59, ruling ENGINE-2026-12-23-e10-mana-dice-counts, E10: mana, dice and counted amounts (schema v0.42, D93)
+## [Unreleased] — 0.3.60, ruling ENGINE-2026-12-24-ward-trigger: ward as a triggered ability, Esper Sentinel (schema v0.42, D94)
+- Ward goes on the stack and is paid or counters; one new deck card; two equal wards are two: `reports/2026-12-24-a281586.md`.
+
+## 0.3.59, ruling ENGINE-2026-12-23-e10-mana-dice-counts, E10: mana, dice and counted amounts (schema v0.42, D93)
 - Nine deck cards, triggers that did too little, time per action back at 0.3.52's: `reports/2026-12-24-1fc4ede.md`.
 
 ## 0.3.58, ruling ENGINE-2026-12-23-e9b-triggers-mass-effects, E9b: triggers, targets and mass effects (schema v0.41, D92)

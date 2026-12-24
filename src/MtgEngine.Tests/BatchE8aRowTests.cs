@@ -252,9 +252,10 @@ public static partial class BatchE8aTests
         var pr = (PriorityActionRequest)eng.Pending!;
         Assert.True(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, "e8_kill"))).Ok, "cast");
         var options = ((TargetSelectionRequest)eng.Pending!).Options;
-        Assert.True(options.Where(x => x.Id == thorin).All(x => x.WardCost?.ToString() == "{1}"), "targeting Thorin costs {1} more (702.21a)");
+        Assert.True(options.Where(x => x.Id == thorin).All(x => x.WardCost?.ToString() == "{1}"), "what Thorin's ward will ask for (702.21a)");
         Assert.True(options.Single(x => x.Id == bear).WardCost == null, "your own Bear doesn't");
-        Settle(eng); Finish(eng);
+        LeaveForced.Ok(eng.SubmitDecision(new TargetSelectionResponse(eng.Pending!.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, thorin)))));
+        Settle(eng); Assert.Equal(1, eng.Log.OfType<TriggerPlacedEvent>().Count(t => t.TriggerName.Contains(" ward {1}")), "one grant, one ward trigger"); Finish(eng);
     }
     [MtgTest] public static void Test_E8a_Row2_ThorinWard() => ThorinWard();
     [MtgTest] public static void Test_E8a_Row2_LoaderOracleDescribe()
@@ -648,7 +649,7 @@ public static partial class BatchE8aTests
         Assert.Equal(2, eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.DefinitionId == "b4_thorin" && !t.Trigger.TriggerName.Contains("reflexive")), "the enter trigger twice");
         Assert.Equal(1, eng.Log.OfType<TriggerQueuedEvent>().Count(t => t.Trigger.TriggerName.Contains("reflexive")), "one attached the ring: its reflexive trigger once"); Finish(eng);
     }
-    /// <summary>Ward is a triggered ability (702.21a), collected as a cost (D29): a Dwarf's is paid twice.</summary>
+    /// <summary>Ward is a triggered ability (702.21a), so a Dwarf's triggers twice with extraTrigger; each is paid by itself (603.2d).</summary>
     private static void WardTwice()
     {
         var eng = Setup(8208, new[] { "e8_bear" }, new[] { "e8_echo", "e8_warded", "e8_wardbear" }, "e8_kill");
@@ -657,10 +658,11 @@ public static partial class BatchE8aTests
         LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(eng, 0, "e8_kill"))));
         var req = (TargetSelectionRequest)eng.Pending!; int dwarf = One(eng, "e8_warded", 1), mana = eng.State.Players[0].Mana.Total;
         Assert.Equal(("{2}", "{1}"), (req.Options.Single(o => o.Id == dwarf).WardCost?.ToString() ?? "", req.Options.Single(o => o.Id == One(eng, "e8_wardbear", 1)).WardCost?.ToString() ?? ""), "the Dwarf's twice, the Bear's once");
-        var seen = eng.Seat(0).View().Battlefield; // 0.3.56 (review b87e790, F1): the player view says what is charged
+        var seen = eng.Seat(0).View().Battlefield; // 0.3.56 (review b87e790, F1): the player view says what ward will ask for in all
         Assert.Equal(("{2}", "{1}"), (seen.Single(o => o.ObjectId == dwarf).WardCost?.ToString() ?? "", seen.Single(o => o.ObjectId == One(eng, "e8_wardbear", 1)).WardCost?.ToString() ?? ""), "the view shows the same");
         LeaveForced.Ok(eng.SubmitDecision(new TargetSelectionResponse(req.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, dwarf)))));
-        Settle(eng); Assert.False(OnBf(eng, dwarf), "destroyed"); Assert.Equal(mana - 2, eng.State.Players[0].Mana.Total, "{2} paid"); Finish(eng);
+        Settle(eng); Assert.False(OnBf(eng, dwarf), "destroyed"); Assert.Equal(mana - 2, eng.State.Players[0].Mana.Total, "{1} paid twice");
+        Assert.Equal(2, eng.Log.OfType<DecisionLoggedEvent>().Count(d => d.Request is OptionalEffectRequest { Cost: { } c } && c.ToString() == "{1}"), "asked twice, {1} each"); Finish(eng);
     }
     [MtgTest] public static void Test_E8a_Row10_Ward() => WardTwice();
     [MtgTest] public static void Test_E8a_Row10_Ablations()

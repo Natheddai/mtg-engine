@@ -354,7 +354,7 @@ public static class PlayerSurfaceTests
                 {
                     r.PayableChecked++;
                     var why = Complete(eng.TestFork(), pr, a, out bool interrupted);
-                    if (why != null && !why.StartsWith("ward:")) r.Bad($"{at}: payable {a.Type} {a.DefinitionId} failed: {why}");
+                    if (why != null) r.Bad($"{at}: payable {a.Type} {a.DefinitionId} failed: {why}");
                     continue;
                 }
                 if (a.Type is PriorityActionType.CastSpell or PriorityActionType.CastAdventure)
@@ -367,8 +367,8 @@ public static class PlayerSurfaceTests
                     bool tapped = nf.Log.Skip(nm).OfType<DecisionLoggedEvent>().Any(e => e.Request is ManaSourcesRequest);
                     if (why == null && !tapped) r.Bad($"{at}: {a.Type} {a.DefinitionId} marked not payable was cast with the pool");
                     else if (why == null && !a.Affordable) r.Bad($"{at}: {a.Type} {a.DefinitionId} marked not affordable was paid by tapping while paying");
-                    else if (why != null && !IsManaRefusal(why) && !why.StartsWith("ward:")) r.Bad($"{at}: not payable {a.DefinitionId} rejected, but not for mana: {why}");
-                    else if (why != null && a.Affordable && !why.StartsWith("ward:")) r.Bad($"{at}: affordable {a.DefinitionId} not paid by tapping while paying: {why}");
+                    else if (why != null && !IsManaRefusal(why)) r.Bad($"{at}: not payable {a.DefinitionId} rejected, but not for mana: {why}");
+                    else if (why != null && a.Affordable) r.Bad($"{at}: affordable {a.DefinitionId} not paid by tapping while paying: {why}");
                 }
                 else
                 {
@@ -390,7 +390,7 @@ public static class PlayerSurfaceTests
                     if (fail != null) { r.Bad($"{at}: plan for {a.Type} {a.DefinitionId} failed at a step: {fail}"); continue; }
                     r.PlansFollowed++;
                     var why = Complete(f, (PriorityActionRequest)f.Pending!, a, out bool intr2);
-                    if (why != null && !why.StartsWith("ward:")) r.Bad($"{at}: {a.Type} {a.DefinitionId} after its plan: {why}");
+                    if (why != null) r.Bad($"{at}: {a.Type} {a.DefinitionId} after its plan: {why}");
                 }
             }
             // Not affordable: activate every {T}-only mana source, every colour choice, and look for a leaf that pays.
@@ -471,8 +471,7 @@ public static class PlayerSurfaceTests
         return null;
     }
 
-    /// <summary>Submit <paramref name="a"/> and answer what follows until the action is done: targets (a cast's first option without a
-    /// ward cost; else "ward:"), costs (option 0), mana (the engine's default allocation, or option 0). Null on success, else the reason.</summary>
+    /// <summary>Submit <paramref name="a"/> and answer what follows until the action is done: targets (a cast's first option), costs (option 0), mana (the engine's default allocation, or option 0). Null on success, else the reason.</summary>
     /// <summary>A rejection for mana. 0.3.40 (D75): a cast or activation nothing can pay for is refused at its start with "Can't cast X:
     /// it costs …" / "Can't activate X: it costs …" (was "Insufficient mana …" at the payment step).</summary>
     internal static bool IsManaRefusal(string why) => why.Contains("Insufficient mana")
@@ -491,8 +490,7 @@ public static class PlayerSurfaceTests
             {
                 case TargetSelectionRequest ts:
                     {
-                        var opt = ts.Options.FirstOrDefault(o => o.WardCost == null);
-                        if (opt == null) return "ward: every target has ward";
+                        var opt = ts.Options[0];
                         res = f.SubmitDecision(new TargetSelectionResponse(ts.RequestId, ts.PlayerIndex, ImmutableArray.Create(new Target(opt.Type, opt.Id))));
                         break;
                     }
@@ -642,7 +640,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.15.0", PlayerApi.Version);
+        Assert.Equal("1.16.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

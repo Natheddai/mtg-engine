@@ -1,0 +1,30 @@
+{
+ "schemaVersion": "0.42",
+ "cards": [
+  {
+   "id": "esper_sentinel",
+   "oracleId": "5def9f38-0a0b-4e8d-9f9d-29dcb46520b4",
+   "name": "Esper Sentinel",
+   "manaCost": "{W}",
+   "types": ["Artifact", "Creature"],
+   "subtypes": ["Human", "Soldier"],
+   "power": 1,
+   "toughness": 1,
+   "text": "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power.",
+   "abilities": [
+    {
+     "kind": "triggered",
+     "trigger": { "on": "castSpell", "source": { "of": "spell", "controller": "opponent", "notTypes": ["Creature"] }, "nth": 1 },
+     "effects": [
+      {
+       "node": "draw",
+       "count": 1,
+       "target": { "of": "player", "controller": "you" },
+       "unless": { "player": "triggerPlayer", "pays": { "generic": { "kind": "statOf", "stat": "power", "of": "source" } } }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -509,7 +509,8 @@ public sealed partial class GameEngine
             foreach (var tr in EffectHooks.EffectiveTriggers(w, State, Cards))
             {
                 if (tr.Source == null || !tr.On(TriggerEvent.CastSpell) || (copied && !tr.OrCopied)) continue; // batch 7b: a copy only for "cast or copy"
-                if (!Selectors.Matches(Batch7bAmounts.Bind(tr.Source, w), spell, new SelectorContext(wid, wctl, host))) continue;
+                var ctx = new SelectorContext(wid, wctl, host);
+                if (!Selectors.Matches(Batch7bAmounts.Bind(tr.Source, w), spell, ctx) || !IsNthThisTurn(tr, Batch7bAmounts.Bind(tr.Source, w), caster, ctx)) continue;
                 QueueOne(tr, wdef, wid, WatcherController(w, wctl, host), seq, EffectHooks.LastKnownOf(w, State, Cards), "cast trigger", spell.Id, caster);
             }
         }
@@ -539,8 +540,9 @@ public sealed partial class GameEngine
 
     /// <summary>becomesTarget (601.2i spells, 602.2b activated, 603.3d triggered; INT-24): once per targeted permanent per spell or
     /// ability (603.2c), if the spell or ability's controller matches `by` (relative to the trigger's controller). The trigger player is
-    /// that controller. A copy given targets and a changed target never fire it (D70: no source yet; SpellCopiedEvent is not watched).</summary>
-    private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets, bool bySpell = false)
+    /// that controller. A copy's targets become targets too (Dormant Gomazoa, Wizards ruling 2010-06-15; D94); no effect changes a target yet (O-44).
+    /// <paramref name="stackId"/>: the spell or ability, for ward.</summary>
+    private void DetectTargetTriggers(int seq, int byPlayer, ImmutableArray<Target> targets, int stackId, bool bySpell = false)
     {
         if (targets.IsDefaultOrEmpty) return;
         var ids = targets.Where(t => t.Type == TargetType.Permanent).Select(t => t.Id).Distinct().ToList();
@@ -553,6 +555,7 @@ public sealed partial class GameEngine
                 foreach (var tr in EffectHooks.EffectiveTriggers(o, State, Cards))
                     if (tr.Source == null && tr.On(TriggerEvent.BecomesTarget) && ByOk(tr.By, byPlayer, ctl, bySpell))
                         QueueOne(tr, def, tid, ctl, seq, EffectHooks.LastKnownOf(o, State, Cards), "becomes the target", tid, byPlayer);
+                QueueWards(o, def, byPlayer, seq, stackId);
             }
         }
         foreach (var wid in State.Battlefield.ToArray())

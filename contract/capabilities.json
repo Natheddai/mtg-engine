@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.59",
+  "engine": "0.3.60",
   "dsl": "0.42",
   "dslAccepted": [
     "0.1",
@@ -4458,6 +4458,13 @@
                 "required": false,
                 "nonEmpty": false,
                 "since": "0.37"
+              },
+              "nth": {
+                "type": "int",
+                "required": false,
+                "min": 1,
+                "nonEmpty": false,
+                "since": "0.42"
               },
               "amountAtLeast": {
                 "type": "int",
@@ -10452,6 +10459,39 @@
         "then": []
       },
       {
+        "id": "nthNeedsCastSpell",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "trigger.nth",
+            "op": "present"
+          },
+          {
+            "path": "trigger.on",
+            "op": "ne",
+            "value": "castSpell"
+          }
+        ],
+        "then": []
+      },
+      {
+        "id": "nthNotWithOrCopied",
+        "scope": "ability",
+        "kind": "forbids",
+        "if": [
+          {
+            "path": "trigger.nth",
+            "op": "present"
+          },
+          {
+            "path": "trigger.orCopied",
+            "op": "present"
+          }
+        ],
+        "then": []
+      },
+      {
         "id": "aloneNeedsAttacks",
         "scope": "ability",
         "kind": "forbids",
@@ -11783,6 +11823,7 @@
         "$counter": "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         "$counterRows": "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
         "$die": "an integer, 2 or more",
+        "$generic": "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
         "$n": "an integer, 1 or more",
         "$nat": "an integer, 0 or more",
         "$otherColors": "a non-empty array of different colours (W U B R G)",
@@ -11855,6 +11896,27 @@
               "target": {
                 "controller": "you",
                 "of": "player"
+              }
+            }
+          ]
+        },
+        {
+          "name": "drawUnlessPaid",
+          "kind": "triggered",
+          "since": "0.42",
+          "effects": [
+            {
+              "node": "draw",
+              "count": "$n",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "unless": {
+                "player": "triggerPlayer",
+                "pays": {
+                  "generic": "$generic"
+                }
               }
             }
           ]
@@ -12004,6 +12066,10 @@
         "entersBattlefield",
         "isDealtDamage",
         "leavesBattlefield"
+      ],
+      "playerEvents": [
+        "becomesTarget",
+        "castSpell"
       ]
     },
     "triggerAddManaNot": [

@@ -316,6 +316,9 @@ public static class Describe
     /// damage to the trigger's player.</summary>
     private static string? EffectClause(AbilityEffect e, string name, CardDatabase? db, string? targetSpec, string? eventKind)
     {
+        if (e.Unless is { } u) // 118.12a
+            return EffectClause(e with { Unless = null }, name, db, targetSpec, eventKind) is { } does
+                ? $"{does} unless that player pays {u.Mana ?? "{X}, where " + AmountTail(u.Generic!, name)[..^1]}" : null;
         string amount = e.Amount != null ? "X" : NumberWord(e.Value);
         // E10: "that many", "the result" (603.2, 706.2)
         if (e.Amount?.Kind == "eventAmount" && e.Effect == CardEffect.DrawCards) return "draw that many cards";
@@ -1038,6 +1041,11 @@ public static class Describe
         var s = t.Source!;
         if (t.Event == TriggerEvent.CastSpell)
         {
+            if (t.Nth > 0) // "Whenever an opponent casts their first noncreature spell each turn"
+            {
+                string nth = t.Nth switch { 1 => "first", 2 => "second", 3 => "third", 4 => "fourth", 5 => "fifth", _ => $"{t.Nth}th" };
+                return $"Whenever {s.Controller switch { "you" => "you cast your", "opponent" => "an opponent casts their", _ => "a player casts their" }} {nth} {Noun(s with { Controller = null }, false)} each turn";
+            }
             string who = s.Controller switch { "you" => t.OrCopied ? "you cast or copy" : "you cast", "opponent" => t.OrCopied ? "an opponent casts or copies" : "an opponent casts", _ => t.OrCopied ? "a player casts or copies" : "a player casts" };
             return $"Whenever {who} {ANoun(s with { Controller = null }, false)}";
         }

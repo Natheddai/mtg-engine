@@ -159,7 +159,7 @@ public sealed partial class GameEngine
 
     // ------------------------------------------------------------------ legality (offer and submit)
     // map: cost sacrifice, cost discard, cost removeCounters
-    /// <summary>Null when the ability can be activated now (targets and ward aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
+    /// <summary>Null when the ability can be activated now (targets aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
     private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false, bool withSources = false, bool printedOnly = false)
     {
         if (!TryAbility(objId, idx, out var o, out var def, out var ab)) return $"Object {objId} has no activated ability #{idx}.";
@@ -201,7 +201,7 @@ public sealed partial class GameEngine
         if (k.PayLife > 0 && State.Players[player].Life < k.PayLife) return $"Can't pay {k.PayLife} life with {State.Players[player].Life} (119.4).";
         if (k.SacrificeSelector != null && SacrificeCandidates(player, k.SacrificeSelector).Length < k.SacrificeCount) return $"{name}: you control {(k.SacrificeCount == 1 ? "nothing" : "too few permanents")} to sacrifice for its cost (118.3, 701.21a).";
         // D53. 0.3.22 (ruling 11dcff7, 601.2c then 601.2f via 602.2b): a targeted ability is priced per target (a modifier may
-        // depend on the target, and ward is per target), so its affordability is AbilityTargetOptions' (some legal target makes it
+        // depend on the target), so its affordability is AbilityTargetOptions' (some legal target makes it
         // payable), which every caller checks. An untargeted ability is priced here.
         // 0.3.36 (F3 of 9907b3c-review, 601.2g via 602.2b): at activation (withSources) an untargeted non-mana ability is refused only
         // when the pool plus the payer's {T}-only sources can't pay it, like a targeted one (AbilityTargetOptions); the priority offer
@@ -229,7 +229,7 @@ public sealed partial class GameEngine
     private ManaCost TotalAbilityCost(int sourceId, ActivatedDef ab, ImmutableArray<Target> targets, int player)
         => Costs.AbilityTotal(State, Cards, player, sourceId, ab, targets); // D53: one function
 
-    /// <summary>Every legal target for which the activation can still be completed (its total cost, ward included, is payable).
+    /// <summary>Every legal target for which the activation can still be completed (its total cost is payable).
     /// 0.3.34 (ruling 84d2701, 601.2c, D68): payable with the pool plus the payer's {T}-only mana sources (asked for at 601.2g),
     /// not the pool alone; the pool-only list is PoolPayableTargetOptions (the offer and Payable keep it).</summary>
     private ImmutableArray<TargetOption> AbilityTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
@@ -591,6 +591,7 @@ public sealed partial class GameEngine
         // 0.3.51 (v0.35, E6b; 608.2c): an effect's own condition, read as the effect is reached (Blacksmith's Skill, the Hammer).
         if (e.If is { } cond && (TestB6bAblation & B6bAblation.IfIgnored) == 0 && !EffectIfHolds(run, cond))
             return RunAbilityEffects(run, i + 1, final);
+        if (e.Unless != null) return RunUnless(run, e, new AbilityEffectsTail(run, i + 1, final)); // 118.12a
         if (e.Optional)
         {
             // 603.5/608.2d: asked as it is reached. A controller who left can't choose: the effect isn't performed (INT-11: the rest
@@ -638,6 +639,8 @@ public sealed partial class GameEngine
             case CardEffect.DiscardHand: // E10 (701.9a)
             case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
+            case CardEffect.CounterStackItem: // ward (701.6a)
+                return RunCounterStackItem(run, e, next);
             case CardEffect.DoubleCounters: // E10 (701.10e)
                 return RunDoubleCounters(run, next);
             case CardEffect.DrawCards or CardEffect.DamageAny or CardEffect.AddMana when e.Amount?.Kind is "discardedThisWay" or "eventAmount" or "count" && e.Value <= 0 && (e.Amount.Kind != "count" || e.Effect == CardEffect.AddMana):

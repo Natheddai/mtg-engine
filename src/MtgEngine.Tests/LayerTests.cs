@@ -247,7 +247,7 @@ public static class LayerTests
     {
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         var root = doc.RootElement;
-        Assert.Equal("0.3.59", root.GetProperty("engine").GetString());
+        Assert.Equal("0.3.60", root.GetProperty("engine").GetString());
         var statics = root.GetProperty("staticEffects").EnumerateArray().Select(e => e.GetString()).ToHashSet();
         // 0.2.9 rename-with-compat: modifyPT is the only 7c dispatch name. The old
         // "pump" spelling is a loader parsing alias, not a capability — it must
@@ -372,7 +372,7 @@ public static class LayerTests
             TestHelpers.Deck(("island", 28), ("ward_mage", 4)), 906);
         TestHelpers.SetupCreature(eng, 0, "t_hum");
         int mage = TestHelpers.SetupCreature(eng, 1, "ward_mage");
-        Assert.Null(EffectHooks.EffectiveWard(eng.State.Objects[mage], eng.State, db),
+        Assert.Null(EffectHooks.WardPayment(eng.State.Objects[mage], eng.State, db),
             "Humility must strip ward");
         // Exact-mana proof: three untapped swamps pay {1}{B}{B} but not {1}{B}{B}+{2}.
         TestHelpers.DrawUntilHas(eng, 0, "murder", 1);

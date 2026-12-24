@@ -1,12 +1,12 @@
-# Player surface (`PlayerApi` 1.15.0)
+# Player surface (`PlayerApi` 1.16.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
 ruling f6653ff, written in below; the surface stays 1.0.0 because nothing had shipped. **1.1.0 (engine 0.3.34, ruling 84d2701,
 D68):** mana abilities while paying, `ManaSourcesRequest`/`ManaSourcesResponse` (§4a); additive. **1.1.1 (engine 0.3.37, ruling
 6233943 §9 Q3, D70):** an untargeted activation may tap mana sources while paying (F3, 601.2g; engine 0.3.36), and a triggered
-ability's `AbilityTargetsRequest` may offer a player or a permanent of any controller; a warded option carries its `WardCost`,
-paid from the pool as the trigger is put on the stack (an unaffordable one is not offered); additive. **1.2.0 (engine 0.3.38,
+ability's `AbilityTargetsRequest` may offer a player or a permanent of any controller; a warded option carries its `WardCost`
+(information only since 1.16.0); additive. **1.2.0 (engine 0.3.38,
 ruling 41a321a, D71-D73):** `EntryChoiceRequest` (a choice made as a permanent enters: reveal, copy, creature type, color);
 tagged mana (`ManaPool.Tagged` piles of `ManaPile`, `ManaPaymentResponse.FromPiles`); hybrid costs (`ManaAllocation.HybridAs`,
 `ManaAllocation.ByRule`, `ManaPaymentResponse.HybridAs`); `ManaChoiceRequest.Combinations`; `PermanentView.Chosen` and
@@ -64,6 +64,9 @@ who doesn't control the resolving ability. Additive; Play must answer them at it
 **1.15.0 (engine 0.3.59, ruling ENGINE-2026-12-23-e10-mana-dice-counts, D93):** no new request. `ManaPile.Kept`: this mana isn't lost as
 steps and phases end, until the turn ends. A mana ability may now roll a die as it is used, also while paying (Vexing Puzzlebox); planning and
 previews never roll. `ManaChoiceRequest.Amount` can be a counted number, and an `AttackCostRequest` can ask for mana per enchantment. Additive.
+**1.16.0 (engine 0.3.60, ruling ENGINE-2026-12-24-ward-trigger, D94):** ward is a triggered ability. No new request; a new question: `OptionalEffectRequest.Cost`, "pay
+this, or the effect happens", §4k. **It goes to a player who doesn't control the ability**: for ward, whoever controls the spell or ability that targeted the
+creature. `WardCost` is information, never part of a price: every legal target is offered, whatever the seat can pay. Additive; Play must answer it at its next re-pin (P5).
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -185,7 +188,7 @@ public sealed record PermanentView(
     ImmutableArray<string> Types, ImmutableArray<string> Subtypes, ImmutableArray<string> Colors,
     int? Power, int? Toughness,          // null unless it is a creature now
     ImmutableArray<string> Keywords,     // effective keywords after layer 6 (abilities removed → empty), ordinal order
-    ManaCost? WardCost,                  // 702.21: the ward cost a spell or ability of an opponent must pay; null = no ward
+    ManaCost? WardCost,                  // 702.21: what ward will ask an opponent's spell or ability for as it resolves, all instances added up (information, no part of a price); null = no ward
     int? CommanderKey,                   // set on a commander card (903.3), command-zone mode
     int? AttackingPlayer,                // the player it is attacking (508.1); null if it is not attacking
     ImmutableArray<int> BlockingAttackers, // the attackers it blocks (509.1); empty if it is not blocking
@@ -273,7 +276,7 @@ None of them is serialized: requests are logged inside `DecisionLoggedEvent`, an
 | `Pass`, `PlayLand`, `ActivateManaAbility` | true (plain mana abilities have no mana cost) |
 | `CastSpell` | `Costs.CastTotal(…)` is payable: printed cost, cost modifiers, the commander tax from the command zone (903.8). **Untargeted.** |
 | `CastAdventure` | `Costs.SpellTotal(…, the Adventure's definition, no targets)` is payable. |
-| `ActivateAbility` | its untargeted total (`Costs.AbilityTotal`), or for a targeted ability some target's total (ward included), is payable. |
+| `ActivateAbility` | its untargeted total (`Costs.AbilityTotal`), or for a targeted ability some target's total, is payable (ward is never in it). |
 
 **`Affordable`** (ruling f6653ff item 3): the total `Payable` uses can be paid by the pool plus a plan of the seat's mana
 sources:
@@ -303,10 +306,10 @@ sources:
 
 What none of this promises:
 - **A plan staying valid after another action changes the board** (a step can trigger something, a land can leave).
-- **Ward and other target-dependent costs on casts.** A payable or affordable *targeted* cast can still meet a ward cost
-  after its targets are chosen (702.21a); if the pool cannot pay the new total, the engine rejects the payment. That is
-  the program's risk; the information to judge it is on the view (`PermanentView.WardCost`) and on the target request
-  (`TargetOption.WardCost`). An activation's target options are those the pool plus the seat's sources pay for (§4a).
+- **Ward.** A spell or ability that targets an opponent's permanent with ward is put on the stack like any other; ward then triggers and,
+  as it resolves, asks the caster to pay (§4k). If they can't or don't, the spell or ability is countered and what it cost stays paid. The
+  information to judge it is on the view (`PermanentView.WardCost`) and on the target request (`TargetOption.WardCost`): keep that much back.
+- **Other target-dependent costs on casts.** If the pool cannot pay the total with the chosen targets, the engine refuses them. An activation's target options are those the pool plus the seat's sources pay for (§4a).
 - Non-mana costs and timing are already conditions of being offered.
 
 ## 4a. Mana abilities while paying (1.1.0: `ManaSourcesRequest`, CR 601.2c, 601.2g, 605.3a)
@@ -316,7 +319,7 @@ public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost
     ImmutableArray<int> Suggested, int? HandCardId, int? SourceObjectId, int? AbilityIndex);
 public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen);
 ```
-- **An activation's target options** (`AbilityTargetsRequest`) are the legal targets whose total (ward included) the pool
+- **An activation's target options** (`AbilityTargetsRequest`) are the legal targets whose total the pool
   **plus the seat's {T}-only mana sources** (the sources of §4) pays, not the pool alone. `Payable`, `Affordable` and
   `ManaPlan` on the priority action keep their §4 meaning (pool alone for `Payable`). Declared approximation D68: the full
   rule offers every legal target (601.2c) and reverses an unpayable announcement (734); an activation's target no source
@@ -328,7 +331,7 @@ public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, Immutab
   `ManaPlan` follower) never sees one. 1.4.0: a cast or activation whose shortfall no source covers never gets here. It is
   refused at its start, nothing staged or logged and the priority request still pending, with one message such as `Can't cast
   Blade Test: it costs {1}{W}, your pool is empty, and you have no untapped mana source the engine can use. If you have another
-  way to make mana, make it first.` A cast target whose total (ward and other target-dependent costs) can't be paid is refused
+  way to make mana, make it first.` A cast target whose total (a target-dependent cost) can't be paid is refused
   at the target prompt with `Can't cast <name> targeting <targets>: …`; the prompt stays open. A spell that a target-dependent
   reduction could make cheaper is not refused at its start; its chosen target is checked instead. The engine never leaves a
   payment request pending that its projected pool can't pay (checked in `FuzzTests.ValidateState`).
@@ -471,7 +474,7 @@ All of these go only to the controller of the resolving ability, and none can be
 ## 4i. Which cost to pay (1.13.0; D91)
 **`AlternativeCostRequest`** (118.9, 601.2b): asked first, before targets, when you may pay {0} rather than an equip ability's cost (Kíli, Bruenor,
 Forge Anew: `SourceObjectId`, `AbilityIndex`) or rather than a spell's mana cost (Flawless Maneuver: `SpellObjectId` set, `AbilityIndex` -1).
-`Options` are `free` and `printed`, each with `Cost` (before tax, increases, reductions and ward), `Affordable` and, for `free`, `PermittedBy`.
+`Options` are `free` and `printed`, each with `Cost` (before tax, increases and reductions), `Affordable` and, for `free`, `PermittedBy`.
 Answer `AlternativeCostResponse(OptionIndex)` with an affordable one; an unaffordable one is refused and asked again. Cancelable. Paying the
 printed cost still uses up the turn's first equip. `Payable` and `Affordable` of the offered action are true when either way is.
 
@@ -483,6 +486,14 @@ printed cost still uses up the turn's first equip. `Payable` and `Affordable` of
   request per opponent with a legal target, in turn order, `Min` 0; `ForPlayer` is that opponent's seat. Null, and left out of the JSON, otherwise.
 - **`ChooseObjectsRequest` for "that player sacrifices a permanent of their choice"** (701.21a; Michiko Konda): sent to the player who
   sacrifices, not to the ability's controller; `Options` are the permanents that player controls. With one it isn't asked.
+
+## 4k. "Unless that player pays" (1.16.0; D94)
+**`OptionalEffectRequest.Cost`** (118.12a; ward, 702.21a; Esper Sentinel): a `ManaCost`, null and left out of the JSON on every other "you may". Set, the request
+means: pay this now, or the effect happens. `PlayerIndex` is the player who may pay, not the controller of the resolving ability (`SourceStackId`); `Sentence` says
+what happens if they don't. Answer `OptionalEffectResponse(true)` to pay: from the pool, else a `ManaSourcesRequest` or `AbilityManaPaymentRequest` with
+`SourceStackId` follows, as in §4h. `false` declines. A Treasure or another {T} mana source may be used for it; one with a mana cost of its own can't.
+- **Ward** asks once for each ward that triggered, each by itself. One not paid counters the spell or ability; the others then ask nothing.
+- Not asked: a cost the player can't pay, and a spell or ability that is already gone. {0} is asked (Esper Sentinel at power 0 or less).
 
 ## 5. Runner checks without `State`
 ```csharp

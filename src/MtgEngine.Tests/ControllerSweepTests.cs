@@ -205,8 +205,8 @@ public static partial class PerchanceTriggerTests
     {
         var r = Both(StoredCtl.Protection, () => TargetStolen(SwWard, 9806));
         Console.WriteLine($"  I23 ablation Protection (ward 9): Alice {r.Ablated.AliceOk}, Bob {r.Ablated.BobOk} (live {r.Live.AliceOk}, {r.Live.BobOk})");
-        Assert.True(r.Live == (true, false), "702.21a: ward {9} taxes Bob (an opponent of its controller), not Alice");
-        Assert.True(r.Ablated.BobOk && !r.Ablated.AliceOk, "ablation: the tax falls on Alice instead");
+        Assert.True(r.Live == (true, false), "702.21a: ward {9} triggers for Bob's spell (an opponent of its controller) and counters it, not for Alice's");
+        Assert.True(r.Ablated.BobOk && !r.Ablated.AliceOk, "ablation: it triggers for Alice's instead");
     }
 
     // ------------------------------------------------------------------ group Actions (602.2, 605.3a)

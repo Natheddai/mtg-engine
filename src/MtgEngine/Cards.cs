@@ -89,6 +89,8 @@ public enum CardEffect
     DoubleCounters,
     /// <summary>E10 (701.9a): "discard your hand", as one event; how many cards is the run's "this way". List effect only.</summary>
     DiscardHand,
+    /// <summary>Counter the spell or ability with stack id AbilityEffect.StackItem (702.21a, 701.6a): ward's effect.</summary>
+    CounterStackItem,
     /// <summary>0.3.42 (v0.28, §5; 500.8): a triggered "after this phase, there is an additional combat phase" (Genji Glove): one
     /// ExtraPhaseAddedEvent at resolution. Its optional first part, "untap it" (the trigger object), rides in the trigger's Pump.</summary>
     ExtraCombat,
@@ -268,7 +270,22 @@ public sealed record AbilityEffect(
     // controls"): the player each chosen target (same index) was chosen for, stamped as it is put on the stack; rechecked on resolution.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? TargetPlayers = null,
     // E10 (500.5): addMana's "until end of turn, you don't lose this mana as steps and phases end" (a pile marked Kept).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool KeepMana = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool KeepMana = false,
+    // Ward (702.21a, 118.12a): "[this effect] unless that player pays [cost]"; and the stack id of the spell or ability a ward counters,
+    // stamped as the ward triggers (I7).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UnlessPays? Unless = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? StackItem = null);
+
+/// <summary>118.12a: the payment that stops an effect. Player: who may pay ("triggerPlayer", the trigger event's player). Mana: a fixed
+/// cost; or Generic: a generic cost worked out once as the ability resolves (608.2h).</summary>
+public sealed record UnlessPays(string Player,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mana = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Generic = null)
+{
+    /// <summary>The cost is plain mana (the only kind built). Whoever adds another kind: see GameEngine.RunUnless, which must then ask even
+    /// when the spell is already gone (118.12a).</summary>
+    [JsonIgnore] public bool IsPlainMana => Mana != null || Generic != null;
+}
 
 /// <summary>0.3.51 (v0.35, E6b; 608.2c): an effect's condition, read when the effect is reached. Kind "is": the ability's target (Of
 /// "target") is on the battlefield and matches Selector (JSON), derived characteristics (I21). Kind "compare": Left Op Right, two
@@ -396,7 +413,9 @@ public sealed record TriggerDef(
     // 0.3.42 (v0.28, §1.6): dealsDamage watcher over any source: one source's final damage to one recipient is at least this (0 = none).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AmountAtLeast = 0,
     // 0.3.45 (v0.29, §2): the keyword ability this trigger is the expansion of ("bushido"; read by a static's keywordValue amount).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeywordOf = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeywordOf = null,
+    // castSpell: the spell is its caster's Nth matching this trigger's source this turn ("their first noncreature spell each turn"; 0: any).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Nth = 0
 )
 {
     /// <summary>0.3.26: true when `e` is this ability's event or one of its further events (OrOn).</summary>

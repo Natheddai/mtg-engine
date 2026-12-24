@@ -49,11 +49,11 @@ public static partial class FuzzTests
         public readonly Dictionary<string, int> ShapesPlayed = new(StringComparer.Ordinal); // 0.3.55
         /// <summary>0.3.56 (review b87e790, F2): casts, and abilities used: a trigger put on the stack, an activation that uses it, or a spell that resolved.</summary>
         public readonly Dictionary<string, int> ShapesCast = new(StringComparer.Ordinal), ShapesUsed = new(StringComparer.Ordinal), ShapesFree = new(StringComparer.Ordinal); // ShapesFree (E9a): equips made for {0} by this permanent's leave
-        public int Games, Actions, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, DiceRolled, RollTrigger;
+        public int Games, Actions, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, WardPaid, WardCountered, DiceRolled, RollTrigger;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo} diceRolled={DiceRolled} rollTrigger={RollTrigger}";
+            $"FUZZ-REACH capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo} diceRolled={DiceRolled} rollTrigger={RollTrigger} wardPaid={WardPaid} wardCountered={WardCountered}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -412,7 +412,8 @@ public static partial class FuzzTests
             _ => ((int, int, int)?)null,
         };
         // 0.3.29: an OptionalEffectRequest <=> its answer is staged, for a stack item that is still there (or an ability mid-list).
-        var oeReq = eng.Pending is OptionalEffectRequest oq ? (oq.SourceStackId, oq.EffectIndex, oq.PlayerIndex) : ((int, int, int)?)null;
+        // A payment question (Cost set: ward, 118.12a) is an effect's choice, staged for the player who may pay.
+        var oeReq = eng.Pending is OptionalEffectRequest { Cost: null } oq ? (oq.SourceStackId, oq.EffectIndex, oq.PlayerIndex) : ((int, int, int)?)null;
         if (oeReq != eng.StagedOptional)
             throw new Exception($"Staging/pending mismatch: optional effect request {oeReq} vs staged {eng.StagedOptional}.");
         if (oeReq is { } oqv && oqv.Item1 >= 0 && !s.Stack.Any(st => st.StackId == oqv.Item1))
@@ -424,7 +425,7 @@ public static partial class FuzzTests
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
-        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, ProliferateRequest pl => pl.PlayerIndex, ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null } => eng.Pending.PlayerIndex, _ => null }; // 0.3.50: scry
+        int? ecReq = eng.Pending switch { OptionalEffectRequest { Cost: not null } pay => pay.PlayerIndex, DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, ProliferateRequest pl => pl.PlayerIndex, ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null } => eng.Pending.PlayerIndex, _ => null }; // 0.3.50: scry
         if (ecReq != eng.StagedEffectChoicePlayer)
             throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
@@ -860,6 +861,8 @@ public static partial class FuzzTests
                 if (seed % 8 is 4 or 6 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + (seed % 8 == 6 ? 3 : 0) + p)); foreach (var (l, n) in new[] { ("plateau", 14), ("forest", 4), ("island", 2) }) d.AddRange(Enumerable.Repeat(l, n)); }
                 // E10: the later groups in seed % 8 == 1, the same way (not 7: the only paused activation is there).
                 if (seed % 8 == 1 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + p, later: true)); d.AddRange(Enumerable.Repeat("plateau", 10)); }
+                // Ward (D94): Esper Sentinel, creatures with ward, removal to aim at them and mana to pay with, in seed % 8 == 2, the same way.
+                if (seed % 8 == 2 && !TestExcludeShapes) d.AddRange(WardDeck);
                 decks.Add(d);
             }
             GameEngine eng;
@@ -904,7 +907,7 @@ public static partial class FuzzTests
             // Earthquake Dragon ({14}{G}, "gy only") is in for its graveyard ability, so activating that is its play.
             if (reach != null) foreach (var e in eng.Log) if (e is AbilityActivatedEvent { Item.DefinitionId: ShapePrefix + "b6a3-quake" } aa)
                 reach.ShapesPlayed[aa.Item.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(aa.Item.DefinitionId) + 1;
-            if (reach != null && seed % 8 is 1 or 4 or 6) CountShapeUse(eng, reach);
+            if (reach != null && seed % 8 is 1 or 2 or 4 or 6) CountShapeUse(eng, reach);
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -940,6 +943,10 @@ public static partial class FuzzTests
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome != SpellOutcome.Fizzle)) reach.AbilityResolved++;
                 if (eng.Log.Any(e => e is SpellResolvedEvent sr && actIds.Contains(sr.StackId) && sr.Outcome == SpellOutcome.Fizzle)) reach.AbilityFizzled++;
                 if (seen.ActPause) reach.ActivationPaused++;
+                var wards = eng.Log.OfType<TriggerPlacedEvent>().Where(e => e.Pump?.List is { Length: 1 } l && l[0].Effect == CardEffect.CounterStackItem).Select(e => e.StackId).ToHashSet(); // 702.21a
+                var wardsCountering = eng.Log.OfType<SpellResolvedEvent>().Where(e => e.Outcome == SpellOutcome.Counter && wards.Contains(e.StackId)).Select(e => e.StackId).ToHashSet();
+                reach.WardCountered += wardsCountering.Count;
+                reach.WardPaid += eng.Log.OfType<DecisionLoggedEvent>().Count(e => e is { Request: OptionalEffectRequest { Cost: not null } wq, Response: OptionalEffectResponse { Use: true } } && wards.Contains(wq.SourceStackId) && !wardsCountering.Contains(wq.SourceStackId));
                 if (sawStolen) reach.Stolen++;                                                                    // 0.3.9 sweep
                 if (eng.Log.Any(e => e is ReplacementAppliedEvent ra && ra.ReplacementId < 0)) reach.EnterMod++;   // 0.3.10 C1: a self entry applied
                 if (eng.Log.Any(e => e is DecisionLoggedEvent dl && dl.Request is ReplacementOrderRequest rr && rr.CandidateReplacementIds.Any(x => x < 0))) reach.EnterModPaused++;
@@ -951,7 +958,7 @@ public static partial class FuzzTests
                 if (eng.Log.Any(e => e is TriggerQueuedEvent tq && tq.Trigger.TriggerName.EndsWith(" roll", StringComparison.Ordinal))) reach.RollTrigger++;
                 foreach (var oe in eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Response).OfType<OptionalEffectResponse>()) // 0.3.29
                     if (oe.Use) reach.OptionalYes++; else reach.OptionalNo++;
-                // 0.3.21: a payment request whose total is below / above the printed cost (untargeted spells, so no ward in it).
+                // 0.3.21: a payment request whose total is below / above the printed cost (untargeted spells).
                 var mprs = eng.Log.OfType<DecisionLoggedEvent>().Select(e => e.Request).OfType<ManaPaymentRequest>()
                     .Select(q => (q.Cost, Def: cardDb.Get(q.DefinitionId))).Where(x => x.Def.TargetsRequired == 0).ToList();
                 if (mprs.Any(x => x.Cost.Total < (x.Def.Cost ?? ManaCost.Zero).Total)) reach.CostReduced++;
@@ -1045,13 +1052,6 @@ public static partial class FuzzTests
                 {
                     // Mana-aware: filter CastSpell to payable only.
                     var mana = eng.State.Players[pr.PlayerIndex].Mana;
-                    // Ward surprise guard: targeted spells may cost ward (702.21) — skip them
-                    // while any ward permanent is on the battlefield (no cancel-cast exists).
-                    bool wardOut = eng.State.Battlefield.Any(id =>
-                    {
-                        if (!eng.State.Objects.TryGetValue(id, out var wo)) return false;
-                        return EffectHooks.EffectiveWard(wo, eng.State, eng.Cards) != null; // 0.3.36: a granted ward too (Regalia)
-                    });
                     var payable = new List<AvailableAction> { pr.Available[0] }; // pass always
                     foreach (var a in pr.Available.Skip(1))
                     {
@@ -1064,7 +1064,6 @@ public static partial class FuzzTests
                             var def = eng.Cards.Get(ho.DefinitionId);
                             var cost = Costs.CastTotal(eng.State, eng.Cards, pr.PlayerIndex, a.CardObjectId); // 0.3.21: the engine's total
                             if (!mana.CanPay(cost)) continue; // skip unpayable (no cancel-cast in Phase 1)
-                            if (def.NeedsTargets && wardOut) continue;
                         }
                         else if (a.Type == PriorityActionType.CastAdventure)
                         {
@@ -1073,7 +1072,6 @@ public static partial class FuzzTests
                             var adv = eng.Cards.Get(a.DefinitionId);
                             var cost = Costs.SpellTotal(eng.State, eng.Cards, pr.PlayerIndex, adv, ImmutableArray<Target>.Empty);
                             if (!mana.CanPay(cost)) continue;
-                            if (adv.NeedsTargets && wardOut) continue;
                         }
                         payable.Add(a);
                     }
@@ -1339,6 +1337,8 @@ public static partial class FuzzTests
         if (reach.SearchAnswered == 0) zero.Add("searchAnswered");
         if (reach.OptionalYes == 0) zero.Add("optionalYes"); // 0.3.29: both answers of "you may" are reached
         if (reach.OptionalNo == 0) zero.Add("optionalNo");
+        if (reach.WardPaid == 0) zero.Add("wardPaid"); // 702.21a: a ward was paid, and a ward countered something
+        if (reach.WardCountered == 0) zero.Add("wardCountered");
         if (reach.DiceRolled == 0) zero.Add("diceRolled"); // 0.3.30: a roll instruction was made, and a roll trigger was queued
         if (reach.RollTrigger == 0) zero.Add("rollTrigger");
         if (reach.CostReduced == 0) zero.Add("costReduced");
@@ -1349,7 +1349,7 @@ public static partial class FuzzTests
         Console.WriteLine("FUZZ-SHAPES " + string.Join(" ", ShapeIds.Select(i => i[ShapePrefix.Length..] + "=" + reach.ShapesPlayed.GetValueOrDefault(i))));
         Console.WriteLine("FUZZ-SHAPES-USE " + string.Join(" ", ShapeIds.Select(i => $"{i[ShapePrefix.Length..]}={reach.ShapesCast.GetValueOrDefault(i)}/{reach.ShapesUsed.GetValueOrDefault(i)}"))); // casts/abilities used
         zero.AddRange(ShapeIds.Where(i => !reach.ShapesPlayed.ContainsKey(i)));
-        zero.AddRange(ShapePool().Where(d => (d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9a-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e10-", StringComparison.Ordinal)
+        zero.AddRange(ShapePool().Where(d => (d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9a-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e10-", StringComparison.Ordinal) || d.Id.StartsWith(WardShapes, StringComparison.Ordinal)
                 || UsedSinceE10.Contains(d.Id))
             && HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
         zero.AddRange(ShapePool().Where(d => (d.RuleStatics?.Any(x => x.Node == "freeFirstEquip") == true) && !reach.ShapesFree.ContainsKey(d.Id)).Select(d => d.Id + " never gave a free equip")); // E9a
@@ -1398,15 +1398,18 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
+    /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>
+    private const string WardShapes = ShapePrefix + "ward-";
+    private static readonly string[] WardDeck = new[] { (WardShapes + "esper-sentinel", 4), ("fz_warded", 4), ("fz_shot", 6), ("plateau", 10) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static List<CardDefinition>? _shapes;
     internal static int Shard(ulong a, ulong b)
     {
         var reach = new Reach(); int bad = 0;
         for (ulong s = a; s < b; s++)
-            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 1 or 4 or 6)
+            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 1 or 2 or 4 or 6)
                 try { RunOneManaAwareSeed(s, reach); }
                 catch (Exception e) { bad++; Console.WriteLine($"BAD seed {s}: {(e.InnerException ?? e).GetType().Name} {e.Message} @ {string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(4).Select(x => x.Trim().Split(" in ")[0]))}"); }
         Console.WriteLine(reach);
@@ -1502,13 +1505,15 @@ public static partial class FuzzTests
          {"id":"e10_vein","oracleId":"e10-vein","name":"E10 Vein","types":["Land"],"abilities":[{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","color":"C","amount":3,"target":{"controller":"you","of":"player"}}]}]},
          {"id":"e10_recruit","oracleId":"e10-recruit","name":"E10 Recruit","manaCost":"{1}","types":["Artifact","Creature"],"subtypes":["Samurai"],"power":2,"toughness":1},
          {"id":"e9a_regent","oracleId":"e9a-regent","name":"E9a Regent","manaCost":"{4}","supertypes":["Legendary"],"types":["Artifact","Creature"],"subtypes":["Golem"],"power":2,"toughness":5},
+         {"id":"fz_warded","oracleId":"fz-warded","name":"Warded Bear","manaCost":"{W}","types":["Creature"],"subtypes":["Bear"],"power":2,"toughness":2,"abilities":[{"kind":"ward","costs":[{"cost":"mana","amount":"{1}"}]}]},
+         {"id":"fz_shot","oracleId":"fz-shot","name":"Test Shot","manaCost":"{R}","types":["Instant"],"spell":{"targets":"targetCreature","effects":[{"node":"damage","amount":2,"target":{"mode":"target","of":"permanent","types":["Creature"]}}]}},
          {"id":"e9a_blade","oracleId":"e9a-blade","name":"E9a Blade","manaCost":"{1}","supertypes":["Legendary"],"types":["Artifact"],"subtypes":["Equipment"],"abilities":[{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{1}"}]}]}]}
         """;
     internal static List<string> ShapeIds => ShapePool().Select(d => d.Id).ToList();
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
         List<CardDefinition> g;
         if (later)
         {

@@ -34,6 +34,7 @@ public sealed partial class GameEngine
     private SubmitResult SubmitOptionalEffect(OptionalEffectRequest req, OptionalEffectResponse resp)
     {
         if (_myriad is { } my && my.RequestId == req.RequestId) return SubmitMyriad(my, resp); // 0.3.42 (§9; 702.116a)
+        if (_effectChoice is { Effect.Unless: not null } uc && uc.Run.StackId == req.SourceStackId) return SubmitUnless(uc, resp); // ward (118.12a)
         var st = _optional;
         if (st == null || st.RequestId != req.RequestId) return SubmitResult.Fail("No matching optional effect in progress (stale request).");
         _optional = null;

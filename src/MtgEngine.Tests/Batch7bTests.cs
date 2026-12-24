@@ -217,7 +217,7 @@ public static class Batch7bTests
             int suit = One(eng, "thran_power_suit"), aura = One(eng, "t7_aurasuit"), gob = One(eng, "t7_goblin"), hum = One(eng, "t7_human");
             Equip(eng, suit, gob);
             Assert.Equal((3, 3), PT(eng, gob), "the Suit counts itself");
-            Assert.True(EffectHooks.EffectiveWard(eng.State.Objects[gob], eng.State, eng.Cards) is { } w && w == ManaCost.Parse("{2}"), "ward {2}");
+            Assert.True(EffectHooks.WardPayment(eng.State.Objects[gob], eng.State, eng.Cards) is { } w && w == ManaCost.Parse("{2}"), "ward {2}");
             Equip(eng, aura, gob);
             Assert.Equal((4, 4), PT(eng, gob), "a second Equipment: +2/+2; the Aura-only counter sees no Aura");
             Assert.Equal((2, 2), PT(eng, hum), "nothing attached");

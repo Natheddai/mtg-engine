@@ -156,7 +156,6 @@ public static class LeaveTests
     private static PriorityActionResponse PickPriority(GameEngine eng, PriorityActionRequest pr, Random rng)
     {
         var mana = eng.State.Players[pr.PlayerIndex].Mana;
-        bool wardOut = eng.State.Battlefield.Any(id => eng.State.Objects.TryGetValue(id, out var wo) && eng.Cards.TryGet(wo.DefinitionId, out var wd) && wd?.WardCost != null);
         var ok = new List<AvailableAction> { pr.Available[0] };
         foreach (var a in pr.Available.Skip(1))
         {
@@ -165,7 +164,7 @@ public static class LeaveTests
             {
                 if (!eng.State.Objects.TryGetValue(a.CardObjectId, out var ho)) continue;
                 var def = eng.Cards.Get(ho.DefinitionId);
-                if (!mana.CanPay(Costs.CastTotal(eng.State, eng.Cards, pr.PlayerIndex, a.CardObjectId)) || (def.NeedsTargets && wardOut)) continue;
+                if (!mana.CanPay(Costs.CastTotal(eng.State, eng.Cards, pr.PlayerIndex, a.CardObjectId))) continue;
             }
             ok.Add(a);
         }

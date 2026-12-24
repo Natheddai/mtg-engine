@@ -323,14 +323,14 @@ public static class CostModifierTests
         Finish(eng);
     }
 
-    /// <summary>Walkthrough §2 (D29): ward is added after the floor and is never reduced.</summary>
+    /// <summary>D94 (was Test_CM_WardAfterTheFloor, D29): ward is a triggered ability (702.21a), never part of a spell's cost.</summary>
     [MtgTest]
-    public static void Test_CM_WardAfterTheFloor()
+    public static void Test_CM_WardIsNoPartOfTheCost()
     {
         var eng = Setup(2, 7108, new[] { (0, new[] { "pearl_medallion" }), (1, new[] { "ward_mage" }) });
         int mage = LeaveForced.On(eng, 1, "ward_mage");
-        Is("{2}{W}", eng, 0, "c_bolt", "{W} - {1} floors at {W}, then ward {2}", new Target(TargetType.Permanent, mage));
-        Is("{W}", eng, 0, "c_bolt", "no target, no ward");
+        Is("{W}", eng, 0, "c_bolt", "{W} - {1} floors at {W}, whatever the target", new Target(TargetType.Permanent, mage));
+        Is("{W}", eng, 0, "c_bolt", "no target");
         Finish(eng);
     }
 

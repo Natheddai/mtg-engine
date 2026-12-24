@@ -78,7 +78,10 @@ public sealed record PlayerState(
     // E8a row 8 (305.2): additional land plays granted this turn (Explore), set by AdditionalLandEvent, ended at the next turn's start.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExtraLandsThisTurn = 0,
     // E8a row 1 (702.195a-b): the enduring story designation, set by EnduringStoryEvent and never removed.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasEnduringStory = false
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasEnduringStory = false,
+    // "Their first noncreature spell each turn": the definition ids of the spells this player cast this turn, in order (an Adventure as what was
+    // cast), folded from SpellCastEvent and cleared with SpellsCastThisTurn. Null when none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<string>? SpellIdsCastThisTurn = null
 )
 {
     public bool IsAlive => !HasLost && !HasLeft;

@@ -101,6 +101,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D91 | 0.3.57, E9a (equip and casting costs) | One staged question picks one way to pay ({0} or printed) before targets, and only the base cost changes; "first equip each turn" is a count on the player folded from the activation event; "triggers only once each turn" caps the number after additional triggers |
 | D92 | 0.3.58, E9b (triggers, targets and mass effects) | What "this way" and "when you do" refer to is read from the log of this ability's own events, never from what was matched; a target chosen for one player is stored with that player and rechecked against them; a comparison with the source's power becomes a number before the selector is matched; proliferate is one action over counts read first |
 | D93 | 0.3.59, E10 (mana, dice and counted amounts) | An effect list that no general rule covers is a listed pattern, judged and lowered whole; "that much" and "it" are accepted only on events that supply them, any other use is refused by name; kept mana is a pile with a flag the end of a step reads; exert is a set of players on the permanent, cleared by that player's untap step; planning counts but never rolls |
+| D94 | 0.3.60, ward as a triggered ability | Ward (702.21a) triggers once per instance, stamped with its cost, the payer and the stack id it counters; "[effect] unless that player pays" (118.12a) is one runner that asks that player as it resolves; replaces the ward parts of D29, D69, D70 and D92 |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -548,7 +549,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   only in part 1). `GameEngine.TotalCastCost` / `TotalAbilityCost` delegate to it; `WhyCannotActivate` reads it with no
   targets. Only `Costs` and `EffectHooks.EffectiveCostModifiers` read a card's cost modifiers. Pinned by
   `Test_Inv11_CostTotalsLiveInCosts` (IL scan with a control). (2) *Order* (INT-14): base + increases − reductions (generic
-  only in part 1), each component floored at {0}, then ward (D29), which no modifier changes. Ablations `ReductionsFirst`,
+  only in part 1), each component floored at {0}, then ward (D29; no longer a cost, D94), which no modifier changes. Ablations `ReductionsFirst`,
   `NoFloor`. (3) *Lock-in* (601.2f): the total is computed when the payment request is raised and stored in the staging
   (`PendingCast.LockedCost`, `PendingActivation.LockedCost`); the payment pays it. No new event: the request carries the cost
   and is logged (I8). (4) *Reads:* a static modifier is evaluated against its source's derived controller (I23) and a
@@ -784,7 +785,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   source that has left its zone, its printed colours (declared approximation, **O-42**, same class as O-41). (3) *Ward instances.*
   Granted and printed ward are summed into one cost at targeting (D29 keeps ward a cost). Declared approximation: in real Magic each
   instance triggers (702.21a), so a player who can pay one ward cost but not the sum may still cast the spell (it is cast, then
-  countered by the unpaid trigger: cast triggers happen and the card goes to the graveyard); the engine refuses the target.
+  countered by the unpaid trigger: cast triggers happen and the card goes to the graveyard); the engine refuses the target. [(3) replaced by D94.]
   (4) *Static conditions.* `while` on a static takes `host` (the Equipment's host matches a selector, printed characteristics),
   `turn` and `controls` with any selector (only on layer 5–7 nodes; a layer-2/4 static is rejected by name, 613.8); "you" is the
   source's controller read at use (109.5), and the owner for a static that works from the graveyard (`zone`, 113.6b; timestamp =
@@ -816,7 +817,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   a warded permanent under another player is offered only if its ward cost (D69 summing) can be paid from the trigger controller's
   pool; it is paid as the trigger is put on the stack (D29 timing). If every legal target of a mandatory trigger is unaffordable,
   the trigger is removed as with no legal target (603.3d). Declared approximation: no mana abilities can be activated during
-  placement, so mana not yet in the pool doesn't count (real Magic: the ward trigger would let the player pay later). (4) *Hone
+  placement, so mana not yet in the pool doesn't count (real Magic: the ward trigger would let the player pay later). [Replaced by D94.] (4) *Hone
   counters* (122.1j, INT-25): a counter kind on the object (`HoneCounters`, `CounterChangedEvent.Kind`), not an ability: `LayeredPT`
   adds +1/+0 per hone counter on each Equipment attached to the creature, so "lose all abilities" doesn't remove it and it ends when
   the Equipment moves, leaves or loses the counters. (5) *Intervening-if* (603.4): `controls` with any selector and `atLeast`, and
@@ -1077,7 +1078,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   graveyard (400.7e, 603.10a). (5) Sacrifice N asks one permanent at a time instead of listing sets, and pays all in one event (601.2h).
   (6) `extraTrigger` (603.2d) queues further instances through the same `QueueTrigger`, each with its own targets; in a simultaneous event
   they are counted when it closes; leaves triggers look back (603.10a); delayed and reflexive triggers never. A doubled ward is one cost
-  paid twice over (D29). (7) `castAsThoughFlash` (601.3b) and `HasLandPlayLeft` (305.2) are single readers for offer and check. Declared
+  paid twice over (D29) [two triggers, each paid by itself, since D94]. (7) `castAsThoughFlash` (601.3b) and `HasLandPlayLeft` (305.2) are single readers for offer and check. Declared
   limits: the player view shows a ward's plain cost when it is charged twice; cards returned from exile together are seen one at a time by
   "another enters" triggers; the manifest allows a triggered +1/+1 counter on a player with card types, which the loader refuses; a sacrifice
   count above 1 must be the ability's only cost; `castAsThoughFlash` has no `while`; the card that died returns only to hand. No per-card code (I9).
@@ -1113,7 +1114,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (5) Oathkeeper: the return judges the card in the graveyard as it resolves; the exile acts only on the same object still on the battlefield
   (400.7). (6) Proliferate reads every count before its first event; state-based actions follow the last (704.3); 704.5a and 704.5c are one check.
   Declared limits: ward on a trigger keeps D70's shortcut (paid from floating mana as the trigger is put on the stack; a target whose ward can't
-  be paid isn't offered), which differs from 702.21a and is queued as its own slice; myriad makes no copies once its source left the
+  be paid isn't offered), which differs from 702.21a and is queued as its own slice [built, D94]; myriad makes no copies once its source left the
   battlefield (D78; the rules copy it from last known information, 608.2h, 702.116a; pinned by a test); poison is the only player counter
   and no card gives the first one; planeswalkers and changelings are refused by name. No per-card code (I9).
 - 2026-12-24 (0.3.59, E10) — **D93.** *Mana, dice and counted amounts.*
@@ -1128,3 +1129,18 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   declaration (508.1h). Speed: the storied check first asks whether any permanent could be storied, and the controller is read without building the
   type lists. Declared limits: the shapes are taken only as listed; no replacement effect doubles counters yet, so 701.10e's second sentence has no
   test; planeswalkers aren't built, so "or planeswalkers you control" (Sphere of Safety) has nothing to act on. No per-card code (I9).
+- 2026-12-24 (0.3.60) — **D94.** *Ward as a triggered ability.*
+  Walkthrough: mtg-reviewer `notes/ward-walkthrough.md`. Replaces the ward parts of D29, D69, D70 and D92: ward is no part of any total, no target is
+  refused or left out for it, and nothing is paid as a target is chosen. (1) As a spell is cast, an ability is activated, a triggered ability is put on the
+  stack or a spell is copied, each instance of ward of each targeted permanent an opponent controls (derived controller, I23) queues one trigger
+  (`QueueWards`, 702.21a, 603.2c). One grant is one instance; equal grants are not merged. The cost, the payer and the stack id of what it counters are
+  stamped then (I7), so the permanent losing ward or leaving changes nothing (113.7a). (2) `AbilityEffect.Unless`: "[effect] unless that player pays
+  [cost]" (118.12a) asks that player, never the ability's controller, through the payment on resolution of D90; not paid, or not payable (118.3), the
+  effect runs. (3) Countering is by stack id (701.6a), a spell by the routed move (616.1), an ability or a copy just ceases (707.10a). (4) A leave while it is
+  asked or paid: the payer hasn't paid (800.4f); with the ability's controller the ability is gone and nothing happens (800.4a); a payment whose
+  sacrifice already waits on a replacement choice is finished. (5) A copy's targets become targets (INT-59), for `becomesTarget` too; closes that half of
+  O-44. (6) `trigger.nth` counts the caster's matching spells of the whole turn from `PlayerState.SpellIdsCastThisTurn`, kept by `SpellCastEvent`.
+  Declared approximations: (a) nothing is asked when the spell or ability is already gone as ward resolves (118.12a would still let the player pay, for
+  nothing); approved by the user, 2026-12-24, **for ward costs of plain mana only: any other ward cost must be asked**, and `RunUnless` does; (b) ward is
+  read when the spell has been cast or the ability activated, not at the moment its target is chosen (601.2c), which differs only if paying the cost
+  gives or takes ward. A ward cost other than mana and two printed wards on one card stay refused by name. No per-card code (I9).

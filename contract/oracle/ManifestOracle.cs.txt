@@ -1067,6 +1067,8 @@ public sealed class ManifestOracle
                 case "$n": return Number(v, 1);
                 case "$nat": return Number(v, 0);
                 case "$die": return Number(v, 2);
+                case "$generic": return Number(v, 1) || v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "kind") == "statOf" && Str(v, "of") == "source"
+                    && Str(v, "stat") is "power" or "toughness" or "manaValue";
                 case "$color": return v.ValueKind == JsonValueKind.String && five.Contains(v.GetString());
                 case "$colors": return Strings(v) is { } cs && cs.All(c => c == "C" || five.Contains(c));
                 case "$otherColors": return Strings(v) is { } os && os.All(five.Contains) && os.Distinct().Count() == os.Count;
@@ -1118,22 +1120,24 @@ public sealed class ManifestOracle
     private void EventReferences(JsonElement effects, string kind, JsonElement owner)
     {
         if (!V.TryGetProperty("eventReferences", out var er)) return;
-        bool much = false, it = false;
+        bool much = false, it = false, payer = false;
         void Walk(JsonElement x)
         {
             if (x.ValueKind == JsonValueKind.Array) foreach (var y in x.EnumerateArray()) Walk(y);
             if (x.ValueKind != JsonValueKind.Object) return;
             if (Str(x, "kind") == "eventAmount") much = true;
+            if (Str(x, "player") == "triggerPlayer") payer = true; // "unless that player pays"
             if (Str(x, "ref") == "triggerObject" || minor >= 30 && Str(x, "kind") == "statOf" && Str(x, "of") == "triggerObject") it = true; // v0.30: "its power"
             foreach (var f in x.EnumerateObject()) if (f.Name != "ability") Walk(f.Value); // a reflexive or token ability has an event of its own
         }
         Walk(effects);
-        if (!much && !it) return;
+        if (!much && !it && !payer) return;
         if (kind != "triggered") { Bad("Constraint"); return; }
         if (!Prop(owner, "trigger", out var tr) || Str(tr, "on") is not string on) return;
         var events = new List<string> { on };
         if (Prop(tr, "orOn", out var or) && or.ValueKind == JsonValueKind.Array) events.AddRange(or.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
         bool other = Prop(tr, "partner", out _) || Prop(tr, "source", out var src) && src.ValueKind == JsonValueKind.Object && !Prop(src, "self", out _);
+        if (payer && events.Any(x => !er.TryGetProperty("playerEvents", out var pe) || !Has(pe, x))) { Bad("Constraint"); return; }
         if (much && events.Any(x => !Has(er.GetProperty("amountEvents"), x)) || it && (!other || events.Any(x => !Has(er.GetProperty("objectEvents"), x)))) Bad("Constraint");
     }
 
