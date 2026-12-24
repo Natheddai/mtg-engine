@@ -80,7 +80,7 @@ public static class PlayerSurface15Tests
     [MtgTest]
     public static void Test_PS15_TargetsRequired_MatchesTheNextRequest()
     {
-        int taken = 0, targeted = 0, costAsked = 0;
+        int taken = 0, targeted = 0, costAsked = 0, xAsked = 0;
         var bad = new List<string>();
         PlayerSurfaceTests.Drive((at, eng) =>
         {
@@ -106,6 +106,8 @@ public static class PlayerSurface15Tests
                 }
                 foreach (var g in next)
                 {
+                    // D96 (601.2b): X too is asked before targets.
+                    if (g.Pending is ChooseXRequest xq) { Assert.True(g.SubmitDecision(new ChooseXResponse(xq.RequestId, xq.PlayerIndex, 0)).Ok, $"{at}: {a.DefinitionId}: X = 0 accepted"); xAsked++; }
                     int asked = g.Pending is TargetSelectionRequest or AbilityTargetsRequest ? 1 : 0;
                     taken++; targeted += asked;
                     if (asked != a.TargetsRequired && bad.Count < 5) bad.Add($"{at}: {a.Type} {a.DefinitionId} says {a.TargetsRequired}, next request {g.Pending?.GetType().Name}");
@@ -120,7 +122,7 @@ public static class PlayerSurface15Tests
         var facts = eng2.Seat(0).CardFacts(GTests.BofurId)!;
         Assert.True(facts.TargetsRequired == 0 && facts.AdventureTargetsRequired == 1, "Bofur's facts: the creature 0, Concerted Care 1");
         CostModifierTests.Finish(eng2);
-        Console.WriteLine($"  PS15 TargetsRequired: {taken} actions taken on forks, {targeted} asked for a target, {costAsked} after a cost question");
+        Console.WriteLine($"  PS15 TargetsRequired: {taken} actions taken on forks, {targeted} asked for a target, {costAsked} after a cost question, {xAsked} after X");
     }
 
     /// <summary>Ablation AdventureTargetsFromCard: Bofur's Adventure reports the creature's count (0), and the test above fails.</summary>
