@@ -4,10 +4,8 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.58, DSL schema v0.41, `PlayerApi` 1.14.0, .NET 10 (D66). `dist/` at 0.3.58 (built from the
-  E9b code commit 911269f). CI `dist-check` rebuilds the newest folders; CI: pull requests and `main` only, in parallel jobs.
-- **Last slice:** E9b (ruling `ENGINE-2026-12-23-e9b-triggers-mass-effects`, D92): triggers, targets and mass effects.
-  Report `reports/2026-12-23-911269f.md`. Before it: E9a (0.3.57, `reports/2026-12-23-837ea65.md`).
+- **Version:** engine 0.3.58, `PlayerApi` 1.14.0, .NET 10 (D66). `dist/` at 0.3.58. Last: E9b (D92), then the code map.
+- **DSL:** v0.41, handed to the compiler (frozen): the next schema addition cuts v0.42, which stays open until handed off.
 - **Next:** queued by the user: real ward (702.21a).
 - **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it.
 - **Play:** a re-pin brings `ProliferateRequest`, `ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,

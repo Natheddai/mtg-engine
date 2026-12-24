@@ -1289,6 +1289,7 @@ public static class ReplacementEngine
 
     // ------------------------------------------------------------------ C1: entersBattlefield self entries
 
+    // map: effect enterTapped, effect enterWithCounters
     /// <summary>C1 (walkthrough C §4.1b, ruling 5a5c02b): the synthesised self entries of the object a move would put onto the
     /// battlefield: its definition's `entersBattlefield` replacement abilities (self scope), plus the card-level `entersTapped`
     /// flag lowered to an `enterTapped` entry (ability index 63), so there is one path. They are not in state: the object is not
@@ -1720,6 +1721,7 @@ public static class ReplacementEngine
                     applied.Add(new ReplacementApplication(e.Id, "choose", null, false, $"replacement #{e.Id} ({e.SourceDefId}) chose {ans}"));
                     break;
                 }
+                // map: effect enterTapped, effect enterWithCounters
                 if (e.InsteadNode == "enterTapped")
                     cur = emv with { NewObject = emv.NewObject with { Tapped = true } };
                 else if (e.InsteadNode == "enterUntapped")

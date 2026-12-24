@@ -1,9 +1,10 @@
 # Changelog
 
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
-by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
+by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.58, ruling ENGINE-2026-12-23-e9b-triggers-mass-effects, E9b: triggers, targets and mass effects (schema v0.41, D92)
+- Code map and shorter per-slice routine, no behaviour change: `reports/2026-12-23-5e57e70.md`.
 - `proliferate` (701.34a) and ten poison counters lose the game (704.5c, closes O-40).
 - A triggered ability's "destroy all [group]", then `destroyedThisWay`: only what was really destroyed counts (701.8, 608.2h).
 - "For each opponent, up to one target creature that player controls" (603.3d, 608.2b); `myriad` printed on a card (702.116a).
