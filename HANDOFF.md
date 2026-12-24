@@ -21,7 +21,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 Full text in the archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100).
-- **O-69** Boards of 60+ permanents are slow (0.3.66 report): own slice.
+- **O-69** Boards of 60+ permanents are slow: own slice (0.3.66 report).
 - **O-68** Cast while resolving: D100.
 - **O-67** Play-from-exile limits: D99. A gone source: printed lifelink only.
 - **O-66** Aura limits: D98. Ossification owes a test with a planeswalker, and with a land that stops being yours or basic.
@@ -30,7 +30,7 @@ Full text in the archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (
 - **O-63** Modes, gift: D95.
 - **O-61** E10's limits: D93. Not built (report): Banishing Slash, Underdark Rift, +N/+N with a keyword on one target, `dies` "this or another".
 - **O-62** Ward limits: D94 (a non-mana ward must always be asked).
-- **O-60** E9b limits (myriad): D92.
+- **O-60** E9b: D92.
 - **O-59** E9a: D91.
 - **O-58** E8b: D90.
 - **O-57** E8a: D89.
