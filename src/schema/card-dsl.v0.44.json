@@ -1959,24 +1959,18 @@
         },
         "amount": {},
         "count": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 1
-            },
-            {
-              "type": "object",
-              "required": [
-                "kind"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "kind": {
-                  "const": "x"
-                }
-              }
-            }
+          "type": [
+            "integer",
+            "object"
           ],
+          "minimum": 1,
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "x"
+            }
+          },
           "description": "v0.44: removeCounters in an activated ability: {kind: x}: \"remove X counters\", X chosen as the ability is activated (CR 107.3a; manifest v06.xAmounts.countersCost)."
         },
         "kind": {

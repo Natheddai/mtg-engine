@@ -16,7 +16,6 @@ public sealed record TriggerRef(string DefinitionId, int Index,
 
 public sealed partial class GameEngine
 {
-    // map: decision TriggerOrder, decision ReplacementOrder
     /// <summary>TEST-ONLY ablations (OrderItemTests): name hidden cards; drop what set a trigger off; match a trigger by its effect only.</summary>
     [Flags] internal enum OrderItemAblation { None = 0, NameHidden = 1, NoCause = 2, NoAbilityRef = 4 }
     internal static OrderItemAblation TestOrderItemAblation { get; set; }

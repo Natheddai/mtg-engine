@@ -658,6 +658,7 @@ public sealed class ManifestOracle
             if (!chosen && Str(v, "kind") == Str(xa, "kind")) return true;
             return v.EnumerateObject().Any(p => HasX(p.Value, chosen && !Has(xa.GetProperty("ownCosts"), p.Name)));
         }
+        bool Counters(JsonElement k) => Prop(xa, "countersCost", out var cc) && InVersion(cc) && Str(k, "cost") == Str(cc, "cost") && Prop(k, Str(cc, "field")!, out var n) && PlainX(n); // D102: "remove X counters" chooses X too
         bool Face(JsonElement c)
         {
             if (c.ValueKind == JsonValueKind.Array) return c.EnumerateArray().Any(Face);
@@ -666,12 +667,12 @@ public sealed class ManifestOracle
             foreach (var p in c.EnumerateObject())
                 if (p.Name == "spell" ? HasX(p.Value, Str(c, "manaCost")?.Contains(sym, StringComparison.Ordinal) == true)
                     : p.Name == "abilities" && p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().Any(a => HasX(a, Str(a, "kind") == "activated" && Prop(a, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array
-                        && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(sym, StringComparison.Ordinal) == true)))
+                        && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(sym, StringComparison.Ordinal) == true || Counters(k))))
                     : Has(xa.GetProperty("faces"), p.Name) ? Face(p.Value) : HasX(p.Value, false)) return true;
             return false;
         }
         bool Elsewhere(JsonElement v) => v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Any(Elsewhere) : v.ValueKind == JsonValueKind.Object
-            && (Prop(v, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array && Str(v, "kind") != Str(xa, "symbolInCostsOf") && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(Str(xa, "symbol")!, StringComparison.Ordinal) == true)
+            && (Prop(v, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array && Str(v, "kind") != Str(xa, "symbolInCostsOf") && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(Str(xa, "symbol")!, StringComparison.Ordinal) == true || Counters(k))
                 || v.EnumerateObject().Any(p => Elsewhere(p.Value)));
         if (Elsewhere(card) || Face(card)) Bad("Unimplemented");
     }
@@ -812,6 +813,7 @@ public sealed class ManifestOracle
                 else if (impl.ValueKind == JsonValueKind.Array && !Has(impl, v.GetString()!)
                          && !(Prop(spec, "implementedSince", out var isn) && Prop(isn, v.GetString()!, out var isv) && int.Parse(isv.GetString()!.Split('.')[1]) <= minor)) Bad("Unimplemented"); // 0.3.46
                 break;
+            case "int" when Prop(spec, "orXSince", out var oxs) && Since(oxs) && PlainX(v): break; // D102
             case "int":
                 if (v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int n)) { Bad("Structure"); break; }
                 if (min != null && n < min) Bad("Parameter");
@@ -1282,6 +1284,10 @@ public sealed class ManifestOracle
         => V.TryGetProperty("abilityShapes", out var sh) && sh.GetProperty("shapes").EnumerateArray().Any(s => InVersion(s) && Str(s, "kind") == kind
             && (kind != "spell" || Str(s, "targets") == (Str(owner, "targets") ?? "none")) && (asMode || !Flag(s, "modeOnly")) && Fits(s.GetProperty("effects"), v, v));
     private static bool Number(JsonElement v, int least) => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) && n >= least;
+    private static bool PlainX(JsonElement v) => Str(v, "kind") == "x" && v.EnumerateObject().Count() == 1;
+    /// <summary>$spendOnly and $mixAmount's total: a selector of only these words, each a non-empty array of names (card types: of the manifest's).</summary>
+    private bool OnlyOf(JsonElement v, string of, params string[] fields) => Str(v, "of") == of && v.EnumerateObject().All(f => f.Name == "of" || fields.Contains(f.Name) && Strings(f.Value) is { } l
+        && l.All(t => f.Name.EndsWith("ubtypes", StringComparison.Ordinal) ? t.Length > 0 : Has(M.GetProperty("cardTypes"), t)));
     private static List<string>? Strings(JsonElement v) => v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0 && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String)
         ? v.EnumerateArray().Select(x => x.GetString()!).ToList() : null;
     private bool Fits(JsonElement p, JsonElement v, JsonElement all)
@@ -1308,6 +1314,14 @@ public sealed class ManifestOracle
                 case "$otherColors": return Strings(v) is { } os && os.All(five.Contains) && os.Distinct().Count() == os.Count;
                 case "$counter": return v.ValueKind == JsonValueKind.String && (v.GetString() == "p1p1" || NamedCounter(v.GetString()!) == true);
                 case "$yourPermanents": return OwnPermanents(v);
+                case "$namedCounter": return v.ValueKind == JsonValueKind.String && NamedCounter(v.GetString()!) == true;
+                case "$mixColors": return Strings(v) is { Count: >= 2 } ms && ms.All(five.Contains) && ms.Distinct().Count() == ms.Count; // D102
+                case "$mixAmount": return Number(v, 1) || Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1))
+                    || Str(v, "kind") == "count" && v.EnumerateObject().Count() == 2 && Prop(v, "of", out var mc) && OwnPermanents(mc)
+                    || Str(v, "kind") == "total" && v.EnumerateObject().Count() == 3 && Str(v, "stat") is "power" or "toughness" or "manaValue" && Prop(v, "of", out var mt) && Str(mt, "of") == "permanent" && mt.EnumerateObject().All(f => f.Name switch
+                    { "of" => true, "types" => Strings(f.Value) is { } l && l.All(t => Has(M.GetProperty("cardTypes"), t)), "subtypes" => Strings(f.Value) is { } l && l.All(t => t.Length > 0), "controller" => Str(mt, "controller") is "you" or "opponent", "attacking" => f.Value.ValueKind == JsonValueKind.True, _ => false });
+                case "$spendOnly": return Prop(v, "cast", out var sc) && OnlyOf(sc, "spell", "types", "anyTypes", "subtypes", "anySubtypes")
+                    && v.EnumerateObject().All(f => f.Name == "cast" || f.Name == "activate" && OnlyOf(f.Value, "permanent", "types", "anyTypes", "subtypes", "anySubtypes"));
                 case "$damageEach": { using var dn = JsonDocument.Parse("{\"node\":\"damage\"}"); return v.ValueKind == JsonValueKind.Object && ModeTarget(v, dn.RootElement, "spell") && Str(v, "mode") == "each" && !v.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Array && p.Value.GetArrayLength() == 0); }
                 case "$graveyardCard": return Str(v, "of") == "card" && Str(v, "zone") == "graveyard" && Str(v, "mode") == "target" && v.EnumerateObject().All(f => f.Name is "of" or "zone" or "mode"
                     || f.Name == "controller" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is "you" or "opponent" || f.Name == "types" && Strings(f.Value) is { } gts && gts.All(t => Has(M.GetProperty("cardTypes"), t)));

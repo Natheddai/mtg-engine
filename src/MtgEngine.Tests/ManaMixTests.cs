@@ -22,8 +22,8 @@ public static class ManaMixTests
     // ------------------------------------------------------------------ cards
     internal static readonly string[] Files = { "mix-klauth", "mix-crucible-of-the-spirit-dragon" };
     private const string Klauth = "klauth_unrivaled_ancient", Crucible = "crucible_of_the_spirit_dragon", You = "{\"of\":\"player\",\"controller\":\"you\"}";
-    private static string C(string id, string types, string cost, string more) => $"{{\"id\":\"{id}\",\"oracleId\":\"{id}\",\"name\":\"{id}\",\"types\":[{string.Join(",", types.Split(' ').Select(t => $"\"{t}\""))}]{(cost == "" ? "" : $",\"manaCost\":\"{cost}\"")}{more}}}";
-    private static string Body(string sub, int p, int t, string abilities = "", bool haste = true) => $",\"subtypes\":[\"{sub}\"],\"power\":{p},\"toughness\":{t}{(haste ? ",\"keywords\":[\"haste\"]" : "")},\"abilities\":[{abilities}]";
+    private static string C(string id, string types, string cost, string more) => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"types\":[\"" + types.Replace(" ", "\",\"") + "\"]" + (cost == "" ? "" : ",\"manaCost\":\"" + cost + "\"") + more + "}";
+    private static string Body(string sub, int p, int t, string abilities) => ",\"subtypes\":[\"" + sub + "\"],\"power\":" + p + ",\"toughness\":" + t + ",\"keywords\":[\"haste\"],\"abilities\":[" + abilities + "]";
     private const string Pump = "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}],\"effects\":[{\"node\":\"pump\",\"power\":1,\"toughness\":0,\"duration\":\"untilEndOfTurn\",\"target\":{\"self\":true}}]}";
     private const string Channel = "{\"kind\":\"activated\",\"zone\":\"graveyard\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}],\"effects\":[{\"node\":\"moveZone\",\"destination\":\"hand\",\"target\":{\"self\":true}}]}";
     private static string Mix(string trigger, string amount, string more) => "{\"kind\":" + trigger + ",\"effects\":[{\"node\":\"addMana\",\"target\":" + You + ",\"amount\":" + amount + ",\"mix\":[\"W\",\"U\",\"B\",\"R\",\"G\"]" + more + "}]}";
@@ -88,7 +88,9 @@ public static class ManaMixTests
     public static void Test_Mix_NearMisses_Refused()
     {
         var oracle = new ManifestOracle(DslCapabilities.ToJson()); string tap = "\"activated\",\"costs\":[{\"cost\":\"tap\"}]", rem = "\"activated\",\"costs\":[{\"cost\":\"removeCounters\",\"kind\":\"storage\",\"count\":{\"kind\":\"x\"}}]", any = ",\"spendOnly\":{\"cast\":{\"of\":\"spell\"}}";
+        string One(string activate) => "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"R\",\"target\":" + You + ",\"spendOnly\":{\"cast\":{\"of\":\"spell\"}" + activate + "}}]}";
         foreach (var (ability, ok) in new[] { (Mix(tap, "2", ""), true), (Mix(rem, "{\"kind\":\"x\"}", any), true), (Mix(rem.Replace("storage", "p1p1"), "{\"kind\":\"x\"}", ""), true),
+            (One(",\"activate\":{\"of\":\"permanent\",\"subtypes\":[\"Dragon\"]}"), true) /* one colour, the ordinary addMana */, (One(",\"activate\":{\"of\":\"permanent\",\"controller\":\"you\"}"), false),
             (Mix(tap, "{\"kind\":\"x\"}", ""), false) /* no X chosen */, (Mix(tap, "0", ""), false), (Mix(tap, "2", "").Replace(",\"U\",\"B\",\"R\",\"G\"", ""), false), (Mix(tap, "2", "").Replace("\"U\"", "\"C\""), false), (Mix(tap, "2", "").Replace("\"U\"", "\"W\""), false),
             (Mix(rem.Replace("{\"kind\":\"x\"}", "{\"kind\":\"x\",\"plus\":1}"), "1", ""), false), (Mix(tap, "2", any.Replace("spell\"}", "spell\",\"controller\":\"you\"}")), false), (Mix(tap, "2", ",\"spendOnly\":{\"activate\":{\"of\":\"permanent\"}}"), false),
             (Mix(tap, "2", ",\"color\":\"R\""), false), (Mix(tap, "2", ",\"rider\":{\"spentOn\":{\"of\":\"spell\"}}"), false) })

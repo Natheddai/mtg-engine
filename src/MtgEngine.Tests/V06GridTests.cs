@@ -409,7 +409,7 @@ public static class V06GridTests
         foreach (var k in new[] { "positions", "subtypes", "selector", "amount", "costs", "conditions", "abilityKinds", "effects", "staticNodes", "triggerShapes", "keywordExpansions", "constraints" })
             Assert.True(v.TryGetProperty(k, out _), "manifest v06 key " + k);
         // every defined position appears; positions with no hosting slot in 0.3.0 are reported by the next test
-        Assert.Equal(17, v.GetProperty("positions").GetArrayLength()); // 0.3.66: + castFree; 0.3.8: + damageRecipient; 0.3.16: + search; 0.3.21: + costAffected; 0.3.22: + costTargets; 0.3.37: + effectSource; 0.3.38: + spellSpent, couldProduce
+        Assert.Equal(18, v.GetProperty("positions").GetArrayLength()); // 0.3.68: + abilitySource; 0.3.66: + castFree; 0.3.8: + damageRecipient; 0.3.16: + search; 0.3.21: + costAffected; 0.3.22: + costTargets; 0.3.37: + effectSource; 0.3.38: + spellSpent, couldProduce
         // triggerShapes in the manifest is the table TryTrigger reads
         Assert.Equal(DslVocabulary.TriggerShapes["damage"].Length + DslVocabulary.TriggerShapesSince.Keys.Count(k => k.StartsWith("damage.")), v.GetProperty("triggerShapes").GetProperty("damage").GetArrayLength()); // 0.3.30: the v06 view adds the since-words
     }
