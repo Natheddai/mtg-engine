@@ -99,6 +99,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D89 | 0.3.55, E8a (storied, enchanted-or-equipped, permissions) | The enduring story is a flag on the player set by a logged event right after the event or group that earns it, before that event's triggers; gates and groups of statics reuse the existing readers; a dies trigger finds its card only in the graveyard it went to; sacrifice N is chosen one at a time and paid as one event; flash, land and extra-trigger permissions have one reader each; an extra trigger instance is queued and logged like the first |
 | D90 | 0.3.56, E8b (look at the top cards, pay on resolution, choose a colour) | Every question asked inside an effect is staged as one pending effect choice with the rest of the list as its tail and read again from live state at the answer; a payment commits nothing before its last answer; a chosen word is bound into the run, never stored on the source; the random bottom order is a logged fact, not a shuffle; "when you do" is one queued reflexive trigger, never doubled |
 | D91 | 0.3.57, E9a (equip and casting costs) | One staged question picks one way to pay ({0} or printed) before targets, and only the base cost changes; "first equip each turn" is a count on the player folded from the activation event; "triggers only once each turn" caps the number after additional triggers |
+| D92 | 0.3.58, E9b (triggers, targets and mass effects) | What "this way" and "when you do" refer to is read from the log of this ability's own events, never from what was matched; a target chosen for one player is stored with that player and rechecked against them; a comparison with the source's power becomes a number before the selector is matched; proliferate is one action over counts read first |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1101,3 +1102,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   (603.2d, INT-56), kept per object in `ActivationsThisTurn`. Declared limits: no alternative cost but {0} with a commander; `limit` on a printed
   "whenever a permanent enters" ability only; no engine effect moves several cards out of a graveyard at once, so that batch is tested by a hook;
   granted equip to Equipment only; name mode sees only your own commander (O-24). No per-card code (I9).
+- 2026-12-23 (0.3.58, E9b) — **D92.** *Triggers, targets and mass effects.*
+  Walkthrough `docs/walkthroughs/2026-12-23-e9b-triggers-mass-effects.md`. (1) A group `destroy` in a trigger moves its victims in one trigger
+  group (603.10a); `destroyedThisWay` counts this run's own victims whose committed move the ability caused, wherever they went (608.2h).
+  (2) "For each opponent" is one optional target per living opponent, stored with the seat it was chosen for (`TargetPlayers`) and rechecked
+  against it (608.2b). (3) "When you do" cites the counter event that was committed (603.12a); no counter, no second ability. The defending
+  player is stamped as that ability triggers (508.5). "Power less than this creature's" is bound to a number from derived or last known power,
+  as the target is chosen and again on resolution. (4) "That player sacrifices" asks the damage source's controller as it resolves (701.21a).
+  (5) Oathkeeper: the return judges the card in the graveyard as it resolves; the exile acts only on the same object still on the battlefield
+  (400.7). (6) Proliferate reads every count before its first event; state-based actions follow the last (704.3); 704.5a and 704.5c are one check.
+  Declared limits: ward on a trigger keeps D70's shortcut (paid from floating mana as the trigger is put on the stack; a target whose ward can't
+  be paid isn't offered), which differs from 702.21a and is queued as its own slice; myriad makes no copies once its source left the
+  battlefield (D78; the rules copy it from last known information, 608.2h, 702.116a; pinned by a test); poison is the only player counter
+  and no card gives the first one; planeswalkers and changelings are refused by name. No per-card code (I9).

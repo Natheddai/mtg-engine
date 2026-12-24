@@ -4,15 +4,14 @@ Current state only; budgets: `CLAUDE.md` "State size". Full text of every item b
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.57, DSL schema v0.40, `PlayerApi` 1.13.0, .NET 10 (D66). `dist/` at 0.3.57 (built from the
-  E9a code commit 837ea65). CI `dist-check` rebuilds the newest folders; CI test job limit 120 minutes.
-- **Last slice:** E9a (ruling `ENGINE-2026-12-23-e9a-equip-casting-costs`, D91): equip and casting costs.
-  Report `reports/2026-12-23-837ea65.md`. Before it: E8b (0.3.56, `reports/2026-12-23-65ebbc7.md`).
-- **Next:** E9b; it merges main in first.
+- **Version:** engine 0.3.58, DSL schema v0.41, `PlayerApi` 1.14.0, .NET 10 (D66). `dist/` at 0.3.58 (built from the
+  E9b code commit 911269f). CI `dist-check` rebuilds the newest folders; CI: pull requests and `main` only, in parallel jobs.
+- **Last slice:** E9b (ruling `ENGINE-2026-12-23-e9b-triggers-mass-effects`, D92): triggers, targets and mass effects.
+  Report `reports/2026-12-23-911269f.md`. Before it: E9a (0.3.57, `reports/2026-12-23-837ea65.md`).
+- **Next:** queued by the user: real ward (702.21a).
 - **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it.
-- **Play:** a re-pin brings `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Play:** a re-pin brings `ProliferateRequest`, `ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
-- **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, {X}, "costs N"; alternative costs only {0} with a commander).
 - **Queued (no work now):** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
@@ -25,7 +24,8 @@ Ethereal Armor, All That Glitters (E8). Planeswalkers are not an engine card typ
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Path of Ancestry (O-55).
 
 ## Open items <!-- budget 4300 -->
-One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83), O-54 (0.3.57, D91).
+One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83), O-54 (0.3.57, D91), O-40 (0.3.58, D92).
+- **O-60** E9b's limits (ward on a trigger, myriad): D92.
 - **O-59** E9a's limits: D91.
 - **O-58** E8b's limits: D90.
 - **O-57** E8a's limits: D89.
@@ -41,7 +41,6 @@ One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-2
 - **O-44** `becomesTarget` from copies' targets and changed targets: refused, needs a ruling.
 - **O-43** `attachedBy`/host conditions read an attachment's printed types.
 - **O-42** Protection reads a gone source's printed colours (declared approximation, D69).
-- **O-40** 704.5c (ten poison) not in `RunSbaOnce`; lands with the first poison producer.
 - **O-38** 205.1a set form ("becomes a [type]"), Kindred, multi-type tokens, reconfigure, per-type subtypes.
 - **O-37** Self-entry replacement ids encode a possibly hidden object id (record only).
 - **O-33** Shared condition gate for statics: `turn` not yet in `activateIf`, `interveningIf`, other replacements.

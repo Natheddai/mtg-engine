@@ -129,8 +129,9 @@ public sealed partial class GameEngine
     private ImmutableArray<int> ChosenObjectOptions(AbilityRun run, AbilityEffect e)
     {
         var sel = EffectHooks.ParseSelectorCached(e.GroupSelector!);
+        if (IsPlayerSacrifice(e) && Chooser(run, e) < 0) return ImmutableArray<int>.Empty; // E9b
         int? host = State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield ? EffectHooks.HostOf(so, State)?.Id : null;
-        var ctx = new SelectorContext(run.SourceId, run.Controller, host);
+        var ctx = new SelectorContext(run.SourceId, Chooser(run, e), host); // E9b: for "that player sacrifices", "you" is that player
         return State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o)
             && Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx)).OrderBy(id => id).ToImmutableArray();
     }
@@ -139,8 +140,8 @@ public sealed partial class GameEngine
     /// them, with no question, when there are that many or fewer), then each moves (routed, I6).</summary>
     private bool RunChosenMove(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
-        int p = run.Controller, n = Math.Max(1, e.Value);
-        if (!State.Players[p].IsAlive) return RunTail(next, null);
+        int p = Chooser(run, e), n = Math.Max(1, e.Value); // E9b: "that player sacrifices": the event's player chooses (701.21a)
+        if (p < 0 || !State.Players[p].IsAlive) return RunTail(next, null);
         var opts = ChosenObjectOptions(run, e);
         if (opts.Length <= n) return MoveChosen(opts, run, e, next);
         _effectChoice = new PendingEffectChoice(run, e, next, p);
@@ -149,13 +150,14 @@ public sealed partial class GameEngine
     }
 
     private string ChooseDescription(AbilityRun run, AbilityEffect e, int n)
-        => $"{Cards.Get(run.DefId).Name}: choose {n} to {(e.Destination == Zone.Hand ? "return to its owner's hand" : $"put into {e.Destination}")} (608.2c).";
+        => IsPlayerSacrifice(e) ? $"{Cards.Get(run.DefId).Name}: choose {n} to sacrifice (701.21a)." : $"{Cards.Get(run.DefId).Name}: choose {n} to {(e.Destination == Zone.Hand ? "return to its owner's hand" : $"put into {e.Destination}")} (608.2c).";
 
     private bool MoveChosen(ImmutableArray<int> ids, AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
         int? cause = run.StackId < 0 ? null : run.StackId;
         var dest = e.Destination ?? Zone.Hand;
         string why = dest == Zone.Hand ? "returned to hand" : dest == Zone.Exile ? "exiled" : "put into graveyard";
+        if (IsPlayerSacrifice(e)) (dest, why) = (Zone.Graveyard, "sacrificed"); // E9b
         ContinueMoves(ids.Select(id => new MoveIntent(id, dest, cause, why, null, false, false, null)).ToImmutableArray(), next);
         return !Paused() && Pending == null;
     }
@@ -202,6 +204,8 @@ public sealed partial class GameEngine
     {
         var ec = _effectChoice!;
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
+        if (IsPlayerSacrifice(ec.Effect) && ec.Run.Controller == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; } // E9b (800.4a): the ability left with its controller
+        if (ec.Effect.Effect == CardEffect.Proliferate) return AskProliferate(ec, asked); // E9b: asked again without the leaver
         if (ec.Effect.Effect == CardEffect.ChooseWord) { Pending = asked; return false; } // E8b (W1): the options are the rules' own lists
         if (ec.Effect.Effect == CardEffect.LookTop) { Pending = asked; return false; } // E8b (W1): the looker's own library is unchanged by another's leaving
         if (ec.Effect.Effect == CardEffect.PayMana) return RecheckResolutionPayAfterLeave(asked); // E8b (W1)

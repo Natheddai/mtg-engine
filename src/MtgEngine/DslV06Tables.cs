@@ -409,6 +409,7 @@ public sealed record V06Tables(
             ["eventAmount"] = new("event", new[] { "effect" }, false, Since: DslVocabulary.Batch2Since, SupportedSince: DslVocabulary.Batch2Since, ImplementedPositions: new[] { "effect" }),
             // 0.3.51 (v0.35, E6b; 706.2, 608.2h): "where X is the result": the final result of the roll earlier in the same ability (one die),
             // read once when the effect using it is applied (manifest v06.diceResults.amount).
+            ["destroyedThisWay"] = new("resolve", new[] { "effect" }, false, Since: DslVocabulary.Batch9bSince, SupportedSince: DslVocabulary.Batch9bSince, ImplementedPositions: new[] { "effect" }), // E9b (608.2h)
             ["diceResult"] = new("roll", new[] { "effect" }, false, Since: DslVocabulary.Batch6bSince, SupportedSince: DslVocabulary.Batch6bSince, ImplementedPositions: new[] { "effect" }),
             ["total"] = new("resolve", new[] { "effect" }, false,
                 new() { ["stat"] = Enum(new[] { "manaValue", "power", "toughness" }, true), ["of"] = Sel("effectCount", true) },
@@ -537,6 +538,7 @@ public sealed record V06Tables(
             // ability's one effect). 701.22c (several players at once) is refused by name.
             ["scry"] = new(new() { ["count"] = Amt("effect", true), ["target"] = tgt }, DslVocabulary.Batch6a4Since),
             // E8a row 8 (305.2): "you may play N additional lands this turn" (Explore); spell effect lists only (v06.effectLists).
+            ["proliferate"] = new(new(), DslVocabulary.Batch9bSince), // E9b (701.34a): no parameters
             ["additionalLand"] = new(new() { ["count"] = Int(true, 1), ["target"] = tgt }, DslVocabulary.Batch8aSince),
             ["enterTapped"] = new(new()),
             ["enterWithCounters"] = new(new() { ["count"] = Amt("effect", true), ["kind"] = Enum(new[] { "p1p1" }, true) }),
@@ -607,7 +609,7 @@ public sealed record V06Tables(
 
         string[] spellDefined = { "additionalLand", "choose", "untap", "discard", "scry", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
         string[] trigDefined = { "pay", "choose", "lookTop", "tap", "discard", "scry", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
-        string[] actDefined = { "createToken", "moveZone", "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "removeKeyword", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
+        string[] actDefined = { "proliferate", "createToken", "moveZone", "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "removeKeyword", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
@@ -663,10 +665,10 @@ public sealed record V06Tables(
                     // 0.3.49 (v0.33, D84; 113.6k analog for activated abilities, 602.2): graveyard (Earthquake Dragon).
                     ["zone"] = Enum(new[] { "battlefield", "graveyard", "hand" }, false, new[] { "battlefield", "graveyard", "hand" }) with { ValuesSince = new() { ["graveyard"] = DslVocabulary.Batch6a3Since } },
                 },
-                actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").Append("removeKeyword").ToArray(), 2, 1,
+                actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").Append("removeKeyword").Append("proliferate").ToArray(), 2, 1,
                 new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
-                EffectsSince: new() { ["createToken"] = DslVocabulary.Batch7aSince, ["removeKeyword"] = DslVocabulary.Batch7bSince, ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
+                EffectsSince: new() { ["proliferate"] = DslVocabulary.Batch9bSince, ["createToken"] = DslVocabulary.Batch7aSince, ["removeKeyword"] = DslVocabulary.Batch7bSince, ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
                 EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince, ["moveZone"] = DslVocabulary.Batch6a3Since }),
             ["static"] = new(true, false,
                 new()
@@ -846,6 +848,10 @@ public sealed record V06Tables(
                 M("trigger.on", "in", "[\"attacks\",\"becomesBlocked\",\"becomesTapped\",\"blocks\",\"dealsDamage\",\"draw\",\"endStep\",\"entersBattlefield\",\"firstMainPhase\",\"gainsLife\",\"isDealtDamage\",\"leavesGraveyard\",\"rollsDice\",\"upkeep\"]") }, Array.Empty<Match>()),
             new("triggerPlayerNotWithOrOn", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("trigger.orOn", "present") }, Array.Empty<Match>()),
             new("triggerPlayerNeedsTrigger", "ability", "forbids", new[] { M("effects[*].target.ref", "eq", "\"triggerPlayer\""), M("kind", "ne", "\"triggered\"") }, Array.Empty<Match>()),
+            // E9b (701.21a): "that player sacrifices" needs an event with a source's controller, and is that player's choice of what, not whether
+            new("playerSacrificeNeedsDamageFrom", "ability", "implies", new[] { M("effects[*].target.controller", "eq", "\"triggerPlayer\"") }, new[] { M("trigger.amountAtLeast", "present") }),
+            new("perOpponentTargetNotOptional", "ability", "forbids", new[] { M("effects[*].target.controller", "eq", "\"eachOpponent\""), M("effects[*].optional", "present") }, Array.Empty<Match>()), // E9b: "up to one" is the choice
+            new("playerSacrificeNotOptional", "ability", "forbids", new[] { M("effects[*].target.controller", "eq", "\"triggerPlayer\""), M("effects[*].optional", "present") }, Array.Empty<Match>()),
             // 0.3.26 (702.45a): bushido has a number and no cost; only bushido takes a number.
             new("bushidoNeedsN", "ability", "implies", new[] { M("kind", "eq", "\"keyword\""), M("keyword", "eq", "\"bushido\"") }, new[] { M("n", "present") }),
             new("nNeedsBushido", "ability", "forbids", new[] { M("n", "present"), M("keyword", "ne", "\"bushido\"") }, Array.Empty<Match>()),
@@ -993,7 +999,7 @@ public sealed record V06Tables(
         // 0.3.42 (v0.28, §7): "target attacking (or blocking) creature" in an activated damage: types [Creature] and `state`, or `anyOf` of
         // one-value `state` members (Eiganjo, Desert); the target word targetCreature ANDed with the state (targetQuality).
         ["grantedManaAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since }, // 0.3.42 (§8): grantAbility of a mana ability (605.1a)
-        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities, ["keywordsSince"] = GrantedKeywordAbilitiesSince, ["equipNeedsAffectedSubtype"] = "Equipment" }, // 0.3.42 (§9): "equipped creature has myriad"
+        ["grantedKeywordAbility"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["keywords"] = GrantedKeywordAbilities, ["keywordsSince"] = GrantedKeywordAbilitiesSince, ["equipNeedsAffectedSubtype"] = "Equipment", ["printedSince"] = PrintedKeywordAbilitiesSince }, // 0.3.42 (§9): "equipped creature has myriad"
         ["grantAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch4Since, ["of"] = "permanent", ["mode"] = "each", ["controller"] = "you", // 0.3.42 (§8)
             ["fields"] = GrantAffectedFields, ["required"] = new[] { "subtypes" }, ["nodes"] = GrantAffectedNodes },
         // 0.3.45 (v0.29, walkthrough 2026-12-18-batch5 §3): a filtered `affected` for modifyPT, grantKeyword and grantAbility ("each other
@@ -1115,6 +1121,10 @@ public sealed record V06Tables(
         // 0.3.37 (v0.26): a counter kind implemented only in these ability kinds (hone: triggered, 122.1j); others take every kind implemented.
         ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
+        ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
+        ["perOpponentTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "tap", ["kinds"] = new[] { "triggered" }, ["target"] = PerOpponentTarget }, // E9b (603.3d)
+        ["counterThenExile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["kinds"] = new[] { "triggered" }, ["trigger"] = CounterThenExileTrigger, ["effects"] = CounterThenExile }, // E9b (603.12)
+        ["playerSacrifice"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "sacrifice", ["kinds"] = new[] { "triggered" }, ["target"] = PlayerSacrificeTarget }, // E9b (701.21a)
         ["removeKeywordGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["fields"] = DslVocabulary.SpellGroupFields, ["kinds"] = new[] { "activated" } }, // batch 7b (611.2c)
         ["counterKindsImplemented"] = CounterKindKinds.ToDictionary(k => k.Key, k => (object)new Dictionary<string, object> { ["kinds"] = k.Value, ["since"] = DslVocabulary.Batch2Since }),
         // 0.3.37 (batch 2 ruling 6233943, B1): the static fields every static node takes (they are not node parameters, so they are
@@ -1432,6 +1442,28 @@ public sealed record V06Tables(
            && s.EnumerateObject().All(p => TriggerGroupFields.Contains(p.Name, StringComparer.Ordinal));
 
     /// <summary>0.3.51 (v0.35, E6b; 611.2c; manifest spellGroups): a spell's group: {of: permanent, mode: each} with SpellGroupFields only.</summary>
+    public static bool IsDestroyGroupShape(System.Text.Json.JsonElement s) // E9b (manifest destroyGroup)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object
+           && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
+           && s.TryGetProperty("mode", out var md) && md.ValueKind == System.Text.Json.JsonValueKind.String && md.GetString() == "each"
+           && s.EnumerateObject().All(p => DslVocabulary.DestroyGroupFields.Contains(p.Name, StringComparer.Ordinal));
+    /// <summary>E9b (603.3d, 115.1d; manifest perOpponentTarget): exactly "up to one target creature that player controls", for each opponent.</summary>
+    private static readonly System.Text.Json.JsonElement PerOpponentTarget = J("{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"eachOpponent\",\"quantity\":{\"kind\":\"upTo\",\"n\":1}}");
+    public static bool IsPerOpponentTargetShape(System.Text.Json.JsonElement s) => System.Text.Json.JsonElement.DeepEquals(s, PerOpponentTarget);
+    /// <summary>E9b (603.12, 508.5, 610.3; manifest counterThenExile): exactly "put a +1/+1 counter on it. When you do, exile target creature defending
+    /// player controls with power less than this creature's power until this creature leaves the battlefield", of "whenever this attacks".</summary>
+    internal const string PowerBelowSource = "\"op\":\"<\",\"value\":{\"kind\":\"statOf\",\"stat\":\"power\",\"of\":\"source\"}";
+    internal const string PowerBelowSourceSpec = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"opponent\",\"stats\":[{\"stat\":\"power\"," + PowerBelowSource + "}]}";
+    private static readonly System.Text.Json.JsonElement CounterThenExile = J("[{\"node\":\"addCounters\",\"kind\":\"p1p1\",\"count\":1,\"target\":{\"self\":true}},{\"node\":\"reflexive\",\"when\":{\"countersPut\":true},\"ability\":{\"effects\":[{\"node\":\"moveZone\",\"destination\":\"exile\",\"until\":\"sourceLeaves\",\"target\":"
+        + PowerBelowSourceSpec.Replace("\"opponent\"", "\"defendingPlayer\"") + "}]}}]");
+    private static readonly System.Text.Json.JsonElement CounterThenExileTrigger = J("{\"on\":\"attacks\",\"source\":{\"self\":true}}");
+    public static bool IsCounterThenExileShape(System.Text.Json.JsonElement effects) => System.Text.Json.JsonElement.DeepEquals(effects, CounterThenExile);
+    public static bool IsCounterThenExileTrigger(System.Text.Json.JsonElement ability) => ability.TryGetProperty("trigger", out var t) && System.Text.Json.JsonElement.DeepEquals(t, CounterThenExileTrigger);
+    /// <summary>E9b (701.21a; manifest playerSacrifice): exactly {of: permanent, mode: chosen, controller: triggerPlayer}.</summary>
+    public static bool IsPlayerSacrificeShape(System.Text.Json.JsonElement s)
+        => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.EnumerateObject().Count() == PlayerSacrificeTarget.Count
+           && PlayerSacrificeTarget.All(f => s.TryGetProperty(f.Key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String && v.GetString() == f.Value);
+    private static readonly Dictionary<string, string> PlayerSacrificeTarget = new() { ["of"] = "permanent", ["mode"] = "chosen", ["controller"] = "triggerPlayer" };
     public static bool IsSpellGroupShape(System.Text.Json.JsonElement s)
         => s.ValueKind == System.Text.Json.JsonValueKind.Object
            && s.TryGetProperty("of", out var of) && of.ValueKind == System.Text.Json.JsonValueKind.String && of.GetString() == "permanent"
@@ -1502,6 +1534,8 @@ public sealed record V06Tables(
 
     /// <summary>0.3.42 (v0.28, §9): the keyword abilities a grantAbility may give (its expansion is the granted ability).</summary>
     public static readonly string[] GrantedKeywordAbilities = { "equip", "myriad" };
+    /// <summary>E9b: the granted ones that are also the same engine ability when printed (myriad). Printed equip keeps its expansion (702.6a).</summary>
+    public static readonly Dictionary<string, string> PrintedKeywordAbilitiesSince = new() { ["myriad"] = DslVocabulary.Batch9bSince };
     public static readonly Dictionary<string, string> GrantedKeywordAbilitiesSince = new() { ["equip"] = DslVocabulary.Batch9aSince }; // E9a row 3 (Puresteel Paladin)
 
     /// <summary>0.3.42 (v0.28, §5): Genji Glove's two effects: untap the trigger object, then an additional combat phase.</summary>
@@ -1620,10 +1654,26 @@ public sealed record V06Tables(
     internal static bool DiedCardReturnOk(System.Text.Json.JsonElement trigger, System.Text.Json.JsonElement e)
     {
         static string? S(System.Text.Json.JsonElement x, string f) => x.TryGetProperty(f, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        bool toBattlefield = e.TryGetProperty("target", out var tgt) && IsDiedCardOfSubtype(tgt); // E9b
         return S(trigger, "on") == "dies" && !trigger.TryGetProperty("orOn", out _) && !trigger.TryGetProperty("oneOrMore", out _)
             && (trigger.TryGetProperty("watcherSource", out var src) || trigger.TryGetProperty("source", out src)) && src.ValueKind == System.Text.Json.JsonValueKind.Object && S(src, "of") == "permanent"
-            && S(e, "destination") == "hand" && e.EnumerateObject().All(p => p.Name is "node" or "destination" or "target");
+            && S(e, "destination") == (toBattlefield ? "battlefield" : "hand") && (!toBattlefield || S(e, "under") == "you")
+            && e.EnumerateObject().All(p => p.Name is "node" or "destination" or "target" || (toBattlefield && p.Name == "under"));
     }
+    /// <summary>E9b (603.10a, 400.7e; manifest zoneReturns.diedCardToBattlefield): "return that card to the battlefield under your control if it's a
+    /// [subtype] card": the card's subtypes, judged as it resolves. Same triggers as diedCard.</summary>
+    internal static bool IsDiedCardOfSubtype(System.Text.Json.JsonElement t)
+        => t.ValueKind == System.Text.Json.JsonValueKind.Object && t.EnumerateObject().Count() == 3
+           && t.TryGetProperty("of", out var o) && o.ValueKind == System.Text.Json.JsonValueKind.String && o.GetString() == "card"
+           && t.TryGetProperty("ref", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.String && r.GetString() == "triggerObject"
+           && t.TryGetProperty("subtypes", out var s) && s.ValueKind == System.Text.Json.JsonValueKind.Array && s.GetArrayLength() > 0
+           && s.EnumerateArray().All(x => x.ValueKind == System.Text.Json.JsonValueKind.String && x.GetString()!.Length > 0);
+    /// <summary>E9b (603.10a; manifest zoneReturns.exileHost): "when this is put into a graveyard from the battlefield, exile equipped creature".</summary>
+    private static readonly System.Text.Json.JsonElement ExileHostTrigger = J("{\"on\":\"dies\",\"source\":{\"self\":true}}");
+    private static readonly System.Text.Json.JsonElement ExileHost = J("{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":{\"of\":\"permanent\",\"relation\":\"host\"}}");
+    internal static bool IsExileHostTarget(System.Text.Json.JsonElement t) => System.Text.Json.JsonElement.DeepEquals(t, ExileHost.GetProperty("target"));
+    internal static bool IsExileHostShape(System.Text.Json.JsonElement e) => System.Text.Json.JsonElement.DeepEquals(e, ExileHost);
+    internal static bool ExileHostOk(System.Text.Json.JsonElement trigger, System.Text.Json.JsonElement e) => System.Text.Json.JsonElement.DeepEquals(trigger, ExileHostTrigger) && IsExileHostShape(e);
     private static Dictionary<string, object> ZoneReturnsManifest() => new()
     {
         ["since"] = DslVocabulary.Batch6a3Since,
@@ -1655,6 +1705,11 @@ public sealed record V06Tables(
         // the trigger object became returns to its owner's hand. No other slot or flag.
         ["diedCard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["kind"] = "triggered", ["event"] = "dies", ["sourceOf"] = "permanent", ["node"] = "moveZone",
             ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["ref"] = "triggerObject" }, ["destinations"] = new[] { "hand" } },
+        // E9b: the same triggers as `diedCard`; `target` plus a non-empty `subtypes` (any of them, the card's own, judged as it resolves).
+        ["diedCardToBattlefield"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["kind"] = "triggered", ["node"] = "moveZone",
+            ["target"] = new Dictionary<string, object> { ["of"] = "card", ["ref"] = "triggerObject" }, ["targetAlso"] = "subtypes", ["destination"] = "battlefield", ["under"] = "you" },
+        // E9b: exactly this one effect of exactly this trigger (the permanent it was attached to as it left).
+        ["exileHost"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["kind"] = "triggered", ["trigger"] = ExileHostTrigger, ["effect"] = ExileHost },
         // A trigger source "this creature or a commander you control": `anyOf` of exactly these two members (either order), any event.
         ["triggerSourceAnyOf"] = new Dictionary<string, object> {
             ["members"] = new object[] { new Dictionary<string, object> { ["self"] = true }, new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["commander"] = true } } },

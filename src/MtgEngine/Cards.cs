@@ -131,6 +131,10 @@ public enum CardEffect
     WhenPaid,
     /// <summary>E8b (401.4): the controller puts Value cards from their hand on top of their library in any order.</summary>
     PutBackOnTop,
+    /// <summary>E9b (701.8a-b): "destroy all [group]" in a triggered list: GroupSelector, matched once as the effect is applied.</summary>
+    DestroyGroup,
+    /// <summary>E9b (701.34a): any number of permanents and/or players with a counter, chosen as it resolves; one more of each kind there.</summary>
+    Proliferate,
     /// <summary>0.3.51 (v0.35, E6b; 701.26b): "untap all [group]" (Call to Glory): each permanent matching GroupSelector as the effect is
     /// applied untaps (one ObjectTappedEvent each, battlefield order). Spell effect lists only.</summary>
     UntapGroup,
@@ -254,7 +258,10 @@ public sealed record AbilityEffect(
     // 0.3.51 (v0.35, E6b; 608.2c): the effect happens only if this holds when it is reached (Blacksmith's Skill, Strength-Testing Hammer).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EffectCondition? If = null,
     // 0.3.51 (v0.35, E6b, D86; 706.3a-b): rollDice's results table; the row holding the result runs right after the roll.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<DiceRow>? Results = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<DiceRow>? Results = null,
+    // E9b (603.3d, 608.2b): a trigger whose targets are chosen for given players ("for each opponent, up to one target creature that player
+    // controls"): the player each chosen target (same index) was chosen for, stamped as it is put on the stack; rechecked on resolution.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? TargetPlayers = null);
 
 /// <summary>0.3.51 (v0.35, E6b; 608.2c): an effect's condition, read when the effect is reached. Kind "is": the ability's target (Of
 /// "target") is on the battlefield and matches Selector (JSON), derived characteristics (I21). Kind "compare": Left Op Right, two
@@ -283,6 +290,7 @@ public static class ZoneReturnWords
     public const string SelfFromGraveyard = "selfFromGraveyard";    // the ability's source card, from your graveyard (not targeted)
     public const string ExileUntil = "exileUntil";                  // the chosen target permanent, only while the source is still there (610.3)
     public const string DiedCard = "triggerObject";                 // E8a row 4: "return that card": the card the creature the trigger saw die became (400.7e)
+    public const string LeftHost = "leftHost";                      // E9b: the permanent the source was attached to as it left the battlefield (603.10a)
     public const string MovedByPreviousEffect = "movedByPreviousEffect"; // "that card" / "those cards": what the previous effect moved (400.7)
 }
 

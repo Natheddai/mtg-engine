@@ -35,7 +35,9 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     LastKnownInfo? SourceLki, IReadOnlyList<AbilityEffect> Effects, bool LastOptionalDeclined = false, // 0.3.29: "if you do" reads it
     ImmutableArray<Target>? AllTargets = null, // 0.3.49 (v0.33, D84): an any-number spell's legal targets (601.2c); null = Target alone
     int? TriggerObject = null, // 0.3.51 (v0.35, E6b): the object a triggered list's trigger saw (stamped at queue time, I7)
-    int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null); // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
+    int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
+    ImmutableArray<int>? DestroyVictims = null); // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
@@ -79,7 +81,7 @@ public sealed partial class GameEngine
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
         or ManaSourcesRequest { SourceStackId: not null } // E8b (608.2g)
-        or ChooseWordRequest or LibraryLookRequest; // E8b
+        or ChooseWordRequest or LibraryLookRequest or ProliferateRequest; // E8b
 
     private PendingSourceChoice? _sourceChoice; // 0.3.42: non-null iff Pending is a ChooseSourceRequest
 
@@ -630,12 +632,18 @@ public sealed partial class GameEngine
             case CardEffect.Scry: // 0.3.50 (v0.34; 701.22a)
             case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 TryRunListEffect(run, e, next, out bool lr); return lr; // 0.3.46 (v0.30, D81): list-only effects (EngineLists)
+            case CardEffect.Proliferate: // E9b (701.34a)
+                return RunProliferate(run, e, next);
             case CardEffect.ChooseWord: // E8b (608.2d)
                 return RunChooseWord(run, e, next);
             case CardEffect.PayMana: // E8b (118.12): chosen and payable; the "you may" was answered yes
                 return AskResolutionPay(new PendingEffectChoice(run, e, next, ctl));
             case CardEffect.PutBackOnTop: // E8b (401.4)
                 return RunPutBack(new PendingEffectChoice(run, e, next, ctl));
+            case CardEffect.DestroyGroup: // E9b (701.8)
+                return RunDestroyGroup(run, e, next);
+            case CardEffect.GainLife when e.Amount?.Kind == "destroyedThisWay" && e.Value == 0: // E9b (119.9): no life gained, no event
+                return RunTail(next, null);
             case CardEffect.WhenPaid: // E8b (603.12)
                 RunWhenPaid(run, e);
                 return RunTail(next, null);
@@ -665,6 +673,8 @@ public sealed partial class GameEngine
                 return RunTail(next, null);
             case CardEffect.AddCounters when (TestE8bAblation & E8bAblation.NoSpellListCounter) != 0 && e.Word.StartsWith("targetCreature", StringComparison.Ordinal): // TEST-ONLY ablation
                 return RunTail(next, null);
+            case CardEffect.AddCounters when e.Word == "self": // E9b (603.12)
+                return RunCounterOnSource(run, e, next);
             case CardEffect.AddCounters:
                 if (e.Value > 0 && tgt != null && State.Objects.TryGetValue(tgt.Id, out var co)) // 0.3.25: zero counters put nothing
                     Append(new CounterChangedEvent(0, tgt.Id, co.PlusOneCounters + e.Value));
@@ -792,6 +802,7 @@ public sealed partial class GameEngine
                         $"{Cards.Get(run.DefId).Name}: choose a source; the next time it would deal damage this turn, that damage is dealt to {Cards.Get(run.DefId).Name} instead (609.7a).");
                     return false;
                 }
+            case CardEffect.TapTarget when e.Word == PerOpponentWord: TryRunListEffect(run, e, next, out bool pr); return pr; // E9b (EngineLists)
             case CardEffect.TapTarget:
                 // 0.3.36 (701.26a): tap it; an already-tapped permanent stays tapped (nothing happens).
                 if (tgt != null && State.Objects.TryGetValue(tgt.Id, out var tt) && tt.Zone == Zone.Battlefield && !tt.Tapped)

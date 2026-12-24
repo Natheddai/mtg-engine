@@ -111,6 +111,7 @@ public static class PreviewTests
                     AbilityManaPaymentRequest { SourceStackId: not null } am => new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, 0),
                     CommanderZoneChoiceRequest c => new CommanderZoneChoiceResponse(c.RequestId, c.PlayerIndex, true),
                     DiscardRequest dr => new DiscardResponse(dr.RequestId, dr.PlayerIndex, dr.HandCardIds.Take(dr.CountToDiscard).ToImmutableArray()),
+                    ProliferateRequest pl => new ProliferateResponse(pl.RequestId, pl.PlayerIndex, pl.Permanents, pl.Players), // E9b
                     LibraryLookRequest ll => new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty), // E8b
                     ChooseWordRequest cw => new ChooseWordResponse(cw.RequestId, cw.PlayerIndex, cw.Options[0]), // E8b
                     ChooseObjectsRequest co => new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.Take(co.Count).ToImmutableArray()),
@@ -806,6 +807,7 @@ public static class PreviewTests
             "ResolveAttachManyThenReflexive", "RunResolutionPay", // E8b (603.12): the payment's own Seq, likewise
             // 0.3.49 (D84; 400.7): which objects the previous effect of the same resolution exiled; reads back no further than the sandbox's floor
             "ExiledByPreviousEffect",
+            "DestroyedThisWay", // E9b
             // 0.3.51 (D86; 706.2): the roll this resolution appended (its Seq rides the run); in a sandbox that roll is in the suffix
             "DiceResultOf",
             // 0.3.55 (E8a row 4; 400.7e): where the permanent that died went, a public move; guarded by HiddenPrefixMove as LastKnownFromLog is

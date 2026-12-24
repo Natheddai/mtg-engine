@@ -79,7 +79,7 @@ public sealed partial class GameEngine
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
-        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
+        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE9bAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
         ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestListAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
     };
 
@@ -226,6 +226,7 @@ public sealed partial class GameEngine
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
         [typeof(AlternativeCostRequest)] = true, // E9a: the first affordable way, {0} first
+        [typeof(ProliferateRequest)] = true, // E9b: nothing chosen
         [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
         [typeof(ChooseWordRequest)] = true, // E8b: the first word listed
         [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
@@ -415,6 +416,10 @@ public sealed partial class GameEngine
                         resp = new AlternativeCostResponse(aq.RequestId, aq.PlayerIndex, w);
                         break;
                     }
+                case ProliferateRequest plq: // E9b (701.34a): the player is not asked; none is a legal choice
+                    run.Choose(plq.PlayerIndex, "701.34a", $"{plq.Description} → nothing chosen");
+                    resp = new ProliferateResponse(plq.RequestId, plq.PlayerIndex, ImmutableArray<int>.Empty, ImmutableArray<int>.Empty);
+                    break;
                 case LibraryLookRequest lq: // E8b (701.20e): a redacted library; nothing is taken or revealed
                     run.Choose(lq.PlayerIndex, "701.20e", $"{lq.Description} → no card taken");
                     resp = new LibraryLookResponse(lq.RequestId, lq.PlayerIndex, ImmutableArray<int>.Empty, ImmutableArray<int>.Empty);

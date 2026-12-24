@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.13.0)
+# Player surface (`PlayerApi` 1.14.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -58,6 +58,9 @@ opponent is charged: a ward that triggers an additional time (Bifur, 603.2d) sho
 Play must answer the new requests at its next re-pin (P5).
 **1.13.0 (engine 0.3.57, ruling ENGINE-2026-12-23-e9a-equip-casting-costs, D91):** one new request, `AlternativeCostRequest` (answer
 `AlternativeCostResponse`), §4i. Additive; Play must answer it at its next re-pin (P5).
+**1.14.0 (engine 0.3.58, ruling ENGINE-2026-12-23-e9b-triggers-mass-effects, D92):** one new request, `ProliferateRequest` (answer
+`ProliferateResponse`), and `AbilityTargetsRequest.ForPlayer`; both in §4j. A `ChooseObjectsRequest` for a sacrifice may now go to a player
+who doesn't control the resolving ability. Additive; Play must answer them at its next re-pin (P5).
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -195,7 +198,7 @@ public sealed record StackItemView(
 
 Field notes, in Magic terms:
 - **Own seat**: the hand is the only place a view shows cards in a hidden zone. Library size, not contents. "Counters"
-  on a player: the engine has poison counters only (always 0 today, no producers); other player counters are later
+  on a player: the engine has poison counters only (no card gives the first one yet; proliferate adds more, and ten lose the game, 704.5c); other player counters are later
   vocabulary.
 - **Other seats**: hand size and library size only. Never an id.
 - **Command zone** (903.1, a public zone): per owner. **Commander damage and casts**: shown for every seat (public,
@@ -389,7 +392,7 @@ public sealed record CombatPreview(bool Legal, string? Rejection, int TurnsAdvan
 - **Outcomes:** each combatant's power and toughness as the first combat damage step begins, the damage it deals and is dealt
   (`DamageLine.Step`: 1 first strike, 2 regular, 0 another step), whether it dies or leaves and where, removal from combat;
   each player's life before and after, combat damage taken, life gained, commander damage after, poison, and whether they
-  would lose (with the rule; the engine's own SBAs, so life and 21 commander damage, not yet ten poison: O-40). `Complete` is false when the run stopped early: a budget (flag `Budget`) or a request the sandbox
+  would lose (with the rule; the engine's own SBAs: life, 21 commander damage, ten poison). `Complete` is false when the run stopped early: a budget (flag `Budget`) or a request the sandbox
   never answers (flag `Unexpected`, naming it).
 - **`PreviewBlocks`:** for each attacker, the creatures of its defending seat that could block it (the engine's own
   `DeclareBlockersRequest` list) and `MinimumBlockers` (2 for menace, 702.111b; every "N or more" rule).
@@ -469,6 +472,15 @@ Forge Anew: `SourceObjectId`, `AbilityIndex`) or rather than a spell's mana cost
 Answer `AlternativeCostResponse(OptionIndex)` with an affordable one; an unaffordable one is refused and asked again. Cancelable. Paying the
 printed cost still uses up the turn's first equip. `Payable` and `Affordable` of the offered action are true when either way is.
 
+## 4j. Proliferate, a target for each opponent, another player's sacrifice (1.14.0; D92)
+- **`ProliferateRequest`** (701.34a; Karn's Bastion): sent to the controller as the ability resolves. `Permanents` and `Players` are all that have a
+  counter, yours and your opponents'. Answer `ProliferateResponse(Permanents, Players)` with any of them, each at most once; both may be empty.
+  Each chosen one gets one more of every kind it has. Not targets; nothing with a counter: not asked. It can't be cancelled.
+- **`AbilityTargetsRequest.ForPlayer`** (603.3d; Hammers of Moradin, "for each opponent, tap up to one target creature that player controls"): one
+  request per opponent with a legal target, in turn order, `Min` 0; `ForPlayer` is that opponent's seat. Null, and left out of the JSON, otherwise.
+- **`ChooseObjectsRequest` for "that player sacrifices a permanent of their choice"** (701.21a; Michiko Konda): sent to the player who
+  sacrifices, not to the ability's controller; `Options` are the permanents that player controls. With one it isn't asked.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -523,6 +535,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ChooseObjectsRequest` with `Ordered` (1.12.0) | own hand ids, a count, a sentence | yes (own hand); only that seat is sent it (401.4) | as the row above |
 | `LibraryLookRequest` (1.12.0) | the top cards of the seat's own library and their definitions, which of them it may take, a sentence that names no card | yes: that player looks at them (701.20e); only that seat is sent it | "Card #N is not one you can take." (id only) |
 | `AlternativeCostRequest` (1.13.0) | the seat's own permanent or the card it is casting, two costs, the permitting permanent | yes (public, or its own card) | "Option N is not offered." / the cost only |
+| `ProliferateRequest` (1.14.0) | the resolving source's id, every permanent and player with a counter, a sentence | yes (counters are public, 122.1) | "Object #N is not a permanent with a counter." (id only) |
 | `ChooseWordRequest` (1.12.0) | the resolving item's id, every colour or creature type, a sentence | yes (public) | no ids taken |
 | `ScryRequest` (1.9.0) | the top cards of the seat's own library and their definitions, a count, a sentence | yes: the scrier looks at them (701.22a); only that seat is sent it | "Card #N is not one of the cards you are scrying." (id only) |
 | `DeclareAttackersRequest` / `DeclareBlockersRequest` | own creatures, public attackers | yes | `ValidateAttacker` / `ValidateBlock` check the battlefield and control first: "Attacker N is not on the battlefield." (id only); a name only for a permanent |

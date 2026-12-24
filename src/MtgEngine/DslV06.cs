@@ -450,6 +450,8 @@ public sealed class V06Checker
     private void Expand(JsonElement kw)
     {
         if (!kw.TryGetProperty("keyword", out var k) || k.ValueKind != JsonValueKind.String || !T.KeywordExpansions.TryGetValue(k.GetString()!, out var tmpl)) return;
+        // E9b (manifest grantedKeywordAbility.printedSince): a printed one is the same engine ability as a granted one; not judged as a hand-written effect.
+        if (V06Tables.PrintedKeywordAbilitiesSince.TryGetValue(k.GetString()!, out var ps) && InVersion(ps)) return;
         // 0.3.26: a keyword from a later MINOR (valuesSince) is not expanded in an older file (its value is already Vocabulary).
         if (T.AbilityKinds["keyword"].Fields["keyword"].ValuesSince is { } kvs && kvs.TryGetValue(k.GetString()!, out var ksince) && !InVersion(ksince)) return;
         string costs = kw.TryGetProperty("costs", out var c) ? c.GetRawText() : "[]";
@@ -591,12 +593,21 @@ public sealed class V06Checker
                     if (spec.Position == "target" && ctx.Kind != null && InVersion(DslVocabulary.Batch6a3Since)
                         && ctx.Owner is System.Text.Json.JsonElement zre && zre.TryGetProperty("node", out var zrn) && zrn.ValueKind == JsonValueKind.String && zrn.GetString() == "moveZone"
                         && ZoneReturnTargetKind(v, ctx.Kind, zre) is string zk) { _lastTarget = zk == "word" ? ListWord(v) : null; break; }
+                    if (spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) // E9b (manifest perOpponentTarget): rides whole
+                        && ctx.Owner is System.Text.Json.JsonElement poe && poe.TryGetProperty("node", out var pon) && pon.ValueKind == JsonValueKind.String
+                        && pon.GetString() == "tap" && V06Tables.IsPerOpponentTargetShape(v)) { _lastTarget = null; break; }
+                    if (spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) // E9b (manifest playerSacrifice): rides whole
+                        && ctx.Owner is System.Text.Json.JsonElement pse && pse.TryGetProperty("node", out var psn) && psn.ValueKind == JsonValueKind.String
+                        && psn.GetString() == "sacrifice" && V06Tables.IsPlayerSacrificeShape(v)) { _lastTarget = null; break; }
                     string? word = Selector(v, spec.Position!, out bool ok);
                     // 0.3.51 (v0.35, E6b; 611.2c; manifest spellGroups): a spell's pump / grantKeyword / untap on a group rides whole (a word that
                     // names the same set, creaturesYouControl, is that group too); its list word is "group".
                     if (ok && spec.Position == "target" && ctx.Kind == "spell" && InVersion(DslVocabulary.Batch6bSince)
                         && ctx.Owner is System.Text.Json.JsonElement sge && sge.TryGetProperty("node", out var sgn) && sgn.ValueKind == JsonValueKind.String
                         && DslVocabulary.SpellGroupNodes.Contains(sgn.GetString()!) && V06Tables.IsSpellGroupShape(v)) { _lastTarget = "group"; break; }
+                    if (ok && spec.Position == "target" && ctx.Kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) // E9b (manifest destroyGroup)
+                        && ctx.Owner is System.Text.Json.JsonElement dge && dge.TryGetProperty("node", out var dgn) && dgn.ValueKind == JsonValueKind.String
+                        && dgn.GetString() == "destroy" && V06Tables.IsDestroyGroupShape(v)) { _lastTarget = "group"; break; }
                     if (ok && spec.Position == "target" && ctx.Kind == "activated" && InVersion(DslVocabulary.Batch7bSince) // batch 7b (manifest removeKeywordGroup)
                         && ctx.Owner is System.Text.Json.JsonElement rke && rke.TryGetProperty("node", out var rkn) && rkn.ValueKind == JsonValueKind.String
                         && rkn.GetString() == "removeKeyword" && V06Tables.IsSpellGroupShape(v)) break;
@@ -1015,6 +1026,11 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsCounterThenExileShape(v)) // E9b (manifest counterThenExile): whole
+        {
+            if (!V06Tables.IsCounterThenExileTrigger(owner)) Fail(RejectionCauses.Unimplemented, "a counter, then an exile of a creature defending player controls, needs exactly 'whenever this attacks'");
+            return;
+        }
         // 0.3.46 (v0.30, D81; manifest effectLists): a spell's or triggered ability's list of effects, each a listed node.word.
         // 0.3.51 (v0.35, E6b): lengths by MINOR (lengthsSince), and a one-effect spell of a `singles` shape is a list of one.
         bool lenOk = count >= 2 && count <= DslVocabulary.EffectListMaxAt(_minor)
@@ -1161,7 +1177,8 @@ public sealed class V06Checker
         return e.TryGetProperty("target", out var t) ? ListWordOf(node, t, kind) : null;
     }
     private string? ListWordOf(string node, JsonElement t, string kind)
-        => kind == "spell" && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.SpellGroupNodes.Contains(node) && V06Tables.IsSpellGroupShape(t) ? "group" : ListWord(t);
+        => kind == "spell" && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.SpellGroupNodes.Contains(node) && V06Tables.IsSpellGroupShape(t) ? "group"
+         : kind == "triggered" && node == "destroy" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsDestroyGroupShape(t) ? "group" : ListWord(t); // E9b
 
     /// <summary>0.3.51 (v0.35, E6b; 608.2c; manifest effectIf): an effect's `if`, in a spell's or triggered ability's effect list only:
     /// `is` takes `of` and `selector`, `compare` takes `left`, `op` and `right`; `of: target` needs the spell's target.</summary>
@@ -1232,6 +1249,15 @@ public sealed class V06Checker
     private void DiceResultAmounts(JsonElement effects, JsonElement? row)
     {
         if (!InVersion(DslVocabulary.Batch6bSince)) return;
+        // E9b (608.2h; manifest destroyGroup.amount): "for each permanent destroyed this way" needs a mass destroy earlier in the same list
+        bool destroyed = false;
+        foreach (var e in effects.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.Object) continue;
+            if (!destroyed && e.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Object && p.Value.TryGetProperty("kind", out var dk) && dk.ValueKind == JsonValueKind.String && dk.GetString() == "destroyedThisWay"))
+                Fail(RejectionCauses.Constraint, "amount kind 'destroyedThisWay' needs a 'destroy' of a group earlier in the same ability");
+            if (e.TryGetProperty("node", out var dn) && dn.ValueKind == JsonValueKind.String && dn.GetString() == "destroy" && e.TryGetProperty("target", out var dt) && V06Tables.IsDestroyGroupShape(dt)) destroyed = true;
+        }
         bool rolled = row != null;
         foreach (var e in effects.EnumerateArray())
         {
@@ -1264,6 +1290,8 @@ public sealed class V06Checker
         if (V06Tables.IsGraveyardCardTargetShapeV33(t)) return "graveyardCard";
         if (kind == "activated" && Canon(t) == "{\"self\":true}") return "self";
         if (kind == "triggered" && InVersion(DslVocabulary.Batch8aSince) && V06Tables.IsTriggerObjectRef(t)) return "diedCard"; // E8a row 4
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsDiedCardOfSubtype(t)) return "diedCard"; // E9b row 10
+        if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsExileHostTarget(t)) return "exileHost"; // E9b row 11
         if (kind == "spell" && ListWord(t) is "targetCreatureYouControl" or "movedByPreviousEffect") return "word";
         if (kind == "triggered" && effect.TryGetProperty("until", out _) && V06Tables.IsExileUntilTargetShape(t)) return "exileUntil";
         return null;
@@ -1295,6 +1323,9 @@ public sealed class V06Checker
             case "diedCard":
                 return !isList && owner.TryGetProperty("trigger", out var dtr) && dtr.ValueKind == JsonValueKind.Object && V06Tables.DiedCardReturnOk(dtr, e) ? true
                     : Bad("moveZone of the trigger object: only the card of another permanent that died, to its owner's hand, is implemented");
+            case "exileHost":
+                return !isList && owner.TryGetProperty("trigger", out var htr) && V06Tables.ExileHostOk(htr, e) ? true
+                    : Bad("moveZone of the equipped creature: only an exile when this is put into a graveyard from the battlefield is implemented");
             case "exileUntil":
                 if (kind != "triggered" || dest != "exile" || until != "sourceLeaves") return Bad("moveZone of a chosen permanent: only a triggered exile 'until' sourceLeaves is implemented");
                 if (delay != null || under != null || flags) return Bad("exile until ~ leaves takes no under/delayUntil/flags");
@@ -1405,7 +1436,7 @@ public sealed class V06Checker
             else a["interveningIf"] = ReduceCondition(ii);
         }
         // 0.3.42 (v0.28, §10): Thorin's attach-then-reflexive rides whole; the loader reads its selectors as chosen-target specs.
-        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement)) return; }
+        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement) || V06Tables.IsCounterThenExileShape(td.RootElement)) return; }
         chk.ReduceEffects(a, triggered: true);
     }
 
@@ -1546,6 +1577,8 @@ public sealed class V06Checker
     private static bool IsEachOrRandomNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDamageEachShape(d.RootElement) || V06Tables.IsRandomShape(d.RootElement); }
 
     private static bool IsGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsGroupPumpShape(d.RootElement); }
+    private static bool IsWholeMoveNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDiedCardOfSubtype(d.RootElement) || V06Tables.IsExileHostTarget(d.RootElement); } // E9b
+    private static bool IsDestroyGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsDestroyGroupShape(d.RootElement); } // E9b
     private static bool IsSpellGroupNode(JsonNode v) { using var d = JsonDocument.Parse(v.ToJsonString()); return V06Tables.IsSpellGroupShape(d.RootElement); }
 
     private static bool IsAlsoSlotNode(JsonObject e, string slot)
@@ -1571,6 +1604,10 @@ public sealed class V06Checker
             if ((string?)e["node"] == "rollDice" && e["results"] is JsonArray rows)
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
+            if (triggered && (string?)e["node"] == "moveZone" && e["target"] is JsonObject mzo && IsWholeMoveNode(mzo)) continue; // E9b rows 10-11: rides whole
+            if (triggered && (string?)e["node"] == "destroy" && e["target"] is JsonObject dgo && IsDestroyGroupNode(dgo)) continue; // E9b: rides whole
+            if (triggered && (string?)e["node"] == "tap" && e["target"] is JsonObject poo && poo["controller"] is JsonValue pov && pov.ToString() == "eachOpponent") continue; // E9b: rides whole
+            if (triggered && (string?)e["node"] == "sacrifice" && e["target"] is JsonObject pso && (string?)pso["mode"] == "chosen") continue; // E9b: rides whole
             if (e["target"] is JsonObject sgo && ((spell && DslVocabulary.SpellGroupNodes.Contains((string?)e["node"] ?? "")) || (string?)e["node"] == "removeKeyword") && IsSpellGroupNode(sgo)) // removeKeyword: batch 7b
             { var whole = sgo.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; }
             // 0.3.53 (v0.36, E7a): an activated group rides whole; a qualified creature target is the word targetCreature plus its quality.

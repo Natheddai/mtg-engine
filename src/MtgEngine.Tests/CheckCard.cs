@@ -1049,12 +1049,14 @@ public static class CheckCard
         // event: player 0's probe gets +N/+0 (a test-only resolution effect, logged like every effect, so replay holds) and attacks
         // player 1 alone, unblocked (a player recipient; the probe pair above only meets in blocked combats).
         int need = TestB5CheckerAblation == B5CheckerAblation.AmountAtLeast ? 0 : drivable.Where(t => t.On(TriggerEvent.DealsDamage)).Select(t => t.AmountAtLeast).DefaultIfEmpty(0).Max();
+        // E9b: "a source an opponent controls": player 1's probe attacks the watcher's controller instead.
+        int hitter = drivable.Any(t => t.AmountAtLeast > 0 && t.Source?.Controller == "opponent") ? 1 : 0;
         if (need > 0)
         {
-            int big = TestHelpers.SetupCreature(eng, 0, probeDef.Id);
+            int big = TestHelpers.SetupCreature(eng, hitter, probeDef.Id);
             eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, big, probeDef.Id, "pump", need, 0, "", "indefinite", null, false, seq,
                 Origin: "resolution", AffectedIds: ImmutableArray.Create(big), CreatedTurn: eng.State.TurnNumber));
-            DeclareSingleAttack(eng, 0, big, 1);
+            DeclareSingleAttack(eng, hitter, big, 1 - hitter);
             TestHelpers.FinishCombat(eng);
             TestHelpers.ResolveAll(eng);
         }

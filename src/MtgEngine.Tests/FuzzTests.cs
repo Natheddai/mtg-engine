@@ -49,7 +49,7 @@ public static partial class FuzzTests
         public readonly Dictionary<string, int> ShapesPlayed = new(StringComparer.Ordinal); // 0.3.55
         /// <summary>0.3.56 (review b87e790, F2): casts, and abilities used: a trigger put on the stack, an activation that uses it, or a spell that resolved.</summary>
         public readonly Dictionary<string, int> ShapesCast = new(StringComparer.Ordinal), ShapesUsed = new(StringComparer.Ordinal), ShapesFree = new(StringComparer.Ordinal); // ShapesFree (E9a): equips made for {0} by this permanent's leave
-        public int Games, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, DiceRolled, RollTrigger;
+        public int Games, Actions, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, DiceRolled, RollTrigger;
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
@@ -424,7 +424,7 @@ public static partial class FuzzTests
         if (ttReq != null && !s.QueuedTriggers.Any(q => q.TriggerId == ttReq))
             throw new Exception($"Staged trigger target {ttReq} is not a pending trigger.");
         // 0.3.48 (D83): an effect's discard or choose-objects request is pending iff its choice is staged, for the same player.
-        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null } => eng.Pending.PlayerIndex, _ => null }; // 0.3.50: scry
+        int? ecReq = eng.Pending switch { DiscardRequest { Reason: not null } d => d.PlayerIndex, ChooseObjectsRequest c => c.PlayerIndex, ScryRequest sc => sc.PlayerIndex, ChooseWordRequest cw => cw.PlayerIndex, LibraryLookRequest ll => ll.PlayerIndex, ProliferateRequest pl => pl.PlayerIndex, ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null } => eng.Pending.PlayerIndex, _ => null }; // 0.3.50: scry
         if (ecReq != eng.StagedEffectChoicePlayer)
             throw new Exception($"Staging/pending mismatch: effect choice request {ecReq} vs staged {eng.StagedEffectChoicePlayer}.");
         if (actReq != eng.StagedActivation)
@@ -703,6 +703,11 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                         break;
                     }
+                case ProliferateRequest plr: // E9b: a seeded subset
+                    {
+                        var pr1 = eng.SubmitDecision(new ProliferateResponse(plr.RequestId, plr.PlayerIndex, plr.Permanents.Where(_ => rng.Next(2) == 0).ToImmutableArray(), plr.Players.Where(_ => rng.Next(2) == 0).ToImmutableArray()));
+                        if (!pr1.Ok) throw new Exception("Proliferate: " + pr1.Rejection?.Reason); break;
+                    }
                 case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
                     {
                         var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
@@ -920,6 +925,7 @@ public static partial class FuzzTests
             if (reach != null)
             {
                 reach.Games++;
+                reach.Actions += eng.Log.Count(e => e is DecisionLoggedEvent); // an action: one answered decision
                 if (eng.Log.Count >= LogCap) reach.CappedSeeds.Add(seed);
                 if (seen.Pause) reach.Pause++;
                 if (seen.Resume) reach.Resume++;
@@ -1253,6 +1259,11 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: scry rejected: {r.Rejection}");
                     break;
                 }
+                case ProliferateRequest plr: // E9b: a seeded subset
+                    {
+                        var pr1 = eng.SubmitDecision(new ProliferateResponse(plr.RequestId, plr.PlayerIndex, plr.Permanents.Where(_ => rng.Next(2) == 0).ToImmutableArray(), plr.Players.Where(_ => rng.Next(2) == 0).ToImmutableArray()));
+                        if (!pr1.Ok) throw new Exception("Proliferate: " + pr1.Rejection?.Reason); break;
+                    }
                 case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
                     {
                         var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
@@ -1296,6 +1307,12 @@ public static partial class FuzzTests
         }
         Console.WriteLine($"FUZZ-TARGET-CANCELS {FuzzTargetCancels} (0.3.40: casts cancelled after every target was refused)");
         Console.WriteLine(reach + $" poolExamples={ExamplePool()!.Value.exampleIds.Length} skippedExamples={ExamplePool()!.Value.skipped} secs={sw.Elapsed.TotalSeconds:F1}");
+        CheckReachFloors(reach);
+    }
+
+    /// <summary>The reach floors of the 1000 games, on one run's totals (the test above) or on the merged totals of CI's games jobs (FuzzShards.cs).</summary>
+    internal static void CheckReachFloors(Reach reach)
+    {
         var zero = new List<string>();
         if (reach.Pause == 0) zero.Add("appendReplaced>=2cand");
         if (reach.Resume == 0) zero.Add("pausedResume");
@@ -1330,7 +1347,7 @@ public static partial class FuzzTests
         Console.WriteLine("FUZZ-SHAPES " + string.Join(" ", ShapeIds.Select(i => i[ShapePrefix.Length..] + "=" + reach.ShapesPlayed.GetValueOrDefault(i))));
         Console.WriteLine("FUZZ-SHAPES-USE " + string.Join(" ", ShapeIds.Select(i => $"{i[ShapePrefix.Length..]}={reach.ShapesCast.GetValueOrDefault(i)}/{reach.ShapesUsed.GetValueOrDefault(i)}"))); // casts/abilities used
         zero.AddRange(ShapeIds.Where(i => !reach.ShapesPlayed.ContainsKey(i)));
-        zero.AddRange(ShapePool().Where(d => (d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9a-", StringComparison.Ordinal))
+        zero.AddRange(ShapePool().Where(d => (d.Id.StartsWith(ShapePrefix + "e8b-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9a-", StringComparison.Ordinal) || d.Id.StartsWith(ShapePrefix + "e9b-", StringComparison.Ordinal))
             && HasUse(d) && !reach.ShapesUsed.ContainsKey(d.Id)).Select(d => d.Id + " never used"));
         zero.AddRange(ShapePool().Where(d => (d.RuleStatics?.Any(x => x.Node == "freeFirstEquip") == true) && !reach.ShapesFree.ContainsKey(d.Id)).Select(d => d.Id + " never gave a free equip")); // E9a
         if (reach.CappedSeeds.Count > Reach.MaxCapped) zero.Add($"capped games {reach.CappedSeeds.Count} > bound {Reach.MaxCapped}");
@@ -1378,7 +1395,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-" };
     private static List<CardDefinition>? _shapes;
     internal static int Shard(ulong a, ulong b)
     {
@@ -1428,11 +1445,19 @@ public static partial class FuzzTests
     private static readonly Dictionary<string, string[]> ShapePartners = new(StringComparer.Ordinal)
     {
         [ShapePrefix + "e9a-cyan"] = new[] { ShapePrefix + "e9a-cyan", "e9a_shrine", "e9a_shrine", "e9a_shrine", "e9a_shrine", "plains", "plains", "plains", "plains" },
-        [ShapePrefix + "e9a-excalibur"] = new[] { "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent" },
+        [ShapePrefix + "e9a-excalibur"] = new[] { ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", ShapePrefix + "e9a-excalibur", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_regent", "e9a_blade", "e9a_blade", "t_sword", "t_sword" },
         [ShapePrefix + "e9a-forge-anew"] = new[] { ShapePrefix + "e9a-forge-anew", ShapePrefix + "e9a-forge-anew", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade", "plains", "plains", "plains" },
         [ShapePrefix + "e9a-bruenor"] = new[] { ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", ShapePrefix + "e9a-bruenor", "e9a_blade", "e9a_blade", "e9a_blade", "e9a_blade" },
         [ShapePrefix + "e9a-kili"] = new[] { "t_sword", "t_sword", "t_sword", "e9a_regent", "e9a_regent" },
         [ShapePrefix + "e9a-puresteel-paladin"] = new[] { ShapePrefix + "e9a-puresteel-paladin", ShapePrefix + "e9a-puresteel-paladin", "e9a_blade", "e9a_blade", "e9a_blade", "plains", "plains" },
+        // E9b: with both E9 slices' cards in one pool these were unplayed or unused in the 250 games; copies and lands of their colour
+        [ShapePrefix + "b5-scourge"] = Enumerable.Repeat(ShapePrefix + "b5-scourge", 4).Concat(Enumerable.Repeat("mountain", 4)).ToArray(),
+        [ShapePrefix + "e7a-chain-reaction"] = Enumerable.Repeat(ShapePrefix + "e7a-chain-reaction", 5).Concat(Enumerable.Repeat("mountain", 6)).ToArray(),
+        [ShapePrefix + "e9b-auron"] = Enumerable.Repeat(ShapePrefix + "e9b-auron", 5).Concat(Enumerable.Repeat("plains", 8)).ToArray(),
+        [ShapePrefix + "e9b-michiko"] = Enumerable.Repeat(ShapePrefix + "e9b-michiko", 2).Concat(Enumerable.Repeat("plains", 4)).ToArray(),
+        [ShapePrefix + "e9b-ori"] = Enumerable.Repeat(ShapePrefix + "e9b-ori", 5).Concat(Enumerable.Repeat("plains", 12)).ToArray(),
+        [ShapePrefix + "b6a4-imperial-oath"] = Enumerable.Repeat(ShapePrefix + "b6a4-imperial-oath", 4).Concat(Enumerable.Repeat("plains", 10)).ToArray(),
+        [ShapePrefix + "b5-torbran"] = Enumerable.Repeat(ShapePrefix + "b5-torbran", 4).Concat(Enumerable.Repeat("mountain", 6)).ToArray(), // beside Imperial Oath's plains
         [ShapePrefix + "e8a-bifur"] = new[] { ShapePrefix + "e8a-bifur", ShapePrefix + "e8a-bifur" }, // the regrouping left these two unplayed
         [ShapePrefix + "e8a-thorin-oakenshield"] = new[] { ShapePrefix + "e8a-thorin-oakenshield", ShapePrefix + "e8a-thorin-oakenshield" },
     };
@@ -1450,9 +1475,10 @@ public static partial class FuzzTests
     {
         int groups = (ShapePool().Count + ShapeGroupSize - 1) / ShapeGroupSize;
         var g = ShapePool().Where((_, i) => i % groups == k % groups).ToList();
-        return g.SelectMany(d => Enumerable.Repeat(d.Id, (d.Cost?.Total ?? 0) switch { >= 6 => 5, >= 4 => 3, _ => 2 }))
+        return g.SelectMany(d => Enumerable.Repeat(d.Id, (d.Cost?.Total ?? 0) switch { _ when d.Id == ShapePrefix + "b5-takeno" => 9, >= 6 => 5, >= 4 => 3, _ => 2 }))
             .Concat(g.SelectMany(d => ShapePartners.TryGetValue(d.Id, out var with) ? with : Array.Empty<string>()))
-            .Concat(Enumerable.Repeat("mountain", g.Any(d => d.Cost is { Red: >= 3 }) ? 14 : 0)); // {R}{R}{R}: the bots tap at random
+            .Concat(Enumerable.Repeat("mountain", g.Any(d => d.Cost is { Red: >= 3 }) ? 14 : 0)) // {R}{R}{R}: the bots tap at random
+            .Concat(Enumerable.Repeat("plains", g.Any(d => d.Cost is { Total: >= 7, White: >= 2 }) ? 14 : 0)); // E9b: Ori
     }
     internal static IEnumerable<CardDefinition> Batch4Pool()
     {

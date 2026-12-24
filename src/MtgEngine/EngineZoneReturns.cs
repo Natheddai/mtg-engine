@@ -85,7 +85,23 @@ public sealed partial class GameEngine
             case ZoneReturnWords.DiedCard:
                 if (DiedCardInGraveyard(run.TriggerObject) is int dead)
                 {
+                    if (e.Destination == Zone.Battlefield)
+                    {
+                        // E9b row 10 (Oathkeeper): "if it's a Samurai card" is checked now, on the card in the graveyard, not on what the creature was.
+                        if (!DiedCardMatches(run, e, dead)) { result = RunTail(next, null); return true; }
+                        MoveZone(dead, Zone.Battlefield, cause, "returned to the battlefield", controllerOverride: run.Controller, tail: next); // 110.2a
+                        result = !Paused(); return true;
+                    }
                     MoveZone(dead, Zone.Hand, cause, "returned to hand", tail: next); // a commander's owner may choose the command zone (903.9b)
+                    result = !Paused(); return true;
+                }
+                result = RunTail(next, null); return true;
+            case ZoneReturnWords.LeftHost:
+                // E9b row 11: only that same object, still on the battlefield. A host that died or left and came back is a new object, which
+                // 400.7e doesn't follow (it covers the object whose move triggered the ability: the Equipment).
+                if (HostStillThere(run.TriggerObject) is int hostId)
+                {
+                    MoveZone(hostId, Zone.Exile, cause, "exiled", tail: next);
                     result = !Paused(); return true;
                 }
                 result = RunTail(next, null); return true;

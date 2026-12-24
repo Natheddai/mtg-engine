@@ -260,6 +260,12 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("Scry failed: " + r.Rejection?.Reason);
                 continue;
             }
+            if (eng.Pending is ProliferateRequest plr) // E9b: everything listed
+            {
+                var pr1 = eng.SubmitDecision(new ProliferateResponse(plr.RequestId, plr.PlayerIndex, plr.Permanents, plr.Players));
+                if (!pr1.Ok) throw new Exception("Proliferate failed: " + pr1.Rejection?.Reason);
+                continue;
+            }
             if (eng.Pending is LibraryLookRequest llr) // E8b: the first card that may be taken
             {
                 var lr = eng.SubmitDecision(new LibraryLookResponse(llr.RequestId, llr.PlayerIndex, llr.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty));

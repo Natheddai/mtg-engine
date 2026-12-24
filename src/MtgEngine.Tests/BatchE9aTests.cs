@@ -325,4 +325,90 @@ public static class BatchE9aTests
         GameEngine.TestTriggerLimitIgnored = true;
         try { Assert.Equal("fail", Run("e9a-kili").Outcome, "without the limit the checker must fail"); } finally { GameEngine.TestTriggerLimitIgnored = false; }
     }
+    // ------------------------------------------------------------------ carried from the E9a review (notes/e9b-carried-from-e9a.md); the five below are the reviewer's own
+    private static GameEngine ProbeSetup(ulong seed, params string[] mine)
+    {
+        var all = BatchE9aTestDb().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var f in new[] { "puresteel-paladin", "excalibur", "bruenor", "kili" }) foreach (var d in DslLoader.LoadFromJson(File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9a-" + f + ".json"))).All) all[d.Id] = d;
+        foreach (var d in Load(Card("p_leg", "\"Creature\"", ",\"supertypes\":[\"Legendary\"],\"power\":2,\"toughness\":2"), Card("p_eq", "\"Artifact\"", ",\"subtypes\":[\"Equipment\"]" + Abilities("{\"kind\":\"keyword\",\"keyword\":\"equip\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{1}\"}]}"))).All) all[d.Id] = d;
+        return CostModifierTests.SetupWith(new CardDatabase(all.Values), "plateau", 2, seed, new[] { (0, mine) }, Array.Empty<(int, string)>());
+    }
+    private static int Pow(GameEngine e, int id) => EffectHooks.FullPower(e.State.Objects[id], e.State, e.Cards);
+    private static void Pay(GameEngine e) { if (e.Pending is ManaPaymentRequest m) Assert.True(e.SubmitDecision(new ManaPaymentResponse(m.RequestId, 0, null)).Ok, "paid"); }
+    // INT-55: an equip before the permanent arrives uses up the turn's first; next turn it is offered again
+    [MtgTest] public static void Test_E9a_LateArrival_And_Reset()
+    {
+        var e = ProbeSetup(9951, "p_eq", "p_eq", "e9_bear", "e9_free"); int fr = One(e, "e9_free"); e.TestMoveObject(fr, Zone.Hand);
+        var eq = e.State.Battlefield.Where(x => e.State.Objects[x].DefinitionId == "p_eq").ToList();
+        Assert.True(Start(e, eq[0]).Ok, "first"); Target(e, One(e, "e9_bear")); Pay(e); B2TriggerTests.ResolveOne(e);
+        Assert.Equal(1, e.State.Players[0].EquipsThisTurn, "one");
+        e.TestMoveObject(e.State.Objects.Values.First(o => o.DefinitionId == "e9_free" && o.Zone == Zone.Hand).Id, Zone.Battlefield);
+        Assert.True(Start(e, eq[1]).Ok, "second"); Assert.True(e.Pending is AbilityTargetsRequest, "no free choice after late arrival: " + e.Pending?.GetType().Name);
+        Target(e, One(e, "e9_bear")); Pay(e); B2TriggerTests.ResolveOne(e);
+        int turn = e.State.TurnNumber; LeaveForced.Until(e, x => x.State.TurnNumber > turn && Turn_(x, 0, TurnStep.Main1));
+        Assert.Equal(0, e.State.Players[0].EquipsThisTurn, "reset"); Assert.True(Start(e, eq[0]).Ok, "next turn"); Assert.True(e.Pending is AlternativeCostRequest, "offered again"); CostModifierTests.Finish(e);
+    }
+    [MtgTest] public static void Test_E9a_PrintedUsesItUp()
+    {
+        var e = ProbeSetup(9952, "p_eq", "p_eq", "e9_bear", "e9_free");
+        var eq = e.State.Battlefield.Where(x => e.State.Objects[x].DefinitionId == "p_eq").ToList();
+        Assert.True(Start(e, eq[0]).Ok, "first"); Way(e, "printed"); Target(e, One(e, "e9_bear")); Pay(e); B2TriggerTests.ResolveOne(e);
+        Assert.True(Start(e, eq[1]).Ok, "second"); Assert.True(e.Pending is AbilityTargetsRequest, "used up: " + e.Pending?.GetType().Name); CostModifierTests.Finish(e);
+    }
+    [MtgTest] public static void Test_E9a_MetalcraftLost()
+    {
+        var e = ProbeSetup(9953, "puresteel_paladin", "e9_sword", "e9_relic", "e9_relic", "e9_bear"); int sword = One(e, "e9_sword"), bear = One(e, "e9_bear");
+        var p = (PriorityActionRequest)e.Pending!; Assert.True(e.SubmitDecision(new PriorityActionResponse(p.RequestId, 0, PriorityActionType.ActivateAbility, sword, AbilityIndex: 1)).Ok, "act"); Target(e, bear);
+        e.TestMoveObject(One(e, "e9_relic"), Zone.Graveyard); e.TestMoveObject(One(e, "puresteel_paladin"), Zone.Graveyard);
+        B2TriggerTests.ResolveOne(e); Assert.Equal(bear, EffectHooks.HostOf(e.State.Objects[sword], e.State)?.Id ?? -1, "still attaches"); CostModifierTests.Finish(e);
+    }
+    [MtgTest] public static void Test_E9a_InstantEquip_SpellOnStack()
+    {
+        var e = ProbeSetup(9954, "e9_forge", "p_eq", "p_eq", "e9_bear"); var eq = e.State.Battlefield.Where(x => e.State.Objects[x].DefinitionId == "p_eq").ToList();
+        Assert.True(Start(e, eq[0]).Ok, "first"); Way(e, "free"); Target(e, One(e, "e9_bear")); Pay(e); Assert.False(e.State.Stack.IsEmpty, "stack");
+        Assert.True(Start(e, eq[1]).Ok, "second with a non-empty stack"); Target(e, One(e, "e9_bear")); Pay(e); Assert.Equal(2, e.State.Stack.Count(), "two"); CostModifierTests.Finish(e);
+    }
+    [MtgTest] public static void Test_E9a_ExcaliburAndBruenor()
+    {
+        var e = ProbeSetup(9955, "excalibur_sword_of_eden", "e9_bear", "p_leg", "bruenor_battlehammer"); int x1 = One(e, "excalibur_sword_of_eden"), bear = One(e, "e9_bear"), leg = One(e, "p_leg");
+        Assert.True(Start(e, x1).Ok, "equip"); Way(e, "free"); var t = (AbilityTargetsRequest)e.Pending!;
+        Assert.False(e.SubmitDecision(new AbilityTargetsResponse(t.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, bear)))).Ok, "a nonlegendary creature is refused");
+        Assert.False(e.SubmitDecision(new AbilityTargetsResponse(t.RequestId, 0, ImmutableArray.Create(new Target(TargetType.Permanent, x1)))).Ok, "a legendary noncreature is refused");
+        Target(e, leg); Pay(e); B2TriggerTests.ResolveOne(e);
+        Assert.Equal(14, Pow(e, leg), "2 + 10 + Bruenor's 2"); Assert.Equal(2, Pow(e, bear), "no Equipment, no bonus"); CostModifierTests.Finish(e);
+    }
+    /// <summary>T6 (602.5d): Forge Anew lifts the timing of equip abilities only; another "activate only as a sorcery" ability stays refused in the upkeep.</summary>
+    [MtgTest] public static void Test_E9a_InstantEquip_OtherSorceryAbilityStaysRefused()
+    {
+        var all = BatchE9aTestDb().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in Load(Card("e9_slow", "\"Artifact\"", Abilities("{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{0}\"}],\"timing\":\"sorcery\",\"effects\":[{\"node\":\"draw\",\"count\":1,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}"))).All)
+        { Assert.True(d.Supported, d.UnsupportedReason ?? ""); all[d.Id] = d; }
+        var e = CostModifierTests.SetupWith(new CardDatabase(all.Values), "plateau", 2, 9956, new[] { (0, new[] { "e9_forge", "e9_slow", "e9_sword", "e9_bear" }) }, Array.Empty<(int, string)>());
+        int slow = One(e, "e9_slow"), turn = e.State.TurnNumber;
+        LeaveForced.Until(e, x => x.State.TurnNumber > turn && Turn_(x, 0, TurnStep.Upkeep));
+        Assert.False(Start(e, slow).Ok, "a sorcery-speed ability that isn't equip is refused in the upkeep");
+        Assert.True(Start(e, One(e, "e9_sword")).Ok, "equip is allowed in the same upkeep"); Way(e, "free"); Target(e, One(e, "e9_bear")); B2TriggerTests.ResolveOne(e);
+        LeaveForced.Until(e, x => Turn_(x, 0, TurnStep.Main1));
+        Assert.True(Start(e, slow).Ok, "allowed in the main phase"); Pay(e); CostModifierTests.Finish(e);
+    }
+    /// <summary>601.2f, 601.2h: Cyan itself cast from hand with three creature cards in the graveyard: {3}{W} is asked and paid, not {6}{W}.</summary>
+    [MtgTest] public static void Test_E9a_Cyan_RealCastAtItsReducedCost()
+    {
+        var all = BatchE9aTestDb().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in DslLoader.LoadFromJson(File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/e9a-cyan.json"))).All) all[d.Id] = d;
+        var e = CostModifierTests.SetupWith(new CardDatabase(all.Values), "plains", 2, 9957, new[] { (0, new[] { "e9_bear", "e9_bear", "e9_bear" }) }, Array.Empty<(int, string)>(), "cyan_vengeful_samurai");
+        TestHelpers.DrawUntilHas(e, 0, "cyan_vengeful_samurai");
+        foreach (int b in e.State.Battlefield.Where(x => e.State.Objects[x].DefinitionId == "e9_bear" && e.State.Objects[x].OwnerIndex == 0).Take(3).ToArray()) e.TestMoveObject(b, Zone.Graveyard);
+        LeaveForced.Until(e, x => Turn_(x, 0, TurnStep.Main1));
+        foreach (int l in e.State.Objects.Values.Where(o => o.OwnerIndex == 0 && o.DefinitionId == "plains" && o.Zone == Zone.Library).Select(o => o.Id).OrderBy(x => x).Take(2).ToArray()) e.TestMoveObject(l, Zone.Battlefield);
+        TestHelpers.TapAllLands(e, 0);
+        int grave = e.State.Players[0].Graveyard.Count(x => e.Cards.Get(e.State.Objects[x].DefinitionId).IsCreature), before = e.State.Players[0].Mana.Total;
+        Assert.True(grave >= 3 && before >= 4, $"setup: {grave} creature cards, {before} mana");
+        var p = (PriorityActionRequest)e.Pending!;
+        Assert.True(e.SubmitDecision(new PriorityActionResponse(p.RequestId, 0, PriorityActionType.CastSpell, TestHelpers.HandCardOf(e, 0, "cyan_vengeful_samurai"))).Ok, "cast");
+        int due = Math.Max(1, 7 - grave);
+        Assert.Equal(due, ((ManaPaymentRequest)e.Pending!).Cost.Total, "{1} less for each creature card"); Pay(e);
+        Assert.Equal(before - due, e.State.Players[0].Mana.Total, "paid"); B2TriggerTests.ResolveOne(e);
+        Assert.True(One(e, "cyan_vengeful_samurai") > 0, "on the battlefield"); CostModifierTests.Finish(e);
+    }
 }

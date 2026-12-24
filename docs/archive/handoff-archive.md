@@ -262,3 +262,13 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 **Block 2026-12-23, from E9a (0.3.57):** open item closed (D91), its line verbatim.
 
 - **O-54** Forge Anew: only its entry trigger is built; equip at instant speed on your turn and the first equip each turn for {0} need statics (later slice).
+
+---
+
+**Block 2026-12-23, from E9b (0.3.58):** open item closed (D92), its line verbatim.
+
+- **O-40** 704.5c (ten poison) not in `RunSbaOnce`; lands with the first poison producer.
+
+**Block 2026-12-23, from E9b (0.3.58):** State line moved out for room, verbatim.
+
+- **Play O-8 / O-23:** no engine part left (0.3.41 `IsManaAbility`; `Test_B4_PlayO23_*`).

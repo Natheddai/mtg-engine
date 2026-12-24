@@ -15,9 +15,14 @@ namespace MtgEngine.Tests;
 
 public static class Program
 {
+    private const string GamesTest = nameof(FuzzTests.Test_Fuzz_1000SeededRandomGames_CompleteWithoutIllegalState);
+
     public static int Main(string[] args)
     {
-        if (args.Length == 0)
+        // 0.3.57: CI splits the no-argument run into jobs. "ci-surface" is class PlayerSurfaceTests; "ci-suite" is every other test but
+        // the 1000 games (FuzzShards.cs). CI's `test` job compares the names they printed with "list-tests": each exactly once.
+        string? job = args.Length == 1 && args[0] is "ci-suite" or "ci-surface" ? args[0] : null;
+        if (args.Length == 0 || job != null)
         {
             Console.WriteLine("MTG Core Engine — Phase 2 tests");
             Console.WriteLine("================================");
@@ -37,7 +42,12 @@ public static class Program
                             lock (accepted) accepted.Add("{\"schemaVersion\":" + System.Text.Json.JsonSerializer.Serialize(ver) + ",\"cards\":[" + card.ToJsonString() + "]}");
                         }
                 };
-            int failures = TestRunner.RunAll();
+            int failures = job switch
+            {
+                "ci-surface" => TestRunner.RunWhere(m => m.DeclaringType == typeof(PlayerSurfaceTests)),
+                "ci-suite" => TestRunner.RunWhere(m => m.DeclaringType != typeof(PlayerSurfaceTests) && m.Name != GamesTest),
+                _ => TestRunner.RunAll(),
+            };
             if (!string.IsNullOrEmpty(emit))
             {
                 DslLoader.TestLoadHook = null;
@@ -53,6 +63,7 @@ public static class Program
             Console.WriteLine(TestRunner.LastSkipped == 0 ? "RESULT: ALL PASS" : $"RESULT: ALL PASS, {TestRunner.LastSkipped} SKIPPED");
             return 0;
         }
+        if (args[0] == "list-tests") { foreach (var n in TestRunner.Names()) Console.WriteLine(n); return 0; }
         if (args[0] == "only" && args.Length >= 2) { DslLoader.LegacyCrossCheck = true; return TestRunner.RunMatching(args[1]) > 0 ? 1 : 0; }
         if (args[0] == "capabilities")
         {
@@ -63,6 +74,8 @@ public static class Program
         if (args[0] == "describe" && args.Length >= 2) return Describe.RunFile(args[1]);
         if (args[0] == "schema-diff" && args.Length >= 3) return SchemaDiff.RunFiles(args[1], args[2]);
         if (args[0] == "fuzz-shard") return FuzzTests.Shard(ulong.Parse(args[1]), ulong.Parse(args[2])); // 0.3.56: seeds [from, to) of the 1000 games, so a local run can be split; env ONLY46=1: only those with shape cards
+        if (args[0] == "fuzz-games" && args.Length >= 4) return FuzzTests.RunGames(ulong.Parse(args[1]), ulong.Parse(args[2]), args[3]); // seeds [from, to) of the 1000, reach written to a file
+        if (args[0] == "fuzz-floors" && args.Length >= 2) return FuzzTests.RunFloors(args[1]); // merges those files and applies the floors
         if (args[0] == "fuzz-digest") // 0.3.32: per-seed log digests; `fuzz-digest [path] [hide-new-offers] [exclude-multitype] [exclude-batch1] [exclude-batch2] [exclude-batch3] [restore-0.3.39] [restore-0.3.40] [exclude-batch4] [restore-0.3.41]`
             return FuzzTests.RunDigest(args.Length >= 2 && args[1] != "-" ? args[1] : null, args.Skip(2).Contains("hide-new-offers"), args.Skip(2).Contains("exclude-multitype"), args.Skip(2).Contains("exclude-batch1"), args.Skip(2).Contains("exclude-batch2"), args.Skip(2).Contains("exclude-batch3"), args.Skip(2).Contains("restore-0.3.39"), args.Skip(2).Contains("restore-0.3.40"), args.Skip(2).Contains("exclude-batch4"), args.Skip(2).Contains("restore-0.3.41"), excludeShapes: args.Skip(2).Contains("exclude-shapes"));
         if (args[0] == "preview-cost") return PreviewTests.RunCost(int.Parse(args[1]), int.Parse(args[2]), args.Length >= 4 ? int.Parse(args[3]) : 128); // 0.3.41: prints only

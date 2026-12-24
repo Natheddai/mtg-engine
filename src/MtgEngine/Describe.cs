@@ -315,11 +315,15 @@ public static class Describe
             CardEffect.DrawCards => e.Amount != null ? "draw X cards" : e.Value == 1 ? "draw a card" : $"draw {NumberWord(e.Value)} cards",
             CardEffect.GainLife when e.Word == "targetController" => $"its controller gains {LifeAmount(e)} life", // 0.3.46 (INT-48)
             CardEffect.GainLife => $"you gain {LifeAmount(e)} life",
+            CardEffect.Sacrifice when GameEngine.IsPlayerSacrifice(e) => "that player sacrifices a permanent of their choice", // E9b (701.21a)
             CardEffect.Sacrifice when e.Word == "self" => $"sacrifice {name}", // 0.3.46 (v0.30): in an effect list
             CardEffect.MoveZoneTo when e.Word == "chosen" && e.GroupSelector != null => e.Destination == Zone.Hand // 0.3.48 (608.2c): a chosen permanent
                 ? $"return {Article(Noun(ParseSelector(e.GroupSelector), false))} {Noun(ParseSelector(e.GroupSelector), false)} to its owner's hand" : null,
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.GraveyardCard => e.Destination == Zone.Battlefield // 0.3.49 (v0.33, D84)
                 ? "return target card from your graveyard to the battlefield" : e.Destination == Zone.Hand ? "return target card from your graveyard to your hand" : null,
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.LeftHost => "exile equipped creature", // E9b row 11
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.DiedCard && e.Destination == Zone.Battlefield && ParseSelector(e.GroupSelector!).Subtypes is { } sts // E9b row 10
+                => $"return that card to the battlefield under your control if it's {Article(string.Join(" or ", sts))} {string.Join(" or ", sts)} card",
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.DiedCard => "return it to its owner's hand", // E8a row 4
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.SelfFromGraveyard => $"return {name} from your graveyard to your hand",
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.ExileUntil => $"exile target permanent until {name} leaves the battlefield", // 610.3
@@ -338,7 +342,10 @@ public static class Describe
             CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {(Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false) is var ln ? Article(ln) + " " + ln : "")} from among them and put it into your hand"
                 + (e.Word == "bottomRandom" ? "; put the rest on the bottom in a random order" : e.Word == "topOrGraveyard" ? "; if you don't, you may put the card into your graveyard" : ""), // E8b (701.20e)
             CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
+            CardEffect.Proliferate => "proliferate", // E9b (701.34a)
+            CardEffect.DestroyGroup => $"destroy all {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), true)}", // E9b (701.8)
             CardEffect.PutBackOnTop => $"put {(e.Value == 1 ? "a card" : NumberWord(e.Value) + " cards")} from your hand on top of your library{(e.Value == 1 ? "" : " in any order")}", // E8b (401.4)
+            CardEffect.WhenPaid when e.Word == GameEngine.DefendingPlayerWord => $"when you do, exile target creature defending player controls with power less than {name}'s power until {name} leaves the battlefield", // E9b (603.12)
             CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
             CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
             CardEffect.Scry => $"scry {e.Value}", // 0.3.50 (701.22a)
@@ -369,6 +376,7 @@ public static class Describe
             CardEffect.RemoveKeyword => SubjectOf(e.Word, e.GroupSelector, name, targetSpec) is var (rw, rone) && rw != null
                 ? $"{rw} {(rone ? "loses" : "lose")} {AndList((e.Keywords ?? ImmutableArray.Create(e.Keyword ?? "")).Select(KeywordPhrase).ToList())}{DurationTail(e.Duration)}" : null, // batch 7b
             CardEffect.GainControl => e.Word == "targetCreature" ? "gain control of target creature" + DurationTail(e.Duration) : null,
+            CardEffect.TapTarget when e.Word == GameEngine.PerOpponentWord => "for each opponent, tap up to one target creature that player controls", // E9b
             CardEffect.TapTarget => e.Word == "targetCreature" ? "tap " + TargetCreature(e.TargetQuality)
                 : e.Word == "target" && targetSpec != null ? "tap " + TargetPhrase(targetSpec) : null, // 0.3.53
             CardEffect.Attach => e.Word == "targetCreatureYouControl"
@@ -1249,6 +1257,7 @@ public static class Describe
             "count" when a.Of != null => (a.Times != 1 ? $"{NumberWord(a.Times)} times " : "") + "the number of " + Noun(a.Of, true),
             "greatest" when a.Of != null => $"the greatest {Stat(a.Stat)} among {Noun(a.Of, true)}",
             "total" when a.Of != null => $"the total {Stat(a.Stat)} of {Noun(a.Of, true)}",
+            "destroyedThisWay" => "the number of permanents destroyed this way", // E9b (608.2h)
             "diceResult" => "the result", // 0.3.51 (706.2)
             "statOf" => a.Ref == "source" ? $"{name}'s {Stat(a.Stat)}" : a.Ref == "triggerObject" ? $"that creature's {Stat(a.Stat)}" : $"the target's {Stat(a.Stat)}", // 0.3.46: triggerObject
             _ => null,

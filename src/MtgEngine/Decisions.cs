@@ -38,6 +38,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(AttackCostRequest), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsRequest), "chooseObjects")]
 [JsonDerivedType(typeof(ChooseWordRequest), "chooseWord")]
+[JsonDerivedType(typeof(ProliferateRequest), "proliferate")]
 [JsonDerivedType(typeof(LibraryLookRequest), "libraryLook")]
 [JsonDerivedType(typeof(ScryRequest), "scry")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
@@ -135,6 +136,8 @@ public sealed record AbilityTargetsRequest(int RequestId, int PlayerIndex, int S
     /// of target Equipment", "up to one target creature"), how many to choose, inclusive. Both absent: exactly one (old logs keep their bytes).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Min { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Max { get; init; }
+    /// <summary>E9b (603.3d): the player this target is chosen for ("for each opponent, ... target creature that player controls"); absent otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? ForPlayer { get; init; }
 }
 
 /// <summary>Choose which cards pay a "discard N cards" activation cost (601.2h). Options are every legal set of exactly
@@ -351,6 +354,11 @@ public sealed record DeclareBlockersRequest(int RequestId, int PlayerIndex, Immu
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<BlockAssignment>? Suggested { get; init; }
 }
 
+/// <summary>E9b (701.34a): proliferate: choose any number (none is legal) of the Permanents and Players listed, which are all that have a counter; each
+/// gets one more of each kind it has. Not targets. Answer with a ProliferateResponse.</summary>
+public sealed record ProliferateRequest(int RequestId, int PlayerIndex, int SourceObjectId, ImmutableArray<int> Permanents, ImmutableArray<int> Players, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "Proliferate");
+
 /// <summary>Order multiple blockers of one attacker (pre-Foundations 509.2; not in the current CR, see HANDOFF). Asked of the attacking player.</summary>
 public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int AttackerId, ImmutableArray<int> BlockerIds)
     : DecisionRequest(RequestId, PlayerIndex, "OrderBlockers");
@@ -386,6 +394,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AttackCostResponse), "attackCost")]
 [JsonDerivedType(typeof(ChooseObjectsResponse), "chooseObjects")]
 [JsonDerivedType(typeof(ChooseWordResponse), "chooseWord")]
+[JsonDerivedType(typeof(ProliferateResponse), "proliferate")]
 [JsonDerivedType(typeof(LibraryLookResponse), "libraryLook")]
 [JsonDerivedType(typeof(ScryResponse), "scry")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
@@ -412,6 +421,8 @@ public sealed record ChooseObjectsResponse(int RequestId, int PlayerIndex, Immut
 /// <summary>E8b: Take: at most MaxTake of the LibraryLookRequest's Eligible cards (revealed, then put into the hand); ToGraveyard: looked-at cards
 /// not taken, only when MayGraveyard. Both may be empty.</summary>
 public sealed record LibraryLookResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Take, ImmutableArray<int> ToGraveyard) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>E9b: any subset of the ProliferateRequest's Permanents and Players, each at most once.</summary>
+public sealed record ProliferateResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Permanents, ImmutableArray<int> Players) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>E8b: one of the ChooseWordRequest's Options.</summary>
 public sealed record ChooseWordResponse(int RequestId, int PlayerIndex, string Choice) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): every card of the ScryRequest exactly once, in Top (top first) or Bottom (the last one ends

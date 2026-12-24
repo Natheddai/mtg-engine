@@ -30,6 +30,7 @@ public sealed partial class GameEngine
     /// (its last-known information if it left), else the ability's target.</summary>
     private int RunAmountNow(AbilityRun run, ComputedAmount a)
     {
+        if (a.Kind == "destroyedThisWay") return DestroyedThisWay(run); // E9b
         if (a.Kind == "diceResult") return run.RollSeq is int rs ? Math.Max(0, DiceResultOf(rs)) : 0;
         int? tobj = a.Ref == "triggerObject" ? run.TriggerObject : run.Target is { Type: TargetType.Permanent } rt ? rt.Id : null;
         return AmountNow(a, run.Controller, run.SourceId, tobj, null);

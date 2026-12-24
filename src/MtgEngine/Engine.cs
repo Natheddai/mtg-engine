@@ -1319,6 +1319,7 @@ public sealed partial class GameEngine
             (ReplacementOrderRequest ror, ReplacementOrderResponse roresp) => SubmitReplacementOrder(ror, roresp),
             (DiscardRequest dr, DiscardResponse dresp) => dr.Reason != null && _effectChoice != null ? SubmitEffectDiscard(dr, dresp) : SubmitDiscard(dr, dresp), // 0.3.48 (D83)
             (ChooseObjectsRequest cor, ChooseObjectsResponse coresp) => SubmitChooseObjects(cor, coresp), // 0.3.48 (D83)
+            (ProliferateRequest plr, ProliferateResponse plresp) => SubmitProliferate(plr, plresp), // E9b
             (LibraryLookRequest llr, LibraryLookResponse llresp) => SubmitLibraryLook(llr, llresp), // E8b
             (ChooseWordRequest cwr, ChooseWordResponse cwresp) => SubmitChooseWord(cwr, cwresp), // E8b
             (ScryRequest scr, ScryResponse scresp) => SubmitScry(scr, scresp), // 0.3.50 (v0.34; 701.22a)
@@ -2188,7 +2189,7 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, lookBack: isEnter ? null : LeaverView(mv));
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, pump: isEnter ? tr.Pump : StampLeftHost(tr.Pump, mv), tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, lookBack: isEnter ? null : LeaverView(mv));
         }
     }
 
@@ -2744,7 +2745,7 @@ public sealed partial class GameEngine
     /// paid at placement; no mana abilities are activated while a trigger is put on the stack, so an unaffordable target isn't offered).</summary>
     private ImmutableArray<TargetOption> TriggerTargetOptions(string spec, int controller, int sourceId)
     {
-        var sel = ParseTargetSpec(spec);
+        var sel = ParseTargetSpec(BoundSpec(spec, sourceId)); // E9b: "less than its power"
         if (sel.Of == "card") return GraveyardTargetOptions(sel, controller, sourceId); // 0.3.42 (§6): a card in a graveyard
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         foreach (var id in State.Battlefield)
@@ -2864,16 +2865,15 @@ public sealed partial class GameEngine
     /// <summary>Put a queued trigger on the stack with these chosen targets (its ward costs paid now, D70).</summary>
     private void CommitTriggerPlacement(QueuedTrigger q, ImmutableArray<Target> targets)
     {
-        // 0.3.42 (§10): a trigger with target groups pays ward for each chosen permanent (offered only if payable on its own).
+        // 0.3.42 (§10): a trigger with target groups pays ward for each chosen permanent (offered only if payable with the others chosen).
         if (q.TargetSpec != null && targets.Length > 1)
-            foreach (var t in targets)
-                if (t.Type == TargetType.Permanent && State.Objects.TryGetValue(t.Id, out var gwo) && TriggerWard(gwo, q.Controller) is ManaCost gwc
-                    && State.Players[q.Controller].Mana.TryPay(gwc) is ManaPool gafter)
-                    Append(new ManaPoolSetEvent(0, q.Controller, gafter));
+            if (WardsOf(targets, q.Controller) is ManaCost gwc) // E9b: the sum, so paying one can't use up the mana another needs; checked as they were chosen
+                Append(new ManaPoolSetEvent(0, q.Controller, State.Players[q.Controller].Mana.TryPay(gwc) ?? throw new InvalidOperationException("ward costs unpayable at commit (checked at choice time)")));
         // 0.3.37 (702.21a, D70): ward on the chosen target is paid now, by the trigger's controller, from their pool (offered only if payable).
         if (q.TargetSpec != null && targets.Length == 1 && targets[0].Type == TargetType.Permanent && State.Objects.TryGetValue(targets[0].Id, out var wo)
             && TriggerWard(wo, q.Controller) is ManaCost wc && State.Players[q.Controller].Mana.TryPay(wc) is ManaPool after)
             Append(new ManaPoolSetEvent(0, q.Controller, after));
+        if (IsPerPlayerTarget(q.Pump)) q = q with { Pump = q.Pump! with { TargetPlayers = targets.Select(TargetSeat).ToImmutableArray() } }; // E9b
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
             q.SourceObjectId, q.TriggerName, targets, q.ConditionControlsDef, q.FromDelayed,
@@ -2883,17 +2883,18 @@ public sealed partial class GameEngine
     /// <summary>0.3.42 (v0.28, walkthrough 2026-12-17 §10; 601.2c, 603.3d, 115.1d): a trigger's target groups, asked in order, when it
     /// has more than one or a group whose count isn't exactly 1 ("any number of target", "up to one target"). Null for the plain one
     /// chosen target. Thorin: the Equipment (0..n), then the creature (1); its reflexive trigger: the creature it damages (0..1).</summary>
-    private static ImmutableArray<(string Spec, int Min, int Max)>? TriggerTargetGroups(QueuedTrigger q)
+    private ImmutableArray<(string Spec, int Min, int Max, int? Seat)>? TriggerTargetGroups(QueuedTrigger q)
     {
         if (q.TargetSpec == null) return null;
+        if (IsPerPlayerTarget(q.Pump)) return PerPlayerGroups(q); // E9b
         if (q.Pump is { GroupTargetSpec: string g })
         {
             var (gmin, gmax) = TargetQuantity(g);
             var (tmin, tmax) = TargetQuantity(q.TargetSpec);
-            return ImmutableArray.Create((g, gmin, gmax), (q.TargetSpec, tmin, tmax));
+            return ImmutableArray.Create((g, gmin, gmax, (int?)null), (q.TargetSpec, tmin, tmax, (int?)null));
         }
         var (min, max) = TargetQuantity(q.TargetSpec);
-        return min == 1 && max == 1 ? null : ImmutableArray.Create((q.TargetSpec, min, max));
+        return min == 1 && max == 1 ? null : ImmutableArray.Create((q.TargetSpec, min, max, (int?)null));
     }
 
     /// <summary>0.3.42 (§10): a chosen target's count from its selector's `quantity`: absent is exactly one; {kind:"upTo", n} is 0..n,
@@ -2913,12 +2914,14 @@ public sealed partial class GameEngine
     /// <summary>0.3.42 (§10; 603.3d): choose each target group in order. A group whose minimum can't be met drops the trigger (603.3d); a
     /// group with no options and minimum 0 chooses none; a group with exactly its minimum of options takes them (a forced choice is not
     /// asked); otherwise the controller is asked with Min/Max and this returns false. Targets are kept in group order.</summary>
-    private bool PlaceTargetGroups(QueuedTrigger q, ImmutableArray<(string Spec, int Min, int Max)> groups, int from, ImmutableArray<Target> chosen)
+    private bool PlaceTargetGroups(QueuedTrigger q, ImmutableArray<(string Spec, int Min, int Max, int? Seat)> groups, int from, ImmutableArray<Target> chosen)
     {
         for (int g = from; g < groups.Length; g++)
         {
-            var (spec, min, max) = groups[g];
+            var (spec, min, max, seat) = groups[g];
             var opts = TriggerTargetOptions(spec, q.Controller, q.SourceObjectId);
+            if (seat is int of) opts = opts.Where(o => TargetSeat(new Target(o.Type, o.Id)) == of).ToImmutableArray(); // E9b
+            if (!chosen.IsEmpty) opts = opts.Where(o => o.WardCost == null || CanPayWards(chosen.Add(new Target(o.Type, o.Id)), q.Controller)).ToImmutableArray(); // E9b (702.21a): every ward, not each on its own
             if (opts.Length < min)
             {
                 Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
@@ -2928,8 +2931,8 @@ public sealed partial class GameEngine
             if (opts.Length == min) { chosen = chosen.AddRange(opts.Select(o => new Target(o.Type, o.Id))); continue; }
             int cap = Math.Min(max, opts.Length);
             Pending = new AbilityTargetsRequest(NextReq(), q.Controller, q.SourceObjectId, -1,
-                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")} for {q.TriggerName} (603.3d).", opts, q.TriggerId)
-                { Sentence = TriggerTargetSentence(q), Min = min, Max = cap };
+                $"Choose {(min == 0 ? $"up to {cap}" : $"{min} to {cap}")} target{(cap == 1 ? "" : "s")}{(seat is int sp ? $" player {State.Players[sp].Name} controls" : "")} for {q.TriggerName} (603.3d).", opts, q.TriggerId)
+                { Sentence = TriggerTargetSentence(q), Min = min, Max = cap, ForPlayer = seat };
             _groupAsk = new GroupAsk(g, chosen, min, cap);
             return false;
         }
@@ -2946,6 +2949,7 @@ public sealed partial class GameEngine
         foreach (var t in resp.Targets)
             if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
         var q = State.QueuedTriggers.FirstOrDefault(x => x.TriggerId == pt.TriggerId) ?? throw new InvalidOperationException("the asked trigger left the queue while frozen");
+        if (!CanPayWards(pt.Chosen.AddRange(resp.Targets), q.Controller)) return SubmitResult.Fail("The ward costs of these targets can't all be paid (702.21a)."); // E9b
         _triggerTargets = null;
         Pending = null;
         var groups = TriggerTargetGroups(q) ?? throw new InvalidOperationException("a group answer for a trigger with no target groups");
@@ -4164,6 +4168,7 @@ public sealed partial class GameEngine
             if (!pl.IsAlive) continue;
             if (pl.Life <= 0) losers.Add((pl.Index, "704.5a: life 0 or less"));
             else if (pl.AttemptedDrawFromEmpty) losers.Add((pl.Index, "704.5b: drew from an empty library"));
+            else if (pl.PoisonCounters >= 10 && (TestE9bAblation & E9bAblation.NoPoisonLoss) == 0) losers.Add((pl.Index, "704.5c: ten or more poison counters"));
             // CZ (704.6c, 903.10a): 21 or more combat damage from one commander. A leaver's commander still counts (Q4, D-entry).
             else if (pl.CommanderDamage?.Any(d => d.Amount >= 21) == true) losers.Add((pl.Index, "704.6c: 21 combat damage from one commander"));
         }
@@ -4535,8 +4540,8 @@ public sealed partial class GameEngine
             // 0.3.28 (608.2b, walkthrough §B): a chosen target is checked again; if every target is illegal the ability does nothing.
             if (top.TargetSpec != null && !top.Targets.IsEmpty && (TestTriggerTargetAblation & TriggerTargetAblation.NoResolutionRecheck) == 0)
             {
-                var tsel = ParseTargetSpec(top.TargetSpec);
-                if (!top.Targets.Any(t => TriggerTargetLegal(tsel, t, top.ControllerIndex, top.SourceObjectId)))
+                var tsel = ParseTargetSpec(BoundSpec(top.TargetSpec, top.SourceObjectId));
+                if (IsPerPlayerTarget(top.Pump) ? LegalPerPlayerTargets(top).IsEmpty : !top.Targets.Any(t => TriggerTargetLegal(tsel, t, top.ControllerIndex, top.SourceObjectId)))
                 {
                     Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null));
                     return;

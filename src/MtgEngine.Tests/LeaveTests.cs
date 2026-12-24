@@ -21,8 +21,9 @@ public static class LeaveTests
     internal const int MaxSteps = 2500, MaxTurns = 40;
     /// <summary>Stated bound on games that stop at the step or turn cap instead of finishing (counted, reported).</summary>
     internal const double MaxCapShare = 0.5;
-    /// <summary>Ruling 2d60a72 F3: the leave test fails above this many seconds.</summary>
-    internal const double MaxSeconds = 180;
+    /// <summary>The leave test prints a warning above this many seconds (Sir, 2026-12-23: a slow CI machine is not a failure;
+    /// ruling 2d60a72 F3 made it one).</summary>
+    internal const double WarnSeconds = 180;
 
     internal sealed class Stats
     {
@@ -105,6 +106,7 @@ public static class LeaveTests
             AttackCostRequest ac => eng.SubmitDecision(AttackCostBot.Respond(ac, rng)), // 0.3.42 (D77)
             DeclareBlockersRequest db => AnswerBlockers(eng, db, rng),
             OrderBlockersRequest ob => eng.SubmitDecision(new OrderBlockersResponse(ob.RequestId, ob.PlayerIndex, ob.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
+            ProliferateRequest pl => eng.SubmitDecision(new ProliferateResponse(pl.RequestId, pl.PlayerIndex, pl.Permanents, pl.Players)), // E9b
             LibraryLookRequest ll => eng.SubmitDecision(new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty)), // E8b
             ChooseWordRequest cw => eng.SubmitDecision(new ChooseWordResponse(cw.RequestId, cw.PlayerIndex, cw.Options[0])), // E8b
             AlternativeCostRequest al => eng.SubmitDecision(new AlternativeCostResponse(al.RequestId, al.PlayerIndex, al.Options.ToList().FindIndex(o => o.Affordable))), // E9a
@@ -313,8 +315,8 @@ public static class LeaveTests
         var kinds = AllKinds();
         Console.WriteLine($"  LEAVE-REACH games={st.Games} leaves={st.Leaves} capHits={st.CapHits} seconds={sw.Elapsed.TotalSeconds:F1} "
             + string.Join(" ", kinds.Select(k => $"{k}={st.Reached.GetValueOrDefault(k)}")));
-        // Ruling 2d60a72 F3: the stated 3-minute limit is enforced.
-        Assert.True(sw.Elapsed.TotalSeconds <= MaxSeconds, $"leave test took {sw.Elapsed.TotalSeconds:F1} s, over the {MaxSeconds} s limit");
+        // "::warning::" makes GitHub Actions show the line on the run's page.
+        if (sw.Elapsed.TotalSeconds > WarnSeconds) Console.WriteLine($"::warning::leave test took {sw.Elapsed.TotalSeconds:F1} s, over {WarnSeconds} s");
         var missing = kinds.Where(k => st.Reached.GetValueOrDefault(k) == 0).ToList();
         Assert.True(missing.Count == 0, "kinds of waiting never reached at a leave: " + string.Join(", ", missing));
         Assert.True(st.CapHits <= MaxCapShare * st.Games, $"step/turn cap hits {st.CapHits} exceed the bound {MaxCapShare * st.Games}");
