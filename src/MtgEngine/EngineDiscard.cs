@@ -28,6 +28,7 @@ public sealed partial class GameEngine
     internal int? StagedEffectChoicePlayer => _effectChoice?.Player;
 
     // ------------------------------------------------------------------ the spell's discard cost
+    // map: cost discard
     /// <summary>The cards of <paramref name="player"/>'s hand that can pay <paramref name="def"/>'s discard cost: never the card being cast
     /// (601.2a: it is on the stack), matching the cost's card selector if it has one (printed characteristics: no layer applies in a hand).</summary>
     private ImmutableArray<int> SpellDiscardCandidates(int player, CardDefinition def, int castId)

@@ -3103,6 +3103,7 @@ public sealed partial class GameEngine
         return WhyCantBlock(blocker, attacker, defender);
     }
 
+    // map: keyword menace
     /// <summary>0.3.41 (O-48, 702.111b, 509.1b): the fewest creatures that may block <paramref name="attacker"/>: the largest N of the
     /// "can't be blocked except by N or more creatures" restrictions it has, read from its derived keywords through one table
     /// (<see cref="Keywords.BlockMinimums"/>: menace 2); 1 when it has none. A later "three or more" is one more row of that table.</summary>

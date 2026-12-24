@@ -44,6 +44,9 @@ jobs:
         # --no-build: on a cold build `dotnet run` prints compiler warnings to stdout
         # ahead of the output. The first step already built this project.
         run: tools/check-contract.sh
+      - name: Code map freshness (docs/CODE_MAP.md matches the code)
+        shell: bash
+        run: python3 tools/code-map.py --check
       - name: Job summary
         if: always()
         shell: bash

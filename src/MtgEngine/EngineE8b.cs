@@ -254,6 +254,7 @@ public sealed partial class GameEngine
         QueueReflexive(run.Controller, Cards.Get(run.DefId), run.SourceId, r, run.TriggerObject, seq, e.ReflexiveTargetSpec);
     }
 
+    // map: effect reflexive
     /// <summary>603.12, 603.3 (W3): the one way a reflexive ability is queued (I7): it goes on the stack the next time a player would get priority.</summary>
     private void QueueReflexive(int controller, CardDefinition def, int sourceId, AbilityEffect r, int? triggerObject, int triggeringSeq, string? targetSpec)
     {

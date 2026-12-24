@@ -1,7 +1,7 @@
 # Changelog
 
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
-by commit SHA (no tags). `Unreleased` tracks the current batch. Entries ≤10 lines.
+by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.58, ruling ENGINE-2026-12-23-e9b-triggers-mass-effects, E9b: triggers, targets and mass effects (schema v0.41, D92)
 - `proliferate` (701.34a) and ten poison counters lose the game (704.5c, closes O-40).

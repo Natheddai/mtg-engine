@@ -30,6 +30,7 @@ public sealed partial class GameEngine
         => Append(new AttachedEvent(0, attachment.Id, EffectHooks.HostOf(attachment, State) is { } old ? new Target(TargetType.Permanent, old.Id) : null,
             new Target(TargetType.Permanent, host.Id), reason, causeStackId));
 
+    // map: effect unattach
     /// <summary>701.3c-d: unattach from the live host (704.5n). No event for a host that left: 701.3d already unattached it.</summary>
     private void UnattachObject(GameObject attachment, string reason)
     {
@@ -42,6 +43,7 @@ public sealed partial class GameEngine
         => State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && EffectHooks.HostOf(o, State) is { } h
                                            && (TestAttachAblation & AttachAblation.NoSba704_5n) == 0 && !LegalEquipHost(o, h)).ToList();
 
+    // map: keyword equip
     /// <summary>Equip resolution (702.6a; walkthrough §4.2). The target was rechecked by the caller (608.2b). Source gone (same
     /// object id): nothing. Already attached to the target: nothing, no new timestamp (701.3b). Illegal: doesn't move (701.3b).</summary>
     /// 0.3.53 (E7a; 608.2d): <paramref name="probe"/> only answers whether the attach would happen, so an impossible one isn't offered.

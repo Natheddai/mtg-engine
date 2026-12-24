@@ -157,6 +157,7 @@ public sealed partial class GameEngine
     }
 
     // ------------------------------------------------------------------ legality (offer and submit)
+    // map: cost sacrifice, cost discard, cost removeCounters
     /// <summary>Null when the ability can be activated now (targets and ward aside), else the reason (602.5, 118.3, 119.4, 302.6).</summary>
     private string? WhyCannotActivate(int player, int objId, int idx, bool ignoreMana = false, bool withSources = false, bool printedOnly = false)
     {
@@ -473,6 +474,7 @@ public sealed partial class GameEngine
             new ActivationPayTail(a.Player, o.Id, sid, ab.Costs, cost, a.GenericFrom, a.HybridAs, a.DiscardIds, tail) { SacrificeIds = a.SacrificeIds ?? ImmutableArray<int>.Empty });
     }
 
+    // map: cost sacrifice, cost removeCounters
     /// <summary>0.3.40 (D75): the activation's costs after its staged sources, in the slice-B order: mana, tap/untap, counters, then
     /// the routed costs (pay life, discard, sacrifice self) and the tail.</summary>
     private bool RunActivationPay(ActivationPayTail t)

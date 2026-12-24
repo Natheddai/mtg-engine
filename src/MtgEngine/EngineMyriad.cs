@@ -20,6 +20,7 @@ public sealed partial class GameEngine
     /// <summary>TEST-ONLY ablation (Batch4MyriadTests): the tokens enter untapped and not attacking.</summary>
     internal static bool TestMyriadNotAttacking { get; set; }
 
+    // map: keyword myriad
     /// <summary>702.116a: "for each opponent other than defending player, you may create a token that's a copy of that creature that's
     /// tapped and attacking that player". The defending player is the one this creature was attacking as it became an attacking creature
     /// (card ruling 2015-11-04); the opponents are asked in turn order from the controller, one OptionalEffectRequest each.</summary>
