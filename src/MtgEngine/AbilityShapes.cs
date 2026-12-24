@@ -49,6 +49,8 @@ internal static class AbilityShapes
         const string v = DslVocabulary.Batch10Since;
         Shape S(string name, string kind, string effects) => new(name, kind, v, JsonDocument.Parse(effects).RootElement.Clone());
         Shape M(string name, string kind, string effects) => S(name, kind, effects) with { Since = DslVocabulary.Batch11Since }; // modes and gift (D95)
+        Shape W(string name, string effects) => S(name, "spell", effects) with { Since = DslVocabulary.Batch12Since }; // ways to pay (D101)
+        string ExileCreature(string mode) => "[{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":{\"of\":\"permanent\",\"mode\":\"" + mode + "\",\"controller\":\"opponent\",\"types\":[\"Creature\"]}},{\"node\":\"search\",\"library\":\"exiledControllers\",\"filter\":{\"of\":\"card\",\"supertypes\":[\"Basic\"],\"types\":[\"Land\"]},\"destination\":\"battlefieldTapped\",\"shuffle\":\"after\"}]";
         return ImmutableArray.Create(
             // 106.4, 500.5: "add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end."
             S("manaKept", "triggered", "[{\"node\":\"addMana\",\"target\":" + You + ",\"combinations\":[\"$colors\"],\"keep\":\"untilEndOfTurn\"}]"),
@@ -91,7 +93,12 @@ internal static class AbilityShapes
             // 701.20a, 608.2c: "reveal the top X plus one cards. Choose a [filter] card and/or a [filter] card from among them. Put them into your hand (or, if X is N or more,
             // onto the battlefield) and the rest on the bottom in a random order"
             M("revealChoose", "spell", "[{\"node\":\"lookTop\",\"count\":\"$x\",\"reveal\":true,\"take\":{\"each\":\"$cardFilters\",\"atLeast\":\"$nat\"},\"destination\":\"hand\",\"alternative\":{\"destination\":\"battlefield\",\"if\":{\"condition\":\"compare\","
-                + "\"left\":{\"kind\":\"x\"},\"op\":\"atLeast\",\"right\":\"$n\"}},\"rest\":\"bottomRandom\"}]") with { Targets = "none" });
+                + "\"left\":{\"kind\":\"x\"},\"op\":\"atLeast\",\"right\":\"$n\"}},\"rest\":\"bottomRandom\"}]") with { Targets = "none" },
+            // 701.23i, 608.2f: "exile target creature you don't control. For each creature exiled this way, its controller searches for a basic land card. Those players put those
+            // cards onto the battlefield tapped, then shuffle", and the same with "each" (702.96a)
+            W("exileTargetForLand", ExileCreature("target")) with { Targets = DslVocabulary.TargetCreatureYouDontControl }, W("exileEachForLands", ExileCreature("each")) with { Targets = "none" },
+            // 609.7b, 615.1a: "prevent all damage that sources of the color of your choice would deal this turn"
+            W("preventDamageFromColor", "[{\"node\":\"choose\",\"choice\":\"color\"},{\"node\":\"preventDamage\",\"amount\":\"all\"," + ThisTurn + ",\"source\":{\"of\":\"any\",\"colors\":[{\"chosen\":\"color\"}]}}]") with { Targets = "none" });
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -240,6 +247,12 @@ internal static class AbilityShapes
                 var tk = e.GetProperty("take"); var alt = e.GetProperty("alternative").GetProperty("if");
                 return ImmutableArray.Create(new AbilityEffect(CardEffect.LookTop, 0, 0, "", "you", null, "bottomRandom", Amount: ComputedAmount.FromJson(e.GetProperty("count")),
                     Take: new LookTake(tk.GetProperty("each").EnumerateArray().Select(f => f.GetRawText()).ToImmutableArray(), N(tk, "atLeast"), new EffectCondition("compare", Left: ComputedAmount.FromJson(alt.GetProperty("left")), Op: "atLeast", RightN: N(alt, "right")))));
+            case "preventDamageFromColor": // D101: chosen as it resolves (608.2d)
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.ChooseWord, 0, 0, "", null, null, "color"), new AbilityEffect(CardEffect.PreventDamageShield, 0, 0, "", null, null, GameEngine.PreventChosenColor));
+            case "exileTargetForLand" or "exileEachForLands": // D101
+                var lands = new SearchSpec(Selectors.Parse(ef[1].GetProperty("filter")), 0, 1, false, ImmutableArray.Create(new SearchSlot(-1, "battlefieldTapped")), "after", DslVocabulary.ExiledControllers);
+                return ImmutableArray.Create(shape.Name == "exileEachForLands" ? new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, "group", Destination: Zone.Exile, GroupSelector: e.GetProperty("target").GetRawText())
+                    : new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "creature", null, null, DslVocabulary.TargetCreatureYouDontControl, Destination: Zone.Exile), new AbilityEffect(CardEffect.Search, 0, 0, "", null, null, DslVocabulary.ExiledControllers, Search: lands));
             default: throw new InvalidOperationException($"ability shape '{shape.Name}' has no lowering");
         }
     }

@@ -289,3 +289,8 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-42** Protection reads a gone source's printed colours (declared approximation, D69).
 - **O-67** Play-from-exile limits: D99. A gone source: printed lifelink only.
 - Batch 5 cards left: Buster Sword.
+
+**Block 2026-12-24, from e047260 (0.3.66):** closed or changed by 0.3.67 (D101), verbatim.
+
+- **Next:** left-over cards: {X} rows 5, 8, 7, 6; modes rows 4, 6; convoke row 4; Auras card 4; Mystic Forge (each ruling plans them). Then token copies, then the small shapes in the cast-while-resolving ruling. Its Mosswort Bridge isn't built.
+- Batch 5 cards left: Sword of the Animist; Kentaro.

@@ -64,7 +64,7 @@ public sealed partial class GameEngine
             if (filter != null && !Selectors.Matches(filter, new Candidate(CandidateKind.Spell, -1, Costs.SpellView(def, player)), new SelectorContext(-1, player))) return;
             if (Cfa(CastFreeAblation.TimingChecked) && !CanCastNow(player, def)) return;
             if (!HasLegalTargets(def, player) || !SpellDiscardPayable(player, def, card)) return; // 601.2c, 601.2h
-            var total = Costs.SpellTotal(State, Cards, player, def, ImmutableArray<Target>.Empty, null, card, free: true);
+            var total = Costs.SpellTotal(State, Cards, player, def, ImmutableArray<Target>.Empty, null, card, Ways.Free);
             if (!Cfa(CastFreeAblation.IncreasesSkipped) && !CastAffordable(player, def, total, out _, out _) && !(def.MayTarget && Costs.TargetDependentReduction(State, Cards, player, def))) return;
             res.Add(new FreeCastOption(card, def.Id, mv));
         }
@@ -115,7 +115,7 @@ public sealed partial class GameEngine
         var o = req.Options[i];
         _effectChoice = null;
         Pending = null;
-        _cast = new PendingCast(o.CardObjectId, o.DefinitionId, ImmutableArray<Target>.Empty, false) { Alternative = "free", WayAsked = true, For = ec }; // 118.9a: the one alternative cost
+        _cast = new PendingCast(o.CardObjectId, o.DefinitionId, ImmutableArray<Target>.Empty, false) { Alternative = Ways.Free, WayAsked = true, For = ec }; // 118.9a: the one alternative cost
         return ContinueCastChoices(ec.Player, o.CardObjectId, Cards.Get(o.DefinitionId));
     }
 

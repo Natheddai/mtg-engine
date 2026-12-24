@@ -473,7 +473,7 @@ public static class BatchE9bTests
         }
         return eng.State.Stack.Single();
     }
-    private static void Steal(GameEngine eng, int id, int to) => eng.TestCreateEffect((n, seq) => new ContinuousEffectEntry(n, id, O(eng, id).DefinitionId, "setController", 0, 0, "", "indefinite", null, false, seq,
+    internal static void Steal(GameEngine eng, int id, int to) => eng.TestCreateEffect((n, seq) => new ContinuousEffectEntry(n, id, O(eng, id).DefinitionId, "setController", 0, 0, "", "indefinite", null, false, seq,
         Origin: "resolution", AffectedIds: ImmutableArray.Create(id), ControllerPlayer: to, CreatedTurn: eng.State.TurnNumber));
     private static bool Exiled(GameEngine eng, string id) => eng.State.Exile.Any(x => O(eng, x).DefinitionId == id);
 

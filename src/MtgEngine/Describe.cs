@@ -222,6 +222,7 @@ public static class Describe
         {
             var e = effects[i];
             if (e.Effect == CardEffect.MoveZoneTo && e.Word == ZoneReturnWords.MovedByPreviousEffect && e.Until == "sourceLeaves") continue; // 0.3.49: said by the exile ("until ... leaves")
+            if (e.Effect == CardEffect.ChooseWord && i + 1 < effects.Count && effects[i + 1].Word == GameEngine.PreventChosenColor) continue; // D101: "the color of your choice" says it
             string clause; var extra = new List<string>();
             if (e.Effect == CardEffect.AddMana)
             {
@@ -355,6 +356,7 @@ public static class Describe
             string kind = g.Types.IsDefaultOrEmpty ? "card" : string.Join(" or ", g.Types.Select(t => t.ToLowerInvariant())) + " card";
             return $"exile target {kind} from {(g.Controller == "you" ? "your graveyard" : g.Controller == "opponent" ? "an opponent's graveyard" : "a graveyard")}";
         }
+        if (e.Effect == CardEffect.PreventDamageShield && e.Word == GameEngine.PreventChosenColor) return "prevent all damage that sources of the color of your choice would deal this turn"; // D101
         if (e.Effect == CardEffect.PreventDamageShield && e.Word == "youAndGroup") return "prevent all combat damage that would be dealt this turn to you and creatures you control";
         if (e.Effect == CardEffect.MustBlock) return "all creatures your opponents control able to block that creature this turn do so";
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
@@ -381,6 +383,8 @@ public static class Describe
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.DiedCard => "return it to its owner's hand", // E8a row 4
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.SelfFromGraveyard => $"return {name} from your graveyard to your hand",
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.ExileUntil => $"exile {(targetSpec != null ? TargetPhrase(targetSpec) : "target permanent")} until {name} leaves the battlefield", // 610.3
+            CardEffect.MoveZoneTo when e.Word == DslVocabulary.TargetCreatureYouDontControl && e.Destination == Zone.Exile => "exile target creature you don't control", // D101
+            CardEffect.MoveZoneTo when e.Word == "group" && e.Destination == Zone.Exile && e.GroupSelector != null => $"exile {EachNoun(ParseSelector(e.GroupSelector)).Replace("your opponents control", "you don't control", StringComparison.Ordinal)}",
             CardEffect.MoveZoneTo when e.Word == "targetCreatureYouControl" && e.Destination == Zone.Exile => "exile target creature you control",
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.MovedByPreviousEffect && e.Destination == Zone.Battlefield => e.DelayUntil == TurnStep.End
                 ? $"return {(e.Under == "owner" ? "those cards" : "that card")} to the battlefield under {(e.Under == "owner" ? "their owner's" : "your")} control at the beginning of the next end step"
@@ -439,6 +443,7 @@ public static class Describe
                 : e.Word == "target" && targetSpec != null ? "tap " + TargetPhrase(targetSpec) : null, // 0.3.53
             CardEffect.Attach => e.Word == "targetCreatureYouControl"
                 ? $"attach {name} to target {(e.TargetQuality is { } tq ? QualityTarget(ParseSelector(tq)) : "creature")} you control" : null,
+            CardEffect.Search when e.Search is { Library: DslVocabulary.ExiledControllers } => "for each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle", // D101
             CardEffect.Search when e.Search is { Library: "targetController" } => "its controller searches their library" + SearchCardClause(e.Search)["search your library".Length..], // 0.3.53
             CardEffect.Search when e.Search != null => SearchCardClause(e.Search),
             CardEffect.PreventDamageShield => $"prevent the next {(e.Value == 1 ? "1" : NumberWord(e.Value))} damage that would be dealt to {name} this turn", // 0.3.42 (615.7)
@@ -512,6 +517,7 @@ public static class Describe
         "targetPermanent" => ("target permanent", true), // 0.3.51 (v0.35): a spell list's target words
         "targetArtifactOrCreature" => ("target artifact or creature", true),
         DslVocabulary.TargetArtifactOrEnchantment => ("target artifact or enchantment", true),
+        DslVocabulary.TargetCreatureYouDontControl => ("target creature you don't control", true),
         "targetArtifactOrCreatureYouControl" => ("target artifact or creature you control", true),
         "targetCreatureYouControl" => ("target creature you control", true),
         "creaturesYouControl" => ("creatures you control", false),
@@ -666,6 +672,7 @@ public static class Describe
             : $"Creatures can't attack you unless their controller pays {rs.Cost} for each of those creatures for each {Noun(ParseSelector(rs.Per), false)}.",
         "attackCost" => $"Creatures can't attack you unless their controller pays {rs.Cost} for each creature they control that's attacking you.",
         "castAsThoughFlash" => $"You may cast {Noun(ParseSelector(rs.Spells!), true, false).Replace(" or ", " and ", StringComparison.Ordinal)} as though they had flash.", // E8a row 7
+        DslVocabulary.CastForManaValue => $"You may pay {{X}} rather than pay the mana cost for {Noun(ParseSelector(rs.Spells!), true, false)} you cast, where X is that spell's mana value.", // D101
         "extraTrigger" => $"If a triggered ability of {(ParseSelector(rs.Affected!) is { Self: false } es ? ANoun(es, false) : "this permanent")} triggers, it triggers an additional time.", // E8a row 10
         "freeFirstEquip" when rs.While?.Contains("\"turn\"") == true => "You may pay {0} rather than pay the equip cost of the first equip ability you activate during each of your turns.", // E9a
         "freeFirstEquip" when rs.While != null => char.ToUpperInvariant(WhilePhrase(rs.While)[0]) + WhilePhrase(rs.While)[1..] + ", y" + RuleStaticSentence(rs with { While = null })[1..],
@@ -1195,12 +1202,17 @@ public static class Describe
     {
         if (choices == null) return null;
         string s = def.Modal is { } m && choices.Modes is { } ms ? ModesText(def, m, db, ms) : "";
+        if (choices.Way == Ways.Overload && def.Overloaded is { } od) s = SpellSentence(od, db); // 702.96a: what it does now
+        if (choices.Way == Ways.Flashback) s = SpellSentence(def with { Flashback = null }, db) + "\nCast with flashback: exiled when it leaves the stack.";
         if (choices.X is int x) s += (s == "" ? "" : "\n") + $"X = {x}."; // 107.3a: public
         if (choices.GiftTo is int p) s += (s == "" ? "" : "\n") + $"The gift is promised to player {p}.";
         return s == "" ? null : s;
     }
     private static string SpellSentence(CardDefinition def, CardDatabase? db)
     {
+        if (def.OverloadCost != null) return SpellSentence(def with { OverloadCost = null }, db) + $"\nOverload {def.OverloadCost} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"; // 702.96a
+        if (def.Flashback is { } fb) return SpellSentence(def with { Flashback = null }, db) + (fb.Mana is { } fm ? $"\nFlashback {fm}" : $"\nFlashback—Tap an untapped {Noun(ParseSelector(fb.Tap!), false)}.")
+            + " (You may cast this card from your graveyard for its flashback cost. Then exile it.)"; // 702.34a
         if (def.GiftsCard) return "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\n" + SpellSentence(def with { GiftsCard = false }, db);
         string addl = def.SpellDiscardCount <= 0 ? "" // 0.3.48 (601.2b): the additional cost comes first, as printed
             : $"As an additional cost to cast this spell, discard {(def.SpellDiscardCount == 1 ? "a card" : NumberWord(def.SpellDiscardCount) + " cards")}. ";

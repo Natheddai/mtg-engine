@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.66",
+  "engine": "0.3.67",
   "dsl": "0.44",
   "dslAccepted": [
     "0.1",
@@ -449,7 +449,8 @@
     "targetCreatureYouControl",
     "targetArtifactOrCreature",
     "targetCardInGraveyard",
-    "targetArtifactOrEnchantment"
+    "targetArtifactOrEnchantment",
+    "targetCreatureYouDontControl"
   ],
   "spellTriples": [
     {
@@ -1681,15 +1682,26 @@
         ],
         "castAsThoughFlash": [
           "you"
+        ],
+        "castForManaValue": [
+          "you"
         ]
       },
       "durations": {
         "castAsThoughFlash": [
           "whileSourceRemains"
+        ],
+        "castForManaValue": [
+          "whileSourceRemains"
         ]
       },
       "without": {
         "castAsThoughFlash": [
+          "affected",
+          "while",
+          "zone"
+        ],
+        "castForManaValue": [
           "affected",
           "while",
           "zone"
@@ -3502,6 +3514,7 @@
           "targetArtifactOrCreatureYouControl": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "targetArtifactOrCreature": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "targetArtifactOrEnchantment": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Enchantment\u0022],\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
+          "targetCreatureYouDontControl": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}",
           "eachCreatureOpponentsControl": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
         },
         "attachment": {
@@ -3559,6 +3572,7 @@
           "targetArtifactOrEnchantment",
           "targetController",
           "targetCreatureYouControl",
+          "targetCreatureYouDontControl",
           "triggerObject",
           "triggerPlayer"
         ]
@@ -4382,6 +4396,7 @@
               "targetCardInGraveyard",
               "targetCreature",
               "targetCreatureYouControl",
+              "targetCreatureYouDontControl",
               "targetEnchantment",
               "targetOpponent",
               "targetPermanent",
@@ -4392,6 +4407,7 @@
             "valuesSince": {
               "targetCardInGraveyard": "0.43",
               "targetArtifactOrEnchantment": "0.43",
+              "targetCreatureYouDontControl": "0.44",
               "targetArtifactOrCreatureYouControl": "0.14",
               "targetPermanent": "0.31",
               "targetArtifact": "0.31",
@@ -5153,6 +5169,7 @@
               "attackCost",
               "cantCast",
               "castAsThoughFlash",
+              "castForManaValue",
               "changeColors",
               "changeTypes",
               "definePT",
@@ -5183,6 +5200,7 @@
               "cantCast",
               "noMaximumHandSize",
               "castAsThoughFlash",
+              "castForManaValue",
               "extraTrigger",
               "freeFirstEquip",
               "equipAtInstantSpeed"
@@ -5194,6 +5212,7 @@
               "cantCast": "0.28",
               "noMaximumHandSize": "0.28",
               "castAsThoughFlash": "0.38",
+              "castForManaValue": "0.44",
               "extraTrigger": "0.38",
               "freeFirstEquip": "0.40",
               "equipAtInstantSpeed": "0.40"
@@ -10196,12 +10215,14 @@
             "type": "enum",
             "required": false,
             "values": [
+              "exiledControllers",
               "targetController",
               "you"
             ],
             "nonEmpty": false,
             "valuesSince": {
-              "targetController": "0.36"
+              "targetController": "0.36",
+              "exiledControllers": "0.44"
             }
           },
           "reveal": {
@@ -10435,6 +10456,17 @@
         ],
         "anyOf": false
       },
+      "castForManaValue": {
+        "allowed": [
+          "players",
+          "spells"
+        ],
+        "required": [
+          "players",
+          "spells"
+        ],
+        "anyOf": false
+      },
       "freeFirstEquip": {
         "allowed": [
           "players"
@@ -10544,6 +10576,7 @@
       "targetArtifact": "0.31",
       "targetArtifactOrCreature": "0.35",
       "targetArtifactOrEnchantment": "0.43",
+      "targetCreatureYouDontControl": "0.44",
       "targetEnchantment": "0.31",
       "targetPermanent": "0.31"
     },
@@ -12505,6 +12538,48 @@
       ],
       "giftCondition": "giftPromised"
     },
+    "castWays": {
+      "since": "0.44",
+      "fields": [
+        "flashback",
+        "overload"
+      ],
+      "types": [
+        "Instant",
+        "Sorcery"
+      ],
+      "notBeside": [
+        "gift",
+        "modes"
+      ],
+      "perCard": 1,
+      "manaPattern": "^(\\{([WUBRGC]|0|[1-9][0-9]?)\\})\u002B$",
+      "flashbackCosts": [
+        "mana",
+        "tap"
+      ],
+      "tap": {
+        "of": "permanent",
+        "controller": "you",
+        "fields": [
+          "colors",
+          "controller",
+          "of",
+          "subtypes",
+          "types"
+        ],
+        "notKeywords": [
+          "convoke",
+          "improvise"
+        ]
+      },
+      "overloaded": {
+        "mode": "each",
+        "was": "target",
+        "targets": "none",
+        "without": "quantity"
+      }
+    },
     "replacementFields": {
       "ability": [
         "duration",
@@ -13003,6 +13078,101 @@
                 }
               },
               "rest": "bottomRandom"
+            }
+          ],
+          "targets": "none"
+        },
+        {
+          "name": "exileTargetForLand",
+          "kind": "spell",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "moveZone",
+              "destination": "exile",
+              "target": {
+                "of": "permanent",
+                "mode": "target",
+                "controller": "opponent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            },
+            {
+              "node": "search",
+              "library": "exiledControllers",
+              "filter": {
+                "of": "card",
+                "supertypes": [
+                  "Basic"
+                ],
+                "types": [
+                  "Land"
+                ]
+              },
+              "destination": "battlefieldTapped",
+              "shuffle": "after"
+            }
+          ],
+          "targets": "targetCreatureYouDontControl"
+        },
+        {
+          "name": "exileEachForLands",
+          "kind": "spell",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "moveZone",
+              "destination": "exile",
+              "target": {
+                "of": "permanent",
+                "mode": "each",
+                "controller": "opponent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            },
+            {
+              "node": "search",
+              "library": "exiledControllers",
+              "filter": {
+                "of": "card",
+                "supertypes": [
+                  "Basic"
+                ],
+                "types": [
+                  "Land"
+                ]
+              },
+              "destination": "battlefieldTapped",
+              "shuffle": "after"
+            }
+          ],
+          "targets": "none"
+        },
+        {
+          "name": "preventDamageFromColor",
+          "kind": "spell",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "choose",
+              "choice": "color"
+            },
+            {
+              "node": "preventDamage",
+              "amount": "all",
+              "duration": "untilEndOfTurn",
+              "source": {
+                "of": "any",
+                "colors": [
+                  {
+                    "chosen": "color"
+                  }
+                ]
+              }
             }
           ],
           "targets": "none"

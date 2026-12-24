@@ -63,6 +63,15 @@ public sealed class V06Checker
                 bf = bf.Append(new V06Failure(RejectionCauses.Unimplemented, AuraRules.FaceRefused));
             return new V06Verdict(ff.Concat(bf).ToList());
         }
+        if (!asMode && strictVocabulary && CastWaysShape.Of(card, minor) is { } ways) // D101: the card without its overload or flashback, and the overloaded spell
+        {
+            if (ways.Error != null) return new V06Verdict(new[] { new V06Failure(ways.Cause!, ways.Error) });
+            using var pd = JsonDocument.Parse(ways.Plain!.ToJsonString());
+            var plain = Check(pd.RootElement, tables, strictVocabulary, minor).Failures;
+            if (ways.Overloaded == null) return new V06Verdict(plain);
+            using var od = JsonDocument.Parse(ways.Overloaded.ToJsonString());
+            return new V06Verdict(plain.Concat(Check(od.RootElement, tables, strictVocabulary, minor, asMode: true).Failures.Select(f => f with { Reason = "overloaded: " + f.Reason })).ToList());
+        }
         if (!asMode && strictVocabulary && ModesShape.Of(card, minor) is { } split) // 700.2, 702.174: one ordinary card per mode
         {
             if (split.Error != null) return new V06Verdict(new[] { new V06Failure(split.Cause!, split.Error) });
@@ -427,10 +436,10 @@ public sealed class V06Checker
             if (a.TryGetProperty("players", out var rpv) && rpv.ValueKind == JsonValueKind.String && !rsp.Contains(rpv.GetString()!, StringComparer.Ordinal))
                 Fail(RejectionCauses.Unimplemented, $"static '{s.GetString()}' with players '{rpv.GetString()}' not implemented");
             if (a.TryGetProperty("spells", out var rsv) && rsv.ValueKind == JsonValueKind.Object && !(rsv.TryGetProperty("of", out var rso) && rso.ValueKind == JsonValueKind.String && rso.GetString() == "spell"))
-                Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: `spells` is a selector of: spell");
-            if (s.GetString() == "castAsThoughFlash" && (V06Tables.RuleStaticWithout["castAsThoughFlash"].Any(f => a.TryGetProperty(f, out _))
+                Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: `spells` is a selector of: spell");
+            if (s.GetString() is "castAsThoughFlash" or DslVocabulary.CastForManaValue && (V06Tables.RuleStaticWithout[s.GetString()!].Any(f => a.TryGetProperty(f, out _))
                 || (a.TryGetProperty("duration", out var rdv) && rdv.ValueKind == JsonValueKind.String && rdv.GetString() != "whileSourceRemains")))
-                Fail(RejectionCauses.Unimplemented, "castAsThoughFlash: only for as long as its source remains, without affected, while or zone, is implemented");
+                Fail(RejectionCauses.Unimplemented, $"{s.GetString()}: only for as long as its source remains, without affected, while or zone, is implemented");
         }
         if (InVersion(DslVocabulary.Batch9aSince) && s.GetString() is "freeFirstEquip" or "equipAtInstantSpeed") // E9a (manifest equipStatics)
         {
@@ -1779,6 +1788,18 @@ public static partial class DslLoader
     /// <summary>v0.6 entry: check, then either reduce+parse (supported) or load as unsupported with reason and cause.</summary>
     private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra, int minor = 6, bool asMode = false)
     {
+        if (!asMode && CastWaysShape.Of(c, minor) is { } ways) // D101: parsed as printed without them, and once more as the overloaded spell
+        {
+            var wv = V06Checker.Check(c, minor: minor);
+            if (!wv.Supported) return ParseCard(c, seen, extra, forcedBad: wv.Reason, forcedCause: wv.Cause);
+            using var pd = JsonDocument.Parse(ways.Plain!.ToJsonString());
+            var d = ParseCardV06(pd.RootElement.Clone(), seen, extra, minor);
+            if (!d.Supported) return d;
+            if (ways.Overloaded == null) return d with { Flashback = ways.Flashback };
+            using var od = JsonDocument.Parse(ways.Overloaded.ToJsonString());
+            var over = ParseCardV06(od.RootElement.Clone(), new HashSet<string>(StringComparer.OrdinalIgnoreCase), new List<CardDefinition>(), minor, asMode: true); // its tokens are the printed spell's
+            return over.Supported ? d with { OverloadCost = ways.Overload, Overloaded = over } : d with { Supported = false, UnsupportedReason = "overloaded: " + over.UnsupportedReason, UnsupportedCause = over.UnsupportedCause };
+        }
         if (!asMode && ModesShape.Of(c, minor) is { } split) // 700.2, 702.174: parsed once per mode, then put together
         {
             var mv = V06Checker.Check(c, minor: minor);

@@ -344,6 +344,7 @@ public sealed record V06Tables(
                 // selector (`of`, `anyTypes`, `controller`): spell `targets` is a word, so the word is the cheaper form (report G2).
                 ["targetArtifactOrCreature"] = "{\"anyTypes\":[\"Artifact\",\"Creature\"],\"mode\":\"target\",\"of\":\"permanent\"}",
                 [DslVocabulary.TargetArtifactOrEnchantment] = "{\"anyTypes\":[\"Artifact\",\"Enchantment\"],\"mode\":\"target\",\"of\":\"permanent\"}", // v0.43 (D96)
+                [DslVocabulary.TargetCreatureYouDontControl] = "{\"controller\":\"opponent\",\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", // v0.44 (D101): "target creature you don't control"
                 ["eachCreatureOpponentsControl"] = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
             },
             ["attachment"] = new()
@@ -611,7 +612,7 @@ public sealed record V06Tables(
                 ["destination"] = Enum(DslLoader.SearchDestinations),
                 ["destinations"] = new("strlist", Values: DslLoader.SearchDestinations, NonEmpty: true),
                 ["filter"] = Sel("search", true),
-                ["library"] = Enum(new[] { "targetController", "you" }) with { ValuesSince = new() { ["targetController"] = DslVocabulary.Batch7aSince } }, // 0.3.53: "its controller may search their library"
+                ["library"] = Enum(new[] { DslVocabulary.ExiledControllers, "targetController", "you" }) with { ValuesSince = new() { ["targetController"] = DslVocabulary.Batch7aSince, [DslVocabulary.ExiledControllers] = DslVocabulary.Batch12Since } }, // 0.3.53: "its controller may search their library"
                 ["reveal"] = new("bool"),
                 ["shuffle"] = Enum(DslLoader.SearchShuffles, true),
                 ["upTo"] = new("bool"),
@@ -638,7 +639,7 @@ public sealed record V06Tables(
             ["spell"] = new(true, false,
                 new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
                     ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
-                    with { ValuesSince = new() { [DslVocabulary.TargetCardInGraveyard] = DslVocabulary.Batch11Since, [DslVocabulary.TargetArtifactOrEnchantment] = DslVocabulary.Batch11Since, ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
+                    with { ValuesSince = new() { [DslVocabulary.TargetCardInGraveyard] = DslVocabulary.Batch11Since, [DslVocabulary.TargetArtifactOrEnchantment] = DslVocabulary.Batch11Since, [DslVocabulary.TargetCreatureYouDontControl] = DslVocabulary.Batch12Since, ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
                 spellDefined, DslVocabulary.SpellEffectNodes.Append("search").Append("scry").Append("exileTop").Append(CastFree.Node).ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0, // 0.3.52 (E6c): scry is implemented in a spell (alone or in a list; 701.22a)
                 EffectsImplementedSince: new() { ["scry"] = DslVocabulary.Batch6a4Since },
                 EffectsSince: new() { [CastFree.Node] = CastFree.Since, ["exileTop"] = PlayFromExile.Since, ["additionalLand"] = DslVocabulary.Batch8aSince, ["choose"] = DslVocabulary.Batch8bSince, ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
@@ -714,7 +715,7 @@ public sealed record V06Tables(
                     ["removeTypes"] = new("strlist", Values: DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray()),
                     ["static"] = Enum(DslVocabulary.DefinedStaticEffects.Concat(DslVocabulary.RuleStaticNodes).OrderBy(s => s, StringComparer.Ordinal).ToArray(), true,
                             DslVocabulary.StaticEffects.Concat(DslVocabulary.RuleStaticNodes).ToArray())
-                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince } }, // 0.3.42 (D77): rule statics
+                        with { ValuesSince = new() { ["grantAbility"] = DslVocabulary.Batch1Since, ["attackCost"] = DslVocabulary.Batch4Since, ["cantCast"] = DslVocabulary.Batch4Since, ["noMaximumHandSize"] = DslVocabulary.Batch4Since, ["castAsThoughFlash"] = DslVocabulary.Batch8aSince, [DslVocabulary.CastForManaValue] = DslVocabulary.Batch12Since, ["extraTrigger"] = DslVocabulary.Batch8aSince, ["freeFirstEquip"] = DslVocabulary.Batch9aSince, ["equipAtInstantSpeed"] = DslVocabulary.Batch9aSince } }, // 0.3.42 (D77): rule statics
                     // 0.3.42 (v0.28, §4): cantCast's players ("each player") and its limit ("can't cast more than [moreThan] spell(s) each turn").
                     ["players"] = Enum(new[] { "eachPlayer", "you" }) with { Since = DslVocabulary.Batch4Since, ValuesSince = new() { ["you"] = DslVocabulary.Batch8aSince } },
                     ["spells"] = Sel("spellSpent") with { Since = DslVocabulary.Batch8aSince }, // E8a row 7: the spells castAsThoughFlash is about (as they will be on the stack)
@@ -770,6 +771,7 @@ public sealed record V06Tables(
             ["attackCost"] = new(new[] { "cost", "defender", "per" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
             ["cantCast"] = new(new[] { "moreThan", "players" }, new[] { "moreThan", "players" }, false), // 0.3.42 (v0.28, §4; 101.2)
             ["castAsThoughFlash"] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // E8a row 7 (601.3b, 702.8a)
+            [DslVocabulary.CastForManaValue] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // D101 (118.9)
             ["freeFirstEquip"] = new(new[] { "players" }, new[] { "players" }, false), ["equipAtInstantSpeed"] = new(new[] { "players" }, new[] { "players" }, false), // E9a
             ["extraTrigger"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // E8a row 10 (603.2d)
             ["noMaximumHandSize"] = new(Array.Empty<string>(), Array.Empty<string>(), false), // 0.3.42 (v0.28, §8; 402.2)
@@ -1050,7 +1052,7 @@ public sealed record V06Tables(
         // E8a row 7: the `players` a rule static takes (from `since`; before it only cantCast had the field), and for castAsThoughFlash
         // its durations and the common fields it does not take.
         ["ruleStaticPlayers"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["players"] = RuleStaticPlayers,
-            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
+            ["durations"] = new Dictionary<string, object> { ["castAsThoughFlash"] = new[] { "whileSourceRemains" }, [DslVocabulary.CastForManaValue] = new[] { "whileSourceRemains" } }, ["without"] = RuleStaticWithout, ["spellsOf"] = "spell" },
         ["ruleStaticWhile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["nodes"] = RuleStaticWhileNodes, ["conditions"] = RuleStaticConditions },
         ["leavesGraveyard"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["event"] = "leavesGraveyard", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" }, ["oneOrMore"] = true, ["orOn"] = false }, // E9a row 6
         // E9a row 8 (603.2d): a trigger's `limit` is built on this event and source only, and not on a granted ability; the rest is Unimplemented.
@@ -1159,7 +1161,7 @@ public sealed record V06Tables(
         // 0.3.37 (v0.26): a counter kind implemented only in these ability kinds (hone: triggered, 122.1j); others take every kind implemented.
         ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
-        ["modes"] = ModesShape.Manifest, ["replacementFields"] = ReplacementFields,
+        ["modes"] = ModesShape.Manifest, ["castWays"] = CastWaysShape.Manifest, ["replacementFields"] = ReplacementFields,
         ["abilityShapes"] = AbilityShapes.Manifest, ["eventReferences"] = EventReferences.Manifest, ["triggerAddManaNot"] = EventReferences.TriggerAddManaNot, // E10
         ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
         ["perOpponentTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "tap", ["kinds"] = new[] { "triggered" }, ["target"] = PerOpponentTarget }, // E9b (603.3d)
@@ -1643,10 +1645,10 @@ public sealed record V06Tables(
     public static readonly string[] FilteredAffectedStates = { "tapped", "untapped" }, FilteredAffectedStateNodes = { "grantAbility", "grantKeyword", "modifyPT" };
     /// <summary>E8a row 2: the conditions a rule static's `while` may be (manifest `ruleStaticWhile`), and only alone.</summary>
     public static readonly string[] RuleStaticConditions = { "enduringStory" };
-    public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" } };
+    public static readonly Dictionary<string, string[]> RuleStaticPlayers = new() { ["cantCast"] = new[] { "eachPlayer" }, ["castAsThoughFlash"] = new[] { "you" }, [DslVocabulary.CastForManaValue] = new[] { "you" } };
     public static readonly string[] RuleStaticWhileNodes = { "attackCost", "extraTrigger" };
     /// <summary>E8a rows 7, 10: the common static fields a rule static does not take (manifest `ruleStaticPlayers.without`).</summary>
-    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" } };
+    public static readonly Dictionary<string, string[]> RuleStaticWithout = new() { ["castAsThoughFlash"] = new[] { "affected", "while", "zone" }, [DslVocabulary.CastForManaValue] = new[] { "affected", "while", "zone" }, ["extraTrigger"] = new[] { "zone" } };
     public static bool IsRuleStaticWhile(string json)
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);
@@ -1856,7 +1858,7 @@ public sealed record V06Tables(
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
           ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "triggerObject"), ("target", "chosenTarget"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
           ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl"),
-          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController"), ("target", "movedByPreviousEffect"), ("target", "targetArtifactOrCreature"), ("target", DslVocabulary.TargetArtifactOrEnchantment) }; // 0.3.51 // 0.3.49 // 0.3.46: targetController // 0.3.37   // Concerted Care's target
+          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController"), ("target", "movedByPreviousEffect"), ("target", "targetArtifactOrCreature"), ("target", DslVocabulary.TargetArtifactOrEnchantment), ("target", DslVocabulary.TargetCreatureYouDontControl) }; // 0.3.51 // 0.3.49 // 0.3.46: targetController // 0.3.37   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
     /// <summary>D96: ManaPatternHybrid plus {X} (107.3).</summary>

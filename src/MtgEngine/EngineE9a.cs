@@ -184,21 +184,11 @@ public sealed partial class GameEngine
     /// <summary>Row 4 (118.9, 903.3d): this spell may be cast without paying its mana cost now (anyone's commander counts).</summary>
     private bool FreeSpell(int player, CardDefinition def) => def.FreeWithCommander && ControlsCommander(player);
 
-    private AlternativeCostRequest? SpellChoice(int player, int cardId, CardDefinition def)
-    {
-        if (!FreeSpell(player, def) || (def.Cost ?? ManaCost.Zero).IsZero) return null;
-        bool Can(bool free) => CastAffordable(player, def, Costs.SpellTotal(State, Cards, player, def, ImmutableArray<Target>.Empty, CommanderKeyIfInCommandZone(cardId), cardId, free), out _, out _)
-            || def.MayTarget && Costs.TargetDependentReduction(State, Cards, player, def);
-        return new AlternativeCostRequest(NextReq(), player, cardId, -1, ImmutableArray.Create(
-            new AlternativeCostOption("free", ManaCost.Zero, Can(true), cardId),
-            new AlternativeCostOption("printed", def.Cost ?? ManaCost.Zero, Can(false)))) { Cancelable = true, SpellObjectId = cardId };
-    }
-
     private SubmitResult SubmitAlternativeCost(AlternativeCostRequest req, AlternativeCostResponse resp)
     {
         if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
         var way = req.Options[resp.OptionIndex];
-        if (!way.Affordable) return SubmitResult.Fail($"You can't pay the {way.Kind} cost {way.Cost} now (601.2h)."); // I15
+        if (!way.Affordable) return SubmitResult.Fail(way.WhyNot is { } no && !no.Contains("601.2h", StringComparison.Ordinal) ? $"You can't cast it for its {way.Kind} cost now: {no}." : $"You can't pay the {way.Kind} cost {way.Cost} now (601.2h)."); // I15
         if (req.SpellObjectId is int card)
         {
             if (_cast is not { } c || c.HandCardId != card) return SubmitResult.Fail("No matching cast in progress (stale cost request).");

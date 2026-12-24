@@ -13,7 +13,11 @@ namespace MtgEngine;
 /// <summary>A search awaiting an answer: inputs only (the spec, who searches, the tail to run after), never a precomputed
 /// outcome. Stage: "search" (which cards), "arrange" (their order on top), "assign" (which card fills which slot).</summary>
 internal sealed record PendingSearch(int RequestId, int Searcher, int Owner, SearchSpec Spec, int CauseStack, ReplacementTail Tail,
-    ImmutableArray<int> Found, string Stage);
+    ImmutableArray<int> Found, string Stage)
+{
+    /// <summary>D101 (701.23i): one of several players searching by one instruction: what the others found, and who is next.</summary>
+    public LandSearches? Group { get; init; }
+}
 
 /// <summary>After a search's moves: close its trigger group (one instruction, one event for watchers, I22), shuffle the
 /// owner's library when the instruction says "then shuffle" (608.2c: after the moves), then the resolution tail.</summary>
@@ -96,6 +100,7 @@ public sealed partial class GameEngine
         if (found.Length < min) return SubmitResult.Fail($"You must find {min} card(s) (701.23d).");
         if (found.Length > max) return SubmitResult.Fail($"You can find at most {max} card(s).");
         _search = null; Pending = null;
+        if (st.Group is { } gs) { NextLandSearch(gs with { Found = gs.Found.AddRange(found.Select(id => (st.Searcher, id))) }); return FinishSubmit(); }
         AfterFound(st with { Found = found });
         return FinishSubmit();
     }

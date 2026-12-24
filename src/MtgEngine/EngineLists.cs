@@ -87,10 +87,13 @@ public sealed partial class GameEngine
                     result = !Paused(); return true;
                 }
                 result = RunTail(next, null); return true;
+            case CardEffect.MoveZoneTo when e.Word == "group": // D101: "exile each [group]"
+                result = RunExileGroup(run, e, next); return true;
             case CardEffect.MoveZoneTo: // the ability's target to Destination (exile: Swords to Plowshares)
                 if (run.Target is { Type: TargetType.Permanent } mt && State.Objects.TryGetValue(mt.Id, out var mo) && mo.Zone == Zone.Battlefield)
                 {
                     var dest = e.Destination ?? Zone.Graveyard;
+                    if (dest == Zone.Exile) next = HandOnLeavers(next, new[] { mt.Id });
                     MoveZone(mt.Id, dest, cause, dest == Zone.Exile ? "exiled" : dest == Zone.Hand ? "returned to hand" : "put into graveyard", tail: next);
                     result = !Paused(); return true;
                 }

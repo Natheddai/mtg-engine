@@ -10,7 +10,7 @@ namespace MtgEngine.Tests;
 /// Every mode must be choosable, resolve, and change something.</summary>
 internal static class CheckModes
 {
-    internal static bool Applies(CardDefinition def) => def.Modal != null || def.GiftsCard || def.IsSpell && def.Cost is { X: > 0 } || def.Activated?.Any(a => a.Costs.Mana is { X: > 0 }) == true || def.Activated?.Any(a => a.Modal != null) == true;
+    internal static bool Applies(CardDefinition def) => def.Modal != null || def.GiftsCard || def.OverloadCost != null || def.IsSpell && def.Cost is { X: > 0 } || def.Activated?.Any(a => a.Costs.Mana is { X: > 0 }) == true || def.Activated?.Any(a => a.Modal != null) == true;
 
     /// <summary>The card with each modal ability read as its first mode, for the card's ordinary smoke test.</summary>
     internal static CardDefinition FirstModes(CardDefinition def) => def with { Activated = (def.Activated ?? new List<ActivatedDef>()).Select(a => a.Modal is { } m ? m.Modes[0].Ability! : a).Select(WithoutX).ToList() };
@@ -67,7 +67,7 @@ internal static class CheckModes
                     for (int i = 0; i < sm.Modes.Length; i++) Play(-1, Enumerable.Range(i, sm.Least).Select(m => m % sm.Modes.Length).ToArray(), gift, x);
                     if (sm.Most > sm.Least) Play(-1, Enumerable.Range(0, sm.Most).ToArray(), gift, x);
                 }
-                else if (def.GiftsCard || def.IsSpell && x > 0) Play(-1, null, gift, x);
+                else if (def.GiftsCard || def.OverloadCost != null || def.IsSpell && x > 0) Play(-1, null, gift, x);
         foreach (var a in def.Activated ?? new List<ActivatedDef>())
             if (a.Modal is { } am) for (int i = 0; i < am.Modes.Length; i++) Play(a.Index, new[] { i }, null, Xs(am.Modes[i].Ability!.Costs.Mana, am.Modes[i].Ability!.Effects)[0]);
             else if (a.Costs.Mana is { X: > 0 }) foreach (int x in Xs(a.Costs.Mana, a.Effects)) Play(a.Index, null, null, x);

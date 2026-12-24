@@ -77,6 +77,7 @@ public sealed partial class GameEngine
                 return SubmitResult.Success();
             }
         }
+        if (AskTapCost(player, castId, def, targets) is { } tap) return tap; // D101 (702.34a)
         return RequestManaPayment(player, castId, def, targets);
     }
 
@@ -86,7 +87,7 @@ public sealed partial class GameEngine
             return SubmitResult.Fail("No matching cast in progress (stale cost request).");
         if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
         var def = Cards.Get(_cast.DefinitionId);
-        _cast = _cast with { DiscardIds = req.Options[resp.OptionIndex] };
+        _cast = req.CostKind == "tap" ? _cast with { TapForCost = req.Options[resp.OptionIndex][0] } : _cast with { DiscardIds = req.Options[resp.OptionIndex] };
         return ContinueCastCosts(req.PlayerIndex, _cast.HandCardId, def, _cast.Targets);
     }
 

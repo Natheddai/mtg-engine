@@ -29,10 +29,11 @@ public sealed record CastChoices(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? Modes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<Target>>? ModeTargets = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GiftTo = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? X = null) // 107.3a (D96): the number chosen for {X}
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? X = null, // 107.3a (D96): the number chosen for {X}
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Way = null) // D101: "overload" or "flashback", the two ways that change what the spell does
 {
-    /// <summary>A mode or a gift was chosen, so the spell resolves by its parts (X alone changes no path).</summary>
-    [JsonIgnore] public bool HasParts => Modes != null || GiftTo != null;
+    /// <summary>A mode or a gift was chosen, or the spell was overloaded, so it resolves by its parts (X alone changes no path).</summary>
+    [JsonIgnore] public bool HasParts => Modes != null || GiftTo != null || Way == Ways.Overload;
     /// <summary>Every chosen mode's targets in one list, what StackItem.Targets holds (ward and "becomes the target" read that).</summary>
     public static ImmutableArray<Target> Flat(ImmutableArray<ImmutableArray<Target>> byMode) => byMode.SelectMany(t => t).ToImmutableArray();
 }

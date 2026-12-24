@@ -624,6 +624,12 @@ public sealed record CardDefinition(
     /// first effect: the spell's effects run as a list (SpellEffects). Null: the first effect's legacy targeting.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellTargetWord { get; init; }
 
+    /// <summary>D101 (702.96a): the overload cost, and the spell it makes: the same card with "each" for "target", read from the printed effects at load.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ManaCost? OverloadCost { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CardDefinition? Overloaded { get; init; }
+    /// <summary>D101 (702.34a): the flashback cost, or null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public FlashbackDef? Flashback { get; init; }
+
     /// <summary>D98 (702.5a): an Aura's "enchant [quality]" as a selector (JSON); null for anything but an Aura. "You" is the Aura's controller.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnchantSelector { get; init; }
 

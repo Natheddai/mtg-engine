@@ -38,7 +38,7 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
     int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
     ImmutableArray<int>? DestroyVictims = null,
-    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null, ImmutableArray<int>? Exiled = null); // Exiled: the cards this run's exileTop took, in exile (D99). // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null, ImmutableArray<int>? Exiled = null, ImmutableArray<(int Id, int Controller)>? LeftBy = null); // Exiled: the cards this run's exileTop took, in exile (D99). // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
@@ -636,7 +636,7 @@ public sealed partial class GameEngine
         // §B4a (ruling 8e30398 C1; INT-11): the rest of an ability's list can run after its controller left. Effects for that
         // player do nothing: no mana, no search, no control change to them (800.4a, 800.4b); draws/life already no-op.
         bool ctlGone = !State.Players[ctl].IsAlive;
-        if (ctlGone && e.Word != "targetController" && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl or CardEffect.RollDice) return RunTail(next, null);
+        if (ctlGone && e.Word is not ("targetController" or DslVocabulary.ExiledControllers) && e.Effect is CardEffect.AddMana or CardEffect.Search or CardEffect.GainControl or CardEffect.RollDice) return RunTail(next, null);
         // 0.3.25 (v0.18, 608.2h): this effect's computed amounts are read now, once, as it is applied (an earlier effect of the list has
         // already happened; a later one reads its own when it comes). A target that left reads its last-known information.
         if (e.Amount != null || e.PowerAmount != null || e.ToughnessAmount != null)
@@ -695,6 +695,7 @@ public sealed partial class GameEngine
                 UntapGroupNow(run, e);
                 return RunTail(next, null);
             case CardEffect.Search when e.Search != null: // I: Arid Mesa (the search happens at resolution, 605.1a)
+                if (e.Word == DslVocabulary.ExiledControllers) return RunLandsForExiled(run, e, next); // D101 (701.23i)
                 if (e.Word == "targetController") // 0.3.53 (v0.36, E7a; 608.2h): that player searches their own library; a gone player doesn't
                     return TargetControllerNow(run) is int sp && State.Players[sp].IsAlive ? StartSearch(sp, e.Search, cause, next) : RunTail(next, null);
                 return StartSearch(ctl, e.Search, cause, next);
@@ -825,6 +826,9 @@ public sealed partial class GameEngine
             case CardEffect.RemoveKeyword: // batch 7b (113.10b, 611.2c)
             case CardEffect.GainControl:
                 CreateResolutionEffect(run, e, tgt);
+                return RunTail(next, null);
+            case CardEffect.PreventDamageShield when e.Word == PreventChosenColor:
+                CreateColorShield(run, e);
                 return RunTail(next, null);
             case CardEffect.PreventDamageShield when e.Word == "youAndGroup":
                 CreateYouAndGroupShield(run, e);

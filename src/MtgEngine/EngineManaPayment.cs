@@ -28,6 +28,7 @@ internal sealed record CastPayTail(int Player, int HandCardId, string Definition
     public ImmutableArray<ConvokeOption> Convoke { get; init; } = ImmutableArray<ConvokeOption>.Empty;
     /// <summary>D97: the last look before anything is paid (CastStillPayable) was done; a re-entry after a discard or the life doesn't repeat it.</summary>
     public bool Checked { get; init; }
+    public int? TapForCost { get; init; } // D101 (702.34a): tapped with the convoke creatures, once
     public PendingEffectChoice? For { get; init; } // D100: the resolving effect the cast belongs to (PendingCast.For)
 }
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
@@ -147,11 +148,11 @@ public sealed partial class GameEngine
     /// <summary>0.3.40 (D75, ruling d4d8d32-treasure-cancel item 5): whether a spell's total is payable by its caster's pool (the
     /// mana its spend restrictions allow, D72) plus some choice of the sources the engine plans (PLAYER_API.md §4), as the priority
     /// offer prices it (`Affordable`).</summary>
-    private bool CastAffordable(int pi, CardDefinition def, ManaCost cost, out ManaPool pool, out List<PlanSource> sources)
+    private bool CastAffordable(int pi, CardDefinition def, ManaCost cost, out ManaPool pool, out List<PlanSource> sources, int? exclude = null)
     {
         var live = State.Players[pi].Mana;
         pool = live.HasTagged ? live.Flatten(SpendLegal(pi, def)) : live;
-        sources = WithConvoke(pi, def, PaymentSources(pi, null)); // D97 (702.51a)
+        sources = WithConvoke(pi, def, PaymentSources(pi, exclude ?? TapReserved)); // D97 (702.51a)
         int life = State.Players[pi].Life; // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life
         return live.CanPay(cost, SpendLegal(pi, def), life) || Feasible(pool, cost, sources, life);
     }
@@ -205,9 +206,9 @@ public sealed partial class GameEngine
         var taps = ConvokeOptions(pi, spell, cost);
         int life = handCardId != null ? State.Players[pi].Life : 0; // 0.3.42 (D77): only a spell's Phyrexian symbols take life
         // 702.51a: asked also when the pool pays already (then nothing is suggested), since tapping creatures instead is a real choice
-        if ((!taps.IsEmpty && pool.CanPay(cost, p => !p.Restricted, life) ? new PaymentPlan(ImmutableArray<ManaStep>.Empty, ImmutableArray<ConvokeOption>.Empty) : PlannedPreferringMana(pool, cost, sources, life)) is not { } whole) return null;
+        if ((!taps.IsEmpty && pool.CanPay(cost, p => !p.Restricted) ? new PaymentPlan(ImmutableArray<ManaStep>.Empty, ImmutableArray<ConvokeOption>.Empty) : PlannedPreferringMana(pool, cost, sources, life)) is not { } whole) return null;
         var plan = whole.Mana;
-        // 0.3.42: no source pays in mana and the pool pays with life: straight to the payment step (only then: an empty plan for a
+        // 0.3.42, 0.3.67: the pool pays and no source would save life: straight to the payment step (only then: an empty plan for a
         // pool that can't pay is still a sources request with no suggestion, as before 0.3.42)
         if (taps.IsEmpty && plan.IsEmpty && pool.CanPay(cost, p => !p.Restricted, life)) return null;
         var opts = SourceOptions(sources);
@@ -353,8 +354,9 @@ public sealed partial class GameEngine
             var def = Cards.Get(c.DefinitionId);
             var cost = c.LockedCost ?? TotalCastCost(def, c.Targets, p, c.HandCardId);
             var taps = ConvokeOptions(p, def, cost);
-            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, null)).SequenceEqual(ms.Options) || !taps.SequenceEqual(ms.Convoke ?? ImmutableArray<ConvokeOption>.Empty)
-                : !StagedSourcesLive(p, c.ManaSources, null) || !c.Convoke.All(taps.Contains);
+            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, TapReserved)).SequenceEqual(ms.Options) || !taps.SequenceEqual(ms.Convoke ?? ImmutableArray<ConvokeOption>.Empty)
+                : !StagedSourcesLive(p, c.ManaSources, TapReserved) || !c.Convoke.All(taps.Contains);
+            if (c.TapForCost is int tapped && !TapCostOptions(p, def).Contains(tapped)) { _cast = null; Pending = null; return; } // 734.1: the creature to tap left with its owner
             if (!stale) return;
             if (!CastAffordable(p, def, cost, out _, out _)) { _cast = null; Pending = null; return; }
             _cast = c with { ManaSources = null, Convoke = ImmutableArray<ConvokeOption>.Empty, CostLeft = null };
@@ -380,7 +382,7 @@ public sealed partial class GameEngine
         if (req.HandCardId is int hand)
         {
             if (_cast == null || _cast.HandCardId != hand) return SubmitResult.Fail("No matching cast in progress (stale mana-source request).");
-            if (CheckSourcesAnswer(req, resp, null, Cards.Get(_cast.DefinitionId), out var left) is string why) return SubmitResult.Fail(why);
+            if (CheckSourcesAnswer(req, resp, TapReserved, Cards.Get(_cast.DefinitionId), out var left) is string why) return SubmitResult.Fail(why);
             _cast = _cast with { ManaSources = ChosenOptions(req, resp), Convoke = PickedTaps(req, resp), CostLeft = resp.Convoke is { IsDefaultOrEmpty: false } ? left : null };
             return RequestManaPayment(req.PlayerIndex, hand, Cards.Get(_cast.DefinitionId), _cast.Targets);
         }
