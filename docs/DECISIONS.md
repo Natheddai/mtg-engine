@@ -100,6 +100,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D90 | 0.3.56, E8b (look at the top cards, pay on resolution, choose a colour) | Every question asked inside an effect is staged as one pending effect choice with the rest of the list as its tail and read again from live state at the answer; a payment commits nothing before its last answer; a chosen word is bound into the run, never stored on the source; the random bottom order is a logged fact, not a shuffle; "when you do" is one queued reflexive trigger, never doubled |
 | D91 | 0.3.57, E9a (equip and casting costs) | One staged question picks one way to pay ({0} or printed) before targets, and only the base cost changes; "first equip each turn" is a count on the player folded from the activation event; "triggers only once each turn" caps the number after additional triggers |
 | D92 | 0.3.58, E9b (triggers, targets and mass effects) | What "this way" and "when you do" refer to is read from the log of this ability's own events, never from what was matched; a target chosen for one player is stored with that player and rechecked against them; a comparison with the source's power becomes a number before the selector is matched; proliferate is one action over counts read first |
+| D93 | 0.3.59, E10 (mana, dice and counted amounts) | An effect list that no general rule covers is a listed pattern, judged and lowered whole; "that much" and "it" are accepted only on events that supply them, any other use is refused by name; kept mana is a pile with a flag the end of a step reads; exert is a set of players on the permanent, cleared by that player's untap step; planning counts but never rolls |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1115,3 +1116,15 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   be paid isn't offered), which differs from 702.21a and is queued as its own slice; myriad makes no copies once its source left the
   battlefield (D78; the rules copy it from last known information, 608.2h, 702.116a; pinned by a test); poison is the only player counter
   and no card gives the first one; planeswalkers and changelings are refused by name. No per-card code (I9).
+- 2026-12-24 (0.3.59, E10) — **D93.** *Mana, dice and counted amounts.*
+  No walkthrough, as ruled. (1) `AbilityShapes`: a pattern over an ability's whole effect list, with tokens for the free parts, published as
+  manifest `abilityShapes`; the checker, the reducer, the loader and the oracle read the same table. `EventReferences` (manifest
+  `eventReferences`): `eventAmount` only on `dealsDamage`, `isDealtDamage`, `rollsDice`; `triggerObject` only on events with an object. Before,
+  such a trigger loaded and did 1 or nothing. (2) The amount is stamped on the trigger as it is queued (I7). (3) Kept mana (500.5) is a
+  `ManaPile` with `Kept`; it is spent after mana that would be lost. (4) Exert (701.43a) records who exerted it; the untap step event names the
+  permanents that untap or stay, and asks the derived controller (I23). (5) A counted mana ability is counted while a payment is planned; a die in
+  a mana ability is rolled only as the ability is really used (605.3b), and what the roll triggers waits for priority (603.3). (6) A whole hand is
+  discarded as one group; "this way" is the number discarded, wherever the cards went. (7) A counted attack tax is worked out and locked in at the
+  declaration (508.1h). Speed: the storied check first asks whether any permanent could be storied, and the controller is read without building the
+  type lists. Declared limits: the shapes are taken only as listed; no replacement effect doubles counters yet, so 701.10e's second sentence has no
+  test; planeswalkers aren't built, so "or planeswalkers you control" (Sphere of Safety) has nothing to act on. No per-card code (I9).

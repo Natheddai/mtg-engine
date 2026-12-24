@@ -1,14 +1,14 @@
 # Engine handoff (State) <!-- budget total=10000 preamble=400 -->
 
-Current state only; budgets: `CLAUDE.md` "State size". Full text of every item below: `docs/archive/handoff-archive.md`
+Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every item below: `docs/archive/handoff-archive.md`
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.58, `PlayerApi` 1.14.0, .NET 10 (D66). `dist/` at 0.3.58. Last: E9b (D92), then the code map.
-- **DSL:** v0.41, handed to the compiler (frozen): the next schema addition cuts v0.42, which stays open until handed off.
-- **Next:** queued by the user: real ward (702.21a).
-- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it.
-- **Play:** a re-pin brings `ProliferateRequest`, `ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Version:** engine 0.3.59, `PlayerApi` 1.15.0, .NET 10 (D66). `dist/` at 0.3.59. Last: E10 (D93).
+- **DSL:** v0.42, open: the next slice adds to it until it is handed to the compiler. v0.41 is frozen.
+- **Next:** queued by the user: real ward (702.21a). The convoke slice takes two payment mistakes (E10 report, "Left").
+- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it. A new slice's prefix goes in `LaterGroups` (decks of its own, so older cards keep their games).
+- **Play:** a re-pin brings `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, {X}, "costs N"; alternative costs only {0} with a commander).
@@ -23,6 +23,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83), O-54 (0.3.57, D91), O-40 (0.3.58, D92).
+- **O-61** E10's limits: D93. Not built: Banishing Slash (up to one target of several kinds, a token only if you control both), Underdark Rift (exile as a cost, "just beneath the top X"), one trigger giving one target +N/+N and a keyword, `dies` with "this or another".
 - **O-60** E9b's limits (ward on a trigger, myriad): D92.
 - **O-59** E9a's limits: D91.
 - **O-58** E8b's limits: D90.
@@ -58,7 +59,7 @@ One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-2
 - **O-20** No card data reaches a land with layer-4 type change or layer-6 lose-all-abilities.
 - **O-24** Retire name mode (`CommanderDefIds`/`PartnerDefIds`) for command-zone mode (903.3).
 - **O-8** Compiler fixture `oracle_v06_random.jsonl`: causes compared on schema-valid lines only.
-- **O-32** Dice results tables built (0.3.51, D86: spell and triggered, one die, untargeted rows); roll modifiers (706.3) and tables in activated abilities not built.
+- **O-32** Dice results tables built (D86: spell and triggered, untargeted rows; D93: activated, counters on this only); roll modifiers (706.3) not built.
 - **O-30** Triggered targets: one chosen target built, also in lists; not two, not a listed `destroy`, not living weapon.
 - **O-29** `sacrifice` is a trigger's own source only; chosen sacrifice only as an activation cost (0.3.49).
 - **O-28** Not yet: a blocker blocking several attackers, "beginning of combat", "put into a graveyard from the battlefield",

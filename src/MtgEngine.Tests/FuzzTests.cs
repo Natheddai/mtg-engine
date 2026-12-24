@@ -858,8 +858,8 @@ public static partial class FuzzTests
                 // 0.3.55 (Sir, 2026-12-23): every shape card since batch 5 in seed % 8 is 4 or 6, one group of them per seat in turn with lands
                 // for them; added without drawing from any random stream. TestExcludeShapes (fuzz-digest exclude-shapes) leaves them out.
                 if (seed % 8 is 4 or 6 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + (seed % 8 == 6 ? 3 : 0) + p)); foreach (var (l, n) in new[] { ("plateau", 14), ("forest", 4), ("island", 2) }) d.AddRange(Enumerable.Repeat(l, n)); }
-                // E10: the later groups in seed % 8 == 7, the same way.
-                if (seed % 8 == 7 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + p, later: true)); d.AddRange(Enumerable.Repeat("plateau", 10)); }
+                // E10: the later groups in seed % 8 == 1, the same way (not 7: the only paused activation is there).
+                if (seed % 8 == 1 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + p, later: true)); d.AddRange(Enumerable.Repeat("plateau", 10)); }
                 decks.Add(d);
             }
             GameEngine eng;
@@ -879,7 +879,7 @@ public static partial class FuzzTests
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
-            else if (seed % 8 is 4 or 6 or 7 && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
+            else if (seed % 8 is 1 or 4 or 6 && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40 });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
             int steps = 0;
@@ -904,7 +904,7 @@ public static partial class FuzzTests
             // Earthquake Dragon ({14}{G}, "gy only") is in for its graveyard ability, so activating that is its play.
             if (reach != null) foreach (var e in eng.Log) if (e is AbilityActivatedEvent { Item.DefinitionId: ShapePrefix + "b6a3-quake" } aa)
                 reach.ShapesPlayed[aa.Item.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(aa.Item.DefinitionId) + 1;
-            if (reach != null && seed % 8 is 4 or 6 or 7) CountShapeUse(eng, reach);
+            if (reach != null && seed % 8 is 1 or 4 or 6) CountShapeUse(eng, reach);
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -1399,14 +1399,14 @@ public static partial class FuzzTests
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
     internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-" };
-    /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 7, so the older cards keep their groups and games.</summary>
+    /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     private static List<CardDefinition>? _shapes;
     internal static int Shard(ulong a, ulong b)
     {
         var reach = new Reach(); int bad = 0;
         for (ulong s = a; s < b; s++)
-            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 4 or 6 or 7)
+            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 1 or 4 or 6)
                 try { RunOneManaAwareSeed(s, reach); }
                 catch (Exception e) { bad++; Console.WriteLine($"BAD seed {s}: {(e.InnerException ?? e).GetType().Name} {e.Message} @ {string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(4).Select(x => x.Trim().Split(" in ")[0]))}"); }
         Console.WriteLine(reach);
@@ -1458,15 +1458,15 @@ public static partial class FuzzTests
     /// <summary>E10: older cards that were played but never used their ability until their decks got what they need.</summary>
     private static readonly HashSet<string> UsedSinceE10 = new(StringComparer.Ordinal) { ShapePrefix + "b5-dragonborn", ShapePrefix + "b5-takeno", ShapePrefix + "b6a-argentum",
         ShapePrefix + "b7b-chronicle-of-victory", ShapePrefix + "b7b-door-of-destinies", ShapePrefix + "b7b-vanquishers-banner", ShapePrefix + "e8a-koll-the-forgemaster" };
-    /// <summary>Three decks for them (Savage Ventmaw in the third), after the other groups: many creatures of one type for "the chosen type", mana for {6} and equip {6}.</summary>
+    /// <summary>Three decks for them (Balin and Savage Ventmaw in the third), after the other groups: many creatures of one type for "the chosen type", mana for {6} and equip {6}.</summary>
     private static readonly string[][] UsedGroups =
     {
         new[] { ("b7b-chronicle-of-victory", 4), ("b7b-door-of-destinies", 4), ("b7b-vanquishers-banner", 4) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
             .Concat(Enumerable.Repeat("e10_recruit", 16)).Concat(Enumerable.Repeat("e10_vein", 8)).ToArray(),
-        new[] { ("b5-dragonborn", 4), ("b5-takeno", 4), ("e8a-koll-the-forgemaster", 5) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
-            .Concat(Enumerable.Repeat("e10_recruit", 10)).Concat(Enumerable.Repeat("t_sword", 6)).Concat(Enumerable.Repeat("e10_vein", 8)).ToArray(),
-        new[] { ("b6a-argentum", 6), ("e10-savage-ventmaw", 5) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
-            .Concat(Enumerable.Repeat("e10_recruit", 8)).Concat(Enumerable.Repeat("e10_vein", 12)).Concat(Enumerable.Repeat("forest", 6)).ToArray(),
+        new[] { ("b5-dragonborn", 4), ("b5-takeno", 4), ("e8a-koll-the-forgemaster", 6) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
+            .Concat(Enumerable.Repeat("e10_recruit", 12)).Concat(Enumerable.Repeat("t_sword", 9)).Concat(Enumerable.Repeat("e10_vein", 8)).ToArray(),
+        new[] { ("b6a-argentum", 6), ("e10-savage-ventmaw", 5), ("e10-balin", 5) }.SelectMany(x => Enumerable.Repeat(ShapePrefix + x.Item1, x.Item2))
+            .Concat(Enumerable.Repeat("e10_recruit", 8)).Concat(Enumerable.Repeat("e10_vein", 12)).Concat(Enumerable.Repeat("forest", 6)).Concat(Enumerable.Repeat("mountain", 6)).ToArray(),
     };
     /// <summary>E9a: what a shape card needs beside it before its ability can be used, in decks with that card only: creature cards leaving
     /// the graveyard (Cyan), historic permanents and a legendary creature (Excalibur), Equipment and a creature (Forge Anew, Bruenor, Kíli).</summary>
