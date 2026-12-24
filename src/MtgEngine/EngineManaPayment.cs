@@ -49,7 +49,7 @@ public sealed partial class GameEngine
         if (req == null) return null;
         bool staged = _cast != null || _activation != null;
         bool cancelable = (staged && req is TargetSelectionRequest or ManaSourcesRequest or ManaPaymentRequest
-            or ChooseModesRequest or GiftRequest or AlternativeCostRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null })
+            or ChooseModesRequest or GiftRequest or ChooseXRequest or AlternativeCostRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null })
             || req is AttackCostRequest; // 0.3.42 (D77): always cancelable (back to the declaration)
         if (req.Cancelable != cancelable)
             return $"{req.GetType().Name} #{req.RequestId}: Cancelable is {req.Cancelable}, but a cast or activation is {(staged ? "" : "not ")}staged";
@@ -329,7 +329,7 @@ public sealed partial class GameEngine
             bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, ex)).SequenceEqual(ms.Options)
                 : !StagedSourcesLive(p, a.ManaSources, ex);
             if (!stale) return;
-            var cost = a.LockedCost ?? TotalAbilityCost(a.SourceObjectId, ab, a.Targets, p);
+            var cost = a.LockedCost ?? TotalAbilityCost(a.SourceObjectId, ab, a.Targets, p, a.X ?? 0);
             if (!AffordableWithSources(p, cost, ex)) { _activation = null; Pending = null; return; }
             _activation = a with { ManaSources = null, ManaChosen = false, GenericFrom = null };
             ContinueActivationChoices();

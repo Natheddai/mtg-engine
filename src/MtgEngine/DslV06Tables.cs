@@ -338,6 +338,7 @@ public sealed record V06Tables(
                 // 0.3.51 (v0.6-only, v0.35, E6b): Loran's Escape's "target artifact or creature" (any controller). A special case of the target
                 // selector (`of`, `anyTypes`, `controller`): spell `targets` is a word, so the word is the cheaper form (report G2).
                 ["targetArtifactOrCreature"] = "{\"anyTypes\":[\"Artifact\",\"Creature\"],\"mode\":\"target\",\"of\":\"permanent\"}",
+                [DslVocabulary.TargetArtifactOrEnchantment] = "{\"anyTypes\":[\"Artifact\",\"Enchantment\"],\"mode\":\"target\",\"of\":\"permanent\"}", // v0.43 (D96)
                 ["eachCreatureOpponentsControl"] = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
             },
             ["attachment"] = new()
@@ -374,7 +375,9 @@ public sealed record V06Tables(
         var amounts = new Dictionary<string, AmountKind>
         {
             ["fixed"] = new("parse", new[] { "effect", "static", "trigger" }, true, new() { ["n"] = Int(true) }),
-            ["x"] = new("announce", new[] { "effect" }, false),
+            // 107.3a (D96): the number chosen for {X}, times `times`, plus `plus`; from v0.43, only where XAmounts allows it.
+            ["x"] = new("announce", new[] { "effect" }, false, new() { ["plus"] = Int(false, 1) with { Since = XAmounts.Since }, ["times"] = Int(false, 1) with { Since = XAmounts.Since } },
+                SupportedSince: XAmounts.Since, ImplementedPositions: new[] { "effect" }),
             // 0.3.25 (v0.18, ruling 9571415): count, statOf, greatest and total are read once, when the effect is applied (608.2h), in
             // effect position only; a negative result is 0 (107.1b). Counted kinds count permanents with CostCountFields (D57).
             ["count"] = new("resolve", new[] { "effect", "static", "trigger" }, false,
@@ -617,7 +620,7 @@ public sealed record V06Tables(
             ["spell"] = new(true, false,
                 new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
                     ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
-                    with { ValuesSince = new() { [DslVocabulary.TargetCardInGraveyard] = DslVocabulary.Batch11Since, ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
+                    with { ValuesSince = new() { [DslVocabulary.TargetCardInGraveyard] = DslVocabulary.Batch11Since, [DslVocabulary.TargetArtifactOrEnchantment] = DslVocabulary.Batch11Since, ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
                 spellDefined, DslVocabulary.SpellEffectNodes.Append("search").Append("scry").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0, // 0.3.52 (E6c): scry is implemented in a spell (alone or in a list; 701.22a)
                 EffectsImplementedSince: new() { ["scry"] = DslVocabulary.Batch6a4Since },
                 EffectsSince: new() { ["additionalLand"] = DslVocabulary.Batch8aSince, ["choose"] = DslVocabulary.Batch8bSince, ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
@@ -985,6 +988,9 @@ public sealed record V06Tables(
         ["subtypeProvenance"] = SubtypeTable.Provenance,
         ["subtypeNormalize"] = new Dictionary<string, string> { ["\u2019"] = "'" }, // read every subtype with these characters replaced
         ["manaPattern"] = ManaPattern,
+        // 107.3a (D96): {X} beside the other symbols, only in a card's (or an Adventure's) `manaCost` and an activated ability's mana cost (`amount`)
+        ["manaPatternX"] = new Dictionary<string, object> { ["pattern"] = ManaPatternX, ["since"] = XAmounts.Since, ["where"] = new[] { "manaCost", "amount" } },
+        ["xAmounts"] = XAmounts.Manifest,
         // 0.3.38 (v0.27, 107.4e, D72): mana costs and mana amounts may hold hybrid symbols ({R/W}, {2/W}) from 0.27; Phyrexian
         // symbols and any other symbol are Unimplemented by name (O-45).
         ["manaPatternHybrid"] = new Dictionary<string, object> { ["pattern"] = ManaPatternHybrid, ["since"] = DslVocabulary.Batch3Since },
@@ -1814,9 +1820,11 @@ public sealed record V06Tables(
         { ("attachment", "self"), ("damageRecipient", "opponent"), ("damageRecipient", "player"), ("damageRecipient", "you"),
           ("staticAffected", "equippedCreature"), ("staticAffected", "self"), ("target", "triggerObject"), ("target", "chosenTarget"), ("target", "eachCreatureOpponentsControl"), // G1: Easy Pickings' set and
           ("target", "targetArtifactOrCreatureYouControl"), ("target", "targetCreatureYouControl"),
-          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController"), ("target", "movedByPreviousEffect"), ("target", "targetArtifactOrCreature") }; // 0.3.51 // 0.3.49 // 0.3.46: targetController // 0.3.37   // Concerted Care's target
+          ("target", "triggerPlayer"), ("target", "equippedCreature"), ("effectSource", "triggerObject"), ("target", "targetController"), ("target", "movedByPreviousEffect"), ("target", "targetArtifactOrCreature"), ("target", DslVocabulary.TargetArtifactOrEnchantment) }; // 0.3.51 // 0.3.49 // 0.3.46: targetController // 0.3.37   // Concerted Care's target
 
     public const string ManaPattern = "^(\\{([0-9]+|[WUBRGC])\\})+$";
+    /// <summary>D96: ManaPatternHybrid plus {X} (107.3).</summary>
+    public const string ManaPatternX = "^(\\{(X|[0-9]+|[WUBRGC]|[WUBRG]/[WUBRG]|2/[WUBRG])\\})+$";
     /// <summary>0.3.38 (v0.27, 107.4e): ManaPattern plus the hybrid symbols ({R/W}, {2/W}). A file before 0.27 is held to ManaPattern.</summary>
     public const string ManaPatternHybrid = "^(\\{([0-9]+|[WUBRGC]|[WUBRG]/[WUBRG]|2/[WUBRG])\\})+$";
     /// <summary>0.3.42 (v0.28, 107.4f, D77): ManaPatternHybrid plus single-colour Phyrexian symbols ({W/P}): a card's or an

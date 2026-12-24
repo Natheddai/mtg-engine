@@ -29,7 +29,7 @@ public sealed partial class GameEngine
     // ------------------------------------------------------------------ what may be chosen (700.2a)
     /// <summary>700.2a: whether this mode can be chosen now: it needs no target, or a legal one exists.</summary>
     private bool ModeLegal(ModeDef m, int player, CardDefinition card, int sourceId)
-        => !m.NeedsTargets || !(m.Spell != null ? LegalTargetOptions(m.Spell, player) : LegalTargetOptions(AbilityAsSpell(card, m.Ability!, sourceId), player)).IsEmpty;
+        => !m.NeedsTargets || m.Spell is { AnyNumberOfTargets: true } || !(m.Spell != null ? LegalTargetOptions(m.Spell, player) : LegalTargetOptions(AbilityAsSpell(card, m.Ability!, sourceId), player)).IsEmpty;
 
     /// <summary>601.2c: whether the spell has enough legal targets for some way to cast it (its own, or as many modes as it must choose).</summary>
     private bool HasLegalTargets(CardDefinition def, int player)
@@ -66,6 +66,11 @@ public sealed partial class GameEngine
             c = _cast = c with { GiftAsked = true };
             if (!opponents.IsEmpty) { Pending = new GiftRequest(NextReq(), player, cardId, "card", opponents) { Cancelable = true }; return SubmitResult.Success(); }
         }
+        if (def.Cost is { X: > 0 } && c.X == null)
+        {
+            if (c.Alternative != "free") { Pending = CastXRequest(player, cardId, def); return SubmitResult.Success(); }
+            c = _cast = c with { X = 0 }; // 107.3b: cast without paying its mana cost
+        }
         if (def.Modal == null) return ChooseCastTargets(player, cardId, def, c.Alternative);
         var modes = c.Modes!.Value; var by = c.ModeTargets;
         for (int i = by.Length; i < modes.Length; i++)
@@ -73,9 +78,14 @@ public sealed partial class GameEngine
             var view = def.Modal.Modes[modes[i]].Spell!;
             if (view.NeedsTargets)
             {
-                _cast = c with { ModeTargets = by };
-                Pending = new TargetSelectionRequest(NextReq(), player, cardId, def.Id, view.TargetType, LegalTargetOptions(view, player)) { Cancelable = true, Min = 1, Max = 1, Mode = modes[i] };
-                return SubmitResult.Success();
+                var options = LegalTargetOptions(view, player);
+                var (least, most) = TargetRange(view, options.Length, c.X);
+                if (most > 0)
+                {
+                    _cast = c with { ModeTargets = by };
+                    Pending = new TargetSelectionRequest(NextReq(), player, cardId, def.Id, view.TargetType, options) { Cancelable = true, Min = least, Max = most, Mode = modes[i] };
+                    return SubmitResult.Success();
+                }
             }
             by = by.Add(ImmutableArray<Target>.Empty);
         }
@@ -90,7 +100,12 @@ public sealed partial class GameEngine
         var c = _cast!;
         if (c.Modes is not { } modes || c.ModeTargets.Length >= modes.Length || modes[c.ModeTargets.Length] != req.Mode) return SubmitResult.Fail("No matching mode in progress (stale target request).");
         var view = def.Modal!.Modes[req.Mode!.Value].Spell!;
-        if (resp.Targets.Length != view.TargetsRequired) return SubmitResult.Fail($"This mode of {def.Name} needs exactly {view.TargetsRequired} target(s).");
+        if (view.AnyNumberOfTargets)
+        {
+            if (resp.Targets.Length > req.Max) return SubmitResult.Fail($"This mode of {def.Name} takes at most {req.Max} target(s).");
+            if (resp.Targets.Distinct().Count() != resp.Targets.Length) return SubmitResult.Fail($"{def.Name}: the same target can't be chosen twice for one mode (115.3).");
+        }
+        else if (resp.Targets.Length != view.TargetsRequired) return SubmitResult.Fail($"This mode of {def.Name} needs exactly {view.TargetsRequired} target(s).");
         foreach (var t in resp.Targets) if (ValidateTarget(view, t, req.PlayerIndex) is string why) return SubmitResult.Fail(why);
         var by = c.ModeTargets.Add(resp.Targets);
         var flat = CastChoices.Flat(by);
@@ -132,7 +147,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>What the cast in progress puts on the stack item, or null for a spell with no such choice (old logs keep their bytes).</summary>
-    private static CastChoices? ChoicesOf(PendingCast c) => c.Modes == null && c.GiftTo == null ? null : new CastChoices(c.Modes, c.Modes == null ? null : c.ModeTargets, c.GiftTo);
+    private static CastChoices? ChoicesOf(PendingCast c) => c.Modes == null && c.GiftTo == null && c.X == null ? null : new CastChoices(c.Modes, c.Modes == null ? null : c.ModeTargets, c.GiftTo, c.X);
 
     /// <summary>800.4a: a player left while modes, the gift or a mode's targets were being chosen: asked again from the live state. A promised opponent
     /// who left can't be the choice any more (601.2b), so the cast goes back (734.1).</summary>
@@ -164,7 +179,7 @@ public sealed partial class GameEngine
             var list = parts[i].View.SpellEffects ?? throw new InvalidOperationException($"{def.Id}: a mode without an effect list (the loader makes one for each)");
             Target? tgt = legal[i].IsEmpty ? null : legal[i][0];
             if (tgt == null && !parts[i].Targets.IsEmpty) list = list.Where(e => e.TargetsRequired == 0 && e.Word != "targetController").ToImmutableArray();
-            runs.Add(new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tgt, null, list, AllTargets: parts[i].View.AnyNumberOfTargets ? legal[i] : null, GiftPromised: top.Choices?.GiftTo != null));
+            runs.Add(new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tgt, null, list, AllTargets: parts[i].View.AnyNumberOfTargets ? legal[i] : null, GiftPromised: top.Choices?.GiftTo != null, X: top.Choices?.X));
             if ((TestModesAblation & ModesAblation.FirstModeOnly) != 0) break; // TEST-ONLY
         }
         if (top.Choices?.GiftTo is int to)
@@ -188,10 +203,11 @@ public sealed partial class GameEngine
         for (int i = st.Part; i < modes.Length; i++)
         {
             var view = def.Modal!.Modes[modes[i]].Spell!;
-            if (!view.NeedsTargets || LegalTargetOptions(view, st.PlayerIndex) is not { IsEmpty: false } options) continue;
+            int have = view.AnyNumberOfTargets ? copied.Choices.ModeTargets!.Value[i].Length : view.TargetsRequired; // 601.2c, 707.10c: as many as the original has
+            if (!view.NeedsTargets || have == 0 || LegalTargetOptions(view, st.PlayerIndex) is var options && options.Length < have) continue;
             int id = NextReq();
-            _pendingCopyChoice = st with { RequestId = id, Part = i, ByMode = st.ByMode ?? copied.Choices.ModeTargets };
-            Pending = new ChooseCopyTargetsRequest(id, st.PlayerIndex, copied.StackId, copied.DefinitionId, options) { Mode = modes[i] };
+            _pendingCopyChoice = st with { RequestId = id, Part = i, ByMode = st.ByMode ?? copied.Choices.ModeTargets, Count = have > 1 ? have : null };
+            Pending = new ChooseCopyTargetsRequest(id, st.PlayerIndex, copied.StackId, copied.DefinitionId, options) { Mode = modes[i], Count = have > 1 ? have : null };
             return true;
         }
         return false;
@@ -204,7 +220,8 @@ public sealed partial class GameEngine
         var by = st.ByMode!.Value;
         if (!resp.Targets.IsEmpty)
         {
-            if (resp.Targets.Length != view.TargetsRequired) return SubmitResult.Fail($"This mode of the copy needs exactly {view.TargetsRequired} target(s).");
+            if (resp.Targets.Length != (st.Count ?? 1)) return SubmitResult.Fail($"This mode of the copy needs exactly {st.Count ?? 1} target(s).");
+            if (resp.Targets.Distinct().Count() != resp.Targets.Length) return SubmitResult.Fail("The same target can't be chosen twice for one mode (115.3).");
             foreach (var t in resp.Targets) if (ValidateTarget(view, t, st.PlayerIndex) is string why) return SubmitResult.Fail(why);
             by = by.SetItem(st.Part, resp.Targets);
         }
@@ -219,7 +236,7 @@ public sealed partial class GameEngine
 
     /// <summary>707.10, 700.2g, 702.174: a copy has the same modes, the same promised opponent, and its own targets for each mode.</summary>
     private CastChoices? CopiedChoices(StackItem copied, ImmutableArray<ImmutableArray<Target>>? byMode)
-        => (TestModesAblation & ModesAblation.CopyForgets) != 0 ? null : byMode == null || copied.Choices == null ? copied.Choices : copied.Choices with { ModeTargets = byMode };
+        => (TestXAblation & XAblation.CopyForgets) != 0 && copied.Choices is { X: not null } noX ? noX with { X = 0 } : (TestModesAblation & ModesAblation.CopyForgets) != 0 ? null : byMode == null || copied.Choices == null ? copied.Choices : copied.Choices with { ModeTargets = byMode };
 
     // ------------------------------------------------------------------ the single pieces
     /// <summary>608.2h, 400.7: the creature "equipped creature" means as the ability resolves: the source's host now, or, if the source left the battlefield,

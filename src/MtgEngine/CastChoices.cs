@@ -28,8 +28,11 @@ public sealed record ModalDef(int Least, int Most, int MostWithCommander, Immuta
 public sealed record CastChoices(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? Modes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<Target>>? ModeTargets = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GiftTo = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? GiftTo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? X = null) // 107.3a (D96): the number chosen for {X}
 {
+    /// <summary>A mode or a gift was chosen, so the spell resolves by its parts (X alone changes no path).</summary>
+    [JsonIgnore] public bool HasParts => Modes != null || GiftTo != null;
     /// <summary>Every chosen mode's targets in one list, what StackItem.Targets holds (ward and "becomes the target" read that).</summary>
     public static ImmutableArray<Target> Flat(ImmutableArray<ImmutableArray<Target>> byMode) => byMode.SelectMany(t => t).ToImmutableArray();
 }
@@ -131,7 +134,7 @@ internal static class ModesShape
             acts[at] = acts[at] with { Modal = modal };
             return d with { Activated = acts };
         }
-        return d with { Modal = modal, GiftsCard = s.Gift, Effect = CardEffect.None, EffectValue = 0, TargetsRequired = 0, TargetType = "", TargetQuality = null, SpellEffects = null, SpellTargetWord = null, AnyNumberOfTargets = false };
+        return d with { Modal = modal, GiftsCard = s.Gift, Effect = CardEffect.None, EffectValue = 0, TargetsRequired = 0, TargetType = "", TargetQuality = null, SpellEffects = null, SpellTargetWord = null, AnyNumberOfTargets = false, UpToTargets = null };
     }
     /// <summary>The modal ability's place among the card's activated abilities (keywords such as equip expand after the printed ones).</summary>
     private static int AbilityAt(Split s) => s.Cards[0].Card["abilities"]!.AsArray().Take(s.Ability).Count(a => (string?)a!["kind"] == "activated");

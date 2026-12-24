@@ -32,7 +32,7 @@ public static class Costs
     /// for an Adventure) with <paramref name="targets"/>: printed cost, cost modifiers (static ones on the battlefield and the
     /// card's own self modifier), then ward of targeted opponents' permanents.</summary>
     public static ManaCost SpellTotal(GameState state, CardDatabase cards, int caster, CardDefinition def, ImmutableArray<Target> targets,
-        int? commanderKey = null, int? castId = null, bool free = false)
+        int? commanderKey = null, int? castId = null, bool free = false, int x = 0)
     {
         var inc = new List<ManaCost>();
         var red = new List<ManaCost>();
@@ -55,7 +55,7 @@ public static class Costs
         if (def.SelfCostModifier is CostModifierDef self && TurnHolds(self, caster, state))
             (self.Increases ? inc : red).Add(AmountOf(self, castId ?? -1, caster, state, cards)); // "you" = the caster (the spell's controller)
         // E9a (118.9d): an alternative cost replaces the mana cost only; the tax, increases, and reductions still apply to {0}.
-        var printed = free ? ManaCost.Zero : def.Cost ?? ManaCost.Zero;
+        var printed = free ? ManaCost.Zero : AtX(def.Cost ?? ManaCost.Zero, x); // 107.3a-b: the chosen X is part of the cost before increases and reductions; without the mana cost it is 0
         // CZ (903.8, 601.2f): the commander tax is an additional cost: added to the base before increases and reductions, so the
         // floor applies to the sum and a generic reduction can lower the tax.
         var tax = commanderKey is int key ? CommanderTax(state, caster, key) : ManaCost.Zero;
@@ -111,7 +111,7 @@ public static class Costs
     /// `appliesTo: activated` (their `affected` reads the ability's source; `keywordAbility: equip` only equip abilities, 702.6; `targeting`
     /// the announced targets, so the targets are chosen before the price, 601.2c then 601.2f), then the ability's own self modifier
     /// (W4). Mana abilities are priced the same way (they pay through the same activation flow).</summary>
-    public static ManaCost AbilityTotal(GameState state, CardDatabase cards, int player, int sourceId, ActivatedDef ab, ImmutableArray<Target> targets)
+    public static ManaCost AbilityTotal(GameState state, CardDatabase cards, int player, int sourceId, ActivatedDef ab, ImmutableArray<Target> targets, int x = 0)
     {
         var inc = new List<ManaCost>();
         var red = new List<ManaCost>();
@@ -137,7 +137,7 @@ public static class Costs
         }
         if (ab.SelfCostModifier is CostModifierDef self && TurnHolds(self, player, state))
             (self.Increases ? inc : red).Add(AmountOf(self, sourceId, player, state, cards)); // "you" = the activator (602.2)
-        return Modified(ab.Costs.Mana ?? ManaCost.Zero, inc, red);
+        return Modified(AtX(ab.Costs.Mana ?? ManaCost.Zero, x), inc, red);
     }
 
     /// <summary>0.3.22: a modifier's amount now (it is locked in with the total, 601.2f; INT-15 for Embercleave): a fixed amount; `per` = that amount once
@@ -173,8 +173,17 @@ public static class Costs
         return new CharView(o.OwnerIndex, d.Types ?? new List<string>(), d.Subtypes ?? new List<string>(), Name: d.Name);
     }
 
-    private static ManaCost Times(ManaCost a, int n) => new(a.White * n, a.Blue * n, a.Black * n, a.Red * n, a.Green * n, a.Colorless * n, a.Generic * n,
-        a.Hybrid == null || n <= 0 ? null : string.Concat(Enumerable.Repeat(a.Hybrid, n)));
+    /// <summary>107.3a, 601.2f (D96): the cost once X is chosen: every {X} is that much generic mana. The one place {X} becomes mana; every total this
+    /// class returns has none left.</summary>
+    private static ManaCost AtX(ManaCost c, int x) => c.X == 0 ? c : c with { Generic = c.Generic + x * c.X, X = 0 };
+
+    /// <summary>202.3e, 107.3g: a spell's mana value on the stack: each {X} counts the number chosen for it. Everywhere else X is 0.</summary>
+    internal static int ManaValueOnStack(CardDefinition def, int? x) => def.Cost is not { } c ? 0 : c.Total + c.X * (TestStackXIgnored ? 0 : x ?? 0);
+    /// <summary>TEST-ONLY ablation (XCostTests): a spell on the stack counts X as 0.</summary>
+    internal static bool TestStackXIgnored;
+
+    internal static ManaCost Times(ManaCost a, int n) => new(a.White * n, a.Blue * n, a.Black * n, a.Red * n, a.Green * n, a.Colorless * n, a.Generic * n,
+        a.Hybrid == null || n <= 0 ? null : string.Concat(Enumerable.Repeat(a.Hybrid, n)), a.X * n);
 
     /// <summary>601.2f with INT-14's order: + increases, - reductions (118.7a: generic only), floor each component at {0}.</summary>
     internal static ManaCost Modified(ManaCost baseCost, IReadOnlyList<ManaCost> increases, IReadOnlyList<ManaCost> reductions)
@@ -210,5 +219,5 @@ public static class Costs
     internal static ManaCost Add(ManaCost a, ManaCost b) => new(
         a.White + b.White, a.Blue + b.Blue, a.Black + b.Black, a.Red + b.Red,
         a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic,
-        a.Hybrid == null ? b.Hybrid : b.Hybrid == null ? a.Hybrid : a.Hybrid + b.Hybrid); // 0.3.38: hybrid symbols kept, written order
+        a.Hybrid == null ? b.Hybrid : b.Hybrid == null ? a.Hybrid : a.Hybrid + b.Hybrid, a.X + b.X); // 0.3.38: hybrid symbols kept, written order
 }

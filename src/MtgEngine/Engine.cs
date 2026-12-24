@@ -40,7 +40,7 @@ internal sealed record PendingCast(int HandCardId, string DefinitionId, Immutabl
     ImmutableArray<ManaSourceOption>? ManaSources = null, // 0.3.21: LockedCost (601.2f); 0.3.34: ManaSources (601.2g)
     ImmutableArray<int>? DiscardIds = null, string? Alternative = null, // E9a: the one cost chosen (118.9a)
     // 601.2b-c (D95): the modes (printed order), whether the way to pay and the gift were asked, who was promised it, and the targets of each mode so far.
-    ImmutableArray<int>? Modes = null, bool WayAsked = false, bool GiftAsked = false, int? GiftTo = null)
+    ImmutableArray<int>? Modes = null, bool WayAsked = false, bool GiftAsked = false, int? GiftTo = null, int? X = null)
 {
     public ImmutableArray<ImmutableArray<Target>> ModeTargets { get; init; } = ImmutableArray<ImmutableArray<Target>>.Empty;
 } // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
@@ -214,10 +214,10 @@ public sealed partial class GameEngine
                 DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets, sc.StackId, bySpell: true);
                 break;
             case SpellCopiedEvent cp when (TestB2Ablation & B2Ablation.CopyIsCast) != 0:
-                DetectCastTriggers(cp.Seq, cp.Controller, CastSpellCandidate(new SpellCastEvent(cp.Seq, cp.CopyStackId, cp.Controller, cp.Copy.DefinitionId, cp.Copy.Id, cp.Targets)));
+                DetectCastTriggers(cp.Seq, cp.Controller, CastSpellCandidate(new SpellCastEvent(cp.Seq, cp.CopyStackId, cp.Controller, cp.Copy.DefinitionId, cp.Copy.Id, cp.Targets) { Choices = cp.Choices }));
                 break;
             case SpellCopiedEvent mc when !Batch7bAmounts.Off(Batch7bAmounts.Ablation.CopyIgnored): // batch 7b (707.10, 603.2c): "cast or copy", once per copy
-                DetectCastTriggers(mc.Seq, mc.Controller, CastSpellCandidate(new SpellCastEvent(mc.Seq, mc.CopyStackId, mc.Controller, mc.Copy.DefinitionId, mc.Copy.Id, mc.Targets)), copied: true);
+                DetectCastTriggers(mc.Seq, mc.Controller, CastSpellCandidate(new SpellCastEvent(mc.Seq, mc.CopyStackId, mc.Controller, mc.Copy.DefinitionId, mc.Copy.Id, mc.Targets) { Choices = mc.Choices }), copied: true); // 107.3g, 707.10: the copy's X
                 break;
             case AbilityActivatedEvent ae:
                 DetectTargetTriggers(ae.Seq, ae.Item.ControllerIndex, ae.Item.Targets, ae.Item.StackId);
@@ -894,7 +894,7 @@ public sealed partial class GameEngine
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
             case CastTail ct:
-                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = ct.Choices });
+                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
@@ -1340,6 +1340,7 @@ public sealed partial class GameEngine
             (AbilityTargetsRequest atr, AbilityTargetsResponse atresp) => SubmitAbilityTargets(atr, atresp),
             (ChooseModesRequest mdr, ChooseModesResponse mdp) => SubmitModes(mdr, mdp), // 700.2
             (GiftRequest gfr, GiftResponse gfp) => SubmitGift(gfr, gfp), // 702.174
+            (ChooseXRequest cxr, ChooseXResponse cxp) => SubmitX(cxr, cxp), // 107.3a
             (AlternativeCostRequest altr, AlternativeCostResponse altp) => SubmitAlternativeCost(altr, altp), // E9a
             (AbilityCostChoiceRequest acr, AbilityCostChoiceResponse acresp) => SubmitAbilityCostChoice(acr, acresp),
             (AbilityManaPaymentRequest amr, AbilityManaPaymentResponse amresp) => SubmitAbilityMana(amr, amresp),
@@ -1434,13 +1435,13 @@ public sealed partial class GameEngine
         if (_cast != null)
         {
             if (asksL) _cast = null; // the spell never became cast; its card left the game
-            else if (asked is ChooseModesRequest or GiftRequest or TargetSelectionRequest { Mode: not null } || _cast.GiftTo == L) RecheckChoicesAfterLeave(L, asked!); // D95
+            else if (asked is ChooseModesRequest or GiftRequest or ChooseXRequest or TargetSelectionRequest { Mode: not null } || _cast.GiftTo == L) RecheckChoicesAfterLeave(L, asked!); // D95
             else { Pending = RecheckTargets(asked!, () => _cast = null); RecheckPaymentAfterLeave(); }
         }
         else if (_activation != null)
         {
             if (asksL) _activation = null; // nothing was logged (800.4a)
-            else if (asked is ChooseModesRequest) // 700.2a: what can be chosen now
+            else if (asked is ChooseModesRequest or ChooseXRequest) // 700.2a, 107.3a: what can be chosen now
             {
                 var ma = _activation;
                 if (ActivationRefusal(ma.Player, ma.SourceObjectId, ma.AbilityIndex) != null) _activation = null; else ContinueActivationChoices();
@@ -1481,7 +1482,9 @@ public sealed partial class GameEngine
                 // F1 (ruling 2d60a72, INT-13): fewer live options than the copy needs — a choice is impossible, so it isn't asked.
                 // As with zero options at resolution: the copy keeps the original targets (115.7d, 707.10c) and fails to
                 // resolve normally if they're illegal (608.2b). The tail runs exactly once.
-                ran = true; CommitStagedCopy(cc, ctst, cc.ByMode is { } cby ? CastChoices.Flat(cby) : ctst.Targets);
+                ran = true;
+                // 700.2g: only this mode keeps its targets; a later mode with targets to choose is still asked.
+                if (cc.ByMode == null || !AskModalCopyTargets(cc with { Part = cc.Part + 1 }, ctst)) CommitStagedCopy(cc, ctst, cc.ByMode is { } cby ? CastChoices.Flat(cby) : ctst.Targets);
             }
             else Pending = RecheckTargets(asked!, null) is { } cq ? cq : asked;
         }
@@ -1563,11 +1566,11 @@ public sealed partial class GameEngine
         if (opts.IsDefault) return req;
         var keep = opts.Where(Live).ToImmutableArray();
         if (keep.Length == opts.Length) return req;
-        if (keep.IsEmpty && reverse != null) { reverse(); return null; }
+        if (keep.IsEmpty && reverse != null && req is not TargetSelectionRequest { Min: 0 }) { reverse(); return null; } // 601.2c: "any number" and "up to" may be none
         int rid = NextReq();
         return req switch
         {
-            TargetSelectionRequest t => t with { RequestId = rid, Options = keep },
+            TargetSelectionRequest t => t with { RequestId = rid, Options = keep, Max = t.Max is int tm ? Math.Min(tm, keep.Length) : null },
             AbilityTargetsRequest a => a with { RequestId = rid, Options = keep },
             ChooseCopyTargetsRequest c => ReissueCopyChoice(c with { RequestId = rid, Options = keep }),
             _ => req,
@@ -1578,7 +1581,7 @@ public sealed partial class GameEngine
         => req == null ? 0 : req.Options.Count(o => o.Type == TargetType.Player ? AliveCheck(o.Id)
             : o.Type == TargetType.StackItem ? StackHas(o.Id) : State.Objects.ContainsKey(o.Id));
     private int CopyTargetsNeeded(PendingCopyChoice cc)
-        => cc.ByMode != null ? 1 : Cards.TryGet(cc.CopiedDefinitionId, out var d) && d != null ? d.TargetsRequired : 0;
+        => cc.Count ?? (cc.ByMode != null ? 1 : Cards.TryGet(cc.CopiedDefinitionId, out var d) && d != null ? d.TargetsRequired : 0);
 
     private DecisionRequest ReissueCopyChoice(ChooseCopyTargetsRequest c)
     {
@@ -1954,8 +1957,8 @@ public sealed partial class GameEngine
 
     /// <summary>0.3.25 (v0.18, 608.2h, D57): a computed amount read now through Amounts. A referenced object that left reads its
     /// last-known information from its logged move (the move event's LastKnown).</summary>
-    private int AmountNow(ComputedAmount a, int controller, int sourceId, int? targetObjectId, CardDefinition? spellDef)
-        => Amounts.Evaluate(a, new AmountContext(controller, sourceId, targetObjectId, spellDef, LastKnownFromLog), State, Cards);
+    private int AmountNow(ComputedAmount a, int controller, int sourceId, int? targetObjectId, CardDefinition? spellDef, int? x = null)
+        => Amounts.Evaluate(a, new AmountContext(controller, sourceId, targetObjectId, spellDef, LastKnownFromLog, x), State, Cards);
 
     /// <summary>The last-known information of an object that left its zone: the LastKnown of the latest logged move of that object id.</summary>
     private LastKnownInfo? LastKnownFromLog(int oldObjectId)
@@ -2485,8 +2488,10 @@ public sealed partial class GameEngine
         {
             var options = LegalTargetOptions(def, player);
             _cast = _cast! with { Alternative = way };
+            var (least, most) = TargetRange(def, options.Length, _cast.X);
+            if (def.UpToTargets != null && most == 0) { _cast = _cast with { HasTargets = true }; return ContinueCastCosts(player, handCardId, def, ImmutableArray<Target>.Empty); } // "up to X" of nothing: no choice to make
             Pending = new TargetSelectionRequest(NextReq(), player, handCardId, def.Id, def.TargetType, options)
-                { Cancelable = true, Min = def.AnyNumberOfTargets ? 0 : null, Max = def.AnyNumberOfTargets ? options.Length : null }; // 0.3.49 (D84)
+                { Cancelable = true, Min = def.AnyNumberOfTargets ? least : null, Max = def.AnyNumberOfTargets ? most : null }; // 0.3.49 (D84)
             return SubmitResult.Success();
         }
         else
@@ -2505,6 +2510,7 @@ public sealed partial class GameEngine
         if (def.AnyNumberOfTargets) // 0.3.49 (D84; 601.2c, 115.3): any number, each object chosen once
         {
             if (resp.Targets.Distinct().Count() != resp.Targets.Length) return SubmitResult.Fail($"{def.Name}: the same target can't be chosen twice (115.3).");
+            if (resp.Targets.Length > req.Max) return SubmitResult.Fail($"{def.Name} takes at most {req.Max} target(s).");
         }
         else if (resp.Targets.Length != def.TargetsRequired)
             return SubmitResult.Fail($"{def.Name} needs exactly {def.TargetsRequired} target(s).");
@@ -2545,8 +2551,9 @@ public sealed partial class GameEngine
         bool keep = resp.Targets.IsEmpty && (TestBAblation & BAblation.CopyKeepRejected) == 0;
         if (!keep)
         {
-            if (resp.Targets.Length != copiedDef.TargetsRequired)
-                return SubmitResult.Fail($"The copy needs exactly {copiedDef.TargetsRequired} target(s).");
+            if (resp.Targets.Length != (req.Count ?? copiedDef.TargetsRequired))
+                return SubmitResult.Fail($"The copy needs exactly {req.Count ?? copiedDef.TargetsRequired} target(s).");
+            if (resp.Targets.Distinct().Count() != resp.Targets.Length) return SubmitResult.Fail("The same target can't be chosen twice (115.3).");
             foreach (var t in resp.Targets)
             {
                 string? terr = ValidateTarget(copiedDef, t, req.PlayerIndex);
@@ -2582,11 +2589,11 @@ public sealed partial class GameEngine
     }
 
     /// <summary>Total cost to cast (601.2f): one function, `Costs.SpellTotal` (D53).</summary>
-    private ManaCost TotalCastCost(CardDefinition def, ImmutableArray<Target> targets, int caster, int cardId)
+    private ManaCost TotalCastCost(CardDefinition def, ImmutableArray<Target> targets, int caster, int cardId, int? x = null)
         => Costs.SpellTotal(State, Cards, caster, def, targets,
             (TestCzAblation & CzAblation.PerObjectCount) != 0 && CommanderKeyIfInCommandZone(cardId) != cardId ? (CommanderKeyIfInCommandZone(cardId) is null ? null : -1)
             : CommanderKeyIfInCommandZone(cardId), cardId,
-            _cast is { Alternative: { } way } pc && pc.HandCardId == cardId ? way == "free" : FreeSpell(caster, def)); // E9a: before the answer, the cheapest allowed way
+            _cast is { Alternative: { } way } pc && pc.HandCardId == cardId ? way == "free" : FreeSpell(caster, def), x ?? (_cast is { } xc && xc.HandCardId == cardId ? xc.X ?? 0 : 0)); // D96: the chosen X, 0 before it is asked // E9a: before the answer, the cheapest allowed way
 
     /// <summary>CZ (903.8): the commander key of a card being cast from the command zone (null otherwise).</summary>
     private int? CommanderKeyIfInCommandZone(int cardId)
@@ -4485,7 +4492,7 @@ public sealed partial class GameEngine
             return;
         }
         if (top.Kind == StackItemKind.ActivatedAbility) { ResolveActivated(top, def); return; } // 0.3.1: own legality (608.2b)
-        if (top.Kind == StackItemKind.Spell && (def.Modal != null || top.Choices != null)) { ResolveSpellParts(top, def); return; } // D95
+        if (top.Kind == StackItemKind.Spell && (def.Modal != null || top.Choices is { HasParts: true })) { ResolveSpellParts(top, def); return; } // D95
         bool needsTargets = def.TargetsRequired > 0 || top.Targets.Length > 0;
         // 0.3.28: a trigger's chosen target (TargetSpec) is checked against its own selector below, not the card's spell targeting.
         if (needsTargets && top.Targets.Length > 0 && top.TargetSpec == null)
@@ -4783,7 +4790,7 @@ public sealed partial class GameEngine
         if (def.SpellEffects is { } slist) { ResolveSpellList(top, def, slist); return; } // 0.3.46 (v0.30, D81; 608.2b-c)
         // 0.3.25 (v0.18, 608.2h): a computed amount is read now, once, as the spell's effect is applied; else the fixed value.
         int sv = def.EffectAmount is ComputedAmount sca
-            ? AmountNow(sca, top.ControllerIndex, top.SourceObjectId, top.Targets.FirstOrDefault(t => t.Type == TargetType.Permanent)?.Id, def)
+            ? AmountNow(sca, top.ControllerIndex, top.SourceObjectId, top.Targets.FirstOrDefault(t => t.Type == TargetType.Permanent)?.Id, def, top.Choices?.X)
             : def.EffectValue;
         switch (def.Effect)
         {
@@ -5133,10 +5140,11 @@ public sealed partial class GameEngine
                         && AskModalCopyTargets(new PendingCopyChoice(0, top.ControllerIndex, top.StackId, top.SourceObjectId, tst.StackId, tst.DefinitionId, cstail), tst)) return; // 700.2g
                     if (def.CopyNewTargets == "choose"
                         && Cards.TryGet(tst.DefinitionId, out var copiedDef) && copiedDef != null
-                        && copiedDef.TargetsRequired > 0)
+                        && copiedDef.TargetsRequired > 0 && !(copiedDef.AnyNumberOfTargets && tst.Targets.IsEmpty)) // 601.2c, 707.10c: as many targets as it has, never more
                     {
                         var options = LegalTargetOptions(copiedDef, top.ControllerIndex);
-                        if (!options.IsEmpty)
+                        int? want = copiedDef.AnyNumberOfTargets && tst.Targets.Length > 1 ? tst.Targets.Length : null;
+                        if (!options.IsEmpty && options.Length >= (want ?? 1))
                         {
                             // Any non-empty pool pauses — even a single option,
                             // even short of a future N>1 (cast-time
@@ -5148,9 +5156,9 @@ public sealed partial class GameEngine
                             // original targets and fizzles normally if illegal.
                             int reqId = NextReq();
                             _pendingCopyChoice = new PendingCopyChoice(reqId, top.ControllerIndex,
-                                top.StackId, top.SourceObjectId, tst.StackId, tst.DefinitionId, cstail);
+                                top.StackId, top.SourceObjectId, tst.StackId, tst.DefinitionId, cstail) { Count = want };
                             Pending = new ChooseCopyTargetsRequest(reqId, top.ControllerIndex,
-                                tst.StackId, tst.DefinitionId, options);
+                                tst.StackId, tst.DefinitionId, options) { Count = want };
                             return;
                         }
                     }

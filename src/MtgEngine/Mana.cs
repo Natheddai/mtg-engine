@@ -13,11 +13,13 @@ public enum ManaColor { White, Blue, Black, Red, Green, Colorless }
 /// without them serialises as before. The counted fields are the non-hybrid part.</summary>
 public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green, int Colorless, int Generic,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Hybrid = null)
+    string? Hybrid = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    int X = 0) // 107.3 (D96): how many {X} symbols; Costs turns them into generic mana once X is chosen
 {
     public static readonly ManaCost Zero = new(0, 0, 0, 0, 0, 0, 0);
 
-    /// <summary>Mana value (202.3): a hybrid symbol counts its largest component (202.3f: {2/W} is 2).</summary>
+    /// <summary>Mana value (202.3), each {X} counted 0 (107.3g; on the stack Costs.ManaValueOnStack adds it): a hybrid symbol counts its largest component (202.3f: {2/W} is 2).</summary>
     public int Total => White + Blue + Black + Red + Green + Colorless + Generic + HybridSymbols.Sum(h => TestHybridCountsTwo ? 2 : Math.Max(h.First.Total, h.Second.Total));
     /// <summary>TEST-ONLY ablation (0.3.38, rule 7): every hybrid symbol counts 2 toward mana value (202.3f ignored).</summary>
     internal static bool TestHybridCountsTwo;
@@ -85,7 +87,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
     }
 
     private static ManaCost AddPlain(ManaCost a, ManaCost b) => new(a.White + b.White, a.Blue + b.Blue, a.Black + b.Black,
-        a.Red + b.Red, a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic, a.Hybrid);
+        a.Red + b.Red, a.Green + b.Green, a.Colorless + b.Colorless, a.Generic + b.Generic, a.Hybrid, a.X + b.X);
 
     /// <summary>The colours its symbols name (105.2, 202.2d): coloured symbols and both colours of each hybrid symbol.</summary>
     public IEnumerable<ManaColor> SymbolColors()
@@ -107,7 +109,8 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
     /// <summary>0.3.42 (107.4f): holds a Phyrexian symbol ({W/P}).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool HasPhyrexian => Hybrid != null && Hybrid.Contains("/P}", StringComparison.OrdinalIgnoreCase);
 
-    public bool IsZero => Total == 0;
+    /// <summary>Nothing to pay. A cost with {X} is not nothing until X is chosen (Costs then returns it without {X}).</summary>
+    public bool IsZero => Total == 0 && X == 0;
 
     public int ForColor(ManaColor c) => c switch
     {
@@ -120,10 +123,11 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
         _ => 0,
     };
 
-    /// <summary>Parse "{1}{U}{U}", "{G}", "{2}{B}", "{C}", "{0}". X not supported in Phase 1.</summary>
-    public static ManaCost Parse(string s)
+    /// <summary>Parse "{1}{U}{U}", "{G}", "{2}{B}", "{C}", "{0}". {X} only where <paramref name="allowX"/> says so (a card's own mana cost, an activation
+    /// cost): everywhere else it stays an unknown symbol.</summary>
+    public static ManaCost Parse(string s, bool allowX = false)
     {
-        int w = 0, u = 0, b = 0, r = 0, g = 0, c = 0, gen = 0;
+        int w = 0, u = 0, b = 0, r = 0, g = 0, c = 0, gen = 0, x = 0;
         var hybrid = new System.Text.StringBuilder();
         if (string.IsNullOrWhiteSpace(s)) return Zero;
         s = s.Trim();
@@ -145,6 +149,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
                     case "R": r++; break;
                     case "G": g++; break;
                     case "C": c++; break;
+                    case "X" when allowX: x++; break;
                     case var t when IsHybridSymbol(t): hybrid.Append('{').Append(t).Append('}'); break;
                     case var t when t.Contains('P'): throw new FormatException($"Phyrexian mana symbol {{{tok}}} not implemented (O-45)");
                     default: throw new FormatException($"Unknown mana symbol {{{tok}}}");
@@ -161,7 +166,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
             else if (char.IsWhiteSpace(s[i])) i++;
             else throw new FormatException($"Bad mana cost char '{s[i]}' in: {s}");
         }
-        return new ManaCost(w, u, b, r, g, c, gen, hybrid.Length == 0 ? null : hybrid.ToString());
+        return new ManaCost(w, u, b, r, g, c, gen, hybrid.Length == 0 ? null : hybrid.ToString(), x);
     }
 
     public override string ToString()
@@ -171,6 +176,7 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
         sb.Append(new string('W', White)).Append(new string('U', Blue)).Append(new string('B', Black));
         // Use letters; ToString compact: {W} style would be verbose, use symbolic
         string s = "";
+        s += Repeat("{X}", X);
         s += Generic > 0 ? "{" + Generic + "}" : "";
         s += Hybrid ?? "";
         s += Repeat("{W}", White) + Repeat("{U}", Blue) + Repeat("{B}", Black) + Repeat("{R}", Red) + Repeat("{G}", Green) + Repeat("{C}", Colorless);
@@ -267,6 +273,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
     /// (<paramref name="life"/>, 119.4: 2 per symbol). Callers that pass no life (abilities, ward, attack costs) pay mana only.</summary>
     public bool CanPay(ManaCost cost, Func<ManaPile, bool> legal, int life)
     {
+        if (cost.X > 0) throw new InvalidOperationException($"{cost}: X must be chosen before paying (Costs turns it into mana)");
         var f = Flatten(legal);
         if (cost.Hybrid == null) return f.CanPayPlain(cost);
         foreach (var r in cost.Resolutions()) if (ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && f.CanPayPlain(r.Cost)) return true;

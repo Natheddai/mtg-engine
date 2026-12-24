@@ -47,6 +47,7 @@ public sealed class ManifestOracle
         o.BuildWords();
         using var d = JsonDocument.Parse(cardJson);
         if (!o.Modes(d.RootElement) && !o.Dfc(d.RootElement)) o.Card(d.RootElement);
+        o.XAmountsO(d.RootElement); // D96
         if (o.bad.Count == 0) return new Result(true, null, o.bad);
         string top = o.bad.OrderBy(c => Array.IndexOf(Ranks, c)).First();
         return new Result(false, top, o.bad);
@@ -115,6 +116,7 @@ public sealed class ManifestOracle
             one.BuildWords();
             using var cd = JsonDocument.Parse(card.ToJsonString());
             if (!one.Dfc(cd.RootElement)) one.Card(cd.RootElement);
+            one.XAmountsO(cd.RootElement); // D96
             bad.AddRange(one.bad);
         }
         return true;
@@ -541,9 +543,44 @@ public sealed class ManifestOracle
         if (!V.TryGetProperty("manaCostUnimplementedSymbols", out var syms)) return;
         var mc = Str(o, "manaCost");
         if (mc == null) return;
-        foreach (var sym in syms.EnumerateArray()) if (mc.Contains("{" + sym.GetString() + "}", StringComparison.Ordinal)) Bad("Unimplemented");
+        if (XOk(mc, "manaCost")) return; // D96 (manifest manaPatternX)
+        bool xRead = V.TryGetProperty("manaPatternX", out var mx) && InVersion(mx);
+        if (!xRead) foreach (var sym in syms.EnumerateArray()) if (mc.Contains("{" + sym.GetString() + "}", StringComparison.Ordinal)) Bad("Unimplemented");
         if (PhyrexianOk(mc, "manaCost")) return;
-        NameSymbols(mc);
+        NameSymbols(mc, xOk: xRead);
+    }
+
+    /// <summary>D96 (manifest `manaPatternX`): {X} is read here (`where`), from its `since`.</summary>
+    private bool XOk(string text, string where) => V.TryGetProperty("manaPatternX", out var x) && InVersion(x) && Has(x.GetProperty("where"), where)
+        && System.Text.RegularExpressions.Regex.IsMatch(text, x.GetProperty("pattern").GetString()!);
+    /// <summary>D96 (manifest `xAmounts`, 107.3i-m): the amount kind x stands only in the spell of a card, or in an activated ability, whose own cost has {X}; what
+    /// `ownCosts` names (an ability or a token made by an effect) never shares it.</summary>
+    private void XAmountsO(JsonElement card)
+    {
+        if (!V.TryGetProperty("xAmounts", out var xa) || !InVersion(xa)) return;
+        bool HasX(JsonElement v, bool chosen)
+        {
+            if (v.ValueKind == JsonValueKind.Array) return v.EnumerateArray().Any(e => HasX(e, chosen));
+            if (v.ValueKind != JsonValueKind.Object) return false;
+            if (!chosen && Str(v, "kind") == Str(xa, "kind")) return true;
+            return v.EnumerateObject().Any(p => HasX(p.Value, chosen && !Has(xa.GetProperty("ownCosts"), p.Name)));
+        }
+        bool Face(JsonElement c)
+        {
+            if (c.ValueKind == JsonValueKind.Array) return c.EnumerateArray().Any(Face);
+            if (c.ValueKind != JsonValueKind.Object) return false;
+            string sym = Str(xa, "symbol")!;
+            foreach (var p in c.EnumerateObject())
+                if (p.Name == "spell" ? HasX(p.Value, Str(c, "manaCost")?.Contains(sym, StringComparison.Ordinal) == true)
+                    : p.Name == "abilities" && p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().Any(a => HasX(a, Str(a, "kind") == "activated" && Prop(a, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array
+                        && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(sym, StringComparison.Ordinal) == true)))
+                    : Has(xa.GetProperty("faces"), p.Name) ? Face(p.Value) : HasX(p.Value, false)) return true;
+            return false;
+        }
+        bool Elsewhere(JsonElement v) => v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Any(Elsewhere) : v.ValueKind == JsonValueKind.Object
+            && (Prop(v, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array && Str(v, "kind") != Str(xa, "symbolInCostsOf") && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(Str(xa, "symbol")!, StringComparison.Ordinal) == true)
+                || v.EnumerateObject().Any(p => Elsewhere(p.Value)));
+        if (Elsewhere(card) || Face(card)) Bad("Unimplemented");
     }
 
     private bool HybridInVersion() => V.TryGetProperty("manaPatternHybrid", out var h) && InVersion(h);
@@ -556,10 +593,11 @@ public sealed class ManifestOracle
     /// <summary>0.3.38 (manifest `v06.manaSymbolUnknown`, F1): each symbol of <paramref name="text"/> that neither `manaPattern` nor
     /// (from its `since`) `manaPatternHybrid` reads, and that `manaCostUnimplementedSymbols` doesn't already name, is that cause by
     /// name. True when one was named.</summary>
-    private bool NameSymbols(string text)
+    private bool NameSymbols(string text, bool xOk = false)
     {
         if (!V.TryGetProperty("manaSymbolUnknown", out var cause)) return false;
         var known = V.TryGetProperty("manaCostUnimplementedSymbols", out var us) ? us.EnumerateArray().Select(x => x.GetString()!).ToHashSet() : new HashSet<string>();
+        if (!xOk && V.TryGetProperty("manaPatternX", out var xp) && InVersion(xp)) known.Clear(); // D96: {X} anywhere else is named too
         bool named = false;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\\{([^}]*)\\}"))
         {
@@ -692,6 +730,7 @@ public sealed class ManifestOracle
                 break;
             case "mana":
                 if (v.ValueKind != JsonValueKind.String) Bad("Structure");
+                else if (name == "amount" && XOk(v.GetString()!, "amount")) { } // D96
                 else if (name == "cost" && Str(owner, "static") == "attackCost" && PhyrexianOk(v.GetString()!, "attackCost.cost")) { }
                 else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("manaPattern").GetString()!) && !NameSymbols(v.GetString()!)
                     && !(HybridInVersion() && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V.GetProperty("manaPatternHybrid").GetProperty("pattern").GetString()!))) Bad("Parameter");
@@ -1148,6 +1187,13 @@ public sealed class ManifestOracle
             {
                 case "$n": return Number(v, 1);
                 case "$nat": return Number(v, 0);
+                case "$x": return Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));
+                case "$amount": return Number(v, 1) || Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));
+                case "$cardFilters": return v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0 && v.EnumerateArray().All(f => Str(f, "of") == "card" && f.EnumerateObject().Count() >= 2
+                    && f.EnumerateObject().All(x => x.Name == "of" || Strings(x.Value) is { } l && (x.Name == "types" && l.All(t => Has(M.GetProperty("cardTypes"), t)) || x.Name == "subtypes" && l.All(t => t.Length > 0))));
+                case "$damageEachAnyOf": return Str(v, "of") == "permanent" && Str(v, "mode") == "each" && v.EnumerateObject().Count() == 3 && Prop(v, "anyOf", out var any) && any.ValueKind == JsonValueKind.Array && any.GetArrayLength() >= 2
+                    && any.EnumerateArray().All(m => m.ValueKind == JsonValueKind.Object && m.EnumerateObject().Any() && m.EnumerateObject().All(x => Strings(x.Value) is { } l && (x.Name == "types" && l.All(t => t == "Planeswalker" || Has(M.GetProperty("cardTypes"), t))
+                        || x.Name == "subtypes" && l.All(t => t.Length > 0) || x.Name is "keywords" or "notKeywords" && l.All(k => Has(M.GetProperty("keywords"), k)))));
                 case "$die": return Number(v, 2);
                 case "$generic": return Number(v, 1) || v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "kind") == "statOf" && Str(v, "of") == "source"
                     && Str(v, "stat") is "power" or "toughness" or "manaValue";

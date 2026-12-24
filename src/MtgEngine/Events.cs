@@ -126,7 +126,10 @@ public sealed record AbilityActivatedEvent(int Seq, StackItem Item, bool OncePer
 }
 /// <summary>0.3.2 (slice B2): a mana ability was activated (605.3b: no stack). Logged before its costs, for the audit trail
 /// and the once-each-turn use (602.5b).</summary>
-public sealed record ManaAbilityActivatedEvent(int Seq, int Player, int SourceObjectId, int AbilityIndex, bool OncePerTurn) : GameEvent(Seq);
+public sealed record ManaAbilityActivatedEvent(int Seq, int Player, int SourceObjectId, int AbilityIndex, bool OncePerTurn) : GameEvent(Seq)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? X { get; init; } // 107.3a (D96)
+}
 public sealed record StepAdvancedEvent(int Seq, TurnStep NewStep) : GameEvent(Seq);
 
 // --- mana / tapping ---

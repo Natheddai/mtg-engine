@@ -16,7 +16,7 @@ namespace MtgEngine;
 /// <summary>Choices made so far for the activation in progress (engine memory, like PendingCast; nothing is logged until commit).</summary>
 internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, int Player, ImmutableArray<Target> Targets, bool TargetsChosen,
     ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null, ImmutableArray<ManaSourceOption>? ManaSources = null,
-    ImmutableArray<string> HybridAs = default, ImmutableArray<int>? SacrificeIds = null, string? Alternative = null, int? Mode = null); // Mode: the mode chosen (700.2, D95) // E9a: Alternative, the way to pay chosen (null: not asked) // 0.3.49: SacrificeIds, a chosen sacrifice cost (D84) // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
+    ImmutableArray<string> HybridAs = default, ImmutableArray<int>? SacrificeIds = null, string? Alternative = null, int? Mode = null, int? X = null); // X: the number chosen for {X} (107.3a, D96). Mode: the mode chosen (700.2, D95) // E9a: Alternative, the way to pay chosen (null: not asked) // 0.3.49: SacrificeIds, a chosen sacrifice cost (D84) // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
 
 /// <summary>A routed (pausable) cost still to pay: intent only. No proposed event, no Seq, no precomputed life total.</summary>
 internal abstract record CostStep;
@@ -38,7 +38,7 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
     int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
     ImmutableArray<int>? DestroyVictims = null,
-    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false); // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null); // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
@@ -227,8 +227,8 @@ public sealed partial class GameEngine
     private ImmutableArray<int> DiscardCandidates(int player, int sourceId, ActivatedDef ab)
         => State.Players[player].Hand.Where(id => !(ab.Costs.DiscardSelf && id == sourceId)).ToImmutableArray();
 
-    private ManaCost TotalAbilityCost(int sourceId, ActivatedDef ab, ImmutableArray<Target> targets, int player)
-        => Costs.AbilityTotal(State, Cards, player, sourceId, ab, targets); // D53: one function
+    private ManaCost TotalAbilityCost(int sourceId, ActivatedDef ab, ImmutableArray<Target> targets, int player, int x = 0)
+        => Costs.AbilityTotal(State, Cards, player, sourceId, ab, targets, x); // D53: one function
 
     /// <summary>Every legal target for which the activation can still be completed (its total cost is payable).
     /// 0.3.34 (ruling 84d2701, 601.2c, D68): payable with the pool plus the payer's {T}-only mana sources (asked for at 601.2g),
@@ -315,6 +315,7 @@ public sealed partial class GameEngine
         }
         if (ab.Modal is { } modal && a.Mode == null) { Pending = ModesRequest(modal, a.Player, def, o.Id, ab.Index); return SubmitResult.Success(); } // 602.2b, 601.2b
         ab = AsChosen(a, ab);
+        if (ab.Costs.Mana is { X: > 0 } && a.X == null) { Pending = AbilityXRequest(a, def, ab); return SubmitResult.Success(); } // 107.3a (602.2b): before the targets
         if (!a.TargetsChosen)
         {
             // 0.3.48 (O-50, 601.2c; retires D68 (2)): every legal target is offered, priced or not; a target whose total the pool and
@@ -348,7 +349,7 @@ public sealed partial class GameEngine
         }
         if (!a.ManaChosen)
         {
-            var cost = TotalAbilityCost(o.Id, ab, a.Targets, a.Player);
+            var cost = TotalAbilityCost(o.Id, ab, a.Targets, a.Player, a.X ?? 0);
             a = _activation = a with { LockedCost = cost }; // 601.2f via 602.2b: locked in here (walkthrough §4)
             // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged until the commit).
             if (!State.Players[a.Player].Mana.CanPay(cost) && a.ManaSources == null
@@ -377,6 +378,7 @@ public sealed partial class GameEngine
     private ImmutableArray<ImmutableArray<int>> DiscardOptions(int player, int sourceId, ActivatedDef ab)
         => Subsets(DiscardCandidates(player, sourceId, ab), ab.Costs.DiscardCount); // 0.3.48: the one enumeration, shared with a spell's discard cost
 
+    internal const int MaxAllocations = 100;
     /// <summary>Every distinct way the pool pays the generic part after the colored parts (empty when unpayable).</summary>
     internal static ImmutableArray<ManaAllocation> ManaAllocations(ManaPool pool, ManaCost cost)
     {
@@ -395,11 +397,13 @@ public sealed partial class GameEngine
         var x = new int[6];
         void Rec(int c, int left)
         {
+            if (res.Count > MaxAllocations) return;
             if (c == 5) { if (left <= rem[5]) { x[5] = left; res.Add(new ManaAllocation(x[0], x[1], x[2], x[3], x[4], x[5])); } return; }
             for (int n = Math.Min(left, rem[c]); n >= 0; n--) { x[c] = n; Rec(c + 1, left - n); }
         }
         Rec(0, cost.Generic);
-        return res.ToImmutable();
+        // D96: a large X has thousands of ways to pay: above the limit, one option, the default rule
+        return res.Count > MaxAllocations ? ImmutableArray.Create(new ManaAllocation(0, 0, 0, 0, 0, 0, ByRule: true)) : res.ToImmutable();
     }
 
     private SubmitResult SubmitAbilityTargets(AbilityTargetsRequest req, AbilityTargetsResponse resp)
@@ -415,7 +419,7 @@ public sealed partial class GameEngine
         if (TryAbility(a.SourceObjectId, a.AbilityIndex, out _, out var tdef, out var tab))
         {
             tab = AsChosen(a, tab); // E9a
-            var cost = TotalAbilityCost(a.SourceObjectId, tab, resp.Targets, a.Player);
+            var cost = TotalAbilityCost(a.SourceObjectId, tab, resp.Targets, a.Player, a.X ?? 0);
             var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, tab));
             if (!Feasible(State.Players[a.Player].Mana, cost, src))
                 return SubmitResult.Fail(CantPayMessage($"activate {tdef.Name} with that target", cost, State.Players[a.Player].Mana, src));
@@ -456,8 +460,8 @@ public sealed partial class GameEngine
         {
             // 605.3b: no stack. The activation is logged (audit + once-each-turn), costs are paid, then the effects run
             // immediately (a color choice is asked after the costs), then priority comes back.
-            Append(new ManaAbilityActivatedEvent(0, a.Player, o.Id, ab.Index, ab.OncePerTurn));
-            var run = new AbilityRun(-1, a.Player, o.Id, def.Id, ab.Index, null, lki, ab.Effects);
+            Append(new ManaAbilityActivatedEvent(0, a.Player, o.Id, ab.Index, ab.OncePerTurn) { X = a.X });
+            var run = new AbilityRun(-1, a.Player, o.Id, def.Id, ab.Index, null, lki, ab.Effects, X: a.X);
             tail = new AbilityEffectsTail(run, 0, new ActivationTail(-1, a.Player));
         }
         else
@@ -468,11 +472,12 @@ public sealed partial class GameEngine
                 TriggerName: $"{def.Name}: {ab.Text}", Effect: p.Effect, EffectValue: p.Value, EffectTargetPlayer: p.TargetPlayer,
                 AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull(), GrantedFrom: ab.GrantedFrom, GrantedIndex: ab.GrantedIndex);
             if (a.Mode is int mode) item = item with { Choices = new CastChoices(ImmutableArray.Create(mode), ImmutableArray.Create(a.Targets)) }; // 700.2: public, and fixed
+            if (a.X is int ax) item = item with { Choices = (item.Choices ?? new CastChoices()) with { X = ax } }; // 107.3a
             Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn) { Equip = ab.Keyword == "equip" }); // E9a: Equip
             // // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
-        var cost = (Costs.LockIn ? a.LockedCost : null) ?? TotalAbilityCost(o.Id, ab, a.Targets, a.Player);
+        var cost = (Costs.LockIn ? a.LockedCost : null) ?? TotalAbilityCost(o.Id, ab, a.Targets, a.Player, a.X ?? 0);
         // 0.3.34 (601.2g): the staged sources after the announcement (602.2a), before any cost (601.2h). 0.3.40 (D75): a sacrificed
         // source's routed move can pause, so the rest of the payment rides ActivationPayTail.
         CommitSources(a.Player, a.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty,
@@ -579,7 +584,7 @@ public sealed partial class GameEngine
             if (tgt == null) { Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null)); return; }
         }
         IReadOnlyList<AbilityEffect> effects = top.Effects is { } te ? te : ab.Effects; // B1 items carried one effect in the item's single fields; the def has the same list
-        var run = new AbilityRun(top.StackId, ctl, top.SourceObjectId, def.Id, top.AbilityIndex, tgt, top.SourceLki, effects);
+        var run = new AbilityRun(top.StackId, ctl, top.SourceObjectId, def.Id, top.AbilityIndex, tgt, top.SourceLki, effects, X: top.Choices?.X);
         RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
     }
 
@@ -648,6 +653,8 @@ public sealed partial class GameEngine
                 return RunCounterStackItem(run, e, next);
             case CardEffect.DoubleCounters: // E10 (701.10e)
                 return RunDoubleCounters(run, next);
+            case CardEffect.DrawCards or CardEffect.DamageAny or CardEffect.AddMana or CardEffect.GainLife or CardEffect.LoseLife when e.Amount?.Kind == "x" && e.Value <= 0: // D96: X is 0
+                return RunTail(next, null);
             case CardEffect.DrawCards or CardEffect.DamageAny or CardEffect.AddMana when e.Amount?.Kind is "discardedThisWay" or "eventAmount" or "count" && e.Value <= 0 && (e.Amount.Kind != "count" || e.Effect == CardEffect.AddMana):
                 return RunTail(next, null); // E10 (107.1b, 120.8): zero cards, damage or mana: nothing happens, and no colour is asked for
             case CardEffect.Proliferate: // E9b (701.34a)

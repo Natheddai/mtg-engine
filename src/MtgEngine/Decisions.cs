@@ -27,6 +27,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(AlternativeCostRequest), "alternativeCost")]
 [JsonDerivedType(typeof(ChooseModesRequest), "chooseModes")]
 [JsonDerivedType(typeof(GiftRequest), "gift")]
+[JsonDerivedType(typeof(ChooseXRequest), "chooseX")]
 [JsonDerivedType(typeof(AbilityManaPaymentRequest), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceRequest), "manaChoice")]
 [JsonDerivedType(typeof(SearchLibraryRequest), "searchLibrary")]
@@ -121,6 +122,8 @@ public sealed record ChooseCopyTargetsRequest(int RequestId, int PlayerIndex, in
 {
     /// <summary>1.17.0 (700.2g): the mode of the copied spell these targets are for. An empty answer keeps that mode's targets.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Mode { get; init; }
+    /// <summary>1.18.0 (D96; 601.2c, 707.10c): how many different targets to name, as many as the copied spell has; absent: one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Count { get; init; }
 }
 
 public sealed record TargetOption(TargetType Type, int Id, string Label, ManaCost? WardCost = null);
@@ -280,6 +283,12 @@ public sealed record LibraryLookRequest(int RequestId, int PlayerIndex, int Sour
 {
     /// <summary>The definition id of each card of Cards, same order. Never serialized.</summary>
     [JsonIgnore] public ImmutableArray<string> CardDefinitions { get; init; } = ImmutableArray<string>.Empty;
+    /// <summary>1.18.0 (D96; 701.20a): the cards are revealed to every player (PlayerView.Revealed). Groups: the cards each "a [filter] card" may take, at most one
+    /// each, a card for one of them only; Least: how many must be taken; Destinations: where they may go together ("hand", "battlefield"), the response's
+    /// Destination names one (null: the first). Null, 0 and null for an ordinary look.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<ImmutableArray<int>>? Groups { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Least { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? Destinations { get; init; }
 }
 /// <summary>E8b (608.2d; 105.4, 205.3m): a colour or a creature type chosen as an effect of stack item SourceStackId is reached. WordKind:
 /// color | creatureType; Options: every legal answer. The ability's controller answers with a ChooseWordResponse; it can't be declined.</summary>
@@ -395,6 +404,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AlternativeCostResponse), "alternativeCost")]
 [JsonDerivedType(typeof(ChooseModesResponse), "chooseModes")]
 [JsonDerivedType(typeof(GiftResponse), "gift")]
+[JsonDerivedType(typeof(ChooseXResponse), "chooseX")]
 [JsonDerivedType(typeof(AbilityManaPaymentResponse), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceResponse), "manaChoice")]
 [JsonDerivedType(typeof(SearchLibraryResponse), "searchLibrary")]
@@ -435,7 +445,10 @@ public sealed record ManaChoiceResponse(int RequestId, int PlayerIndex, int Opti
 public sealed record ChooseObjectsResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>E8b: Take: at most MaxTake of the LibraryLookRequest's Eligible cards (revealed, then put into the hand); ToGraveyard: looked-at cards
 /// not taken, only when MayGraveyard. Both may be empty.</summary>
-public sealed record LibraryLookResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Take, ImmutableArray<int> ToGraveyard) : DecisionResponse(RequestId, PlayerIndex);
+public sealed record LibraryLookResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Take, ImmutableArray<int> ToGraveyard) : DecisionResponse(RequestId, PlayerIndex)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Destination { get; init; } // 1.18.0 (D96)
+}
 /// <summary>E9b: any subset of the ProliferateRequest's Permanents and Players, each at most once.</summary>
 public sealed record ProliferateResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Permanents, ImmutableArray<int> Players) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>E8b: one of the ChooseWordRequest's Options.</summary>
@@ -515,3 +528,11 @@ public sealed record ChooseModesResponse(int RequestId, int PlayerIndex, Immutab
 /// <summary>1.17.0 (D95; 702.174a): promise one of Opponents the gift ("card": they draw a card before the spell's other effects), or nobody. Cancelable.</summary>
 public sealed record GiftRequest(int RequestId, int PlayerIndex, int SpellObjectId, string Gift, ImmutableArray<int> Opponents) : DecisionRequest(RequestId, PlayerIndex, "Gift");
 public sealed record GiftResponse(int RequestId, int PlayerIndex, int? Opponent) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>1.18.0 (D96; 107.3a, 601.2b, 602.2b): the number for {X} in a spell's mana cost (SpellObjectId set, AbilityIndex -1) or an ability's cost, from Least
+/// to Most; Cost is as printed. Most: what the pool and the mana sources the engine plans can pay (PLAYER_API.md); asked even when it is 0. Cancelable.</summary>
+public sealed record ChooseXRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Least, int Most, ManaCost Cost, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseX")
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
+}
+public sealed record ChooseXResponse(int RequestId, int PlayerIndex, int X) : DecisionResponse(RequestId, PlayerIndex);

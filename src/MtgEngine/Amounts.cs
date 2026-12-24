@@ -19,7 +19,8 @@ public sealed record ComputedAmount(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Of = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Times = 1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Stat = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ref = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ref = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Plus = 0) // D96: kind x only, "X plus one"
 {
     /// <summary>From a checked v0.18 amount object (the loader's reduced `computedAmounts.&lt;slot&gt;`).</summary>
     public static ComputedAmount FromJson(JsonElement a)
@@ -28,6 +29,7 @@ public sealed record ComputedAmount(
         string? stat = a.TryGetProperty("stat", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
         int times = a.TryGetProperty("times", out var tm) && tm.TryGetInt32(out int t) ? t : 1;
         if (kind == "statOf") return new ComputedAmount(kind, Stat: stat, Ref: a.GetProperty("of").GetString());
+        if (kind == "x") return new ComputedAmount(kind, Times: times, Plus: a.TryGetProperty("plus", out var pl) && pl.TryGetInt32(out int p) ? p : 0); // 107.3 (D96)
         if (kind == "destroyedThisWay") return new ComputedAmount(kind); // E9b: read by the effect runner from the log
         if (kind == "diceResult") return new ComputedAmount(kind); // 0.3.51 (v0.35): read by the effect runner from the ability's roll
         return new ComputedAmount(kind, Selectors.Parse(a.GetProperty("of")), times, stat);
@@ -42,6 +44,7 @@ public sealed record ComputedAmount(
         "statOf" => $"{(Ref == "source" ? "this object's" : Ref == "triggerObject" ? "that creature's" : "its target's")} {Stat}",
         "destroyedThisWay" => "the number of permanents destroyed this way", // E9b
         "diceResult" => "the result", // 0.3.51 (706.2)
+        "x" => "X",
         _ => Kind,
     };
 }
@@ -49,7 +52,7 @@ public sealed record ComputedAmount(
 /// <summary>What a computed amount is read against: the controller ("you"), the source object (and whether it is a spell, whose own
 /// characteristics are its card's), the effect's target object if any, and how to find the last-known information of an object that
 /// left (the engine reads it from the logged move, 608.2h).</summary>
-public sealed record AmountContext(int Controller, int SourceId, int? TargetObjectId, CardDefinition? SpellDef, Func<int, LastKnownInfo?> LastKnown);
+public sealed record AmountContext(int Controller, int SourceId, int? TargetObjectId, CardDefinition? SpellDef, Func<int, LastKnownInfo?> LastKnown, int? X = null); // X: the number chosen as the spell or ability was put on the stack (107.3a)
 
 public static class Amounts
 {
@@ -68,10 +71,14 @@ public static class Amounts
             "total" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Sum(o => StatOf(o, a.Stat!, state, cards)),
             "greatest" => Matching(a.Of!, c.SourceId, c.Controller, state, cards).Select(o => (int?)StatOf(o, a.Stat!, state, cards)).Max() ?? 0,
             "statOf" => Referenced(a, c, state, cards),
+            "x" => OfX(a, c.X),
             _ => throw new InvalidOperationException($"computed amount kind '{a.Kind}' has no reader (loader should have rejected it)"),
         };
         return (TestAblation & Ablation.NoFloor) != 0 ? raw : Math.Max(0, raw);
     }
+
+    /// <summary>107.3a (D96): X, "X plus N", "N times X", from the number chosen, never from the card or the mana spent. No number is a loader bug.</summary>
+    internal static int OfX(ComputedAmount a, int? x) => (x ?? throw new InvalidOperationException("amount X without a chosen X (the loader refuses it)")) * a.Times + a.Plus;
 
     /// <summary>D57: a counted cost amount — `per` (count) and `totalManaValue` (the total mana value) — through the same reader.</summary>
     internal static int Count(Selector sel, int srcId, int ctl, GameState state, CardDatabase cards)
@@ -89,11 +96,11 @@ public static class Amounts
     /// or the stack for the spell itself), else its last-known information.</summary>
     private static int Referenced(ComputedAmount a, AmountContext c, GameState state, CardDatabase cards)
     {
-        if (a.Ref == "source" && c.SpellDef != null) return PrintedStat(c.SpellDef, a.Stat!);
+        if (a.Ref == "source" && c.SpellDef != null) return PrintedStat(c.SpellDef, a.Stat!, c.X);
         int? id = a.Ref == "source" ? c.SourceId : c.TargetObjectId;
         if (id is not int oid) return 0;
         if (state.Objects.TryGetValue(oid, out var o)) // the same object (400.7): on the battlefield, its characteristics now; a card in hand, printed
-            return o.Zone == Zone.Battlefield ? StatOf(o, a.Stat!, state, cards) : cards.TryGet(o.DefinitionId, out var od) && od != null ? PrintedStat(od, a.Stat!) : 0;
+            return o.Zone == Zone.Battlefield ? StatOf(o, a.Stat!, state, cards) : cards.TryGet(o.DefinitionId, out var od) && od != null ? PrintedStat(od, a.Stat!, o.Zone == Zone.Stack && a.Ref == "source" ? c.X : null) : 0;
         if ((TestAblation & Ablation.NoLastKnown) != 0) return 0;
         if (c.LastKnown(oid) is not LastKnownInfo lki) return 0;
         return a.Stat switch
@@ -104,11 +111,11 @@ public static class Amounts
         };
     }
 
-    private static int PrintedStat(CardDefinition d, string stat) => stat switch
+    private static int PrintedStat(CardDefinition d, string stat, int? x = null) => stat switch
     {
         "power" => d.Power ?? 0,
         "toughness" => d.Toughness ?? 0,
-        _ => d.Cost?.Total ?? 0,
+        _ => Costs.ManaValueOnStack(d, x), // 202.3e: x is the spell's own
     };
 
     /// <summary>A permanent's stat through the characteristics view: power/toughness after every layer (613), mana value 202.3.</summary>

@@ -338,7 +338,9 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        string? tail = e.Amount != null ? AmountTail(e.Amount, name) : null;
+        if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
+        if (e.Take is { } take) return RevealText(e, take);
+        string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
         if (tail == null && (e.PowerAmount ?? e.ToughnessAmount) is { Kind: "diceResult" } dra) tail = AmountTail(dra, name); // 0.3.51: "X is the result"
         string? c = e.Effect switch
         {
@@ -483,6 +485,7 @@ public static class Describe
         "targetCreature" => (TargetCreature(quality), true),
         "targetPermanent" => ("target permanent", true), // 0.3.51 (v0.35): a spell list's target words
         "targetArtifactOrCreature" => ("target artifact or creature", true),
+        DslVocabulary.TargetArtifactOrEnchantment => ("target artifact or enchantment", true),
         "targetArtifactOrCreatureYouControl" => ("target artifact or creature you control", true),
         "targetCreatureYouControl" => ("target creature you control", true),
         "creaturesYouControl" => ("creatures you control", false),
@@ -1164,6 +1167,7 @@ public static class Describe
     {
         if (choices == null) return null;
         string s = def.Modal is { } m && choices.Modes is { } ms ? ModesText(def, m, db, ms) : "";
+        if (choices.X is int x) s += (s == "" ? "" : "\n") + $"X = {x}."; // 107.3a: public
         if (choices.GiftTo is int p) s += (s == "" ? "" : "\n") + $"The gift is promised to player {p}.";
         return s == "" ? null : s;
     }
@@ -1233,6 +1237,7 @@ public static class Describe
             _ => null,
         };
         if (s == null) return Marker;
+        if (def.EffectAmount is { Kind: "x" } dx) return addl + WithX(s, dx);
         if (def.EffectAmount != null && s != "") s += " " + AmountTail(def.EffectAmount, def.Name);
         return addl + s;
     }
@@ -1352,8 +1357,15 @@ public static class Describe
     /// <summary>A selector as a noun phrase, without an article: "basic Plains card", "Dwarves you control", "creature you control with
     /// <summary>"each creature your opponents control" (Oracle's wording after "each"; "target creature an opponent controls" keeps
     /// the singular).</summary>
+    /// <summary>D96: a sentence that says X, for "X plus one" and "twice X".</summary>
+    private static string WithX(string s, ComputedAmount a) => a is { Plus: 0, Times: 1 } ? s : System.Text.RegularExpressions.Regex.Replace(s, "\\bX\\b", XPhrase(a));
+    private static string XPhrase(ComputedAmount a) => (a.Times == 1 ? "X" : a.Times == 2 ? "twice X" : NumberWord(a.Times) + " times X") + (a.Plus > 0 ? " plus " + NumberWord(a.Plus) : "");
+    private static string RevealText(AbilityEffect e, LookTake t)
+        => $"reveal the top {(e.Amount is { } a ? XPhrase(a) : NumberWord(e.Value))} cards of your library, then choose {string.Join(" and/or ", t.Each.Select(f => Noun(ParseSelector(f), false, false)).Select(n => Article(n) + " " + n))} from among them; "
+            + "put those cards into your hand" + (t.OrBattlefield is { } c ? $" (if X is {c.RightN} or more, onto the battlefield or into your hand)" : "") + " and the rest on the bottom of your library in a random order";
     internal static string EachNoun(Selector s)
     {
+        if (!s.AnyOf.IsDefaultOrEmpty && s.Types.IsDefaultOrEmpty) return string.Join(" and ", s.AnyOf.Select(m => EachNoun(m with { Of = s.Of }))); // D96: "each creature without flying and each planeswalker"
         string n = Noun(s, false);
         return "each " + (s.Controller == "opponent" && n.EndsWith(" an opponent controls", StringComparison.Ordinal)
             ? n[..^" an opponent controls".Length] + " your opponents control" : n);

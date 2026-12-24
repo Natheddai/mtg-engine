@@ -418,6 +418,11 @@ public static class TestHelpers
         if (!r.Ok) throw new Exception("Cast announce failed: " + r.Rejection?.Reason);
         // Targets?
         AutoHandleNonPriority(eng);
+        if (eng.Pending is ChooseXRequest xq) // D96 (107.3a): 2, or the most that can be paid
+        {
+            var rx = eng.SubmitDecision(new ChooseXResponse(xq.RequestId, player, Math.Min(2, xq.Most)));
+            if (!rx.Ok) throw new Exception("Cast X failed: " + rx.Rejection?.Reason);
+        }
         if (eng.Pending is TargetSelectionRequest tr)
         {
             ImmutableArray<Target> tgts;
