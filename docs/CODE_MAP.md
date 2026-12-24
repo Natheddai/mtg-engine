@@ -246,7 +246,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryTriggerEffect 2561-2576, TryAbilityEffect 1771-1774, 1780-1784, 1795-1798, BuildSpellTriples 475-501, EffectMovesLibraryCard 90-119, NonStringEnumField 1651-1660, ReadsHiddenOrRandom 124-149, TryEffectList 1437-1441; DslV06Tables.cs: Build 512-515, 611-616, 653-658, 673-676; +12
 - rules: Engine.cs: LegalTargetOptions 3707-3760, ResolveTop 4726-4729, 4807-4810, SpellTargetSelector 3667-3684, ValidateTarget 3783-3786, 3798-3801, IsB2Effect 2039-2042, ResolveB2Effect 2049-2105; EngineActivated.cs: RunAbilityEffect 661-664, 712-715; EngineLists.cs: OptionalPossible 20-41
 - describe: Describe.cs: EffectClause 376-379, 391-394, SpellSentence 1183-1186
-- tests: AttachToTargetTests.cs: Kill 40; B1GrantTests.cs: Shield 23-25; B1ProtectionTests.cs: Kill 36-37; ModesTests.cs: Extra 30-46; +32
+- tests: AttachToTargetTests.cs: Kill 40; B1GrantTests.cs: Shield 23-25; B1ProtectionTests.cs: Kill 36-37; ModesTests.cs: Extra 30-47; +32
 
 ## effect destroyAll
 - load: Dsl.cs: TrySpellEffect 2785-2789, BuildSpellTriples 475-501, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 534-537, 611-614
@@ -282,7 +282,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryAbilityEffect 1894-1898, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 563-566, 613-616
 - rules: EngineActivated.cs: RunAbilityEffect 630-633, 809-812, AbilityAsSpell 128-140, CreateResolutionEffect 918-975
 - describe: Describe.cs: EffectClause 408-411
-- tests: BCards.cs: Steal 70; ModesTests.cs: Extra 30-46
+- tests: BCards.cs: Steal 70; ModesTests.cs: Extra 30-47
 
 ## effect gainLife
 - load: Dsl.cs: TryReplacement 3351-3354, 3362-3365, 3371-3374, 3501-3504, TryEffectList 1409-1412, 1446-1449, TrySpellEffect 2779-2783, ActivatedEffectNodes 85, BuildSpellTriples 475-501, DefinedEffectNodes 202-203, DefinedInsteadNodes 520; DslV06Tables.cs: Build 546-549, 611-616; +9
@@ -496,6 +496,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 ## keyword cant_block
 - rules: Engine.cs: CanBlock 3100-3107
 - describe: Describe.cs: KeywordSentence 821-828, StaticSentence 678-737
+- tests: ModesTests.cs: Extra 30-47
 
 ## keyword deathtouch
 - rules: Engine.cs: DealEffectDamagePausable 1231-1244, EmitCombatAttackers 3518-3521, EmitCombatBlockersFrom 3576-3597; EngineActivated.cs: DealAbilityDamage 979-993
@@ -534,7 +535,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 
 ## keyword haste
 - rules: EngineActivated.cs: IsSummoningSick 146-158
-- tests: B1ConditionTests.cs: Test_B1_GraveyardStatic_Anger 131-153, Anger 38-40; Batch5ListTests.cs: Test_B5_Tempest_HasteAndDragonDamage 300-322; ManaDiceCountTests.cs: Test_E10_ArenaOfGlory_TwoSpells 525-539; +16
+- tests: B1ConditionTests.cs: Test_B1_GraveyardStatic_Anger 131-153; Batch5ListTests.cs: Test_B5_Tempest_HasteAndDragonDamage 300-322; ManaDiceCountTests.cs: Test_E10_ArenaOfGlory_TwoSpells 525-539; ModesTests.cs: Extra 30-47; +16
 
 ## keyword hexproof
 - rules: AbilityShapes.cs: Lower 156-213; Engine.cs: WhyUntargetable 2795-2804

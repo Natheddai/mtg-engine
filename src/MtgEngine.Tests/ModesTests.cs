@@ -36,7 +36,8 @@ public static class ModesTests
         C("m_mix", "Instant", Sp("\"modes\":{\"least\":1,\"most\":3,\"list\":[{\"targets\":\"targetArtifact\",\"effects\":[{\"node\":\"destroy\",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Artifact\"]}}]},"
             + "{\"targets\":\"targetEnchantment\",\"effects\":[{\"node\":\"destroy\",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Enchantment\"]}}]},{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"amount\":2,\"target\":{\"of\":\"any\",\"mode\":\"target\"}}]}]}")),
         C("m_dear", "Instant", Sp("\"modes\":{\"least\":1,\"most\":2,\"list\":[" + Kill + ",{\"effects\":[{\"node\":\"draw\",\"count\":1,\"target\":" + Me + "}]}]}"), "{2}"),
-        Cr("m_bear", 2, 2), Cr("m_boss", 4, 6, ",\"supertypes\":[\"Legendary\"]"), Cr("m_big", 4, 6, ",\"keywords\":[\"haste\"]"), Cr("m_bird", 1, 1, ",\"keywords\":[\"flying\"]"), Cr("m_menace", 3, 3, ",\"keywords\":[\"haste\",\"menace\"]"), Cr("m_wall", 0, 9), Cr("m_dragon", 4, 6, ",\"keywords\":[\"flying\",\"haste\"]"), Cr("m_twice", 2, 9, ",\"keywords\":[\"double_strike\",\"haste\"]"),
+        Cr("m_bear", 2, 2), Cr("m_boss", 4, 6, ",\"supertypes\":[\"Legendary\"]"), Cr("m_big", 4, 6, ",\"keywords\":[\"haste\"]"), Cr("m_bird", 1, 1, ",\"keywords\":[\"flying\"]"), Cr("m_menace", 3, 3, ",\"keywords\":[\"haste\",\"menace\"]"), Cr("m_wall", 0, 9), Cr("m_shy", 0, 9, ",\"keywords\":[\"cant_block\"]"),
+        C("m_giftmode", "Instant", Sp("\"gift\":\"card\",\"modes\":{\"least\":1,\"most\":1,\"list\":[" + Kill + ",{\"effects\":[{\"node\":\"gainLife\",\"amount\":3,\"target\":" + Me + "}]}]}")), Cr("m_dragon", 4, 6, ",\"keywords\":[\"flying\",\"haste\"]"), Cr("m_twice", 2, 9, ",\"keywords\":[\"double_strike\",\"haste\"]"),
         C("m_steal", "Artifact", ",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{0}\"}],\"effects\":[{\"node\":\"gainControl\",\"duration\":\"untilEndOfTurn\",\"target\":" + TC + "}]}]"),
         C("m_costly", "Instant", Sp("\"gift\":\"card\",\"additionalCosts\":[{\"cost\":\"discard\",\"count\":1}],\"effects\":[{\"node\":\"gainLife\",\"amount\":3,\"target\":" + Me + "}]")), C("m_relic", "Artifact Enchantment", ""),
         Shot("R", "m_red"), Shot("W", "m_white"), C("m_shield", "Enchantment", ",\"abilities\":[" + Shield(RedOnly) + "]"),
@@ -491,10 +492,10 @@ public static class ModesTests
         foreach (string attacker in new[] { "m_big", "m_menace", "m_dragon" }) // the dragon flies: no wall can block it
             foreach (int n in new[] { 1, 3, 9 })
             {
-                var eng = Game(61022, Enumerable.Repeat((1, "m_wall"), n - 1).Append((1, "m_bear")).Append((0, attacker)).ToArray(), "you_look_upon_the_tarrasque"); int big = One(eng, attacker, 0), tapped = One(eng, "m_bear", 1);
+                var eng = Game(61022, Enumerable.Repeat((1, "m_wall"), n - 1).Append((1, "m_bear")).Append((1, "m_shy")).Append((0, attacker)).ToArray(), "you_look_upon_the_tarrasque"); int big = One(eng, attacker, 0), tapped = One(eng, "m_bear", 1);
                 CastM(eng, 0, "you_look_upon_the_tarrasque", new[] { 1 }, null, big); Ask(eng);
                 Assert.True(Has(eng, big, Keywords.Indestructible) && PT(eng, big).Item1 == (attacker == "m_menace" ? 8 : 9), "+5/+5 and indestructible");
-                eng.TestFact(new ObjectTappedEvent(0, tapped, true)); Put(eng, 1, "m_wall"); // one tapped, one more that came later: still n able to block
+                eng.TestFact(new ObjectTappedEvent(0, tapped, true)); Put(eng, 1, "m_wall"); // one tapped, one that can't block, one more that came later: still n able to block
                 int able = n, must = attacker == "m_dragon" || attacker == "m_menace" && able < 2 ? 0 : able;
                 if (must == 0) { Attack(eng, big, 1); Assert.True(!eng.Log.OfType<BlockersDeclaredEvent>().Last().Assignments.Any(), "no legal block, so nobody must"); Done(eng); continue; }
                 Attack(eng, big, 1, q =>
@@ -595,6 +596,33 @@ public static class ModesTests
         Say(eng, SubmitResult.Success(), null, null);
         Assert.True(eng.State.Players[0].Hand.Length == hand0 - 2 && eng.State.Stack.Length == 1, "the spell left the hand and a card was discarded"); Done(eng);
         Assert.True(Life(eng, 0) == life + 3 && eng.State.Players[3].Hand.Length == n + 1, "both");
+    }
+
+    /// <summary>601.2b, 702.174j, 707.10: a gift on a spell with modes: modes first, then the gift; the draw comes before the mode; the copy has both; the only target
+    /// gone: no card either.</summary>
+    [MtgTest]
+    public static void Test_Modes_Gift_OnASpellWithModes()
+    {
+        foreach (bool gone in new[] { false, true })
+        {
+            var eng = Game(61041, new[] { (1, "m_bear") }, "m_giftmode", "w_same"); int bear = One(eng, "m_bear", 1), n = eng.State.Players[2].Hand.Length;
+            int s = CastM(eng, 0, "m_giftmode", new[] { 0 }, 2, bear);
+            if (gone) eng.TestMoveObject(bear, Zone.Exile, keepQuestion: true); Done(eng);
+            Assert.True(!OnBf(eng, bear) && Fizzled(eng, s) == gone && eng.State.Players[2].Hand.Length == n + (gone ? 0 : 1), "the gift, unless the spell does nothing");
+        }
+        var e = Game(61042, Array.Empty<(int, string)>(), "m_giftmode", "w_same"); int life = Life(e, 0), hand = e.State.Players[2].Hand.Length;
+        CastM(e, 0, "w_same", null, null, CastM(e, 0, "m_giftmode", new[] { 1 }, 2)); Done(e);
+        Assert.True(Life(e, 0) == life + 6 && e.State.Players[2].Hand.Length == hand + 2, "the copy has the mode and the promise");
+    }
+
+    /// <summary>615.7, 616.1: two shields over the same damage: one prevents it all, nothing is left for the other, and neither is used up.</summary>
+    [MtgTest]
+    public static void Test_Modes_Tarrasque_TwoShields()
+    {
+        var eng = Game(61043, new[] { (0, "m_big") }, "you_look_upon_the_tarrasque"); int life = Life(eng, 1);
+        for (int i = 0; i < 2; i++) { CastM(eng, 1, "you_look_upon_the_tarrasque", new[] { 0 }); Ask(eng); }
+        Attack(eng, One(eng, "m_big", 0), 1); Done(eng);
+        Assert.True(Life(eng, 1) == life && eng.State.ReplacementEffects.Count(r => r.SourceDefId == "you_look_upon_the_tarrasque") == 2, "prevented, both still there");
     }
 
     /// <summary>608.2b, 702.11c: an ability already on the stack finds its target illegal as well. The choices survive the log's JSON.</summary>
