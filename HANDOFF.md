@@ -6,14 +6,14 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.64, `PlayerApi` 1.20.0, .NET 10 (D66). `dist/` at 0.3.64. Last: D98.
 - **DSL:** v0.43, open: the next slice adds to it until it is handed to the compiler. v0.42 is frozen.
-- **Next:** play from exile, casting while resolving. Own slices, planned: Auras ruling card 4 (Konda's Banner); convoke ruling row 4 (Banner of Kinship); {X} rows 5, 8, 7, 6; modes rows 4, 6.
-- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on a card never played. New cards get their own decks (`XDeck`, `ConvokeDeck`, `AuraDeck`).
+- **Next:** play from exile, casting while resolving. Planned: Auras ruling card 4 (Konda's Banner); convoke ruling row 4 (Banner of Kinship); {X} rows 5, 8, 7, 6; modes rows 4, 6.
+- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played. New cards: a deck each (`AuraDeck`).
 - **Play:** a re-pin brings `EntryChoiceRequest` kind `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer`, `AlternativeCostRequest`, `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId`, `SeatView.HasEnduringStory`, `PermanentView.Counters`, `ScryRequest`, `ChooseObjectsRequest`, `DiscardRequest.Reason`,
-  `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
+  `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice.
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
-- **Queued (no work now):** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
-  PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
+- **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
+  PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`).
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
 Sword of the Animist; Buster Sword, Kentaro;

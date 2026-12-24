@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.64, ruling ENGINE-2026-12-24-auras: Auras, and a payment that comes up short (schema v0.43, D98)
-- Ethereal Armor, All That Glitters, Ossification; an Aura that enters without being cast; two findings of the convoke review: `reports/2026-12-24-REPORT.md`.
+- Ethereal Armor, All That Glitters, Ossification; an Aura that enters without being cast; two findings of the convoke review: `reports/2026-12-24-e893524.md`.
 
 ## 0.3.63, ruling ENGINE-2026-12-24-convoke: convoke, mana that triggers when spent, and three payment mistakes (schema v0.43, D97)
 - Obelisk of Urd, The Wandering Rescuer, Path of Ancestry; restricted and tagged mana while paying; findings of the E10, ward and {X} reviews: `reports/2026-12-24-6a6360c.md`.
