@@ -59,7 +59,7 @@ internal static class AbilityShapes
         // 106.1, 106.6, 500.5: "add N mana in any combination of [colours]", alone, spent only on something, kept until end of turn, or both; in a trigger and in an activated ability
         var mixes = from kind in new[] { "triggered", "activated" } from only in new[] { false, true } from kept in new[] { false, true }
             select S(MixPrefix + (kind == "triggered" ? "Triggered" : "") + (only ? "SpendOnly" : "") + (kept ? "Kept" : ""), kind, "[{\"node\":\"addMana\",\"target\":" + You + ",\"amount\":\"$mixAmount\",\"mix\":\"$mixColors\""
-                + (only ? ",\"spendOnly\":\"$spendOnly\"" : "") + (kept ? ",\"keep\":\"untilEndOfTurn\"" : "") + "}]") with { Since = DslVocabulary.Batch12Since };
+                + (only ? ",\"spendOnly\":\"$spendOnly\"" : "") + (kept ? ",\"keep\":\"untilEndOfTurn\"" : "") + "}]") with { Since = DslVocabulary.Batch13Since };
         return ImmutableArray.Create(
             // 106.4, 500.5: "add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end."
             S("manaKept", "triggered", "[{\"node\":\"addMana\",\"target\":" + You + ",\"combinations\":[\"$colors\"],\"keep\":\"untilEndOfTurn\"}]"),
@@ -109,7 +109,11 @@ internal static class AbilityShapes
             // 609.7b, 615.1a: "prevent all damage that sources of the color of your choice would deal this turn"
             W("preventDamageFromColor", "[{\"node\":\"choose\",\"choice\":\"color\"},{\"node\":\"preventDamage\",\"amount\":\"all\"," + ThisTurn + ",\"source\":{\"of\":\"any\",\"colors\":[{\"chosen\":\"color\"}]}}]") with { Targets = "none" })
             // 122.1: an activated ability that puts N [name] counters on its own permanent (Crucible of the Spirit Dragon)
-            .Add(S("putNamedCounters", "activated", "[{\"node\":\"addCounters\",\"kind\":\"$namedCounter\",\"count\":\"$n\",\"target\":{\"self\":true}}]") with { Since = DslVocabulary.Batch12Since }).AddRange(mixes);
+            .Add(S("putNamedCounters", "activated", "[{\"node\":\"addCounters\",\"kind\":\"$namedCounter\",\"count\":\"$n\",\"target\":{\"self\":true}}]") with { Since = DslVocabulary.Batch13Since }).AddRange(mixes)
+            // 107.3f, 118.12, 608.2g, 701.20a: "you may pay {X}. If you do, reveal the top X cards of your library, put all [filter] and [filter] cards from among them into your hand, then put
+            // the rest on the bottom of your library in a random order" (Depala, Pilot Exemplar)
+            .Add(S("payXRevealTakeAll", "triggered", "[{\"node\":\"pay\",\"mana\":\"{X}\",\"optional\":true},{\"node\":\"lookTop\",\"count\":{\"kind\":\"x\"},\"reveal\":true,\"take\":{\"all\":\"$cardFilters\"},"
+                + "\"destination\":\"hand\",\"rest\":\"bottomRandom\",\"ifYouDid\":true}]") with { Since = DslVocabulary.Batch13Since });
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -275,6 +279,10 @@ internal static class AbilityShapes
                 var tk = e.GetProperty("take"); var alt = e.GetProperty("alternative").GetProperty("if");
                 return ImmutableArray.Create(new AbilityEffect(CardEffect.LookTop, 0, 0, "", "you", null, "bottomRandom", Amount: ComputedAmount.FromJson(e.GetProperty("count")),
                     Take: new LookTake(tk.GetProperty("each").EnumerateArray().Select(f => f.GetRawText()).ToImmutableArray(), N(tk, "atLeast"), new EffectCondition("compare", Left: ComputedAmount.FromJson(alt.GetProperty("left")), Op: "atLeast", RightN: N(alt, "right")))));
+            case "payXRevealTakeAll": // D103
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.PayMana, 0, 0, "", "you", null, GameEngine.PayX, Optional: true),
+                    new AbilityEffect(CardEffect.LookTop, 0, 0, "", "you", null, "bottomRandom", Amount: ComputedAmount.FromJson(ef[1].GetProperty("count")), IfYouDid: true,
+                        Take: new LookTake(ef[1].GetProperty("take").GetProperty("all").EnumerateArray().Select(f => f.GetRawText()).ToImmutableArray(), 0) { All = true }));
             case "preventDamageFromColor": // D101: chosen as it resolves (608.2d)
                 return ImmutableArray.Create(new AbilityEffect(CardEffect.ChooseWord, 0, 0, "", null, null, "color"), new AbilityEffect(CardEffect.PreventDamageShield, 0, 0, "", null, null, GameEngine.PreventChosenColor));
             case "exileTargetForLand" or "exileEachForLands": // D101

@@ -173,7 +173,8 @@ public static class EffectHooks
         // 0.3.42 (§8): a target starting "{" is a grantAffected selector (a layer-6 grant; subtypes read from the layer-4 result).
         var sel = target.StartsWith("{", StringComparison.Ordinal) ? _teamSels.GetOrAdd(target, j => { using var d = System.Text.Json.JsonDocument.Parse(j); return Selectors.Parse(d.RootElement); })
             : Selectors.Shorthand("staticAffected", target);
-        var subs = sel != null && !sel.Subtypes.IsDefaultOrEmpty
+        if (sel is { SharesWithHost: not null }) sel = EquipmentRules.BindHost(sel, src, state, cards); // D103: read in 7c only
+        var subs = sel != null && (!sel.Subtypes.IsDefaultOrEmpty || !sel.AnySubtypes.IsDefaultOrEmpty)
             ? (TestAffectedPrintedSubtypes && cards.TryGet(obj.DefinitionId, out var pd) && pd != null ? (pd.Subtypes ?? new List<string>()) : DerivedTypes(obj, state, cards).subtypes).Select(SubtypeTable.Normalize).ToList()
             : null;
         // I23: a static's "you" is its source's derived controller (a stolen anthem pumps the thief's team); retires the
@@ -182,6 +183,7 @@ public static class EffectHooks
         // E8a row 3 (613.4c): "each creature token you control that's enchanted or equipped": the token flag and what is attached now
         // (ids, layer-4 types and stored attachments only: layers 5-7 ask, none of them is read here).
         if (sel is { State.IsDefaultOrEmpty: false }) cv = cv with { Tapped = obj.Tapped }; // D97 (110.5): a status, not a characteristic: no layer reads or changes it
+        if (sel is { AnyColors.IsDefaultOrEmpty: false }) cv = cv with { Colors = EffectiveColors(obj, state, cards) }; // D103
         if (sel is { Token: not null }) cv = cv with { IsToken = obj.IsToken };
         if (sel is { AttachedBy: not null }) cv = cv with { Attached = AttachedViews(obj, state, cards) };
         return sel != null && Selectors.Matches(Batch7bAmounts.Bind(sel, src), new Candidate(CandidateKind.Permanent, obj.Id, cv),
@@ -1362,8 +1364,18 @@ public static class ReplacementEngine
                 list.Add(Synth(mv.OldObjectId, i, def.Id, r.InsteadNode, r.InsteadAmount, entry.EntersUnder));
             }
         if (def.EntersTapped) list.Add(Synth(mv.OldObjectId, LoweredFlagIndex, def.Id, "enterTapped", 0, entry.EntersUnder));
-        return list;
+        // D103 (607.2d): a number that counts the chosen type comes after the choice, whatever order the card lists them in.
+        return list.Any(e => CountsChosen(e, cards)) ? list.OrderBy(e => CountsChosen(e, cards) ? 1 : 0).ToList() : list;
     }
+
+    /// <summary>D103: an entry whose number of counters depends on this permanent's own "as this enters, choose a creature type".</summary>
+    private static bool CountsChosen(ReplacementEntry e, CardDatabase cards) => EntryDefOf(e, cards)?.InsteadCount?.Of is { } of && of.Subtypes.Any(x => x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal));
+
+    /// <summary>D103 (614.12, 122.6): how many counters the object enters with: a fixed number, or the permanents that match on the battlefield before the move (the state
+    /// `unless` reads too, INT-6), for the player it enters under. The type is the one just chosen; none chosen: nothing matches.</summary>
+    private static int EntryCounters(ReplacementEntry e, ReplacementDef? rd, ObjectMovedZoneEvent mv, int you, GameState state, CardDatabase cards)
+        => rd?.InsteadCount?.Of is not { } of ? e.InsteadAmount
+            : Amounts.Count(Selectors.BindChosen(of, mv.NewObject.ChosenType, mv.NewObject.ChosenColor) with { Other = true }, mv.OldObjectId, you, state, cards);
 
     /// <summary>The ability index reserved for the lowered card-level `entersTapped` flag in a self entry's id.</summary>
     public const int LoweredFlagIndex = 63;
@@ -1657,7 +1669,7 @@ public static class ReplacementEngine
         // after a redirect is applied by the post-pass (616.1f).
         if (proposed is ObjectMovedZoneEvent pm && pm.NewObject.Zone == Zone.Battlefield)
             foreach (var e in SelfEntries(pm, entry, state, cards))
-                if (excluded?.Contains(e.Id) != true) list.Add(e);
+                if (excluded?.Contains(e.Id) != true && !CountsChosen(e, cards)) list.Add(e); // D103: it applies once the type is chosen (616.1f), so there is nothing to order
         // 0.3.36 (702.16e, walkthrough 2026-12-11 §3.4): protection's prevention, a rules-made candidate in the 616.1 set.
         if (proposed is DamageDealtEvent pdd)
             foreach (var e in ProtectionEntries(pdd, state, cards))
@@ -1776,11 +1788,17 @@ public static class ReplacementEngine
                     cur = emv with { NewObject = emv.NewObject with { Tapped = true } };
                 else if (e.InsteadNode == "enterUntapped")
                     cur = emv with { NewObject = emv.NewObject with { Tapped = false } };
-                else if (e.InsteadNode == "enterWithCounters" && e.InsteadAmount >= 1)
-                    cur = emv with { NewObject = emv.NewObject with { PlusOneCounters = emv.NewObject.PlusOneCounters + e.InsteadAmount } };
+                else if (e.InsteadNode == "enterWithCounters" && (e.InsteadAmount >= 1 || rd?.InsteadCount != null))
+                {
+                    int n = EntryCounters(e, rd, emv, ep?.Entry?.EntersUnder ?? e.ControllerIndex, state, cards);
+                    cur = emv with { NewObject = rd?.CounterKind is { } named ? NamedCounters.Set(emv.NewObject, named, NamedCounters.CountOf(emv.NewObject, named) + n)
+                        : emv.NewObject with { PlusOneCounters = emv.NewObject.PlusOneCounters + n } };
+                    applied.Add(new ReplacementApplication(e.Id, e.InsteadNode, null, false, $"replacement #{e.Id} ({e.SourceDefId}) {e.InsteadNode} {n}"));
+                    break;
+                }
                 else break;
                 applied.Add(new ReplacementApplication(e.Id, e.InsteadNode, null, false,
-                    $"replacement #{e.Id} ({e.SourceDefId}) {e.InsteadNode}{(e.InsteadNode == "enterWithCounters" ? $" {e.InsteadAmount}" : "")}"));
+                    $"replacement #{e.Id} ({e.SourceDefId}) {e.InsteadNode}"));
                 break;
             }
             case ObjectMovedZoneEvent mv when MatchesZone(e, mv, controller, state, cards):

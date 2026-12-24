@@ -39,7 +39,7 @@ public static class ManaMixTests
     {
         if (_db != null) return _db;
         var all = ModesTests.DbM().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var d in Files.SelectMany(f => DslLoader.LoadFromJson(AuraTests.Shape(f)).All).Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.44\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
+        foreach (var d in Files.SelectMany(f => DslLoader.LoadFromJson(AuraTests.Shape(f)).All).Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.45\",\"cards\":[" + string.Join(",", Extra) + "]}").All))
         { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return _db = new CardDatabase(all.Values);
     }
@@ -75,7 +75,7 @@ public static class ManaMixTests
         {
             string json = AuraTests.Shape(f), r = CheckCard.RunJson(json); Assert.True(r.Contains("\"pass\"", StringComparison.Ordinal), $"{f}: {r}");
             string card = JsonDocument.Parse(json).RootElement.GetProperty("cards")[0].GetRawText();
-            Assert.True(oracle.Check(card, "0.44").Supported, $"{f}: the oracle agrees"); Assert.True(!oracle.Check(card, "0.43").Supported && !DslLoader.LoadFromJson(json.Replace("\"0.44\"", "\"0.43\"")).All.First().Supported, $"{f}: from v0.44");
+            Assert.True(oracle.Check(card, "0.45").Supported, $"{f}: the oracle agrees"); Assert.True(!oracle.Check(card, "0.44").Supported && !DslLoader.LoadFromJson(json.Replace("\"0.45\"", "\"0.44\"")).All.First().Supported, $"{f}: from v0.45");
             string says = Describe.Card(DslLoader.LoadFromJson(json).All.First(), DslLoader.LoadFromJson(json)); Console.WriteLine("  " + says);
             foreach (var part in f == "mix-klauth" ? new[] { "Whenever Klauth, Unrivaled Ancient attacks, add X mana in any combination of colors, where X is the total power of attacking creatures.", "Spend this mana only to cast spells.", "Until end of turn, you don't lose this mana as steps and phases end." }
                 : new[] { "Put a storage counter on ", "Remove X storage counters from ", ": Add X mana in any combination of colors.", "Spend this mana only to cast Dragon spells or activate abilities of Dragons." })
@@ -95,8 +95,8 @@ public static class ManaMixTests
             (Mix(rem.Replace("{\"kind\":\"x\"}", "{\"kind\":\"x\",\"plus\":1}"), "1", ""), false), (Mix(tap, "2", any.Replace("spell\"}", "spell\",\"controller\":\"you\"}")), false), (Mix(tap, "2", ",\"spendOnly\":{\"activate\":{\"of\":\"permanent\"}}"), false),
             (Mix(tap, "2", ",\"color\":\"R\""), false), (Mix(tap, "2", ",\"rider\":{\"spentOn\":{\"of\":\"spell\"}}"), false) })
         {
-            string card = C("y_try", "Artifact", "{1}", ",\"abilities\":[" + ability + "]"); var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.44\",\"cards\":[" + card + "]}").All.First();
-            Assert.Equal(ok, d.Supported, ability + ": " + d.UnsupportedReason); Assert.Equal(ok, oracle.Check(card, "0.44").Supported, "oracle: " + ability);
+            string card = C("y_try", "Artifact", "{1}", ",\"abilities\":[" + ability + "]"); var d = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.45\",\"cards\":[" + card + "]}").All.First();
+            Assert.Equal(ok, d.Supported, ability + ": " + d.UnsupportedReason); Assert.Equal(ok, oracle.Check(card, "0.45").Supported, "oracle: " + ability);
         }
     }
 

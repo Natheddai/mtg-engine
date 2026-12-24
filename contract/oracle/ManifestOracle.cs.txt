@@ -379,6 +379,14 @@ public sealed class ManifestOracle
                 Bad("Structure"); // unknown card key (0.3.13: or one from a later schema MINOR)
         foreach (var k in M.GetProperty("unsupportedCardKeys").EnumerateArray()) if (Prop(c, k.GetString()!, out _)) Bad("Unimplemented");
         ManaCostSymbols(c);
+        // D103 (manifest attachOnlyTo): a selector of these word lists, on a card with the subtype
+        if (V.TryGetProperty("attachOnlyTo", out var aos) && InVersion(aos) && Prop(c, Str(aos, "field")!, out var ao))
+        {
+            if (ao.ValueKind != JsonValueKind.Object) Bad("Structure");
+            else if (!(Prop(c, "subtypes", out var csub) && Strings(csub) is { } cs && cs.Contains(Str(aos, "cardSubtype")!))) Bad("Constraint");
+            else if (Str(ao, "of") != Str(aos, "of") || ao.EnumerateObject().Count() < 2 || !ao.EnumerateObject().All(p => p.Name == "of" || Has(aos.GetProperty("lists"), p.Name) && Strings(p.Value) is { } l
+                && l.All(t => p.Name == "types" ? Has(M.GetProperty("cardTypes"), t) : p.Name == "supertypes" ? DslVocabulary.Supertypes.Contains(t) : Subtypes.EnumerateArray().Any(x => x.GetString() == t)))) Bad("Unimplemented");
+        }
         // 0.3.21: the card's self cost modifier (manifest `v06.selfCostModifier`), from its `since`.
         if (V.TryGetProperty("alternativeCost", out var alts) && InVersion(alts) && Prop(c, "alternativeCost", out var alt))
         { // E9a (manifest alternativeCost)
@@ -559,6 +567,12 @@ public sealed class ManifestOracle
         else if (Prop(er, "scopesSince", out var ss) && !In(ss, scope)) Bad("Unimplemented");
         if (!Has(er.GetProperty("nodes"), node)) Bad("Vocabulary");
         else if (Prop(er, "nodesSince", out var ns) && !In(ns, node)) Bad("Unimplemented");
+        // D103 (counted): a named counter kind and a counted amount, from their MINOR; before it, and in any other form, Unimplemented
+        if (Prop(er, "counted", out var ct) && node == Str(ct, "node") && Prop(a, "instead", out var ie))
+        {
+            if (Str(ie, "kind") is string ck && !Has(er.GetProperty("counterKinds"), ck) && !(InVersion(ct) && Flag(ct, "namedCounters") && NamedCounter(ck) == true)) Bad("Unimplemented");
+            if (Prop(ie, "amount", out var am) && am.ValueKind == JsonValueKind.Object && !(InVersion(ct) && Str(am, "kind") == Str(ct, "amountKind") && am.EnumerateObject().Count() == 2 && Prop(am, "of", out var aof) && OwnPermanents(aof))) Bad("Unimplemented");
+        }
         if (scope == "other" && Prop(er, "otherScopeNodes", out var osn) && !Has(osn, node)) Bad("Unimplemented");
         if (Prop(a, "unless", out var u) && Str(u, "condition") is string uc && Prop(er, "unlessConditionsSince", out var ucs) && !In(ucs, uc)) Bad("Unimplemented");
         if (Prop(a, "optionalCost", out var oc) && Prop(er, "optionalCost", out var ocs))
@@ -659,6 +673,9 @@ public sealed class ManifestOracle
             return v.EnumerateObject().Any(p => HasX(p.Value, chosen && !Has(xa.GetProperty("ownCosts"), p.Name)));
         }
         bool Counters(JsonElement k) => Prop(xa, "countersCost", out var cc) && InVersion(cc) && Str(k, "cost") == Str(cc, "cost") && Prop(k, Str(cc, "field")!, out var n) && PlainX(n); // D102: "remove X counters" chooses X too
+        // D103 (107.3f): "you may pay {X}" as a triggered ability resolves chooses X for the rest of that ability
+        bool Payment(JsonElement a) => Prop(xa, "payment", out var pm) && InVersion(pm) && Str(a, "kind") == Str(pm, "kind") && Prop(a, "effects", out var fx) && fx.ValueKind == JsonValueKind.Array
+            && fx.EnumerateArray().Any(e => Str(e, "node") == Str(pm, "node") && Str(e, Str(pm, "field")!)?.Contains(Str(xa, "symbol")!, StringComparison.Ordinal) == true);
         bool Face(JsonElement c)
         {
             if (c.ValueKind == JsonValueKind.Array) return c.EnumerateArray().Any(Face);
@@ -667,7 +684,7 @@ public sealed class ManifestOracle
             foreach (var p in c.EnumerateObject())
                 if (p.Name == "spell" ? HasX(p.Value, Str(c, "manaCost")?.Contains(sym, StringComparison.Ordinal) == true)
                     : p.Name == "abilities" && p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().Any(a => HasX(a, Str(a, "kind") == "activated" && Prop(a, "costs", out var cs) && cs.ValueKind == JsonValueKind.Array
-                        && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(sym, StringComparison.Ordinal) == true || Counters(k))))
+                        && cs.EnumerateArray().Any(k => Str(k, "amount")?.Contains(sym, StringComparison.Ordinal) == true || Counters(k)) || Payment(a)))
                     : Has(xa.GetProperty("faces"), p.Name) ? Face(p.Value) : HasX(p.Value, false)) return true;
             return false;
         }
@@ -970,6 +987,7 @@ public sealed class ManifestOracle
                         && Has(fa.GetProperty("nodes"), fst) && Str(v, "of") == Str(fa, "of") && Str(v, "mode") == Str(fa, "mode")
                         && v.EnumerateObject().All(x => Has(fa.GetProperty("fields"), x.Name) || Prop(fa, "fieldsSince", out var faf) && Prop(faf, x.Name, out var fav) && int.Parse(fav.GetString()!.Split('.')[1]) <= minor)
                         && (!Prop(v, "state", out var fst2) || Has(fa.GetProperty("stateNodes"), fst) && fst2.ValueKind == JsonValueKind.Array && fst2.GetArrayLength() == 1 && fst2[0].ValueKind == JsonValueKind.String && Has(fa.GetProperty("states"), fst2[0].GetString()!)) // D97
+                        && (!Prop(v, "sharesWithHost", out _) || Has(fa.GetProperty("hostNodes"), fst)) // D103
                         && fa.GetProperty("requiredOneOf").EnumerateArray().Any(r => Prop(v, r.GetString()!, out var rv) && rv.ValueKind == JsonValueKind.Array && rv.GetArrayLength() > 0)) break;
                     // 0.3.46 (manifest v06.playerOrPlaneswalker): a dealsDamage recipient "a player or planeswalker", exactly that selector.
                     if (ok && w == null && pos == "damageRecipient" && V.TryGetProperty("playerOrPlaneswalker", out var pp) && InVersion(pp)

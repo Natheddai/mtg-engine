@@ -575,6 +575,8 @@ public sealed record ChooseXRequest(int RequestId, int PlayerIndex, int SourceOb
     : DecisionRequest(RequestId, PlayerIndex, "ChooseX")
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
+    /// <summary>1.25.0 (D103; 107.3f): the ability on the stack that asks "you may pay {X}" as it resolves (AbilityIndex -1, SpellObjectId null). Not cancelable: X can be 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SourceStackId { get; init; }
 }
 public sealed record ChooseXResponse(int RequestId, int PlayerIndex, int X) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>1.24.0 (D102; 106.1, 605.3b): "add N mana in any combination of colors": how many of each of Colors, Amount in all. Asked as the ability resolves; not

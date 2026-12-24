@@ -89,22 +89,42 @@ public sealed partial class GameEngine
     {
         string text = Describe.Marker;
         if (def != null && t != null) text = Describe.TriggerText(def with { Name = name }, t, Cards);
-        else if (q.Pump is { Effect: CardEffect.EffectList, List: { Length: 1 } wl } && wl[0] is { Effect: CardEffect.CounterStackItem, Unless.Mana: { } cost }) text = $"Ward {cost}."; // 702.21a
+        else if (WardCost(q) is { } cost) text = $"Ward {cost}."; // 702.21a
+        else if (RiderOf(q, name) is { } rider) text = rider; // 603.7a (D103)
         else if (q.Pump is { } p && !q.FromDelayed && Describe.EffectText(p, name, Cards, q.TargetSpec) is { } what) text = $"When you do, {what}."; // 603.12
         if (!text.Contains(Describe.Marker, StringComparison.Ordinal)) return text;
         string whole = Cards.TryGet(q.DefinitionId, out var d) && d != null ? Describe.Card(d, Cards) : "";
         return whole.Length > 0 ? whole : q.TriggerName; // the whole card rather than nothing
     }
 
+    /// <summary>702.21a: the cost of the ward ability this trigger is, or null.</summary>
+    private static string? WardCost(QueuedTrigger q)
+        => q.Ability == null && q.Pump is { Effect: CardEffect.EffectList, List: { Length: 1 } l } && l[0] is { Effect: CardEffect.CounterStackItem, Unless.Mana: { } cost } ? cost : null;
+
+    /// <summary>106.6a, 603.7a (D97): the "when that mana is spent" sentence this trigger is, or null: it cites a cast, and the card has a rider with these effects.</summary>
+    private string? RiderOf(QueuedTrigger q, string name)
+    {
+        if (q.Ability != null || q.FromDelayed || EventAt(q.TriggeringEventSeq) is not SpellCastEvent || !Cards.TryGet(q.DefinitionId, out var d) || d == null) return null;
+        string? does = q.Pump is { } p ? Describe.EffectText(p, name, Cards, null) : null;
+        return (d.Activated ?? new List<ActivatedDef>()).SelectMany(a => a.Effects)
+            .Where(e => e.RiderEffect is { } r && Describe.EffectText(r, name, Cards, null) == does).Select(e => Describe.RiderText(e, name, Cards)).FirstOrDefault(x => x != null);
+    }
+
+    /// <summary>The logged event with this Seq, or null.</summary>
+    private GameEvent? EventAt(int seq)
+    {
+        for (int k = _log.Count - 1; k >= 0 && _log[k].Seq >= seq; k--) if (_log[k].Seq == seq) return _log[k];
+        return null;
+    }
+
     /// <summary>What set a trigger off, in the past tense, from the event it cites (603.2) and the objects it saw; null where that says nothing.</summary>
     private string? TriggerCause(int seat, QueuedTrigger q, TriggerDef? t)
     {
-        GameEvent? ev = null;
-        for (int k = _log.Count - 1; k >= 0 && ev == null && _log[k].Seq >= q.TriggeringEventSeq; k--) if (_log[k].Seq == q.TriggeringEventSeq) ev = _log[k];
+        GameEvent? ev = EventAt(q.TriggeringEventSeq);
         string P(int p) => State.Players[p].Name;
         var ids = q.Cause is { IsDefaultOrEmpty: false } c ? c : ImmutableArray.Create(q.SourceObjectId);
         string Seen() => NamesFor(seat, ids);
-        bool target = t?.On(TriggerEvent.BecomesTarget) == true || t == null && q.Ability == null && ev is SpellCastEvent or SpellCopiedEvent or AbilityActivatedEvent or TriggerPlacedEvent;
+        bool target = t?.On(TriggerEvent.BecomesTarget) == true || t == null && WardCost(q) != null; // ward (702.21a); any other trigger that cites a cast was set off by the cast (D103)
         if (target)
         {
             string? by = ev switch

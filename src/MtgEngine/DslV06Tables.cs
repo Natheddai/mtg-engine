@@ -243,6 +243,7 @@ public sealed record V06Tables(
                 new() { ["stat"] = new[] { "manaValue", "power", "toughness" }, ["op"] = new[] { "<=", "=", ">=" } },
                 PositionsSince: new() { ["attachment"] = DslVocabulary.TriggerTargetSince }),
             ["sharesTypeWith"] = new("enum", new[] { "commander" }, new[] { "spellSpent" }, Since: RiderEffects.Since), // D97 (205.3m, 903.3): a creature type of one of the caster's commanders
+            ["sharesWithHost"] = new("enum", new[] { EquipmentRules.Color, EquipmentRules.CreatureType }, new[] { "staticAffected" }, Since: EquipmentRules.Since), // D103 (105.2, 205.3m): with the equipped creature
             ["state"] = new("enumlist", new[] { "attached", "attacking", "blocking", "tapped", "unattached", "untapped" }, notStatic,
                 ValuesSince: new() { ["attacking"] = DslVocabulary.Batch4Since, ["blocking"] = DslVocabulary.Batch4Since }), // 0.3.42 (v0.28, §7): "attacking or blocking creature" (506.4; engine-read at target)
             ["zone"] = new("enum", new[] { "battlefield", "exile", "graveyard", "hand", "library", "stack" }, new[] { "conditionObject", "effectCount", "target" }),
@@ -298,7 +299,7 @@ public sealed record V06Tables(
         // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3): the batch 3 positions and the fields each takes.
         string b3 = DslVocabulary.Batch3Since;
         JoinSince(b3, "spellSpent", "of", "types", "anyTypes", "subtypes", "anySubtypes", "anyOf");              // §3.1: the spell the mana is spent on (601.2h)
-        JoinSince(DslVocabulary.Batch12Since, "abilitySource", "of", "types", "anyTypes", "subtypes", "anySubtypes"); // D102 (106.6): the permanent whose ability the mana activates
+        JoinSince(DslVocabulary.Batch13Since, "abilitySource", "of", "types", "anyTypes", "subtypes", "anySubtypes"); // D102 (106.6): the permanent whose ability the mana activates
         JoinSince(b3, "anyOfMember", "of");                                                                      // "Dwarf, Equipment or Saga spells" members may say of: spell
         JoinSince(b3, "couldProduce", "of", "types", "subtypes", "supertypes", "controller", "other");           // §3.2: the lands whose mana abilities are read (106.7)
         JoinSince(b3, "revealCard", "types", "subtypes", "anySubtypes", "supertypes");                           // §2.3: a card in hand that may be revealed
@@ -481,7 +482,7 @@ public sealed record V06Tables(
                 ["orColors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }, NonEmpty: true, Since: "0.7"), // a choice among color + these
                 // 0.3.38 (v0.27, §3): mana with strings attached (106.6), "could produce" (106.7), fixed combinations. `color` is
                 // excused when couldProduce or combinations is present (a loosening: every v0.26 file still loads, I13).
-                ["spendOnly"] = new("object", Fields: new() { ["cast"] = Sel("spellSpent", true), ["activate"] = Sel("abilitySource") with { Since = DslVocabulary.Batch12Since } }, Since: DslVocabulary.Batch3Since), // D102: or an ability of this permanent
+                ["spendOnly"] = new("object", Fields: new() { ["cast"] = Sel("spellSpent", true), ["activate"] = Sel("abilitySource") with { Since = DslVocabulary.Batch13Since } }, Since: DslVocabulary.Batch3Since), // D102: or an ability of this permanent
                 ["rider"] = new("object", Fields: new()
                 {
                     ["spentOn"] = Sel("spellSpent", true),
@@ -933,9 +934,9 @@ public sealed record V06Tables(
     /// <summary>0.3.3 (ruling 9be8fc7, fixture finding): the card-level keys of a v0.6+ card (the schema's card properties).
     /// Any other key is Structure in a v0.6+ file; lowered pre-0.6 cards are not checked for it (they load as before).</summary>
     public static readonly string[] CardFields = { "abilities", "alternativeCost", "colorIdentity", "entersTapped", "faces", "id", "keywords", "layout", "loyalty",
-        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors" };
+        "manaCost", "modes", "name", "oracleId", "power", "spell", "subtypes", "supertypes", "text", "toughness", "types", "adventure", "costModifier", "colors", EquipmentRules.Field };
     /// <summary>F (0.3.13): card fields that a file must declare a later schema MINOR for (else they are unknown, Structure).</summary>
-    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["alternativeCost"] = DslVocabulary.Batch9aSince, ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17" }; // 0.3.22: colors = the colour indicator (204)
+    public static readonly Dictionary<string, string> CardFieldsSince = new(StringComparer.Ordinal) { ["alternativeCost"] = DslVocabulary.Batch9aSince, ["adventure"] = "0.13", ["costModifier"] = "0.16", ["colors"] = "0.17", [EquipmentRules.Field] = EquipmentRules.Since }; // 0.3.22: colors = the colour indicator (204)
 
     /// <summary>0.3.21 (v0.16): the selector position of a cost modifier's `affected` (walkthrough 2026-11-28 §6 W2).</summary>
     public const string CostAffected = "costAffected";
@@ -1049,7 +1050,7 @@ public sealed record V06Tables(
         ["staticAmountNodes"] = new Dictionary<string, object> { ["nodes"] = StaticAmountNodes, ["since"] = DslVocabulary.Batch5Since },
         ["filteredAffected"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch5Since, ["of"] = "permanent", ["mode"] = "each",
             ["fields"] = FilteredAffectedFields, ["requiredOneOf"] = new[] { "anyTypes", "subtypes", "types" }, ["nodes"] = FilteredAffectedNodes,
-            ["fieldsSince"] = FilteredAffectedFieldsSince, ["states"] = FilteredAffectedStates, ["stateNodes"] = FilteredAffectedStateNodes }, // E8a rows 2-3; D97
+            ["fieldsSince"] = FilteredAffectedFieldsSince, ["states"] = FilteredAffectedStates, ["stateNodes"] = FilteredAffectedStateNodes, ["hostNodes"] = EquipmentRules.HostNodes }, // D103: sharesWithHost. E8a rows 2-3; D97
         ["selfOrAnother"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8aSince, ["events"] = new[] { "entersBattlefield" }, ["fields"] = WatcherSourceFields.Where(f => f != "relation").ToArray() }, // E8a row 2
         // E8a row 7: the `players` a rule static takes (from `since`; before it only cantCast had the field), and for castAsThoughFlash
         // its durations and the common fields it does not take.
@@ -1145,6 +1146,7 @@ public sealed record V06Tables(
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
+        ["attachOnlyTo"] = EquipmentRules.Manifest, // D103
         ["subtypesImplementedSince"] = AuraRules.SubtypesSince, ["enchant"] = AuraRules.Manifest, // D98
         ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields,
             ["fieldsSince"] = WatcherSourceFieldsSince }, // 0.3.37: fields from a later MINOR
@@ -1642,7 +1644,7 @@ public sealed record V06Tables(
     /// types/subtypes, the other fields from FilteredAffectedFields. It rides whole as the static's target (TeamMatches parses it).</summary>
     public static readonly string[] FilteredAffectedFields = { "controller", "mode", "notTypes", "of", "other", "subtypes", "types" };
     /// <summary>E8a: "artifacts and creatures you control" (Thorin), "creature token that's enchanted or equipped" (Koll).</summary>
-    public static readonly Dictionary<string, string> FilteredAffectedFieldsSince = new() { ["anyTypes"] = DslVocabulary.Batch8aSince, ["attachedBy"] = DslVocabulary.Batch8aSince, ["token"] = DslVocabulary.Batch8aSince, ["state"] = RiderEffects.Since };
+    public static readonly Dictionary<string, string> FilteredAffectedFieldsSince = new() { ["anyTypes"] = DslVocabulary.Batch8aSince, ["attachedBy"] = DslVocabulary.Batch8aSince, ["token"] = DslVocabulary.Batch8aSince, ["state"] = RiderEffects.Since, ["sharesWithHost"] = EquipmentRules.Since };
     /// <summary>D97 (110.5): the statuses a filtered affected may ask for, one of them, and the static nodes that read them.</summary>
     public static readonly string[] FilteredAffectedStates = { "tapped", "untapped" }, FilteredAffectedStateNodes = { "grantAbility", "grantKeyword", "modifyPT" };
     /// <summary>E8a row 2: the conditions a rule static's `while` may be (manifest `ruleStaticWhile`), and only alone.</summary>
@@ -1659,13 +1661,13 @@ public sealed record V06Tables(
     public static readonly string[] FilteredAffectedNodes = { "extraTrigger", "grantAbility", "grantKeyword", "modifyPT" };
     /// <summary>0.3.45 (v0.29): static nodes taking an amount object in power/toughness (manifest `staticAmountNodes`).</summary>
     public static readonly string[] StaticAmountNodes = { "modifyPT" };
-    public static bool IsFilteredAffectedShape(System.Text.Json.JsonElement s, bool e8a = true, bool state = true)
+    public static bool IsFilteredAffectedShape(System.Text.Json.JsonElement s, bool e8a = true, bool state = true, bool host = true)
     {
         static string? S(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
         static bool L(System.Text.Json.JsonElement o, string k) => o.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Array && v.GetArrayLength() >= 1;
         return s.ValueKind == System.Text.Json.JsonValueKind.Object && S(s, "of") == "permanent" && S(s, "mode") == "each" && (L(s, "subtypes") || L(s, "types") || e8a && L(s, "anyTypes"))
                && s.EnumerateObject().All(p => FilteredAffectedFields.Contains(p.Name, StringComparer.Ordinal) || (p.Name == "state" ? state && p.Value.ValueKind == System.Text.Json.JsonValueKind.Array && p.Value.GetArrayLength() == 1 && p.Value[0].ValueKind == System.Text.Json.JsonValueKind.String && FilteredAffectedStates.Contains(p.Value[0].GetString()!, StringComparer.Ordinal)
-                   : e8a && FilteredAffectedFieldsSince.ContainsKey(p.Name)));
+                   : p.Name == "sharesWithHost" ? host : e8a && FilteredAffectedFieldsSince.ContainsKey(p.Name)));
     }
 
     /// <summary>0.3.42 (v0.28, §8, Reliquary Tower): a rule static's affected player "you" (manifest `playerAffected`): exactly

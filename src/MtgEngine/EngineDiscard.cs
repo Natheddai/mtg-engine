@@ -212,6 +212,7 @@ public sealed partial class GameEngine
             return Pending == null;
         }
         if (ec.Effect.Unless != null) return RecheckUnlessAfterLeave(ec, asked, leaver); // ward (800.4a, 800.4f)
+        if (ec.Player == leaver && ec.Effect.Effect == CardEffect.PayMana) { _effectChoice = null; DeclinePayment(ec); return true; } // D103: nothing was paid, so "if you do" didn't happen
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
         if (IsPlayerSacrifice(ec.Effect) && ec.Run.Controller == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; } // E9b (800.4a): the ability left with its controller
         if (ec.Effect.Effect == CardEffect.Proliferate) return AskProliferate(ec, asked); // E9b: asked again without the leaver

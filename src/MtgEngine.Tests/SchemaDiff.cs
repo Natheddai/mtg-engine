@@ -342,6 +342,20 @@ public static class SchemaDiff
         return out_;
     }
 
+    /// <summary>0.3.69: "^A$" became "^(A|B)$" (A written the same): every text that matched still does. A with an alternative of its own outside a group isn't recognised.</summary>
+    private static bool AddsAlternative(string old, string now)
+    {
+        if (old.Length < 3 || old[0] != '^' || old[^1] != '$' || old[^2] == '\\') return false;
+        string a = old[1..^1]; int depth = 0;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i] == '\\') i++;
+            else if (a[i] == '[') { i = a.IndexOf(']', i + 2); if (i < 0) return false; }
+            else if (a[i] == '(') depth++;
+            else if (a[i] == ')') depth--;
+            else if (a[i] == '|' && depth == 0) return false;
+        return depth == 0 && now.StartsWith("^(" + a + "|", StringComparison.Ordinal) && now.EndsWith(")$", StringComparison.Ordinal);
+    }
+
     // Conservative meaning-change detection: same-path scalar keywords that changed.
     private static List<string> Narrowings(JsonElement oldRoot, JsonElement newRoot)
     {
@@ -360,6 +374,7 @@ public static class SchemaDiff
                 bool hn = n.TryGetProperty(key, out var nv);
                 // 0.3.66: one type widened to a list that still holds it accepts everything it did: an addition.
                 if (key == "type" && ho && hn && ov.ValueKind == JsonValueKind.String && nv.ValueKind == JsonValueKind.Array && nv.EnumerateArray().Any(t => t.GetString() == ov.GetString())) continue;
+                if (key == "pattern" && ho && hn && AddsAlternative(ov.GetString()!, nv.GetString()!)) continue; // 0.3.69
                 if (ho && hn && ov.GetRawText() != nv.GetRawText())
                     out_.Add($"{path}/{key}: {ov.GetRawText()} -> {nv.GetRawText()}");
                 else if (ho && !hn && key is "pattern" or "const" or "format" or "minimum" or "maximum")

@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.24.0)
+# Player surface (`PlayerApi` 1.25.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -585,6 +585,13 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
 - **Mana for some spells or abilities only** (106.6): a `ManaPile` with `Restricted` true; `Only` is set when a triggered ability made it (Klauth: spells only). Offers, `Affordable` and the payment options count such mana only where it may pay: for a Dragon spell, or for an
   ability of a Dragon on the battlefield. The engine never plans a source that makes such mana (`ManaSourcesRequest`, `ManaPlan`): use it first, then cast. Kept mana (`Kept`) can now also be restricted.
 
+## 4t. "You may pay {X}" as an ability resolves (1.25.0; D103)
+
+- **`ChooseXRequest.SourceStackId`** (107.3f; Depala, Pilot Exemplar): set when an ability on the stack asks for X while it resolves; it is that ability's id, `SpellObjectId` is null, `AbilityIndex` is -1 and `SourceObjectId` is its source. It is null (and left out
+  of the JSON) for every question asked before, so a program that answers `ChooseXRequest` needs no change. First comes the usual `OptionalEffectRequest` ("you may pay {X}"); after a yes, X from 0 to `Most`, then the payment if X is more than 0.
+- Not `Cancelable`: X = 0 is always legal and counts as paid. `Most` counts the pool and the mana sources the engine plans, as for any payment. When only 0 can be paid, X isn't asked: it is 0.
+- The texts in `Items` (§4s) are better for two cards: a "when that mana is spent" ability (Path of Ancestry) says what was cast, and two destroy triggers of one card (Duergar Hedge-Mage) say what each destroys. They are still not promised word for word.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -642,7 +649,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `AlternativeCostRequest` (1.13.0) | the seat's own permanent or the card it is casting, the costs, the permitting permanent; 1.23.0: why a way can't be used, what it taps | yes (public, or its own card) | "Option N is not offered." / the cost only |
 | `ChooseModesRequest` (1.17.0) | the card being cast or the source's id, the printed modes, which can be chosen | yes: a hidden hand card is shown only to its own seat; the reason a mode can't be chosen reads public targets | "Mode N ..." (a number only) |
 | `GiftRequest` (1.17.0) | the card being cast, the opponents' seats | yes (its own card) | no ids taken |
-| `ChooseXRequest` (1.18.0) | the card being cast or the source's id, its printed cost, the greatest X the seat can pay | yes: only that seat is sent it, and the greatest X reads its own pool and permanents | "X must be 0 to N, not M" (numbers only) |
+| `ChooseXRequest` (1.18.0; 1.25.0 `SourceStackId`, the resolving ability's id, public) | the card being cast or the source's id, its printed cost, the greatest X the seat can pay | yes: only that seat is sent it, and the greatest X reads its own pool and permanents | "X must be 0 to N, not M" (numbers only) |
 | `LibraryLookRequest` with `Groups` (1.18.0) | the revealed cards, which of them fit each kind, where they may go | yes (revealed to everyone, 701.20a) | no ids taken |
 | `ProliferateRequest` (1.14.0) | the resolving source's id, every permanent and player with a counter, a sentence | yes (counters are public, 122.1) | "Object #N is not a permanent with a counter." (id only) |
 | `ChooseWordRequest` (1.12.0) | the resolving item's id, every colour or creature type, a sentence | yes (public) | no ids taken |
