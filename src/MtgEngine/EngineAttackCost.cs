@@ -64,7 +64,7 @@ public sealed partial class GameEngine
         var pool = State.Players[pi].Mana;
         int life = State.Players[pi].Life;
         var sources = AttackPaymentSources(pi, assignments);
-        var plan = pool.CanPay(cost, p => !p.Restricted) ? ImmutableArray<ManaStep>.Empty : PlannedPreferringMana(pool, cost, sources, life);
+        var plan = pool.CanPay(cost, p => !p.Restricted) ? ImmutableArray<ManaStep>.Empty : PlannedPreferringMana(pool, cost, sources, life)?.Mana;
         if (plan == null)
         {
             int most = pool.Flatten(p => !p.Restricted).Total + sources.Sum(s => s.Variants.Max(v => v.Produced.Total));
@@ -96,7 +96,7 @@ public sealed partial class GameEngine
         {
             if (i < 0 || i >= req.Options.Length) return SubmitResult.Fail($"Mana source option {i} is not offered.");
             if (!seen.Add(req.Options[i].ObjectId)) return SubmitResult.Fail($"Object {req.Options[i].ObjectId} can be used for mana only once.");
-            pool = Plus(pool, req.Options[i].Produced);
+            pool = WithSource(pool, req.PlayerIndex, req.Options[i]);
             chosen.Add(req.Options[i]);
         }
         int life = State.Players[req.PlayerIndex].Life;

@@ -86,6 +86,7 @@ public static class ModesTests
                 case AbilityTargetsRequest { TriggerId: null } a: Ok(eng.SubmitDecision(new AbilityTargetsResponse(a.RequestId, a.PlayerIndex, ImmutableArray.Create(Next(a.Options))))); break;
                 case AbilityCostChoiceRequest c: Ok(eng.SubmitDecision(new AbilityCostChoiceResponse(c.RequestId, c.PlayerIndex, 0))); break;
                 case AbilityManaPaymentRequest a: Ok(eng.SubmitDecision(new AbilityManaPaymentResponse(a.RequestId, a.PlayerIndex, 0))); break;
+                case ManaSourcesRequest ms: Ok(eng.SubmitDecision(ManaSourcesBot.Respond(ms, null))); break; // D97
                 case ManaPaymentRequest mp: Ok(eng.SubmitDecision(new ManaPaymentResponse(mp.RequestId, mp.PlayerIndex, null))); break;
                 default: throw new Exception($"announcement: {eng.Pending.GetType().Name}");
             }

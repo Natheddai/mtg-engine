@@ -36,6 +36,7 @@ internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail;
 internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets, bool AsAdventure = false, bool FromCommandZone = false, ImmutableArray<string> ManaRiders = default) : ReplacementTail
 {
     public CastChoices? Choices { get; init; } // 601.2b (D95)
+    public ImmutableArray<SpentRider> SpentRiders { get; init; } = default; // D97 (106.6a): one for each spent mana whose rider has effects
     public override bool RunOnSkip => false; // replaced cast never reaches the stack: no announcement
     public override bool AppliesTo(GameEvent? main)
         => main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Stack && mv.NewObject.Id == StackObjectId;

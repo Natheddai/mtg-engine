@@ -189,7 +189,8 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
 /// that made it is named by its definition and index, so the restriction ("spend this mana only to cast ...") or the rider ("if
 /// that mana is spent on ...") is read from card data. <paramref name="Restricted"/>: spendable only as that ability says.</summary>
 public sealed record ManaPile(ManaColor Color, int Count, string SourceDefinitionId, int AbilityIndex, bool Restricted = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Kept = false) // E10 (500.5): not lost as steps and phases end, until end of turn
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Kept = false, // E10 (500.5): not lost as steps and phases end, until end of turn
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? SourceId = null) // D97 (603.7e): the permanent that made it, only for a rider that triggers
 ;
 
 /// <summary>0.3.38: how much of one pile (its index in the pool's Tagged list, as the request showed it) a payment spends.</summary>
@@ -238,7 +239,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
         for (int i = 0; i < list.Length; i++)
         {
             var p = list[i];
-            if (p.Color == pile.Color && p.SourceDefinitionId == pile.SourceDefinitionId && p.AbilityIndex == pile.AbilityIndex && p.Restricted == pile.Restricted && p.Kept == pile.Kept)
+            if (p.Color == pile.Color && p.SourceDefinitionId == pile.SourceDefinitionId && p.AbilityIndex == pile.AbilityIndex && p.Restricted == pile.Restricted && p.Kept == pile.Kept && p.SourceId == pile.SourceId)
                 return this with { Tagged = list.SetItem(i, p with { Count = p.Count + pile.Count }) };
         }
         return this with { Tagged = list.Add(pile) };

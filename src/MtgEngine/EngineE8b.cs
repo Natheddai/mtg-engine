@@ -219,7 +219,7 @@ public sealed partial class GameEngine
             Pending = sr with { Cancelable = false, SourceStackId = st.Run.StackId };
             return false;
         }
-        var pool = Projected(live, st.Sources);
+        var pool = Projected(live, st.Sources, p);
         var allocs = ManaAllocations(pool, cost);
         if (allocs.Length > 1)
         {
@@ -275,7 +275,7 @@ public sealed partial class GameEngine
     private SubmitResult SubmitResolutionSources(ManaSourcesRequest req, ManaSourcesResponse resp)
     {
         if (_effectChoice is not { } st || !IsPayment(st.Effect) || st.Run.StackId != req.SourceStackId) return SubmitResult.Fail("No matching payment in progress (stale mana-source request).");
-        if (CheckSourcesAnswer(req, resp, null) is string why) return SubmitResult.Fail(why);
+        if (CheckSourcesAnswer(req, resp, null, null, out _) is string why) return SubmitResult.Fail(why);
         AskResolutionPay(st with { Sources = ChosenOptions(req, resp) });
         return AfterResolutionPay();
     }

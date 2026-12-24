@@ -30,11 +30,13 @@ public sealed partial class GameEngine
     /// Simple when every variant makes one mana: then it is one unit of mana of any of its variants' colours.</summary>
     private sealed record PlanSource(int ObjectId, ImmutableArray<PlanVariant> Variants)
     {
+        /// <summary>702.51a, 702.126a (D97): set = it can also be tapped to pay for this spell, as one unit: the colours it may pay for (none: generic only; never {C}).</summary>
+        public int? Taps { get; init; }
         /// <summary>0.3.40 (D75): some way of using it sacrifices it; such sources come last in the plan order.</summary>
         public bool Sacrifices => Variants.Any(v => v.Sacrifices);
         public bool Simple => Variants.All(v => v.Produced.Total == 1);
         public bool SingleColour => Variants.Select(v => ColorMask(v.Produced)).Distinct().Count() == 1 && Variants.All(v => BitCount(ColorMask(v.Produced)) == 1);
-        public int UnitMask => Variants.Aggregate(0, (m, v) => m | ColorMask(v.Produced));
+        public int UnitMask => Variants.Aggregate(Taps ?? 0, (m, v) => m | ColorMask(v.Produced));
     }
 
     private static readonly ManaColor[] ColorOrder = { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless };
@@ -81,7 +83,11 @@ public sealed partial class GameEngine
         {
             if (i == complex.Count) return PaysWithUnits(p, cost, units, life);
             foreach (var v in complex[i].Variants) if (Rec(i + 1, Plus(p, v.Produced))) return true;
-            return false;
+            if (complex[i].Taps is not int own) return false;
+            units.Add(own); // tapped to pay instead: one unit, no mana
+            bool ok = Rec(i + 1, p);
+            units.RemoveAt(units.Count - 1);
+            return ok;
         }
         return Rec(0, pool);
     }
@@ -151,40 +157,50 @@ public sealed partial class GameEngine
     /// <summary>The plan for <paramref name="cost"/> (null when not affordable). Rule: start from every source; going from the last
     /// source in the order back to the first, leave a source out when the rest still pays; then, in order, give each kept source its
     /// first variant (ability index, then the colours in the order the ability lists them) that still lets the rest pay.</summary>
-    private ImmutableArray<ManaStep>? PlanFor(ManaPool pool, ManaCost cost, List<PlanSource> sources, int life = 0)
+    private ImmutableArray<ManaStep>? PlanFor(ManaPool pool, ManaCost cost, List<PlanSource> sources, int life = 0) => WholePlan(pool, cost, sources, life)?.Mana;
+
+    /// <summary>PlanFor with the permanents tapped to pay (D97): mana first, then as few of them as possible.</summary>
+    private PaymentPlan? WholePlan(ManaPool pool, ManaCost cost, List<PlanSource> sources, int life = 0)
     {
         // 0.3.38: flatten once, as Feasible does, so the step-by-step variant check below (Plus keeps no piles) sees the same
         // mana as the whole-set check; else tagged mana that only the whole-set check counts leaves no variant to pick.
         if (pool.HasTagged) pool = pool.Flatten(p => !p.Restricted);
         if (!Feasible(pool, cost, sources, life)) return null;
+        sources = ManaBeforeTaps(sources, s => Feasible(pool, cost, s, life));
         var keep = sources.ToList();
         for (int i = sources.Count - 1; i >= 0; i--)
         {
             var without = keep.Where(s => s.ObjectId != sources[i].ObjectId).ToList();
             if (Feasible(pool, cost, without, life)) keep = without;
         }
-        var steps = ImmutableArray.CreateBuilder<ManaStep>();
+        var steps = ImmutableArray.CreateBuilder<ManaStep>(); var taps = ImmutableArray.CreateBuilder<ConvokeOption>();
         var p = pool;
         for (int i = 0; i < keep.Count; i++)
         {
             var rest = keep.Skip(i + 1).ToList();
-            var v = keep[i].Variants.First(x => Feasible(Plus(p, x.Produced), cost, rest, life)); // exists: the set as a whole is feasible
+            var v = keep[i].Variants.FirstOrDefault(x => Feasible(Plus(p, x.Produced), cost, rest, life)); // exists: the set as a whole is feasible
+            if (v == null)
+            {
+                var (tap, left) = FirstTap(keep[i], cost, c => Feasible(p, c, rest, life));
+                taps.Add(tap); cost = left;
+                continue;
+            }
             p = Plus(p, v.Produced);
             steps.Add(new ManaStep(v.Type, keep[i].ObjectId, v.AbilityIndex, v.Choice) { Sacrifices = v.Sacrifices });
         }
         var plan = steps.ToImmutable();
         if ((TestViewAblation & ViewAblation.PlanDropsStep) != 0 && plan.Length > 0) plan = plan.RemoveAt(plan.Length - 1);
-        return plan;
+        return new PaymentPlan(plan, taps.ToImmutable());
     }
 
     /// <summary>0.3.42 (D77, change 5): the suggested sources for a cost with Phyrexian symbols pay every half in mana when the
     /// sources can; otherwise, when the pool can already pay with life, none (the payment then takes life); otherwise the plan with
     /// life. For a cost without Phyrexian symbols this is <see cref="PlanFor"/> (life never matters there).</summary>
-    private ImmutableArray<ManaStep>? PlannedPreferringMana(ManaPool pool, ManaCost cost, List<PlanSource> sources, int life)
+    private PaymentPlan? PlannedPreferringMana(ManaPool pool, ManaCost cost, List<PlanSource> sources, int life)
     {
-        if (PlanFor(pool, cost, sources) is { } manaOnly) return manaOnly;
+        if (WholePlan(pool, cost, sources) is { } manaOnly) return manaOnly;
         if (life <= 0 || !cost.HasPhyrexian) return null;
-        return pool.CanPay(cost, p => !p.Restricted, life) ? ImmutableArray<ManaStep>.Empty : PlanFor(pool, cost, sources, life);
+        return pool.CanPay(cost, p => !p.Restricted, life) ? new PaymentPlan(ImmutableArray<ManaStep>.Empty, ImmutableArray<ConvokeOption>.Empty) : WholePlan(pool, cost, sources, life);
     }
 
     /// <summary>Price one action (PLAYER_API.md §4): Payable against the pool, Affordable with the {T}-only and sacrifice-self sources, and a plan when
@@ -208,12 +224,12 @@ public sealed partial class GameEngine
             switch (a.Type)
             {
                 case PriorityActionType.CastSpell:
-                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId, FreeSpell(pi, Cards.Get(a.DefinitionId))), pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, all,
+                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId, FreeSpell(pi, Cards.Get(a.DefinitionId))), pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, WithConvoke(pi, Cards.Get(a.DefinitionId), all),
                         State.Players[pi].Life)); // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life
                     break;
                 case PriorityActionType.CastAdventure:
                     res.Add(Priced(a, Costs.SpellTotal(State, Cards, pi, Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty),
-                        pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, all, State.Players[pi].Life));
+                        pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, WithConvoke(pi, Cards.Get(a.DefinitionId), all), State.Players[pi].Life));
                     break;
                 case PriorityActionType.ActivateAbility:
                     {

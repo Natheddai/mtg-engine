@@ -11,6 +11,9 @@ using System.Linq;
 
 namespace MtgEngine;
 
+/// <summary>106.6a (D97): one spent mana whose rider triggers: the ability that made it and the permanent it came from.</summary>
+internal sealed record SpentRider(string SourceDefinitionId, int AbilityIndex, int SourceId);
+
 public sealed partial class GameEngine
 {
     /// <summary>The tagged addMana effect of ability <paramref name="idx"/> of definition <paramref name="defId"/> (null: none).</summary>
@@ -21,15 +24,15 @@ public sealed partial class GameEngine
     }
 
     /// <summary>The pile an addMana effect's mana goes to (null: plain mana).</summary>
-    private static ManaPile? PileFor(AbilityEffect e, string defId, int abilityIndex)
+    private static ManaPile? PileFor(AbilityEffect e, string defId, int abilityIndex, int sourceId)
         => e.SpendOnlyCast != null || e.RiderSpentOn != null
-            ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Restricted: e.SpendOnlyCast != null)
+            ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Restricted: e.SpendOnlyCast != null, SourceId: e.RiderEffect != null ? sourceId : null) // 603.7e: a rider that triggers needs its source
             : e.KeepMana ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Kept: true) : null; // E10 (500.5): spent like plain mana, after it
 
     /// <summary>Whether a cast of <paramref name="spell"/> by <paramref name="caster"/> matches a selector (JSON) read at position
     /// spellSpent: the spell as it will be on the stack (Costs.SpellView, I21), "you" = the caster.</summary>
-    private static bool SpellMatches(string selectorJson, CardDefinition spell, int caster)
-        => Selectors.Matches(EffectHooks.ParseSelectorCached(selectorJson), new Candidate(CandidateKind.Spell, -1, Costs.SpellView(spell, caster)),
+    private bool SpellMatches(string selectorJson, CardDefinition spell, int caster)
+        => EffectHooks.ParseSelectorCached(selectorJson) is var sel && (!sel.SharesTypeWithCommander || SharesTypeWithCommander(spell, caster)) && Selectors.Matches(sel, new Candidate(CandidateKind.Spell, -1, Costs.SpellView(spell, caster)),
             new SelectorContext(-1, caster));
 
     /// <summary>Each tagged pile's place in a payment for <paramref name="spell"/> (null: an ability's cost): -1 may not pay,
@@ -68,6 +71,31 @@ public sealed partial class GameEngine
             if (SpellMatches(rs, spell, caster)) b.Add(kw);
         }
         return b.Count == 0 ? default : b.ToImmutableArray();
+    }
+
+    /// <summary>106.6a, 603.7a (D97): the riders with effects among the mana this payment spent, one entry for each mana (ruling 2020-11-10), by pile.
+    /// Whether the spell fits is asked once it is cast (FitsRider), not here.</summary>
+    private ImmutableArray<SpentRider> SpentRidersOf(ManaPool before, ManaPaid paid)
+    {
+        if (paid.Spent.IsDefaultOrEmpty || before.Tagged.IsDefaultOrEmpty) return default;
+        var b = ImmutableArray.CreateBuilder<SpentRider>();
+        foreach (var u in paid.Spent)
+        {
+            var p = before.Tagged[u.Pile];
+            if (p.SourceId is int src && ManaTagEffect(p.SourceDefinitionId, p.AbilityIndex) is { RiderSpentOn: not null, RiderEffect: not null })
+                for (int i = 0; i < ((TestConvokeAblation & ConvokeAblation.OneRiderTrigger) != 0 ? 1 : u.Count); i++) b.Add(new SpentRider(p.SourceDefinitionId, p.AbilityIndex, src));
+        }
+        return b.Count == 0 ? default : b.ToImmutable();
+    }
+
+    /// <summary>603.7a, 603.7e: once the spell is cast, each mana spent on it whose rider's selector it fits triggers: controlled by the player who made and
+    /// spent the mana, from the permanent that made it, also when that has left. Delayed triggers, so nothing makes them trigger twice (603.2d).</summary>
+    private void QueueSpentRiders(CastTail ct, int castSeq)
+    {
+        if (ct.SpentRiders.IsDefaultOrEmpty || !Cards.TryGet(ct.DefinitionId, out var spell) || spell == null) return;
+        foreach (var r in ct.SpentRiders)
+            if (ManaTagEffect(r.SourceDefinitionId, r.AbilityIndex) is { RiderSpentOn: string on, RiderEffect: { } does } && SpellMatches(on, spell, ct.Controller))
+                QueueReflexive(ct.Controller, Cards.Get(r.SourceDefinitionId), r.SourceId, does, null, castSeq, null);
     }
 
     /// <summary>TEST-ONLY ablations (report): restricted mana pays for anything; rider piles never go first.</summary>

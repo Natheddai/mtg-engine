@@ -37,6 +37,7 @@ public static class ManaDiceCountTests
         Add(Shape("duergar-mine-captain").Replace("\"duergar_mine_captain\"", "\"e10_captain\"").Replace("{1}{R/W}", "{0}"));
         Add(Shape("three-tree-city").Replace("\"three_tree_city\"", "\"e10_city\"").Replace("{2}", "{0}").Replace("\"supertypes\":[\"Legendary\"],", ""));
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
+            Perm("e10_sacroll", "Artifact", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"},{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}],\"effects\":[{\"node\":\"addMana\",\"target\":" + Player + ",\"color\":\"R\"},{\"node\":\"rollDice\",\"sides\":20,\"target\":" + Player + "}]}"),
             Perm("e10_heir", "Enchantment", Trig(OnHit(Mine), CounterOnIt)),
             Perm("e10_reader", "Enchantment", Trig(OnHit(Mine), DrawMuch)),
             Perm("e10_all", "Enchantment", Trig(OnHit(Mine) + ",\"oneOrMore\":true", DrawMuch)),
@@ -703,5 +704,72 @@ public static class ManaDiceCountTests
             });
         Assert.True(cells > 100, "cells " + cells);
         Assert.True(bad.Count == 0, $"{bad.Count} of {cells}: " + string.Join("\n | ", bad.Take(130)));
+    }
+
+    [MtgTest]
+    public static void Test_E10_SacrificedSource_RollsWhilePaying()
+    {
+        var eng = Setup(51010, 2, new[] { "e10_sacroll", "e10_dicer" }, Array.Empty<string>(), "e10_gadget");
+        HandCard(eng, "e10_gadget");
+        int turn = eng.State.TurnNumber;
+        TestHelpers.PassUntil(eng, e => e.State.TurnNumber > turn && e.State.ActivePlayer == 0 && e.State.Step == TurnStep.Main1 && e.Pending is PriorityActionRequest { PlayerIndex: 0 });
+        foreach (var l in eng.State.Battlefield.Where(x => O(eng, x).ControllerIndex == 0 && O(eng, x).DefinitionId == "plateau").ToList()) eng.TestMoveObject(l, Zone.Graveyard);
+        int h = HandCard(eng, "e10_gadget");
+        var pr = (PriorityActionRequest)eng.Pending!;
+        Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, h)));
+        var ms = eng.Pending as ManaSourcesRequest ?? throw new Exception("asks for sources, got " + eng.Pending?.GetType().Name);
+        Ok(eng.SubmitDecision(new ManaSourcesResponse(ms.RequestId, 0, ms.Suggested)));
+        if (eng.Pending is ManaPaymentRequest mp) Ok(eng.SubmitDecision(new ManaPaymentResponse(mp.RequestId, 0, null)));
+        Settle(eng);
+        Assert.Equal(1, Each(eng, "e10_gadget").Count, "cast");
+        Assert.Equal(1, eng.Log.OfType<DiceRolledEvent>().Count(), "the die is rolled (605.3b)");
+        Finish(eng);
+    }
+    [MtgTest]
+    public static void Test_E10_OneOrMore_OncePerPlayerHit()
+    {
+        var eng = Setup(51003, 3, new[] { "e10_all", "e10_two", "e10_three" }, Array.Empty<string>());
+        var dar = TestHelpers.PassToDeclare(eng, 0);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray<AttackAssignment>.Empty)));
+        dar = TestHelpers.PassToDeclare(eng, 0);
+        int hand = Hand(eng);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray.Create(new AttackAssignment(One(eng, "e10_two"), 1), new AttackAssignment(One(eng, "e10_three"), 2)))));
+        Combat(eng); Settle(eng);
+        Assert.Equal(2, eng.Log.OfType<TriggerPlacedEvent>().Count(t => t.DefinitionId == "e10_all"), "one trigger for each player hit (603.2c)");
+        Assert.Equal(hand + 5, Hand(eng), "2 cards and 3 cards");
+        Finish(eng);
+    }
+    [MtgTest]
+    public static void Test_E10_SacrificedSource_RollsAtPriority()
+    {
+        var eng = Setup(51010, 2, new[] { "e10_sacroll", "e10_dicer" }, Array.Empty<string>());
+        Ok(Act(eng, One(eng, "e10_sacroll"), 0)); Settle(eng);
+        Assert.Equal(1, eng.Log.OfType<DiceRolledEvent>().Count(), "rolled");
+        Finish(eng);
+    }
+    [MtgTest]
+    public static void Test_E10_KeptMana_VentmawLeaves()
+    {
+        var eng = Setup(51006, 2, new[] { "savage_ventmaw" }, Array.Empty<string>(), "e10_ogre");
+        int v = One(eng, "savage_ventmaw");
+        Attack(eng, 1, v); Settle(eng);
+        eng.TestMoveObject(v, Zone.Graveyard);
+        eng.TestFact(new ManaAddedEvent(0, 0, ManaColor.Blue, 3));
+        TestHelpers.PassUntil(eng, e => e.State.Step == TurnStep.Main2);
+        Assert.True(eng.State.Players[0].Mana.Total == 6 && eng.State.Players[0].Mana.Blue == 0, "the six stay without Ventmaw (ruling 2015-02-25), the blue is lost");
+        Finish(eng);
+    }
+    [MtgTest]
+    public static void Test_E10_Exert_UntappedBeforeTheStep()
+    {
+        var eng = Setup(51017, 2, new[] { "e10_two" }, Array.Empty<string>(), "arena_of_glory");
+        int arena = Put(eng, "arena_of_glory");
+        Untapped(eng, arena); Ok(Act(eng, arena, 0));
+        eng.TestFact(new ObjectTappedEvent(0, arena, false));
+        NextUpkeep(eng, 0);
+        Assert.True(!O(eng, arena).Tapped && O(eng, arena).ExertedBy == 0, "the effect ends without doing anything (ruling 2024-06-07)");
+        eng.TestFact(new ObjectTappedEvent(0, arena, true)); NextUpkeep(eng, 0);
+        Assert.True(!O(eng, arena).Tapped, "the untap step after that untaps it");
+        Finish(eng);
     }
 }

@@ -13,8 +13,8 @@ using System.Linq;
 namespace MtgEngine;
 
 /// <summary>0.3.40 (D75): after a staged source's sacrifice, add its mana (computed when its costs were paid), commit Rest, run Then.</summary>
-internal sealed record StagedSourcesTail(int Player, ImmutableArray<(ManaColor Color, int Amount)> Adds,
-    ImmutableArray<ManaSourceOption> Rest, ReplacementTail Then) : ReplacementTail;
+internal sealed record StagedSourcesTail(int Player, ImmutableArray<(ManaColor Color, int Amount, ManaPile? Tag)> Adds,
+    ImmutableArray<ManaSourceOption> Rest, ReplacementTail Then, ActivatedDef Ability) : ReplacementTail; // Ability: its dice are rolled once the mana is added (605.3b)
 /// <summary>0.3.40 (D75): a cast's payment after its staged sources (601.2h), then the move to the stack with its CastTail. The
 /// allocation answer is stored; the pool is read live (it equals the projected pool the answer was checked against).</summary>
 internal sealed record CastPayTail(int Player, int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, ManaCost Cost,
@@ -24,6 +24,10 @@ internal sealed record CastPayTail(int Player, int HandCardId, string Definition
     /// <summary>0.3.48 (D83; 601.2h): the spell's discard cost still to pay, paid before the life and the mana (any order is legal).</summary>
     public ImmutableArray<int> DiscardIds { get; init; } = ImmutableArray<int>.Empty;
     public CastChoices? Choices { get; init; } // 601.2b (D95)
+    /// <summary>702.51a (D97): the permanents tapped to pay, each with what it pays; Cost is what they leave. Emptied once they are tapped.</summary>
+    public ImmutableArray<ConvokeOption> Convoke { get; init; } = ImmutableArray<ConvokeOption>.Empty;
+    /// <summary>D97: the last look before anything is paid (CastStillPayable) was done; a re-entry after a discard or the life doesn't repeat it.</summary>
+    public bool Checked { get; init; }
 }
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
 internal sealed record ActivationPayTail(int Player, int SourceId, int StackId, AbilityCosts Costs, ManaCost Cost,
@@ -60,19 +64,20 @@ public sealed partial class GameEngine
         {
             case ManaPaymentRequest mp:
                 if (_cast == null) return $"ManaPaymentRequest #{mp.RequestId} with no staged cast";
-                projected = Projected(live, _cast.ManaSources);
+                projected = Projected(live, _cast.ManaSources, mp.PlayerIndex);
                 shown = mp.Available;
+                if (ConvokeGuard(_cast, mp.Cost) is string cw) return $"ManaPaymentRequest #{mp.RequestId}: {cw}";
                 pays = projected.CanPay(mp.Cost, SpendLegal(mp.PlayerIndex, Cards.Get(mp.DefinitionId)), State.Players[mp.PlayerIndex].Life);
                 break;
             case AbilityManaPaymentRequest { SourceStackId: not null } rmp: // E8b: a payment during resolution
                 if (_effectChoice is not { } rp || !IsPayment(rp.Effect)) return $"AbilityManaPaymentRequest #{rmp.RequestId} with no staged payment";
-                projected = Projected(live, rp.Sources);
+                projected = Projected(live, rp.Sources, rmp.PlayerIndex);
                 shown = rmp.Available;
                 pays = projected.CanPay(rmp.Cost);
                 break;
             case AbilityManaPaymentRequest amp:
                 if (_activation == null) return $"AbilityManaPaymentRequest #{amp.RequestId} with no staged activation";
-                projected = Projected(live, _activation.ManaSources);
+                projected = Projected(live, _activation.ManaSources, amp.PlayerIndex);
                 shown = amp.Available;
                 pays = projected.CanPay(amp.Cost);
                 break;
@@ -140,7 +145,7 @@ public sealed partial class GameEngine
     {
         var live = State.Players[pi].Mana;
         pool = live.HasTagged ? live.Flatten(SpendLegal(pi, def)) : live;
-        sources = PaymentSources(pi, null);
+        sources = WithConvoke(pi, def, PaymentSources(pi, null)); // D97 (702.51a)
         int life = State.Players[pi].Life; // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life
         return live.CanPay(cost, SpendLegal(pi, def), life) || Feasible(pool, cost, sources, life);
     }
@@ -150,12 +155,15 @@ public sealed partial class GameEngine
     /// mana, D72, and other mana abilities are made by the player, R-7).</summary>
     private static string CantPayMessage(string what, ManaCost cost, ManaPool pool, List<PlanSource> sources)
     {
+        int helpers = sources.Count(s => s.Taps != null);
+        sources = sources.Where(s => !s.Variants.IsEmpty).ToList();
         int most = sources.Sum(s => s.Variants.Max(v => v.Produced.Total));
         string poolPart = pool.Total == 0 ? "your pool is empty" : $"your pool has {PoolSymbols(pool)}";
         string src = sources.Count == 1 ? "the 1 mana source the engine can use" : $"the {sources.Count} mana sources the engine can use";
         string srcPart = sources.Count == 0 ? "you have no untapped mana source the engine can use"
             : pool.Total + most >= cost.Total ? $"{src} can't make the colours it needs"
             : $"{src} {(sources.Count == 1 ? "makes" : "make")} at most {most} more mana";
+        if (helpers > 0) srcPart += $"; tapping your untapped permanents ({helpers} can help pay) isn't enough either";
         return $"Can't {what}: it costs {cost}, {poolPart}, and {srcPart}. If you have another way to make mana, make it first.";
     }
 
@@ -181,29 +189,36 @@ public sealed partial class GameEngine
 
     /// <summary>The 601.2g request for a total the pool can't pay, or null when no choice of sources pays it (then the payment
     /// step is asked as before and rejects the shortfall).</summary>
-    private ManaSourcesRequest? SourcesRequest(int pi, ManaCost cost, int? exclude, int? handCardId, int? sourceObjectId, int? abilityIndex)
+    private ManaSourcesRequest? SourcesRequest(int pi, ManaCost cost, int? exclude, int? handCardId, int? sourceObjectId, int? abilityIndex, CardDefinition? spell = null)
     {
         if ((TestMpAblation & MpAblation.NoSourcesStep) != 0) return null;
-        var pool = State.Players[pi].Mana;
-        var sources = PaymentSources(pi, exclude);
+        var live = State.Players[pi].Mana;
+        var legal = PayingPiles(pi, spell);
+        var pool = live.HasTagged ? live.Flatten(legal) : live; // 106.6: with the restricted mana this spell may use, as CastAffordable counts it
+        var sources = WithConvoke(pi, spell, PaymentSources(pi, exclude));
+        var taps = ConvokeOptions(pi, spell, cost);
         int life = handCardId != null ? State.Players[pi].Life : 0; // 0.3.42 (D77): only a spell's Phyrexian symbols take life
-        if (PlannedPreferringMana(pool, cost, sources, life) is not { } plan) return null;
+        // 702.51a: asked also when the pool pays already (then nothing is suggested), since tapping creatures instead is a real choice
+        if ((!taps.IsEmpty && pool.CanPay(cost, p => !p.Restricted, life) ? new PaymentPlan(ImmutableArray<ManaStep>.Empty, ImmutableArray<ConvokeOption>.Empty) : PlannedPreferringMana(pool, cost, sources, life)) is not { } whole) return null;
+        var plan = whole.Mana;
         // 0.3.42: no source pays in mana and the pool pays with life: straight to the payment step (only then: an empty plan for a
         // pool that can't pay is still a sources request with no suggestion, as before 0.3.42)
-        if (plan.IsEmpty && pool.CanPay(cost, p => !p.Restricted, life)) return null;
+        if (taps.IsEmpty && plan.IsEmpty && pool.CanPay(cost, p => !p.Restricted, life)) return null;
         var opts = SourceOptions(sources);
         var sug = ImmutableArray.CreateBuilder<int>(plan.Length);
         foreach (var st in plan)
             for (int i = 0; i < opts.Length; i++)
                 if (opts[i].ObjectId == st.ObjectId && opts[i].Type == st.Type && opts[i].AbilityIndex == st.AbilityIndex && opts[i].Choice == st.Choice)
                 { sug.Add(i); break; }
-        return new ManaSourcesRequest(NextReq(), pi, cost, pool, opts, sug.ToImmutable(), handCardId, sourceObjectId, abilityIndex) { Cancelable = true };
+        return new ManaSourcesRequest(NextReq(), pi, cost, live, opts, sug.ToImmutable(), handCardId, sourceObjectId, abilityIndex)
+        { Cancelable = true, Convoke = taps.IsEmpty ? null : taps, SuggestedConvoke = taps.IsEmpty ? null : whole.Taps.Select(t => taps.IndexOf(t)).ToImmutableArray() };
     }
 
     /// <summary>Null when the answer can be staged; otherwise the rejection (I15). The options are recomputed from live state,
     /// which is frozen between requests (only a leave changes it, and the leave re-asks).</summary>
-    private string? CheckSourcesAnswer(ManaSourcesRequest req, ManaSourcesResponse resp, int? exclude)
+    private string? CheckSourcesAnswer(ManaSourcesRequest req, ManaSourcesResponse resp, int? exclude, CardDefinition? spell, out ManaCost left)
     {
+        left = req.Cost;
         var live = SourceOptions(PaymentSources(req.PlayerIndex, exclude));
         if (!live.SequenceEqual(req.Options)) return "The mana sources on offer changed; answer the current request.";
         var seen = new HashSet<int>();
@@ -212,9 +227,12 @@ public sealed partial class GameEngine
         {
             if (i < 0 || i >= req.Options.Length) return $"Mana source option {i} is not offered.";
             if (!seen.Add(req.Options[i].ObjectId)) return $"Object {req.Options[i].ObjectId} can be used for mana only once ({{T}}).";
-            pool = Plus(pool, req.Options[i].Produced);
+            pool = WithSource(pool, req.PlayerIndex, req.Options[i]);
         }
-        if (!pool.CanPay(req.Cost, p => !p.Restricted, req.HandCardId != null ? State.Players[req.PlayerIndex].Life : 0))
+        var legal = PayingPiles(req.PlayerIndex, spell);
+        int life = req.HandCardId != null ? State.Players[req.PlayerIndex].Life : 0;
+        if (resp.Convoke is { IsDefaultOrEmpty: false } picks) return CheckConvokeAnswer(req, picks, spell, seen, c => pool.CanPay(c, legal, life), ref left);
+        if (!pool.CanPay(req.Cost, legal, life))
             return $"With these sources the pool would be {FormatPool(pool)}, which can't pay {req.Cost} (601.2h: no partial payment).";
         return null;
     }
@@ -223,8 +241,19 @@ public sealed partial class GameEngine
         => (resp.Chosen.IsDefault ? ImmutableArray<int>.Empty : resp.Chosen).Select(i => req.Options[i]).ToImmutableArray();
 
     /// <summary>The pool once the staged sources are used (for the allocation step that follows).</summary>
-    private static ManaPool Projected(ManaPool pool, ImmutableArray<ManaSourceOption>? chosen)
-        => chosen is { } cs ? cs.Aggregate(pool, (p, o) => Plus(p, o.Produced)) : pool;
+    private ManaPool Projected(ManaPool pool, ImmutableArray<ManaSourceOption>? chosen, int pi)
+        => chosen is { } cs ? cs.Aggregate(pool, (p, o) => WithSource(p, pi, o)) : pool;
+
+    /// <summary>The pool with one source's mana added exactly as CommitSources will add it: its tags too (106.6, 500.5).</summary>
+    private ManaPool WithSource(ManaPool pool, int pi, ManaSourceOption s)
+    {
+        if (s.Type == PriorityActionType.ActivateManaAbility || !TryAbility(s.ObjectId, s.AbilityIndex, out _, out var def, out var ab)) return Plus(pool, s.Produced);
+        foreach (var (col, n, tag) in SourceAdds(pi, s, def, ab)) pool = tag == null ? pool.Add(col, n) : pool.AddTagged(tag with { Color = col, Count = n });
+        return pool;
+    }
+
+    /// <summary>Which tagged mana may pay (601.2h): for a spell its spend restrictions decide (D72); for anything else no restricted mana.</summary>
+    private Func<ManaPile, bool> PayingPiles(int pi, CardDefinition? spell) => spell == null ? p => !p.Restricted : SpendLegal(pi, spell);
 
     /// <summary>Whether every staged source can still be used as staged (a leave can take one away).</summary>
     private bool StagedSourcesLive(int pi, ImmutableArray<ManaSourceOption>? chosen, int? exclude)
@@ -254,20 +283,20 @@ public sealed partial class GameEngine
                 Append(new ManaAddedEvent(0, pi, abs[s.AbilityIndex].Color, 1));
                 continue;
             }
-            if (!TryAbility(s.ObjectId, s.AbilityIndex, out _, out _, out var ab))
+            if (!TryAbility(s.ObjectId, s.AbilityIndex, out _, out var def, out var ab))
                 throw new InvalidOperationException($"staged mana source {s.ObjectId}#{s.AbilityIndex} vanished (checked when staged)");
             Append(new ManaAbilityActivatedEvent(0, pi, s.ObjectId, ab.Index, ab.OncePerTurn));
             if (ab.Costs.Tap) Append(new ObjectTappedEvent(0, s.ObjectId, true));
-            var adds = SourceAdds(pi, s, ab);
+            var adds = SourceAdds(pi, s, def, ab);
             if (!ab.Costs.SacrificeSelf)
             {
-                foreach (var (col, n) in adds) Append(new ManaAddedEvent(0, pi, col, n));
+                foreach (var (col, n, tag) in adds) Append(new ManaAddedEvent(0, pi, col, n, tag));
                 RollWithMana(pi, ab);
                 continue;
             }
             // 605.3b: the mana ability's costs are paid (the sacrifice is routed, I6), then it resolves and adds its mana.
             MoveZone(s.ObjectId, Zone.Graveyard, null, "sacrificed (cost)",
-                tail: new StagedSourcesTail(pi, adds, sources.RemoveRange(0, i + 1), then));
+                tail: new StagedSourcesTail(pi, adds, sources.RemoveRange(0, i + 1), then, ab));
             return !Paused(); // the tail ran the rest of the chain (or rides the staged move)
         }
         return RunTail(then, null);
@@ -275,9 +304,9 @@ public sealed partial class GameEngine
 
     /// <summary>The mana one staged source adds, effect by effect: the option's colour choice where the effect offers more than one
     /// colour (read before the source's costs are paid; 605.3b, the choice was made when the source was staged).</summary>
-    private ImmutableArray<(ManaColor Color, int Amount)> SourceAdds(int pi, ManaSourceOption s, ActivatedDef ab)
+    private ImmutableArray<(ManaColor Color, int Amount, ManaPile? Tag)> SourceAdds(int pi, ManaSourceOption s, CardDefinition def, ActivatedDef ab)
     {
-        var b = ImmutableArray.CreateBuilder<(ManaColor, int)>();
+        var b = ImmutableArray.CreateBuilder<(ManaColor, int, ManaPile?)>();
         foreach (var e0 in ab.Effects)
         {
             var e = WithCount(e0, pi, s.ObjectId); // E10
@@ -286,7 +315,7 @@ public sealed partial class GameEngine
                 : e.CouldProduce is string cps ? CouldProduceColors(cps, pi, s.ObjectId) // 0.3.38 (106.7)
                 : e.Choice is { Length: > 1 } ch ? ch : null;
             var col = opts is { Length: > 1 } ? s.Choice!.Value : opts?[0] ?? e.Color ?? e.Choice!.Value[0];
-            b.Add((col, e.Value));
+            b.Add((col, e.Value, (TestConvokeAblation & ConvokeAblation.TagLost) != 0 ? null : PileFor(e, def.Id, ab.Index, s.ObjectId))); // tagged as its own activation tags it (106.6)
         }
         return b.ToImmutable();
     }
@@ -296,9 +325,10 @@ public sealed partial class GameEngine
     private bool RunStagedSourcesTail(StagedSourcesTail t)
     {
         // 800.4a: the payer of a payment during resolution left while the sacrifice waited on a choice: no mana, no further source.
-        if (t.Then is ResolutionPayTail && !State.Players[t.Player].IsAlive) return RunTail(t.Then, null);
-        foreach (var (col, n) in t.Adds) Append(new ManaAddedEvent(0, t.Player, col, n));
-        var rest = t.Then is ResolutionPayTail ? t.Rest.Where(s => State.Objects.ContainsKey(s.ObjectId)).ToImmutableArray() : t.Rest; // a source that left with its owner
+        if (t.Then is ResolutionPayTail or CastPayTail && !State.Players[t.Player].IsAlive) return RunTail(t.Then, null);
+        foreach (var (col, n, tag) in t.Adds) Append(new ManaAddedEvent(0, t.Player, col, n, tag));
+        RollWithMana(t.Player, t.Ability); // 605.3b
+        var rest = t.Then is ResolutionPayTail or CastPayTail ? t.Rest.Where(s => State.Objects.ContainsKey(s.ObjectId)).ToImmutableArray() : t.Rest; // a source that left with its owner
         return CommitSources(t.Player, rest, t.Then);
     }
 
@@ -312,13 +342,14 @@ public sealed partial class GameEngine
         int p = Pending.PlayerIndex;
         if (_cast is { } c && Pending is ManaSourcesRequest or ManaPaymentRequest)
         {
-            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, null)).SequenceEqual(ms.Options)
-                : !StagedSourcesLive(p, c.ManaSources, null);
-            if (!stale) return;
             var def = Cards.Get(c.DefinitionId);
             var cost = c.LockedCost ?? TotalCastCost(def, c.Targets, p, c.HandCardId);
-            if (!AffordableWithSources(p, cost, null)) { _cast = null; Pending = null; return; }
-            _cast = c with { ManaSources = null };
+            var taps = ConvokeOptions(p, def, cost);
+            bool stale = Pending is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(p, null)).SequenceEqual(ms.Options) || !taps.SequenceEqual(ms.Convoke ?? ImmutableArray<ConvokeOption>.Empty)
+                : !StagedSourcesLive(p, c.ManaSources, null) || !c.Convoke.All(taps.Contains);
+            if (!stale) return;
+            if (!CastAffordable(p, def, cost, out _, out _)) { _cast = null; Pending = null; return; }
+            _cast = c with { ManaSources = null, Convoke = ImmutableArray<ConvokeOption>.Empty, CostLeft = null };
             RequestManaPayment(p, c.HandCardId, def, c.Targets);
         }
         else if (_activation is { } a && Pending is ManaSourcesRequest or AbilityManaPaymentRequest
@@ -341,8 +372,8 @@ public sealed partial class GameEngine
         if (req.HandCardId is int hand)
         {
             if (_cast == null || _cast.HandCardId != hand) return SubmitResult.Fail("No matching cast in progress (stale mana-source request).");
-            if (CheckSourcesAnswer(req, resp, null) is string why) return SubmitResult.Fail(why);
-            _cast = _cast with { ManaSources = ChosenOptions(req, resp) };
+            if (CheckSourcesAnswer(req, resp, null, Cards.Get(_cast.DefinitionId), out var left) is string why) return SubmitResult.Fail(why);
+            _cast = _cast with { ManaSources = ChosenOptions(req, resp), Convoke = PickedTaps(req, resp), CostLeft = resp.Convoke is { IsDefaultOrEmpty: false } ? left : null };
             return RequestManaPayment(req.PlayerIndex, hand, Cards.Get(_cast.DefinitionId), _cast.Targets);
         }
         if (req.SourceStackId != null) return SubmitResolutionSources(req, resp); // E8b
@@ -352,7 +383,7 @@ public sealed partial class GameEngine
         if (!TryAbility(a.SourceObjectId, a.AbilityIndex, out _, out _, out var ab))
             return SubmitResult.Fail("The activation's source is gone.");
         ab = AsChosen(a, ab); // E9a
-        if (CheckSourcesAnswer(req, resp, PaymentExclude(a.SourceObjectId, ab)) is string why2) return SubmitResult.Fail(why2);
+        if (CheckSourcesAnswer(req, resp, PaymentExclude(a.SourceObjectId, ab), null, out _) is string why2) return SubmitResult.Fail(why2);
         _activation = a with { ManaSources = ChosenOptions(req, resp) };
         return ContinueActivationChoices();
     }

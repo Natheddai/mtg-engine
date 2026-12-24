@@ -358,7 +358,7 @@ public sealed partial class GameEngine
                 Pending = sr;
                 return SubmitResult.Success();
             }
-            var pool = Projected(State.Players[a.Player].Mana, a.ManaSources);
+            var pool = Projected(State.Players[a.Player].Mana, a.ManaSources, a.Player);
             var allocs = ManaAllocations(pool, cost);
             if (allocs.Length > 1)
             {
@@ -761,7 +761,7 @@ public sealed partial class GameEngine
                         Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, ImmutableArray<ManaColor>.Empty, combos);
                         return false;
                     }
-                    AddCombination(ctl, combos[0], PileFor(e, run.DefId, run.AbilityIndex));
+                    AddCombination(ctl, combos[0], PileFor(e, run.DefId, run.AbilityIndex, src));
                     return RunTail(next, null);
                 }
                 if (e.CouldProduce is string cpSel) // 0.3.38 (v0.27, 106.7): the colours those permanents could produce, read now
@@ -774,7 +774,7 @@ public sealed partial class GameEngine
                         Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, cp);
                         return false;
                     }
-                    Append(new ManaAddedEvent(0, ctl, cp[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex)));
+                    Append(new ManaAddedEvent(0, ctl, cp[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex, src)));
                     return RunTail(next, null);
                 }
                 if (e.FromCommanderIdentity)
@@ -795,7 +795,7 @@ public sealed partial class GameEngine
                         Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, opts);
                         return false;
                     }
-                    Append(new ManaAddedEvent(0, ctl, opts[0], e.Value));
+                    Append(new ManaAddedEvent(0, ctl, opts[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex, src)));
                     return RunTail(next, null);
                 }
                 if (e.Choice is { Length: > 1 } choice)
@@ -805,7 +805,7 @@ public sealed partial class GameEngine
                     Pending = new ManaChoiceRequest(NextReq(), ctl, src, run.AbilityIndex, e.Value, choice.ToImmutableArray());
                     return false;
                 }
-                Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice!.Value[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex)));
+                Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice!.Value[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex, src)));
                 return RunTail(next, null);
             case CardEffect.GrantKeyword when e.Word == "you": // 702.11c
                 if (!ctlGone) Append(new PlayerHexproofEvent(0, ctl, true));
@@ -909,7 +909,7 @@ public sealed partial class GameEngine
         if (resp.OptionIndex < 0 || resp.OptionIndex >= count) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
         _manaChoice = null;
         Pending = null;
-        var tag = PileFor(mc.Effect, mc.Run.DefId, mc.Run.AbilityIndex);
+        var tag = PileFor(mc.Effect, mc.Run.DefId, mc.Run.AbilityIndex, mc.Run.SourceId);
         if (req.Combinations is { } cs2) AddCombination(req.PlayerIndex, cs2[resp.OptionIndex], tag);
         else Append(new ManaAddedEvent(0, req.PlayerIndex, req.Options[resp.OptionIndex], req.Amount, tag));
         RunTail(mc.Next, null);

@@ -13,23 +13,38 @@ internal static class ManaSourcesBot
 {
     internal static ManaSourcesResponse Respond(ManaSourcesRequest q, Random? rng)
     {
+        if (MostTaps && q.Convoke != null) return new ManaSourcesResponse(q.RequestId, q.PlayerIndex, ImmutableArray<int>.Empty) { Convoke = Taps(q, Enumerable.Range(0, q.Convoke.Value.Length), 1000, new HashSet<int>()).Picks };
         if (rng != null)
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 var used = new HashSet<int>();
                 var pick = new List<int>();
+                var (taps, cost) = q.Convoke is { } cv ? Taps(q, Enumerable.Range(0, cv.Length).OrderBy(_ => rng.Next()).ToList(), rng.Next(5), used) : (default, q.Cost); // D97: up to four permanents tapped, the rest in mana
                 var pool = q.Pool;
                 foreach (var i in Enumerable.Range(0, q.Options.Length).OrderBy(_ => rng.Next()).ToList())
                 {
-                    if (pool.CanPay(q.Cost)) break;
+                    if (pool.CanPay(cost)) break;
                     if (!used.Add(q.Options[i].ObjectId)) continue;
                     pick.Add(i);
                     var p = q.Options[i].Produced;
                     pool = new ManaPool(pool.White + p.White, pool.Blue + p.Blue, pool.Black + p.Black, pool.Red + p.Red, pool.Green + p.Green, pool.Colorless + p.Colorless);
                 }
-                if (pool.CanPay(q.Cost)) return new ManaSourcesResponse(q.RequestId, q.PlayerIndex, pick.ToImmutableArray());
+                if (pool.CanPay(cost)) return new ManaSourcesResponse(q.RequestId, q.PlayerIndex, pick.ToImmutableArray()) { Convoke = taps.IsDefaultOrEmpty ? null : taps };
             }
-        return new ManaSourcesResponse(q.RequestId, q.PlayerIndex, q.Suggested);
+        return new ManaSourcesResponse(q.RequestId, q.PlayerIndex, q.Suggested) { Convoke = q.SuggestedConvoke };
+    }
+    /// <summary>Set by check-card (D97): tap as many permanents as the cost has room for.</summary>
+    [ThreadStatic] internal static bool MostTaps;
+    private static (ImmutableArray<int> Picks, ManaCost Left) Taps(ManaSourcesRequest q, IEnumerable<int> order, int most, HashSet<int> used)
+    {
+        var picks = ImmutableArray<int>.Empty; var left = q.Cost;
+        foreach (int i in order)
+        {
+            if (picks.Length >= most) break;
+            if (used.Contains(q.Convoke!.Value[i].ObjectId) || GameEngine.LeftAfter(q.Cost, picks.Add(i).Sort().Select(k => q.Convoke.Value[k])) is not { Count: > 0 } ways) continue;
+            picks = picks.Add(i); left = ways[0]; used.Add(q.Convoke.Value[i].ObjectId);
+        }
+        return (picks, left);
     }
 }
 

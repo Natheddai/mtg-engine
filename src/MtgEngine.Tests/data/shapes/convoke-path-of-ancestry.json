@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "0.43",
+  "cards": [
+    {
+      "id": "path_of_ancestry",
+      "oracleId": "path_of_ancestry",
+      "name": "Path of Ancestry",
+      "types": [
+        "Land"
+      ],
+      "entersTapped": true,
+      "text": "This land enters tapped.\n{T}: Add one mana of any color in your commander's color identity. When that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+      "abilities": [
+        {
+          "kind": "activated",
+          "costs": [
+            {
+              "cost": "tap"
+            }
+          ],
+          "effects": [
+            {
+              "node": "addManaIdentity",
+              "target": {
+                "of": "player",
+                "controller": "you"
+              },
+              "rider": {
+                "spentOn": {
+                  "of": "spell",
+                  "types": [
+                    "Creature"
+                  ],
+                  "sharesTypeWith": "commander"
+                },
+                "effects": [
+                  {
+                    "node": "scry",
+                    "count": 1,
+                    "target": {
+                      "of": "player",
+                      "controller": "you"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

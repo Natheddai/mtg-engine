@@ -87,7 +87,7 @@ public sealed partial class GameEngine
         while (hi - lo > 1) { int mid = (lo + hi) / 2; if (pays(mid)) lo = mid; else hi = mid; }
         return lo;
     }
-    private static string XText(string name, int most) => $"Choose X for {name}: 0 to {most}. Counted: the mana in your pool and what your lands and other simple mana sources can make; make other mana first.";
+    private static string XText(string name, int most, TapToPay? taps = null) => $"Choose X for {name}: 0 to {most}. Counted: the mana in your pool and what your lands and other simple mana sources can make{(taps == null ? "" : $", and the untapped {(taps.ForColour ? "creatures" : "artifacts")} you control, which can be tapped to help pay")}; make other mana first.";
 
     private ChooseXRequest CastXRequest(int player, int cardId, CardDefinition def)
     {
@@ -96,7 +96,7 @@ public sealed partial class GameEngine
         var best = !Costs.TargetDependentReduction(State, Cards, player, def) ? ImmutableArray<TargetOption>.Empty
             : (def.Modal is { } m ? _cast!.Modes!.Value.Select(i => m.Modes[i].Spell!) : new[] { def }).Where(v => v.NeedsTargets).SelectMany(v => LegalTargetOptions(v, player)).ToImmutableArray();
         int most = GreatestX(x => Pays(x, ImmutableArray<Target>.Empty) || best.Any(t => Pays(x, ImmutableArray.Create(new Target(t.Type, t.Id)))));
-        return new ChooseXRequest(NextReq(), player, cardId, -1, 0, most, def.Cost!, XText(def.Name, most)) { Cancelable = true, SpellObjectId = cardId };
+        return new ChooseXRequest(NextReq(), player, cardId, -1, 0, most, def.Cost!, XText(def.Name, most, TapRuleOf(def))) { Cancelable = true, SpellObjectId = cardId };
     }
 
     private ChooseXRequest AbilityXRequest(PendingActivation a, CardDefinition def, ActivatedDef ab)

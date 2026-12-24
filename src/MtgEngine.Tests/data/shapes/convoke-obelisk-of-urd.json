@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "0.43",
+  "cards": [
+    {
+      "id": "obelisk_of_urd",
+      "oracleId": "obelisk_of_urd",
+      "name": "Obelisk of Urd",
+      "manaCost": "{6}",
+      "types": [
+        "Artifact"
+      ],
+      "text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAs this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2.",
+      "keywords": [
+        "convoke"
+      ],
+      "abilities": [
+        {
+          "kind": "replacement",
+          "replaces": {
+            "event": "entersBattlefield",
+            "scope": "self"
+          },
+          "instead": {
+            "node": "choose",
+            "choose": "creatureType"
+          },
+          "duration": "indefinite"
+        },
+        {
+          "kind": "static",
+          "affected": {
+            "of": "permanent",
+            "mode": "each",
+            "controller": "you",
+            "types": [
+              "Creature"
+            ],
+            "subtypes": [
+              {
+                "chosen": "creatureType"
+              }
+            ]
+          },
+          "duration": "whileSourceRemains",
+          "static": "modifyPT",
+          "power": 2,
+          "toughness": 2
+        }
+      ]
+    }
+  ]
+}

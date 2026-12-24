@@ -218,7 +218,15 @@ public sealed record ManaSourcesRequest(int RequestId, int PlayerIndex, ManaCost
 {
     /// <summary>E8b (118.12, 608.2g): set = a payment made as this stack item resolves (HandCardId and AbilityIndex are null); can't be cancelled.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SourceStackId { get; init; }
+    /// <summary>1.19.0 (D97; 702.51a, 702.126a): for a spell with convoke or improvise, the ways to tap a permanent instead of paying mana; null when there are none.
+    /// The answer names them by index in Convoke, at most one for each permanent, and none that is also used for mana.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<ConvokeOption>? Convoke { get; init; }
+    /// <summary>1.19.0 (D97): beside Suggested, indices into Convoke: the two together always pay.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? SuggestedConvoke { get; init; }
 }
+
+/// <summary>1.19.0 (D97; 702.51a): one untapped permanent and what tapping it pays for: one mana of the colour, or {1} (null).</summary>
+public sealed record ConvokeOption(int ObjectId, ManaColor? Pays);
 
 /// <summary>0.3.2: choose the color of mana an ability adds ("add one mana of any color", "add {R} or {W}"), asked as the ability
 /// resolves (605.3b), after its costs. Options are every color it can add; Amount is how many of that color.</summary>
@@ -431,7 +439,11 @@ public sealed record PriorityActionResponse(int RequestId, int PlayerIndex, Prio
 public sealed record AbilityTargetsResponse(int RequestId, int PlayerIndex, ImmutableArray<Target> Targets) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityCostChoiceResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record AbilityManaPaymentResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
-public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex); // 0.3.34
+public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Chosen) : DecisionResponse(RequestId, PlayerIndex) // 0.3.34
+{
+    /// <summary>1.19.0 (D97): indices into the request's Convoke: the permanents tapped to help pay. Left out: none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? Convoke { get; init; }
+}
 /// <summary>0.3.40 (PlayerApi 1.4.0, D75): back out of the cast or activation the pending request belongs to. Accepted only when the
 /// request has Cancelable = true; nothing is committed, and the same player gets priority again (734.2). Logged (I8).</summary>
 public sealed record CancelResponse(int RequestId, int PlayerIndex) : DecisionResponse(RequestId, PlayerIndex);

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "0.43",
+  "cards": [
+    {
+      "id": "the_wandering_rescuer",
+      "oracleId": "the_wandering_rescuer",
+      "name": "The Wandering Rescuer",
+      "manaCost": "{3}{W}{W}",
+      "colorIdentity": [
+        "W"
+      ],
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Creature"
+      ],
+      "subtypes": [
+        "Human",
+        "Samurai",
+        "Noble"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "text": "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDouble strike\nOther tapped creatures you control have hexproof.",
+      "keywords": [
+        "convoke",
+        "double_strike",
+        "flash"
+      ],
+      "abilities": [
+        {
+          "kind": "static",
+          "affected": {
+            "of": "permanent",
+            "mode": "each",
+            "controller": "you",
+            "types": [
+              "Creature"
+            ],
+            "other": true,
+            "state": [
+              "tapped"
+            ]
+          },
+          "duration": "whileSourceRemains",
+          "static": "grantKeyword",
+          "keyword": "hexproof"
+        }
+      ]
+    }
+  ]
+}
