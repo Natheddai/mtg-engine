@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.67, ruling ENGINE-2026-12-24-left-over-cards: other ways to pay for a spell (overload, flashback, its mana value), and suggested payments that keep your life (schema v0.44, D101)
+## [Unreleased] — 0.3.68, ruling ENGINE-2026-12-24-left-over-cards, slice 2: an ordering question says what each item is; mana in any combination of colours (schema v0.44, D102)
+- Klauth, Crucible of the Spirit Dragon; a Samurai with {X} under Kentaro: `reports/2026-12-24-71fa7e2.md`.
+
+## 0.3.67, ruling ENGINE-2026-12-24-left-over-cards: other ways to pay for a spell (overload, flashback, its mana value), and suggested payments that keep your life (schema v0.44, D101)
 - Winds of Abandon, Kentaro, Prismatic Strands: `reports/2026-12-24-93e500b.md`.
 
 ## 0.3.66, ruling ENGINE-2026-12-24-cast-while-resolving: casting a spell while another resolves, sources that left play keep their colour, and attack costs with many symbols (schema v0.44, D100)
