@@ -1432,10 +1432,10 @@ public static partial class FuzzTests
     /// <summary>Modes (D95): the shape files "modes-" are only in these decks (seed % 8 == 3), with creatures, targets for each mode and mana.</summary>
     private const string ModesShapes = ShapePrefix + "modes-";
     /// <summary>{X} costs (D96): the shape files "x-" are only in these decks (seed % 8 == 0), with creatures, targets and mana for a large X.</summary>
-    /// <summary>Convoke (D97): the shape files "convoke-" are only in these games (seed % 16 == 7), where every player has the Rescuer as commander, so Path makes {W} and scries.</summary>
+    /// <summary>Convoke (D97): the shape files "convoke-" are only in these games (seed % 16 == 15; 7 holds the only paused activation), where every player has the Rescuer as commander, so Path makes {W} and scries.</summary>
     private const string ConvokeShapes = ShapePrefix + "convoke-";
     private static readonly string[] ConvokeDeck = new[] { (ConvokeShapes + "obelisk-of-urd", 5), (ConvokeShapes + "path-of-ancestry", 6), ("fz_warded", 6), ("fz_shot", 2), ("plateau", 6) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
-    private static bool ConvokeGame(ulong seed, int? players) => seed % 16 == 7 && !TestExcludeShapes && players == null;
+    private static bool ConvokeGame(ulong seed, int? players) => seed % 16 == 15 && !TestExcludeShapes && players == null;
     private const string XShapes = ShapePrefix + "x-";
     private static readonly string[] XDeck = new[] { (XShapes + "magmaquake", 4), (XShapes + "tyvars-stand", 4), (XShapes + "klauths-will", 4), (XShapes + "green-suns-twilight", 4), ("mountain", 9), ("forest", 11) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static readonly string[] ModesDeck = new[] { (ModesShapes + "return-to-nature", 4), (ModesShapes + "umezawas-jitte", 4), (ModesShapes + "tarrasque", 3), (ModesShapes + "dawns-truce", 4), ("plateau", 6), ("forest", 8) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();

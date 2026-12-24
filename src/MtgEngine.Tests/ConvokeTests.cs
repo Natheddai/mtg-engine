@@ -24,6 +24,12 @@ public static class ConvokeTests
     private const string Tap = "{\"cost\":\"tap\"}", Sac = "{\"cost\":\"sacrifice\",\"selector\":{\"self\":true}}";
     internal static readonly string[] Files = { "obelisk-of-urd", "the-wandering-rescuer", "path-of-ancestry" };
     private const string Obelisk = "obelisk_of_urd", Rescuer = "the_wandering_rescuer", Path = "path_of_ancestry";
+    private static readonly string FiliAndKili = "{\"id\":\"fili_and_kili\",\"oracleId\":\"fili_and_kili\",\"name\":\"Fíli and Kíli, Joyous\",\"text\":\"Haste\\n{T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.\",\"manaCost\":\"{2}{R}\",\"supertypes\":[\"Legendary\"],\"types\":[\"Creature\"],\"subtypes\":[\"Dwarf\",\"Bard\"],\"power\":3,\"toughness\":3,\"keywords\":[\"haste\"],\"abilities\":["
+            + Makes("R", Tap, ",\"amount\":2,\"spendOnly\":{\"cast\":{\"of\":\"spell\",\"anySubtypes\":[\"Dwarf\",\"Equipment\",\"Saga\"]}}") + "]}";
+    private static readonly string CarnelianOrb = "{\"id\":\"carnelian_orb\",\"oracleId\":\"carnelian_orb\",\"name\":\"Carnelian Orb of Dragonkind\",\"text\":\"{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of turn.\",\"manaCost\":\"{2}{R}\",\"types\":[\"Artifact\"],\"abilities\":["
+            + Makes("R", Tap, ",\"rider\":{\"spentOn\":{\"of\":\"spell\",\"types\":[\"Creature\"],\"subtypes\":[\"Dragon\"]},\"grantKeyword\":\"haste\",\"duration\":\"untilEndOfTurn\"}") + "]}";
+    private static readonly string HavenDragon = "{\"id\":\"haven_dragon\",\"oracleId\":\"haven_dragon\",\"name\":\"Haven, two of its three abilities\",\"types\":[\"Land\"],\"abilities\":[" + Makes("C", Tap) + ","
+            + Makes("W", Tap, ",\"orColors\":[\"U\",\"B\",\"R\",\"G\"],\"spendOnly\":{\"cast\":{\"of\":\"spell\",\"types\":[\"Creature\"],\"subtypes\":[\"Dragon\"]}}") + "]}";
     private static readonly string[] Extra =
     {
         Body("v_w", "{W}"), Body("v_g", "{G}"), Body("v_wg", "{W}{G}"), Body("v_none", "{0}"), Body("v_big", "{W}", 5), Body("v_sam", "{W}", 1, ",\"subtypes\":[\"Samurai\"]"),
@@ -33,13 +39,7 @@ public static class ConvokeTests
         C("v_imp", "Instant", ",\"keywords\":[\"improvise\"]" + Sp("\"targets\":\"none\",\"effects\":[" + Gain("3") + "]"), "{3}{U}"), C("v_rock", "Artifact", ""),
         C("v_petal", "Artifact", ",\"abilities\":[" + Makes("R", Sac) + "]"), C("v_less", "Enchantment", ",\"abilities\":[{\"kind\":\"costModifier\",\"appliesTo\":\"spell\",\"direction\":\"reduce\",\"amount\":{\"mana\":\"{2}\"},\"affected\":{\"of\":\"spell\"}}]"),
         C("v_see", "Enchantment", ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"becomesTapped\",\"source\":{\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}},\"effects\":[" + Gain("1") + "]}]"),
-        // step 1: the real cards, whole
-        "{\"id\":\"fili_and_kili\",\"oracleId\":\"fili_and_kili\",\"name\":\"Fíli and Kíli, Joyous\",\"manaCost\":\"{2}{R}\",\"supertypes\":[\"Legendary\"],\"types\":[\"Creature\"],\"subtypes\":[\"Dwarf\",\"Bard\"],\"power\":3,\"toughness\":3,\"keywords\":[\"haste\"],\"abilities\":["
-            + Makes("R", Tap, ",\"amount\":2,\"spendOnly\":{\"cast\":{\"of\":\"spell\",\"anySubtypes\":[\"Dwarf\",\"Equipment\",\"Saga\"]}}") + "]}",
-        "{\"id\":\"carnelian_orb\",\"oracleId\":\"carnelian_orb\",\"name\":\"Carnelian Orb of Dragonkind\",\"manaCost\":\"{2}{R}\",\"types\":[\"Artifact\"],\"abilities\":["
-            + Makes("R", Tap, ",\"rider\":{\"spentOn\":{\"of\":\"spell\",\"types\":[\"Creature\"],\"subtypes\":[\"Dragon\"]},\"grantKeyword\":\"haste\",\"duration\":\"untilEndOfTurn\"}") + "]}",
-        "{\"id\":\"haven_dragon\",\"oracleId\":\"haven_dragon\",\"name\":\"Haven of the Spirit Dragon\",\"types\":[\"Land\"],\"abilities\":[" + Makes("C", Tap) + ","
-            + Makes("W", Tap, ",\"orColors\":[\"U\",\"B\",\"R\",\"G\"],\"spendOnly\":{\"cast\":{\"of\":\"spell\",\"types\":[\"Creature\"],\"subtypes\":[\"Dragon\"]}}") + "]}",
+        FiliAndKili, CarnelianOrb, HavenDragon, // step 1: the real cards; Haven of the Spirit Dragon without its third ability, so under a made-up name
         Body("v_dwarf", "{1}{R}{R}", 2, ",\"subtypes\":[\"Dwarf\"]"), Body("v_cvdwarf", "{1}{R}{R}{W}", 2, Cv + ",\"subtypes\":[\"Dwarf\"]"), Body("v_xdwarf", "{X}{R}", 2, ",\"subtypes\":[\"Dwarf\"]"), Body("v_dragon", "{2}{R}", 4, ",\"subtypes\":[\"Dragon\"]"),
         C("v_gun", "Artifact", ",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}],\"effects\":[" + Gain("1") + "]}]"),
         // Path of Ancestry

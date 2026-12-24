@@ -897,8 +897,8 @@ public sealed partial class GameEngine
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
             case CastTail ct:
-                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
-                QueueSpentRiders(ct, _log[^1].Seq); // D97 (603.7a)
+                var castEv = Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
+                QueueSpentRiders(ct, castEv.Seq); // D97 (603.7a)
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):

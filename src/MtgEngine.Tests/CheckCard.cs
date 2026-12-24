@@ -947,7 +947,7 @@ public static class CheckCard
             + (sub == "" ? "" : ",\"subtypes\":[\"" + sub + "\"]") + (type == "Creature" ? ",\"power\":1,\"toughness\":3" : "") + "}]}").All.First();
         var view = new CharView(0, blank.Types ?? new List<string>(), (blank.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList(), Array.Empty<string>(), false);
         if (!blank.Supported || !Selectors.Matches(t.Source with { Controller = null, Other = false }, new Candidate(CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0))) return null;
-        var eng = NewGame(new CardDatabase(db.All.Append(blank)), LandDeck(def.Cost, 20).Concat(TestHelpers.Deck((def.Id, 4), (blank.Id, 6))).ToList(), 2005);
+        var eng = NewGame(new CardDatabase(db.All.Append(blank)), LandDeck(def.Cost, 20).Concat(TestHelpers.Deck((def.Id, 4), (blank.Id, 6))).ToList(), 2005, oppDeck: t.Source.Controller == "opponent" ? OppDeck.Concat(TestHelpers.Deck((blank.Id, 6))).ToList() : null); // the entry must be the opponent's for "an opponent controls"
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         SetupPaid(eng, 0, def.Id);

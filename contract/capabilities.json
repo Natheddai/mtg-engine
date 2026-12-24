@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.62",
+  "engine": "0.3.63",
   "dsl": "0.43",
   "dslAccepted": [
     "0.1",
@@ -105,6 +105,7 @@
     "cant_attack",
     "cant_be_blocked",
     "cant_block",
+    "convoke",
     "deathtouch",
     "defender",
     "double_strike",
@@ -113,6 +114,7 @@
     "flying",
     "haste",
     "hexproof",
+    "improvise",
     "indestructible",
     "lifelink",
     "menace",
@@ -125,6 +127,8 @@
   ],
   "keywordsSince": {
     "cant_be_blocked": "0.25",
+    "convoke": "0.43",
+    "improvise": "0.43",
     "shroud": "0.25",
     "storied": "0.38"
   },
@@ -1471,6 +1475,21 @@
         "faces"
       ]
     },
+    "riderEffects": {
+      "since": "0.43",
+      "effects": {
+        "draw": "count",
+        "gainLife": "amount",
+        "scry": "count"
+      },
+      "target": "you",
+      "least": 1,
+      "most": 3,
+      "without": [
+        "duration",
+        "grantKeyword"
+      ]
+    },
     "manaPatternHybrid": {
       "pattern": "^(\\{([0-9]\u002B|[WUBRGC]|[WUBRG]/[WUBRG]|2/[WUBRG])\\})\u002B$",
       "since": "0.27"
@@ -1609,8 +1628,18 @@
       "fieldsSince": {
         "anyTypes": "0.38",
         "attachedBy": "0.38",
-        "token": "0.38"
-      }
+        "token": "0.38",
+        "state": "0.43"
+      },
+      "states": [
+        "tapped",
+        "untapped"
+      ],
+      "stateNodes": [
+        "grantAbility",
+        "grantKeyword",
+        "modifyPT"
+      ]
     },
     "selfOrAnother": {
       "since": "0.38",
@@ -1957,6 +1986,8 @@
           "since": "0.27",
           "valuesSince": {
             "cant_be_blocked": "0.25",
+            "convoke": "0.43",
+            "improvise": "0.43",
             "shroud": "0.25",
             "storied": "0.38"
           }
@@ -2803,6 +2834,8 @@
           "since": "0.25",
           "valuesSince": {
             "cant_be_blocked": "0.25",
+            "convoke": "0.43",
+            "improvise": "0.43",
             "shroud": "0.25",
             "storied": "0.38"
           }
@@ -2873,6 +2906,8 @@
           "since": "0.27",
           "valuesSince": {
             "cant_be_blocked": "0.25",
+            "convoke": "0.43",
+            "improvise": "0.43",
             "shroud": "0.25",
             "storied": "0.38"
           }
@@ -3100,6 +3135,18 @@
           "positionsSince": {
             "staticAffected": "0.25"
           }
+        },
+        "sharesTypeWith": {
+          "type": "enum",
+          "values": [
+            "commander"
+          ],
+          "valuesFrom": null,
+          "positions": [
+            "spellSpent"
+          ],
+          "sub": null,
+          "since": "0.43"
         },
         "state": {
           "type": "enumlist",
@@ -4917,7 +4964,9 @@
               "protection": "0.25",
               "cant_be_blocked": "0.25",
               "shroud": "0.25",
-              "storied": "0.38"
+              "storied": "0.38",
+              "convoke": "0.43",
+              "improvise": "0.43"
             }
           },
           "from": {
@@ -5572,10 +5621,13 @@
                   "ward"
                 ],
                 "nonEmpty": false,
+                "requiredUnless": "effects",
                 "valuesSince": {
                   "cant_be_blocked": "0.25",
                   "shroud": "0.25",
-                  "storied": "0.38"
+                  "storied": "0.38",
+                  "convoke": "0.43",
+                  "improvise": "0.43"
                 }
               },
               "duration": {
@@ -5584,7 +5636,14 @@
                 "values": [
                   "untilEndOfTurn"
                 ],
-                "nonEmpty": false
+                "nonEmpty": false,
+                "requiredUnless": "effects"
+              },
+              "effects": {
+                "type": "riderEffects",
+                "required": false,
+                "nonEmpty": false,
+                "since": "0.43"
               }
             },
             "since": "0.27"
@@ -5690,6 +5749,70 @@
             "required": true,
             "position": "target",
             "nonEmpty": false
+          },
+          "rider": {
+            "type": "object",
+            "required": false,
+            "nonEmpty": false,
+            "fields": {
+              "spentOn": {
+                "type": "selector",
+                "required": true,
+                "position": "spellSpent",
+                "nonEmpty": false
+              },
+              "grantKeyword": {
+                "type": "enum",
+                "required": true,
+                "values": [
+                  "cant_attack",
+                  "cant_be_blocked",
+                  "cant_block",
+                  "deathtouch",
+                  "defender",
+                  "double_strike",
+                  "first_strike",
+                  "flash",
+                  "flying",
+                  "haste",
+                  "hexproof",
+                  "indestructible",
+                  "lifelink",
+                  "menace",
+                  "reach",
+                  "shroud",
+                  "storied",
+                  "trample",
+                  "vigilance",
+                  "ward"
+                ],
+                "nonEmpty": false,
+                "requiredUnless": "effects",
+                "valuesSince": {
+                  "cant_be_blocked": "0.25",
+                  "shroud": "0.25",
+                  "storied": "0.38",
+                  "convoke": "0.43",
+                  "improvise": "0.43"
+                }
+              },
+              "duration": {
+                "type": "enum",
+                "required": true,
+                "values": [
+                  "untilEndOfTurn"
+                ],
+                "nonEmpty": false,
+                "requiredUnless": "effects"
+              },
+              "effects": {
+                "type": "riderEffects",
+                "required": false,
+                "nonEmpty": false,
+                "since": "0.43"
+              }
+            },
+            "since": "0.43"
           },
           "optional": {
             "type": "bool",
@@ -5894,7 +6017,9 @@
                 "valuesSince": {
                   "cant_be_blocked": "0.25",
                   "shroud": "0.25",
-                  "storied": "0.38"
+                  "storied": "0.38",
+                  "convoke": "0.43",
+                  "improvise": "0.43"
                 }
               },
               "types": {
@@ -6316,7 +6441,9 @@
             "valuesSince": {
               "cant_be_blocked": "0.25",
               "shroud": "0.25",
-              "storied": "0.38"
+              "storied": "0.38",
+              "convoke": "0.43",
+              "improvise": "0.43"
             }
           },
           "name": {
@@ -9097,6 +9224,8 @@
               "cant_be_blocked": "0.25",
               "shroud": "0.25",
               "storied": "0.38",
+              "convoke": "0.43",
+              "improvise": "0.43",
               "protection": "0.39"
             }
           },
@@ -9130,7 +9259,9 @@
             "valuesSince": {
               "cant_be_blocked": "0.25",
               "shroud": "0.25",
-              "storied": "0.38"
+              "storied": "0.38",
+              "convoke": "0.43",
+              "improvise": "0.43"
             }
           },
           "target": {
@@ -9357,7 +9488,9 @@
             "valuesSince": {
               "cant_be_blocked": "0.25",
               "shroud": "0.25",
-              "storied": "0.38"
+              "storied": "0.38",
+              "convoke": "0.43",
+              "improvise": "0.43"
             }
           },
           "target": {

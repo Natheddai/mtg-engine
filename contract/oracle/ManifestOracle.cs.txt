@@ -779,6 +779,17 @@ public sealed class ManifestOracle
             case "object":
                 if (v.ValueKind != JsonValueKind.Object) { Bad("Structure"); break; }
                 if (Prop(spec, "fields", out var nested)) Fields(v, nested, kind, condPos, v, null);
+                if (nested.ValueKind == JsonValueKind.Object && Prop(nested, "spentOn", out _) && Prop(v, "effects", out _) && V.GetProperty("riderEffects").GetProperty("without").EnumerateArray().Any(w => Prop(v, w.GetString()!, out _))) Bad("Unimplemented"); // D97
+                break;
+            case "riderEffects": // D97 (manifest v06.riderEffects): `least` to `most` effects, each exactly its node, its number (1 or more) and target you
+                {
+                    if (v.ValueKind != JsonValueKind.Array) { Bad("Structure"); break; }
+                    var re = V.GetProperty("riderEffects");
+                    bool One(JsonElement x) => x.ValueKind == JsonValueKind.Object && Str(x, "node") is string rn && Prop(re.GetProperty("effects"), rn, out var num) && x.EnumerateObject().Count() == 3
+                        && Prop(x, num.GetString()!, out var cnt) && cnt.ValueKind == JsonValueKind.Number && cnt.TryGetInt32(out int ci) && ci >= 1
+                        && Prop(x, "target", out var tg) && tg.ValueKind == JsonValueKind.Object && tg.EnumerateObject().Count() == 2 && Str(tg, "of") == "player" && Str(tg, "controller") == Str(re, "target");
+                    if (v.GetArrayLength() < re.GetProperty("least").GetInt32() || v.GetArrayLength() > re.GetProperty("most").GetInt32() || !v.EnumerateArray().All(One)) Bad("Unimplemented");
+                }
                 break;
             case "selector":
                 {
@@ -863,6 +874,7 @@ public sealed class ManifestOracle
                     if (ok && w == null && pos == "staticAffected" && V.TryGetProperty("filteredAffected", out var fa) && InVersion(fa) && Str(owner, "static") is string fst
                         && Has(fa.GetProperty("nodes"), fst) && Str(v, "of") == Str(fa, "of") && Str(v, "mode") == Str(fa, "mode")
                         && v.EnumerateObject().All(x => Has(fa.GetProperty("fields"), x.Name) || Prop(fa, "fieldsSince", out var faf) && Prop(faf, x.Name, out var fav) && int.Parse(fav.GetString()!.Split('.')[1]) <= minor)
+                        && (!Prop(v, "state", out var fst2) || Has(fa.GetProperty("stateNodes"), fst) && fst2.ValueKind == JsonValueKind.Array && fst2.GetArrayLength() == 1 && fst2[0].ValueKind == JsonValueKind.String && Has(fa.GetProperty("states"), fst2[0].GetString()!)) // D97
                         && fa.GetProperty("requiredOneOf").EnumerateArray().Any(r => Prop(v, r.GetString()!, out var rv) && rv.ValueKind == JsonValueKind.Array && rv.GetArrayLength() > 0)) break;
                     // 0.3.46 (manifest v06.playerOrPlaneswalker): a dealsDamage recipient "a player or planeswalker", exactly that selector.
                     if (ok && w == null && pos == "damageRecipient" && V.TryGetProperty("playerOrPlaneswalker", out var pp) && InVersion(pp)
