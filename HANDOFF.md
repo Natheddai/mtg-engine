@@ -6,7 +6,7 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.69, `PlayerApi` 1.25.0, .NET 10 (D66). `dist/` at 0.3.69. Last: D103.
 - **DSL:** v0.44, open: the next slice adds to it until it is handed to the compiler. v0.43 is frozen.
-- **Next:** token copies (`ENGINE-2026-12-24-token-copies.md`), then Mystic Forge (left-over ruling; `notes/play-from-exile-walkthrough.md` §7), then the small shapes in the cast-while-resolving ruling. Not: Mosswort Bridge.
+- **Next:** token copies (`ENGINE-2026-12-24-token-copies.md`), then Mystic Forge (`notes/play-from-exile-walkthrough.md` §7), the small shapes in the cast-while-resolving ruling; then the order in `REVIEWER_STATUS.md`.
 - **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played. New cards: own deck.
 - **Play:** a re-pin brings `ChooseXRequest.SourceStackId` (1.25.0), `ChooseManaMixRequest`, `Items` on the two ordering questions, `ChooseXRequest` for counters (1.24.0), `AlternativeCostRequest` kinds `manaValue`, `overload`, `flashback`, cost kind `tap` (1.23.0), `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), and those of 1.14.0 and before (PLAYER_API.md).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
