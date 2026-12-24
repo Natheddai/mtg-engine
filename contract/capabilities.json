@@ -1,6 +1,6 @@
 {
   "engine": "0.3.61",
-  "dsl": "0.42",
+  "dsl": "0.43",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -43,7 +43,8 @@
     "0.39",
     "0.40",
     "0.41",
-    "0.42"
+    "0.42",
+    "0.43"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -4215,7 +4216,7 @@
             ],
             "nonEmpty": false,
             "valuesSince": {
-              "targetCardInGraveyard": "0.42",
+              "targetCardInGraveyard": "0.43",
               "targetArtifactOrCreatureYouControl": "0.14",
               "targetPermanent": "0.31",
               "targetArtifact": "0.31",
@@ -11819,7 +11820,7 @@
       ]
     },
     "modes": {
-      "since": "0.42",
+      "since": "0.43",
       "kinds": [
         "activated",
         "spell"
@@ -12131,7 +12132,7 @@
         {
           "name": "pumpEquipped",
           "kind": "activated",
-          "since": "0.42",
+          "since": "0.43",
           "effects": [
             {
               "node": "pump",
@@ -12148,7 +12149,7 @@
         {
           "name": "exileGraveyardCard",
           "kind": "spell",
-          "since": "0.42",
+          "since": "0.43",
           "effects": [
             {
               "node": "moveZone",
@@ -12161,7 +12162,7 @@
         {
           "name": "preventCombatDamageToYours",
           "kind": "spell",
-          "since": "0.42",
+          "since": "0.43",
           "effects": [
             {
               "node": "preventDamage",
@@ -12187,7 +12188,7 @@
         {
           "name": "pumpAllMustBlock",
           "kind": "spell",
-          "since": "0.42",
+          "since": "0.43",
           "effects": [
             {
               "node": "pump",
@@ -12239,7 +12240,7 @@
         {
           "name": "youAndYoursHexproof",
           "kind": "spell",
-          "since": "0.42",
+          "since": "0.43",
           "effects": [
             {
               "node": "grantKeyword",
@@ -12279,7 +12280,7 @@
         {
           "name": "damageEach",
           "kind": "spell",
-          "since": "0.42",
+          "since": "0.43",
           "effects": [
             {
               "node": "damage",
@@ -12818,8 +12819,8 @@
         "damage.target": "0.36",
         "damage.targetCreatureYouControl": "0.35",
         "destroy.group": "0.41",
-        "destroy.targetArtifact": "0.42",
-        "destroy.targetEnchantment": "0.42",
+        "destroy.targetArtifact": "0.43",
+        "destroy.targetEnchantment": "0.43",
         "destroy.targetPermanent": "0.32",
         "discard.you": "0.32",
         "grantKeyword.group": "0.35",

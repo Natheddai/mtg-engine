@@ -53,8 +53,8 @@ public static class ModesTests
         foreach (var d in Files.SelectMany(f => DslLoader.LoadFromJson(FileText(f)).All).Concat(DslLoader.LoadFromJson(Doc(Extra)).All)) { Assert.True(d.Supported, $"setup: {d.Id} ({d.UnsupportedReason})"); all[d.Id] = d; }
         return new CardDatabase(all.Values);
     }
-    private static string Doc(params string[] cards) => "{\"schemaVersion\":\"0.42\",\"cards\":[" + string.Join(",", cards) + "]}";
-    private static CardDefinition Load(string card, string v = "0.42") => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First();
+    private static string Doc(params string[] cards) => "{\"schemaVersion\":\"0.43\",\"cards\":[" + string.Join(",", cards) + "]}";
+    private static CardDefinition Load(string card, string v = "0.43") => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First();
 
     // ------------------------------------------------------------------ playing
     internal static ChooseModesResponse AnyModes(ChooseModesRequest q, Random rng)
@@ -117,7 +117,7 @@ public static class ModesTests
             string card = C("x", "Enchantment", ",\"abilities\":[" + ability + "]");
             var d = Load(card);
             Assert.True(!d.Supported && d.UnsupportedReason!.Contains(says, StringComparison.Ordinal), $"{says}: {d.UnsupportedReason}");
-            Assert.True(!oracle.Check(card, "0.42").Supported, "the oracle agrees");
+            Assert.True(!oracle.Check(card, "0.43").Supported, "the oracle agrees");
         }
         Assert.True(Load(C("x", "Enchantment", ",\"abilities\":[" + Shield(",\"damageScope\":\"combat\"") + "]")).Supported, "damageScope in its place");
     }
@@ -170,7 +170,20 @@ public static class ModesTests
         {
             var d = Load(card); Assert.True(!d.Supported && d.UnsupportedReason!.Contains(says, StringComparison.Ordinal), $"{says}: {(d.Supported ? "supported" : d.UnsupportedReason)}");
         }
-        Assert.True(!Load(Extra[1], "0.41").Supported, "an older file has no modes");
+        // I13: v0.42 is frozen. Everything this slice added is v0.43 only, for the loader and the manifest oracle alike.
+        var oracle = new ManifestOracle(DslCapabilities.ToJson());
+        string graveyard = Sp("\"targets\":\"targetCardInGraveyard\",\"effects\":[{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":{\"of\":\"card\",\"zone\":\"graveyard\",\"mode\":\"target\"}}]"),
+            hexproof = Sp("\"targets\":\"none\",\"effects\":" + JsonDocument.Parse(FileText("dawns-truce")).RootElement.GetProperty("cards")[0].GetProperty("spell").GetProperty("effects").GetRawText().Replace(",\"if\":{\"condition\":\"giftPromised\"}", ""));
+        var tarrasque = JsonDocument.Parse(FileText("tarrasque")).RootElement.GetProperty("cards")[0].GetProperty("spell").GetProperty("modes").GetProperty("list");
+        string equipped = JsonDocument.Parse(FileText("umezawas-jitte")).RootElement.GetProperty("cards")[0].GetProperty("abilities")[1].GetProperty("modes").GetProperty("list")[0].GetProperty("effects").GetRawText();
+        foreach (var (card, now, what) in new[] { (Extra[1], true, "modes"), (Extra[0], true, "mostIf"), (C("x", "Instant", graveyard), true, "graveyard card"), (C("x", "Instant", hexproof), false, "hexproof without a gift"),
+            (C("x", "Instant", Sp("\"targets\":\"none\",\"effects\":" + tarrasque[0].GetProperty("effects").GetRawText())), true, "the shield"), (C("x", "Instant", Sp("\"targets\":\"targetCreature\",\"effects\":" + tarrasque[1].GetProperty("effects").GetRawText())), true, "all must block"),
+            (C("x", "Artifact", ",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":" + equipped + "}]"), true, "equipped creature") }
+            .Concat(Files.Select(f => (JsonDocument.Parse(FileText(f)).RootElement.GetProperty("cards")[0].GetRawText(), true, f))))
+        {
+            Assert.True(Load(card).Supported == now && oracle.Check(card, "0.43").Supported == now, $"{what} at 0.43: {Load(card).UnsupportedReason}");
+            Assert.True(!Load(card, "0.42").Supported && !oracle.Check(card, "0.42").Supported, $"{what} is refused at 0.42");
+        }
     }
 
     [MtgTest]
@@ -182,7 +195,7 @@ public static class ModesTests
             foreach (var (mutant, what) in BatchE7aTests.Mutants(card, words).Prepend((card, "whole")))
             {
                 cells++;
-                var o = oracle.Check(mutant, "0.42"); CardDefinition d;
+                var o = oracle.Check(mutant, "0.43"); CardDefinition d;
                 try { d = Load(mutant); } catch (Exception ex) { bad.Add($"{what}: the loader throws {ex.GetType().Name}"); continue; }
                 if (d.Supported != o.Supported) bad.Add($"{d.Id} {what}: loader {(d.Supported ? "supported" : d.UnsupportedReason)}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
             }

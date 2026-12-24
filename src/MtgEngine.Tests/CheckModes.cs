@@ -15,7 +15,7 @@ internal static class CheckModes
     /// <summary>The card with each modal ability read as its first mode, for the card's ordinary smoke test.</summary>
     internal static CardDefinition FirstModes(CardDefinition def) => def with { Activated = def.Activated!.Select(a => a.Modal is { } m ? m.Modes[0].Ability! : a).ToList() };
 
-    private const string Helpers = "{\"schemaVersion\":\"0.42\",\"cards\":[{\"id\":\"cm_rock\",\"oracleId\":\"cm_rock\",\"name\":\"cm_rock\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"]},"
+    private const string Helpers = "{\"schemaVersion\":\"0.43\",\"cards\":[{\"id\":\"cm_rock\",\"oracleId\":\"cm_rock\",\"name\":\"cm_rock\",\"manaCost\":\"{0}\",\"types\":[\"Artifact\"]},"
         + "{\"id\":\"cm_shrine\",\"oracleId\":\"cm_shrine\",\"name\":\"cm_shrine\",\"manaCost\":\"{0}\",\"types\":[\"Enchantment\"]},"
         + "{\"id\":\"cm_bear\",\"oracleId\":\"cm_bear\",\"name\":\"cm_bear\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":3,\"toughness\":3}]}";
 
@@ -60,5 +60,5 @@ internal static class CheckModes
             if (a.Modal is { } am) for (int i = 0; i < am.Modes.Length; i++) Play(a.Index, new[] { i }, null);
         return $"; {runs} ways to choose played";
     }
-    private static readonly CardDefinition FuzzPlateau = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.42\",\"cards\":[{\"id\":\"plateau\",\"oracleId\":\"plateau\",\"name\":\"Plateau\",\"types\":[\"Land\"],\"subtypes\":[\"Mountain\",\"Plains\"]}]}").All.First();
+    private static readonly CardDefinition FuzzPlateau = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.43\",\"cards\":[{\"id\":\"plateau\",\"oracleId\":\"plateau\",\"name\":\"Plateau\",\"types\":[\"Land\"],\"subtypes\":[\"Mountain\",\"Plains\"]}]}").All.First();
 }

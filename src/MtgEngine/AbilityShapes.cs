@@ -44,6 +44,7 @@ internal static class AbilityShapes
     {
         const string v = DslVocabulary.Batch10Since;
         Shape S(string name, string kind, string effects) => new(name, kind, v, JsonDocument.Parse(effects).RootElement.Clone());
+        Shape M(string name, string kind, string effects) => S(name, kind, effects) with { Since = DslVocabulary.Batch11Since }; // modes and gift (D95)
         return ImmutableArray.Create(
             // 106.4, 500.5: "add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end."
             S("manaKept", "triggered", "[{\"node\":\"addMana\",\"target\":" + You + ",\"combinations\":[\"$colors\"],\"keep\":\"untilEndOfTurn\"}]"),
@@ -66,19 +67,19 @@ internal static class AbilityShapes
             // 611.2c: "attacking creatures get +N/+N until end of turn", whoever controls them; the set is locked as it resolves
             S("pumpAttackers", "activated", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\",\"duration\":\"untilEndOfTurn\",\"target\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"attacking\":true}}]"),
             // 608.2h, 301.5: "equipped creature gets +N/+N until end of turn": the creature this is attached to as it resolves, or was as it left
-            S("pumpEquipped", "activated", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\"," + ThisTurn + ",\"target\":{\"of\":\"permanent\",\"relation\":\"host\"}}]"),
+            M("pumpEquipped", "activated", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\"," + ThisTurn + ",\"target\":{\"of\":\"permanent\",\"relation\":\"host\"}}]"),
             // 115.2: "exile target card from a graveyard"
-            S("exileGraveyardCard", "spell", "[{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":\"$graveyardCard\"}]") with { Targets = DslVocabulary.TargetCardInGraveyard },
+            M("exileGraveyardCard", "spell", "[{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":\"$graveyardCard\"}]") with { Targets = DslVocabulary.TargetCardInGraveyard },
             // 615.1a, 611.2c: "prevent all combat damage that would be dealt this turn to you and creatures you control"
-            S("preventCombatDamageToYours", "spell", "[{\"node\":\"preventDamage\",\"amount\":\"all\",\"damageScope\":\"combat\"," + ThisTurn + ",\"target\":" + You + ",\"also\":" + YourCreatures + "}]") with { Targets = "none" },
+            M("preventCombatDamageToYours", "spell", "[{\"node\":\"preventDamage\",\"amount\":\"all\",\"damageScope\":\"combat\"," + ThisTurn + ",\"target\":" + You + ",\"also\":" + YourCreatures + "}]") with { Targets = "none" },
             // 509.1c, 611.2c: "target creature gets +N/+N and gains [keyword] until end of turn. All creatures your opponents control able to block that creature this turn do so."
-            S("pumpAllMustBlock", "spell", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\"," + ThisTurn + ",\"target\":" + TargetCreature + "},{\"node\":\"grantKeyword\",\"keyword\":\"$keyword\"," + ThisTurn + ",\"target\":" + TargetCreature
+            M("pumpAllMustBlock", "spell", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\"," + ThisTurn + ",\"target\":" + TargetCreature + "},{\"node\":\"grantKeyword\",\"keyword\":\"$keyword\"," + ThisTurn + ",\"target\":" + TargetCreature
                 + "},{\"node\":\"mustBlock\"," + ThisTurn + ",\"by\":" + TheirCreatures + ",\"target\":" + TargetCreature + "}]") with { Targets = "targetCreature" },
             // 702.11c, 702.174j: "you and permanents you control gain hexproof until end of turn. If the gift was promised, permanents you control also gain [keyword]"
-            S("youAndYoursHexproof", "spell", "[{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + You + "},{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + YourPermanentsAll
+            M("youAndYoursHexproof", "spell", "[{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + You + "},{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + YourPermanentsAll
                 + "},{\"node\":\"grantKeyword\",\"keyword\":\"$keyword\"," + ThisTurn + ",\"target\":" + YourPermanentsAll + ",\"if\":{\"condition\":\"giftPromised\"}}]") with { Targets = "none" },
             // "N damage to each [group]", as a mode
-            S("damageEach", "spell", "[{\"node\":\"damage\",\"amount\":\"$n\",\"target\":\"$damageEach\"}]") with { Targets = "none", ModeOnly = true });
+            M("damageEach", "spell", "[{\"node\":\"damage\",\"amount\":\"$n\",\"target\":\"$damageEach\"}]") with { Targets = "none", ModeOnly = true });
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }

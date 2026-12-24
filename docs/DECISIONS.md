@@ -1162,4 +1162,5 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   exact with one such attacker or with no minimum above one, so its note is logged only when attackers compete and one of them needs two blockers.
   Limits: a modal activated ability chooses exactly one mode; one modal spell or ability per card; refused by name: modal triggered abilities (603.3c), the same mode twice,
   a cost on a mode, pawprints, an opponent's choice, "that hasn't been chosen", gifts other than a card. Unknown fields in a replacement ability of a file older than v0.6 go through
-  the lowering and aren't refused. Overload and flashback (rows 4 and 6 of the ruling) aren't built. No per-card code (I9).
+  the lowering and aren't refused. Overload and flashback (rows 4 and 6 of the ruling) aren't built. Everything it adds to the DSL is v0.43; v0.42
+  went to the compiler with 0.3.60 and is frozen (I13). No per-card code (I9).

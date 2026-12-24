@@ -704,6 +704,9 @@
     },
     "spellBody": {
       "type": "object",
+      "required": [
+        "effects"
+      ],
       "additionalProperties": false,
       "properties": {
         "targets": {
@@ -723,30 +726,8 @@
             "$ref": "#/$defs/costV06"
           },
           "description": "v0.32: additional costs to cast the spell (CR 118.8, 601.2b, 601.2f-h). Implemented: one `discard` cost with `count` (v06.spellAdditionalCosts)."
-        },
-        "modes": {
-          "$ref": "#/$defs/modes",
-          "description": "v0.42: \"Choose one —\" (CR 700.2), in place of targets and effects."
-        },
-        "gift": {
-          "enum": [
-            "card"
-          ],
-          "description": "v0.42: Gift a card (CR 702.174)."
         }
-      },
-      "anyOf": [
-        {
-          "required": [
-            "effects"
-          ]
-        },
-        {
-          "required": [
-            "modes"
-          ]
-        }
-      ]
+      }
     },
     "spellTarget": {
       "type": "string",
@@ -762,10 +743,9 @@
         "targetArtifact",
         "targetEnchantment",
         "targetCreatureYouControl",
-        "targetArtifactOrCreature",
-        "targetCardInGraveyard"
+        "targetArtifactOrCreature"
       ],
-      "description": "Closed spell-target vocabulary for v0.2 (cast-time targeting; must agree with the effect target). v0.31: targetPermanent, targetArtifact and targetEnchantment (destroy). v0.33: targetCreatureYouControl (the blink list). v0.35: targetArtifactOrCreature (any controller). v0.42: targetCardInGraveyard (115.2)."
+      "description": "Closed spell-target vocabulary for v0.2 (cast-time targeting; must agree with the effect target). v0.31: targetPermanent, targetArtifact and targetEnchantment (destroy). v0.33: targetCreatureYouControl (the blink list). v0.35: targetArtifactOrCreature (any controller)."
     },
     "playerTarget": {
       "type": "string",
@@ -1929,7 +1909,6 @@
             "controlsCommander",
             "enduringStory",
             "firstCombatPhase",
-            "giftPromised",
             "host",
             "is",
             "not",
@@ -2123,15 +2102,7 @@
           "$ref": "#/$defs/amount"
         },
         "amount": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/amount"
-            },
-            {
-              "const": "all"
-            }
-          ],
-          "description": "v0.42: \"all\" in preventDamage only."
+          "$ref": "#/$defs/amount"
         },
         "target": {
           "$ref": "#/$defs/selector"
@@ -2404,7 +2375,6 @@
               "enum": [
                 "compare",
                 "enduringStory",
-                "giftPromised",
                 "is",
                 "resultBeats"
               ]
@@ -2565,20 +2535,6 @@
         "keep": {
           "const": "untilEndOfTurn",
           "description": "v0.42: addMana in a triggered ability: \"until end of turn, you don't lose this mana as steps and phases end\" (500.5; manifest v06.abilityShapes)."
-        },
-        "by": {
-          "$ref": "#/$defs/selector",
-          "description": "v0.42: mustBlock: every creature it names blocks the target if able."
-        },
-        "also": {
-          "$ref": "#/$defs/selector",
-          "description": "v0.42: preventDamage: the permanents protected beside the target player."
-        },
-        "damageScope": {
-          "enum": [
-            "combat"
-          ],
-          "description": "v0.42: preventDamage: combat damage only."
         }
       }
     },
@@ -2623,7 +2579,8 @@
           "type": "object",
           "required": [
             "kind",
-            "costs"
+            "costs",
+            "effects"
           ],
           "additionalProperties": false,
           "properties": {
@@ -2668,23 +2625,8 @@
             "costModifier": {
               "$ref": "#/$defs/costModifier",
               "description": "v0.17: this ability's own cost modifier (\"this ability costs {1} less to activate for each ...\")."
-            },
-            "modes": {
-              "$ref": "#/$defs/modes"
             }
-          },
-          "anyOf": [
-            {
-              "required": [
-                "effects"
-              ]
-            },
-            {
-              "required": [
-                "modes"
-              ]
-            }
-          ]
+          }
         },
         {
           "type": "object",
@@ -3042,69 +2984,6 @@
         }
       },
       "description": "v0.27: the value its source chose as it entered (614.12). v0.39: in an effect list, the answer of an earlier `choose` (608.2d)."
-    },
-    "modes": {
-      "type": "object",
-      "required": [
-        "least",
-        "most",
-        "list"
-      ],
-      "additionalProperties": false,
-      "description": "v0.42 (manifest v06.modes; CR 700.2): choose `least` to `most` different modes of `list`; `mostIf`: a higher number under a condition. An activated ability chooses exactly one. Each mode is judged as the spell or ability it is on its own.",
-      "properties": {
-        "least": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "most": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "mostIf": {
-          "type": "object",
-          "required": [
-            "most",
-            "if"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "most": {
-              "type": "integer",
-              "minimum": 2
-            },
-            "if": {
-              "$ref": "#/$defs/conditionV06"
-            }
-          }
-        },
-        "list": {
-          "type": "array",
-          "minItems": 2,
-          "items": {
-            "type": "object",
-            "required": [
-              "effects"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "targets": {
-                "$ref": "#/$defs/spellTarget"
-              },
-              "effects": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "$ref": "#/$defs/effectV06"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   }
 }

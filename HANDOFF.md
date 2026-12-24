@@ -5,7 +5,7 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.61, `PlayerApi` 1.17.0, .NET 10 (D66). `dist/` at 0.3.61. Last: modes, gift (D95).
-- **DSL:** v0.42, open: the next slice adds to it until it is handed to the compiler. v0.41 is frozen.
+- **DSL:** v0.43, open: the next slice adds to it until it is handed to the compiler. v0.42 is frozen.
 - **Next:** {X} (rows 4 and 6 of the modes ruling, overload and flashback, open: own slice), convoke (with two payment mistakes, E10 report "Left"), Auras, play from exile, casting while resolving.
 - **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played. New cards get decks of their own (`ModesDeck`), so older cards keep their games.
 - **Play:** a re-pin brings `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer`, `AlternativeCostRequest`, `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId`, `SeatView.HasEnduringStory`, `PermanentView.Counters`, `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,

@@ -37,7 +37,7 @@ public sealed record CastChoices(
 /// <summary>The JSON shape of `modes` and `gift` (manifest `v06.modes`), read by the checker and the loader.</summary>
 internal static class ModesShape
 {
-    internal const string Since = DslVocabulary.Batch10Since;
+    internal const string Since = DslVocabulary.Batch11Since;
     internal static readonly string[] Fields = { "least", "list", "most", "mostIf" }, SpellModeFields = { "effects", "name", "targets" }, AbilityModeFields = { "effects", "name" }, Beside = { "additionalCosts", "gift", "modes" };
     /// <summary>Modal wordings refused by name: the field that would say them, and what it is.</summary>
     internal static readonly SortedDictionary<string, string> Refused = new(StringComparer.Ordinal)
