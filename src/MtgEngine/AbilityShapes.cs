@@ -35,6 +35,10 @@ internal static class AbilityShapes
         ["$color"] = "a colour (W U B R G)",
         ["$damageEach"] = "a group of permanents damage is dealt to: a target the manifest's eachTarget lists for damage in a spell",
         ["$graveyardCard"] = "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone's) and types",
+        ["$amount"] = "an integer, 1 or more, or an $x",
+        ["$cardFilters"] = "a non-empty array of {of: card} and types or subtypes (non-empty arrays), one for each \"a [filter] card\"",
+        ["$damageEachAnyOf"] = "{of: permanent, mode: each, anyOf: two or more members, each with any of types (Planeswalker too: no such card loads yet), subtypes, keywords and notKeywords (non-empty arrays)}",
+        ["$x"] = "{kind: x} and optionally plus and times, integers, 1 or more",
         ["$keyword"] = "a keyword without a parameter",
         ["$yourPermanents"] = "{of: permanent, controller: you} and any of types, subtypes ({chosen: creatureType} too)",
     };
@@ -79,7 +83,15 @@ internal static class AbilityShapes
             M("youAndYoursHexproof", "spell", "[{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + You + "},{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + YourPermanentsAll
                 + "},{\"node\":\"grantKeyword\",\"keyword\":\"$keyword\"," + ThisTurn + ",\"target\":" + YourPermanentsAll + ",\"if\":{\"condition\":\"giftPromised\"}}]") with { Targets = "none" },
             // "N damage to each [group]", as a mode
-            M("damageEach", "spell", "[{\"node\":\"damage\",\"amount\":\"$n\",\"target\":\"$damageEach\"}]") with { Targets = "none", ModeOnly = true });
+            M("damageEach", "spell", "[{\"node\":\"damage\",\"amount\":\"$amount\",\"target\":\"$damageEach\"}]") with { Targets = "none", ModeOnly = true },
+            // "N damage to each creature without flying and each planeswalker" (120.3): one group, two kinds of permanent
+            M("damageEachAnyOf", "spell", "[{\"node\":\"damage\",\"amount\":\"$amount\",\"target\":\"$damageEachAnyOf\"}]") with { Targets = "none" },
+            // 107.3a, 601.2c: "destroy up to X target artifacts and/or enchantments"
+            M("destroyUpToX", "spell", "[{\"node\":\"destroy\",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"anyTypes\":[\"Artifact\",\"Enchantment\"],\"quantity\":{\"kind\":\"upTo\",\"n\":{\"kind\":\"x\"}}}}]") with { Targets = DslVocabulary.TargetArtifactOrEnchantment },
+            // 701.20a, 608.2c: "reveal the top X plus one cards. Choose a [filter] card and/or a [filter] card from among them. Put them into your hand (or, if X is N or more,
+            // onto the battlefield) and the rest on the bottom in a random order"
+            M("revealChoose", "spell", "[{\"node\":\"lookTop\",\"count\":\"$x\",\"reveal\":true,\"take\":{\"each\":\"$cardFilters\",\"atLeast\":\"$nat\"},\"destination\":\"hand\",\"alternative\":{\"destination\":\"battlefield\",\"if\":{\"condition\":\"compare\","
+                + "\"left\":{\"kind\":\"x\"},\"op\":\"atLeast\",\"right\":\"$n\"}},\"rest\":\"bottomRandom\"}]") with { Targets = "none" });
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -95,6 +107,13 @@ internal static class AbilityShapes
             {
                 "$n" => IsInt(v, 1),
                 "$nat" => IsInt(v, 0),
+                "$amount" => IsInt(v, 1) || X(v),
+                "$x" => X(v),
+                "$cardFilters" => Words(v, f => f.ValueKind == JsonValueKind.Object && Str(f, "of", out var fo) && fo == "card" && f.EnumerateObject().Count() > 1
+                    && f.EnumerateObject().All(p => p.Name == "of" || p.Name == "types" && Words(p.Value, CardType) || p.Name == "subtypes" && Words(p.Value, Text))),
+                "$damageEachAnyOf" => v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "of", out var ao) && ao == "permanent" && Str(v, "mode", out var am) && am == "each"
+                    && v.TryGetProperty("anyOf", out var any) && Words(any, m => m.ValueKind == JsonValueKind.Object && m.EnumerateObject().Any() && m.EnumerateObject().All(p => p.Name == "types" && Words(p.Value, t => CardType(t) || t.ValueKind == JsonValueKind.String && t.GetString() == "Planeswalker")
+                        || p.Name == "subtypes" && Words(p.Value, Text) || p.Name is "keywords" or "notKeywords" && Words(p.Value, k => k.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(k.GetString()!, true)))) && any.GetArrayLength() >= 2,
                 "$die" => IsInt(v, 2),
                 "$generic" => IsInt(v, 1) || v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "kind", out var gk) && gk == "statOf"
                     && Str(v, "of", out var go) && go == "source" && Str(v, "stat", out var gs) && gs is "power" or "toughness" or "manaValue",
@@ -119,6 +138,11 @@ internal static class AbilityShapes
             default: return JsonElement.DeepEquals(p, v);
         }
     }
+    private static bool CardType(JsonElement x) => x.ValueKind == JsonValueKind.String && DslVocabulary.CardTypeNames.Contains(x.GetString()!);
+    private static bool Text(JsonElement x) => x.ValueKind == JsonValueKind.String && x.GetString()!.Length > 0;
+    private static bool X(JsonElement v) => XAmounts.IsX(v) && v.EnumerateObject().All(p => p.Name == "kind" || p.Name is "plus" or "times" && IsInt(p.Value, 1));
+    /// <summary>D96: the most targets of a listed "up to X target" shape's effects, or null.</summary>
+    internal static ComputedAmount? UpToOf(JsonElement effects) => Of("spell", effects)?.Name == "destroyUpToX" ? ComputedAmount.FromJson(effects[0].GetProperty("target").GetProperty("quantity").GetProperty("n")) : null;
     private static bool GraveyardCard(JsonElement v)
         => Str(v, "of", out var of) && of == "card" && Str(v, "zone", out var z) && z == "graveyard" && Str(v, "mode", out var m) && m == "target"
            && v.EnumerateObject().All(f => f.Name is "of" or "zone" or "mode" || f.Name == "controller" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is "you" or "opponent"
@@ -207,8 +231,15 @@ internal static class AbilityShapes
                 AbilityEffect Yours(int i) => new(CardEffect.GrantKeyword, 0, 0, "", null, null, "group", Keyword: ef[i].GetProperty("keyword").GetString(), Duration: "untilEndOfTurn", GroupSelector: ef[i].GetProperty("target").GetRawText());
                 return ImmutableArray.Create(new AbilityEffect(CardEffect.GrantKeyword, 0, 0, "", "you", null, "you", Keyword: Keywords.Hexproof, Duration: "untilEndOfTurn"),
                     Yours(1), Yours(2) with { If = new EffectCondition(ModesShape.GiftPromised) });
-            case "damageEach":
-                return ImmutableArray.Create(new AbilityEffect(CardEffect.DamageAny, N(e, "amount"), 0, "", null, null, "group", GroupSelector: e.GetProperty("target").GetRawText()));
+            case "damageEach" or "damageEachAnyOf":
+                var dam = e.GetProperty("amount"); bool dx = XAmounts.IsX(dam);
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.DamageAny, dx ? 0 : N(e, "amount"), 0, "", null, null, "group", GroupSelector: e.GetProperty("target").GetRawText(), Amount: dx ? ComputedAmount.FromJson(dam) : null));
+            case "destroyUpToX": // 701.8: every chosen target that is still legal, together
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.DestroyGroup, 0, 0, "", null, null, "targets"));
+            case "revealChoose":
+                var tk = e.GetProperty("take"); var alt = e.GetProperty("alternative").GetProperty("if");
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.LookTop, 0, 0, "", "you", null, "bottomRandom", Amount: ComputedAmount.FromJson(e.GetProperty("count")),
+                    Take: new LookTake(tk.GetProperty("each").EnumerateArray().Select(f => f.GetRawText()).ToImmutableArray(), N(tk, "atLeast"), new EffectCondition("compare", Left: ComputedAmount.FromJson(alt.GetProperty("left")), Op: "atLeast", RightN: N(alt, "right")))));
             default: throw new InvalidOperationException($"ability shape '{shape.Name}' has no lowering");
         }
     }

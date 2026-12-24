@@ -13,7 +13,7 @@ namespace MtgEngine;
 /// <summary>The player surface's version (semantic: a removed or changed member is major, an added one minor). docs/PLAYER_API.md.</summary>
 public static class PlayerApi
 {
-    public const string Version = "1.17.0"; // 1.17.0 (engine 0.3.61, D95): ChooseModesRequest, GiftRequest, TargetSelectionRequest.Mode, ChooseCopyTargetsRequest.Mode, PlayerView.HexproofThisTurn, a stack description for a spell with modes or a gift. 1.16.0 (engine 0.3.60, D94): OptionalEffectRequest.Cost, asked of the player who may pay; WardCost is information, never part of a price. 1.15.0 (engine 0.3.59, D93): ManaPile.Kept. 1.14.0 (engine 0.3.58, D92): ProliferateRequest/ProliferateResponse; AbilityTargetsRequest.ForPlayer. 1.13.0 (engine 0.3.57, D91): AlternativeCostRequest/AlternativeCostResponse. 1.12.0 (engine 0.3.56, D90): LibraryLookRequest/LibraryLookResponse (look at the top N, 701.20e; that seat only), ChooseWordRequest/ChooseWordResponse (a colour or creature type chosen on resolution, 608.2d), ChooseObjectsRequest.Ordered (cards of the own hand onto the library, 401.4), SourceStackId on ManaSourcesRequest and AbilityManaPaymentRequest (a payment made on resolution, 118.12), PermanentView.Ward is what an opponent is charged; additive. 1.11.0 (engine 0.3.55, D89): SeatView.HasEnduringStory (702.195b; public; always in the JSON), AbilityCostChoiceRequest CostKind "sacrifice" asked once per permanent for "sacrifice N"; additive. 1.10.0 (engine 0.3.54, D88): PermanentView.Counters (its counters other than +1/+1, by name; public, 122.1; absent when none); additive. 1.9.0 (engine 0.3.50, ruling ENGINE-2026-12-19-batch6a-part4): ScryRequest/ScryResponse (scry N, 701.22a; the seat sees its own top cards only); additive. 1.8.0 (engine 0.3.49, D84): TargetSelectionRequest.Min/Max (any number of targets), AbilityCostChoiceRequest CostKind "sacrifice" (sacrifice another permanent), graveyard activations in Available; additive. 1.7.0 (engine 0.3.48, D83): AbilityCostChoiceRequest.SpellObjectId (a spell's additional discard cost), DiscardRequest.Reason (an effect's discard; null = cleanup), ChooseObjectsRequest/ChooseObjectsResponse (choose N permanents, not targeted); additive. 1.6.0 (engine 0.3.42, D76-D78): AttackCostRequest/AttackCostResponse and AttackerOption.AttackCosts, ChooseSourceRequest/ChooseSourceResponse, HybridAs "P" (Phyrexian: 2 life), DeclareBlockersRequest.Requirements/MustObey/Suggested, OptionalEffectRequest.ForPlayer, AbilityTargetsRequest.Min/Max; additive. 1.5.0 (engine 0.3.41, D67): PreviewCombat and PreviewBlocks (CombatProposal, CombatPreview, BlocksPreview, flags and named defaults), AvailableAction.IsManaAbility and TargetsRequired, CardFactsView.TargetsRequired, AdventureTargetsRequired and EntersTapped; additive. 1.4.0 (engine 0.3.40, D75): DecisionRequest.Cancelable and CancelResponse, ManaStep.Sacrifices and ManaSourceOption.Sacrifices, sacrifice sources in Affordable, ManaPlan and the sources step, the start and target refusals; flags never serialized; additive. 1.3.0 (engine 0.3.39, D74): AvailableAction.Sentence, AbilityTargetsRequest.Sentence, SearchLibraryRequest.Sentence, CardDefinitions on the search, arrange and assign requests, CardFactsView.Abilities; never serialized; additive. 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
+    public const string Version = "1.18.0"; // 1.18.0 (engine 0.3.62, D96): ChooseXRequest, LibraryLookRequest.Groups / Least / Destinations (LibraryLookResponse.Destination), ChooseCopyTargetsRequest.Count, StackItemView.X / ManaValue, PlayerView.Revealed. 1.17.0 (engine 0.3.61, D95): ChooseModesRequest, GiftRequest, TargetSelectionRequest.Mode, ChooseCopyTargetsRequest.Mode, PlayerView.HexproofThisTurn, a stack description for a spell with modes or a gift. 1.16.0 (engine 0.3.60, D94): OptionalEffectRequest.Cost, asked of the player who may pay; WardCost is information, never part of a price. 1.15.0 (engine 0.3.59, D93): ManaPile.Kept. 1.14.0 (engine 0.3.58, D92): ProliferateRequest/ProliferateResponse; AbilityTargetsRequest.ForPlayer. 1.13.0 (engine 0.3.57, D91): AlternativeCostRequest/AlternativeCostResponse. 1.12.0 (engine 0.3.56, D90): LibraryLookRequest/LibraryLookResponse (look at the top N, 701.20e; that seat only), ChooseWordRequest/ChooseWordResponse (a colour or creature type chosen on resolution, 608.2d), ChooseObjectsRequest.Ordered (cards of the own hand onto the library, 401.4), SourceStackId on ManaSourcesRequest and AbilityManaPaymentRequest (a payment made on resolution, 118.12), PermanentView.Ward is what an opponent is charged; additive. 1.11.0 (engine 0.3.55, D89): SeatView.HasEnduringStory (702.195b; public; always in the JSON), AbilityCostChoiceRequest CostKind "sacrifice" asked once per permanent for "sacrifice N"; additive. 1.10.0 (engine 0.3.54, D88): PermanentView.Counters (its counters other than +1/+1, by name; public, 122.1; absent when none); additive. 1.9.0 (engine 0.3.50, ruling ENGINE-2026-12-19-batch6a-part4): ScryRequest/ScryResponse (scry N, 701.22a; the seat sees its own top cards only); additive. 1.8.0 (engine 0.3.49, D84): TargetSelectionRequest.Min/Max (any number of targets), AbilityCostChoiceRequest CostKind "sacrifice" (sacrifice another permanent), graveyard activations in Available; additive. 1.7.0 (engine 0.3.48, D83): AbilityCostChoiceRequest.SpellObjectId (a spell's additional discard cost), DiscardRequest.Reason (an effect's discard; null = cleanup), ChooseObjectsRequest/ChooseObjectsResponse (choose N permanents, not targeted); additive. 1.6.0 (engine 0.3.42, D76-D78): AttackCostRequest/AttackCostResponse and AttackerOption.AttackCosts, ChooseSourceRequest/ChooseSourceResponse, HybridAs "P" (Phyrexian: 2 life), DeclareBlockersRequest.Requirements/MustObey/Suggested, OptionalEffectRequest.ForPlayer, AbilityTargetsRequest.Min/Max; additive. 1.5.0 (engine 0.3.41, D67): PreviewCombat and PreviewBlocks (CombatProposal, CombatPreview, BlocksPreview, flags and named defaults), AvailableAction.IsManaAbility and TargetsRequired, CardFactsView.TargetsRequired, AdventureTargetsRequired and EntersTapped; additive. 1.4.0 (engine 0.3.40, D75): DecisionRequest.Cancelable and CancelResponse, ManaStep.Sacrifices and ManaSourceOption.Sacrifices, sacrifice sources in Affordable, ManaPlan and the sources step, the start and target refusals; flags never serialized; additive. 1.3.0 (engine 0.3.39, D74): AvailableAction.Sentence, AbilityTargetsRequest.Sentence, SearchLibraryRequest.Sentence, CardDefinitions on the search, arrange and assign requests, CardFactsView.Abilities; never serialized; additive. 1.2.0 (engine 0.3.38, ruling 41a321a, D71-D73): EntryChoiceRequest, tagged mana piles (ManaPool.Tagged, ManaPaymentResponse.FromPiles), hybrid halves (HybridAs), ManaChoiceRequest.Combinations, PermanentView.Chosen and .Transformed; additive. 1.1.1 (engine 0.3.37, ruling 6233943 §9 Q3): F3 (batch 1 review) and a trigger's chosen target of any controller or a player (AbilityTargetsRequest options, ward cost on TargetOption); additive. 1.1.0 (engine 0.3.34, ruling 84d2701): ManaSourcesRequest (601.2g), PLAYER_API.md §4a
 }
 
 /// <summary>Everything seat <see cref="Seat"/> may know now (PLAYER_API.md §2). No object id of a card in a hidden zone (any
@@ -26,7 +26,11 @@ public sealed record PlayerView(
     ImmutableArray<SeatView> Seats,
     ImmutableArray<PermanentView> Battlefield,
     ImmutableArray<StackItemView> Stack,
-    ImmutableArray<CardView> Exile);
+    ImmutableArray<CardView> Exile)
+{
+    /// <summary>1.18.0 (D96; 701.20a): the cards a player has revealed and is choosing from right now; every seat sees them. Null when there are none.</summary>
+    public ImmutableArray<RevealedCard>? Revealed { get; init; }
+}
 
 public sealed record SelfView(ImmutableArray<CardView> Hand, ManaPool ManaPool, int LibrarySize, int MulligansTaken, bool HasKeptHand);
 
@@ -70,7 +74,14 @@ public sealed record StackItemView(
     int StackId, StackItemKind Kind, string DefinitionId, int Controller,
     int? SourceObjectId,
     ImmutableArray<Target> Targets, bool IsCopy, bool AsAdventure,
-    string? Description);
+    string? Description)
+{
+    /// <summary>1.18.0 (D96; 107.3a, 202.3e): the number chosen for {X}, null without one; and a spell's mana value on the stack, X counted.</summary>
+    public int? X { get; init; }
+    public int? ManaValue { get; init; }
+}
+/// <summary>1.18.0 (D96; 701.20a): a card a player is revealing now, to every seat.</summary>
+public sealed record RevealedCard(int ObjectId, string DefinitionId, int Player);
 
 /// <summary>The game's status for the runner and for every seat (§5). Winner: a seat, or null for a draw or no winner yet.
 /// EndReason: once the game is over, the last PlayerLostEvent's reason, or "left" when the last loss was a PlayerLeftEvent.</summary>
@@ -216,9 +227,12 @@ public sealed partial class GameEngine
             IsPublicObject(it.SourceObjectId) ? it.SourceObjectId : null, it.Targets,
             it.Kind == StackItemKind.Spell && s.Objects.TryGetValue(it.SourceObjectId, out var so) && so.IsCopy,
             it.Kind == StackItemKind.Spell && s.Objects.TryGetValue(it.SourceObjectId, out var sa) && sa.AsAdventure,
-            StackDescription(it))).ToImmutableArray();
+            StackDescription(it)) { X = it.Choices?.X, ManaValue = it.Kind == StackItemKind.Spell && Cards.TryGet(it.DefinitionId, out var vd) && vd != null ? Costs.ManaValueOnStack(vd, it.Choices?.X) : null }).ToImmutableArray();
         var exile = s.Exile.Select(Card).ToImmutableArray(); // no face-down cards exist yet (ARCHITECTURE.md: the face-down obligation)
-        return new PlayerView(seat, s.TurnNumber, s.ActivePlayer, s.Step, s.PriorityPlayer, Status, self, seats, bf, stack, exile);
+        return new PlayerView(seat, s.TurnNumber, s.ActivePlayer, s.Step, s.PriorityPlayer, Status, self, seats, bf, stack, exile)
+        {
+            Revealed = Pending is LibraryLookRequest { Groups: not null } rl ? rl.Cards.Select(id => new RevealedCard(id, s.Objects[id].DefinitionId, rl.PlayerIndex)).ToImmutableArray() : null,
+        };
     }
 
     /// <summary>TEST-ONLY: a copy of this engine (its own log list; every other engine-memory field is immutable or shared, so a
@@ -253,7 +267,7 @@ public sealed partial class GameEngine
     {
         if (it.Kind == StackItemKind.TriggeredAbility) return it.TriggerName;
         if (it.Kind == StackItemKind.ActivatedAbility) // 0.3.36: granted ones too; 0.3.39 (D74): the sentence a player reads
-            return Cards.TryGet(it.DefinitionId, out var d) && d != null && AbilityOfItem(it, d) is { } ab ? Describe.ActivatedSentence(d, ab, Cards) : null;
+            return Cards.TryGet(it.DefinitionId, out var d) && d != null && AbilityOfItem(it, d) is { } ab ? Describe.ActivatedSentence(d, ab, Cards) + (it.Choices?.X is int ax ? $" X = {ax}." : "") : null; // 107.3a: X is public
         if (it.Choices != null) return Cards.TryGet(it.DefinitionId, out var sd) && sd != null ? Describe.AsChosen(sd, it.Choices, Cards) : null; // 700.2f: public (1.17.0)
         return null;
     }

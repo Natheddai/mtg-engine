@@ -406,6 +406,7 @@ public static partial class FuzzTests
         {
             AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             ChooseModesRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // D95
+            ChooseXRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // D96
             AlternativeCostRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E9a
             AbilityCostChoiceRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // 0.3.48: a spell's cost choice is cast staging
             AbilityManaPaymentRequest { SourceStackId: null } a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E8b: a payment during resolution is an effect's choice
@@ -635,9 +636,9 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
                         break;
                     }
-                case ChooseModesRequest or GiftRequest: // D95: any modes that can be chosen; anyone, or nobody
+                case ChooseModesRequest or GiftRequest or ChooseXRequest: // D95: any modes that can be chosen; anyone, or nobody; D96: any X up to 8
                     {
-                        var r = eng.SubmitDecision(eng.Pending is ChooseModesRequest md ? ModesTests.AnyModes(md, rng) : ModesTests.AnyGift((GiftRequest)eng.Pending!, rng));
+                        var r = eng.SubmitDecision(eng.Pending is ChooseModesRequest md ? ModesTests.AnyModes(md, rng) : eng.Pending is ChooseXRequest xq ? XCostTests.AnyX(xq, rng) : ModesTests.AnyGift((GiftRequest)eng.Pending!, rng));
                         if (!r.Ok) throw new Exception($"seed {seed}: modes or gift rejected: {r.Rejection}");
                         break;
                     }
@@ -716,6 +717,8 @@ public static partial class FuzzTests
                         var pr1 = eng.SubmitDecision(new ProliferateResponse(plr.RequestId, plr.PlayerIndex, plr.Permanents.Where(_ => rng.Next(2) == 0).ToImmutableArray(), plr.Players.Where(_ => rng.Next(2) == 0).ToImmutableArray()));
                         if (!pr1.Ok) throw new Exception("Proliferate: " + pr1.Rejection?.Reason); break;
                     }
+                case LibraryLookRequest { Groups: not null } rlr: // D96: a seeded legal choice
+                    { var rl = eng.SubmitDecision(XCostTests.AnyTake(rlr, rng)); if (!rl.Ok) throw new Exception("reveal and choose: " + rl.Rejection?.Reason); break; }
                 case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
                     {
                         var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
@@ -871,6 +874,7 @@ public static partial class FuzzTests
                 // Ward (D94): Esper Sentinel, creatures with ward, removal to aim at them and mana to pay with, in seed % 8 == 2, the same way.
                 if (seed % 8 == 2 && !TestExcludeShapes) d.AddRange(WardDeck);
                 if (seed % 8 == 3 && !TestExcludeShapes) d.AddRange(ModesDeck); // D95
+                if (seed % 8 == 0 && !TestExcludeShapes) d.AddRange(XDeck); // D96
                 decks.Add(d);
             }
             GameEngine eng;
@@ -1142,9 +1146,9 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
                     break;
                 }
-            case ChooseModesRequest or GiftRequest: // D95: any modes that can be chosen; anyone, or nobody
+            case ChooseModesRequest or GiftRequest or ChooseXRequest: // D95: any modes that can be chosen; anyone, or nobody; D96: any X up to 8
                 {
-                    var r = eng.SubmitDecision(eng.Pending is ChooseModesRequest md ? ModesTests.AnyModes(md, rng) : ModesTests.AnyGift((GiftRequest)eng.Pending!, rng));
+                    var r = eng.SubmitDecision(eng.Pending is ChooseModesRequest md ? ModesTests.AnyModes(md, rng) : eng.Pending is ChooseXRequest xq ? XCostTests.AnyX(xq, rng) : ModesTests.AnyGift((GiftRequest)eng.Pending!, rng));
                     if (!r.Ok) throw new Exception($"seed {seed}: modes or gift rejected: {r.Rejection}");
                     break;
                 }
@@ -1278,6 +1282,8 @@ public static partial class FuzzTests
                         var pr1 = eng.SubmitDecision(new ProliferateResponse(plr.RequestId, plr.PlayerIndex, plr.Permanents.Where(_ => rng.Next(2) == 0).ToImmutableArray(), plr.Players.Where(_ => rng.Next(2) == 0).ToImmutableArray()));
                         if (!pr1.Ok) throw new Exception("Proliferate: " + pr1.Rejection?.Reason); break;
                     }
+                case LibraryLookRequest { Groups: not null } rlr: // D96: a seeded legal choice
+                    { var rl = eng.SubmitDecision(XCostTests.AnyTake(rlr, rng)); if (!rl.Ok) throw new Exception("reveal and choose: " + rl.Rejection?.Reason); break; }
                 case LibraryLookRequest llr: // E8b: a seeded take, else a seeded graveyard
                     {
                         var tk = rng.Next(2) == 0 ? llr.Eligible.Take(1).ToImmutableArray() : ImmutableArray<int>.Empty;
@@ -1412,7 +1418,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>
@@ -1420,6 +1426,9 @@ public static partial class FuzzTests
     private static readonly string[] WardDeck = new[] { (WardShapes + "esper-sentinel", 4), ("fz_warded", 4), ("fz_shot", 6), ("plateau", 10) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     /// <summary>Modes (D95): the shape files "modes-" are only in these decks (seed % 8 == 3), with creatures, targets for each mode and mana.</summary>
     private const string ModesShapes = ShapePrefix + "modes-";
+    /// <summary>{X} costs (D96): the shape files "x-" are only in these decks (seed % 8 == 0), with creatures, targets and mana for a large X.</summary>
+    private const string XShapes = ShapePrefix + "x-";
+    private static readonly string[] XDeck = new[] { (XShapes + "magmaquake", 4), (XShapes + "tyvars-stand", 4), (XShapes + "klauths-will", 4), (XShapes + "green-suns-twilight", 4), ("mountain", 9), ("forest", 11) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static readonly string[] ModesDeck = new[] { (ModesShapes + "return-to-nature", 4), (ModesShapes + "umezawas-jitte", 4), (ModesShapes + "tarrasque", 3), (ModesShapes + "dawns-truce", 4), ("plateau", 6), ("forest", 8) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static List<CardDefinition>? _shapes;
     internal static int Shard(ulong a, ulong b)
@@ -1530,7 +1539,7 @@ public static partial class FuzzTests
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
         List<CardDefinition> g;
         if (later)
         {

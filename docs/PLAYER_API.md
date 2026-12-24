@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.17.0)
+# Player surface (`PlayerApi` 1.18.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -70,6 +70,8 @@ creature. `WardCost` is information, never part of a price: every legal target i
 **1.17.0 (engine 0.3.61, ruling ENGINE-2026-12-24-modes-cast-choices, D95):** two new requests, `ChooseModesRequest` (answer `ChooseModesResponse`) and `GiftRequest`
 (answer `GiftResponse`); `TargetSelectionRequest.Mode` and `ChooseCopyTargetsRequest.Mode`; `SeatView.HexproofThisTurn`; `StackItemView.Description` of a spell or ability with
 chosen modes or a promised gift says what was chosen. All in §4l. Additive; Play must answer both at its next re-pin (P5).
+**1.18.0 (engine 0.3.62, ruling ENGINE-2026-12-24-x-costs, D96):** one new request, `ChooseXRequest` (answer `ChooseXResponse`); `LibraryLookRequest.Groups`, `Least` and `Destinations`
+with `LibraryLookResponse.Destination`; `ChooseCopyTargetsRequest.Count`; `StackItemView.X` and `ManaValue`; `PlayerView.Revealed`. All in §4m. Additive; Play must answer all three at its next re-pin (P5).
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -112,7 +114,7 @@ every listed member's shape and meaning unchanged is a **patch**. Only the membe
 | `PlayerSeat.CardFacts(string definitionId) → CardFactsView?` | A card's printed facts, only for cards this seat may know (section 2a). | Bots need costs, types and P/T of what they see. |
 | every `DecisionRequest` / `DecisionResponse` record in `Decisions.cs`, and the records they carry (`AvailableAction`, `ManaStep`, `TargetOption`, `Target`, `ManaAllocation`, `AttackerOption`, `AttackerInfo`, `BlockerOption`, `AttackAssignment`, `BlockAssignment`) | The decision protocol: each request lists every legal answer; the program picks one. | Already shaped for this. |
 | `AvailableAction.Payable`, `.Affordable`, `.ManaPlan`; `ManaStep` | Section 4. | So no program re-derives costs. |
-| `AvailableAction.IsManaAbility`, `.TargetsRequired` (1.5.0, never serialized) | Whether the entry is a mana ability by the engine's own test (605.1a); how many targets its next target request asks for (0 or 1 today; a cost question, §4i, may come first). | So a bot needn't guess either from the card. |
+| `AvailableAction.IsManaAbility`, `.TargetsRequired` (1.5.0, never serialized) | Whether the entry is a mana ability by the engine's own test (605.1a); how many targets its next target request asks for (0 or 1 today; a cost question, §4i, or X, §4m, may come first). | So a bot needn't guess either from the card. |
 | `CardFactsView.TargetsRequired`, `.AdventureTargetsRequired`, `.EntersTapped` (1.5.0) | Targets of the card's spell and of its Adventure; true when it always enters tapped (a conditional one is false: the engine decides as it enters). | Planning a turn. |
 | `PlayerSeat.PreviewCombat`, `.PreviewBlocks` (1.5.0) | Section 4c. | So a bot can weigh attacks and blocks with the engine's own rules. |
 | `PlayerView` and the records it carries; `CardFactsView`; `GameStatusView` | Sections 2, 2a, 5. | |
@@ -202,7 +204,8 @@ public sealed record StackItemView(
     int StackId, StackItemKind Kind, string DefinitionId, int Controller,
     int? SourceObjectId,                 // the source if it is still a public object; null if it left to a hidden zone
     ImmutableArray<Target> Targets, bool IsCopy, bool AsAdventure,
-    string? Description);                // a triggered ability's name / the activated ability's sentence; null for a spell
+    string? Description)                 // a triggered ability's name / the activated ability's sentence; null for a spell
+{ int? X; int? ManaValue; }              // 1.18.0, §4m
 ```
 
 Field notes, in Magic terms:
@@ -510,6 +513,20 @@ Asked in this order as a spell is cast: modes, the way to pay (§4i), gift, then
 - **`GiftRequest`** (702.174; Dawn's Truce): `Gift` is "card". Answer `GiftResponse(Opponent)` with a seat from `Opponents`, or null to promise nothing.
 - **`SeatView.HexproofThisTurn`** (702.11c): opponents can't target that player this turn. Such a player isn't in an opponent's options.
 
+## 4m. {X} (1.18.0; D96)
+- **`ChooseXRequest`** (107.3a, 601.2b, 602.2b; Magmaquake, Tyvar's Stand): asked after modes, the way to pay and the gift, before targets. For a spell `SpellObjectId` is set and
+  `AbilityIndex` is -1; for an ability `SourceObjectId` and `AbilityIndex`. `Cost` is the cost as printed. Answer `ChooseXResponse(X)`, a whole number from `Least` (0) to `Most`.
+  It is asked even when `Most` is 0. `Cancelable`; nothing is logged or paid before the last answer. A spell cast without paying its mana cost has X = 0 and isn't asked (107.3b).
+- **`Most`** is what the pool and the mana sources the engine plans can pay, after increases, commander tax and reductions. A source it doesn't plan (a mana ability with a mana or other cost of its own) isn't
+  counted: use that one first, then cast. With a reduction that depends on the target, `Most` is for the best target, and the target question then offers only targets that can still be paid for.
+- The offers in `PriorityActionRequest` price a card with {X} at X = 0: castable means castable with some X.
+- **`StackItemView.X`**: the number chosen, null without one (public). **`StackItemView.ManaValue`**: a spell's mana value on the stack, X counted (202.3e); null for an ability.
+- **`TargetSelectionRequest`** for "up to X target ..." (Klauth's Will): `Min` 0, `Max` at most X.
+- **`ChooseCopyTargetsRequest.Count`** (707.10c): a copy of a spell with several targets has as many as the original: name exactly `Count` different ones, or keep the old ones. Absent: the number the card prints (one, for a mode).
+- **`LibraryLookRequest` with `Groups`** (701.20a; Green Sun's Twilight): the cards are revealed to everyone, and every seat sees them in `PlayerView.Revealed` while the choice is open. `Groups` has one list
+  for each "a [kind of] card": take at most one card from each, a card counting for one of them only (INT-64). Take at least `Least` (INT-63). `Destinations` are "hand", or "hand" and "battlefield":
+  `LibraryLookResponse.Destination` names one for all the cards taken, null means the first. `ToGraveyard` stays empty. The rest go to the bottom in a random order that nobody is told.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -566,6 +583,8 @@ its submit path says about an object id the caller sends that the seat may not s
 | `AlternativeCostRequest` (1.13.0) | the seat's own permanent or the card it is casting, two costs, the permitting permanent | yes (public, or its own card) | "Option N is not offered." / the cost only |
 | `ChooseModesRequest` (1.17.0) | the card being cast or the source's id, the printed modes, which can be chosen | yes: a hidden hand card is shown only to its own seat; the reason a mode can't be chosen reads public targets | "Mode N ..." (a number only) |
 | `GiftRequest` (1.17.0) | the card being cast, the opponents' seats | yes (its own card) | no ids taken |
+| `ChooseXRequest` (1.18.0) | the card being cast or the source's id, its printed cost, the greatest X the seat can pay | yes: only that seat is sent it, and the greatest X reads its own pool and permanents | "X must be 0 to N, not M" (numbers only) |
+| `LibraryLookRequest` with `Groups` (1.18.0) | the revealed cards, which of them fit each kind, where they may go | yes (revealed to everyone, 701.20a) | no ids taken |
 | `ProliferateRequest` (1.14.0) | the resolving source's id, every permanent and player with a counter, a sentence | yes (counters are public, 122.1) | "Object #N is not a permanent with a counter." (id only) |
 | `ChooseWordRequest` (1.12.0) | the resolving item's id, every colour or creature type, a sentence | yes (public) | no ids taken |
 | `ScryRequest` (1.9.0) | the top cards of the seat's own library and their definitions, a count, a sentence | yes: the scrier looks at them (701.22a); only that seat is sent it | "Card #N is not one of the cards you are scrying." (id only) |

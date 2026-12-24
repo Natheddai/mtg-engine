@@ -182,6 +182,7 @@ internal sealed record PendingCopyChoice(int RequestId, int PlayerIndex, int Twi
     /// <summary>A modal spell's copy: the mode being asked (its place among the chosen ones) and the targets of each so far.</summary>
     public int Part { get; init; }
     public ImmutableArray<ImmutableArray<Target>>? ByMode { get; init; }
+    public int? Count { get; init; } // D96: how many targets this question wants, when more than one
 }
 
 internal static class ReplacementOrderSupport

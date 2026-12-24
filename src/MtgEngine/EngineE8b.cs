@@ -391,6 +391,7 @@ public sealed partial class GameEngine
     {
         int p = run.Controller;
         if (!State.Players[p].IsAlive || State.Players[p].Library.IsEmpty) return RunTail(next, null); // INT-11; 609.3: nothing to look at
+        if (e.Take != null) return RunRevealAndChoose(run, e, next); // D96
         var (cards, eligible) = LookNow(run, e);
         _effectChoice = new PendingEffectChoice(run, e, next, p);
         Pending = new LibraryLookRequest(NextReq(), p, run.SourceId, e.Value, cards, eligible, 1, e.Word == "topOrGraveyard",
@@ -402,6 +403,7 @@ public sealed partial class GameEngine
     {
         var ec = _effectChoice;
         if (ec == null || ec.Effect.Effect != CardEffect.LookTop || ec.Player != req.PlayerIndex) return SubmitResult.Fail("No matching look in progress (stale request).");
+        if (ec.Effect.Take != null) return SubmitRevealAndChoose(ec, req, resp);
         var (cards, eligible) = LookNow(ec.Run, ec.Effect);
         var take = resp.Take.IsDefault ? ImmutableArray<int>.Empty : resp.Take;
         var gy = resp.ToGraveyard.IsDefault ? ImmutableArray<int>.Empty : resp.ToGraveyard;

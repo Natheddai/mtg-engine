@@ -141,7 +141,7 @@ public sealed partial class GameEngine
     private bool RunDestroyGroup(AbilityRun run, AbilityEffect e, ReplacementTail next)
     {
         var sources = new HashSet<int>(State.ReplacementEffects.Select(r => r.SourceObjectId));
-        var victims = GroupNow(run, e.GroupSelector!).Where(id => (TestE9bAblation & E9bAblation.IndestructibleToo) != 0 || !HasKeyword(State.Objects[id], Keywords.Indestructible)).OrderBy(id => sources.Contains(id) ? 1 : 0).ToImmutableArray();
+        var victims = (e.Word == "targets" ? RunTargets(run).Where(t => State.Objects.TryGetValue(t.Id, out var to) && to.Zone == Zone.Battlefield).Select(t => t.Id) : GroupNow(run, e.GroupSelector!)).Where(id => (TestE9bAblation & E9bAblation.IndestructibleToo) != 0 || !HasKeyword(State.Objects[id], Keywords.Indestructible)).OrderBy(id => sources.Contains(id) ? 1 : 0).ToImmutableArray();
         if (next is AbilityEffectsTail n) next = n with { Run = n.Run with { DestroyVictims = (n.Run.DestroyVictims ?? ImmutableArray<int>.Empty).AddRange(victims) } };
         if (victims.IsEmpty) return RunTail(next, null);
         int cause = run.StackId < 0 ? -1 : run.StackId;

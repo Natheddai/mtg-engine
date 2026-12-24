@@ -112,7 +112,7 @@ public sealed partial class GameEngine
             bool sac = k.SacrificeSelf && (TestTreasureAblation & TreasureAblation.SacrificeNotPlanned) == 0;
             if (k.SacrificeSelf && !sac) continue;
             if (!(k.Tap || sac) || k.Untap || k.Exert || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0 || k.RemoveNamed != null) continue;
-            if (!TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue;
+            if (ab.Costs.Mana is { X: > 0 } || !TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue; // D96: an {X} ability is never a free source
             if (ab.Effects.Any(e => !(e.Effect == CardEffect.AddMana || e.Effect == CardEffect.RollDice && e.Results == null) || e.Optional || e.IfYouDid)) continue;
             // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as
             // plain mana of its colour: it pays any cost (106.6; the rider only adds a grant), and the default pile order spends it.

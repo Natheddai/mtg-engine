@@ -103,6 +103,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D93 | 0.3.59, E10 (mana, dice and counted amounts) | An effect list that no general rule covers is a listed pattern, judged and lowered whole; "that much" and "it" are accepted only on events that supply them, any other use is refused by name; kept mana is a pile with a flag the end of a step reads; exert is a set of players on the permanent, cleared by that player's untap step; planning counts but never rolls |
 | D94 | 0.3.60, ward as a triggered ability | Ward (702.21a) triggers once per instance, stamped with its cost, the payer and the stack id it counters; "[effect] unless that player pays" (118.12a) is one runner that asks that player as it resolves; replaces the ward parts of D29, D69, D70 and D92 |
 | D95 | 0.3.61, modes and gift | A card with modes or a gift is checked and parsed once per mode, as the ordinary card it is with that mode alone; what was chosen (modes, each mode's targets, the promised opponent) is one record on the stack item that a copy takes along; targets are judged by their own mode and the spell does nothing only when all of them are illegal; "you and creatures you control" and "all creatures able to block" are read when they matter, never fixed on resolution |
+| D96 | 0.3.62, {X} costs | X is asked after modes, the way to pay and the gift, before targets; it is kept in the record of choices on the stack item (a copy takes it along) and in the mana ability's event; `Costs.AtX` is the only place {X} becomes generic mana, before increases and reductions; the greatest X offered is what the ordinary "can it be paid" check accepts; an X on a card without {X} in the same cost is refused by name |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1164,3 +1165,15 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   a cost on a mode, pawprints, an opponent's choice, "that hasn't been chosen", gifts other than a card. Unknown fields in a replacement ability of a file older than v0.6 go through
   the lowering and aren't refused. Overload and flashback (rows 4 and 6 of the ruling) aren't built. Everything it adds to the DSL is v0.43; v0.42
   went to the compiler with 0.3.60 and is frozen (I13). No per-card code (I9).
+- 2026-12-24 (0.3.62) — **D96.** *{X} in mana costs and activation costs.*
+  Walkthrough: mtg-reviewer `rulings/engine/ENGINE-2026-12-24-x-costs-walkthrough.md`. (1) `ManaCost.X` counts the {X} symbols. The number is asked by `ChooseXRequest` after modes,
+  way to pay and gift and before targets (107.3a, 601.2b), always, also when only 0 can be paid; cast without paying its mana cost, X is 0 and isn't asked (107.3b). (2) It is
+  kept in `CastChoices.X` on the staged cast, the stack item, `SpellCastEvent` and `SpellCopiedEvent`, so a copy has the same X (707.10), and in `ManaAbilityActivatedEvent.X`.
+  (3) `Costs.AtX` is the only place X becomes generic mana, in the base cost, so increases, commander tax and reductions follow as ever (601.2f, INT-14). A cost with an unset X can't be paid:
+  `CanPay` throws, so a forgotten X can't pass for 0. (4) The greatest X offered is found by doubling and halving with `CastAffordable`/`Feasible`, the check every cast uses; no second rule. (5) Mana value counts X
+  on the stack only (202.3e, `Costs.ManaValueOnStack`). (6) The amount kind `x` (with `times`, `plus`) and "up to X target ..." read the kept number; on a card whose own cost has
+  no {X} they are refused by name (`v06.xAmounts`; 107.3i-k). (7) A copy asks for as many targets as the original has (`ChooseCopyTargetsRequest.Count`, 707.10c). (8) Reveal X plus
+  one cards and choose: `LibraryLookRequest` with `Groups`, `Least`, `Destinations`; one card for each kind (INT-64), at least one when one can be (INT-63), moved in one group.
+  Limits: refused by name: {X} on a permanent's own entry or trigger (107.3m), X in ward, equip and other costs, "X can't be 0", X in counters as a cost, mana to spend only on X.
+  An ability with {X} in its cost is never planned as a mana source for another payment. The greatest X counts the pool and the sources the engine plans, not mana made by hand in between.
+  No trigger in the DSL reads a spell's mana value yet; the selector does. Rows 5 to 8 of the ruling aren't built. No per-card code (I9).

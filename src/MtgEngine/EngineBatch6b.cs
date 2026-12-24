@@ -34,8 +34,9 @@ public sealed partial class GameEngine
         if (a.Kind == "diceResult") return run.RollSeq is int rs ? Math.Max(0, DiceResultOf(rs)) : 0;
         if (a.Kind == "eventAmount") return Math.Max(0, run.EventAmount ?? 0); // E10: stamped when the trigger was queued (I7)
         if (a.Kind == "discardedThisWay") return run.DiscardedThisWay ?? 0; // E10
+        if (a.Kind == "x") return Math.Max(0, Amounts.OfX(a, run.X)); // 107.3a (D96)
         int? tobj = a.Ref == "triggerObject" ? run.TriggerObject : run.Target is { Type: TargetType.Permanent } rt ? rt.Id : null;
-        return AmountNow(a, run.Controller, run.SourceId, tobj, null);
+        return AmountNow(a, run.Controller, run.SourceId, tobj, null, run.X);
     }
 
     /// <summary>608.2c: an effect's own condition, read as the effect is reached. `is`: the target is still on the battlefield and

@@ -74,6 +74,7 @@ public sealed class V06Checker
         }
         var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor, _asMode = asMode };
         c.Card(card);
+        if (c.InVersion(XAmounts.Since) && XAmounts.Misplaced(card) is { } noX) c.Fail(RejectionCauses.Unimplemented, noX); // 107.3i-m (D96)
         return new V06Verdict(c.F);
     }
 
@@ -354,20 +355,21 @@ public sealed class V06Checker
     private void ManaCostSymbols(JsonElement o, string where)
     {
         if (!o.TryGetProperty("manaCost", out var mc) || mc.ValueKind != JsonValueKind.String) return;
-        foreach (var sym in DslVocabulary.ManaCostUnimplementedSymbols)
+        if (!InVersion(XAmounts.Since)) foreach (var sym in DslVocabulary.ManaCostUnimplementedSymbols) // {X} is read from v0.43 on (D96)
             if (mc.GetString()!.Contains("{" + sym + "}", StringComparison.Ordinal))
                 Fail(RejectionCauses.Unimplemented, $"{where}{{{sym}}} in a mana cost not implemented (107.3a)");
-        ManaSymbols(mc.GetString()!, where, phyrexianOk: true);
+        ManaSymbols(mc.GetString()!, where, phyrexianOk: true, xOk: true);
     }
 
     /// <summary>0.3.38 (F1): Unimplemented by name for each symbol of <paramref name="text"/> the engine can't read; true when it
     /// named one.</summary>
-    private bool ManaSymbols(string text, string where, bool phyrexianOk = false)
+    private bool ManaSymbols(string text, string where, bool phyrexianOk = false, bool xOk = false)
     {
         bool named = false;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\\{([^}]*)\\}"))
         {
             var tok = m.Groups[1].Value.Trim().ToUpperInvariant();
+            if (tok == "X" && !xOk && InVersion(XAmounts.Since)) { Fail(RejectionCauses.Unimplemented, $"{where}{{X}} not implemented here (107.3): only in a card's mana cost and an activated ability's mana cost"); named = true; continue; }
             if (tok.Length == 0 || int.TryParse(tok, out _) || tok is "W" or "U" or "B" or "R" or "G" or "C" || DslVocabulary.ManaCostUnimplementedSymbols.Contains(tok)) continue;
             // 0.3.42 (v0.28, 107.4f, D77): a single-colour Phyrexian symbol in a card's or an Adventure's mana cost, or in an
             // attackCost's cost; anywhere else (activation costs, ward, cost modifiers) and before 0.28 it stays Unimplemented.
@@ -550,6 +552,7 @@ public sealed class V06Checker
                 break;
             case "mana":
                 if (v.ValueKind != JsonValueKind.String) Fail(RejectionCauses.Structure, $"'{name}' must be a string");
+                else if (name == "amount" && InVersion(XAmounts.Since) && System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPatternX)) { } // 107.3a (D96): an activation cost
                 else if (!System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, V06Tables.ManaPattern) && !ManaSymbols(v.GetString()!, $"'{name}': ", _attackCostField && name == "cost")
                     && !System.Text.RegularExpressions.Regex.IsMatch(v.GetString()!, _attackCostField && name == "cost" ? V06Tables.ManaPatternPhyrexian : V06Tables.ManaPatternHybrid))
                     Fail(RejectionCauses.Parameter, $"'{name}' is not a mana amount");

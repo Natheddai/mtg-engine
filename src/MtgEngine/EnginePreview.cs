@@ -79,7 +79,7 @@ public sealed partial class GameEngine
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
-        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE10Ablation>k__BackingField"] = "test", ["<TestModesAblation>k__BackingField"] = "test", ["<TestWardAblation>k__BackingField"] = "test", ["<TestE9bAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
+        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE10Ablation>k__BackingField"] = "test", ["<TestModesAblation>k__BackingField"] = "test", ["<TestXAblation>k__BackingField"] = "test", ["<TestWardAblation>k__BackingField"] = "test", ["<TestE9bAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
         ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestListAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
     };
 
@@ -225,7 +225,7 @@ public sealed partial class GameEngine
         [typeof(AbilityTargetsRequest)] = true, [typeof(OptionalEffectRequest)] = true, [typeof(CommanderZoneChoiceRequest)] = true,
         [typeof(DiscardRequest)] = true, [typeof(EntryChoiceRequest)] = true, [typeof(ChooseSourceRequest)] = true, [typeof(AttackCostRequest)] = true,
         [typeof(ChooseObjectsRequest)] = true, // 0.3.48 (D83): the first Count options
-        [typeof(ChooseModesRequest)] = true, [typeof(GiftRequest)] = true, // D95: the first modes that can be chosen, as few as allowed; no gift
+        [typeof(ChooseModesRequest)] = true, [typeof(GiftRequest)] = true, [typeof(ChooseXRequest)] = true, // D96: the greatest X. D95: the first modes that can be chosen, as few as allowed; no gift
         [typeof(AlternativeCostRequest)] = true, // E9a: the first affordable way, {0} first
         [typeof(ProliferateRequest)] = true, // E9b: nothing chosen
         [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
@@ -417,6 +417,10 @@ public sealed partial class GameEngine
                         resp = new ChooseModesResponse(mq.RequestId, mq.PlayerIndex, ms.Select(o => o.Index).ToImmutableArray());
                         break;
                     }
+                case ChooseXRequest xq: // D96 (107.3a): the greatest X that can be paid
+                    run.Choose(xq.PlayerIndex, "107.3a", $"X → {xq.Most}");
+                    resp = new ChooseXResponse(xq.RequestId, xq.PlayerIndex, xq.Most);
+                    break;
                 case GiftRequest gq:
                     run.Choose(gq.PlayerIndex, "702.174a", "the gift → not promised");
                     resp = new GiftResponse(gq.RequestId, gq.PlayerIndex, null);
@@ -434,7 +438,7 @@ public sealed partial class GameEngine
                     break;
                 case LibraryLookRequest lq: // E8b (701.20e): a redacted library; nothing is taken or revealed
                     run.Choose(lq.PlayerIndex, "701.20e", $"{lq.Description} → no card taken");
-                    resp = new LibraryLookResponse(lq.RequestId, lq.PlayerIndex, ImmutableArray<int>.Empty, ImmutableArray<int>.Empty);
+                    resp = new LibraryLookResponse(lq.RequestId, lq.PlayerIndex, lq.Least > 0 ? lq.Eligible.Take(lq.Least).ToImmutableArray() : ImmutableArray<int>.Empty, ImmutableArray<int>.Empty); // D96: Least is never above 0 in a redacted library
                     break;
                 case ScryRequest sq: // 0.3.50 (701.22a): a redacted library; nothing moves, nothing is revealed
                     run.Choose(sq.PlayerIndex, "701.22a", $"{sq.Description} → every card stays on top in its order");

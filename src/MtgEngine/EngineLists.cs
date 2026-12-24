@@ -139,7 +139,7 @@ public sealed partial class GameEngine
                 if (IsTargetLegal(t, def, top.ControllerIndex)) { tgt = t; break; }
             if (tgt == null) { FizzleSpell(top); return; } // 608.2b: the whole spell does nothing
         }
-        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tgt, null, list, AllTargets: all);
+        var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tgt, null, list, AllTargets: all, X: top.Choices?.X);
         RunAbilityEffects(run, 0, new ResolveSpellTail(top.SourceObjectId, top.StackId, "spell resolved", top.StackId, SpellOutcome.AbilityEffects, tgt?.Id, null));
     }
 

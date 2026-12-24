@@ -16,9 +16,9 @@ public static class ModesTests
 {
     // ------------------------------------------------------------------ cards
     private const string U = "\"duration\":\"untilEndOfTurn\"", TC = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", Me = "{\"of\":\"player\",\"controller\":\"you\"}";
-    private static string C(string id, string types, string more, string cost = "{0}") => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"" + cost + "\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + "}";
-    private static string Cr(string id, int p, int t, string more = "") => C(id, "Creature", $",\"power\":{p},\"toughness\":{t}" + more);
-    private static string Sp(string body) => ",\"spell\":{" + body + "}";
+    internal static string C(string id, string types, string more, string cost = "{0}") => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"" + cost + "\",\"types\":[" + string.Join(",", types.Split(' ').Select(t => "\"" + t + "\"")) + "]" + more + "}";
+    internal static string Cr(string id, int p, int t, string more = "") => C(id, "Creature", $",\"power\":{p},\"toughness\":{t}" + more);
+    internal static string Sp(string body) => ",\"spell\":{" + body + "}";
     private static string Kill => "{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":" + TC + "}]}";
     private static string Shrink => "{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"pump\",\"power\":-1,\"toughness\":-1," + U + ",\"target\":" + TC + "}]}";
     private static string Shot(string color, string id) => C(id, "Instant", Sp("\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"amount\":2,\"target\":{\"of\":\"any\",\"mode\":\"target\"}}]") + ",\"colors\":[\"" + color + "\"]");
@@ -46,7 +46,7 @@ public static class ModesTests
         C("m_lose", "Instant", Sp("\"targets\":\"targetPlayer\",\"effects\":[{\"node\":\"loseLife\",\"amount\":1,\"target\":{\"mode\":\"target\",\"of\":\"player\"}}]")),
     };
     private static CardDatabase? _db;
-    private static CardDatabase DbM() => _db ??= Build();
+    internal static CardDatabase DbM() => _db ??= Build();
     private static CardDatabase Build()
     {
         var all = WardTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
@@ -61,6 +61,8 @@ public static class ModesTests
         => new(q.RequestId, q.PlayerIndex, q.Options.Where(o => o.Legal).OrderBy(_ => rng.Next()).Take(rng.Next(q.Least, q.Most + 1)).Select(o => o.Index).ToImmutableArray());
     internal static GiftResponse AnyGift(GiftRequest q, Random rng) => new(q.RequestId, q.PlayerIndex, rng.Next(2) == 0 ? null : q.Opponents[rng.Next(q.Opponents.Length)]);
 
+    /// <summary>What Say answers for X (D96).</summary>
+    internal static int SayX = 2;
     /// <summary>Announce: cast the card (ability -1) or activate the ability. Returns what the engine said.</summary>
     internal static SubmitResult Start(GameEngine eng, int p, int obj, int ability)
         => eng.SubmitDecision(ability < 0 ? new PriorityActionResponse(((PriorityActionRequest)eng.Pending!).RequestId, p, PriorityActionType.CastSpell, obj)
@@ -74,6 +76,11 @@ public static class ModesTests
             switch (eng.Pending)
             {
                 case ChooseModesRequest m: Ok(eng.SubmitDecision(new ChooseModesResponse(m.RequestId, m.PlayerIndex, (modes ?? new[] { 0 }).ToImmutableArray()))); break;
+                case TriggerOrderRequest: TestHelpers.AutoHandleNonPriority(eng); break;
+                case ChooseXRequest x: Ok(eng.SubmitDecision(new ChooseXResponse(x.RequestId, x.PlayerIndex, SayX))); break;
+                case TargetSelectionRequest { Min: 0 } s: // "up to": every target still named, or as many as allowed
+                    var some = targets.Length > 0 ? targets.Skip(t).Where(id => s.Options.Any(o => o.Id == id)).ToArray() : s.Options.Take(s.Max!.Value).Select(o => o.Id).ToArray(); t += some.Length;
+                    Ok(eng.SubmitDecision(new TargetSelectionResponse(s.RequestId, s.PlayerIndex, some.Select(id => new Target(TargetType.Permanent, id)).ToImmutableArray()))); break;
                 case GiftRequest g: Ok(eng.SubmitDecision(new GiftResponse(g.RequestId, g.PlayerIndex, gift))); break;
                 case TargetSelectionRequest s: Ok(eng.SubmitDecision(new TargetSelectionResponse(s.RequestId, s.PlayerIndex, ImmutableArray.Create(Next(s.Options))))); break;
                 case AbilityTargetsRequest { TriggerId: null } a: Ok(eng.SubmitDecision(new AbilityTargetsResponse(a.RequestId, a.PlayerIndex, ImmutableArray.Create(Next(a.Options))))); break;
@@ -100,10 +107,10 @@ public static class ModesTests
     }
     private static void NoGraveyards(GameEngine eng) { foreach (int c in eng.State.Players.SelectMany(p => p.Graveyard).ToList()) eng.TestMoveObject(c, Zone.Exile); }
     private static int Life(GameEngine eng, int p) => eng.State.Players[p].Life;
-    private static (int, int) PT(GameEngine eng, int id) => (EffectHooks.FullPower(O(eng, id), eng.State, eng.Cards), EffectHooks.FullToughness(O(eng, id), eng.State, eng.Cards));
-    private static bool Has(GameEngine eng, int id, string kw) => EffectHooks.HasKeyword(O(eng, id), kw, eng.State, eng.Cards);
+    internal static (int, int) PT(GameEngine eng, int id) => (EffectHooks.FullPower(O(eng, id), eng.State, eng.Cards), EffectHooks.FullToughness(O(eng, id), eng.State, eng.Cards));
+    internal static bool Has(GameEngine eng, int id, string kw) => EffectHooks.HasKeyword(O(eng, id), kw, eng.State, eng.Cards);
     private static void Fails(Action run, string what) => B1ProtectionTests.Fails(run, what);
-    private static bool Fizzled(GameEngine eng, int sid) => eng.Log.OfType<SpellResolvedEvent>().Any(e => e.StackId == sid && e.Outcome == SpellOutcome.Fizzle);
+    internal static bool Fizzled(GameEngine eng, int sid) => eng.Log.OfType<SpellResolvedEvent>().Any(e => e.StackId == sid && e.Outcome == SpellOutcome.Fizzle);
 
     // ------------------------------------------------------------------ step 1
     /// <summary>Ruling step 1.1: a field a replacement ability doesn't know, or one put a level too high, is refused by name; the shipped cards still load.</summary>
@@ -673,5 +680,70 @@ public static class ModesTests
         Assert.True(Has(eng, bear, Keywords.Indestructible) && eng.Log.OfType<CardDrawnEvent>().Count() == drawn, "the promise stands, nobody draws");
         void Order(ModesAblation a) { var e = Game(61028, Array.Empty<(int, string)>(), "dawns_truce"); e.TestModesAblation = a; CastM(e, 0, "dawns_truce", null, 1); Done(e); Assert.True(e.Log.OfType<CardDrawnEvent>().Last().Seq < e.Log.OfType<PlayerHexproofEvent>().First().Seq, "the gift comes first"); }
         Order(ModesAblation.None); Fails(() => Order(ModesAblation.GiftLast), "a gift given last");
+    }
+
+    // ------------------------------------------------------------------ the modes review's probes (0.3.62)
+    /// <summary>509.1c: "this turn" covers every declare blockers step, a second combat phase too.</summary>
+    [MtgTest]
+    public static void Test_Modes_Tarrasque_SecondCombatPhase()
+    {
+        var eng = Game(71002, new[] { (0, "m_big"), (1, "m_wall"), (1, "m_wall") }, "you_look_upon_the_tarrasque"); int big = One(eng, "m_big", 0);
+        CastM(eng, 0, "you_look_upon_the_tarrasque", new[] { 1 }, null, big); Ask(eng); eng.TestFact(new ExtraPhaseAddedEvent(0, 0));
+        foreach (int walls in new[] { 2, 1 }) // the first combat kills one
+        {
+            LeaveForced.Until(eng, x => x.Pending is DeclareAttackersRequest); var da = (DeclareAttackersRequest)eng.Pending!;
+            Ok(eng.SubmitDecision(new DeclareAttackersResponse(da.RequestId, 0, ImmutableArray.Create(new AttackAssignment(big, 1)))));
+            LeaveForced.Until(eng, x => x.Pending is DeclareBlockersRequest); var q = (DeclareBlockersRequest)eng.Pending!;
+            Assert.Equal(walls, q.MustObey, "every wall left must block");
+            Ok(eng.SubmitDecision(new DeclareBlockersResponse(q.RequestId, 1, q.Suggested!.Value)));
+            LeaveForced.Until(eng, x => x.State.Step != TurnStep.DeclareBlockers || x.Pending is DeclareAttackersRequest); eng.TestFact(new ObjectTappedEvent(0, big, false));
+        }
+        Done(eng);
+    }
+
+    /// <summary>608.2h (Wizards 2005-02-01): the Jitte is moved, then destroyed, with two +2/+2 abilities waiting: both go to the creature it was last on.</summary>
+    [MtgTest]
+    public static void Test_Modes_Jitte_MovedThenDestroyed()
+    {
+        var eng = Game(71001, new[] { (0, "umezawas_jitte"), (0, "m_big"), (0, "m_wall") }); int j = One(eng, "umezawas_jitte", 0), a = One(eng, "m_big", 0), b = One(eng, "m_wall", 0);
+        PassTo(eng, 0); Rich(eng, 0); Say(eng, Start(eng, 0, j, 1), null, null, a); Ask(eng); PassTo(eng, 0); eng.TestSetCounters(j, 2, "charge");
+        for (int i = 0; i < 2; i++) Say(eng, Start(eng, 0, j, 0), new[] { 0 }, null);
+        eng.TestFact(new AttachedEvent(0, j, new Target(TargetType.Permanent, a), new Target(TargetType.Permanent, b), "test", null), keepQuestion: true);
+        eng.TestMoveObject(j, Zone.Graveyard, keepQuestion: true); Done(eng);
+        Assert.True(PT(eng, a) == (4, 6) && PT(eng, b) == (4, 13), "the creature it was last on");
+    }
+
+    /// <summary>800.4a, 707.10c: new targets for a copy with two targeted modes; the player with the only target for the first mode leaves: the first mode keeps
+    /// its target, the second is still asked.</summary>
+    [MtgTest]
+    public static void Test_Modes_Copy_TargetsOfTheFirstModeLeave_SecondStillAsked()
+    {
+        var eng = Game(71004, new[] { (1, "w_rock"), (2, "m_wall") }, "m_mix", "w_choose"); int rock = One(eng, "w_rock", 1);
+        int s = CastM(eng, 0, "m_mix", new[] { 0, 2 }, null, rock, 0); CastM(eng, 0, "w_choose", null, null, s);
+        TestHelpers.AutoAnswerChooseCopyTargets = false;
+        try
+        {
+            Ask(eng); Assert.Equal((int?)0, ((ChooseCopyTargetsRequest)eng.Pending!).Mode, "the first mode's targets"); eng.LeavePlayer(1); FuzzTests.ValidateState(eng);
+            Assert.True(eng.Pending is ChooseCopyTargetsRequest { Mode: 2 }, "the damage mode still has targets, not " + eng.Pending?.GetType().Name);
+        }
+        finally { TestHelpers.AutoAnswerChooseCopyTargets = true; }
+        Done(eng);
+    }
+
+    /// <summary>800.4a, 601.2b, 700.2a: a player leaves during the announcement: the modes are asked again as they can be chosen now, the gift with the opponents
+    /// still there; the promised opponent leaves before the cast is finished: the cast goes back, nothing paid.</summary>
+    [MtgTest]
+    public static void Test_Modes_LeaveWhileChoosing_AsksWhatIsStillPossible()
+    {
+        var eng = Asked(Game(71006, new[] { (1, "m_relic") }, "return_to_nature"), "return_to_nature");
+        Assert.True(((ChooseModesRequest)eng.Pending!).Options[0].Legal, "p1's artifact"); eng.LeavePlayer(1); FuzzTests.ValidateState(eng);
+        Assert.True(eng.Pending is ChooseModesRequest m ? !m.Options[0].Legal && !m.Options[1].Legal : eng.Pending is PriorityActionRequest, "no artifact or enchantment is left to destroy");
+        if (eng.Pending is ChooseModesRequest c) Ok(eng.SubmitDecision(new CancelResponse(c.RequestId, 0))); Done(eng);
+
+        eng = Asked(Game(71007, new[] { (0, "m_bear") }, "dawns_truce"), "dawns_truce"); eng.LeavePlayer(2); FuzzTests.ValidateState(eng);
+        Assert.Equal("1,3", string.Join(",", ((GiftRequest)eng.Pending!).Opponents), "who can still be promised");
+        int hand = eng.State.Players[0].Hand.Length; var mana = eng.State.Players[0].Mana; Ok(eng.SubmitDecision(new GiftResponse(eng.Pending!.RequestId, 0, 1)));
+        Assert.True(eng.Pending is ManaPaymentRequest, "to be paid"); eng.LeavePlayer(1); FuzzTests.ValidateState(eng);
+        Assert.True(eng.Pending is PriorityActionRequest && eng.State.Stack.IsEmpty && eng.State.Players[0].Hand.Length == hand && eng.State.Players[0].Mana == mana, "the cast goes back"); Done(eng);
     }
 }

@@ -493,7 +493,7 @@ public sealed partial class GameEngine
         if (!Cards.TryGet(sc.DefinitionId, out var def) || def == null) return new Candidate(CandidateKind.Spell, sc.StackObjectId, new CharView(sc.Controller, Array.Empty<string>()));
         var v = Costs.SpellView(def, sc.Controller);
         return new Candidate(CandidateKind.Spell, sc.StackObjectId, v with { Subtypes = (v.Subtypes ?? Array.Empty<string>()).Select(SubtypeTable.Normalize).ToList(),
-            Supertypes = Supers(def.IsLegendary, def.IsBasicLand), ManaValue = def.Cost?.Total ?? 0 });
+            Supertypes = Supers(def.IsLegendary, def.IsBasicLand), ManaValue = Costs.ManaValueOnStack(def, sc.Choices?.X) }); // 202.3e
     }
 
     /// <summary>castSpell (601.2i): every battlefield watcher whose source selector matches the spell, once per spell (603.2c). The

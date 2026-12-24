@@ -259,6 +259,7 @@ public sealed record AbilityEffect(
     // 0.3.49 (v0.33, D84; 610.3, 110.2a): a zone return's "under your/its owner's control" ("you" | "owner"), "until ~ leaves the battlefield"
     // ("sourceLeaves": the return waits on a linked exile, read by one watcher), and a delayed return's step (603.7: "at the beginning of
     // the next end step").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LookTake? Take = null, // D96: lookTop that reveals and takes by several filters
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Under = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Until = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TurnStep? DelayUntil = null,
@@ -605,6 +606,8 @@ public sealed record CardDefinition(
     /// <summary>0.3.49 (v0.33, D84; 601.2c, 115.1d): "any number of target ...": zero to all of the legal targets, each different.
     /// TargetsRequired is then 1 (the target word's legality) and only the count changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool AnyNumberOfTargets { get; init; }
+    /// <summary>107.3a, 601.2c (D96): with AnyNumberOfTargets, the most targets ("up to X"); null: as many as there are.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ComputedAmount? UpToTargets { get; init; }
     /// <summary>0.3.51 (v0.35, E6b): a list spell targeted by its `targets` word alone (the word's `target` selector, I21), whatever its
     /// first effect: the spell's effects run as a list (SpellEffects). Null: the first effect's legacy targeting.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellTargetWord { get; init; }

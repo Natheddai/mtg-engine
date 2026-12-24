@@ -4,25 +4,25 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.61, `PlayerApi` 1.17.0, .NET 10 (D66). `dist/` at 0.3.61. Last: modes, gift (D95).
+- **Version:** engine 0.3.62, `PlayerApi` 1.18.0, .NET 10 (D66). `dist/` at 0.3.62. Last: D96.
 - **DSL:** v0.43, open: the next slice adds to it until it is handed to the compiler. v0.42 is frozen.
-- **Next:** {X} (rows 4 and 6 of the modes ruling, overload and flashback, open: own slice), convoke (with two payment mistakes, E10 report "Left"), Auras, play from exile, casting while resolving.
-- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played. New cards get decks of their own (`ModesDeck`), so older cards keep their games.
-- **Play:** a re-pin brings `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer`, `AlternativeCostRequest`, `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId`, `SeatView.HasEnduringStory`, `PermanentView.Counters`, `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Next:** convoke (and two payment mistakes, E10 report), Auras, play from exile, casting while resolving. Own short slices, plans written: rows 5, 8, 7, 6 of the {X} ruling; rows 4, 6 of the modes ruling.
+- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played. New cards get their own decks (`XDeck`).
+- **Play:** a re-pin brings `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer`, `AlternativeCostRequest`, `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId`, `SeatView.HasEnduringStory`, `PermanentView.Counters`, `ScryRequest`, `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
-- **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
-- **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, {X}, "costs N"; alternative costs only {0} with a commander).
+- **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
+- **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
 - **Queued (no work now):** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
   PlayerApi minors (`EventsFor`, O-46, A-4 sentences, JSON `Payable`). Detail: archive.
 
 ## Batch 5 cards left to later slices <!-- budget 1000 -->
-Green Sun's Twilight (with X); Sword of the Animist;
-Magmaquake, Tyvar's Stand ({X}; Magmaquake also `notKeywords` in `anyOf`); Buster Sword, Kentaro;
+Sword of the Animist; Buster Sword, Kentaro;
 Ethereal Armor, All That Glitters (E8). Planeswalkers are not an engine card type yet.
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table; Path of Ancestry (O-55).
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92).
+- **O-64** {X} limits: D96. Planeswalkers owe Magmaquake a test (120.3c).
 - **O-63** Modes, gift: D95.
 - **O-61** E10's limits: D93. Not built (report): Banishing Slash, Underdark Rift, +N/+N with a keyword on one target, `dies` "this or another".
 - **O-62** Ward limits: D94 (a non-mana ward must always be asked).
@@ -32,14 +32,14 @@ One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-2
 - **O-57** E8a: D89.
 - **O-56** E7b: D88.
 - **O-55** Path of Ancestry: needs a mana rider that makes a delayed trigger when the mana is spent (106.6a, 603.7a) on `addManaIdentity`, and a "shares a creature type with your commander" selector (0.3.50 report).
-- **O-53** D84: a linked return (610.3 "immediately") runs at the main loop's next pass, before SBAs and any priority (declared approximation).
+- **O-53** D84: a linked return (610.3 "immediately") runs at the main loop's next pass, before SBAs and any priority.
 - **O-52** Mask of Memory's granted trigger reads "you" as the equipped creature's controller, not the Mask's; differs only after a control change (PR 23 review).
 - **O-51** D79's limits: a move a replacement could send onto the battlefield and 903.9b events keep one pass; a nested step order inside an emission is not staged.
 - **O-49** Thorin's trigger counts damage to a player only (no battles in the engine).
 - **O-47** Entry choices are not asked for tokens (D71).
-- **O-46** Cards revealed as an entry cost or taken by a look (Dáin's Company, Herald's Horn, Gathering Stone): logged, not in `PlayerView`.
+- **O-46** Cards revealed as an entry cost or taken by a look (Dáin's Company): logged, not in `PlayerView`.
 - **O-45** Hybrid Phyrexian (`{G/U/P}`) and unknown mana symbols are a named `Unimplemented` (Phyrexian built, D77).
-- **O-44** `becomesTarget` from changed targets: no such effect yet (copies: D94).
+- **O-44** `becomesTarget` from changed targets: no such effect yet.
 - **O-43** `attachedBy`/host conditions read an attachment's printed types.
 - **O-42** Protection reads a gone source's printed colours (declared approximation, D69).
 - **O-38** 205.1a set form ("becomes a [type]"), Kindred, multi-type tokens, reconfigure, per-type subtypes.
@@ -48,7 +48,7 @@ One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-2
 - **O-34** 704.5h deathtouch damage is kept until cleanup (SBA, walkthrough first).
 - **O-35** 615.12 "damage can't be prevented" not built.
 - **O-36** `optional` and `search` through delayed triggers.
-- **O-27** Computed amounts not yet: X, "this way", replacements, statics other than modifyPT, non-permanent counts.
+- **O-27** Computed amounts not yet: "this way", replacements, statics other than modifyPT, non-permanent counts.
 - **O-1** Faithful Aura entry (host chosen before 616.1 ordering; declared approximation).
 - **O-2** Retire the pre-Foundations damage-assignment order (510.1c-d); combat + decision type, walkthrough first.
 - **O-3** D1 cleanup residual: legendary tokens, three-copy legend batch.
