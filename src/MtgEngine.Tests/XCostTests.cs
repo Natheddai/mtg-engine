@@ -386,6 +386,18 @@ public static class XCostTests
     }
 
     // ------------------------------------------------------------------ a player leaves at each new question (LeaveForced)
+    /// <summary>701.20a: while the choice is open every seat sees the revealed cards and nothing else of the library; no other hidden card changes a view.</summary>
+    [MtgTest]
+    public static void Test_X_RevealedCardsArePublic_NothingElseIs()
+    {
+        var eng = LeaveSetupReveal(); var shown = PlayerSurfaceTests.RevealedIds(eng);
+        for (int seat = 0; seat < eng.State.Players.Length; seat++)
+        {
+            var v = eng.ViewFor(seat); Assert.True(shown.Length == 6 && v.Revealed!.Value.Select(r => r.ObjectId).SequenceEqual(shown), "the six revealed cards");
+            for (int n = 0; n < 5; n++) Assert.Equal(PlayerSurfaceTests.Canon(v), PlayerSurfaceTests.Canon(eng.TestFork(PlayerSurfaceTests.Permute(eng.State, seat, new Random(n), shown)).ViewFor(seat)), "the hidden cards changed places");
+        }
+    }
+
     internal static GameEngine LeaveSetupX() => Announce(Game(96030, new[] { (1, "m_bear"), (2, "m_bear") }, "x_bolt"), "x_bolt", (ManaColor.Red, 4));
     internal static GameEngine LeaveSetupAbilityX() { var e = Game(96031, new[] { (0, "x_gun"), (1, "m_bear") }); PassTo(e, 0); Pool(e, 0, (ManaColor.Red, 4)); Ok(Start(e, 0, One(e, "x_gun", 0), 0)); return e; }
     internal static GameEngine LeaveSetupReveal() { var e = Game(96032, new[] { (1, "m_bear") }, "green_suns_twilight"); OnTop(e, "m_bear", "plateau"); CastX(e, "green_suns_twilight", 5); UntilLook(e); return e; }

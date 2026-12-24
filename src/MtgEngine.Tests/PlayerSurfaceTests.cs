@@ -23,8 +23,12 @@ public static class PlayerSurfaceTests
     internal static string Canon(PlayerView v) => JsonSerializer.Serialize(v, ViewJson);
 
     // ------------------------------------------------------------------ hidden information helpers
-    /// <summary>Object ids hidden from <paramref name="seat"/>: every library, every other seat's hand.</summary>
-    internal static HashSet<int> HiddenIds(GameState s, int seat)
+    /// <summary>D96 (701.20a): the cards a player is choosing from after revealing them are public until the choice is made: the ones the log says were revealed last.</summary>
+    internal static ImmutableArray<int> RevealedIds(GameEngine eng)
+        => eng.Pending is LibraryLookRequest { Groups: not null } ? eng.Log.OfType<CardsRevealedEvent>().Last().CardIds : ImmutableArray<int>.Empty;
+
+    /// <summary>Object ids hidden from <paramref name="seat"/>: every library, every other seat's hand; not a card being <paramref name="revealed"/> now.</summary>
+    internal static HashSet<int> HiddenIds(GameState s, int seat, ImmutableArray<int> revealed = default)
     {
         var h = new HashSet<int>();
         foreach (var p in s.Players)
@@ -32,14 +36,15 @@ public static class PlayerSurfaceTests
             h.UnionWith(p.Library);
             if (p.Index != seat) h.UnionWith(p.Hand);
         }
+        if (!revealed.IsDefault) h.ExceptWith(revealed);
         return h;
     }
 
     /// <summary>The same state with the identities of the cards hidden from <paramref name="seat"/> permuted among themselves (the same
     /// total cards, different identities). Commander cards keep theirs: which cards are commanders is public (903.3).</summary>
-    internal static GameState Permute(GameState s, int seat, Random rng)
+    internal static GameState Permute(GameState s, int seat, Random rng, ImmutableArray<int> revealed = default)
     {
-        var ids = HiddenIds(s, seat).Where(id => s.Objects.TryGetValue(id, out var o) && o.CommanderKey == null).OrderBy(id => id).ToList();
+        var ids = HiddenIds(s, seat, revealed).Where(id => s.Objects.TryGetValue(id, out var o) && o.CommanderKey == null).OrderBy(id => id).ToList();
         var defs = ids.Select(id => s.Objects[id].DefinitionId).ToList();
         for (int i = defs.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (defs[i], defs[j]) = (defs[j], defs[i]); }
         var objs = s.Objects;
@@ -51,6 +56,7 @@ public static class PlayerSurfaceTests
     internal static IEnumerable<int> IdsIn(PlayerView v)
     {
         foreach (var c in v.Self.Hand) yield return c.ObjectId;
+        foreach (var c in v.Revealed ?? ImmutableArray<RevealedCard>.Empty) yield return c.ObjectId; // D96
         foreach (var sv in v.Seats)
         {
             foreach (var c in sv.Graveyard) yield return c.ObjectId;
@@ -134,9 +140,9 @@ public static class PlayerSurfaceTests
             bool facts = point++ % 10 == 0;
             for (int seat = 0; seat < s.Players.Length; seat++)
             {
-                var hidden = HiddenIds(s, seat);
+                var hidden = HiddenIds(s, seat, RevealedIds(eng));
                 var v1 = eng.ViewFor(seat);
-                var perm = eng.TestFork(Permute(s, seat, rng));
+                var perm = eng.TestFork(Permute(s, seat, rng, RevealedIds(eng)));
                 var v2 = perm.ViewFor(seat);
                 r.Views++;
                 string c1 = Canon(v1), c2 = Canon(v2);
