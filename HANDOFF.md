@@ -6,10 +6,9 @@ block "2026-12-17, from a1ce72f" (read only when a line points there). History: 
 ## State <!-- budget 1700 -->
 - **Version:** engine 0.3.66, `PlayerApi` 1.22.0, .NET 10 (D66). `dist/` at 0.3.66. Last: D100.
 - **DSL:** v0.44, open: the next slice adds to it until it is handed to the compiler. v0.43 is frozen.
-- **Next:** the left-over planned cards: {X} rows 5, 8, 7, 6 (Klauth, Depala, Kentaro, Crucible of the Spirit Dragon); modes rows 4, 6 (Winds of Abandon, Prismatic Strands); convoke row 4 (Banner of Kinship); Auras card 4 (Konda's Banner); Mystic Forge. Then token copies, then the small shapes in the cast-while-resolving ruling. Its row 3, Mosswort Bridge, is planned, not built (walkthrough §9).
+- **Next:** left-over cards: {X} rows 5, 8, 7, 6; modes rows 4, 6; convoke row 4; Auras card 4; Mystic Forge (each ruling plans them). Then token copies, then the small shapes in the cast-while-resolving ruling. Its Mosswort Bridge isn't built.
 - **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played. New cards: own deck.
-- **Play:** a re-pin brings `FreeCastRequest` (1.22.0: a cancelled cast asks it again), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer`, `AlternativeCostRequest`, `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId`, `SeatView.HasEnduringStory`, `PermanentView.Counters`, `ScryRequest`, `DiscardRequest.Reason`,
- `TargetSelectionRequest.Min`/`Max` and the "sacrifice" cost choice.
+- **Play:** a re-pin brings `FreeCastRequest` (1.22.0), offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), and those of 1.14.0 and before (PLAYER_API.md).
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
 - **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
@@ -22,7 +21,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 Full text in the archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98), O-42 (D100).
-- **O-69** Big boards are slow: long games with 60 to 250 permanents take minutes (0.3.66 report: seeds 7333, 7433, 7439, 7479, 7491). Every read works out layers anew (I10), at each check, and bot previews replay whole combats. Needs its own slice.
+- **O-69** Boards of 60+ permanents are slow (0.3.66 report). Needs its own slice.
 - **O-68** Casting while resolving, limits: D100.
 - **O-67** Play-from-exile limits: D99. A gone source: printed lifelink only.
 - **O-66** Aura limits: D98. Ossification owes a test with a planeswalker, and with a land that stops being yours or basic.
