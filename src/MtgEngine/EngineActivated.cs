@@ -135,7 +135,7 @@ public sealed partial class GameEngine
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
-            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality, TargetSourceId = sourceId,
+            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality, TargetSourceId = sourceId, EnchantSelector = null, // D98: the Aura's own enchant is not its ability's target
         };
     }
 

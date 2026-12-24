@@ -1423,7 +1423,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>

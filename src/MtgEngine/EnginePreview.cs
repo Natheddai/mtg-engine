@@ -389,7 +389,7 @@ public sealed partial class GameEngine
                 case EntryChoiceRequest ecr when !ecr.Options.IsEmpty || ecr.AllowNone:
                     {
                         string pick = ecr.Options.IsEmpty ? "none" : ecr.Options[0];
-                        string rule = ecr.EntryKind switch { "reveal" => "614.12a", "copy" => "707.5", _ => "614.1c" };
+                        string rule = ecr.EntryKind switch { "reveal" => "614.12a", "copy" => "707.5", "enchant" => "303.4f", _ => "614.1c" };
                         run.Choose(ecr.PlayerIndex, rule, $"{ecr.Description} (#{ecr.EntryObjectId}) → the first option listed: {pick}");
                         resp = new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick);
                         break;

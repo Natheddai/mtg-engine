@@ -613,6 +613,9 @@ public sealed record CardDefinition(
     /// first effect: the spell's effects run as a list (SpellEffects). Null: the first effect's legacy targeting.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SpellTargetWord { get; init; }
 
+    /// <summary>D98 (702.5a): an Aura's "enchant [quality]" as a selector (JSON); null for anything but an Aura. "You" is the Aura's controller.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnchantSelector { get; init; }
+
     // 0.3.33 (ruling 5d9d7e3, D65): "has this PRINTED type" (300.2: an Artifact Creature is both; no main type). CardKind is gone;
     // `Types` is the one source and is never empty after load. In-game checks read the derived view (EffectHooks.DerivedTypes).
     private bool HasType(string t) => Types != null && ((TestMultiTypeAblation & MultiTypeAblation.PrintedFirstTypeOnly) != 0

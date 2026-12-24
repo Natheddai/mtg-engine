@@ -1302,6 +1302,9 @@ public static partial class DslLoader
         bool producesIsIntrinsic = produces is ManaColor pc && types.Contains("Land")
             && subtypes.Any(st => EffectHooks.BasicLandTypeColor(st) == pc)
             && (EffectHooks.TestHAblation & EffectHooks.HAblation.NoFold) == 0;
+        // D98 (303.4a): an Aura spell has one target, what its enchant ability names.
+        string? enchant = v06Words && c.TryGetProperty(AuraRules.CardKey, out var enEl) ? enEl.GetString() : null;
+        if (enchant != null) { targetsRequired = 1; targetType = "permanent"; }
         return new CardDefinition(id, name, typeLine, cost, power, toughness, text,
             basic, produces, entersTapped, effect, effectValue, targetsRequired, targetType,
             legendary, trigs, statics, keywords, ward, oracleId,
@@ -1312,7 +1315,7 @@ public static partial class DslLoader
             Search: search, ProducesIsIntrinsic: producesIsIntrinsic, CostModifiers: cmods, FreeWithCommander: freeCmd, SelfCostModifier: selfCm,
             ColorIdentity: StrList(c, "colorIdentity"), EffectAmount: effectAmount,
             SpellPumpPower: spellPump?.P ?? 0, SpellPumpToughness: spellPump?.T ?? 0, EffectGroupSelector: effectGroupSelector, SpellEffects: spellList,
-            RuleStatics: ruleStatics) { SpellDiscardCount = spellDiscard, AnyNumberOfTargets = anyNumberOfTargets, UpToTargets = upToTargets, SpellTargetWord = spellTargetWord, TargetQuality = graveyardTarget };
+            RuleStatics: ruleStatics) { SpellDiscardCount = spellDiscard, AnyNumberOfTargets = anyNumberOfTargets, UpToTargets = upToTargets, SpellTargetWord = spellTargetWord, TargetQuality = graveyardTarget, EnchantSelector = enchant };
     }
 
     /// <summary>0.3.42 (v0.28, D77): a rule static (no layer). attackCost: "creatures can't attack you unless their controller pays

@@ -1094,7 +1094,7 @@ public sealed record EntryContext(string DefinitionId, int EntersUnder, int Test
 
 /// <summary>0.3.38 (D71, walkthrough §2.1): the pass reached an entry replacement that needs a choice of the player the object
 /// enters under ("you", 614.12a) and has no answer left: nothing is committed; the engine stages the inputs and asks
-/// (EntryChoiceRequest). Kind: reveal | copy | creatureType | color. Options are recomputed at every re-run (I18).</summary>
+/// (EntryChoiceRequest). Kind: reveal | copy | creatureType | color | enchant (D98). Options are recomputed at every re-run (I18).</summary>
 public sealed record EntryAsk(int PlayerIndex, int OldObjectId, string DefinitionId, string Kind, ImmutableArray<string> Options, bool AllowNone, string Description);
 
 /// <summary>0.3.38 (701.20a, §2.3): a card revealed from a hand to stop an entry replacement; logged as CardRevealedEvent.</summary>
@@ -1135,7 +1135,11 @@ public sealed record ReplacementEmission(string Kind, int PlayerIndex, int Amoun
 /// and at most one instead-emission (the pass stops at the first null).</summary>
 public sealed record ReplacementOutcome(GameEvent? Event, List<ReplacementApplication> Applied,
     ReplacementEmission? Emission, CommanderAsk? Ask = null, EntryAsk? EntryAsk = null, IReadOnlyList<EntryReveal>? Revealed = null,
-    OrderAsk? OrderAsk = null);
+    OrderAsk? OrderAsk = null)
+{
+    /// <summary>303.4g: an Aura with nothing to enchant stays in its zone: no event, no applications, and its Seq is given back.</summary>
+    public bool Stays { get; init; }
+}
 
 /// <summary>CZ part B (903.9b, walkthrough 2026-11-29-command-zone §3.2): the pass reached 903.9b's candidate with no answer left,
 /// so it committed nothing; the engine stages the inputs and asks the owner. Each answer re-runs the pass from the rebuilt base
@@ -1194,8 +1198,26 @@ public static class ReplacementEngine
         var czp = new CommanderPass();
         if (!CommanderPostPass(ref cur, state, cards, applied, excluded, depth, ref emission, cz, czp, lookBack))
             return new ReplacementOutcome(null, applied, null, czp.Ask);
-        return new ReplacementOutcome(cur, applied, emission, Revealed: ep.Revealed.Count == 0 ? null : ep.Revealed);
+        return AuraEntry(new ReplacementOutcome(cur, applied, emission, Revealed: ep.Revealed.Count == 0 ? null : ep.Revealed), state, cards, excluded, depth, lookBack, entry, ep);
     }
+
+    /// <summary>D98 (303.4f-g): the pass's last step for an entering Aura (Auras.Entry); one sent to the graveyard instead meets the stored
+    /// entries that haven't applied yet (616.1f), which can't bring it back to the battlefield (it still has nothing to enchant).</summary>
+    private static ReplacementOutcome AuraEntry(ReplacementOutcome done, GameState state, CardDatabase cards, ImmutableArray<int>? excluded, int depth,
+        GameState? lookBack, EntryContext? entry, EntryPass ep)
+        => Auras.Entry(done, state, cards, entry, ep, (ev, applied) =>
+        {
+            GameEvent? cur = ev;
+            ReplacementEmission? emission = null; // a move's replacement never emits
+            foreach (var e in Active(state))
+            {
+                if (cur == null) break;
+                if (excluded?.Contains(e.Id) == true || applied.Any(a => a.Id == e.Id) || e.InsteadDestination == "battlefield") continue;
+                var es = EvalState(e, state, lookBack);
+                if (GateHolds(e, es, cards) && ControllerOf(e, es, cards, out int controller)) TryApplyOne(e, controller, ref cur, es, cards, applied, excluded, depth, ref emission);
+            }
+            return cur;
+        });
 
     /// <summary>0.3.38 (D71): the pass stopped for an entry choice: nothing is committed (the applications are discarded).</summary>
     private static ReplacementOutcome EntryStop(List<ReplacementApplication> applied, EntryPass ep)
@@ -1679,7 +1701,7 @@ public static class ReplacementEngine
         if (ep.Ask != null) return EntryStop(applied, ep);
         if (!CommanderPostPass(ref cur, state, cards, applied, excluded, depth, ref emission, cz, czp, lookBack))
             return new ReplacementOutcome(null, applied, null, czp.Ask);
-        return new ReplacementOutcome(cur, applied, emission, Revealed: ep.Revealed.Count == 0 ? null : ep.Revealed);
+        return AuraEntry(new ReplacementOutcome(cur, applied, emission, Revealed: ep.Revealed.Count == 0 ? null : ep.Revealed), state, cards, excluded, depth, lookBack, entry, ep);
     }
 
     /// <summary>One entry's application arm (shared by Apply and ApplyOrdered).</summary>

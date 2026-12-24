@@ -281,6 +281,8 @@ public sealed class ManifestOracle
         if (Prop(c, "colorIdentity", out var ci)) front["colorIdentity"] = System.Text.Json.Nodes.JsonNode.Parse(ci.GetRawText());
         string sfx = Str(spec, "backIdSuffix")!;
         back["id"] = Str(c, "id") + sfx; back["oracleId"] = Str(c, "oracleId") + sfx; back["manaCost"] = "";
+        if (V.TryGetProperty("enchant", out var ens) && InVersion(ens) && Has(ens.GetProperty("notWithLayouts"), Str(spec, "layout")!)
+            && faces.EnumerateArray().Any(f => OwnEnchants(f, Str(ens, "keyword")!).Count > 0)) Bad("Unimplemented"); // D98
         foreach (var face in new[] { front, back }) { using var fd = JsonDocument.Parse(face.ToJsonString()); Card(fd.RootElement.Clone()); }
         return true;
     }
@@ -307,7 +309,8 @@ public sealed class ManifestOracle
             }
         }
         if (types != null && types.Contains("Enchantment"))
-            foreach (var s in Strings(c, "subtypes", false) ?? new()) if (Has(V.GetProperty("unimplementedSubtypes"), NormSub(s))) Bad("Unimplemented"); // 0.3.6 fix (ruling 4ff86d6): the key is under v06
+            foreach (var s in Strings(c, "subtypes", false) ?? new()) if (Has(V.GetProperty("unimplementedSubtypes"), NormSub(s))
+                && !(V.TryGetProperty("subtypesImplementedSince", out var sis) && Prop(sis, NormSub(s), out var sisv) && Since(sisv))) Bad("Unimplemented"); // 0.3.6 fix (ruling 4ff86d6): the key is under v06
         foreach (var s in Strings(c, "supertypes", false) ?? new()) if (!Has(M.GetProperty("supertypes"), s)) Bad("Vocabulary");
         foreach (var s in Strings(c, "subtypes", false) ?? new()) if (!Has(Subtypes, NormSub(s))) Bad("Vocabulary");
         foreach (var k in Strings(c, "keywords", false) ?? new())
@@ -376,8 +379,51 @@ public sealed class ManifestOracle
         }
         if (Prop(c, "spell", out var sp)) { if (sp.ValueKind != JsonValueKind.Object) Bad("Structure"); else Body(sp, "spell"); }
         Adventure(c, types ?? new());
+        Enchant(c);
         if (bad.Count == 0 && Flag(V.GetProperty("selector").GetProperty("chosen"), "needsChoice") && Unchosen(c)) Bad("Constraint"); // E9a (607.2d)
     }
+
+    /// <summary>D98 (manifest `v06.enchant`): an Aura and its one enchant ability.</summary>
+    private void Enchant(JsonElement c)
+    {
+        if (!V.TryGetProperty("enchant", out var spec) || !InVersion(spec)) return;
+        string word = Str(spec, "keyword")!, field = Str(spec, "field")!, sub = Str(spec, "subtype")!;
+        static bool In(JsonElement o, string list, string x) => Prop(o, list, out var l) && l.ValueKind == JsonValueKind.Array && l.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && e.GetString() == x);
+        int everywhere = 0;
+        void Walk(JsonElement x)
+        {
+            if (x.ValueKind == JsonValueKind.Array) foreach (var e in x.EnumerateArray()) Walk(e);
+            if (x.ValueKind != JsonValueKind.Object) return;
+            if (Str(x, "kind") == "keyword")
+            {
+                bool it = Str(x, "keyword") == word;
+                if (it) everywhere++;
+                if (Prop(x, field, out _) != it) Bad("Slot");
+                if (it && spec.GetProperty("withoutFields").EnumerateArray().Any(f => Prop(x, f.GetString()!, out _))) Bad("Slot");
+            }
+            foreach (var made in spec.GetProperty("notMadeBy").EnumerateObject())
+                if ((Str(x, "node") == made.Name || Str(x, "static") == made.Name) && In(x, made.Value.GetString()!, sub)) Bad("Unimplemented");
+            foreach (var p in x.EnumerateObject()) Walk(p.Value);
+        }
+        Walk(c);
+        var own = OwnEnchants(c, word);
+        if (Flag(spec, "ownAbilitiesOnly") && everywhere != own.Count) Bad("Unimplemented");
+        bool aura = In(c, "types", Str(spec, "type")!) && In(c, "subtypes", sub);
+        if (aura != own.Count > 0) Bad("Constraint");
+        if (own.Count > spec.GetProperty("maxPerCard").GetInt32()) Bad("Unimplemented");
+        if (!aura) return;
+        if (spec.GetProperty("notWithTypes").EnumerateArray().Any(t => In(c, "types", t.GetString()!))) Bad("Unimplemented");
+        if (Str(c, "layout") is string lay && Has(spec.GetProperty("notWithLayouts"), lay)) Bad("Unimplemented");
+        var htc = spec.GetProperty("hostTypesChange");
+        foreach (var e in own)
+            if (Prop(e, field, out var sel) && sel.ValueKind == JsonValueKind.Object)
+            {
+                if (Str(sel, "of") != Str(spec, "of")) Bad("Unimplemented");
+                if (!In(sel, "types", Str(htc, "needsType")!) && c.GetProperty("abilities").EnumerateArray().Any(a => Str(a, "static") == Str(htc, "static") && Prop(a, "affected", out var af) && Str(af, "relation") == "host")) Bad("Unimplemented");
+            }
+    }
+    private static List<JsonElement> OwnEnchants(JsonElement c, string word) => Prop(c, "abilities", out var abs) && abs.ValueKind == JsonValueKind.Array
+        ? abs.EnumerateArray().Where(a => Str(a, "kind") == "keyword" && Str(a, "keyword") == word).ToList() : new();
 
     /// <summary>0.3.13 (CR 716): `v06.adventure`: the card field and the layout go together; the card is a nonland permanent
     /// card; the object has only `fields`, all of `required`, types one of `types`, subtypes exactly `subtypes`, and a spell.</summary>
@@ -1744,10 +1790,10 @@ public sealed class ManifestOracle
         }
         return true;
     }
-    private static bool ZrOfModeFields(JsonElement t, JsonElement spec) => t.ValueKind == JsonValueKind.Object && Str(t, "of") == Str(spec, "of")
+    private bool ZrOfModeFields(JsonElement t, JsonElement spec) => t.ValueKind == JsonValueKind.Object && Str(t, "of") == Str(spec, "of")
         && (!Prop(spec, "mode", out _) || Str(t, "mode") == Str(spec, "mode")) && (!Prop(spec, "controller", out _) || Str(t, "controller") == Str(spec, "controller"))
-        && t.EnumerateObject().All(x => Has(spec.GetProperty("fields"), x.Name));
-    private static bool ZrSacrificeChosen(JsonElement sel, JsonElement zr) => ZrOfModeFields(sel, zr.GetProperty("sacrificeChosen"));
+        && t.EnumerateObject().All(x => Has(spec.GetProperty("fields"), x.Name) && !(Prop(spec, "fieldsSince", out var fs) && Prop(fs, x.Name, out var fv) && !Since(fv)));
+    private bool ZrSacrificeChosen(JsonElement sel, JsonElement zr) => ZrOfModeFields(sel, zr.GetProperty("sacrificeChosen"));
     private static bool ZrSelfOrCommander(JsonElement v, JsonElement zr)
     {
         var want = zr.GetProperty("triggerSourceAnyOf").GetProperty("members");

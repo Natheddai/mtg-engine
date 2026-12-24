@@ -341,6 +341,7 @@ public sealed partial class GameEngine
                     cands.Select(e => e.Id).ToImmutableArray()), ask, proposed0);
                 return null;
             }
+            if (outcome.Stays) { _seq = seq; return null; } // 303.4g: nothing happened
             var s0 = State;
             if (outcome.Event != null)
             {
@@ -677,9 +678,10 @@ public sealed partial class GameEngine
             DamageResume g when RecipientGone(g.RecipPlayer, g.RecipObj) => null,
             LifeResume l when !AliveCheck(l.LifePlayer) => null,
             MoveResume m when State.Objects.TryGetValue(m.OldObjectId, out var old) => new ObjectMovedZoneEvent(0, m.OldObjectId,
-                new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
+                Auras.WithHost(new GameObject(State.NextObjectId, FrontFace(old.DefinitionId), old.OwnerIndex,
                     m.ControllerOverride ?? old.ControllerIndex, m.ToZone, m.Tapped, 0,
                     CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }, // E1: a token stays a token (111.1); C0: 122.2
+                    Auras.Off(Auras.Ablation.HostLostInPause) ? null : HostOfResolvingAura(old, m.ToZone)), // D98: re-read from the stack (I18)
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
@@ -749,6 +751,7 @@ public sealed partial class GameEngine
             StageEntryAsk(staged with { Order = order?.ToImmutableArray() }, eask);
             return;
         }
+        if (outcome.Stays) { _seq = seq; ContinueRemainder(staged, null); return; } // 303.4g: nothing happened; the rest goes on
         GameEvent? main = null;
         var s0 = State;
         if (outcome.Event != null)
@@ -1652,7 +1655,9 @@ public sealed partial class GameEngine
         if (ids.Length >= 2)
         {
             int rid = NextReq();
-            slot.Resume = staged with { RequestId = rid, CandidateIds = ids, AffectedPlayer = affected };
+            // D98: the order is asked again, so what the pass asked under the old one is too; only the copy choice comes before the order.
+            var kept = Auras.Off(Auras.Ablation.AnswersKept) ? staged.EntryAnswers : staged.EntryAnswers.Take(entry?.AnswerStart ?? 0).ToImmutableArray();
+            slot.Resume = staged with { RequestId = rid, CandidateIds = ids, AffectedPlayer = affected, Order = null, EntryAnswers = kept };
             Pending = new ReplacementOrderRequest(rid, affected, 0, ids, staged.Description);
             return false;
         }
@@ -1824,6 +1829,7 @@ public sealed partial class GameEngine
         int nid = State.NextObjectId;
         var nobj = new GameObject(nid, FrontFace(old.DefinitionId), old.OwnerIndex, controllerOverride ?? old.ControllerIndex,
             toZone, tapped, 0, CountersAcrossMove(old), State.TurnNumber) { IsToken = old.IsToken, CommanderKey = CarryKey(old) }; // E1: a token stays a token (111.1); C0: 122.2
+        nobj = Auras.WithHost(nobj, HostOfResolvingAura(old, toZone)); // D98 (608.3c)
         CopyIntent? ci = copy != null ? new CopyIntent(copy.Value.CopiedDefId, copy.Value.ExceptKeywords, copy.Value.ExceptTypes) : null;
         var ev = (ObjectMovedZoneEvent?)AppendReplaced(new ObjectMovedZoneEvent(0, oldId, nobj, old.Zone, causeStack, reason, lki, toTop), out bool consumed, tail, ci, postEnterCounters, batch: batch);
         if (consumed) throw new InvalidOperationException("MoveZone: instead-emission consumed the tail; route moves through CommitThenTail");
@@ -3727,6 +3733,7 @@ public sealed partial class GameEngine
 
     private ImmutableArray<TargetOption> LegalTargetOptions(CardDefinition def, int caster)
     {
+        if (Auras.IsAura(def)) return AuraTargetOptions(def, caster); // D98 (303.4a)
         if (GraveyardCardTargetOf(def) is Selector gsel) return GraveyardTargetOptions(gsel, caster, -1); // 0.3.49 (v0.33, D84): an activated ability's card in your graveyard
         var b = ImmutableArray.CreateBuilder<TargetOption>();
         var sel = SpellTargetSelector(def);
@@ -3770,7 +3777,7 @@ public sealed partial class GameEngine
         else if (def.Effect is CardEffect.CounterTargetSpell or CardEffect.CopySpell)
         {
             foreach (var st in State.Stack)
-                if (st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster))
+                if (st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster) && !(def.Effect == CardEffect.CopySpell && IsAuraSpell(st)))
                 {
                     string nm;
                     try { nm = Cards.Get(st.DefinitionId).Name; } catch { nm = st.DefinitionId; }
@@ -3787,6 +3794,7 @@ public sealed partial class GameEngine
 
     private string? ValidateTarget(CardDefinition def, Target t, int caster)
     {
+        if (Auras.IsAura(def)) return t.Type == TargetType.Permanent ? WhyNotEnchant(def, t.Id, caster) : $"{def.Name} targets permanents (got {t.Type})."; // D98
         if (GraveyardCardTargetOf(def) is Selector gsel) // 0.3.49 (v0.33, D84; 115.1, 400.7): still that card, still in your graveyard
             return t.Type == TargetType.Card && GraveyardTargetLegal(gsel, t.Id, caster) ? null : $"Target {t.Type} {t.Id} is not a legal card in your graveyard.";
         var sel = SpellTargetSelector(def);
@@ -3845,6 +3853,7 @@ public sealed partial class GameEngine
                 return null;
             case CardEffect.CounterTargetSpell:
             case CardEffect.CopySpell:
+                if (def.Effect == CardEffect.CopySpell && State.Stack.Any(st => st.StackId == t.Id && IsAuraSpell(st))) return "copying an Aura spell is not implemented (608.3f)."; // D98
                 if (t.Type != TargetType.StackItem) return $"Counterspells and spell-copies target spells on the stack (got {t.Type}).";
                 if (!State.Stack.Any(st => st.StackId == t.Id && st.Kind == StackItemKind.Spell && TargetMatches(sel, SpellCandidate(st), caster)))
                     return $"Target spell (stack #{t.Id}) is no longer on the stack.";
@@ -4244,6 +4253,7 @@ public sealed partial class GameEngine
                     foreach (var id in kv.Value.Skip(1)) Gather(id, "704.5j: legend rule");
                 }
         }
+        foreach (var (id, why) in StrandedAuras(s0)) Gather(id, why); // 704.5m (D98)
         if ((TestSbaAblation & SbaAblation.OnePerPass) != 0)
         {
             // Ablation: the pre-Part C shape, one action per check in rule order (losses first).
@@ -4810,6 +4820,8 @@ public sealed partial class GameEngine
         {
             case CardEffect.None when def.IsCreature || def.IsLand || def.IsArtifact || def.IsEnchantment: // 608.3 / 303.2: a permanent spell enters
                 {
+                    if (Auras.IsAura(def) && !top.Targets.Any(t => IsTargetLegal(t, def, top.ControllerIndex))) // 608.3b: an Aura spell with an illegal target
+                    { FizzleSpell(top); if (Paused()) return; break; }
                     MoveZone(top.SourceObjectId, Zone.Battlefield, top.StackId,
                         "spell resolved", top.ControllerIndex, false, // C1: enters tapped = a self entry
                         tail: new ResolveSpellTail(null, null, "", top.StackId, SpellOutcome.EnterBattlefield, null, null));

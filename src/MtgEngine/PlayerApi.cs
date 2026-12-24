@@ -408,7 +408,7 @@ public sealed partial class GameEngine
             case TargetSelectionRequest ts: yield return ts.DefinitionId; break;
             case ChooseCopyTargetsRequest cc: yield return cc.CopiedDefinitionId; break;
             case ManaPaymentRequest mp: yield return mp.DefinitionId; break;
-            case EntryChoiceRequest ec: // 1.2.0 (D71): the entering card, and the cards a reveal or copy choice lists (own hand, battlefield)
+            case EntryChoiceRequest ec: // 1.2.0 (D71): the entering card, and the cards a reveal, copy or enchant choice lists (own hand, battlefield)
                 yield return ec.DefinitionId;
                 foreach (var opt in ec.Options)
                     if (int.TryParse(opt, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int oid)

@@ -155,7 +155,7 @@ public sealed partial class GameEngine
                     }
                     // Cloudshift: now, together (610.3d), each a new object (400.7).
                     if (moved.IsEmpty) { result = RunTail(next, null); return true; }
-                    ContinueMoves(ReturnIntents(moved, under, run.Controller, "returned to the battlefield", cause), next, ImmutableArray<int>.Empty);
+                    ContinueMoves(InTurnOrder(ReturnIntents(moved, under, run.Controller, "returned to the battlefield", cause)), next, ImmutableArray<int>.Empty);
                     result = !Paused(); return true;
                 }
         }
@@ -171,7 +171,7 @@ public sealed partial class GameEngine
         Append(new ExileLinkEndedEvent(0, link.LinkId, "603.7"));
         var ids = link.ExiledIds.Where(StillExiledCard).ToImmutableArray();
         if (ids.IsEmpty) { RunTail(tail, null); return; }
-        ContinueMoves(ReturnIntents(ids, link.Under, link.Controller, "returned to the battlefield", top.StackId), tail, ImmutableArray<int>.Empty);
+        ContinueMoves(InTurnOrder(ReturnIntents(ids, link.Under, link.Controller, "returned to the battlefield", top.StackId)), tail, ImmutableArray<int>.Empty);
     }
 
     /// <summary>The one linked-exile watcher (610.3): a link whose source is no longer that permanent on the battlefield ends, and its
@@ -195,7 +195,7 @@ public sealed partial class GameEngine
         // 0.3.55: a link ended, so the state is not the one the last state-based check left (no INT-1 repeat); its mark must not outlive a
         // 616.1 pause of the return (two entry replacements on the returned card).
         _sbaMark = null; _sbaMarkRequest = null;
-        if (returns.Count > 0) ContinueMoves(returns.ToImmutable(), NoTail.Instance, ImmutableArray<int>.Empty);
+        if (returns.Count > 0) ContinueMoves(InTurnOrder(returns.ToImmutable()), NoTail.Instance, ImmutableArray<int>.Empty);
         return true;
     }
 

@@ -18,12 +18,12 @@ public static class Describe
     public const string Marker = "(an ability this text doesn't describe yet)";
 
     /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
-    public enum PartKind { EntersTapped, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost }
+    public enum PartKind { EntersTapped, Enchant, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost }
     public readonly record struct AbilityRef(PartKind Kind, int Index)
     {
         public override string ToString() => Kind switch
         {
-            PartKind.EntersTapped => "enters tapped", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
+            PartKind.EntersTapped => "enters tapped", PartKind.Enchant => "enchant", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
             PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
             PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
             PartKind.Spell => "spell", PartKind.AlternativeCost => "alternative cost", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
@@ -52,6 +52,7 @@ public static class Describe
     {
         var o = new List<(AbilityRef, string)>();
         if (def.EntersTapped) o.Add((new(PartKind.EntersTapped, 0), $"{def.Name} enters the battlefield tapped."));
+        if (Auras.IsAura(def)) o.Add((new(PartKind.Enchant, 0), "Enchant " + Noun(ParseSelector(def.EnchantSelector!), false))); // D98 (702.5a)
         var kws = def.Keywords ?? new List<string>();
         for (int i = 0; i < kws.Count; i++) o.Add((new(PartKind.Keyword, i), KeywordSentence(def, kws[i])));
         var printedCm = Costs.PrintedModifiers(def); // I11: cost modifiers are read through Costs (0.3.39)
@@ -80,7 +81,16 @@ public static class Describe
         }
         if (!TestActivatedPartsOff && def.Activated != null)
             foreach (var a in def.Activated) o.Add((new(PartKind.Activated, a.Index), ActivatedSentence(def, a, db)));
+        if (Auras.IsAura(def)) return o.Select(p => (p.Item1, EnchantedWords(def, p.Item2))).ToList();
         return o;
+    }
+
+    /// <summary>303.4: an Aura's host is "enchanted [thing]", an Equipment's "equipped creature" (the one host relation renders the latter).</summary>
+    private static string EnchantedWords(CardDefinition def, string text)
+    {
+        var s = ParseSelector(def.EnchantSelector!);
+        string thing = L(s.Types).IsEmpty ? "permanent" : s.Types[^1].ToLowerInvariant();
+        return text.Replace("equipped creature", "enchanted " + thing, StringComparison.Ordinal).Replace("Equipped creature", "Enchanted " + thing, StringComparison.Ordinal);
     }
 
     /// <summary>Describe every card in DSL JSON (a doc or single card). Testable core.</summary>
@@ -360,7 +370,7 @@ public static class Describe
                 => $"return that card to the battlefield under your control if it's {Article(string.Join(" or ", sts))} {string.Join(" or ", sts)} card",
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.DiedCard => "return it to its owner's hand", // E8a row 4
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.SelfFromGraveyard => $"return {name} from your graveyard to your hand",
-            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.ExileUntil => $"exile target permanent until {name} leaves the battlefield", // 610.3
+            CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.ExileUntil => $"exile {(targetSpec != null ? TargetPhrase(targetSpec) : "target permanent")} until {name} leaves the battlefield", // 610.3
             CardEffect.MoveZoneTo when e.Word == "targetCreatureYouControl" && e.Destination == Zone.Exile => "exile target creature you control",
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.MovedByPreviousEffect && e.Destination == Zone.Battlefield => e.DelayUntil == TurnStep.End
                 ? $"return {(e.Under == "owner" ? "those cards" : "that card")} to the battlefield under {(e.Under == "owner" ? "their owner's" : "your")} control at the beginning of the next end step"
