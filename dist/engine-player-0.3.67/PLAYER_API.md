@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.22.0)
+# Player surface (`PlayerApi` 1.23.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -564,6 +564,16 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
   that cancels must be ready for the same request again. There is no question about another way to pay, and X is 0 and isn't asked. The price may still be more than nothing: an additional cost or a tax is paid as ever.
 - After the cast nobody gets priority until the first spell or ability has finished. Then the active player does, with the new spell on the stack.
 
+## 4r. More ways to pay for a spell (1.23.0; D101)
+
+- `AlternativeCostRequest` (§4i) has three new `Kind`s for a spell: `manaValue` (Kentaro: generic mana equal to the spell's mana value), `overload` (Winds of Abandon) and `flashback` (Prismatic Strands, a card in the seat's own graveyard).
+  It is asked whenever a card has more than one way, so also when only one of them can be used now. `Affordable` is false for the others and `WhyNot` says why: no legal target, nothing to tap, or the total. `Tap` is set for a flashback cost that taps a permanent.
+- **`overload` changes the spell:** "target" becomes "each", so no targets are asked after it. `TargetsRequired` of the offer is that of the printed spell while the printed spell can be cast, and 0 when only the overloaded one can. Read `Options[i].Kind` before you choose: the first affordable option is not always the one you want.
+- A card with flashback is offered as `CastSpell` from the graveyard. With only one way there is no question.
+- `AbilityCostChoiceRequest` has the `CostKind` `tap`: which permanent to tap for that cost, one per option, asked after the targets. `SpellObjectId` is set. Not asked when only one will do. The chosen permanent can't also make mana for the same spell.
+- `SearchLibraryRequest` may come to each of several players in turn from one spell (Winds of Abandon), one request for each creature that player lost.
+- `ManaSourcesRequest.Suggested` now spends the least life that still pays (before: as much as could stand in for mana).
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -617,7 +627,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ChooseObjectsRequest` (1.7.0) | the resolving source's id, public battlefield ids, a count, a sentence | yes (public) | "Object N is not one you can choose." (id only) |
 | `ChooseObjectsRequest` with `Ordered` (1.12.0) | own hand ids, a count, a sentence | yes (own hand); only that seat is sent it (401.4) | as the row above |
 | `LibraryLookRequest` (1.12.0) | the top cards of the seat's own library and their definitions, which of them it may take, a sentence that names no card | yes: that player looks at them (701.20e); only that seat is sent it | "Card #N is not one you can take." (id only) |
-| `AlternativeCostRequest` (1.13.0) | the seat's own permanent or the card it is casting, two costs, the permitting permanent | yes (public, or its own card) | "Option N is not offered." / the cost only |
+| `AlternativeCostRequest` (1.13.0) | the seat's own permanent or the card it is casting, the costs, the permitting permanent; 1.23.0: why a way can't be used, what it taps | yes (public, or its own card) | "Option N is not offered." / the cost only |
 | `ChooseModesRequest` (1.17.0) | the card being cast or the source's id, the printed modes, which can be chosen | yes: a hidden hand card is shown only to its own seat; the reason a mode can't be chosen reads public targets | "Mode N ..." (a number only) |
 | `GiftRequest` (1.17.0) | the card being cast, the opponents' seats | yes (its own card) | no ids taken |
 | `ChooseXRequest` (1.18.0) | the card being cast or the source's id, its printed cost, the greatest X the seat can pay | yes: only that seat is sent it, and the greatest X reads its own pool and permanents | "X must be 0 to N, not M" (numbers only) |
