@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.16.0)
+# Player surface (`PlayerApi` 1.17.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -67,6 +67,9 @@ previews never roll. `ManaChoiceRequest.Amount` can be a counted number, and an 
 **1.16.0 (engine 0.3.60, ruling ENGINE-2026-12-24-ward-trigger, D94):** ward is a triggered ability. No new request; a new question: `OptionalEffectRequest.Cost`, "pay
 this, or the effect happens", §4k. **It goes to a player who doesn't control the ability**: for ward, whoever controls the spell or ability that targeted the
 creature. `WardCost` is information, never part of a price: every legal target is offered, whatever the seat can pay. Additive; Play must answer it at its next re-pin (P5).
+**1.17.0 (engine 0.3.61, ruling ENGINE-2026-12-24-modes-cast-choices, D95):** two new requests, `ChooseModesRequest` (answer `ChooseModesResponse`) and `GiftRequest`
+(answer `GiftResponse`); `TargetSelectionRequest.Mode` and `ChooseCopyTargetsRequest.Mode`; `SeatView.HexproofThisTurn`; `StackItemView.Description` of a spell or ability with
+chosen modes or a promised gift says what was chosen. All in §4l. Additive; Play must answer both at its next re-pin (P5).
 **Sentences vs log text:** `Sentence` is what a player reads. `Purpose` and every `Description` string are **log text**:
 they are written into the log as they were at 0.3.38 and keep those bytes; a program shows `Sentence`, not them. A request
 read back from a log has `Sentence` null and `CardDefinitions` empty (never serialized). `StackItemView.Description` is
@@ -495,6 +498,18 @@ what happens if they don't. Answer `OptionalEffectResponse(true)` to pay: from t
 - **Ward** asks once for each ward that triggered, each by itself. One not paid counters the spell or ability; the others then ask nothing.
 - Not asked: a cost the player can't pay, and a spell or ability that is already gone. {0} is asked (Esper Sentinel at power 0 or less).
 
+## 4l. Modes and gift (1.17.0; D95)
+Asked in this order as a spell is cast: modes, the way to pay (§4i), gift, then targets, then costs. All are `Cancelable`; nothing is logged or paid before the last answer.
+- **`ChooseModesRequest`** (700.2, 601.2b, 602.2b; Return to Nature, Umezawa's Jitte): for a spell `SpellObjectId` is set and `AbilityIndex` is -1; for an ability `SourceObjectId`
+  and `AbilityIndex` name it. `Options`: every printed mode with its number, a sentence, `Legal` and, if not, `WhyNot` (a mode with no legal target, 700.2a). Answer
+  `ChooseModesResponse(Modes)` with `Least` to `Most` different legal numbers, in any order; they happen in printed order. It is asked even when only one mode can be chosen.
+  A spell or ability with no choosable mode isn't offered.
+- **`TargetSelectionRequest.Mode`**: the mode these targets are for, one request for each chosen mode that targets; null, and left out of the JSON, otherwise. The same object may be
+  chosen for two modes (115.3). A modal ability's target is asked by `AbilityTargetsRequest`, as always.
+- **`ChooseCopyTargetsRequest.Mode`** (700.2g): a copy has the same modes; its new targets are asked mode by mode. An empty answer keeps that mode's targets.
+- **`GiftRequest`** (702.174; Dawn's Truce): `Gift` is "card". Answer `GiftResponse(Opponent)` with a seat from `Opponents`, or null to promise nothing.
+- **`SeatView.HexproofThisTurn`** (702.11c): opponents can't target that player this turn. Such a player isn't in an opponent's options.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -549,6 +564,8 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ChooseObjectsRequest` with `Ordered` (1.12.0) | own hand ids, a count, a sentence | yes (own hand); only that seat is sent it (401.4) | as the row above |
 | `LibraryLookRequest` (1.12.0) | the top cards of the seat's own library and their definitions, which of them it may take, a sentence that names no card | yes: that player looks at them (701.20e); only that seat is sent it | "Card #N is not one you can take." (id only) |
 | `AlternativeCostRequest` (1.13.0) | the seat's own permanent or the card it is casting, two costs, the permitting permanent | yes (public, or its own card) | "Option N is not offered." / the cost only |
+| `ChooseModesRequest` (1.17.0) | the card being cast or the source's id, the printed modes, which can be chosen | yes: a hidden hand card is shown only to its own seat; the reason a mode can't be chosen reads public targets | "Mode N ..." (a number only) |
+| `GiftRequest` (1.17.0) | the card being cast, the opponents' seats | yes (its own card) | no ids taken |
 | `ProliferateRequest` (1.14.0) | the resolving source's id, every permanent and player with a counter, a sentence | yes (counters are public, 122.1) | "Object #N is not a permanent with a counter." (id only) |
 | `ChooseWordRequest` (1.12.0) | the resolving item's id, every colour or creature type, a sentence | yes (public) | no ids taken |
 | `ScryRequest` (1.9.0) | the top cards of the seat's own library and their definitions, a count, a sentence | yes: the scrier looks at them (701.22a); only that seat is sent it | "Card #N is not one of the cards you are scrying." (id only) |

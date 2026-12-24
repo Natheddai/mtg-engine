@@ -617,7 +617,7 @@ public sealed record V06Tables(
             ["spell"] = new(true, false,
                 new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
                     ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
-                    with { ValuesSince = new() { ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
+                    with { ValuesSince = new() { [DslVocabulary.TargetCardInGraveyard] = DslVocabulary.Batch11Since, ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
                 spellDefined, DslVocabulary.SpellEffectNodes.Append("search").Append("scry").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0, // 0.3.52 (E6c): scry is implemented in a spell (alone or in a list; 701.22a)
                 EffectsImplementedSince: new() { ["scry"] = DslVocabulary.Batch6a4Since },
                 EffectsSince: new() { ["additionalLand"] = DslVocabulary.Batch8aSince, ["choose"] = DslVocabulary.Batch8bSince, ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
@@ -1126,6 +1126,7 @@ public sealed record V06Tables(
         // 0.3.37 (v0.26): a counter kind implemented only in these ability kinds (hone: triggered, 122.1j); others take every kind implemented.
         ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
+        ["modes"] = ModesShape.Manifest, ["replacementFields"] = ReplacementFields,
         ["abilityShapes"] = AbilityShapes.Manifest, ["eventReferences"] = EventReferences.Manifest, ["triggerAddManaNot"] = EventReferences.TriggerAddManaNot, // E10
         ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
         ["perOpponentTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "tap", ["kinds"] = new[] { "triggered" }, ["target"] = PerOpponentTarget }, // E9b (603.3d)
@@ -1721,6 +1722,13 @@ public sealed record V06Tables(
             ["members"] = new object[] { new Dictionary<string, object> { ["self"] = true }, new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["commander"] = true } } },
     };
 
+    /// <summary>The fields a replacement ability takes, by level: the ability itself, its `replaces`, its `instead` (manifest `replacementFields`).</summary>
+    public static readonly SortedDictionary<string, string[]> ReplacementFields = new(StringComparer.Ordinal)
+    {
+        ["ability"] = new[] { "duration", "instead", "kind", "optionalCost", "replaces", "unless", "while" },
+        ["instead"] = new[] { "amount", "choose", "destination", "kind", "mode", "node", "of", "optional", "target", "token" },
+        ["replaces"] = new[] { "affected", "damageScope", "event", "fromZone", "scope", "source", "toZone" },
+    };
     public static bool IsGraveyardCardTargetShapeV33(System.Text.Json.JsonElement s)
     {
         if (IsGraveyardCardTargetShape(s)) return true;

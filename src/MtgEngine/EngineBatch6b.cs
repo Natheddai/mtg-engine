@@ -54,6 +54,8 @@ public sealed partial class GameEngine
             case "resultBeats": // E10 (706.2): the roll's result against the event's amount (strictly greater), or the result on its own
                 int res = RunAmountNow(run, c.Left!);
                 return res > RunAmountNow(run, c.Right!) || res >= c.RightN;
+            case ModesShape.GiftPromised: // 702.174k: the choice made as the spell was cast
+                return run.GiftPromised;
             case "enduringStory": // E10 (702.195b): read as this part resolves
                 return State.Players[run.Controller].HasEnduringStory;
             default:

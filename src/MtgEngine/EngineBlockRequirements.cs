@@ -26,7 +26,8 @@ public sealed partial class GameEngine
     private List<BlockAssignment> BindingRequirements(int defender)
     {
         var res = new List<BlockAssignment>();
-        if (State.BlockRequirements is not { } all || all.IsEmpty) return res;
+        var all = AllBlockRequirements(defender);
+        if (all.Count == 0) return res;
         var attacking = DeclaredAttackersOn(defender).Select(a => a.AttackerId).ToHashSet();
         foreach (var r in all)
         {
@@ -35,6 +36,19 @@ public sealed partial class GameEngine
             if (CanBlock(b, a, defender) != null) continue; // a requirement that can't be obeyed (tapped, flying, can't block) binds nothing
             res.Add(r);
         }
+        return res;
+    }
+
+    /// <summary>The stated pairs, then "all creatures your opponents control able to block that creature this turn do so" as pairs: every creature on the
+    /// battlefield now, for an attacker that is still that object (400.7) and a defender who is an opponent of the spell's controller (611.2c).</summary>
+    private List<BlockAssignment> AllBlockRequirements(int defender)
+    {
+        var res = (State.BlockRequirements ?? ImmutableList<BlockAssignment>.Empty).ToList();
+        foreach (var b in State.BlockAllRequirements ?? ImmutableList<BlockAllRequirement>.Empty)
+            if (b.Player != defender && State.Objects.ContainsKey(b.AttackerId))
+                foreach (var id in State.Battlefield)
+                    if (IsCreature(State.Objects[id]) && Ctl(State.Objects[id], StoredCtl.Actions) == defender
+                        && ((TestModesAblation & ModesAblation.BlockersLocked) == 0 || State.Objects[id].EnteredTurnNumber < State.TurnNumber)) res.Add(new BlockAssignment(id, b.AttackerId));
         return res;
     }
 
@@ -61,7 +75,10 @@ public sealed partial class GameEngine
             if (Realize(defender, kept) is { } decl) best = decl;
             else kept.RemoveAt(kept.Count - 1);
         }
-        return (kept.Count, best, true);
+        // The greedy answer is the true maximum with one such attacker, or when no attacker needs two blockers: every blocker then obeys one requirement
+        // of its own. It is an approximation only when attackers compete for blockers and one of them has a minimum above 1.
+        var attackers = reqs.Select(r => r.AttackerId).Distinct().ToList();
+        return (kept.Count, best, attackers.Count > 1 && attackers.Any(a => State.Objects.TryGetValue(a, out var ao) && MinimumBlockers(ao) > 1));
     }
 
     /// <summary>A legal declaration obeying exactly the requirements in <paramref name="chosen"/> (each blocker blocks one attacker),

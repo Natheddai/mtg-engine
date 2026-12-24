@@ -339,7 +339,9 @@ public sealed record ActivatedDef(
 {
     /// <summary>The effect that targets (at most one), else the first: target legality reads it.</summary>
     [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];
-    [JsonIgnore] public int TargetsRequired => Primary.TargetsRequired;
+    /// <summary>A modal ability (Modal set) targets nothing until its mode is chosen; that mode is an ability of its own.</summary>
+    [JsonIgnore] public int TargetsRequired => Modal != null ? 0 : Primary.TargetsRequired;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ModalDef? Modal { get; init; }
 }
 
 /// <summary>Slice I (0.3.16, CR 701.23/701.24, walkthrough 2026-11-27-library-search): one "search [library] for [quantity]
@@ -623,6 +625,12 @@ public sealed record CardDefinition(
     public bool IsInstant => HasType("Instant");
     public bool IsSpell => IsInstant || HasType("Sorcery");
     public bool NeedsTargets => TargetsRequired > 0;
+    /// <summary>700.2: "Choose one —" and the like: the spell's own effect and target fields say nothing; each mode is a definition of its own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ModalDef? Modal { get; init; }
+    /// <summary>702.174a: "Gift a card".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool GiftsCard { get; init; }
+    /// <summary>Whether some way to cast it targets.</summary>
+    [JsonIgnore] public bool MayTarget => NeedsTargets || Modal != null && Modal.Modes.Any(m => m.NeedsTargets);
 }
 
 /// <summary>0.3.22 (ruling 11dcff7 P1, CR 202.2, 204): the one function for an object's printed colours. A colour indicator (the card

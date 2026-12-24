@@ -985,7 +985,7 @@ public static class EffectHooks
         return new LastKnownInfo(obj.DefinitionId, obj.OwnerIndex, Ctl(obj, state, cards, StoredCtl.Lki), // I23: who controlled it (603.10a)
             obj.Tapped, obj.Damage, FullPower(obj, state, cards), FullToughness(obj, state, cards),
             obj.PlusOneCounters, leg,
-            types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att);
+            types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att, obj.Zone == Zone.Battlefield ? HostOf(obj, state)?.Id : null);
     }
 
     /// <summary>asLongAs while clause for replacement entries (same shapes as
@@ -1602,11 +1602,12 @@ public static class ReplacementEngine
                     && MatchesDamageTarget(e, dd, controller, es, cards)
                     && ScopeDamage(e.Scope, e.DamageScope, e.SourceObjectId, dd, controller, es, cards)
                     && dd.Amount > 0
+                    && SourcePasses(e, dd, controller, es, cards) // 609.7: every damage replacement reads its source filter
                     && (e.InsteadNode == "preventDamage" ? !CountsDown(e) || e.ShieldRemaining > 0
                         : e.InsteadNode == "draw" ? e.InsteadAmount >= 1
                         : e.InsteadNode == "gainLife" ? e.InsteadAmount >= 1 && !e.InsteadDoubles
                         : e.InsteadNode == "createToken" ? e.InsteadAmount >= 1 && e.InsteadTokenId != null
-                        : e.InsteadNode == "addDamage" ? e.InsteadAmount >= 1 && SourcePasses(e, dd, controller, es, cards)
+                        : e.InsteadNode == "addDamage" ? e.InsteadAmount >= 1
                         : e.InsteadNode == "redirectDamage" ? RedirectApplies(e, dd, es, cards, dealing)
                         : e.InsteadNode == "skip"):
                     list.Add(e);
@@ -2148,7 +2149,7 @@ public static class ReplacementEngine
         foreach (var e in Active(state))
         {
             if (e.InsteadNode != "lifeFloor" || e.ReplacesEvent != "damage" || excluded?.Contains(e.Id) == true) continue;
-            if (!GateHolds(e, state, cards) || !ControllerOf(e, state, cards, out int controller) || controller != p) continue;
+            if (!GateHolds(e, state, cards) || !ControllerOf(e, state, cards, out int controller) || controller != p || !SourcePasses(e, dd, controller, state, cards)) continue;
             int life = state.Players[p].Life, floor = e.InsteadAmount;
             int loss = dd.LifeLoss ?? dd.Amount;
             if (life - loss >= floor) continue;
@@ -2205,6 +2206,8 @@ public static class ReplacementEngine
         };
     }
 
+    /// <summary>InsteadTarget of "you and [group]" (615.1a): the entry's controller, or a permanent its RecipientSelector matches now.</summary>
+    internal const string YouAndGroup = "youAndGroup";
     private static bool MatchesDamageTarget(ReplacementEntry e, DamageDealtEvent dd, int controller, GameState state, CardDatabase cards)
     {
         if (e.InsteadTarget == null) return true;
@@ -2220,6 +2223,8 @@ public static class ReplacementEngine
             "eachOpponent" => (playerHit && IsOpponent(recipPlayer, controller, state))
                 || (!playerHit && state.Objects.TryGetValue(recipObj, out var oo) && IsOpponent(EffectHooks.Ctl(oo, state, cards, StoredCtl.Replacement), controller, state)), // I23
             "eachPlayer" => playerHit,
+            YouAndGroup => playerHit ? recipPlayer == controller : e.RecipientSelector != null && state.Objects.TryGetValue(recipObj, out var gr)
+                && Selectors.Matches(EffectHooks.ParseSelectorCached(e.RecipientSelector), Amounts.PermanentCandidate(gr, state, cards), new SelectorContext(e.SourceObjectId, controller)),
             _ => false,
         };
     }

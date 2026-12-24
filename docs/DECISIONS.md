@@ -102,6 +102,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D92 | 0.3.58, E9b (triggers, targets and mass effects) | What "this way" and "when you do" refer to is read from the log of this ability's own events, never from what was matched; a target chosen for one player is stored with that player and rechecked against them; a comparison with the source's power becomes a number before the selector is matched; proliferate is one action over counts read first |
 | D93 | 0.3.59, E10 (mana, dice and counted amounts) | An effect list that no general rule covers is a listed pattern, judged and lowered whole; "that much" and "it" are accepted only on events that supply them, any other use is refused by name; kept mana is a pile with a flag the end of a step reads; exert is a set of players on the permanent, cleared by that player's untap step; planning counts but never rolls |
 | D94 | 0.3.60, ward as a triggered ability | Ward (702.21a) triggers once per instance, stamped with its cost, the payer and the stack id it counters; "[effect] unless that player pays" (118.12a) is one runner that asks that player as it resolves; replaces the ward parts of D29, D69, D70 and D92 |
+| D95 | 0.3.61, modes and gift | A card with modes or a gift is checked and parsed once per mode, as the ordinary card it is with that mode alone; what was chosen (modes, each mode's targets, the promised opponent) is one record on the stack item that a copy takes along; targets are judged by their own mode and the spell does nothing only when all of them are illegal; "you and creatures you control" and "all creatures able to block" are read when they matter, never fixed on resolution |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1144,3 +1145,22 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   nothing); approved by the user, 2026-12-24, **for ward costs of plain mana only: any other ward cost must be asked**, and `RunUnless` does; (b) ward is
   read when the spell has been cast or the ability activated, not at the moment its target is chosen (601.2c), which differs only if paying the cost
   gives or takes ward. A ward cost other than mana and two printed wards on one card stay refused by name. No per-card code (I9).
+- 2026-12-24 (0.3.61) — **D95.** *Modes on spells and activated abilities, gift a card.*
+  Walkthrough: mtg-reviewer `rulings/engine/ENGINE-2026-12-24-modes-walkthrough.md`. (1) `ModesShape.Of` splits a card with `modes` (its spell, or one activated
+  ability) or a `gift` into one ordinary card per mode; the checker and the loader judge each as they judge any card, and `Join` puts them together
+  (`CardDefinition.Modal`, `ActivatedDef.Modal`). No mode has a rule of its own, so whatever a whole spell can do a mode can do. (2) The order of questions is modes,
+  way to pay, gift, targets mode by mode, costs (601.2b-h). A mode with no legal target can't be chosen (700.2a); with none left the card isn't offered and is refused
+  before anything is logged (I15). "A higher most while you control a commander" is read once, as the modes are asked. (3) `CastChoices` (modes, each mode's targets, the
+  promised opponent) rides the staged cast, `SpellCastEvent`, `StackItem.Choices` and `SpellCopiedEvent` (707.10); the flat `Targets` list still holds every mode's targets,
+  so ward and "becomes the target" read one list. (4) On resolution each target is judged by its own mode; the spell does nothing only when it has targets and all of
+  them are illegal (608.2b, INT-60), else the modes run in printed order, a pause inside one resuming with the rest (I18). (5) Gift: asked when an opponent can be
+  promised; the draw is the first effect (702.174j); "if the gift was promised" is read from the stack item, also after that opponent left (INT-62). (6) Untargeted "prevent all
+  combat damage to you and creatures you control" is one replacement entry whose recipients are matched as damage would be dealt, and "all creatures your opponents control
+  able to block that creature do so" is expanded into pairs at each declare blockers step (611.2c, INT-61). (7) The equipped creature is read as the ability resolves, from
+  last known information if the Equipment is gone (608.2h). (8) Player hexproof this turn is state (702.11c), read at the offer, the answer and the recheck. (9) A
+  replacement ability refuses every field it doesn't know, and one a level too high by name; every damage replacement reads its `source` (609.7). (10) The greedy search of D78 is
+  exact with one such attacker or with no minimum above one, so its note is logged only when attackers compete and one of them needs two blockers.
+  Limits: a modal activated ability chooses exactly one mode; one modal spell or ability per card; refused by name: modal triggered abilities (603.3c), the same mode twice,
+  a cost on a mode, pawprints, an opponent's choice, "that hasn't been chosen", gifts other than a card. Unknown fields in a replacement ability of a file older than v0.6 go through
+  the lowering and aren't refused. Overload and flashback (rows 4 and 6 of the ruling) aren't built. Everything it adds to the DSL is v0.43; v0.42
+  went to the compiler with 0.3.60 and is frozen (I13). No per-card code (I9).

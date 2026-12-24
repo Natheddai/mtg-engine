@@ -160,7 +160,8 @@ public static class Batch4BlockTests
     [MtgTest]
     public static void Test_B4_GrapplingHook_GreedyPath_Noted()
     {
-        // Review Q3: above the exact search's bound the greedy search runs and the decision record says so.
+        // Review Q3: above the exact search's bound the greedy search runs. With one such attacker it finds the true maximum, so nothing is noted (D95);
+        // ModesTests.Test_Modes_Tarrasque_TwoAttackers_GreedyIsNoted has the case that is still an approximation.
         GameEngine.BlockRequirementExactLimit = 0;
         try
         {
@@ -168,7 +169,7 @@ public static class Batch4BlockTests
             Refused(Declare(eng, dbr, ImmutableArray<BlockAssignment>.Empty), "no block (greedy maximum 1)");
             LeaveForced.Ok(Declare(eng, dbr, Blocks((bl[0], att))));
             var note = eng.Log.OfType<DecisionLoggedEvent>().Last(e => e.Request is DeclareBlockersRequest).Note;
-            Assert.True(note != null && note.Contains("greedy"), "the decision record notes the greedy search: " + note);
+            Assert.Null(note, "one attacker: the greedy answer is exact");
             Batch4DamageTests.Done(eng);
         }
         finally { GameEngine.BlockRequirementExactLimit = 8; }

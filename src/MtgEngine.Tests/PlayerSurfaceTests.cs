@@ -504,6 +504,10 @@ public static class PlayerSurfaceTests
                     break;
                 case AbilityCostChoiceRequest ac:
                     res = f.SubmitDecision(new AbilityCostChoiceResponse(ac.RequestId, ac.PlayerIndex, 0)); break;
+                case ChooseModesRequest cm: // D95: the first modes that can be chosen
+                    res = f.SubmitDecision(new ChooseModesResponse(cm.RequestId, cm.PlayerIndex, cm.Options.Where(o => o.Legal).Take(cm.Least).Select(o => o.Index).ToImmutableArray())); break;
+                case GiftRequest gr:
+                    res = f.SubmitDecision(new GiftResponse(gr.RequestId, gr.PlayerIndex, null)); break;
                 case AbilityManaPaymentRequest am:
                     res = f.SubmitDecision(new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, 0));
                     if (res.Ok) return null;
@@ -640,7 +644,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.16.0", PlayerApi.Version);
+        Assert.Equal("1.17.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

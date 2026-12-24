@@ -73,6 +73,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(StepSkippedEvent), "skipStep")]
 [JsonDerivedType(typeof(DecisionLoggedEvent), "decision")]
 [JsonDerivedType(typeof(BlockRequirementCreatedEvent), "blockRequirement")]
+[JsonDerivedType(typeof(BlockAllRequirementCreatedEvent), "blockAllRequirement")]
+[JsonDerivedType(typeof(PlayerHexproofEvent), "playerHexproof")]
 [JsonDerivedType(typeof(CastProhibitedEvent), "castProhibited")]
 [JsonDerivedType(typeof(AdditionalLandEvent), "additionalLand")]
 [JsonDerivedType(typeof(PlayerCounterChangedEvent), "playerCounterChanged")]
@@ -172,7 +174,11 @@ public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string
     // CZ (0.3.23, CR 903.8): cast from the command zone (the applier counts it for the tax). Serialized only when true.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromCommandZone = false,
     // 0.3.38 (D72, 106.6): keywords a rider on the mana spent grants the permanent this spell becomes, until end of turn (400.7a).
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default) : GameEvent(Seq);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default) : GameEvent(Seq)
+{
+    /// <summary>The modes, their targets and the promised opponent (601.2b, D95). Serialized only when there is such a choice.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CastChoices? Choices { get; init; }
+}
 /// <summary>F (0.3.13, CR 716.3d): as an Adventure spell resolved, its controller exiled it; Player may play the exiled card
 /// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
 public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule,
@@ -241,7 +247,11 @@ public sealed record CopyRetiredEvent(int Seq, int EffectId, string Reason) : Ga
 /// object (flagged IsCopy: 707.10a, it ceases to exist instead of leaving
 /// the stack for a zone) and a Spell stack item with the stated targets
 /// under the copy controller's control.</summary>
-public sealed record SpellCopiedEvent(int Seq, GameObject Copy, int CopyStackId, int Controller, ImmutableArray<Target> Targets, int SourceStackId) : GameEvent(Seq);
+public sealed record SpellCopiedEvent(int Seq, GameObject Copy, int CopyStackId, int Controller, ImmutableArray<Target> Targets, int SourceStackId) : GameEvent(Seq)
+{
+    /// <summary>707.10: the copied spell's modes and gift, with the copy's own targets for each mode.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CastChoices? Choices { get; init; }
+}
 
 // --- combat (Phase 2; declarations are first-class log facts for replay) ---
 public sealed record AttackersDeclaredEvent(int Seq, int AttackingPlayer, ImmutableArray<AttackAssignment> Assignments) : GameEvent(Seq);
@@ -336,6 +346,11 @@ public sealed record LibraryScriedEvent(int Seq, int PlayerIndex, int Count, Imm
 /// bottom card) and NewRngS the stream's new state (I8, the DiceRolledEvent pattern). Not a shuffle (701.24a). No player view shows it.</summary>
 public sealed record LibraryBottomedEvent(int Seq, int PlayerIndex, ImmutableArray<int> Bottom, ulong NewRngS) : GameEvent(Seq);
 public sealed record BlockRequirementCreatedEvent(int Seq, int BlockerId, int AttackerId, int SourceStackId) : GameEvent(Seq);
+/// <summary>509.1c, 611.2c: "all creatures your opponents control able to block <paramref name="AttackerId"/> this turn do so": <paramref name="Player"/> is
+/// the "you"; which creatures those are is read at each declaration. Folded into GameState.BlockAllRequirements; cleared with BlockRequirements.</summary>
+public sealed record BlockAllRequirementCreatedEvent(int Seq, int AttackerId, int Player, int SourceStackId) : GameEvent(Seq);
+/// <summary>702.11c: a player gained hexproof until end of turn (On), or it ended at cleanup (514.2).</summary>
+public sealed record PlayerHexproofEvent(int Seq, int PlayerIndex, bool On) : GameEvent(Seq);
 /// <summary>One state-based action of a 704.3 check: an unattach or a move (ObjectId) or a loss (PlayerIndex), with its rule.</summary>
 public sealed record SbaAction(string Rule, int? ObjectId, int? PlayerIndex);
 /// <summary>D1 Part C (704.3, ruling 368d9d7 Q4): the start of one simultaneous state-based-action event. Lists every action the
@@ -416,6 +431,8 @@ public static class EventApplier
             ExtraTurnAddedEvent e => s with { ExtraTurns = s.ExtraTurns.Add(e.PlayerIndex) },
             StepSkippedEvent e => s with { StepsSkippedThisTurn = s.StepsSkippedThisTurn.Add(e.Step) },
             DecisionLoggedEvent e => s,
+            BlockAllRequirementCreatedEvent e => s with { BlockAllRequirements = (s.BlockAllRequirements ?? ImmutableList<BlockAllRequirement>.Empty).Add(new BlockAllRequirement(e.AttackerId, e.Player)) },
+            PlayerHexproofEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { HexproofThisTurn = e.On }) },
             AdditionalLandEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { ExtraLandsThisTurn = s.Players[e.PlayerIndex].ExtraLandsThisTurn + e.Count }) },
             PlayerCounterChangedEvent { Kind: "poison" } e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { PoisonCounters = e.NewCount }) },
             EnduringStoryEvent e => s with { Players = s.Players.SetItem(e.PlayerIndex, s.Players[e.PlayerIndex] with { HasEnduringStory = true }) },
@@ -587,6 +604,7 @@ public static class EventApplier
             Combat = null,
             Mulligan = null,
             ActivationsThisTurn = null, // 602.5b: "once each turn" uses end with the turn
+            BlockAllRequirements = null,
             BlockRequirements = null, // 0.3.42 (509.1c): "this turn" requirements end with the turn
             CombatPhasesThisTurn = 0, ExtraCombats = 0, // 0.3.42 (500.8)
         };
@@ -867,7 +885,7 @@ public static class EventApplier
             p = p with { CommanderCasts = CommanderFolds.Bump(p.CommanderCasts, key) };
         }
         p = p with { SpellsCastThisTurn = p.SpellsCastThisTurn + 1, SpellIdsCastThisTurn = (p.SpellIdsCastThisTurn ?? ImmutableList<string>.Empty).Add(e.DefinitionId) }; // 0.3.42 (§4): every cast counts, countered or not
-        var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets, ManaRiders: e.ManaRiders);
+        var item = new StackItem(e.StackId, StackItemKind.Spell, e.DefinitionId, e.Controller, e.StackObjectId, e.Targets, ManaRiders: e.ManaRiders) { Choices = e.Choices };
         return s with
         {
             NextStackId = s.NextStackId + 1,
@@ -1073,7 +1091,7 @@ public static class EventApplier
             throw new InvalidOperationException($"SpellCopied: copy {e.Copy.Id} is not on the stack.");
         if (e.CopyStackId != s.NextStackId)
             throw new InvalidOperationException($"SpellCopied: stack id {e.CopyStackId} != NextStackId {s.NextStackId}.");
-        var item = new StackItem(e.CopyStackId, StackItemKind.Spell, e.Copy.DefinitionId, e.Controller, e.Copy.Id, e.Targets);
+        var item = new StackItem(e.CopyStackId, StackItemKind.Spell, e.Copy.DefinitionId, e.Controller, e.Copy.Id, e.Targets) { Choices = e.Choices };
         return s with
         {
             NextObjectId = s.NextObjectId + 1,

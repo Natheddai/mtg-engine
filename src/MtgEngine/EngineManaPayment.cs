@@ -23,6 +23,7 @@ internal sealed record CastPayTail(int Player, int HandCardId, string Definition
 {
     /// <summary>0.3.48 (D83; 601.2h): the spell's discard cost still to pay, paid before the life and the mana (any order is legal).</summary>
     public ImmutableArray<int> DiscardIds { get; init; } = ImmutableArray<int>.Empty;
+    public CastChoices? Choices { get; init; } // 601.2b (D95)
 }
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
 internal sealed record ActivationPayTail(int Player, int SourceId, int StackId, AbilityCosts Costs, ManaCost Cost,
@@ -48,7 +49,7 @@ public sealed partial class GameEngine
         if (req == null) return null;
         bool staged = _cast != null || _activation != null;
         bool cancelable = (staged && req is TargetSelectionRequest or ManaSourcesRequest or ManaPaymentRequest
-            or AlternativeCostRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null })
+            or ChooseModesRequest or GiftRequest or AlternativeCostRequest or AbilityCostChoiceRequest or AbilityManaPaymentRequest or AbilityTargetsRequest { TriggerId: null })
             || req is AttackCostRequest; // 0.3.42 (D77): always cancelable (back to the declaration)
         if (req.Cancelable != cancelable)
             return $"{req.GetType().Name} #{req.RequestId}: Cancelable is {req.Cancelable}, but a cast or activation is {(staged ? "" : "not ")}staged";

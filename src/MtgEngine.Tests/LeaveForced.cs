@@ -153,6 +153,8 @@ internal static class LeaveForced
         ("OptionalEffectRequest (ward, 118.12a)", WardTests.LeaveSetupAsk), ("ManaSourcesRequest (ward)", WardTests.LeaveSetupSources), // D94: the payer isn't the ability's controller
         ("ReplacementOrderRequest (ward paid with a Treasure)", WardTests.LeaveSetupSacrifice), ("ReplacementOrderRequest (countered by ward)", WardTests.LeaveSetupCountered),
         ("OptionalEffectRequest (unless that player pays)", WardTests.LeaveSetupSentinel),
+        ("ChooseModesRequest", ModesTests.LeaveSetupModes), ("TargetSelectionRequest (a mode's)", ModesTests.LeaveSetupModeTarget), ("GiftRequest", ModesTests.LeaveSetupGift), // D95 (601.2b-c)
+        ("ChooseModesRequest (ability)", ModesTests.LeaveSetupAbilityModes), ("ChooseCopyTargetsRequest (a mode's)", ModesTests.LeaveSetupCopy),
         ("LibraryLookRequest", BatchE8bTests.LeaveSetupLook), // E8b (W1)
         ("ChooseWordRequest", BatchE8bTests.LeaveSetupWord), // E8b (W1): the chooser leaving skips it, anyone else is re-asked
         ("ChooseObjectsRequest", Batch6a2Tests.LeaveSetupChoose), // 0.3.48 (D83): a chosen permanent; the chooser leaving skips it, anyone else is re-asked (800.4a)

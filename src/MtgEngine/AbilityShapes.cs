@@ -12,9 +12,13 @@ namespace MtgEngine;
 /// Lower gives the effect runner its list. The events that supply "that much" and "it" are checked for every ability (EventReferences).</summary>
 internal static class AbilityShapes
 {
-    internal sealed record Shape(string Name, string Kind, string Since, JsonElement Effects);
+    /// <summary>Targets: a spell shape's `targets` word. ModeOnly: judged whole only as a mode (the same effect alone is an older spell shape).</summary>
+    internal sealed record Shape(string Name, string Kind, string Since, JsonElement Effects, string? Targets = null, bool ModeOnly = false);
     private const string You = "{\"controller\":\"you\",\"of\":\"player\"}", Self = "{\"self\":true}", It = "{\"of\":\"permanent\",\"ref\":\"triggerObject\"}",
-        ThatMuch = "{\"kind\":\"eventAmount\"}", ThisWay = "{\"kind\":\"discardedThisWay\"}";
+        ThatMuch = "{\"kind\":\"eventAmount\"}", ThisWay = "{\"kind\":\"discardedThisWay\"}",
+        TargetCreature = "{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", YourCreatures = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}",
+        TheirCreatures = "{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"permanent\",\"types\":[\"Creature\"]}", YourPermanentsAll = "{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\"}",
+        ThisTurn = "\"duration\":\"untilEndOfTurn\"";
     private const string CountersPattern = "\"node\":\"addCounters\",\"kind\":\"$counter\"";
 
     /// <summary>What a '$' string in a pattern stands for (manifest `abilityShapes.tokens`).</summary>
@@ -29,6 +33,9 @@ internal static class AbilityShapes
         ["$nat"] = "an integer, 0 or more",
         ["$otherColors"] = "a non-empty array of different colours (W U B R G)",
         ["$color"] = "a colour (W U B R G)",
+        ["$damageEach"] = "a group of permanents damage is dealt to: a target the manifest's eachTarget lists for damage in a spell",
+        ["$graveyardCard"] = "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone's) and types",
+        ["$keyword"] = "a keyword without a parameter",
         ["$yourPermanents"] = "{of: permanent, controller: you} and any of types, subtypes ({chosen: creatureType} too)",
     };
 
@@ -37,6 +44,7 @@ internal static class AbilityShapes
     {
         const string v = DslVocabulary.Batch10Since;
         Shape S(string name, string kind, string effects) => new(name, kind, v, JsonDocument.Parse(effects).RootElement.Clone());
+        Shape M(string name, string kind, string effects) => S(name, kind, effects) with { Since = DslVocabulary.Batch11Since }; // modes and gift (D95)
         return ImmutableArray.Create(
             // 106.4, 500.5: "add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end."
             S("manaKept", "triggered", "[{\"node\":\"addMana\",\"target\":" + You + ",\"combinations\":[\"$colors\"],\"keep\":\"untilEndOfTurn\"}]"),
@@ -57,7 +65,21 @@ internal static class AbilityShapes
             // 706.3a-b: a results table whose rows put counters on this permanent
             S("rollForCounters", "activated", "[{\"node\":\"rollDice\",\"sides\":\"$die\",\"target\":" + You + ",\"results\":\"$counterRows\"}]"),
             // 611.2c: "attacking creatures get +N/+N until end of turn", whoever controls them; the set is locked as it resolves
-            S("pumpAttackers", "activated", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\",\"duration\":\"untilEndOfTurn\",\"target\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"attacking\":true}}]"));
+            S("pumpAttackers", "activated", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\",\"duration\":\"untilEndOfTurn\",\"target\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"attacking\":true}}]"),
+            // 608.2h, 301.5: "equipped creature gets +N/+N until end of turn": the creature this is attached to as it resolves, or was as it left
+            M("pumpEquipped", "activated", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\"," + ThisTurn + ",\"target\":{\"of\":\"permanent\",\"relation\":\"host\"}}]"),
+            // 115.2: "exile target card from a graveyard"
+            M("exileGraveyardCard", "spell", "[{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":\"$graveyardCard\"}]") with { Targets = DslVocabulary.TargetCardInGraveyard },
+            // 615.1a, 611.2c: "prevent all combat damage that would be dealt this turn to you and creatures you control"
+            M("preventCombatDamageToYours", "spell", "[{\"node\":\"preventDamage\",\"amount\":\"all\",\"damageScope\":\"combat\"," + ThisTurn + ",\"target\":" + You + ",\"also\":" + YourCreatures + "}]") with { Targets = "none" },
+            // 509.1c, 611.2c: "target creature gets +N/+N and gains [keyword] until end of turn. All creatures your opponents control able to block that creature this turn do so."
+            M("pumpAllMustBlock", "spell", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\"," + ThisTurn + ",\"target\":" + TargetCreature + "},{\"node\":\"grantKeyword\",\"keyword\":\"$keyword\"," + ThisTurn + ",\"target\":" + TargetCreature
+                + "},{\"node\":\"mustBlock\"," + ThisTurn + ",\"by\":" + TheirCreatures + ",\"target\":" + TargetCreature + "}]") with { Targets = "targetCreature" },
+            // 702.11c, 702.174j: "you and permanents you control gain hexproof until end of turn. If the gift was promised, permanents you control also gain [keyword]"
+            M("youAndYoursHexproof", "spell", "[{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + You + "},{\"node\":\"grantKeyword\",\"keyword\":\"hexproof\"," + ThisTurn + ",\"target\":" + YourPermanentsAll
+                + "},{\"node\":\"grantKeyword\",\"keyword\":\"$keyword\"," + ThisTurn + ",\"target\":" + YourPermanentsAll + ",\"if\":{\"condition\":\"giftPromised\"}}]") with { Targets = "none" },
+            // "N damage to each [group]", as a mode
+            M("damageEach", "spell", "[{\"node\":\"damage\",\"amount\":\"$n\",\"target\":\"$damageEach\"}]") with { Targets = "none", ModeOnly = true });
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -80,6 +102,9 @@ internal static class AbilityShapes
                 "$otherColors" => Letters(v, "WUBRG", true),
                 "$colors" => Letters(v, "WUBRGC", false),
                 "$counter" => v.ValueKind == JsonValueKind.String && (v.GetString() == "p1p1" || NamedCounters.IsNamed(v.GetString()!)),
+                "$damageEach" => V06Tables.IsDamageEachShape(v) && !v.EnumerateObject().Any(p => p.Value.ValueKind == JsonValueKind.Array && p.Value.GetArrayLength() == 0),
+                "$graveyardCard" => GraveyardCard(v),
+                "$keyword" => v.ValueKind == JsonValueKind.String && DslVocabulary.IsKeyword(v.GetString()!, true) && !DslVocabulary.ParamKeywords.Contains(v.GetString()!) && v.GetString() != "ward" && !v.GetString()!.Contains(':'),
                 "$yourPermanents" => YourPermanents(v),
                 "$counterRows" => CounterRows(v, effects[0].TryGetProperty("sides", out var sd) && sd.ValueKind == JsonValueKind.Number && sd.TryGetInt32(out int sides) ? sides : 0),
                 _ => throw new InvalidOperationException($"abilityShapes: token '{tok}' has no reader"),
@@ -94,6 +119,10 @@ internal static class AbilityShapes
             default: return JsonElement.DeepEquals(p, v);
         }
     }
+    private static bool GraveyardCard(JsonElement v)
+        => Str(v, "of", out var of) && of == "card" && Str(v, "zone", out var z) && z == "graveyard" && Str(v, "mode", out var m) && m == "target"
+           && v.EnumerateObject().All(f => f.Name is "of" or "zone" or "mode" || f.Name == "controller" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is "you" or "opponent"
+               || f.Name == "types" && Words(f.Value, x => x.ValueKind == JsonValueKind.String && DslVocabulary.CardTypeNames.Contains(x.GetString()!)));
     internal static bool YourPermanents(JsonElement v)
         => Str(v, "of", out var of) && of == "permanent" && Str(v, "controller", out var c) && c == "you"
            && v.EnumerateObject().All(f => f.Name is "of" or "controller"
@@ -118,10 +147,11 @@ internal static class AbilityShapes
     }
 
     /// <summary>The listed shape these effects are, or null.</summary>
-    internal static Shape? Of(string kind, JsonElement effects)
-        => effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() == 0 ? null : All.FirstOrDefault(s => s.Kind == kind && Matches(s.Effects, effects, effects));
+    internal static Shape? Of(string kind, JsonElement effects, string? targets = null, bool mode = false)
+        => effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() == 0 ? null
+            : All.FirstOrDefault(s => s.Kind == kind && (targets == null || s.Targets == targets) && (mode || !s.ModeOnly) && Matches(s.Effects, effects, effects));
 
-    internal static bool Any(JsonElement effects) => Of("triggered", effects) != null || Of("activated", effects) != null;
+    internal static bool Any(JsonElement effects, bool mode = false) => Of("triggered", effects) != null || Of("activated", effects) != null || Of("spell", effects, mode: mode) != null;
 
     /// <summary>The effects the runner runs, in order (608.2c).</summary>
     internal static ImmutableArray<AbilityEffect> Lower(Shape shape, JsonElement ef)
@@ -162,6 +192,23 @@ internal static class AbilityShapes
             case "pumpAttackers":
                 return ImmutableArray.Create(new AbilityEffect(CardEffect.Pump, 0, 0, "", null, null, "group", Power: N(e, "power"), Toughness: N(e, "toughness"), Duration: "untilEndOfTurn",
                     GroupSelector: e.GetProperty("target").GetRawText()));
+            case "pumpEquipped":
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.Pump, 0, 0, "", null, null, "equippedCreature", Power: N(e, "power"), Toughness: N(e, "toughness"), Duration: "untilEndOfTurn"));
+            case "exileGraveyardCard":
+                var gy = System.Text.Json.Nodes.JsonNode.Parse(e.GetProperty("target").GetRawText())!.AsObject(); gy.Remove("zone"); gy.Remove("mode");
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.MoveZoneTo, 0, 1, "card", null, null, DslVocabulary.TargetCardInGraveyard, Destination: Zone.Exile, GroupSelector: gy.ToJsonString()));
+            case "preventCombatDamageToYours":
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.PreventDamageShield, 0, 0, "", null, null, "youAndGroup", GroupSelector: e.GetProperty("also").GetRawText()));
+            case "pumpAllMustBlock":
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.Pump, 0, 1, "creature", null, null, "targetCreature", Power: N(e, "power"), Toughness: N(e, "toughness"), Duration: "untilEndOfTurn"),
+                    new AbilityEffect(CardEffect.GrantKeyword, 0, 1, "creature", null, null, "targetCreature", Keyword: ef[1].GetProperty("keyword").GetString(), Duration: "untilEndOfTurn"),
+                    new AbilityEffect(CardEffect.MustBlock, 0, 1, "creature", null, null, "targetCreature", GroupSelector: ef[2].GetProperty("by").GetRawText()));
+            case "youAndYoursHexproof":
+                AbilityEffect Yours(int i) => new(CardEffect.GrantKeyword, 0, 0, "", null, null, "group", Keyword: ef[i].GetProperty("keyword").GetString(), Duration: "untilEndOfTurn", GroupSelector: ef[i].GetProperty("target").GetRawText());
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.GrantKeyword, 0, 0, "", "you", null, "you", Keyword: Keywords.Hexproof, Duration: "untilEndOfTurn"),
+                    Yours(1), Yours(2) with { If = new EffectCondition(ModesShape.GiftPromised) });
+            case "damageEach":
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.DamageAny, N(e, "amount"), 0, "", null, null, "group", GroupSelector: e.GetProperty("target").GetRawText()));
             default: throw new InvalidOperationException($"ability shape '{shape.Name}' has no lowering");
         }
     }
@@ -170,8 +217,13 @@ internal static class AbilityShapes
     {
         ["since"] = DslVocabulary.Batch10Since,
         ["tokens"] = Tokens,
-        ["shapes"] = All.Select(s => new Dictionary<string, object> { ["name"] = s.Name, ["kind"] = s.Kind, ["since"] = s.Since, ["effects"] = s.Effects }).ToArray(),
+        ["shapes"] = All.Select(s => new Dictionary<string, object> { ["name"] = s.Name, ["kind"] = s.Kind, ["since"] = s.Since, ["effects"] = s.Effects }.With("targets", s.Targets).With("modeOnly", s.ModeOnly ? true : null)).ToArray(),
     };
+}
+
+internal static class AbilityShapeRows
+{
+    internal static Dictionary<string, object> With(this Dictionary<string, object> d, string key, object? value) { if (value != null) d[key] = value; return d; }
 }
 
 /// <summary>E10 (603.2, 608.2h; manifest `v06.eventReferences`): what a trigger's event supplies to its effects: an amount ("that much", "the

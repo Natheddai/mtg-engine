@@ -25,6 +25,8 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(AbilityTargetsRequest), "abilityTargets")]
 [JsonDerivedType(typeof(AbilityCostChoiceRequest), "abilityCostChoice")]
 [JsonDerivedType(typeof(AlternativeCostRequest), "alternativeCost")]
+[JsonDerivedType(typeof(ChooseModesRequest), "chooseModes")]
+[JsonDerivedType(typeof(GiftRequest), "gift")]
 [JsonDerivedType(typeof(AbilityManaPaymentRequest), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceRequest), "manaChoice")]
 [JsonDerivedType(typeof(SearchLibraryRequest), "searchLibrary")]
@@ -100,6 +102,8 @@ public sealed record TargetSelectionRequest(int RequestId, int PlayerIndex, int 
     /// inclusive, each a different option (Min 0, Max the number of options). Both absent: exactly the spell's TargetsRequired (old logs keep their bytes).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Min { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Max { get; init; }
+    /// <summary>1.17.0 (700.2c): the mode these targets are for (its number in ChooseModesRequest); one request for each chosen mode that targets.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Mode { get; init; }
 }
 
 /// <summary>Choose new targets for a spell copy (CR 707.10b): issued at
@@ -113,7 +117,11 @@ public sealed record TargetSelectionRequest(int RequestId, int PlayerIndex, int 
 /// 2d60a72 F4). Not asked at all when fewer options are live than the copy
 /// needs: the copy keeps the original targets (F1).</summary>
 public sealed record ChooseCopyTargetsRequest(int RequestId, int PlayerIndex, int SourceStackId, string CopiedDefinitionId, ImmutableArray<TargetOption> Options)
-    : DecisionRequest(RequestId, PlayerIndex, "ChooseCopyTargets");
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseCopyTargets")
+{
+    /// <summary>1.17.0 (700.2g): the mode of the copied spell these targets are for. An empty answer keeps that mode's targets.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Mode { get; init; }
+}
 
 public sealed record TargetOption(TargetType Type, int Id, string Label, ManaCost? WardCost = null);
 
@@ -385,6 +393,8 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(AbilityTargetsResponse), "abilityTargets")]
 [JsonDerivedType(typeof(AbilityCostChoiceResponse), "abilityCostChoice")]
 [JsonDerivedType(typeof(AlternativeCostResponse), "alternativeCost")]
+[JsonDerivedType(typeof(ChooseModesResponse), "chooseModes")]
+[JsonDerivedType(typeof(GiftResponse), "gift")]
 [JsonDerivedType(typeof(AbilityManaPaymentResponse), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceResponse), "manaChoice")]
 [JsonDerivedType(typeof(SearchLibraryResponse), "searchLibrary")]
@@ -490,3 +500,18 @@ public sealed record AlternativeCostRequest(int RequestId, int PlayerIndex, int 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
 }
 public sealed record AlternativeCostResponse(int RequestId, int PlayerIndex, int OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
+
+/// <summary>1.17.0 (D95; 700.2): one mode: its number, what it does, and whether it can be chosen now (700.2a), else why not.</summary>
+public sealed record ModeOption(int Index, string Sentence, bool Legal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WhyNot = null);
+/// <summary>1.17.0 (D95; 601.2b, 602.2b, 700.2): choose Least to Most different modes of a spell (SpellObjectId) or of an activated ability (SourceObjectId,
+/// AbilityIndex), asked first of all, also when only one can be chosen. Cancelable.</summary>
+public sealed record ChooseModesRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Least, int Most, ImmutableArray<ModeOption> Options)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseModes")
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
+}
+public sealed record ChooseModesResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Modes) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>1.17.0 (D95; 702.174a): promise one of Opponents the gift ("card": they draw a card before the spell's other effects), or nobody. Cancelable.</summary>
+public sealed record GiftRequest(int RequestId, int PlayerIndex, int SpellObjectId, string Gift, ImmutableArray<int> Opponents) : DecisionRequest(RequestId, PlayerIndex, "Gift");
+public sealed record GiftResponse(int RequestId, int PlayerIndex, int? Opponent) : DecisionResponse(RequestId, PlayerIndex);

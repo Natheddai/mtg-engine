@@ -165,7 +165,8 @@ public sealed partial class GameEngine
 
     /// <summary>The cheapest way the player may pay: {0} instead of every printed cost when it is permitted. What the offers read.</summary>
     private ActivatedDef EasiestWay(int player, ActivatedDef ab) => FreeEquipSource(player, ab) != null ? WithoutCosts(ab) : ab;
-    private static ActivatedDef AsChosen(PendingActivation a, ActivatedDef ab) => a.Alternative == "free" ? WithoutCosts(ab) : ab;
+    private static ActivatedDef AsChosen(PendingActivation a, ActivatedDef ab) => a.Alternative == "free" ? WithoutCosts(OfMode(a, ab)) : OfMode(a, ab);
+    private static ActivatedDef OfMode(PendingActivation a, ActivatedDef ab) => a.Mode is int m && ab.Modal is { } modal ? modal.Modes[m].Ability! : ab; // 700.2
 
     /// <summary>Row 2 (702.6a, 602.5d, 117.1b): equip abilities any time you could cast an instant. Lifts the sorcery timing only.</summary>
     private bool EquipAtInstantSpeed(int player, ActivatedDef ab) => !TestNoInstantEquip && ab.Keyword == "equip" && RuleStaticSource(player, "equipAtInstantSpeed") != null;
@@ -187,7 +188,7 @@ public sealed partial class GameEngine
     {
         if (!FreeSpell(player, def) || (def.Cost ?? ManaCost.Zero).IsZero) return null;
         bool Can(bool free) => CastAffordable(player, def, Costs.SpellTotal(State, Cards, player, def, ImmutableArray<Target>.Empty, CommanderKeyIfInCommandZone(cardId), cardId, free), out _, out _)
-            || def.NeedsTargets && Costs.TargetDependentReduction(State, Cards, player, def);
+            || def.MayTarget && Costs.TargetDependentReduction(State, Cards, player, def);
         return new AlternativeCostRequest(NextReq(), player, cardId, -1, ImmutableArray.Create(
             new AlternativeCostOption("free", ManaCost.Zero, Can(true), cardId),
             new AlternativeCostOption("printed", def.Cost ?? ManaCost.Zero, Can(false)))) { Cancelable = true, SpellObjectId = cardId };
@@ -201,7 +202,8 @@ public sealed partial class GameEngine
         if (req.SpellObjectId is int card)
         {
             if (_cast is not { } c || c.HandCardId != card) return SubmitResult.Fail("No matching cast in progress (stale cost request).");
-            return ChooseCastTargets(req.PlayerIndex, card, Cards.Get(c.DefinitionId), way.Kind);
+            _cast = c with { Alternative = way.Kind };
+            return ContinueCastChoices(req.PlayerIndex, card, Cards.Get(c.DefinitionId));
         }
         if (_activation is not { } a || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex) return SubmitResult.Fail("No matching activation in progress (stale cost request).");
         _activation = a with { Alternative = way.Kind };
