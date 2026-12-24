@@ -220,7 +220,7 @@ internal static class AbilityShapes
     };
 }
 
-file static class ManifestRow
+internal static class AbilityShapeRows
 {
     internal static Dictionary<string, object> With(this Dictionary<string, object> d, string key, object? value) { if (value != null) d[key] = value; return d; }
 }
