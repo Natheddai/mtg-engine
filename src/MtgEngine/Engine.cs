@@ -2646,7 +2646,7 @@ public sealed partial class GameEngine
         var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom,
             ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles) // 0.3.42: the halves chosen now are kept
             { DiscardIds = (TestSpellDiscardAblation ? null : _cast.DiscardIds) ?? ImmutableArray<int>.Empty, Choices = ChoicesOf(_cast), Convoke = _cast.Convoke }; // 0.3.48 (D83): paid first (601.2h)
-        CommitSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
+        PayWithSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume pays, moves and announces the cast
         if (_castReversed) { _cast = null; Pending = null; AutoAdvance(); return SubmitResult.Success(); } // D97 (734.1)
         var mv = _castMove;

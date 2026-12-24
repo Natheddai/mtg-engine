@@ -8,7 +8,12 @@ namespace MtgEngine;
 /// <summary>0.3.42 (D77; 508.1d-j): an attack's payment after its staged sources: the mana from the live pool with the stored
 /// answer, the Phyrexian life as life loss (119.4, routed, I6), then the attack triggers (508.2a).</summary>
 internal sealed record AttackPayTail(int Player, ImmutableArray<AttackAssignment> Assignments, int DeclSeq, ManaCost Cost,
-    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, bool ManaPaid = false) : ReplacementTail;
+    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, bool ManaPaid = false) : PayTail(Player)
+{
+    /// <summary>D98 (734.1): the attackers as they were before the declaration, and the last event of declaring and tapping them.</summary>
+    public ImmutableArray<AttackedBefore> Before { get; init; } = ImmutableArray<AttackedBefore>.Empty;
+    public int DeclaredUpTo { get; init; }
+}
 
 public sealed partial class GameEngine
 {
@@ -106,9 +111,10 @@ public sealed partial class GameEngine
         if (paid == null)
             return SubmitResult.Fail($"With these sources the pool would be {FormatPool(pool)}, which can't pay {req.Cost} (508.1h: no partial payment).");
         Pending = null;
+        var before = AttackersBefore(req.Assignments);
         var dev = DeclareAndTap(req.PlayerIndex, req.Assignments);
-        CommitSources(req.PlayerIndex, chosen.ToImmutable(),
-            new AttackPayTail(req.PlayerIndex, req.Assignments, dev.Seq, req.Cost, resp.GenericFrom, paid.HybridAs.IsDefault ? ImmutableArray<string>.Empty : paid.HybridAs));
+        PayWithSources(req.PlayerIndex, chosen.ToImmutable(),
+            new AttackPayTail(req.PlayerIndex, req.Assignments, dev.Seq, req.Cost, resp.GenericFrom, paid.HybridAs.IsDefault ? ImmutableArray<string>.Empty : paid.HybridAs) { Before = before, DeclaredUpTo = _seq - 1 });
         if (Paused()) return SubmitResult.Success(); // resume pays and runs the triggers
         AutoAdvance();
         return SubmitResult.Success();
@@ -122,8 +128,9 @@ public sealed partial class GameEngine
         if (!t.ManaPaid)
         {
             var pool = State.Players[t.Player].Mana;
-            var paid = pool.Pay(t.Cost, t.GenericFrom, t.HybridAs.IsEmpty ? null : t.HybridAs, null, p => p.Restricted ? -1 : 2, int.MaxValue)
-                ?? throw new InvalidOperationException($"attack cost {t.Cost} unpayable at commit (pool {FormatPool(pool)}; checked at choice time)");
+            var paid = pool.Pay(t.Cost, t.GenericFrom, t.HybridAs.IsEmpty ? null : t.HybridAs, null, p => p.Restricted ? -1 : 2, int.MaxValue);
+            if ((paid == null || !State.Players[t.Player].IsAlive) && MayFallShort(t)) return ReverseAttack(t); // D98 (734.1)
+            if (paid == null) throw new InvalidOperationException($"attack cost {t.Cost} unpayable at commit (pool {FormatPool(pool)}; checked at choice time)");
             Append(new ManaPoolSetEvent(0, t.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
             int lifeDue = ManaCost.LifeFor(paid.HybridAs);
             if (lifeDue > 0) return LoseLifeNPausable(t.Player, lifeDue, t with { ManaPaid = true }); // 119.4: paying life is losing it

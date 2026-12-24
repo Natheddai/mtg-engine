@@ -454,13 +454,13 @@ public sealed partial class GameEngine
     private void CommitActivation(PendingActivation a, GameObject o, CardDefinition def, ActivatedDef ab)
     {
         var lki = EffectHooks.LastKnownOf(o, State, Cards);
-        int sid = -1;
+        int sid = -1, announced;
         ReplacementTail tail;
         if (ab.IsManaAbility)
         {
             // 605.3b: no stack. The activation is logged (audit + once-each-turn), costs are paid, then the effects run
             // immediately (a color choice is asked after the costs), then priority comes back.
-            Append(new ManaAbilityActivatedEvent(0, a.Player, o.Id, ab.Index, ab.OncePerTurn) { X = a.X });
+            announced = Append(new ManaAbilityActivatedEvent(0, a.Player, o.Id, ab.Index, ab.OncePerTurn) { X = a.X }).Seq;
             var run = new AbilityRun(-1, a.Player, o.Id, def.Id, ab.Index, null, lki, ab.Effects, X: a.X);
             tail = new AbilityEffectsTail(run, 0, new ActivationTail(-1, a.Player));
         }
@@ -473,15 +473,15 @@ public sealed partial class GameEngine
                 AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull(), GrantedFrom: ab.GrantedFrom, GrantedIndex: ab.GrantedIndex);
             if (a.Mode is int mode) item = item with { Choices = new CastChoices(ImmutableArray.Create(mode), ImmutableArray.Create(a.Targets)) }; // 700.2: public, and fixed
             if (a.X is int ax) item = item with { Choices = (item.Choices ?? new CastChoices()) with { X = ax } }; // 107.3a
-            Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn) { Equip = ab.Keyword == "equip" }); // E9a: Equip
+            announced = Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn) { Equip = ab.Keyword == "equip" }).Seq; // E9a: Equip
             // // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
         }
         var cost = (Costs.LockIn ? a.LockedCost : null) ?? TotalAbilityCost(o.Id, ab, a.Targets, a.Player, a.X ?? 0);
         // 0.3.34 (601.2g): the staged sources after the announcement (602.2a), before any cost (601.2h). 0.3.40 (D75): a sacrificed
         // source's routed move can pause, so the rest of the payment rides ActivationPayTail.
-        CommitSources(a.Player, a.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty,
-            new ActivationPayTail(a.Player, o.Id, sid, ab.Costs, cost, a.GenericFrom, a.HybridAs, a.DiscardIds, tail) { SacrificeIds = a.SacrificeIds ?? ImmutableArray<int>.Empty });
+        PayWithSources(a.Player, a.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty,
+            new ActivationPayTail(a.Player, o.Id, sid, ab.Costs, cost, a.GenericFrom, a.HybridAs, a.DiscardIds, tail) { SacrificeIds = a.SacrificeIds ?? ImmutableArray<int>.Empty, Announced = announced, AbilityIndex = ab.Index, OncePerTurn = ab.OncePerTurn, Equip = !ab.IsManaAbility && ab.Keyword == "equip" });
     }
 
     // map: cost sacrifice, cost removeCounters
@@ -489,6 +489,7 @@ public sealed partial class GameEngine
     /// the routed costs (pay life, discard, sacrifice self) and the tail.</summary>
     private bool RunActivationPay(ActivationPayTail t)
     {
+        if (MayFallShort(t) && !ActivationStillPayable(t)) return ReverseActivation(t); // D98 (734.1)
         if (!t.Cost.IsZero)
         {
             var paid = State.Players[t.Player].Mana.Pay(t.Cost, t.GenericFrom, t.HybridAs.IsDefaultOrEmpty ? null : t.HybridAs, null, SpendRank(t.Player, null))

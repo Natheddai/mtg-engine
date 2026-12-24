@@ -148,7 +148,7 @@ public sealed partial class GameEngine
         if (!State.Players[t.Player].IsAlive || !State.Objects.ContainsKey(t.HandCardId)) return false;
         if (!t.Convoke.IsEmpty && (TapRuleOf(def) is not { } rule || !t.Convoke.All(c => TapMask(t.Player, rule, c.ObjectId) is int m && (c.Pays is not { } col || (m & 1 << (int)col) != 0)))) return false;
         if (t.Cost.IsZero || State.Players[t.Player].Mana.Pay(t.Cost, t.GenericFrom, t.HybridAs, t.FromPiles, SpendRank(t.Player, def), State.Players[t.Player].Life) != null) return true;
-        return !State.Players.Any(p => p.HasLeft); // nobody left: an engine bug, which the payment itself reports (I15 fail-hard)
+        return !MayFallShort(t); // else an engine bug, which the payment itself reports (I15 fail-hard)
     }
 
     /// <summary>734.1: the cast is taken back: nothing is tapped or paid, the card stays where it was, the mana made stays in the pool (D97: 734.1 would also let the
@@ -161,15 +161,10 @@ public sealed partial class GameEngine
     }
 
     // ------------------------------------------------------------------ "shares a creature type with your commander" (903.3e, 205.3m)
-    /// <summary>205.3g-i: the artifact, enchantment and land types; a creature's other subtypes are creature types.</summary>
-    private static readonly HashSet<string> OtherSubtypes = new(StringComparer.Ordinal)
-    {
-        "Attraction", "Blood", "Bobblehead", "Clue", "Contraption", "Equipment", "Food", "Fortification", "Gold", "Incubator", "Infinity", "Junk", "Lander", "Map", "Mutagen", "Powerstone", "Spacecraft", "Stone", "Treasure", "Vehicle",
-        "Aura", "Background", "Cartouche", "Case", "Class", "Curse", "Role", "Room", "Rune", "Saga", "Shard", "Shrine",
-        "Cave", "Desert", "Forest", "Gate", "Island", "Lair", "Locus", "Mine", "Mountain", "Plains", "Planet", "Power-Plant", "Sphere", "Swamp", "Tower", "Town", "Urza's",
-    };
+    /// <summary>205.3m: the creature types, from the CR's own list (so a new CR brings its new types, and Book or Vibranium is none).</summary>
+    internal static readonly HashSet<string> CreatureTypeNames = new(SubtypeTable.Creature, StringComparer.Ordinal);
     private static IEnumerable<string> CreatureTypes(IEnumerable<string>? types, IEnumerable<string>? subtypes)
-        => types?.Contains("Creature") == true ? (subtypes ?? Array.Empty<string>()).Select(SubtypeTable.Normalize).Where(s => !OtherSubtypes.Contains(s)) : Array.Empty<string>();
+        => types?.Contains("Creature") == true ? (subtypes ?? Array.Empty<string>()).Select(SubtypeTable.Normalize).Where(CreatureTypeNames.Contains) : Array.Empty<string>();
 
     /// <summary>Whether the spell shares a creature type with a commander its caster owns, wherever that is and whoever controls it: its types as they are now on the
     /// battlefield, the printed ones elsewhere (nothing here changes them there). A noncreature spell shares none.</summary>
