@@ -436,51 +436,45 @@ public static class RuleTests_Keywords
     }
 
     [MtgTest]
-    public static void Test_702_21_Ward_AddedCostAndPayment()
+    public static void Test_702_21_Ward_TriggersAndIsPaidOrCounters()
     {
-        // Ward {2}: Murder on the mage costs {1}{B}{B} + {2} = {3}{B}{B}.
+        // D94 (was Test_702_21_Ward_AddedCostAndPayment, D29). Murder at a creature with ward {2} costs {1}{B}{B}, whatever is left over;
+        // ward triggers and asks for {2} as it resolves (702.21a).
         var decks = new List<List<string>>
         {
             TestHelpers.Deck(("swamp", 20), ("murder", 3)),
             TestHelpers.Deck(("island", 20), ("ward_mage", 3)),
         };
-        // Insufficient case: 3 swamps cannot pay {3}{B}{B}.
-        var eng = TestHelpers.NewGame(decks, seed: 216);
-        TestHelpers.KeepAllMulligans(eng);
-        TestHelpers.AdvanceRamping(eng, 6);
-        int mage = TestHelpers.SetupCreature(eng, 1, "ward_mage");
-        TestHelpers.DrawUntilHas(eng, 0, "murder", 1);
-        TestHelpers.GoToMainFor(eng, 0);
-        TestHelpers.TapAllLands(eng, 0);
-        TestHelpers.PassUntil(eng, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
-        int m = TestHelpers.HandCardOf(eng, 0, "murder");
-        TestHelpers.AutoHandleNonPriority(eng);
-        var pr0 = eng.Pending as PriorityActionRequest;
-        var start = eng.SubmitDecision(new PriorityActionResponse(pr0!.RequestId, 0, PriorityActionType.CastSpell, m));
-        Assert.True(start.Ok, "Murder without ward is payable: " + start.Rejection?.Reason);
-        var tr = eng.Pending as TargetSelectionRequest;
-        Assert.NotNull(tr);
-        // 0.3.40 (D75, review Q1): the ward target makes the total {3}{B}{B}, which nothing can pay, so the target is refused at the
-        // target prompt and the prompt stays open (was: the target taken, then "Insufficient mana" at the payment).
-        var pick = eng.SubmitDecision(new TargetSelectionResponse(tr!.RequestId, 0,
-            ImmutableArray.Create(new Target(TargetType.Permanent, mage))));
-        Assert.False(pick.Ok, "ward cost must be unpayable here");
-        Assert.Contains(pick.Rejection!.Reason, "Can't cast Murder targeting");
-        Assert.Contains(pick.Rejection!.Reason, "it costs {3}{B}{B}");
-        Assert.True(ReferenceEquals(tr, eng.Pending), "the target prompt stays open");
-        // Sufficient case: 6 swamps pay {3}{B}{B}.
-        var eng2 = TestHelpers.NewGame(decks, seed: 217);
-        TestHelpers.KeepAllMulligans(eng2);
-        TestHelpers.AdvanceRamping(eng2, 11);
-        int mage2 = TestHelpers.SetupCreature(eng2, 1, "ward_mage");
-        TestHelpers.DrawUntilHas(eng2, 0, "murder", 1);
-        TestHelpers.GoToMainFor(eng2, 0);
-        TestHelpers.TapAllLands(eng2, 0);
-        TestHelpers.PassUntil(eng2, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
-        int m2 = TestHelpers.HandCardOf(eng2, 0, "murder");
-        TestHelpers.Cast(eng2, 0, m2, mage2);
-        TestHelpers.ResolveAll(eng2);
-        Assert.False(eng2.State.Battlefield.Contains(mage2), "paid ward: mage dies");
+        (GameEngine Eng, int Mage, int Murder) Board(ulong seed, int steps)
+        {
+            var eng = TestHelpers.NewGame(decks, seed: seed);
+            TestHelpers.KeepAllMulligans(eng);
+            TestHelpers.AdvanceRamping(eng, steps);
+            int mage = TestHelpers.SetupCreature(eng, 1, "ward_mage");
+            TestHelpers.DrawUntilHas(eng, 0, "murder", 1);
+            TestHelpers.GoToMainFor(eng, 0);
+            TestHelpers.TapAllLands(eng, 0);
+            TestHelpers.PassUntil(eng, e => e.Pending is PriorityActionRequest pr && pr.PlayerIndex == 0);
+            return (eng, mage, TestHelpers.HandCardOf(eng, 0, "murder"));
+        }
+        // Too little for the ward: the target is legal all the same, the spell is cast, and ward counters it with no question (118.3).
+        var (poor, mage1, m1) = Board(216, 6);
+        int had = poor.State.Players[0].Mana.Total;
+        Assert.True(had is >= 3 and < 5, $"setup: enough for Murder, not for the ward ({had})");
+        TestHelpers.Cast(poor, 0, m1, mage1);
+        Assert.Equal(had - 3, poor.State.Players[0].Mana.Total, "Murder's own cost only");
+        TestHelpers.ResolveAll(poor);
+        Assert.True(poor.State.Battlefield.Contains(mage1), "countered: the mage lives");
+        Assert.True(poor.State.Players[0].Graveyard.Any(c => poor.State.Objects[c].DefinitionId == "murder"), "Murder in its owner's graveyard (701.6a)");
+        Assert.False(poor.Log.OfType<DecisionLoggedEvent>().Any(d => d.Request is OptionalEffectRequest), "nobody is asked");
+        // Enough: {2} is paid as the ward resolves.
+        var (rich, mage2, m2) = Board(217, 11);
+        had = rich.State.Players[0].Mana.Total;
+        TestHelpers.Cast(rich, 0, m2, mage2);
+        TestHelpers.ResolveAll(rich);
+        Assert.False(rich.State.Battlefield.Contains(mage2), "ward paid, Murder resolves");
+        Assert.Equal(had - 5, rich.State.Players[0].Mana.Total, "{1}{B}{B}, then {2}");
+        CostModifierTests.Finish(poor); CostModifierTests.Finish(rich);
     }
 
     [MtgTest]

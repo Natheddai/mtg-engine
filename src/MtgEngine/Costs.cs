@@ -4,7 +4,7 @@
 //
 // Order (INT-14, level 2: the Pearl Medallion rulings; 601.2f, 118.7a): base cost (mana cost; the Adventure's for an Adventure,
 // 716.3a) + every increase, then - every reduction (generic only in part 1, so their order doesn't matter), each component
-// floored at {0}; then ward (the engine's added-cost model, D29), which no modifier increases or reduces.
+// floored at {0}. Ward is no part of it: it triggers and is paid as it resolves (D94).
 // A pure read of state through the characteristics view: Selectors gets an explicit CharView (I21); controllers are derived (I23).
 using System;
 using System.Collections.Generic;
@@ -54,14 +54,14 @@ public static class Costs
         }
         if (def.SelfCostModifier is CostModifierDef self && TurnHolds(self, caster, state))
             (self.Increases ? inc : red).Add(AmountOf(self, castId ?? -1, caster, state, cards)); // "you" = the caster (the spell's controller)
-        // E9a (118.9d): an alternative cost replaces the mana cost only; the tax, increases, reductions and ward still apply to {0}.
+        // E9a (118.9d): an alternative cost replaces the mana cost only; the tax, increases, and reductions still apply to {0}.
         var printed = free ? ManaCost.Zero : def.Cost ?? ManaCost.Zero;
         // CZ (903.8, 601.2f): the commander tax is an additional cost: added to the base before increases and reductions, so the
-        // floor applies to the sum and a generic reduction can lower the tax. Ward stays last.
+        // floor applies to the sum and a generic reduction can lower the tax.
         var tax = commanderKey is int key ? CommanderTax(state, caster, key) : ManaCost.Zero;
         if ((TestAblation & Ablation.TaxAfterReductions) != 0)
-            return AddWard(state, cards, caster, Add(Modified(printed, inc, red), tax), targets);
-        return AddWard(state, cards, caster, Modified(Add(printed, tax), inc, red), targets);
+            return Add(Modified(printed, inc, red), tax);
+        return Modified(Add(printed, tax), inc, red);
     }
 
     /// <summary>0.3.40 (D75, ruling 0848ff3 Q2): whether a cost reduction whose `targeting` depends on the spell's targets applies to
@@ -107,7 +107,7 @@ public static class Costs
 
     /// <summary>Total cost for <paramref name="player"/> to activate ability <paramref name="ab"/> of object
     /// <paramref name="sourceId"/> with <paramref name="targets"/> (602.2b: the activation cost is the analog of a mana cost, so
-    /// the same order as a spell: + increases, - reductions, floor, then ward). 0.3.22 (part 2): static modifiers with
+    /// the same order as a spell: + increases, - reductions, floor). 0.3.22 (part 2): static modifiers with
     /// `appliesTo: activated` (their `affected` reads the ability's source; `keywordAbility: equip` only equip abilities, 702.6; `targeting`
     /// the announced targets, so the targets are chosen before the price, 601.2c then 601.2f), then the ability's own self modifier
     /// (W4). Mana abilities are priced the same way (they pay through the same activation flow).</summary>
@@ -137,7 +137,7 @@ public static class Costs
         }
         if (ab.SelfCostModifier is CostModifierDef self && TurnHolds(self, player, state))
             (self.Increases ? inc : red).Add(AmountOf(self, sourceId, player, state, cards)); // "you" = the activator (602.2)
-        return AddWard(state, cards, player, Modified(ab.Costs.Mana ?? ManaCost.Zero, inc, red), targets);
+        return Modified(ab.Costs.Mana ?? ManaCost.Zero, inc, red);
     }
 
     /// <summary>0.3.22: a modifier's amount now (it is locked in with the total, 601.2f; INT-15 for Embercleave): a fixed amount; `per` = that amount once
@@ -188,17 +188,6 @@ public static class Costs
             return c with { Generic = g };
         }
         return (TestAblation & Ablation.ReductionsFirst) != 0 ? Inc(Red(baseCost)) : Red(Inc(baseCost));
-    }
-
-    private static ManaCost AddWard(GameState state, CardDatabase cards, int payer, ManaCost cost, ImmutableArray<Target> targets)
-    {
-        foreach (var t in targets)
-        {
-            if (t.Type != TargetType.Permanent || !state.Objects.TryGetValue(t.Id, out var o)) continue;
-            if (EffectHooks.Ctl(o, state, cards, StoredCtl.Protection) == payer) continue; // I23; ward only vs opponents' spells/abilities (702.21a)
-            if (EffectHooks.WardPayment(o, state, cards) is ManaCost w) cost = Add(cost, w);
-        }
-        return cost;
     }
 
     private static bool TurnHolds(CostModifierDef m, int caster, GameState state) => m.Turn switch

@@ -461,13 +461,12 @@ public static class B2TriggerTests
         finally { GameEngine.TestTriggerConditionIgnored = false; }
     }
 
-    // ---------------------------------------------------------------- ward on a trigger's target (D70, ruling §9 Q2)
+    // ---------------------------------------------------------------- ward on a trigger's target (D94)
 
-    /// <summary>A trigger's only legal target has ward {2} under an opponent. With {2} floating, the target is offered and ward is paid
-    /// as the trigger is put on the stack; with nothing floating it isn't offered, and the mandatory trigger is removed (603.3d).
-    /// Ablation IgnoreWard fails the second.</summary>
+    /// <summary>D94 (was Test_B2_WardOnTriggerTarget_PaidAtPlacement_UnaffordableRemoved, D70). A trigger's only legal target has ward {2} under an
+    /// opponent: it is the target whatever its controller could pay (603.3d). Ward is paid as it resolves, or counters the trigger.</summary>
     [MtgTest]
-    public static void Test_B2_WardOnTriggerTarget_PaidAtPlacement_UnaffordableRemoved()
+    public static void Test_B2_WardOnTriggerTarget_AlwaysTargeted_PaidAsWardResolves()
     {
         GameEngine Board(ulong seed)
         {
@@ -481,35 +480,31 @@ public static class B2TriggerTests
             TestHelpers.GoToMainFor(eng, 0);
             return eng;
         }
-        // Affordable: all lands tapped.
         {
             var eng = Board(37113);
             int bear = One(eng, "b1_blackbear", 1);
             int pool = TestHelpers.PlayLandThenTapAll(eng, 0);
+            Assert.True(pool >= 2, "setup: {2} floating");
             TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "b2_pumpfoe"));
             ResolveOne(eng);
-            Assert.Equal(pool - 2, eng.State.Players[0].Mana.Total, "ward {2} paid from the pool as the trigger was put on the stack");
+            Assert.True(eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == "b2_pumpfoe") && eng.State.Players[0].Mana.Total == pool, "on the stack; nothing paid for that");
             TestHelpers.ResolveAll(eng);
-            Assert.Equal(1, eng.State.Objects[bear].PlusOneCounters, "ward paid: the counter is placed");
-            Assert.True(eng.Log.OfType<ManaPoolSetEvent>().Any(), "ward paid from the pool");
-            Assert.True(pool >= 2 && eng.Log.OfType<TriggerPlacedEvent>().Any(e => e.DefinitionId == "b2_pumpfoe"), "placed with {2} floating");
+            Assert.Equal((pool - 2, 1), (eng.State.Players[0].Mana.Total, eng.State.Objects[bear].PlusOneCounters), "ward {2} paid as it resolved: the counter is placed");
             CostModifierTests.Finish(eng);
         }
-        void Unaffordable(bool ablate)
         {
             var eng = Board(37114);
-            if (ablate) eng.TestTriggerTargetAblation = GameEngine.TriggerTargetAblation.IgnoreWard;
             int bear = One(eng, "b1_blackbear", 1);
-            int land = eng.State.Battlefield.First(x => eng.State.Objects[x].ControllerIndex == 0 && eng.State.Objects[x].DefinitionId == "plateau" && !eng.State.Objects[x].Tapped);
-            TestHelpers.TapForMana(eng, 0, land);
+            foreach (int land in eng.State.Battlefield.Where(x => eng.State.Objects[x].ControllerIndex == 0 && eng.State.Objects[x].DefinitionId == "plateau" && !eng.State.Objects[x].Tapped).ToList())
+                eng.TestFact(new ObjectTappedEvent(0, land, true));
+            Assert.Equal(0, eng.State.Players[0].Mana.Total, "setup: no mana, no untapped land");
             TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "b2_pumpfoe"));
+            ResolveOne(eng);
+            Assert.False(eng.Log.OfType<TriggerDroppedEvent>().Any(), "not removed: the target is legal (603.3d)");
             TestHelpers.ResolveAll(eng);
-            Assert.Equal(0, eng.State.Objects[bear].PlusOneCounters, "no counter");
-            Assert.True(eng.Log.OfType<TriggerDroppedEvent>().Any(d => d.Reason.Contains("603.3d", StringComparison.Ordinal)), "removed: no legal (affordable) target (603.3d)");
+            Assert.Equal(0, eng.State.Objects[bear].PlusOneCounters, "the trigger was countered (702.21a, 701.6a)");
             CostModifierTests.Finish(eng);
         }
-        Unaffordable(false);
-        Fails(() => Unaffordable(true), "ablation: ward ignored when offering a trigger's targets");
     }
 
     // ---------------------------------------------------------------- version gates (ruling change 7)

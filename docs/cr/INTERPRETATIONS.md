@@ -431,11 +431,12 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   2015-02-25, oracle_id bb04f927-0348-4a14-9e74-381f18083f6a.) "Electrostatic Infantry's triggered ability resolves before the spell
   that caused it to trigger. The ability will resolve even if that spell is countered." (Wizards ruling 2022-09-09, oracle_id
   ba8883fc-db24-4c3d-ae36-05085089c9cc; Scryfall rulings bulk via mtg-reviewer `tools/card_rulings.py`.) Cast triggers and
-  becomes-the-target triggers of a spell trigger when it becomes cast (601.2i); of an activated ability, at the same point of
-  activation (602.2b); of a triggered ability's target, when the target is chosen as it is put on the stack (603.3d). A copy is not
-  cast (707.10) and its targets don't trigger `becomesTarget` here (declared, D70, O-44).
-- **Sources.** Level 2: the rulings above. Level 1: CR 601.2i, 602.2b, 603.3d, 707.10.
-- **Date.** Ruling 6233943, 2026-12-11 (§9 Q5); coded in 0.3.37.
+  becomes-the-target triggers wait until the spell has been cast and are then put on the stack above it. "Whenever you cast" triggers as the
+  spell becomes cast (601.2i). A target becomes one when it is chosen (601.2c; 602.2b for an activated ability; 603.3d for a triggered ability
+  as it is put on the stack); the engine reads it once the spell is cast or the ability activated (declared, D94). A copy is not cast (707.10),
+  so it triggers nothing that says "cast"; its targets do become targets (INT-59).
+- **Sources.** Level 2: the rulings above. Level 1: CR 601.2c, 601.2i, 602.2b, 603.3d, 707.10.
+- **Date.** Ruling 6233943, 2026-12-11 (§9 Q5); coded in 0.3.37. Corrected 2026-12-24 (D94): the moment, and copies.
 - **Level.** 2.
 - **Tests.** `B2TriggerTests.Test_B2_CastSpell_AsCast_CostReduced_TypeFilter_CopyNeverTriggers` (ablation `CopyIsCast`),
   `Test_B2_Thunderbreak_OpponentRemoval_ThreeDamageFirst_OwnSpellNoTrigger`.
@@ -711,3 +712,12 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-23-e10-mana-dice-counts, 2026-12-23; coded in 0.3.59.
 - **Level.** 1, agreed reading.
 - **Tests.** `ManaDiceCountTests.Test_E10_RollTrigger_KnowsTheResult`.
+
+## INT-59 — A copy of a spell makes its targets "become the target"
+- **Question.** A spell is copied, with its targets kept or with new ones. Do ward and "whenever this becomes the target of a spell or ability" trigger for the copy?
+- **Ruling.** Yes, both ways, for the player who controls the copy: a permanent becomes the target of the copy as the copy is put on the stack (Wizards ruling on
+  Dormant Gomazoa, 2010-06-15). The copy isn't cast, so nothing that says "cast" triggers.
+- **Sources.** Level 2: the ruling above. Level 1: CR 702.21a, 707.10, 707.10c.
+- **Date.** Ruling ENGINE-2026-12-24-ward-trigger, 2026-12-24; coded in 0.3.60. Effects that change a spell's targets aren't in the engine (O-44).
+- **Level.** 2.
+- **Tests.** `WardTests.Test_Ward_Copy_KeepsItsTargets`, `Test_Ward_Copy_NewTargets`, `Test_Ward_Copy_BecomesTheTarget_ThunderbreakRegent` (ablation `CopyTargetsUnseen`).

@@ -64,7 +64,7 @@ public sealed partial class GameEngine
                 pays = projected.CanPay(mp.Cost, SpendLegal(mp.PlayerIndex, Cards.Get(mp.DefinitionId)), State.Players[mp.PlayerIndex].Life);
                 break;
             case AbilityManaPaymentRequest { SourceStackId: not null } rmp: // E8b: a payment during resolution
-                if (_effectChoice is not { Effect.Effect: CardEffect.PayMana } rp) return $"AbilityManaPaymentRequest #{rmp.RequestId} with no staged payment";
+                if (_effectChoice is not { } rp || !IsPayment(rp.Effect)) return $"AbilityManaPaymentRequest #{rmp.RequestId} with no staged payment";
                 projected = Projected(live, rp.Sources);
                 shown = rmp.Available;
                 pays = projected.CanPay(rmp.Cost);
@@ -294,8 +294,11 @@ public sealed partial class GameEngine
     /// the staged sources are committed, then Then runs.</summary>
     private bool RunStagedSourcesTail(StagedSourcesTail t)
     {
+        // 800.4a: the payer of a payment during resolution left while the sacrifice waited on a choice: no mana, no further source.
+        if (t.Then is ResolutionPayTail && !State.Players[t.Player].IsAlive) return RunTail(t.Then, null);
         foreach (var (col, n) in t.Adds) Append(new ManaAddedEvent(0, t.Player, col, n));
-        return CommitSources(t.Player, t.Rest, t.Then);
+        var rest = t.Then is ResolutionPayTail ? t.Rest.Where(s => State.Objects.ContainsKey(s.ObjectId)).ToImmutableArray() : t.Rest; // a source that left with its owner
+        return CommitSources(t.Player, rest, t.Then);
     }
 
     /// <summary>After a leave (800.4a can take away a source the payer controlled but the leaver owned): a pending

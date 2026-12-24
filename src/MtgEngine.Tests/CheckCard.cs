@@ -957,6 +957,67 @@ public static class CheckCard
         return $"; watcher trigger driven by a blank {(sub == "" ? type : sub)} entering twice" + (draws ? ", cards drawn counted" : "");
     }
 
+    /// <summary>TEST-ONLY ablation (WardTests): the engine the driver builds runs with this ward ablation, so a wrong engine must fail the card.</summary>
+    internal static GameEngine.WardAblation TestUnlessAblation { get; set; }
+
+    /// <summary>0.3.60 (D94, 118.12a): "whenever an opponent casts their [Nth] [kind of] spell, draw a card unless that player pays {X}". On two of the opponent's
+    /// turns they cast a blank noncreature spell the trigger's source matches (after Nth - 1 others): first they pay, then they don't. The question must be theirs, at the
+    /// amount the card names; the cards are drawn only when it isn't paid; a further spell the same turn asks nothing. Null when it isn't this kind of trigger.</summary>
+    private static string? DriveUnlessPaid(CardDatabase db, CardDefinition def, List<TriggerDef> triggers)
+    {
+        if (triggers.Count != 1) return null;
+        var t = triggers[0];
+        var e = t.Pump is { Effect: CardEffect.EffectList, List: { Length: 1 } one } ? one[0] : t.Pump;
+        if (e?.Unless is not { } u || !t.On(TriggerEvent.CastSpell) || t.Source!.Controller == "you") return null;
+        var probe = new[] { "Artifact", "Enchantment", "Creature" }.Select(type => DslLoader.LoadFromJson("{\"schemaVersion\":\"0.42\",\"cards\":[{\"id\":\"check_spell\",\"oracleId\":\"check_spell\",\"name\":\"Check Spell\",\"manaCost\":\"{0}\",\"types\":[\"" + type
+                + "\"]" + (type == "Creature" ? ",\"power\":1,\"toughness\":1" : "") + "}]}").All.First())
+            .FirstOrDefault(d => Selectors.Matches(t.Source with { Controller = null }, new Candidate(CandidateKind.Spell, -1, new CharView(0, d.Types!, new List<string>(), Array.Empty<string>(), false)), new SelectorContext(-2, 0)));
+        if (probe == null) return null;
+        var eng = NewGame(new CardDatabase(db.All.Append(probe)), LandDeck(def.Cost, 24).Concat(TestHelpers.Deck((def.Id, 4))).ToList(), 2006, oppDeck: TestHelpers.Deck(("forest", 24), (probe.Id, 16)));
+        eng.TestWardAblation = TestUnlessAblation;
+        TestHelpers.KeepAllMulligans(eng);
+        TestHelpers.AdvanceRamping(eng, 9);
+        int source = SetupPaid(eng, 0, def.Id), nth = Math.Max(1, t.Nth);
+        int Drawn() => eng.Log.OfType<CardDrawnEvent>().Count(x => x.PlayerIndex == 0);
+        int Asked(int from) => eng.Log.Skip(from).OfType<DecisionLoggedEvent>().Count(d => d.Request is OptionalEffectRequest { Cost: not null });
+        var was = TestHelpers.AutoOptionalUse;
+        try
+        {
+            foreach (bool pays in new[] { true, false })
+            {
+                int turn = eng.State.TurnNumber;
+                TestHelpers.PassUntil(eng, g => g.State.TurnNumber > turn && g.State.Step == TurnStep.Main1 && g.State.ActivePlayer == 1 && g.Pending is PriorityActionRequest p && p.PlayerIndex == 1);
+                TestHelpers.AutoOptionalUse = null;
+                for (int n = 1; n <= nth + 1; n++)
+                {
+                    int card = eng.State.Objects.Values.Where(o => o.OwnerIndex == 1 && o.DefinitionId == probe.Id && o.Zone is Zone.Library or Zone.Hand).Select(o => o.Id).DefaultIfEmpty(-1).Max();
+                    if (eng.State.Objects[card].Zone == Zone.Library) { eng.TestMoveObject(card, Zone.Hand); card = TestHelpers.HandCardOf(eng, 1, probe.Id); }
+                    int log = eng.Log.Count, drawn = Drawn(), lands = Tapped();
+                    TestHelpers.Cast(eng, 1, card);
+                    for (int i = 0; i < 12 && eng.Pending is PriorityActionRequest p && !(eng.State.Stack.IsEmpty && eng.State.QueuedTriggers.IsEmpty); i++) TestHelpers.Pass(eng);
+                    if (n == nth || t.Nth == 0)
+                    {
+                        if (eng.Pending is not OptionalEffectRequest { Cost: { } cost } q) throw new Exception($"'unless that player pays': no payment was asked on their spell {n}");
+                        if (q.PlayerIndex != 1) throw new Exception($"'unless that player pays': player {q.PlayerIndex} was asked, not the caster");
+                        var want = u.Generic is { } g ? Math.Max(0, Amounts.StatOf(eng.State.Objects[source], g.Stat!, eng.State, eng.Cards)) : ManaCost.Parse(u.Mana!).Total;
+                        if (cost.Total != want) throw new Exception($"'unless that player pays': asked for {cost}, expected {want}");
+                        var r = eng.SubmitDecision(new OptionalEffectResponse(q.RequestId, 1, pays));
+                        if (!r.Ok) throw new Exception("'unless that player pays': " + r.Rejection?.Reason);
+                        TestHelpers.ResolveAll(eng);
+                        if (Drawn() - drawn != (pays ? 0 : e.Value)) throw new Exception($"'unless that player pays': {Drawn() - drawn} card(s) drawn when it was {(pays ? "" : "not ")}paid");
+                        if (Tapped() - lands != (pays ? want : 0)) throw new Exception($"'unless that player pays': {Tapped() - lands} mana paid, expected {(pays ? want : 0)}");
+                    }
+                    else if (Asked(log) > 0 || eng.Pending is OptionalEffectRequest || Drawn() != drawn) throw new Exception($"'their spell {nth} each turn' triggered on spell {n}");
+                }
+                TestHelpers.AutoOptionalUse = was;
+            }
+        }
+        finally { TestHelpers.AutoOptionalUse = was; }
+        Validate(eng);
+        return "; the trigger was driven by an opponent's spells: paid once, not paid once" + (t.Nth > 0 ? $", only on spell {nth} of the turn" : "");
+        int Tapped() => eng.State.Battlefield.Count(x => eng.State.Objects[x].ControllerIndex == 1 && eng.State.Objects[x].Tapped);
+    }
+
     /// <summary>E1 watcher driver (data-driven): a probe creature from the database whose printed characteristics match every
     /// watcher source (ignoring controller/other) enters under each player in turn; for dies/leaves watchers each probe is then
     /// destroyed with Murder by the other player. Every watcher trigger must have been placed, except one whose source no probe
@@ -988,6 +1049,7 @@ public static class CheckCard
             return "; watcher trigger(s) driven by the card's own entry";
         }
         if (probeDef == null && drivable.Count > 0 && drivable.All(t => t.On(TriggerEvent.EntersBattlefield) && t.Source!.Of == "permanent") && DriveEntries(db, def, drivable) is string entries) return entries;
+        if (probeDef == null && DriveUnlessPaid(db, def, drivable) is string unpaid) return unpaid;
         if (probeDef == null) return "; watcher trigger(s) not driven (no probe creature matches their source)";
         string land = LandFor(def.Cost), pland = LandFor(probeDef.Cost);
         // 0.3.42 (§6): a castFromGraveyard trigger needs a matching card in its controller's graveyard to be put on the stack (603.3d).
@@ -2080,7 +2142,7 @@ public static class CheckCard
                 throw new Exception($"{phase}: removeAllAbilities left triggers on the buddy");
             if (EffectHooks.EffectiveProduces(bo, eng.State, db) != null)
                 throw new Exception($"{phase}: removeAllAbilities left a mana ability on the buddy");
-            if (EffectHooks.EffectiveWard(bo, eng.State, db) != null)
+            if (EffectHooks.WardPayment(bo, eng.State, db) != null)
                 throw new Exception($"{phase}: removeAllAbilities left ward on the buddy");
         }
         var singles = statics.Where(s => s.Node is "definePT" or "setPT").ToList();

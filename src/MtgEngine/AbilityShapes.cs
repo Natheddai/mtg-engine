@@ -24,6 +24,7 @@ internal static class AbilityShapes
         ["$counter"] = "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         ["$counterRows"] = "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
         ["$die"] = "an integer, 2 or more",
+        ["$generic"] = "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
         ["$n"] = "an integer, 1 or more",
         ["$nat"] = "an integer, 0 or more",
         ["$otherColors"] = "a non-empty array of different colours (W U B R G)",
@@ -43,6 +44,8 @@ internal static class AbilityShapes
             S("countersThatMany", "triggered", "[{" + CountersPattern + ",\"count\":" + ThatMuch + ",\"target\":" + Self + "}]"),
             S("countersThatManyOnIt", "triggered", "[{" + CountersPattern + ",\"count\":" + ThatMuch + ",\"target\":" + It + "}]"),
             S("drawThatMany", "triggered", "[{\"node\":\"draw\",\"count\":" + ThatMuch + ",\"target\":" + You + "}]"),
+            // 118.12a: "draw N cards unless that player pays {X}": the event's player (eventReferences.playerEvents) may pay as it resolves
+            S("drawUnlessPaid", "triggered", "[{\"node\":\"draw\",\"count\":\"$n\",\"target\":" + You + ",\"unless\":{\"player\":\"triggerPlayer\",\"pays\":{\"generic\":\"$generic\"}}}]"),
             // 706.4, 701.10e: "roll a dN. If the result is greater than the damage dealt or the result is M (or more), double the +1/+1 counters on it"
             S("rollThenDouble", "triggered", "[{\"node\":\"rollDice\",\"sides\":\"$die\",\"target\":" + You + "},{\"node\":\"doubleCounters\",\"kind\":\"p1p1\",\"target\":" + It
                 + ",\"if\":{\"condition\":\"resultBeats\",\"amount\":" + ThatMuch + ",\"orAtLeast\":\"$n\"}}]"),
@@ -71,6 +74,8 @@ internal static class AbilityShapes
                 "$n" => IsInt(v, 1),
                 "$nat" => IsInt(v, 0),
                 "$die" => IsInt(v, 2),
+                "$generic" => IsInt(v, 1) || v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "kind", out var gk) && gk == "statOf"
+                    && Str(v, "of", out var go) && go == "source" && Str(v, "stat", out var gs) && gs is "power" or "toughness" or "manaValue",
                 "$color" => v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 1 && "WUBRG".Contains(v.GetString()!, StringComparison.Ordinal),
                 "$otherColors" => Letters(v, "WUBRG", true),
                 "$colors" => Letters(v, "WUBRGC", false),
@@ -135,6 +140,10 @@ internal static class AbilityShapes
             case "countersThatMany": return ImmutableArray.Create(Counters(e, "self", that));
             case "countersThatManyOnIt": return ImmutableArray.Create(Counters(e, "triggerObject", that));
             case "drawThatMany": return ImmutableArray.Create(new AbilityEffect(CardEffect.DrawCards, 0, 0, "", "you", null, "you", Amount: that));
+            case "drawUnlessPaid":
+                var pays = e.GetProperty("unless").GetProperty("pays").GetProperty("generic");
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.DrawCards, N(e, "count"), 0, "", "you", null, "you", Unless: pays.ValueKind == JsonValueKind.Number
+                    ? new UnlessPays("triggerPlayer", Mana: $"{{{pays.GetInt32()}}}") : new UnlessPays("triggerPlayer", Generic: ComputedAmount.FromJson(pays))));
             case "rollThenDouble":
                 return ImmutableArray.Create(Roll(), new AbilityEffect(CardEffect.DoubleCounters, 0, 0, "", null, "p1p1", "triggerObject",
                     If: new EffectCondition("resultBeats", Left: new ComputedAmount("diceResult"), Right: that, RightN: N(ef[1].GetProperty("if"), "orAtLeast"))));
@@ -174,6 +183,9 @@ internal static class EventReferences
     /// <summary>Events whose object is a permanent (or, for dies and leavesBattlefield, the permanent it was).</summary>
     internal static readonly string[] ObjectEvents = { "attacks", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" };
 
+    /// <summary>Events whose player "that player" may pay (118.12a): the caster, or whoever controls the spell or ability that targets.</summary>
+    internal static readonly string[] PlayerEvents = { "becomesTarget", "castSpell" };
+
     /// <summary>addMana fields a triggered ability would ignore outside a listed shape (manifest `v06.triggerAddManaNot`).</summary>
     internal static readonly string[] TriggerAddManaNot = { "combinations", "couldProduce", "keep", "orColors", "rider", "spendOnly" };
 
@@ -181,14 +193,16 @@ internal static class EventReferences
     internal static string? Refusal(string kind, JsonElement ability, bool statOfIt)
     {
         if (!ability.TryGetProperty("effects", out var ef)) return null;
+        bool payer = Uses(ef, "player", "triggerPlayer");
         bool amount = Uses(ef, "kind", "eventAmount"), it = Uses(ef, "ref", "triggerObject") || statOfIt && UsesStatOfIt(ef);
-        if (!amount && !it) return null;
-        if (kind != "triggered") return amount ? "eventAmount ('that much') needs a triggered ability" : "triggerObject ('it') needs a triggered ability";
+        if (!amount && !it && !payer) return null;
+        if (kind != "triggered") return payer ? "unless 'that player' pays needs a triggered ability" : amount ? "eventAmount ('that much') needs a triggered ability" : "triggerObject ('it') needs a triggered ability";
         if (!ability.TryGetProperty("trigger", out var tr) || tr.ValueKind != JsonValueKind.Object || !tr.TryGetProperty("on", out var onEl) || onEl.ValueKind != JsonValueKind.String) return null; // refused elsewhere
         string on = onEl.GetString()!;
         var events = new List<string> { on };
         if (tr.TryGetProperty("orOn", out var or) && or.ValueKind == JsonValueKind.Array) events.AddRange(or.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
         if (amount && events.FirstOrDefault(x => !AmountEvents.Contains(x)) is string noAmount) return $"eventAmount ('that much'): the event '{noAmount}' supplies no amount";
+        if (payer && events.FirstOrDefault(x => !PlayerEvents.Contains(x)) is string noPlayer) return $"unless 'that player' pays: the event '{noPlayer}' supplies no player";
         // the permanent's own trigger names itself with {self: true}; "it" is another object, or the other creature of a block (partner)
         if (it && !tr.TryGetProperty("partner", out _) && !(tr.TryGetProperty("source", out var src) && src.ValueKind == JsonValueKind.Object && !src.TryGetProperty("self", out _)))
             return "triggerObject ('it') needs a trigger that watches other permanents, or a partner";
@@ -213,5 +227,5 @@ internal static class EventReferences
             || v.EnumerateObject().Any(p => p.Name != "ability" && UsesStatOfIt(p.Value)),
         _ => false,
     };
-    internal static object Manifest => new Dictionary<string, object> { ["amountEvents"] = AmountEvents, ["objectEvents"] = ObjectEvents };
+    internal static object Manifest => new Dictionary<string, object> { ["amountEvents"] = AmountEvents, ["objectEvents"] = ObjectEvents, ["playerEvents"] = PlayerEvents };
 }

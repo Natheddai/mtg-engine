@@ -79,7 +79,7 @@ public sealed partial class GameEngine
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
-        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE10Ablation>k__BackingField"] = "test", ["<TestE9bAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
+        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE10Ablation>k__BackingField"] = "test", ["<TestWardAblation>k__BackingField"] = "test", ["<TestE9bAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
         ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestListAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
     };
 
@@ -370,8 +370,8 @@ public sealed partial class GameEngine
                         resp = new AbilityTargetsResponse(atr.RequestId, atr.PlayerIndex, ImmutableArray.Create(new Target(o.Type, o.Id)));
                         break;
                     }
-                case OptionalEffectRequest oer:
-                    run.Choose(oer.PlayerIndex, "603.5", $"{oer.Description} → yes");
+                case OptionalEffectRequest oer: // a payment (118.12a) as any other: paid
+                    run.Choose(oer.PlayerIndex, oer.Cost != null ? "118.12a" : "603.5", $"{oer.Description} → yes");
                     resp = new OptionalEffectResponse(oer.RequestId, oer.PlayerIndex, true);
                     break;
                 case CommanderZoneChoiceRequest czr:

@@ -387,14 +387,14 @@ public static class B1ProtectionTests
         var eng = Setup(36010, new[] { (0, new[] { "b1_bear", "b1_regalia" }), (1, new[] { "b1_blackbear" }) }, new[] { "b1_humble" });
         int bear = One(eng, "b1_bear"), regalia = One(eng, "b1_regalia");
         Equip(eng, regalia, bear);
-        Assert.Equal("{2}", EffectHooks.EffectiveWard(eng.State.Objects[bear], eng.State, eng.Cards)?.ToString() ?? "", "702.21a: ward {2}");
+        Assert.Equal("{2}", EffectHooks.WardPayment(eng.State.Objects[bear], eng.State, eng.Cards)?.ToString() ?? "", "702.21a: ward {2}");
         var req = AttackAndGetBlockers(eng, bear);
         Assert.True(req == null || !req.LegalBlockers.Any(b => b.CanBlockAttackerIds.Contains(bear)), "can't be blocked");
         if (req != null) ActivatedAbilityTests.Must(eng.SubmitDecision(new DeclareBlockersResponse(req.RequestId, 1, ImmutableArray<BlockAssignment>.Empty)), "no blocks");
         TestHelpers.FinishCombat(eng);
         CostModifierTests.FetchOnto(eng, 0, new[] { "b1_humble" });
         Assert.False(Has(eng, bear, "cant_be_blocked"), "loses all abilities: 'can't be blocked' is gone");
-        Assert.Equal("", EffectHooks.EffectiveWard(eng.State.Objects[bear], eng.State, eng.Cards)?.ToString() ?? "", "and the granted ward");
+        Assert.Equal("", EffectHooks.WardPayment(eng.State.Objects[bear], eng.State, eng.Cards)?.ToString() ?? "", "and the granted ward");
         LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true) && e.State.Step == TurnStep.Main1);
         req = AttackAndGetBlockers(eng, bear);
         Assert.True(req != null && req.LegalBlockers.Any(b => b.CanBlockAttackerIds.Contains(bear)), "now it can be blocked");

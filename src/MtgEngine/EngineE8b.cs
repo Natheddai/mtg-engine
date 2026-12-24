@@ -148,7 +148,8 @@ internal static class E8bLists
 internal sealed record LookRestTail(AbilityRun Run, AbilityEffect Effect, ImmutableArray<int> Rest, ReplacementTail Inner) : ReplacementTail;
 
 /// <summary>E8b (118.12): a payment during resolution after its staged sources (605.3b): the mana from the live pool, then Next.</summary>
-internal sealed record ResolutionPayTail(AbilityRun Run, ManaCost Cost, Dictionary<ManaColor, int>? GenericFrom, ReplacementTail Next) : ReplacementTail;
+/// Choice: who pays, and what happens if it turns out that they can't.
+internal sealed record ResolutionPayTail(PendingEffectChoice Choice, ManaCost Cost, Dictionary<ManaColor, int>? GenericFrom) : ReplacementTail;
 
 /// <summary>E8b: look at the top cards, pay as it resolves, choose a colour or a creature type. Every pause stages the run and what follows
 /// (I18); every answer is a logged decision (I8). No per-card code (I9).</summary>
@@ -232,17 +233,21 @@ public sealed partial class GameEngine
     {
         _effectChoice = null;
         Pending = null;
-        return CommitSources(st.Player, st.Sources ?? ImmutableArray<ManaSourceOption>.Empty, new ResolutionPayTail(st.Run, cost, how?.ToGenericFromOrRule(), st.Next));
+        return CommitSources(st.Player, st.Sources ?? ImmutableArray<ManaSourceOption>.Empty, new ResolutionPayTail(st, cost, how?.ToGenericFromOrRule()));
     }
 
     private bool RunResolutionPay(ResolutionPayTail t)
     {
-        if ((TestE8bAblation & E8bAblation.PayNothing) != 0) return RunTail(t.Next, null);
-        int p = t.Run.Controller;
-        var paid = State.Players[p].Mana.Pay(t.Cost, t.GenericFrom, null, null, SpendRank(p, null))
-            ?? throw new InvalidOperationException($"payment {t.Cost} unpayable at commit (checked at choice time)");
+        var next = t.Choice.Next;
+        if ((TestE8bAblation & E8bAblation.PayNothing) != 0) return RunTail(next, null);
+        int p = t.Choice.Player;
+        // 800.4a: a sacrificed source can wait on a replacement choice (616.1); someone who left meanwhile may be the payer, or have taken a source.
+        if (!State.Players[p].IsAlive) return DeclinePayment(t.Choice);
+        if (State.Players[p].Mana.Pay(t.Cost, t.GenericFrom, null, null, SpendRank(p, null)) is not { } paid)
+            return State.Players.Any(x => x.HasLeft) ? DeclinePayment(t.Choice)
+                : throw new InvalidOperationException($"payment {t.Cost} unpayable at commit (checked at choice time)");
         Append(new ManaPoolSetEvent(0, p, paid.After, default, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
-        return RunTail(t.Next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = _log[^1].Seq } } : t.Next, null);
+        return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = _log[^1].Seq } } : next, null);
     }
 
     /// <summary>603.12, 603.12a ("when you do"): if this resolution's payment was made, the reflexive ability triggers once, now, citing the payment
@@ -265,11 +270,11 @@ public sealed partial class GameEngine
 
     /// <summary>The staged remainder with the payment counted as declined ("if you do" / "when you do" then don't happen).</summary>
     private bool DeclinePayment(PendingEffectChoice st)
-        => RunTail(st.Next is AbilityEffectsTail t ? t with { Run = t.Run with { LastOptionalDeclined = true } } : st.Next, null);
+        => st.Effect.Unless != null ? RunUnpaid(st) : RunTail(st.Next is AbilityEffectsTail t ? t with { Run = t.Run with { LastOptionalDeclined = true } } : st.Next, null);
 
     private SubmitResult SubmitResolutionSources(ManaSourcesRequest req, ManaSourcesResponse resp)
     {
-        if (_effectChoice is not { Effect.Effect: CardEffect.PayMana } st || st.Run.StackId != req.SourceStackId) return SubmitResult.Fail("No matching payment in progress (stale mana-source request).");
+        if (_effectChoice is not { } st || !IsPayment(st.Effect) || st.Run.StackId != req.SourceStackId) return SubmitResult.Fail("No matching payment in progress (stale mana-source request).");
         if (CheckSourcesAnswer(req, resp, null) is string why) return SubmitResult.Fail(why);
         AskResolutionPay(st with { Sources = ChosenOptions(req, resp) });
         return AfterResolutionPay();
@@ -277,7 +282,7 @@ public sealed partial class GameEngine
 
     private SubmitResult SubmitResolutionMana(AbilityManaPaymentRequest req, AbilityManaPaymentResponse resp)
     {
-        if (_effectChoice is not { Effect.Effect: CardEffect.PayMana } st || st.Run.StackId != req.SourceStackId) return SubmitResult.Fail("No matching payment in progress (stale mana request).");
+        if (_effectChoice is not { } st || !IsPayment(st.Effect) || st.Run.StackId != req.SourceStackId) return SubmitResult.Fail("No matching payment in progress (stale mana request).");
         if (resp.OptionIndex < 0 || resp.OptionIndex >= req.Options.Length) return SubmitResult.Fail($"Option {resp.OptionIndex} is not offered.");
         CommitResolutionPay(st, req.Cost, req.Options[resp.OptionIndex]);
         return AfterResolutionPay();

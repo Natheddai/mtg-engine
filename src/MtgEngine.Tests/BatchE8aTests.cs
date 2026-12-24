@@ -42,7 +42,7 @@ public static partial class BatchE8aTests
     private static CardDefinition Load(string card, string v) => DslLoader.LoadFromJson("{\"schemaVersion\":\"" + v + "\",\"cards\":[" + card + "]}").All.First(x => !x.Id.Contains("::", StringComparison.Ordinal));
 
     private static CardDatabase? _db;
-    private static CardDatabase Db()
+    internal static CardDatabase Db()
     {
         if (_db != null) return _db;
         var all = BatchE7aTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);

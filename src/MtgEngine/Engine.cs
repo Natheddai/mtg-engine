@@ -206,7 +206,7 @@ public sealed partial class GameEngine
                 break;
             case SpellCastEvent sc:
                 DetectCastTriggers(sc.Seq, sc.Controller, CastSpellCandidate(sc));
-                DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets, bySpell: true);
+                DetectTargetTriggers(sc.Seq, sc.Controller, sc.Targets, sc.StackId, bySpell: true);
                 break;
             case SpellCopiedEvent cp when (TestB2Ablation & B2Ablation.CopyIsCast) != 0:
                 DetectCastTriggers(cp.Seq, cp.Controller, CastSpellCandidate(new SpellCastEvent(cp.Seq, cp.CopyStackId, cp.Controller, cp.Copy.DefinitionId, cp.Copy.Id, cp.Targets)));
@@ -215,12 +215,14 @@ public sealed partial class GameEngine
                 DetectCastTriggers(mc.Seq, mc.Controller, CastSpellCandidate(new SpellCastEvent(mc.Seq, mc.CopyStackId, mc.Controller, mc.Copy.DefinitionId, mc.Copy.Id, mc.Targets)), copied: true);
                 break;
             case AbilityActivatedEvent ae:
-                DetectTargetTriggers(ae.Seq, ae.Item.ControllerIndex, ae.Item.Targets);
+                DetectTargetTriggers(ae.Seq, ae.Item.ControllerIndex, ae.Item.Targets, ae.Item.StackId);
                 break;
             case TriggerPlacedEvent tp:
-                DetectTargetTriggers(tp.Seq, tp.Controller, tp.Targets);
+                DetectTargetTriggers(tp.Seq, tp.Controller, tp.Targets, tp.StackId);
                 break;
         }
+        // Its targets, kept or new, become the targets of the copy (D94); outside the switch, whose copy cases are about casting.
+        if (e is SpellCopiedEvent ct && (TestWardAblation & WardAblation.CopyTargetsUnseen) == 0) DetectTargetTriggers(ct.Seq, ct.Controller, ct.Targets, ct.CopyStackId, bySpell: true);
     }
 
     private GameEvent Append(GameEvent ev)
@@ -897,6 +899,8 @@ public sealed partial class GameEngine
                     rs.MoveCauseStack ?? 0, rs.MoveReason, rs with { SpellObjectIdToMove = null, MoveCauseStack = null });
                 return !Paused();
             case ResolveSpellTail rs:
+                if (!StackHas(rs.StackId) && rs.Outcome == SpellOutcome.Counter && rs.TargetStackId is int cid && StackHas(cid))
+                { Append(new SpellResolvedEvent(0, cid, SpellOutcome.Counter, null, null)); return true; } // its countered spell's card has moved: that spell leaves the stack
                 if (!StackHas(rs.StackId)) { Append(new PriorityResetEvent(0, ActiveOrNext())); return true; } // §B4b, 117.3b
                 // 0.3.38 (§3.1, 106.6, 400.7a; Carnelian Orb 2022-06-10): mana riders recorded at payment reach the permanent the
                 // spell became, as an until-end-of-turn layer-6 effect (one per keyword, in the recorded order).
@@ -1925,7 +1929,6 @@ public sealed partial class GameEngine
     private int Ctl(GameObject o, StoredCtl group) => EffectHooks.Ctl(o, State, Cards, group); // I23 (with its ablation group)
     private List<TriggerDef> TriggersOf(GameObject o) => EffectHooks.EffectiveTriggers(o, State, Cards);
     private List<EffectHooks.ManaAbility> ManaAbilitiesOf(GameObject o) => EffectHooks.EffectiveManaAbilities(o, State, Cards); // H1
-    private ManaCost? WardOf(GameObject o) => EffectHooks.WardPayment(o, State, Cards);
     private int Pow(GameObject o) => EffectHooks.FullPower(o, State, Cards);
     private int Tou(GameObject o) => EffectHooks.FullToughness(o, State, Cards);
 
@@ -2740,9 +2743,8 @@ public sealed partial class GameEngine
     }
 
     /// <summary>0.3.28; 0.3.37 (v0.26, walkthrough 2026-12-11-batch2 §5.1, closes O-30): the permanents and players a triggered ability's
-    /// chosen target may be, any controller, through the one legality function (TriggerTargetLegal). A permanent with ward under another
-    /// player is offered only if the trigger's controller can pay its ward from their mana pool now (D70: ward on a trigger's target is
-    /// paid at placement; no mana abilities are activated while a trigger is put on the stack, so an unaffordable target isn't offered).</summary>
+    /// chosen target may be, any controller, through the one legality function (TriggerTargetLegal). Ward plays no part (702.21a): its
+    /// cost is shown, never a filter.</summary>
     private ImmutableArray<TargetOption> TriggerTargetOptions(string spec, int controller, int sourceId)
     {
         var sel = ParseTargetSpec(BoundSpec(spec, sourceId)); // E9b: "less than its power"
@@ -2751,9 +2753,7 @@ public sealed partial class GameEngine
         foreach (var id in State.Battlefield)
             if (State.Objects.TryGetValue(id, out var o) && TriggerTargetLegal(sel, new Target(TargetType.Permanent, id), controller, sourceId))
             {
-                var ward = TriggerWard(o, controller);
-                if (ward != null && !State.Players[controller].Mana.CanPay(ward) && (TestTriggerTargetAblation & TriggerTargetAblation.IgnoreWard) == 0) continue;
-                b.Add(new TargetOption(TargetType.Permanent, id, $"{(Cards.TryGet(o.DefinitionId, out var od) && od != null ? od.Name : o.DefinitionId)} #{id}", ward));
+                b.Add(new TargetOption(TargetType.Permanent, id, $"{(Cards.TryGet(o.DefinitionId, out var od) && od != null ? od.Name : o.DefinitionId)} #{id}", WardFor(o, controller)));
             }
         if (sel.Of is "player" or "any")
             foreach (var p in State.Players)
@@ -2762,9 +2762,8 @@ public sealed partial class GameEngine
         return b.ToImmutable();
     }
 
-    /// <summary>0.3.37 (702.21a, D29/D69/D70): the ward cost a trigger's controller pays to target this permanent (none for their own).</summary>
-    private ManaCost? TriggerWard(GameObject o, int controller)
-        => (TestTriggerTargetAblation & TriggerTargetAblation.IgnoreWard) != 0 || Ctl(o, StoredCtl.Protection) == controller ? null : WardOf(o);
+    /// <summary>702.21a: what this permanent's ward will ask of an opponent who targets it (information only; none for its controller, I23).</summary>
+    private ManaCost? WardFor(GameObject o, int by) => Ctl(o, StoredCtl.Protection) == by ? null : EffectHooks.WardPayment(o, State, Cards);
 
     private static Selector ParseTargetSpec(string spec)
     {
@@ -2815,7 +2814,7 @@ public sealed partial class GameEngine
     }
 
     /// <summary>TEST-ONLY ablations (TriggeredTargetTests).</summary>
-    [Flags] internal enum TriggerTargetAblation { None = 0, IgnoreStats = 1, NoResolutionRecheck = 2, IgnoreSupertypes = 4, SkipUntargetable = 8, IgnoreWard = 16 }
+    [Flags] internal enum TriggerTargetAblation { None = 0, IgnoreStats = 1, NoResolutionRecheck = 2, IgnoreSupertypes = 4, SkipUntargetable = 8 }
     internal TriggerTargetAblation TestTriggerTargetAblation { get; set; }
 
     /// <summary>Place one queued trigger on the stack (intervening-if rechecked at placement). 0.3.28 (603.3d): a trigger with a
@@ -2862,17 +2861,9 @@ public sealed partial class GameEngine
         return true;
     }
 
-    /// <summary>Put a queued trigger on the stack with these chosen targets (its ward costs paid now, D70).</summary>
+    /// <summary>Put a queued trigger on the stack with these chosen targets.</summary>
     private void CommitTriggerPlacement(QueuedTrigger q, ImmutableArray<Target> targets)
     {
-        // 0.3.42 (§10): a trigger with target groups pays ward for each chosen permanent (offered only if payable with the others chosen).
-        if (q.TargetSpec != null && targets.Length > 1)
-            if (WardsOf(targets, q.Controller) is ManaCost gwc) // E9b: the sum, so paying one can't use up the mana another needs; checked as they were chosen
-                Append(new ManaPoolSetEvent(0, q.Controller, State.Players[q.Controller].Mana.TryPay(gwc) ?? throw new InvalidOperationException("ward costs unpayable at commit (checked at choice time)")));
-        // 0.3.37 (702.21a, D70): ward on the chosen target is paid now, by the trigger's controller, from their pool (offered only if payable).
-        if (q.TargetSpec != null && targets.Length == 1 && targets[0].Type == TargetType.Permanent && State.Objects.TryGetValue(targets[0].Id, out var wo)
-            && TriggerWard(wo, q.Controller) is ManaCost wc && State.Players[q.Controller].Mana.TryPay(wc) is ManaPool after)
-            Append(new ManaPoolSetEvent(0, q.Controller, after));
         if (IsPerPlayerTarget(q.Pump)) q = q with { Pump = q.Pump! with { TargetPlayers = targets.Select(TargetSeat).ToImmutableArray() } }; // E9b
         int sid = State.NextStackId;
         Append(new TriggerPlacedEvent(0, q.TriggerId, sid, q.Controller, q.DefinitionId,
@@ -2921,7 +2912,6 @@ public sealed partial class GameEngine
             var (spec, min, max, seat) = groups[g];
             var opts = TriggerTargetOptions(spec, q.Controller, q.SourceObjectId);
             if (seat is int of) opts = opts.Where(o => TargetSeat(new Target(o.Type, o.Id)) == of).ToImmutableArray(); // E9b
-            if (!chosen.IsEmpty) opts = opts.Where(o => o.WardCost == null || CanPayWards(chosen.Add(new Target(o.Type, o.Id)), q.Controller)).ToImmutableArray(); // E9b (702.21a): every ward, not each on its own
             if (opts.Length < min)
             {
                 Append(new TriggerDroppedEvent(0, q.TriggerId, $"no legal target as it is put on the stack (603.3d): {q.TriggerName}"));
@@ -2949,7 +2939,6 @@ public sealed partial class GameEngine
         foreach (var t in resp.Targets)
             if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
         var q = State.QueuedTriggers.FirstOrDefault(x => x.TriggerId == pt.TriggerId) ?? throw new InvalidOperationException("the asked trigger left the queue while frozen");
-        if (!CanPayWards(pt.Chosen.AddRange(resp.Targets), q.Controller)) return SubmitResult.Fail("The ward costs of these targets can't all be paid (702.21a)."); // E9b
         _triggerTargets = null;
         Pending = null;
         var groups = TriggerTargetGroups(q) ?? throw new InvalidOperationException("a group answer for a trigger with no target groups");
@@ -3715,7 +3704,7 @@ public sealed partial class GameEngine
             || (def.Effect == CardEffect.LoseLife && def.TargetsRequired > 0))
         {
             // One-shot targeted effects (destroy, damage, counters, zone change) all
-            // target a creature on the battlefield; hexproof/ward apply equally (702.11/702.21).
+            // target a creature on the battlefield; hexproof applies equally (702.11).
             // DamageAny with targetType any/player/opponent additionally (or exclusively)
             // offers players; planeswalkers have no engine kind yet, so "any" = creatures + players.
             bool wantCreatures = def.TargetType is "creature" or "any" or "creatureYouControl" || def.SpellTargetWord != null
@@ -3730,8 +3719,7 @@ public sealed partial class GameEngine
                 CardDefinition od;
                 try { od = Cards.Get(o.DefinitionId); } catch { continue; }
                 if (WhyUntargetable(o, caster, def.Colors) != null) continue; // 0.3.36: shroud, hexproof (I23), protection
-                ManaCost? ward = (Ctl(o, StoredCtl.Protection) != caster) ? WardOf(o) : null; // I23 (702.21a)
-                b.Add(new TargetOption(TargetType.Permanent, id, $"{od.Name} #{id}", ward));
+                b.Add(new TargetOption(TargetType.Permanent, id, $"{od.Name} #{id}", WardFor(o, caster)));
             }
             if ((def.Effect == CardEffect.DamageAny && def.TargetType is "any" or "player" or "opponent")
                 || (def.Effect == CardEffect.LoseLife && def.TargetType is "player" or "opponent"))
