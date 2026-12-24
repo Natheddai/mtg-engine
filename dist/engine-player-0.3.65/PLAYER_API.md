@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.20.0)
+# Player surface (`PlayerApi` 1.21.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -228,7 +228,7 @@ Field notes, in Magic terms:
 - **Revealed information** (a card revealed by a search with `reveal`, `CardsRevealedEvent`): **not in v1's view.** A
   later minor version adds it (with `EventsFor`, section 3).
 - **Not in v1**: queued triggers (not yet on the stack), continuous and replacement effects as entries, play permissions
-  from exile (they show up as `CastSpell` actions in the priority request, which is what a program needs).
+  from a graveyard (they show up as `CastSpell` actions in the priority request). Those from exile are in the view since 1.21.0 (§4p).
 
 **The invariant:** no object id of a card in a hidden zone (any library; another seat's hand) appears anywhere in
 `ViewFor(seat)`, and the view does not change when the identities of the cards in those zones change. The
@@ -547,6 +547,15 @@ false, and it is asked even when there is one option. It isn't a target, so an o
 enchant nothing is asked and the card stays where it is. A bot should put a helpful Aura on its own creature and not take the first option.
 An Aura that is cast asks the usual `TargetSelectionRequest`.
 
+## 4p. Cards played from exile (1.21.0; D99)
+
+- `PlayLand`, `CastSpell` and `CastAdventure` offers can name a card in **exile** (`CardObjectId`). Look the card up in `PlayerView.Exile` too, not only in the hand. Everything after the offer is the same:
+  a land uses the land play, a spell its cost and its timing.
+- `CardView.Playable` on a card in `PlayerView.Exile`: `Player` who may play it, `Until` (`untilEndOfTurn`, `untilEndOfYourNextTurn`, `untilYourNextEndStep`, `noLimit`; "your" is that player's) and
+  `SpellOnly` (cast only: a card its own Adventure exiled). Null when nobody may play it. Every seat sees it. A card not played in time stays in exile and `Playable` goes back to null.
+- `untilYourNextEndStep` ends as that end step begins: the last chance is your second main phase (instants: until the step ends).
+- `EntryChoiceRequest` with `EntryKind` `word`: "as this enters, choose Khans or Dragons". `Options` are the words, `AllowNone` is false. `PermanentView` shows the word where it shows a chosen color or type.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -614,7 +623,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ArrangeLibraryTopRequest` / `AssignFoundCardsRequest` | the cards it found; 1.3.0: `CardDefinitions` for them | yes (own search) | checked against the found cards (no names) |
 | `CommanderZoneChoiceRequest` | own commander's id and name, including at 903.9b as it would be drawn or put into its library | yes: the rule gives the owner this choice, so the owner learns it | no ids taken |
 | `OptionalEffectRequest` | the resolving item and the effect's sentence | yes (public) | no ids taken |
-| `EntryChoiceRequest` (1.2.0) | the entering card (its definition: it is about to be public), and as options own hand card ids (a reveal), battlefield permanent ids (a copy; since 1.20.0 also `EntryKind` `enchant`, §4o), or names (a type, a color) | yes (own hand, public battlefield) | checked against `Options`: "'N' is not one of the reveal options." (the id only) |
+| `EntryChoiceRequest` (1.2.0) | the entering card (its definition: it is about to be public), and as options own hand card ids (a reveal), battlefield permanent ids (a copy; since 1.20.0 also `EntryKind` `enchant`, §4o), or names (a type, a color, since 1.21.0 a `word`, §4p) | yes (own hand, public battlefield) | checked against `Options`: "'N' is not one of the reveal options." (the id only) |
 
 **Findings:**
 - **A-1 (leak, fixed): `Pending` is one public property.** A program that reads it while another seat is deciding sees

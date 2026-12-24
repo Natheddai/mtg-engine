@@ -730,12 +730,16 @@ public static class EffectHooks
         return false;
     }
 
+    /// <summary>TEST-ONLY ablation (PlayFromExileTests): every "• Word —" ability exists, whatever was chosen.</summary>
+    internal static bool TestChosenWordIgnored { get; set; }
+
     /// <summary>Effective trigger list after layer 6: printed triggers unless a
     /// removeAllAbilities applies (no trigger-granting node exists in v0.2).</summary>
     public static List<TriggerDef> EffectiveTriggers(GameObject obj, GameState state, CardDatabase cards)
     {
         var list = new List<TriggerDef>();
         if (TryEffectiveDef(obj, state, cards, out var def) && def?.Triggers != null && !AbilityWiped(obj, state, cards)) list.AddRange(def.Triggers);
+        if (!TestChosenWordIgnored) list.RemoveAll(t => t.IfChosen != null && t.IfChosen != obj.ChosenWord); // D99 (614.12c): only the chosen ability exists; no choice, neither
         // 0.3.36 (113.10, 613.1f): granted triggers follow the printed ones, in grant timestamp order.
         foreach (var (g, _, _) in GrantedAbilitiesOf(obj, state, cards)) if (g.Trigger != null) list.Add(g.Trigger);
         return list;
@@ -1749,15 +1753,15 @@ public static class ReplacementEngine
                 {
                     // 0.3.38 (§2.6, 614.1c): "as this enters, choose a creature type / colour"; stored on the new object.
                     if (rd?.ChooseKind is not { } kind || ep?.Entry == null) break;
-                    var opts = ChooseOptions(kind);
+                    var opts = kind == "word" ? rd.ChooseWords ?? ImmutableArray<string>.Empty : ChooseOptions(kind);
                     if (!ep.TryAnswer(out var ans))
                     {
                         ep.Ask = new EntryAsk(ep.Entry.EntersUnder, emv.OldObjectId, ep.Entry.DefinitionId, kind, opts, false,
-                            $"As {NameOf(ep.Entry.DefinitionId, cards)} enters, choose a {(kind == "color" ? "colour" : "creature type")} (614.1c).");
+                            $"As {NameOf(ep.Entry.DefinitionId, cards)} enters, choose {(kind == "word" ? ChosenWords.Or(opts) : kind == "color" ? "a colour" : "a creature type")} (614.1c).");
                         return;
                     }
                     if (!opts.Contains(ans)) break; // validated at submit (I15); defensive
-                    cur = emv with { NewObject = kind == "color" ? emv.NewObject with { ChosenColor = ans } : emv.NewObject with { ChosenType = ans } };
+                    cur = emv with { NewObject = kind == "word" ? emv.NewObject with { ChosenWord = ans } : kind == "color" ? emv.NewObject with { ChosenColor = ans } : emv.NewObject with { ChosenType = ans } };
                     applied.Add(new ReplacementApplication(e.Id, "choose", null, false, $"replacement #{e.Id} ({e.SourceDefId}) chose {ans}"));
                     break;
                 }

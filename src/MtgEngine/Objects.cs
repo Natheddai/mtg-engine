@@ -64,6 +64,7 @@ public sealed record GameObject(
     // (400.7) starts with none. Serialized only when set.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenType = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenColor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChosenWord = null, // D99 (607.2m): "as this enters, choose Khans or Dragons", like the two above
     // 0.3.42 (v0.28, §9; 702.116a): a myriad token: the id of the delayed trigger that exiles it at end of combat. Set on the token as
     // it is created; a new object (400.7) has none. Serialized only when set.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExileMark = 0,
@@ -86,7 +87,12 @@ public sealed record ExileLink(int LinkId, int SourceObjectId, int Controller, I
 
 public sealed record PlayPermission(int ObjectId, int Player, string Rule,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false,
+    // D99 (701.18b): Play = "you may play that card": a land or an Adventure too (unset: the two older uses, casts only). Until = "untilEndOfYourNextTurn" or
+    // "untilYourNextEndStep" (PlayFromExile; "this turn" stays UntilEndOfTurn). GrantedTurn: the turn it was given in, for the first of them.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Play = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Until = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int GrantedTurn = 0);
 
 public sealed record Target(TargetType Type, int Id);
 
@@ -206,7 +212,8 @@ public sealed record DelayedTrigger(
     LastKnownInfo LastKnown,
     string? EffectTargetPlayer = null, // fixed player selector for one-shot trigger effects
     bool RequiresCommander = false, // intervening-if controlsCommander (checked at fire)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null // 0.3.25: read when the fired trigger resolves
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null, // 0.3.25: read when the fired trigger resolves
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool YourStep = false // D99: "your next end step": the first FireStep of a turn of its controller's, from FireTurnNumber on
 );
 
 /// <summary>One active continuous effect (CR 611; layers slice carries the full

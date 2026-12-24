@@ -38,7 +38,7 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
     int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
     ImmutableArray<int>? DestroyVictims = null,
-    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null); // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false, int? X = null, ImmutableArray<int>? Exiled = null); // Exiled: the cards this run's exileTop took, in exile (D99). // X: the number chosen for {X} (107.3a, D96) // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
@@ -673,6 +673,10 @@ public sealed partial class GameEngine
             case CardEffect.WhenPaid: // E8b (603.12)
                 RunWhenPaid(run, e);
                 return RunTail(next, null);
+            case CardEffect.ExileTop: // D99 (701.18b)
+                return RunExileTop(run, e, next);
+            case CardEffect.DelayedDamage: // D99 (603.7a)
+                return RunDelayedDamage(run, e, next);
             case CardEffect.LookTop: // E8b (701.20e)
                 return RunLookTop(run, e, next);
             case CardEffect.DrawCards:

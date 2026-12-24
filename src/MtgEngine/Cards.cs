@@ -121,6 +121,11 @@ public enum CardEffect
     /// <summary>0.3.49 (v0.33, D84; 603.7, 610.3d): a delayed "return those cards to the battlefield under their owner's control" (Eerie
     /// Interlude): the cards of the exile link whose id is EffectValue that are still in exile, together (one simultaneous move).</summary>
     ReturnLinked,
+    /// <summary>D99 (701.18b): the controller exiles the top Value cards of their library; Word: how long they may play them (PlayFromExile.Durations), "" = not at all.</summary>
+    ExileTop,
+    /// <summary>D99 (603.7): Value damage to each opponent at the controller's next end step for each card the list's ExileTop took that is still exiled. As a
+    /// delayed trigger's effect: EffectValue is the exile link, Amount.Times the damage for each card.</summary>
+    DelayedDamage,
     /// <summary>0.3.50 (v0.34, ruling ENGINE-2026-12-19-batch6a-part4; 701.22a): "scry N" (Value = N; Word "you": the ability's
     /// controller). The player looks at the top N cards of their library (all of them if fewer, 609.3) and answers one ScryRequest:
     /// the cards for the bottom in order and the rest on top in order; one LibraryScriedEvent (I8). Scry 0 is nothing (701.22b).</summary>
@@ -390,6 +395,8 @@ public sealed record TriggerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TriggerEvent>? OrOn = null,
     // E9a row 8 (v0.40): "this ability triggers only once each turn": the ability's place among the card's triggered abilities; null = no limit.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OncePerTurn = null,
+    // D99 (607.2m, 614.12c): the ability exists only while the word chosen as the permanent entered is this one (EffectHooks.EffectiveTriggers).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IfChosen = null,
     // 0.3.26 (v0.19): a triggered pump on the ability's own source ("it gets +N/+N until end of turn"; bushido, 702.45a). It
     // resolves through the activated-ability effect path (EngineActivated.RunAbilityEffect), the one pump code path.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? Pump = null,
@@ -522,6 +529,7 @@ public sealed record ReplacementDef(
     // CopyOptional: instead `enterAsCopy` (707.5, 616.1c). Affected: scope `other` (the object as it would exist on the battlefield).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? RevealCard = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChooseKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Collections.Immutable.ImmutableArray<string>? ChooseWords = null, // D99: ChooseKind "word": the words offered
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? CopyOf = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CopyOptional = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Affected = null,

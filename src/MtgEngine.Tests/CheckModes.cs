@@ -108,5 +108,5 @@ internal static class CheckModes
         return $"; cast with mana only and with {most} permanents tapped";
     }
 
-    private static readonly CardDefinition FuzzPlateau = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.43\",\"cards\":[{\"id\":\"plateau\",\"oracleId\":\"plateau\",\"name\":\"Plateau\",\"types\":[\"Land\"],\"subtypes\":[\"Mountain\",\"Plains\"]}]}").All.First();
+    internal static readonly CardDefinition FuzzPlateau = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.43\",\"cards\":[{\"id\":\"plateau\",\"oracleId\":\"plateau\",\"name\":\"Plateau\",\"types\":[\"Land\"],\"subtypes\":[\"Mountain\",\"Plains\"]}]}").All.First();
 }

@@ -75,7 +75,7 @@ internal static class Auras
         }
         if (mv.FromZone != Zone.Stack) return new ReplacementOutcome(null, new List<ReplacementApplication>(), null) { Stays = true };
         var applied = done.Applied.Where(a => a.Kind is "moveZone" or ReplacementEngine.CommanderReturnKind).ToList();
-        var instead = applyStored(mv with { NewObject = WithHost(mv.NewObject, null) with { Zone = Zone.Graveyard, Tapped = false, PlusOneCounters = 0, ChosenType = null, ChosenColor = null } }, applied);
+        var instead = applyStored(mv with { NewObject = WithHost(mv.NewObject, null) with { Zone = Zone.Graveyard, Tapped = false, PlusOneCounters = 0, ChosenType = null, ChosenColor = null, ChosenWord = null } }, applied);
         return done with { Event = instead, Applied = applied };
     }
 

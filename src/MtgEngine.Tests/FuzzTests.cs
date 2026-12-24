@@ -51,11 +51,12 @@ public static partial class FuzzTests
         public readonly Dictionary<string, int> ShapesCast = new(StringComparer.Ordinal), ShapesUsed = new(StringComparer.Ordinal), ShapesFree = new(StringComparer.Ordinal); // ShapesFree (E9a): equips made for {0} by this permanent's leave
         public int Games, Actions, Pause, Resume, Copy, Token, LayerStatic, ExamplePlayed, AbilityActivated, AbilityResolved, AbilityFizzled, ActivationPaused, ManaAbilityGeneric, LockedEffect, Attached, Sba704_5n, Watcher, OneOrMore, AttackWatcher, DamageWatcher, Stolen, EnterMod, EnterModPaused, TwoTypeLandMana, SearchAnswered, CostReduced, CostIncreased, CostCounted, AbilityCostReduced, OptionalYes, OptionalNo, WardPaid, WardCountered, DiceRolled, RollTrigger;
         public int ConvokeCasts, ConvokeMixed, PathScries; // D97
+        public int ExileLands, ExileSpells, ExileEnded, SiegeKhans, SiegeDragons, HawkDamage; // D99: lands played and spells cast from exile, permissions that ran out, each Siege word chosen and its ability on the stack, Dragonhawk damage for two or more cards
         public int AuraEntered, Sba704_5m, AuraAsked; // D98: Auras that entered attached; 704.5m; Auras whose owner was asked as they came back
         public List<ulong> CappedSeeds = new();
         public const int MaxCapped = 10; // stated bound: 2x the measured 5 (seeds 317,338,407,448,690)
         public override string ToString() =>
-            $"FUZZ-REACH aura={AuraEntered} sba704.5m={Sba704_5m} auraAsked={AuraAsked} convoke={ConvokeCasts} convokeAndMana={ConvokeMixed} pathScries={PathScries} capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo} diceRolled={DiceRolled} rollTrigger={RollTrigger} wardPaid={WardPaid} wardCountered={WardCountered}";
+            $"FUZZ-REACH exileLands={ExileLands} exileSpells={ExileSpells} exileEnded={ExileEnded} khans={SiegeKhans} dragons={SiegeDragons} hawkDamage={HawkDamage} aura={AuraEntered} sba704.5m={Sba704_5m} auraAsked={AuraAsked} convoke={ConvokeCasts} convokeAndMana={ConvokeMixed} pathScries={PathScries} capped={CappedSeeds.Count}[{string.Join(",", CappedSeeds)}] games={Games} appendReplaced>=2cand={Pause} pausedResume={Resume} copy={Copy} token={Token} layerStatic={LayerStatic} exampleCardCast={ExamplePlayed} abilityActivated={AbilityActivated} abilityResolved={AbilityResolved} abilityFizzled={AbilityFizzled} activationPaused={ActivationPaused} manaAbilityGeneric={ManaAbilityGeneric} lockedEffect={LockedEffect} attached={Attached} sba704_5n={Sba704_5n} watcher={Watcher} oneOrMore={OneOrMore} attackWatcher={AttackWatcher} damageWatcher={DamageWatcher} stolen={Stolen} enterMod={EnterMod} enterModPaused={EnterModPaused} twoTypeLandMana={TwoTypeLandMana} searchAnswered={SearchAnswered} costReduced={CostReduced} costIncreased={CostIncreased} costCounted={CostCounted} abilityCostReduced={AbilityCostReduced} optionalYes={OptionalYes} optionalNo={OptionalNo} diceRolled={DiceRolled} rollTrigger={RollTrigger} wardPaid={WardPaid} wardCountered={WardCountered}";
     }
 
     private static (CardDatabase db, string[] exampleIds, int skipped)? _pool;
@@ -257,7 +258,12 @@ public static partial class FuzzTests
         {
             if (d.TriggerId >= s.NextTriggerId) throw new Exception($"Delayed trigger {d.TriggerId} >= watermark.");
             if (!s.Players[d.Controller].IsAlive) throw new Exception($"Delayed trigger {d.TriggerId} for dead player.");
-            if (d.FireTurnNumber < s.TurnNumber) throw new Exception($"Delayed trigger {d.TriggerId} missed turn {d.FireTurnNumber} (now {s.TurnNumber}).");
+            if (d.YourStep ? d.FireTurnNumber <= s.TurnNumber && s.ActivePlayer == d.Controller && s.Step > d.FireStep : d.FireTurnNumber < s.TurnNumber) throw new Exception($"Delayed trigger {d.TriggerId} missed turn {d.FireTurnNumber} (now {s.TurnNumber}).");
+        }
+        foreach (var p in s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty) // D99
+        {
+            if (!s.Players[p.Player].IsAlive) throw new Exception($"Play permission for {p.ObjectId}: player {p.Player} left.");
+            if (!s.Objects.TryGetValue(p.ObjectId, out var po) || po.Zone != (p.FromGraveyard ? Zone.Graveyard : Zone.Exile)) throw new Exception($"Play permission for {p.ObjectId}, which is no longer there (400.7).");
         }
         if (s.Combat != null)
         {
@@ -885,6 +891,7 @@ public static partial class FuzzTests
                 if (seed % 8 == 0 && !TestExcludeShapes) d.AddRange(XDeck); // D96
                 if (cz == null && ConvokeGame(seed, players)) d.AddRange(ConvokeDeck); // D97
                 if (AuraGame(seed)) d.AddRange(AuraDeck); // D98
+                if (ExileGame(seed)) d.AddRange(ExileDeck); // D99
                 decks.Add(d);
             }
             GameEngine eng;
@@ -904,12 +911,12 @@ public static partial class FuzzTests
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
-            else if (seed % 8 is 1 or 4 or 6 && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
+            else if ((seed % 8 is 1 or 4 or 6 || ExileGame(seed)) && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40 });
             else if (ConvokeGame(seed, players)) // D97
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40, CommandZone = decks.Select(_ => new List<string> { ConvokeShapes + "the-wandering-rescuer" }).ToList() });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
-            int steps = 0;
+            int steps = 0, played = players != null ? 0 : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : 0; // the log index where the random play starts
             // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
             // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
             while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000 && eng.Log.Count < LogCap)
@@ -931,7 +938,7 @@ public static partial class FuzzTests
             // Earthquake Dragon ({14}{G}, "gy only") is in for its graveyard ability, so activating that is its play.
             if (reach != null) foreach (var e in eng.Log) if (e is AbilityActivatedEvent { Item.DefinitionId: ShapePrefix + "b6a3-quake" } aa)
                 reach.ShapesPlayed[aa.Item.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(aa.Item.DefinitionId) + 1;
-            if (reach != null && (seed % 8 is 1 or 2 or 4 or 6 || ConvokeGame(seed, players) || AuraGame(seed))) CountShapeUse(eng, reach);
+            if (reach != null && (seed % 8 is 1 or 2 or 4 or 6 || ConvokeGame(seed, players) || AuraGame(seed) || ExileGame(seed))) CountShapeUse(eng, reach, played);
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -1347,6 +1354,7 @@ public static partial class FuzzTests
     {
         var zero = new List<string>();
         if (reach.ConvokeCasts == 0) zero.Add("convokeCast"); if (reach.ConvokeMixed == 0) zero.Add("convokeAndMana"); if (reach.PathScries == 0) zero.Add("spentManaTrigger"); // D97
+        foreach (var (n, what) in new[] { (reach.ExileLands, "landFromExile"), (reach.ExileSpells, "spellFromExile"), (reach.ExileEnded, "exilePermissionEnded"), (reach.SiegeKhans, "siegeKhans"), (reach.SiegeDragons, "siegeDragons"), (reach.HawkDamage, "dragonhawkDamage") }) if (n == 0) zero.Add(what); // D99
         if (reach.AuraEntered == 0) zero.Add("auraEntered"); if (reach.Sba704_5m == 0) zero.Add("sba704_5m"); if (reach.AuraAsked == 0) zero.Add("auraAskedOnReturn"); // D98
         if (reach.Pause == 0) zero.Add("appendReplaced>=2cand");
         if (reach.Resume == 0) zero.Add("pausedResume");
@@ -1432,7 +1440,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-", "exile-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>
@@ -1448,7 +1456,48 @@ public static partial class FuzzTests
     /// <summary>Auras (D98): the shape files "aura-" are only in these games (seed % 16 == 13), with creatures, basic lands, Banishing Light and removal for it.</summary>
     private const string AuraShapes = ShapePrefix + "aura-";
     private static readonly string[] AuraDeck = new[] { (AuraShapes + "ethereal-armor", 4), (AuraShapes + "all-that-glitters", 4), (AuraShapes + "ossification", 4), (ShapePrefix + "b6a3-banishing", 5), (ModesShapes + "return-to-nature", 4), ("fz_warded", 5), ("fz_shot", 2), ("plains", 12), ("forest", 5) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
+    /// <summary>Play from exile (D99): the shape files "exile-" are only in these games (seed % 16 == 5; Commander's 40 life, so Dragonhawk is cast), with Mountains and cheap creatures of power 4 for it to count.</summary>
+    private const string ExileShapes = ShapePrefix + "exile-";
+    private static readonly string[] ExileDeck = new[] { (ExileShapes + "cori-mountain-monastery", 6), (ExileShapes + "outpost-siege", 6), (ExileShapes + "dragonhawk", 6), ("fz_strong", 8), ("mountain", 16) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
+    private static bool ExileGame(ulong seed) => seed % 16 == 5 && !TestExcludeShapes;
     private static bool AuraGame(ulong seed) => seed % 16 == 13 && !TestExcludeShapes;
+    /// <summary>0.3.65: an Aura game begins with the first player's Aura already exiled by the second player's Banishing Light, and a Return to Nature with the Forests
+    /// for it ready for the first player: "asked as it comes back" (303.4f) is then reached often, not by luck. Draws from no random stream. Returns the log's length.</summary>
+    private static int SetUpExiledAura(GameEngine eng)
+    {
+        TestHelpers.KeepAllMulligans(eng);
+        int Card(int p, string id) => eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id);
+        void Put(int p, string id, Zone to) => eng.TestMoveObject(Card(p, id), to);
+        int On(string id) => eng.State.Battlefield.First(x => eng.State.Objects[x].DefinitionId == id);
+        Put(0, "fz_warded", Zone.Battlefield);
+        Put(0, AuraShapes + "ethereal-armor", Zone.Battlefield);
+        if (eng.Pending is EntryChoiceRequest q) eng.SubmitDecision(new EntryChoiceResponse(q.RequestId, q.PlayerIndex, q.Options[0]));
+        int aura = On(AuraShapes + "ethereal-armor");
+        Put(1, ShapePrefix + "b6a3-banishing", Zone.Battlefield);
+        for (int i = 0; i < 40 && !(eng.Pending is PriorityActionRequest && eng.State.Stack.IsEmpty && eng.State.QueuedTriggers.IsEmpty); i++)
+            if (eng.Pending is AbilityTargetsRequest t) eng.SubmitDecision(new AbilityTargetsResponse(t.RequestId, t.PlayerIndex, ImmutableArray.Create(new Target(TargetType.Permanent, aura))));
+            else if (eng.Pending is PriorityActionRequest pr) eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
+            else TestHelpers.AutoHandleNonPriority(eng);
+        if (eng.State.Battlefield.Contains(aura)) throw new Exception("Aura game setup: the Aura isn't exiled");
+        Put(0, "forest", Zone.Battlefield); Put(0, "forest", Zone.Battlefield); Put(0, ModesShapes + "return-to-nature", Zone.Hand);
+        return eng.Log.Count;
+    }
+    /// <summary>D99: half of the play-from-exile games begin with the first player's Strong Ogre and Dragonhawk in play and two cards exiled by it, the other half (Dragonhawk
+    /// ends games early) with an Outpost Siege of each word, so all of it is reached often, not by luck. Draws from no random stream. Returns the log's length.</summary>
+    private static int SetUpExile(GameEngine eng, bool dragonhawk)
+    {
+        TestHelpers.KeepAllMulligans(eng);
+        foreach (var (p, id, word) in dragonhawk ? new[] { (0, "fz_strong", ""), (0, ExileShapes + "dragonhawk", "") } : new[] { (0, ExileShapes + "outpost-siege", "Khans"), (1, ExileShapes + "outpost-siege", "Dragons") })
+        {
+            eng.TestMoveObject(eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id), Zone.Battlefield);
+            for (int i = 0; i < 40 && !(eng.Pending is PriorityActionRequest && eng.State.Stack.IsEmpty && eng.State.QueuedTriggers.IsEmpty); i++)
+                if (eng.Pending is PriorityActionRequest pr) eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, PriorityActionType.Pass));
+                else if (eng.Pending is EntryChoiceRequest q) eng.SubmitDecision(new EntryChoiceResponse(q.RequestId, q.PlayerIndex, word));
+                else TestHelpers.AutoHandleNonPriority(eng);
+        }
+        if (dragonhawk ? eng.State.PlayPermissions?.Count != 2 : eng.State.Battlefield.Count(x => eng.State.Objects[x].ChosenWord != null) != 2) throw new Exception("play-from-exile game setup");
+        return eng.Log.Count;
+    }
     private const string XShapes = ShapePrefix + "x-";
     private static readonly string[] XDeck = new[] { (XShapes + "magmaquake", 4), (XShapes + "tyvars-stand", 4), (XShapes + "klauths-will", 4), (XShapes + "green-suns-twilight", 4), ("mountain", 9), ("forest", 11) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static readonly string[] ModesDeck = new[] { (ModesShapes + "return-to-nature", 4), (ModesShapes + "umezawas-jitte", 4), (ModesShapes + "tarrasque", 3), (ModesShapes + "dawns-truce", 4), ("plateau", 6), ("forest", 8) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
@@ -1456,8 +1505,9 @@ public static partial class FuzzTests
     internal static int Shard(ulong a, ulong b)
     {
         var reach = new Reach(); int bad = 0;
+        ulong? only16 = Environment.GetEnvironmentVariable("ONLY16") is { } o16 ? ulong.Parse(o16) : null; // one slice's games: seed % 16 (auras 13, play from exile 5)
         for (ulong s = a; s < b; s++)
-            if (Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 1 or 2 or 4 or 6)
+            if (only16 is { } r16 ? s % 16 == r16 : Environment.GetEnvironmentVariable("ONLY46") == null || s % 8 is 1 or 2 or 4 or 6)
                 try { RunOneManaAwareSeed(s, reach); }
                 catch (Exception e) { bad++; Console.WriteLine($"BAD seed {s}: {(e.InnerException ?? e).GetType().Name} {e.Message} @ {string.Join(" < ", (e.StackTrace ?? "").Split('\n').Take(4).Select(x => x.Trim().Split(" in ")[0]))}"); }
         Console.WriteLine(reach);
@@ -1486,20 +1536,28 @@ public static partial class FuzzTests
     }
     /// <summary>A card with something to use: a spell effect, a trigger or an activated ability that isn't a mana ability.</summary>
     private static bool HasUse(CardDefinition d) => d.Types!.Any(t => t is "Instant" or "Sorcery") || d.Triggers is { Count: > 0 } || (d.Activated ?? Enumerable.Empty<ActivatedDef>()).Any(a => !a.IsManaAbility);
-    private static void CountShapeUse(GameEngine eng, Reach reach)
+    private static void CountShapeUse(GameEngine eng, Reach reach, int played = 0)
     {
         static void Add(Dictionary<string, int> to, string id) { if (id.StartsWith(ShapePrefix, StringComparison.Ordinal)) to[id] = to.GetValueOrDefault(id) + 1; }
         var spells = new Dictionary<int, string>(); // a spell's stack id -> its card
         var names = new Dictionary<int, string>(); // a permanent's object id -> its card
+        var playable = new HashSet<int>(); var hawk = new HashSet<int>(); // D99
         bool helped = false;
+        int playedFrom = played > 0 ? eng.Log[played - 1].Seq : -1;
         foreach (var e in eng.Log)
         {
             if (e is DecisionLoggedEvent { Response: ManaSourcesResponse { Convoke: { IsDefaultOrEmpty: false } } }) helped = true; // D97
             else if (e is DecisionLoggedEvent { Request: ManaPaymentRequest left, Response: ManaPaymentResponse } && helped) { helped = false; reach.ConvokeCasts++; if (!left.Cost.IsZero) reach.ConvokeMixed++; }
             else if (e is TriggerPlacedEvent { DefinitionId: ConvokeShapes + "path-of-ancestry" }) reach.PathScries++;
+            if (e is PlayPermissionGrantedEvent { Play: true } given) playable.Add(given.ObjectId); // D99
+            else if (e is PlayPermissionEndedEvent ended && playable.Contains(ended.ObjectId)) reach.ExileEnded++;
+            else if (e is ObjectMovedZoneEvent mz && playable.Contains(mz.OldObjectId)) { if (mz.NewObject.Zone == Zone.Stack) reach.ExileSpells++; else if (mz.NewObject.Zone == Zone.Battlefield) reach.ExileLands++; }
+            else if (e is TriggerPlacedEvent { DefinitionId: ExileShapes + "outpost-siege" } sw) { if (sw.TriggerName.Contains("upkeep", StringComparison.OrdinalIgnoreCase)) reach.SiegeKhans++; else reach.SiegeDragons++; }
+            else if (e is TriggerPlacedEvent { FromDelayed: true, DefinitionId: ExileShapes + "dragonhawk" } dh) hawk.Add(dh.StackId);
+            else if (e is DamageDealtEvent { Amount: >= 4, CauseStackId: int by1 } && hawk.Contains(by1)) reach.HawkDamage++;
             if (e is ObjectMovedZoneEvent { NewObject: { Zone: Zone.Battlefield, AttachedTo: not null } }) reach.AuraEntered++; // D98
             if (e is StateBasedActionsEvent { Actions: var sbas }) reach.Sba704_5m += sbas.Count(a => a.Rule == "704.5m");
-            if (e is DecisionLoggedEvent { Request: EntryChoiceRequest { EntryKind: "enchant" } }) reach.AuraAsked++;
+            if (e is DecisionLoggedEvent { Request: EntryChoiceRequest { EntryKind: "enchant" } } && e.Seq > playedFrom) reach.AuraAsked++;
             if (e is ObjectMovedZoneEvent { NewObject.Zone: Zone.Battlefield } en) names[en.NewObject.Id] = en.NewObject.DefinitionId;
             switch (e)
             {
@@ -1561,6 +1619,7 @@ public static partial class FuzzTests
          {"id":"e10_recruit","oracleId":"e10-recruit","name":"E10 Recruit","manaCost":"{1}","types":["Artifact","Creature"],"subtypes":["Samurai"],"power":2,"toughness":1},
          {"id":"e9a_regent","oracleId":"e9a-regent","name":"E9a Regent","manaCost":"{4}","supertypes":["Legendary"],"types":["Artifact","Creature"],"subtypes":["Golem"],"power":2,"toughness":5},
          {"id":"fz_warded","oracleId":"fz-warded","name":"Warded Bear","manaCost":"{W}","types":["Creature"],"subtypes":["Bear"],"power":2,"toughness":2,"abilities":[{"kind":"ward","costs":[{"cost":"mana","amount":"{1}"}]}]},
+         {"id":"fz_strong","oracleId":"fz-strong","name":"Strong Ogre","manaCost":"{1}{R}","types":["Creature"],"subtypes":["Ogre"],"power":4,"toughness":3},
          {"id":"fz_shot","oracleId":"fz-shot","name":"Test Shot","manaCost":"{R}","types":["Instant"],"spell":{"targets":"targetCreature","effects":[{"node":"damage","amount":2,"target":{"mode":"target","of":"permanent","types":["Creature"]}}]}},
          {"id":"e9a_blade","oracleId":"e9a-blade","name":"E9a Blade","manaCost":"{1}","supertypes":["Legendary"],"types":["Artifact"],"subtypes":["Equipment"],"abilities":[{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{1}"}]}]}]}
         """;
@@ -1568,7 +1627,7 @@ public static partial class FuzzTests
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ExileShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
         List<CardDefinition> g;
         if (later)
         {

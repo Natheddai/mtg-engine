@@ -368,6 +368,7 @@ public sealed class ManifestOracle
             }
         }
         if (wards > M.GetProperty("ward").GetProperty("maxPerCard").GetInt32()) Bad("Unimplemented");
+        if (M.GetProperty("entryReplacements").GetProperty("chooseWord") is var cwm && Since(cwm.GetProperty("since")) && !ChosenWordsO(c, cwm)) Bad("Unimplemented"); // D99
         if (InVersionMinor("resolutionChoice") && Flag(V.GetProperty("resolutionChoice"), "notAlsoOnEntry") && abs.ValueKind == JsonValueKind.Array)
         { // E8b (607.2d): the kind chosen as the card enters is not chosen again in an effect list
             var rc = V.GetProperty("resolutionChoice");
@@ -1127,7 +1128,8 @@ public sealed class ManifestOracle
         {
             if (Str(sel, "of") != Str(kind, "countOf")) Bad("Unimplemented");
             var known = V.GetProperty("selector").GetProperty("fields");
-            foreach (var p in sel.EnumerateObject()) if (!Has(cf, p.Name) && known.TryGetProperty(p.Name, out _)) Bad("Unimplemented");
+            var more = V.GetProperty("amount").GetProperty("effectCountFieldsSince"); // D99: fields a count takes only as an effect is applied
+            foreach (var p in sel.EnumerateObject()) if (!Has(cf, p.Name) && !(Str(spec, "position") == "effect" && Prop(more, p.Name, out var mfs) && Since(mfs)) && known.TryGetProperty(p.Name, out _)) Bad("Unimplemented");
         }
         // 0.3.25: `supportedSince` turns a defined kind on from that MINOR; `implementedPositions` limits where.
         bool supported = Flag(kind, "supported") || (Prop(kind, "supportedSince", out var ss) && int.Parse(ss.GetString()!.Split('.')[1]) <= minor);
@@ -1425,6 +1427,7 @@ public sealed class ManifestOracle
             if (bad.Count == before && InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpm && node == Str(rpm, "node")
                 && !(Flag(e, Str(rpm, "needs")!) && System.Text.RegularExpressions.Regex.IsMatch(Str(e, Str(rpm, "field")!) ?? "", Str(rpm, "pattern")!))) { Bad("Unimplemented"); continue; } // E8b
             if (isList && bad.Count == before && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpm && node == Str(wpm, "node") && !WhenPaidO(e, wpm)) { Bad("Unimplemented"); continue; } // E8b
+            if (bad.Count == before && InVersionMinor("delayedAfterExile") && V.GetProperty("delayedAfterExile") is var dax && node == Str(dax, "node") && !DelayedO(e, dax)) { Bad("Unimplemented"); continue; } // D99
             if (bad.Count == before && InVersionMinor("lookTop") && V.GetProperty("lookTop") is var lt && node == Str(lt, "node"))
             { // E8b (manifest lookTop)
                 var tk = e.GetProperty("take");
@@ -1493,6 +1496,12 @@ public sealed class ManifestOracle
         if (InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpl
             && v.EnumerateArray().Count(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") == Str(rpl, "node")) > rpl.GetProperty("maxPerList").GetInt32()) Bad("Unimplemented"); // E8b
         if (InVersionMinor("resolutionChoice")) ResolutionChoiceO(v, kind);
+        if (InVersionMinor("delayedAfterExile") && V.GetProperty("delayedAfterExile") is var dal)
+        { // D99 (manifest delayedAfterExile.after): an exile earlier in the list
+            bool took = false, lone = false;
+            foreach (var e in v.EnumerateArray()) { took |= Str(e, "node") == Str(dal, "after"); lone |= Str(e, "node") == Str(dal, "node") && !took; }
+            if (lone) Bad("Unimplemented");
+        }
         if (isList && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpl)
         { // E8b (manifest whenPaid.after): a payment earlier in the list
             var nodes = v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Object ? Str(x, "node") : null).ToList();
@@ -1616,10 +1625,38 @@ public sealed class ManifestOracle
         lastWord = "targetCreature";
         return true;
     }
+    /// <summary>D99 (manifest delayedAfterExile): the delayed ability, exactly in its one shape.</summary>
+    private static bool DelayedO(JsonElement e, JsonElement spec)
+    {
+        static bool Only(JsonElement o, params string[] names) => o.ValueKind == JsonValueKind.Object && o.EnumerateObject().Select(p => p.Name).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(names.OrderBy(x => x, StringComparer.Ordinal));
+        var fx = spec.GetProperty("effect"); var ft = fx.GetProperty("target");
+        if (!Only(e, "node", "at", "ability") || !Only(e.GetProperty("ability"), "effects")) return false;
+        var list = e.GetProperty("ability").GetProperty("effects");
+        if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() != 1 || !Only(list[0], "node", "amount", "target") || Str(list[0], "node") != Str(fx, "node")) return false;
+        JsonElement am = list[0].GetProperty("amount"), to = list[0].GetProperty("target");
+        return Only(am, "kind", "times") && Str(am, "kind") == Str(fx, "amountKind") && am.GetProperty("times").ValueKind == JsonValueKind.Number && am.GetProperty("times").TryGetInt32(out int n) && n >= 1
+            && Only(to, ft.EnumerateObject().Select(p => p.Name).ToArray()) && ft.EnumerateObject().All(p => Str(to, p.Name) == p.Value.GetString());
+    }
+    /// <summary>D99 (manifest entryReplacements.chooseWord): one word choice, `ifChosen` on the card's own abilities of `kinds` with an offered word, every word used.</summary>
+    private bool ChosenWordsO(JsonElement c, JsonElement spec)
+    {
+        if (c.ValueKind != JsonValueKind.Object) return true;
+        string field = Str(spec, "field")!;
+        int Deep(JsonElement x) => x.ValueKind == JsonValueKind.Array ? x.EnumerateArray().Sum(Deep) : x.ValueKind == JsonValueKind.Object ? x.EnumerateObject().Sum(p => (p.Name == field ? 1 : 0) + Deep(p.Value)) : 0;
+        var own = Prop(c, "abilities", out var ab) && ab.ValueKind == JsonValueKind.Array ? ab.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object).ToArray() : Array.Empty<JsonElement>();
+        var offers = own.Where(a => Str(a, "kind") == "replacement" && Prop(a, "instead", out var i) && i.ValueKind == JsonValueKind.Object && Str(i, "node") == "choose" && Str(i, "choose") == Str(spec, "choose")).ToArray();
+        var gated = own.Where(a => Prop(a, field, out _)).ToArray();
+        if (offers.Length > spec.GetProperty("maxPerCard").GetInt32() || gated.Length != Deep(c) || gated.Any(a => !Has(spec.GetProperty("kinds"), Str(a, "kind") ?? ""))) return false;
+        if (offers.Length == 0) return gated.Length == 0;
+        if (!Prop(offers[0].GetProperty("instead"), "options", out var ops) || ops.ValueKind != JsonValueKind.Array) return false; // `options`: two or more different words
+        var words = ops.EnumerateArray().Select(w => w.ValueKind == JsonValueKind.String ? w.GetString() : null).ToArray();
+        if (words.Length < 2 || words.Any(string.IsNullOrWhiteSpace) || words.Distinct().Count() != words.Length) return false;
+        return gated.All(a => Str(a, field) is string w && words.Contains(w)) && words.All(w => gated.Any(a => Str(a, field) == w));
+    }
     /// <summary>E8b: the list word of a node without a target (manifest resolutionChoice, lookTop), or null.</summary>
     private string? Wordless(string? node)
     {
-        foreach (var k in new[] { "resolutionChoice", "lookTop", "resolutionPayment", "whenPaid" }) if (InVersionMinor(k) && node == Str(V.GetProperty(k), "node")) return Str(V.GetProperty(k), "word");
+        foreach (var k in new[] { "resolutionChoice", "lookTop", "resolutionPayment", "whenPaid", "delayedAfterExile" }) if (InVersionMinor(k) && node == Str(V.GetProperty(k), "node")) return Str(V.GetProperty(k), "word");
         return null;
     }
     /// <summary>A whole effect's list word: a triggered chosen target's, a search's `library`, else its target's.</summary>

@@ -10,7 +10,7 @@ namespace MtgEngine.Tests;
 
 /// <summary>Auras (D98; ruling ENGINE-2026-12-24-auras and its table of required tests; CR 303.4, 702.5, 704.5m). The deck cards are the shape
 /// files data/shapes/aura-*.json; the "a_" cards are made up. Every scenario ends with ValidateState and replay equality (Done).</summary>
-public static class AuraTests
+public static partial class AuraTests
 {
     internal static string Shape(string f) => File.ReadAllText(V06GridTests.RepoFile("src/MtgEngine.Tests/data/shapes/" + f + ".json"));
     private const string W = ",\"colors\":[\"W\"]", Aura = ",\"subtypes\":[\"Aura\"]", PT22 = ",\"power\":2,\"toughness\":2", Host = "{\"of\":\"permanent\",\"relation\":\"host\"}";
@@ -67,6 +67,7 @@ public static class AuraTests
             C("a_armory", "Sorcery", Spell("none", "{\"node\":\"search\",\"filter\":{\"of\":\"card\",\"anySubtypes\":[\"Aura\",\"Equipment\"]},\"reveal\":true,\"destination\":\"hand\",\"shuffle\":\"after\"}")),
             C("a_fetchaura", "Sorcery", Spell("none", "{\"node\":\"search\",\"filter\":{\"of\":\"card\",\"subtypes\":[\"Aura\"]},\"destination\":\"battlefield\",\"shuffle\":\"after\"}")),
             C("a_copyspell", "Instant", Spell("targetSpell", "{\"node\":\"copySpell\",\"target\":{\"of\":\"spell\",\"mode\":\"target\"}}"))));
+        Add(File43(ProbeCards));
         Assert.True(bad.Count == 0, "setup: " + string.Join("; ", bad));
         return new CardDatabase(merged.Values);
     }

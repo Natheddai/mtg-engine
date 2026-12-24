@@ -106,6 +106,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D96 | 0.3.62, {X} costs | X is asked after modes, the way to pay and the gift, before targets; it is kept in the record of choices on the stack item (a copy takes it along) and in the mana ability's event; `Costs.AtX` is the only place {X} becomes generic mana, before increases and reductions; the greatest X offered is what the ordinary "can it be paid" check accepts; an X on a card without {X} in the same cost is refused by name |
 | D97 | 0.3.63, convoke, mana riders with effects | A permanent tapped for convoke lowers what is left of the locked total and is one more unit in the one affordability check; it rides on the payment tail and is tapped after the mana abilities, after a last look that takes the cast back if it can't be paid; a rider with effects is queued once per spent mana as a delayed trigger when the spell is cast |
 | D98 | 0.3.64, Auras | An Aura's host rides on the move that puts it onto the battlefield; one legality test for the cast, the entry and 704.5m; an Aura that enters without being cast asks its controller as the last step of the replacement pass, and with nothing to enchant the move does not happen |
+| D99 | 0.3.65, play from exile | One permission store and one helper for the offer, the cast and the land play; when a permission ends is decided at each cleanup or end step, never worked out ahead; "those cards" travel in a link of their own; a chosen word filters which abilities exist |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1167,6 +1168,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   a cost on a mode, pawprints, an opponent's choice, "that hasn't been chosen", gifts other than a card. Unknown fields in a replacement ability of a file older than v0.6 go through
   the lowering and aren't refused. Overload and flashback (rows 4 and 6 of the ruling) aren't built. Everything it adds to the DSL is v0.43; v0.42
   went to the compiler with 0.3.60 and is frozen (I13). No per-card code (I9).
+- 2026-12-24 (0.3.65) — **D99.** *Playing cards from exile; copied static and replacement abilities.*
+  Walkthrough: mtg-reviewer `notes/play-from-exile-walkthrough.md`. (1) `PlayPermission` (0.3.10, 0.3.42) gains `Play` (land, spell or Adventure: 701.18b), `Until` and the turn it was given in. `PlayableOutsideHand` is the one answer behind
+  the offers, `BeginCast` and `ValidatePlayLand`. (2) "This turn" and "until the end of your next turn" end at cleanup (514.2), "until your next end step" as that step begins, before triggers (500.4). The end is found when it comes (is it that
+  player's turn, later than the turn it was given in), so extra turns and leaving players need no case. (3) `exileTop` reads its count once (608.2h) and moves the cards in one group; the objects they became are found from the log (400.7) and
+  handed to the next effects of the list. (4) The later trigger is a delayed trigger with `YourStep`: the first such step of its controller's turn from its turn on. Its cards travel in an exile link with source -1, so leaving never returns
+  them. It deals one hit, `times` for each card still that object in exile. (5) A chosen word is on the object (`ChosenWord`); `EffectiveTriggers` leaves out abilities of the other words, so a copy, a new controller and last known information
+  need nothing more. (6) A count read by an effect may use `stats`; a static's count, which the layers read, may not (613.8).
+  Step 0 (707.2): `EnteredDef`: static and replacement abilities of an entering permanent are read from what it is there, a copy included; a graveyard static still from the printed card.
+  Limits: a token that copies a permanent isn't asked for its word (O-47), so it has neither ability; a source that left is read with its printed lifelink and deathtouch only (older than this slice); the refusals in COMPILER_README. Mystic Forge
+  (row 4) isn't built. No per-card code (I9).
 - 2026-12-24 (0.3.64) — **D98.** *Auras, and a payment that comes up short.*
   Walkthrough: mtg-reviewer `notes/aura-walkthrough.md`. (1) `enchant` holds a selector for any permanent; the loader gives it to the definition and the spell gets one target (303.4a). (2) `Auras.LegalHost` is the one test of
   what an Aura may enchant, read with the full characteristics (I21): the selector, "you" = the Aura's controller, protection from its colours. Hexproof and shroud are read only for the target (702.11b). (3) The host is on

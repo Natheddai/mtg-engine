@@ -385,6 +385,9 @@ public static class Describe
             CardEffect.Discard => e.Value == 1 ? "discard a card" : $"discard {NumberWord(e.Value)} cards", // 0.3.48 (701.9)
             CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {(Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false) is var ln ? Article(ln) + " " + ln : "")} from among them and put it into your hand"
                 + (e.Word == "bottomRandom" ? "; put the rest on the bottom in a random order" : e.Word == "topOrGraveyard" ? "; if you don't, you may put the card into your graveyard" : ""), // E8b (701.20e)
+            CardEffect.ExileTop => $"exile the top {(e.Amount != null ? "X cards" : e.Value == 1 ? "card" : NumberWord(e.Value) + " cards")} of your library" + (e.Word == "" ? "" // D99
+                : $". {Cap(PlayFromExile.Words(e.Word))}, you may play {(e.Amount == null && e.Value == 1 ? "that card" : "those cards")}"),
+            CardEffect.DelayedDamage => $"at the beginning of your next end step, {name} deals {e.Value} damage to each opponent for each of those cards that are still exiled", // D99
             CardEffect.PayMana => $"pay {e.Word}", // E8b (118.12)
             CardEffect.Proliferate => "proliferate", // E9b (701.34a)
             CardEffect.DestroyGroup => $"destroy all {Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), true)}", // E9b (701.8)
@@ -866,6 +869,7 @@ public static class Describe
     {
         if (r.ReplacesEvent == DslVocabulary.EntryEvent) // C1: "This enters tapped unless you control two or more basic lands."
         {
+            if (r.ChooseWords is { } words) return $"As {def.Name} enters, choose {ChosenWords.Or(words)}."; // D99 (614.12c)
             string? how = r.InsteadNode switch
             {
                 "enterTapped" => "tapped",
@@ -1089,6 +1093,7 @@ public static class Describe
 
     private static string TriggerSentence(CardDefinition def, TriggerDef t, CardDatabase? db)
     {
+        if (t.IfChosen is { } chosen) return $"{chosen} — {TriggerSentence(def, t with { IfChosen = null }, db)}"; // D99 (607.2m)
         string when = TriggerWhen(def, t, db);
         string? what = TriggerWhat(def, t, db);
         if (what == null || when.Contains(Marker)) return Marker;

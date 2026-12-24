@@ -80,6 +80,7 @@ internal static class CheckCardHelpers
     /// <summary>0.3.38 (D71, §2.5): a card that may enter as a copy of a [selector] permanent gets a helper permanent that matches the
     /// selector (its types and subtypes; a {2} 2/2 creature when the selector names Creature or no type), on the battlefield first so
     /// the copy choice has something to copy.</summary>
+    private const string CopiedStatic = "[{\"kind\":\"static\",\"static\":\"modifyPT\",\"affected\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"controller\":\"you\"},\"duration\":\"whileSourceRemains\",\"power\":0,\"toughness\":0}]";
     internal static string CopyId(CardDefinition def) => "smoke_copy__" + def.Id;
     internal static Selector? CopySelector(CardDefinition def)
         => (def.Replacements ?? new List<ReplacementDef>()).FirstOrDefault(x => x.ReplacesEvent == DslVocabulary.EntryEvent && x.CopyOf != null)?.CopyOf
@@ -189,13 +190,15 @@ internal static class CheckCardHelpers
                 bool creature = types.Count == 0 || types.Contains("Creature");
                 var more = types.Where(t => t != "Creature").ToList();
                 var subs = L(cs.Subtypes).Count > 0 ? L(cs.Subtypes) : L(cs.AnySubtypes).Take(1).ToList();
-                if (creature) cards.Add(Creature(CopyId(def), L(cs.Supertypes), subs.Count > 0 ? subs : new List<string> { "Scout" }, more));
-                else cards.Add(new JsonObject
+                // 0.3.65: what a card enters as a copy of has a static ability (+0/+0), so the check sees that it is copied (707.2)
+                JsonObject Static(JsonObject c) { if (def.EnchantSelector == null) c["abilities"] = JsonNode.Parse(CopiedStatic); return c; }
+                if (creature) cards.Add(Static(Creature(CopyId(def), L(cs.Supertypes), subs.Count > 0 ? subs : new List<string> { "Scout" }, more)));
+                else cards.Add(Static(new JsonObject
                 {
                     ["id"] = CopyId(def), ["oracleId"] = CopyId(def), ["name"] = CopyId(def), ["manaCost"] = "{2}",
                     ["types"] = new JsonArray(more.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
                     ["subtypes"] = new JsonArray(subs.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()), ["text"] = "check-card helper",
-                });
+                }));
             }
         foreach (var def in defs)
             if (GraveyardTypes(def) is { } gt)

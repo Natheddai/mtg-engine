@@ -764,3 +764,19 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-24-x-costs, agreed by the user, 2026-12-24; coded in 0.3.62.
 - **Level.** 2.
 - **Tests.** `XCostTests.Test_X_GreenSunsTwilight_HandOnly_MustTake_BothTypes`.
+
+## INT-65 — Dragonhawk, Fate's Tempest: is "2 damage for each of those cards" one hit or several?
+- **Question.** Three cards are still exiled and an effect adds 2 damage to each hit of a red source. Is it 6 + 2 or three times 2 + 2?
+- **Ruling.** One hit: 6 at once, 8 with the effect. With no card left there is no damage (120.8).
+- **Sources.** Level 2, closest official ruling: Demonlord Belzenlok, 2018-04-27, the same "for each" wording: the damage is dealt all at once.
+- **Date.** Ruling ENGINE-2026-12-24-play-from-exile, 2026-12-24; coded in 0.3.65.
+- **Level.** 2.
+- **Tests.** `PlayFromExileTests.Test_Dragonhawk_OneHit_AndOnlyItsOwnCards`.
+
+## INT-66 — "Until your next end step" and "at the beginning of your next end step", made during your end step
+- **Question.** Dragonhawk enters during your own end step. Is that step "your next end step"?
+- **Ruling.** No. That step has begun already (500.4, 513.2), so the permission lasts through your next turn until its end step begins, and the damage comes then. Made on an opponent's turn, it is your end step, not theirs.
+- **Sources.** Level 1: CR 500.4, 513.2, 603.7b. Level 2, closest official ruling: Aethermage's Touch, 2017-03-14.
+- **Date.** Ruling ENGINE-2026-12-24-play-from-exile, 2026-12-24; coded in 0.3.65.
+- **Level.** 1, supported by 2.
+- **Tests.** `PlayFromExileTests.Test_Dragonhawk_WhichEndStep`.
