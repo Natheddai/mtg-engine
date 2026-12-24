@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.60",
+  "engine": "0.3.61",
   "dsl": "0.42",
   "dslAccepted": [
     "0.1",
@@ -428,7 +428,8 @@
     "targetArtifact",
     "targetEnchantment",
     "targetCreatureYouControl",
-    "targetArtifactOrCreature"
+    "targetArtifactOrCreature",
+    "targetCardInGraveyard"
   ],
   "spellTriples": [
     {
@@ -4203,6 +4204,7 @@
               "targetArtifact",
               "targetArtifactOrCreature",
               "targetArtifactOrCreatureYouControl",
+              "targetCardInGraveyard",
               "targetCreature",
               "targetCreatureYouControl",
               "targetEnchantment",
@@ -4213,6 +4215,7 @@
             ],
             "nonEmpty": false,
             "valuesSince": {
+              "targetCardInGraveyard": "0.42",
               "targetArtifactOrCreatureYouControl": "0.14",
               "targetPermanent": "0.31",
               "targetArtifact": "0.31",
@@ -11815,6 +11818,81 @@
         "triggered"
       ]
     },
+    "modes": {
+      "since": "0.42",
+      "kinds": [
+        "activated",
+        "spell"
+      ],
+      "fields": [
+        "least",
+        "list",
+        "most",
+        "mostIf"
+      ],
+      "spellModeFields": [
+        "effects",
+        "name",
+        "targets"
+      ],
+      "activatedModeFields": [
+        "effects",
+        "name"
+      ],
+      "besideSpellModes": [
+        "additionalCosts",
+        "gift",
+        "modes"
+      ],
+      "activatedLeastMost": 1,
+      "mostIfConditions": [
+        "controlsCommander"
+      ],
+      "perCard": 1,
+      "refused": {
+        "chosenBy": "a mode chosen by an opponent (700.2e)",
+        "cost": "a cost on a mode (700.2h)",
+        "notChosen": "a mode \u0022that hasn\u0027t been chosen\u0022",
+        "pawprints": "pawprint modes (700.2i)",
+        "repeat": "choosing the same mode more than once (700.2d)"
+      },
+      "gifts": [
+        "card"
+      ],
+      "giftCondition": "giftPromised"
+    },
+    "replacementFields": {
+      "ability": [
+        "duration",
+        "instead",
+        "kind",
+        "optionalCost",
+        "replaces",
+        "unless",
+        "while"
+      ],
+      "instead": [
+        "amount",
+        "choose",
+        "destination",
+        "kind",
+        "mode",
+        "node",
+        "of",
+        "optional",
+        "target",
+        "token"
+      ],
+      "replaces": [
+        "affected",
+        "damageScope",
+        "event",
+        "fromZone",
+        "scope",
+        "source",
+        "toZone"
+      ]
+    },
     "abilityShapes": {
       "since": "0.42",
       "tokens": {
@@ -11822,8 +11900,11 @@
         "$colors": "a non-empty array of colour letters (W U B R G C)",
         "$counter": "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         "$counterRows": "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
+        "$damageEach": "a group of permanents damage is dealt to: a target the manifest\u0027s eachTarget lists for damage in a spell",
         "$die": "an integer, 2 or more",
         "$generic": "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
+        "$graveyardCard": "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone\u0027s) and types",
+        "$keyword": "a keyword without a parameter",
         "$n": "an integer, 1 or more",
         "$nat": "an integer, 0 or more",
         "$otherColors": "a non-empty array of different colours (W U B R G)",
@@ -12046,6 +12127,168 @@
               }
             }
           ]
+        },
+        {
+          "name": "pumpEquipped",
+          "kind": "activated",
+          "since": "0.42",
+          "effects": [
+            {
+              "node": "pump",
+              "power": "$nat",
+              "toughness": "$nat",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "of": "permanent",
+                "relation": "host"
+              }
+            }
+          ]
+        },
+        {
+          "name": "exileGraveyardCard",
+          "kind": "spell",
+          "since": "0.42",
+          "effects": [
+            {
+              "node": "moveZone",
+              "destination": "exile",
+              "target": "$graveyardCard"
+            }
+          ],
+          "targets": "targetCardInGraveyard"
+        },
+        {
+          "name": "preventCombatDamageToYours",
+          "kind": "spell",
+          "since": "0.42",
+          "effects": [
+            {
+              "node": "preventDamage",
+              "amount": "all",
+              "damageScope": "combat",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "also": {
+                "controller": "you",
+                "mode": "each",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            }
+          ],
+          "targets": "none"
+        },
+        {
+          "name": "pumpAllMustBlock",
+          "kind": "spell",
+          "since": "0.42",
+          "effects": [
+            {
+              "node": "pump",
+              "power": "$nat",
+              "toughness": "$nat",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            },
+            {
+              "node": "grantKeyword",
+              "keyword": "$keyword",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            },
+            {
+              "node": "mustBlock",
+              "duration": "untilEndOfTurn",
+              "by": {
+                "controller": "opponent",
+                "mode": "each",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              },
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "types": [
+                  "Creature"
+                ]
+              }
+            }
+          ],
+          "targets": "targetCreature"
+        },
+        {
+          "name": "youAndYoursHexproof",
+          "kind": "spell",
+          "since": "0.42",
+          "effects": [
+            {
+              "node": "grantKeyword",
+              "keyword": "hexproof",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              }
+            },
+            {
+              "node": "grantKeyword",
+              "keyword": "hexproof",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "controller": "you",
+                "mode": "each",
+                "of": "permanent"
+              }
+            },
+            {
+              "node": "grantKeyword",
+              "keyword": "$keyword",
+              "duration": "untilEndOfTurn",
+              "target": {
+                "controller": "you",
+                "mode": "each",
+                "of": "permanent"
+              },
+              "if": {
+                "condition": "giftPromised"
+              }
+            }
+          ],
+          "targets": "none"
+        },
+        {
+          "name": "damageEach",
+          "kind": "spell",
+          "since": "0.42",
+          "effects": [
+            {
+              "node": "damage",
+              "amount": "$n",
+              "target": "$damageEach"
+            }
+          ],
+          "targets": "none",
+          "modeOnly": true
         }
       ]
     },
@@ -12514,6 +12757,8 @@
           "untap.group",
           "additionalLand.you",
           "search.targetController",
+          "destroy.targetArtifact",
+          "destroy.targetEnchantment",
           "choose.you",
           "addCounters.targetCreature",
           "addCounters.targetCreatureYouControl"
@@ -12546,7 +12791,9 @@
         "createToken.targetController": "targetPermanent",
         "damage.targetAny": "targetAny",
         "damage.targetCreatureYouControl": "targetCreatureYouControl",
+        "destroy.targetArtifact": "targetArtifact",
         "destroy.targetCreature": "targetCreature",
+        "destroy.targetEnchantment": "targetEnchantment",
         "destroy.targetPermanent": "targetPermanent",
         "gainLife.targetController": "targetCreature",
         "grantKeyword.targetArtifactOrCreature": "targetArtifactOrCreature",
@@ -12571,6 +12818,8 @@
         "damage.target": "0.36",
         "damage.targetCreatureYouControl": "0.35",
         "destroy.group": "0.41",
+        "destroy.targetArtifact": "0.42",
+        "destroy.targetEnchantment": "0.42",
         "destroy.targetPermanent": "0.32",
         "discard.you": "0.32",
         "grantKeyword.group": "0.35",

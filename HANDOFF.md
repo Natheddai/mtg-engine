@@ -4,11 +4,11 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.60, `PlayerApi` 1.16.0, .NET 10 (D66). `dist/` at 0.3.60. Last: ward (D94).
+- **Version:** engine 0.3.61, `PlayerApi` 1.17.0, .NET 10 (D66). `dist/` at 0.3.61. Last: modes, gift (D95).
 - **DSL:** v0.42, open: the next slice adds to it until it is handed to the compiler. v0.41 is frozen.
-- **Next:** modes, {X}, convoke (with two payment mistakes, E10 report "Left"), Auras, play from exile, casting while resolving.
-- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it. New cards get decks of their own (`LaterGroups`, `WardDeck`), so older cards keep their games.
-- **Play:** a re-pin brings `OptionalEffectRequest.Cost` (1.16.0: ward on your own spell), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
+- **Next:** overload and flashback (rows 4 and 6 of the modes ruling, own short slice, same walkthrough; when is the coordinator's call), {X}, convoke (with two payment mistakes, E10 report "Left"), Auras, play from exile, casting while resolving.
+- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails if a card is never played; `ShapePartners`: what it needs beside it. New cards get decks of their own (`LaterGroups`, `WardDeck`, `ModesDeck`), so older cards keep their games.
+- **Play:** a re-pin brings `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0: ward on your own spell), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer` (1.14.0), `AlternativeCostRequest` (1.13.0), `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId` (1.12.0), `SeatView.HasEnduringStory` (1.11.0), `PermanentView.Counters` (1.10.0), `ScryRequest` (1.9.0), `ChooseObjectsRequest`, `DiscardRequest.Reason`,
   `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice; bots must answer all.
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (own turn 1.09 s, next turn 10.0 s); 0.3.41 report F1.
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, {X}, "costs N"; alternative costs only {0} with a commander).
@@ -23,6 +23,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83), O-54 (0.3.57, D91), O-40 (0.3.58, D92).
+- **O-63** Modes and gift limits: D95 (an ability chooses exactly one mode; no modal triggers).
 - **O-61** E10's limits: D93. Not built (report): Banishing Slash, Underdark Rift, +N/+N with a keyword on one target, `dies` "this or another".
 - **O-62** Ward limits: D94 (a non-mana ward must always be asked).
 - **O-60** E9b limits (myriad): D92.

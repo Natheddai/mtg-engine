@@ -152,7 +152,7 @@ public static class Describe
         }
         string costText = costs.Count == 0 ? "{0}" : string.Join(", ", costs);
         string head = (a.Zone == "hand" ? "From your hand — " : "") + label + costText + ": ";
-        var sentences = EffectSentences(a.Effects, name, db, null, null);
+        var sentences = a.Modal is { } modal ? new List<string> { ModesText(def, modal, db) } : EffectSentences(a.Effects, name, db, null, null);
         var tail = new List<string>();
         if (a.Timing == "sorcery") tail.Add("Activate only as a sorcery.");
         if (a.OncePerTurn) tail.Add("Activate only once each turn.");
@@ -242,6 +242,7 @@ public static class Describe
             return t == Marker ? null : t[5..^1];
         }
         if (c.Kind == "resultBeats") return $"if the result is greater than the damage dealt or the result is {c.RightN} or more"; // E10
+        if (c.Kind == ModesShape.GiftPromised) return "if the gift was promised";
         if (c.Kind == "enduringStory") return "if you have an enduring story"; // E10
         if (c.Kind == "is" && c.Selector != null) return "if it's " + ANoun(ParseSelector(c.Selector), false);
         if (c.Kind == "compare" && c.Op == "atLeast" && Amt(c.Left, c.LeftN) is { } l && Amt(c.Right, c.RightN) is { } r) return $"if {l} is at least {r}";
@@ -325,6 +326,16 @@ public static class Describe
         if (e.Effect == CardEffect.AddCounters && e.Amount?.Kind == "eventAmount") return $"put that many {CounterName(e.CounterKind)} counters on {(e.Word == "self" ? name : "that creature")}";
         if (e.Effect == CardEffect.AddCounters && e.Word == "self" && e.Amount == null && e.CounterKind is not (null or "p1p1"))
             return $"put {(e.Value == 1 ? "a" : NumberWord(e.Value))} {CounterName(e.CounterKind)} counter{(e.Value == 1 ? "" : "s")} on {name}";
+        if (e.Effect == CardEffect.Pump && e.Word == "equippedCreature") return $"equipped creature gets {PumpPT(e)} until end of turn";
+        if (e.Effect == CardEffect.MoveZoneTo && e.Word == DslVocabulary.TargetCardInGraveyard)
+        {
+            var g = ParseSelector(e.GroupSelector!);
+            string kind = g.Types.IsDefaultOrEmpty ? "card" : string.Join(" or ", g.Types.Select(t => t.ToLowerInvariant())) + " card";
+            return $"exile target {kind} from {(g.Controller == "you" ? "your graveyard" : g.Controller == "opponent" ? "an opponent's graveyard" : "a graveyard")}";
+        }
+        if (e.Effect == CardEffect.PreventDamageShield && e.Word == "youAndGroup") return "prevent all combat damage that would be dealt this turn to you and creatures you control";
+        if (e.Effect == CardEffect.MustBlock) return "all creatures your opponents control able to block that creature this turn do so";
+        if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
         string? tail = e.Amount != null ? AmountTail(e.Amount, name) : null;
@@ -1133,10 +1144,35 @@ public static class Describe
 
     // ================================================================== spells
 
+    /// <summary>What one mode does, as its line on the card: "Destroy target artifact."</summary>
+    public static string ModeText(CardDefinition card, ModeDef m, CardDatabase? db = null)
+        => (m.Name != null ? m.Name + " — " : "") + (m.Spell != null ? SpellSentence(m.Spell with { SpellDiscardCount = 0 }, db) : string.Join(" ", EffectSentences(m.Ability!.Effects, card.Name, db, null, null)));
+    /// <summary>700.2: "Choose one —" and its modes, one to a line. <paramref name="only"/>: the chosen modes alone (a spell or ability on the stack).</summary>
+    private static string ModesText(CardDefinition card, ModalDef modal, CardDatabase? db, ImmutableArray<int>? only = null)
+    {
+        if (only is { } ms) return string.Join("\n", ms.Select(i => ModeText(card, modal.Modes[i], db)));
+        int n = modal.Modes.Length;
+        string how = (modal.Least, modal.Most) switch
+        {
+            (1, 1) => "one", (1, 2) when n == 2 => "one or both", (1, _) when modal.Most == n => "one or more", var (a, b) when a == b => NumberWord(a), var (a, b) => $"{NumberWord(a)} to {NumberWord(b)}",
+        };
+        string both = modal.MostWithCommander <= 0 ? " —" : $". If you control a commander as you cast this spell, you may choose {(modal.MostWithCommander == 2 && n == 2 ? "both" : NumberWord(modal.MostWithCommander))} instead.";
+        return $"Choose {how}{both}\n" + string.Join("\n", modal.Modes.Select(m => "• " + ModeText(card, m, db)));
+    }
+    /// <summary>What a spell on the stack will do as it was cast (700.2f): its chosen modes, and whether the gift was promised. Null: nothing was chosen.</summary>
+    public static string? AsChosen(CardDefinition def, CastChoices? choices, CardDatabase? db = null)
+    {
+        if (choices == null) return null;
+        string s = def.Modal is { } m && choices.Modes is { } ms ? ModesText(def, m, db, ms) : "";
+        if (choices.GiftTo is int p) s += (s == "" ? "" : "\n") + $"The gift is promised to player {p}.";
+        return s == "" ? null : s;
+    }
     private static string SpellSentence(CardDefinition def, CardDatabase? db)
     {
+        if (def.GiftsCard) return "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\n" + SpellSentence(def with { GiftsCard = false }, db);
         string addl = def.SpellDiscardCount <= 0 ? "" // 0.3.48 (601.2b): the additional cost comes first, as printed
             : $"As an additional cost to cast this spell, discard {(def.SpellDiscardCount == 1 ? "a card" : NumberWord(def.SpellDiscardCount) + " cards")}. ";
+        if (def.Modal is { } modal) return addl + ModesText(def, modal, db);
         if (def.SpellEffects is { } sl) return ListText(sl, def.Name, db, null, null) is { } lt
             ? addl + Cap(def.AnyNumberOfTargets ? lt.Replace("exile target creature you control", "exile any number of target creatures you control") : lt) + "." : Marker; // 0.3.46 (v0.30, D81)
         string v = def.EffectAmount != null ? "X" : NumberWord(def.EffectValue);

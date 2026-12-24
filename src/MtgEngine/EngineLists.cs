@@ -80,6 +80,13 @@ public sealed partial class GameEngine
                         CreateTokens(ltok, tp, n, run.StackId < 0 ? null : run.StackId, $"{Cards.Get(run.DefId).Name} creates tokens", e.Tapped);
                     result = RunTail(next, null); return true;
                 }
+            case CardEffect.MoveZoneTo when e.Word == DslVocabulary.TargetCardInGraveyard: // 115.2, 400.7: that card, still in a graveyard
+                if (run.Target is { Type: TargetType.Card } gt && State.Objects.TryGetValue(gt.Id, out var go) && go.Zone == Zone.Graveyard)
+                {
+                    MoveZone(gt.Id, Zone.Exile, cause, "exiled", tail: next);
+                    result = !Paused(); return true;
+                }
+                result = RunTail(next, null); return true;
             case CardEffect.MoveZoneTo: // the ability's target to Destination (exile: Swords to Plowshares)
                 if (run.Target is { Type: TargetType.Permanent } mt && State.Objects.TryGetValue(mt.Id, out var mo) && mo.Zone == Zone.Battlefield)
                 {

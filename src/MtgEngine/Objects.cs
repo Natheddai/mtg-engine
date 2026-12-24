@@ -124,7 +124,14 @@ public sealed record StackItem(
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4), rechecked on resolution
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ImmutableArray<string> ManaRiders = default // 0.3.38 (D72): a spell's mana riders (keywords its permanent gains until end of turn)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SourceTransformStamp = 0 // 0.3.38 (701.27g): a transform trigger's source TransformCount + 1 when put on the stack
-);
+)
+{
+    /// <summary>601.2b, 602.2b (D95): the modes, their targets and the promised opponent. Targets holds the same targets in one list.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CastChoices? Choices { get; init; }
+}
+
+/// <summary>509.1c: every creature <paramref name="Player"/>'s opponents control blocks <paramref name="AttackerId"/> this turn if able.</summary>
+public sealed record BlockAllRequirement(int AttackerId, int Player);
 
 /// <summary>
 /// Last-known information (CR 608.2h, 603.10): what an object looked like as it left
@@ -147,7 +154,8 @@ public sealed record LastKnownInfo(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Types = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Subtypes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsToken = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AttachmentInfo>? Attachments = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AttachmentInfo>? Attachments = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AttachedTo = null // 608.2h: the permanent it was attached to (Umezawa's Jitte, 2005-02-01)
 );
 
 /// <summary>E1: one object attached to a departed host, as it was immediately before the event (603.10a).</summary>
@@ -273,7 +281,8 @@ public sealed record ReplacementEntry(
     // the simultaneous dealing it was first applied in (it applies to that dealing's other events, then retires; reviewer Q1).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SourceObjectFilter = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RedirectTo = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ConsumedDealing = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ConsumedDealing = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecipientSelector = null // D95: with InsteadTarget "youAndGroup": the permanents (JSON), read when damage would be dealt (611.2c)
 );
 
 /// <summary>One active copy effect (CR 707; copy slice). Lives in

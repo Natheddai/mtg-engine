@@ -721,3 +721,29 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-24-ward-trigger, 2026-12-24; coded in 0.3.60. Effects that change a spell's targets aren't in the engine (O-44).
 - **Level.** 2.
 - **Tests.** `WardTests.Test_Ward_Copy_KeepsItsTargets`, `Test_Ward_Copy_NewTargets`, `Test_Ward_Copy_BecomesTheTarget_ThunderbreakRegent` (ablation `CopyTargetsUnseen`).
+
+## INT-60 — A spell with several modes when every chosen target is gone (Klauth's Will with both modes)
+- **Question.** One mode has a target, the other has none. Every target chosen is illegal as the spell resolves. Does the untargeted mode still happen?
+- **Ruling.** No: nothing happens, the damage included. If no target was chosen at all, the damage happens. If at least one target of any mode is legal, everything else works.
+- **Sources.** Level 1: CR 608.2b (its Sorin's Thirst example), 115.6. Level 2: rulings on Cryptic Command (2017-11-17, "none of its effects will happen") and Brokers Confluence (2022-04-29).
+- **Date.** Ruling ENGINE-2026-12-24-modes-cast-choices, 2026-12-24; coded in 0.3.61, with a made-up card. Klauth's Will itself comes with {X}.
+- **Level.** 2.
+- **Tests.** `ModesTests.Test_Modes_IllegalTargets`, `Test_Modes_BothWithACommander`.
+
+## INT-61 — You Look Upon the Tarrasque: creatures that show up later in the turn
+- **Question.** "Prevent all combat damage that would be dealt this turn to you and creatures you control"; "all creatures your opponents control able to block that creature this turn do so". Are
+  creatures that arrive after it resolves covered?
+- **Ruling.** Yes, both. A creature that comes under your control later is protected, one you no longer control isn't; a creature an opponent gets later must block too.
+- **Sources.** Level 1: CR 611.2c (an effect that changes neither characteristics nor control "can affect objects that weren't affected when that continuous effect began", with its
+  prevention example), 615.1a, 509.1c. Level 2, first mode: Surge of Salvation (2023-04-14). No Wizards ruling names the second mode's wording; the rule covers it.
+- **Date.** Ruling ENGINE-2026-12-24-modes-cast-choices, 2026-12-24; coded in 0.3.61.
+- **Level.** 1.
+- **Tests.** `ModesTests.Test_Modes_Tarrasque_PreventsCombatDamage` (ablation `LockedShield`), `Test_Modes_Tarrasque_ACreatureYouLostIsNotProtected`, `Test_Modes_Tarrasque_AllMustBlock` (ablation `BlockersLocked`).
+
+## INT-62 — Dawn's Truce: the promised opponent leaves the game first
+- **Question.** The opponent who was promised the gift is gone as the spell resolves. Who draws, and do your permanents get indestructible?
+- **Ruling.** Nobody draws. Your permanents still get indestructible: the gift was promised.
+- **Sources.** Level 1: CR 702.174k (the gift "was promised" once the cost was announced), 609.3 for the draw. No Wizards ruling names this case.
+- **Date.** Ruling ENGINE-2026-12-24-modes-cast-choices, 2026-12-24; coded in 0.3.61.
+- **Level.** 1.
+- **Tests.** `ModesTests.Test_Modes_DawnsTruce_CounteredCopiedLeft`.

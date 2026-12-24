@@ -35,6 +35,7 @@ internal sealed record PlayLandTail(int PlayerIndex) : ReplacementTail;
 /// paused event) + caster priority.</summary>
 internal sealed record CastTail(int StackId, int Controller, string DefinitionId, int StackObjectId, ImmutableArray<Target> Targets, bool AsAdventure = false, bool FromCommandZone = false, ImmutableArray<string> ManaRiders = default) : ReplacementTail
 {
+    public CastChoices? Choices { get; init; } // 601.2b (D95)
     public override bool RunOnSkip => false; // replaced cast never reaches the stack: no announcement
     public override bool AppliesTo(GameEvent? main)
         => main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Stack && mv.NewObject.Id == StackObjectId;
@@ -176,7 +177,12 @@ internal sealed class PendingReplacementSlot
 /// stack/object ids + the copied spell's stack id/def + the caller tail.
 /// Nothing committed at stage time (no Seq consumed); resume commits the
 /// SpellCopiedEvent with the chosen targets, then runs the tail exactly once.</summary>
-internal sealed record PendingCopyChoice(int RequestId, int PlayerIndex, int TwincastStackId, int TwincastSourceObjectId, int CopiedStackId, string CopiedDefinitionId, ReplacementTail Tail);
+internal sealed record PendingCopyChoice(int RequestId, int PlayerIndex, int TwincastStackId, int TwincastSourceObjectId, int CopiedStackId, string CopiedDefinitionId, ReplacementTail Tail)
+{
+    /// <summary>A modal spell's copy: the mode being asked (its place among the chosen ones) and the targets of each so far.</summary>
+    public int Part { get; init; }
+    public ImmutableArray<ImmutableArray<Target>>? ByMode { get; init; }
+}
 
 internal static class ReplacementOrderSupport
 {

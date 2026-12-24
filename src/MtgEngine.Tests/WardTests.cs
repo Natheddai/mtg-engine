@@ -40,7 +40,7 @@ public static class WardTests
         Card("w_tally", "{0}", "Enchantment", "", "{\"kind\":\"triggered\",\"trigger\":{\"on\":\"leavesBattlefield\",\"source\":{\"of\":\"permanent\",\"types\":[\"Artifact\"],\"controller\":\"you\"}},\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":" + You + "}]}"),
     };
     private static CardDatabase? _db;
-    private static CardDatabase Db() => _db ??= Build();
+    internal static CardDatabase Db() => _db ??= Build();
     private static CardDatabase Build()
     {
         var all = BatchE8aTests.Db().All.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
@@ -56,29 +56,30 @@ public static class WardTests
     // ------------------------------------------------------------------ the game
     /// <summary>Player 0's first main phase, after every player's first turn; no land was played. Each player has `lands` untapped Plateaus and the
     /// permanents listed; every deck holds the test cards named in <paramref name="spells"/>.</summary>
-    private static GameEngine Board(ulong seed, int[] lands, (int P, string Id)[] perms, params string[] spells)
+    internal static GameEngine Board(ulong seed, int[] lands, (int P, string Id)[] perms, params string[] spells) => BoardOn(Db(), seed, lands, perms, spells);
+    internal static GameEngine BoardOn(CardDatabase db, ulong seed, int[] lands, (int P, string Id)[] perms, string[] spells, List<List<string>>? commanders = null)
     {
         var decks = Enumerable.Range(0, lands.Length).Select(p => TestHelpers.Deck(new[] { ("plateau", 30) }
             .Concat(perms.Where(x => x.P == p).GroupBy(x => x.Id).Select(g => (g.Key, g.Count()))).Concat(spells.Select(s => (s, 4))).ToArray())).ToList();
-        var eng = TestHelpers.NewGame(decks, seed, Db());
+        var eng = commanders == null ? TestHelpers.NewGame(decks, seed, db) : GameEngine.NewGame(new NewGameOptions { PlayerCount = decks.Count, Decklists = decks, Seed = seed, Cards = db, CommandZone = commanders });
         TestHelpers.KeepAllMulligans(eng);
         LeaveForced.Until(eng, e => LeaveForced.PriorityFor(e, 0, true) && e.State.TurnNumber > lands.Length);
         foreach (var (p, id) in perms.Concat(lands.SelectMany((n, p) => Enumerable.Repeat((P: p, Id: "plateau"), n)))) Put(eng, p, id);
         return eng;
     }
-    private static GameObject O(GameEngine eng, int id) => eng.State.Objects[id];
-    private static bool OnBf(GameEngine eng, int id) => eng.State.Battlefield.Contains(id);
-    private static List<int> All(GameEngine eng, string id, int p) => eng.State.Battlefield.Where(x => O(eng, x).DefinitionId == id && O(eng, x).ControllerIndex == p).ToList();
-    private static int One(GameEngine eng, string id, int p) => All(eng, id, p)[0];
+    internal static GameObject O(GameEngine eng, int id) => eng.State.Objects[id];
+    internal static bool OnBf(GameEngine eng, int id) => eng.State.Battlefield.Contains(id);
+    internal static List<int> All(GameEngine eng, string id, int p) => eng.State.Battlefield.Where(x => O(eng, x).DefinitionId == id && O(eng, x).ControllerIndex == p).ToList();
+    internal static int One(GameEngine eng, string id, int p) => All(eng, id, p)[0];
     /// <summary>A card of that player's not on the battlefield or the stack is moved to the zone; its new id.</summary>
-    private static int Put(GameEngine eng, int p, string id, Zone to = Zone.Battlefield)
+    internal static int Put(GameEngine eng, int p, string id, Zone to = Zone.Battlefield)
     {
         var had = eng.State.Objects.Keys.ToHashSet();
         eng.TestMoveObject(eng.State.Objects.Values.Where(o => o.OwnerIndex == p && o.DefinitionId == id && (o.Zone is Zone.Library or Zone.Graveyard || o.Zone == Zone.Hand && to != Zone.Hand)).Min(o => o.Id), to);
         return eng.State.Objects.Keys.Where(k => !had.Contains(k)).Max();
     }
-    private static void Ok(SubmitResult r) => ActivatedAbilityTests.Must(r, "answer");
-    private static void PassTo(GameEngine eng, int p)
+    internal static void Ok(SubmitResult r) => ActivatedAbilityTests.Must(r, "answer");
+    internal static void PassTo(GameEngine eng, int p)
     {
         for (int i = 0; i < 12 && !(eng.Pending is PriorityActionRequest q && q.PlayerIndex == p); i++) Ok(eng.SubmitDecision(new PriorityActionResponse(((PriorityActionRequest)eng.Pending!).RequestId, eng.Pending!.PlayerIndex, PriorityActionType.Pass)));
         Assert.True(eng.Pending is PriorityActionRequest { } x && x.PlayerIndex == p, $"setup: p{p} has priority, not {eng.Pending?.GetType().Name}");
@@ -92,7 +93,7 @@ public static class WardTests
         return eng.Log.OfType<SpellCastEvent>().Last().StackId;
     }
     /// <summary>Everyone passes and every other question gets its usual answer, until a payment is asked of someone or the stack is empty.</summary>
-    private static OptionalEffectRequest? Ask(GameEngine eng, Func<GameEngine, bool>? stop = null)
+    internal static OptionalEffectRequest? Ask(GameEngine eng, Func<GameEngine, bool>? stop = null)
     {
         var was = TestHelpers.AutoOptionalUse; TestHelpers.AutoOptionalUse = null;
         try
@@ -117,7 +118,7 @@ public static class WardTests
         Ok(eng.SubmitDecision(new OptionalEffectResponse(q.RequestId, q.PlayerIndex, yes)));
     }
     /// <summary>Nothing more is asked; the stack empties; the state is valid and the log replays to it.</summary>
-    private static void Done(GameEngine eng)
+    internal static void Done(GameEngine eng)
     {
         if (Ask(eng) is { } q) throw new Exception($"asked again: p{q.PlayerIndex} {q.Cost}");
         CostModifierTests.Finish(eng);
@@ -558,5 +559,41 @@ public static class WardTests
         Check("pass", "paid once, not paid once, only on spell 1 of the turn");
         foreach (var (a, says) in new[] { (WardAblation.ControllerPays, "no payment was asked"), (WardAblation.DeclineIsFree, "0 card(s) drawn"), (WardAblation.NthIgnored, "triggered on spell 2") })
         { CheckCard.TestUnlessAblation = a; try { Check("fail", says); } finally { CheckCard.TestUnlessAblation = 0; } }
+    }
+
+    // ------------------------------------------------------------------ from the ward review (engine PR 37)
+    /// <summary>800.4a, 701.6a: p1 has stolen p2's creature with ward. The countered spell's card waits on two exile effects (616.1) and p1, the ward's
+    /// controller, leaves: the creature goes back to p2, and the spell is countered all the same.</summary>
+    [MtgTest]
+    public static void Test_Ward_StolenCreature_WardsControllerLeavesWhileTheSpellIsCountered()
+    {
+        foreach (int leaver in new[] { -1, 0, 1, 2, 3 })
+        {
+            var eng = Board(60014, new[] { 0, 0, 0, 0 }, new[] { (2, "w_ward"), (1, "c_thief"), (3, "w_void"), (3, "w_void2") }, "w_kill");
+            int w = eng.State.Battlefield.First(x => O(eng, x).DefinitionId == "w_ward");
+            Assert.Equal(1, EffectHooks.DerivedController(O(eng, w), eng.State, eng.Cards), "setup: stolen");
+            Cast(eng, 0, "w_kill", w);
+            TestHelpers.AutoAnswerReplacementOrder = false;
+            try { Ask(eng); } finally { TestHelpers.AutoAnswerReplacementOrder = true; }
+            Assert.True(eng.Pending is ReplacementOrderRequest, "setup: an order is asked");
+            if (leaver >= 0) eng.LeavePlayer(leaver);
+            FuzzTests.ValidateState(eng); Done(eng);
+            Assert.Equal(leaver != 2, OnBf(eng, w), $"p{leaver} leaves: the creature lives unless its owner left");
+        }
+    }
+    /// <summary>800.4a, 800.4f: the fifth point where someone can leave: the payer is choosing which of their floating mana pays for ward.</summary>
+    [MtgTest]
+    public static void Test_Ward_SomeoneLeavesWhileTheManaIsChosen()
+    {
+        for (int leaver = 0; leaver < 4; leaver++)
+        {
+            var eng = Board(60100, new[] { 2, 0, 0, 0 }, new[] { (1, "w_ward") }, "w_kill"); int w = One(eng, "w_ward", 1);
+            Cast(eng, 0, "w_kill", w); Assert.True(Ask(eng) != null, "setup: the payment is asked");
+            eng.TestFact(new ManaAddedEvent(0, 0, ManaColor.White, 2)); eng.TestFact(new ManaAddedEvent(0, 0, ManaColor.Red, 2));
+            Yes(eng); Assert.True(eng.Pending is AbilityManaPaymentRequest { PlayerIndex: 0 }, "setup: which mana");
+            eng.LeavePlayer(leaver); FuzzTests.ValidateState(eng);
+            if (leaver >= 2) Assert.True(eng.Pending is AbilityManaPaymentRequest { PlayerIndex: 0 }, "still asked");
+            Done(eng); Assert.Equal(leaver == 0, OnBf(eng, w), $"p{leaver} leaves");
+        }
     }
 }

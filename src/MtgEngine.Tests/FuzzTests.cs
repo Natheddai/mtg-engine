@@ -405,6 +405,7 @@ public static partial class FuzzTests
         var actReq = eng.Pending switch
         {
             AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
+            ChooseModesRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // D95
             AlternativeCostRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E9a
             AbilityCostChoiceRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // 0.3.48: a spell's cost choice is cast staging
             AbilityManaPaymentRequest { SourceStackId: null } a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E8b: a payment during resolution is an effect's choice
@@ -632,6 +633,12 @@ public static partial class FuzzTests
                         if (atr.Options.IsEmpty) throw new Exception($"seed {seed}: ability target request with no options.");
                         var r = AnswerAbilityTargets(eng, atr, rng); // 0.3.48 (O-50): a refused (unaffordable) target is retried, as a cast's
                         if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
+                        break;
+                    }
+                case ChooseModesRequest or GiftRequest: // D95: any modes that can be chosen; anyone, or nobody
+                    {
+                        var r = eng.SubmitDecision(eng.Pending is ChooseModesRequest md ? ModesTests.AnyModes(md, rng) : ModesTests.AnyGift((GiftRequest)eng.Pending!, rng));
+                        if (!r.Ok) throw new Exception($"seed {seed}: modes or gift rejected: {r.Rejection}");
                         break;
                     }
                 case AlternativeCostRequest alt: // E9a: any affordable way
@@ -863,6 +870,7 @@ public static partial class FuzzTests
                 if (seed % 8 == 1 && !TestExcludeShapes) { d.AddRange(ShapeGroup((int)(seed / 8) + p, later: true)); d.AddRange(Enumerable.Repeat("plateau", 10)); }
                 // Ward (D94): Esper Sentinel, creatures with ward, removal to aim at them and mana to pay with, in seed % 8 == 2, the same way.
                 if (seed % 8 == 2 && !TestExcludeShapes) d.AddRange(WardDeck);
+                if (seed % 8 == 3 && !TestExcludeShapes) d.AddRange(ModesDeck); // D95
                 decks.Add(d);
             }
             GameEngine eng;
@@ -1134,6 +1142,12 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: ability target rejected: {r.Rejection}");
                     break;
                 }
+            case ChooseModesRequest or GiftRequest: // D95: any modes that can be chosen; anyone, or nobody
+                {
+                    var r = eng.SubmitDecision(eng.Pending is ChooseModesRequest md ? ModesTests.AnyModes(md, rng) : ModesTests.AnyGift((GiftRequest)eng.Pending!, rng));
+                    if (!r.Ok) throw new Exception($"seed {seed}: modes or gift rejected: {r.Rejection}");
+                    break;
+                }
             case AlternativeCostRequest alt: // E9a: any affordable way
                 {
                     var ways = Enumerable.Range(0, alt.Options.Length).Where(i => alt.Options[i].Affordable).ToList();
@@ -1398,12 +1412,15 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>
     private const string WardShapes = ShapePrefix + "ward-";
     private static readonly string[] WardDeck = new[] { (WardShapes + "esper-sentinel", 4), ("fz_warded", 4), ("fz_shot", 6), ("plateau", 10) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
+    /// <summary>Modes (D95): the shape files "modes-" are only in these decks (seed % 8 == 3), with creatures, targets for each mode and mana.</summary>
+    private const string ModesShapes = ShapePrefix + "modes-";
+    private static readonly string[] ModesDeck = new[] { (ModesShapes + "return-to-nature", 4), (ModesShapes + "umezawas-jitte", 4), (ModesShapes + "tarrasque", 3), (ModesShapes + "dawns-truce", 4), ("plateau", 6), ("forest", 8) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static List<CardDefinition>? _shapes;
     internal static int Shard(ulong a, ulong b)
     {
@@ -1513,7 +1530,7 @@ public static partial class FuzzTests
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
         List<CardDefinition> g;
         if (later)
         {

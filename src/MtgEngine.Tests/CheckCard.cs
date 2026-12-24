@@ -127,6 +127,17 @@ public static class CheckCard
                 if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");
                 detail = SmokeBackFace(db, def, front);
             }
+            else if (CheckModes.Applies(def)) // D95: once for each mode, and with and without the gift
+            {
+                detail = "smoke scenario completed; state valid" + CheckModes.Run(db, def);
+                if (!def.IsSpell)
+                {
+                    var plain = CheckModes.FirstModes(def);
+                    var r = Smoke(new CardDatabase(db.All.Where(d => d.Id != def.Id).Append(plain)), plain, expectRaw);
+                    if (r.Outcome != "pass") return r;
+                    detail += "; " + r.Reason;
+                }
+            }
             else if (def.IsLand)
             {
                 if (expectRaw != null) throw new Exception("expect blocks are supported for spells and creatures only");

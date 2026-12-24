@@ -31,7 +31,7 @@ public sealed partial class GameEngine
     private ImmutableArray<TargetOption> GraveyardTargetOptions(Selector sel, int controller, int sourceId)
     {
         var b = ImmutableArray.CreateBuilder<TargetOption>();
-        foreach (var id in State.Players[controller].Graveyard)
+        foreach (var id in State.Players[controller].Graveyard.Concat(State.Players.Where(p => p.IsAlive && p.Index != controller).SelectMany(p => p.Graveyard))) // your own first, as before
             if (GraveyardTargetLegal(sel, id, controller) && State.Objects.TryGetValue(id, out var o))
                 b.Add(new TargetOption(TargetType.Card, id, $"{(Cards.TryGet(o.DefinitionId, out var d) && d != null ? d.Name : o.DefinitionId)} #{id} (graveyard)"));
         return b.ToImmutable();
@@ -39,8 +39,8 @@ public sealed partial class GameEngine
 
     /// <summary>Still that card (400.7: a new object is not), still in its owner's graveyard, owned by the controller, and matching.</summary>
     private bool GraveyardTargetLegal(Selector sel, int id, int controller)
-        => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Graveyard && o.OwnerIndex == controller
-           && State.Players[controller].Graveyard.Contains(id)
+        => State.Objects.TryGetValue(id, out var o) && o.Zone == Zone.Graveyard && o.OwnerIndex >= 0 // whose graveyard: the selector's `controller` (404.2: its owner's); none: anyone's (115.2)
+           && State.Players[o.OwnerIndex].Graveyard.Contains(id)
            && Selectors.Matches(sel, new Candidate(CandidateKind.Card, id, GraveyardCardView(o)), new SelectorContext(-1, controller));
 
     /// <summary>The permission, if the target is still legal (checked just before by the 608.2b recheck).</summary>

@@ -79,6 +79,7 @@ public sealed record PlayerState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExtraLandsThisTurn = 0,
     // E8a row 1 (702.195a-b): the enduring story designation, set by EnduringStoryEvent and never removed.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasEnduringStory = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HexproofThisTurn = false, // 702.11c (D95): until end of turn
     // "Their first noncreature spell each turn": the definition ids of the spells this player cast this turn, in order (an Adventure as what was
     // cast), folded from SpellCastEvent and cleared with SpellsCastThisTurn. Null when none.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<string>? SpellIdsCastThisTurn = null
@@ -154,6 +155,7 @@ public sealed record GameState(
     // 0.3.42 (v0.28, D78; 509.1c): this turn's block requirements (Grappling Hook); null when none, so older logs keep their hash.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     ImmutableList<BlockAssignment>? BlockRequirements = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableList<BlockAllRequirement>? BlockAllRequirements = null, // 509.1c, 611.2c (D95): cleared at turn start too
     // 0.3.42 (v0.28, §5; 500.8, 505.1): combat phases begun this turn (entering BeginningOfCombat) and additional combat phases still
     // to come (ExtraPhaseAddedEvent). Both fold from facts, reset at turn start, and are omitted when 0.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

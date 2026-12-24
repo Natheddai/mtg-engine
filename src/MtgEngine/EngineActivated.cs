@@ -16,7 +16,7 @@ namespace MtgEngine;
 /// <summary>Choices made so far for the activation in progress (engine memory, like PendingCast; nothing is logged until commit).</summary>
 internal sealed record PendingActivation(int SourceObjectId, int AbilityIndex, int Player, ImmutableArray<Target> Targets, bool TargetsChosen,
     ImmutableArray<int>? DiscardIds, Dictionary<ManaColor, int>? GenericFrom, bool ManaChosen, ManaCost? LockedCost = null, ImmutableArray<ManaSourceOption>? ManaSources = null,
-    ImmutableArray<string> HybridAs = default, ImmutableArray<int>? SacrificeIds = null, string? Alternative = null); // E9a: Alternative, the way to pay chosen (null: not asked) // 0.3.49: SacrificeIds, a chosen sacrifice cost (D84) // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
+    ImmutableArray<string> HybridAs = default, ImmutableArray<int>? SacrificeIds = null, string? Alternative = null, int? Mode = null); // Mode: the mode chosen (700.2, D95) // E9a: Alternative, the way to pay chosen (null: not asked) // 0.3.49: SacrificeIds, a chosen sacrifice cost (D84) // 0.3.38: the hybrid halves chosen (D72) // 0.3.21: LockedCost; 0.3.34: ManaSources (601.2g)
 
 /// <summary>A routed (pausable) cost still to pay: intent only. No proposed event, no Seq, no precomputed life total.</summary>
 internal abstract record CostStep;
@@ -38,7 +38,7 @@ internal sealed record AbilityRun(int StackId, int Controller, int SourceId, str
     int? RollSeq = null, string? ChosenColor = null, string? ChosenType = null, int? PaidSeq = null,
     int? EventPlayer = null, // E9b: the trigger event's player ("that player"), stamped at queue time (I7)
     ImmutableArray<int>? DestroyVictims = null,
-    int? EventAmount = null, int? DiscardedThisWay = null); // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
+    int? EventAmount = null, int? DiscardedThisWay = null, bool GiftPromised = false); // E10: the trigger event's amount (stamped at queue time, I7); how many cards this run discarded ("this way") // // E9b (701.8a): the permanents this run's mass destroys set out to destroy; how many were is read from the log // 0.3.51 (v0.35, E6b, D86): the Seq of this run's last logged roll ("the result", 706.2)
 // E8b: ChosenColor / ChosenType below: the word this run's `choose` was answered with (608.2d). PaidSeq: the Seq of this resolution's payment, if made (118.12).
 /// <summary>Continue an ability's effect list at Next, then Final (effects run in order, 608.2c; a pause in one rides this).</summary>
 internal sealed record AbilityEffectsTail(AbilityRun Run, int Next, ReplacementTail Final) : ReplacementTail;
@@ -78,7 +78,7 @@ public sealed partial class GameEngine
     /// runs on the resume path. Null in production; never set by engine code (I1 IL scan).</summary>
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
-    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or AlternativeCostRequest { SpellObjectId: null } or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
+    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or ChooseModesRequest { SpellObjectId: null } or AlternativeCostRequest { SpellObjectId: null } or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
         or ManaSourcesRequest { SourceStackId: not null } // E8b (608.2g)
@@ -166,6 +166,7 @@ public sealed partial class GameEngine
         if (!printedOnly) ab = EasiestWay(player, ab); // E9a: {0} is payable whenever the printed cost is
         if (!def.Supported) return $"{def.Name} is not supported by engine {EngineVersion.Current}: {def.UnsupportedReason}.";
         string name = $"{def.Name} #{objId}";
+        if (!HasLegalMode(def, ab, objId, player)) return $"{name}: no mode of this ability has a legal target (700.2a).";
         if (ab.Zone == "battlefield")
         {
             if (o.Zone != Zone.Battlefield) return $"{name} is not on the battlefield.";
@@ -312,6 +313,7 @@ public sealed partial class GameEngine
             Pending = acr;
             return SubmitResult.Success();
         }
+        if (ab.Modal is { } modal && a.Mode == null) { Pending = ModesRequest(modal, a.Player, def, o.Id, ab.Index); return SubmitResult.Success(); } // 602.2b, 601.2b
         ab = AsChosen(a, ab);
         if (!a.TargetsChosen)
         {
@@ -465,6 +467,7 @@ public sealed partial class GameEngine
             var item = new StackItem(sid, StackItemKind.ActivatedAbility, def.Id, a.Player, o.Id, a.Targets,
                 TriggerName: $"{def.Name}: {ab.Text}", Effect: p.Effect, EffectValue: p.Value, EffectTargetPlayer: p.TargetPlayer,
                 AbilityIndex: ab.Index, SourceLki: lki, Effects: ab.Effects.ToImmutableOrNull(), GrantedFrom: ab.GrantedFrom, GrantedIndex: ab.GrantedIndex);
+            if (a.Mode is int mode) item = item with { Choices = new CastChoices(ImmutableArray.Create(mode), ImmutableArray.Create(a.Targets)) }; // 700.2: public, and fixed
             Append(new AbilityActivatedEvent(0, item, ab.OncePerTurn) { Equip = ab.Keyword == "equip" }); // E9a: Equip
             // // 602.2a: on the stack before any cost is paid
             tail = new ActivationTail(sid, a.Player);
@@ -549,6 +552,8 @@ public sealed partial class GameEngine
     /// <summary>0.3.36 (113.7a): the activated ability a stack item is: a granted one is read from its granting definition (the grant
     /// may have ended), a printed one from the source's definition.</summary>
     internal ActivatedDef? AbilityOfItem(StackItem top, CardDefinition def)
+        => PrintedAbilityOfItem(top, def) is { Modal: { } modal } && top.Choices?.Modes is { Length: 1 } ms ? modal.Modes[ms[0]].Ability! : PrintedAbilityOfItem(top, def); // the chosen mode (700.2f)
+    private ActivatedDef? PrintedAbilityOfItem(StackItem top, CardDefinition def)
     {
         if (top.GrantedFrom != null)
             return Cards.TryGet(top.GrantedFrom, out var g) && g?.GrantedAbilities is { } gl && top.GrantedIndex < gl.Count && gl[top.GrantedIndex].Activated is { } ga
@@ -795,11 +800,23 @@ public sealed partial class GameEngine
                 }
                 Append(new ManaAddedEvent(0, ctl, e.Color ?? e.Choice!.Value[0], e.Value, PileFor(e, run.DefId, run.AbilityIndex)));
                 return RunTail(next, null);
+            case CardEffect.GrantKeyword when e.Word == "you": // 702.11c
+                if (!ctlGone) Append(new PlayerHexproofEvent(0, ctl, true));
+                return RunTail(next, null);
             case CardEffect.Pump:
             case CardEffect.GrantKeyword:
             case CardEffect.RemoveKeyword: // batch 7b (113.10b, 611.2c)
             case CardEffect.GainControl:
                 CreateResolutionEffect(run, e, tgt);
+                return RunTail(next, null);
+            case CardEffect.PreventDamageShield when e.Word == "youAndGroup":
+                CreateYouAndGroupShield(run, e);
+                return RunTail(next, null);
+            case CardEffect.MustBlock when tgt != null: // 509.1c, 611.2c: read at each declaration, so later creatures must block too
+                if (State.Objects.TryGetValue(tgt.Id, out var mba) && mba.Zone == Zone.Battlefield)
+                    Append(new BlockAllRequirementCreatedEvent(0, tgt.Id, ctl, run.StackId));
+                return RunTail(next, null);
+            case CardEffect.MustBlock:
                 return RunTail(next, null);
             case CardEffect.PreventDamageShield:
                 // 0.3.42 (v0.28, D76, 615.7): a shield on the ability's source (this object; a new object after a zone change is not it,
@@ -906,6 +923,10 @@ public sealed partial class GameEngine
         {
             case "self":
                 if (State.Objects.TryGetValue(run.SourceId, out var so) && so.Zone == Zone.Battlefield) ids.Add(run.SourceId); // gone: affects nothing
+                break;
+            case "equippedCreature":
+                if (EquippedCreatureNow(run) is not int worn) return; // not attached, or that creature is gone: nothing
+                ids.Add(worn);
                 break;
             case "targetCreature":
             case "target": // 0.3.53 (v0.36, E7a, D87): a triggered ability's chosen target

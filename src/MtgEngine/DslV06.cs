@@ -32,6 +32,7 @@ public sealed class V06Checker
     private readonly Dictionary<string, Dictionary<string, string>> _wordByCanon = new();
 
     private bool _strictVocabulary = true;
+    private bool _asMode; // the spell is one mode of a card (ModesShape): always an effect list, of one effect too
     private int _minor = 6; // 0.3.2: the file's schema MINOR; vocabulary marked Since a later minor is unknown to it
 
     private V06Checker(V06Tables t)
@@ -48,7 +49,7 @@ public sealed class V06Checker
     /// <param name="strictVocabulary">Check the card's own subtype line against the subtype table, and fields that were free text
     /// before 0.6 (`FieldSpec.LegacyFreeText`) against their value sets. True for files declaring 0.6; false for lowered v0.1-v0.5
     /// cards (ruling 7cf8241 F2: pre-0.6 files keep loading as before).</param>
-    public static V06Verdict Check(JsonElement card, V06Tables? tables = null, bool strictVocabulary = true, int minor = 6)
+    public static V06Verdict Check(JsonElement card, V06Tables? tables = null, bool strictVocabulary = true, int minor = 6, bool asMode = false)
     {
         // 0.3.38 (v0.27, §4, D73): a transforming double-faced card is checked as its two faces, each a card.
         if (TrySplitDfc(card, minor, out var dfront, out var dback, out var derr))
@@ -60,7 +61,18 @@ public sealed class V06Checker
             var bf = Check(bd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "back face: " + f.Reason });
             return new V06Verdict(ff.Concat(bf).ToList());
         }
-        var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor };
+        if (!asMode && strictVocabulary && ModesShape.Of(card, minor) is { } split) // 700.2, 702.174: one ordinary card per mode
+        {
+            if (split.Error != null) return new V06Verdict(new[] { new V06Failure(split.Cause!, split.Error) });
+            var all = new List<V06Failure>();
+            for (int i = 0; i < split.Cards.Count; i++)
+            {
+                using var md = JsonDocument.Parse(split.Cards[i].Card.ToJsonString());
+                all.AddRange(Check(md.RootElement, tables, strictVocabulary, minor, asMode: true).Failures.Select(f => split.Modal ? f with { Reason = $"mode {i + 1}: " + f.Reason } : f));
+            }
+            return new V06Verdict(all);
+        }
+        var c = new V06Checker(tables ?? V06Tables.Default) { _strictVocabulary = strictVocabulary, _minor = minor, _asMode = asMode };
         c.Card(card);
         return new V06Verdict(c.F);
     }
@@ -238,6 +250,7 @@ public sealed class V06Checker
         string kind = kEl.GetString()!;
         if (!T.AbilityKinds.TryGetValue(kind, out var spec) || !InVersion(spec.Since)) { Fail(RejectionCauses.Vocabulary, $"ability kind '{kind}' unknown"); return; } // 0.3.21: Since
         if (!spec.Supported) { Fail(RejectionCauses.Unimplemented, $"ability kind '{kind}' not implemented"); return; }
+        if (spec.Passthrough && _strictVocabulary) ReplacementFields(a);
         if (spec.Passthrough) return; // replacement: body is the pre-0.6 shape, validated by its own loader (A1 scope; slice C)
         AbilityBody(a, kind, a);
         if (kind == "triggered" && a.TryGetProperty("limit", out _) && InVersion(DslVocabulary.Batch9aSince) && (depth > 0 || !E9aLists.IsLimitedAsWritten(a)))
@@ -247,6 +260,21 @@ public sealed class V06Checker
         if (kind == "keyword" && a.TryGetProperty("target", out _) && !(a.TryGetProperty("keyword", out var tk) && tk.ValueKind == JsonValueKind.String && tk.GetString() == "equip"))
             Fail(RejectionCauses.Slot, "'target' belongs to equip only (702.6c)");
         if (kind == "keyword" && depth == 0) Expand(a);
+    }
+
+    /// <summary>A replacement ability's fields at each level (manifest `v06.replacementFields`): one it doesn't know, or that belongs a level
+    /// lower, is refused by name (`damageScope` on the ability itself used to load and cover all damage).</summary>
+    private void ReplacementFields(JsonElement a)
+    {
+        foreach (var (at, known) in V06Tables.ReplacementFields)
+        {
+            var o = at == "ability" ? a : a.TryGetProperty(at, out var x) ? x : default;
+            if (o.ValueKind != JsonValueKind.Object) continue; // the loader names a missing or malformed part
+            foreach (var p in o.EnumerateObject())
+                if (!known.Contains(p.Name, StringComparer.Ordinal))
+                    Fail(RejectionCauses.Structure, $"unknown field '{p.Name}' in a replacement ability{(at == "ability" ? "" : "'s '" + at + "'")}"
+                        + (V06Tables.ReplacementFields.FirstOrDefault(k => k.Key != at && k.Value.Contains(p.Name, StringComparer.Ordinal)).Key is { } home ? $" (it belongs in {(home == "ability" ? "the ability itself" : "'" + home + "'")})" : ""));
+        }
     }
 
     private void WrittenOutEquip(JsonElement a, string? kind) // E9a (702.6a; manifest writtenOutEquip)
@@ -1029,7 +1057,8 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
-        if (AbilityShapes.Of(kind, v) is { } whole && InVersion(whole.Since)) return; // E10 (manifest abilityShapes): judged whole
+        string? shapeTargets = kind == "spell" ? owner.TryGetProperty("targets", out var stw) && stw.ValueKind == JsonValueKind.String ? stw.GetString() : "none" : null;
+        if (AbilityShapes.Of(kind, v, shapeTargets, _asMode) is { } whole && InVersion(whole.Since)) return; // E10 (manifest abilityShapes): judged whole
         if (kind == "triggered" && v.ValueKind == JsonValueKind.Array) // E10 (manifest triggerAddManaNot): refused, never ignored
             foreach (var ame in v.EnumerateArray())
                 if (ame.ValueKind == JsonValueKind.Object && ame.TryGetProperty("node", out var amn) && amn.ValueKind == JsonValueKind.String && amn.GetString() == "addMana")
@@ -1045,10 +1074,12 @@ public sealed class V06Checker
             || (count == 1 && InVersion(DslVocabulary.Batch6bSince) && DslVocabulary.EffectListSingles.TryGetValue(kind, out var singles)
                 && v[0].ValueKind == JsonValueKind.Object && v[0].TryGetProperty("node", out var sn0) && sn0.ValueKind == JsonValueKind.String
                 && v[0].TryGetProperty("target", out var st0) && ListWordOf(sn0.GetString()!, st0, kind) is { } sw0 && singles.Contains(sn0.GetString() + "." + sw0));
+        lenOk |= count == 1 && _asMode && kind == "spell";
         bool isList = InVersion(DslVocabulary.Batch5bSince) && DslVocabulary.EffectListShapes.TryGetValue(kind, out var lshapes) && lenOk
             && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.Object && x.TryGetProperty("node", out var xn) && xn.ValueKind == JsonValueKind.String
                 && ListWordOfEffect(xn.GetString()!, x, kind) is { } xw && lshapes.Contains(xn.GetString() + "." + xw)
                 && !(DslVocabulary.EffectListShapeSince(kind, xn.GetString() + "." + xw) is { } lss && !InVersion(lss))); // 0.3.48 (v0.32)
+        if (_asMode && kind == "spell" && !isList) { Fail(RejectionCauses.Unimplemented, "a mode (or a gift spell) whose effects are not an implemented effect list"); return; }
         if (count > ak.MaxEffects && !isList) Fail(RejectionCauses.Constraint, $"{kind} takes at most {ak.MaxEffects} effects");
         else if (isList) { }
         else if ((ak.ImplementedEffectsMax is int emx ? count > emx : count != ak.ImplementedEffects)
@@ -1448,10 +1479,10 @@ public sealed class V06Checker
         chk.ReduceEffects(a, triggered: true);
     }
 
-    public static JsonObject Reduce(JsonElement card, V06Tables? tables = null)
+    public static JsonObject Reduce(JsonElement card, V06Tables? tables = null, bool asMode = false)
     {
         var t = tables ?? V06Tables.Default;
-        var chk = new V06Checker(t);
+        var chk = new V06Checker(t) { _asMode = asMode };
         var o = JsonNode.Parse(card.GetRawText())!.AsObject();
         if (o["abilities"] is JsonArray abs0)
         {
@@ -1604,7 +1635,7 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
-        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Any(sd.RootElement)) return; // E10: rides whole
+        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Any(sd.RootElement, _asMode)) return; // E10: rides whole
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;
@@ -1725,8 +1756,29 @@ public static partial class DslLoader
     };
 
     /// <summary>v0.6 entry: check, then either reduce+parse (supported) or load as unsupported with reason and cause.</summary>
-    private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra, int minor = 6)
+    private static CardDefinition ParseCardV06(JsonElement c, HashSet<string> seen, List<CardDefinition> extra, int minor = 6, bool asMode = false)
     {
+        if (!asMode && ModesShape.Of(c, minor) is { } split) // 700.2, 702.174: parsed once per mode, then put together
+        {
+            var mv = V06Checker.Check(c, minor: minor);
+            if (!mv.Supported) return ParseCard(c, seen, extra, forcedBad: mv.Reason, forcedCause: mv.Cause);
+            var defs = new List<CardDefinition>(); var made = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (_, card) in split.Cards)
+            {
+                using var md = JsonDocument.Parse(card.ToJsonString());
+                var more = new List<CardDefinition>();
+                var d = ParseCardV06(md.RootElement.Clone(), defs.Count == 0 ? seen : new HashSet<string>(StringComparer.OrdinalIgnoreCase), more, minor, asMode: true);
+                if (!d.Supported) return defs.Count == 0 ? d : defs[0] with { Supported = false, UnsupportedReason = $"mode {defs.Count + 1}: {d.UnsupportedReason}", UnsupportedCause = d.UnsupportedCause };
+                foreach (var t in more) // tokens and faces: the same for every mode, or one mode's own
+                {
+                    string text = JsonSerializer.Serialize(t);
+                    if (made.TryAdd(t.Id, text)) extra.Add(t);
+                    else if (made[t.Id] != text) return defs.Append(d).First() with { Supported = false, UnsupportedReason = "modes that create different tokens not implemented", UnsupportedCause = RejectionCauses.Unimplemented };
+                }
+                defs.Add(d);
+            }
+            return ModesShape.Join(split, defs);
+        }
         // 0.3.38 (v0.27, §4, D73; 712): a transforming double-faced card registers two definitions, the front (the deck's card)
         // and the back (id "::back"), linked both ways like an Adventure (D46). Unsupported if either face is.
         if (V06Checker.TrySplitDfc(c, minor, out var dfront, out var dback, out var derr))
@@ -1744,7 +1796,7 @@ public static partial class DslLoader
             extra.Add(backDef with { FrontFaceOf = frontDef.Id });
             return frontDef with { BackFaceId = backDef.Id, ColorIdentity = frontDef.ColorIdentity == null && backDef.ColorIdentity == null ? null : ident }; // 903.4d: both faces
         }
-        var verdict = V06Checker.Check(c, minor: minor);
+        var verdict = V06Checker.Check(c, minor: minor, asMode: asMode);
         if (!verdict.Supported)
         {
             // 0.3.38: a dfc card in an older file holds no top-level types: refused by name through a placeholder, never a throw.
@@ -1756,9 +1808,9 @@ public static partial class DslLoader
             }
             return ParseCard(c, seen, extra, forcedBad: verdict.Reason, forcedCause: verdict.Cause);
         }
-        var reduced = V06Checker.Reduce(c);
+        var reduced = V06Checker.Reduce(c, asMode: asMode);
         using var doc = JsonDocument.Parse(reduced.ToJsonString());
-        var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor);
+        var def = ParseCard(doc.RootElement.Clone(), seen, extra, v06Words: true, dslMinor: minor, asMode: asMode);
         // The checker accepted it but the pre-0.6 loader did not: the tables over-promise. Surfaced loudly as a cause the
         // grid catches (oracle says supported, loader says Unimplemented).
         return def.Supported ? def : def with { UnsupportedCause = RejectionCauses.Unimplemented };
