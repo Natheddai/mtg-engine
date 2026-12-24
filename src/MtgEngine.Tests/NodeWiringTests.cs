@@ -23,11 +23,11 @@ public static class NodeWiringTests
     private static string Hunger()
         => "{\"id\":\"t_hunger\",\"oracleId\":\"t-hunger\",\"name\":\"Hunger\",\"manaCost\":\"{1}{G}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"addCounters\",\"kind\":\"p1p1\",\"count\":1,\"target\":\"targetCreature\"}]}}";
     private static string Unsummon()
-        => "{\"id\":\"t_unsummon\",\"oracleId\":\"t-unsummon\",\"name\":\"Unsummon\",\"manaCost\":\"{U}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"moveZone\",\"target\":\"targetCreature\",\"destination\":\"hand\"}]}}";
+        => "{\"id\":\"t_unsummon\",\"oracleId\":\"t-unsummon\",\"name\":\"Unsummon\",\"text\":\"Return target creature to its owner's hand.\",\"manaCost\":\"{U}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"moveZone\",\"target\":\"targetCreature\",\"destination\":\"hand\"}]}}";
     private static string Tuck()
         => "{\"id\":\"t_tuck\",\"oracleId\":\"t-tuck\",\"name\":\"Tuck\",\"manaCost\":\"{1}{U}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"moveZone\",\"target\":\"targetCreature\",\"destination\":\"libraryTop\"}]}}";
     private static string Burn()
-        => "{\"id\":\"t_burn\",\"oracleId\":\"t-burn\",\"name\":\"Burn\",\"manaCost\":\"{1}{R}\",\"types\":[\"Creature\"],\"subtypes\":[\"Imp\"],\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"scope\":\"self\"},\"effects\":[{\"node\":\"damage\",\"target\":\"eachOpponent\",\"amount\":1}]}]}";
+        => "{\"id\":\"t_burn\",\"oracleId\":\"t-burn\",\"name\":\"Test Burn\",\"manaCost\":\"{1}{R}\",\"types\":[\"Creature\"],\"subtypes\":[\"Imp\"],\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"attacks\",\"scope\":\"self\"},\"effects\":[{\"node\":\"damage\",\"target\":\"eachOpponent\",\"amount\":1}]}]}";
     private static string Leech()
         => "{\"id\":\"t_leech\",\"oracleId\":\"t-leech\",\"name\":\"Leech\",\"manaCost\":\"{1}{B}\",\"types\":[\"Creature\"],\"subtypes\":[\"Leech\"],\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"loseLife\",\"target\":\"eachOpponent\",\"amount\":2}]}]}";
 
@@ -318,7 +318,7 @@ public static class NodeWiringTests
             ["t_hunger"] = "Hunger {1}{G} — Instant\nPut a +1/+1 counter on target creature.",
             ["t_unsummon"] = "Unsummon {U} — Instant\nReturn target creature to its owner's hand.",
             ["t_tuck"] = "Tuck {1}{U} — Sorcery\nPut target creature on top of its owner's library.",
-            ["t_burn"] = "Burn {1}{R} — Creature — Imp\nWhenever Burn attacks, Burn deals one damage to each opponent.",
+            ["t_burn"] = "Test Burn {1}{R} — Creature — Imp\nWhenever Test Burn attacks, Test Burn deals one damage to each opponent.",
             ["t_leech"] = "Leech {1}{B} — Creature — Leech\nWhen Leech dies, each opponent loses two life.",
         };
         foreach (var kv in cases)

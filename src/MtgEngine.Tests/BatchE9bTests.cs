@@ -30,10 +30,12 @@ public static class BatchE9bTests
         Add(Shape("hammers").Replace("hammers_of_moradin", "e9_tapper").Replace("{2}{W}", "{0}").Replace("\"on\":\"attacks\"", "\"on\":\"entersBattlefield\"").Replace("{\"kind\":\"keyword\",\"keyword\":\"myriad\"},", ""));
         Add(Shape("karns-bastion")); Add(Shape("karns-bastion").Replace("\"karns_bastion\"", "\"e9_bastion\"").Replace("{4}", "{0}").Replace("\"types\":[\"Land\"]", "\"manaCost\":\"{0}\",\"types\":[\"Artifact\"]"));
         Add(Shape("oathkeeper")); Add(Shape("oathkeeper").Replace("oathkeeper_takenos_daisho", Oa).Replace("{3}", "{0}").Replace("{2}", "{0}"));
+        Add("{\"schemaVersion\":\"0.5\",\"cards\":[" + "{\"id\":\"e9_bolt\",\"oracleId\":\"e9_bolt\",\"name\":\"e9_bolt\",\"manaCost\":\"{0}\",\"types\":[\"Instant\"],\"abilities\":[],\"spell\":{\"targets\":\"targetAny\",\"effects\":[{\"node\":\"damage\",\"amount\":3,\"target\":\"targetAny\"}]}}" + "]}");
         Add("{\"schemaVersion\":\"0.5\",\"cards\":[{\"id\":\"e9_clone\",\"oracleId\":\"e9_clone\",\"name\":\"e9_clone\",\"manaCost\":\"{0}\",\"types\":[\"Creature\"],\"power\":1,\"toughness\":1,\"abilities\":[],"
             + "\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"copyPermanent\",\"target\":\"targetCreature\"}]}}]}");
         Add("{\"schemaVersion\":\"" + V + "\",\"cards\":[" + string.Join(",",
             Perm("e9_sam", "Creature", "", ",\"subtypes\":[\"Human\",\"Samurai\"]" + PT22),
+            Perm("e9_shield", "Artifact", "{\"kind\":\"replacement\",\"replaces\":{\"event\":\"damage\",\"scope\":\"you\"},\"instead\":{\"node\":\"preventDamage\",\"amount\":1,\"target\":\"you\"},\"duration\":\"whileSourceRemains\"}"),
             Perm("e9_rock", "Artifact", ""), Perm("e9_aura", "Enchantment", ""), Perm("e9_both", "Artifact Enchantment", ""), Perm("e9_golem", "Artifact Creature", "", PT22),
             Perm("e9_hard", "Artifact", "", ",\"keywords\":[\"indestructible\"]"), Perm("e9_bear", "Creature", "", PT22),
             Perm("e9_ward", "Creature", "{\"kind\":\"ward\",\"costs\":[{\"cost\":\"mana\",\"amount\":\"{2}\"}]}", PT22),
@@ -97,7 +99,7 @@ public static class BatchE9bTests
         B1ProtectionTests.Fails(() => Run(all, 4, E9bAblation.IndestructibleToo), "ablation: indestructible ignored");
     }
 
-    /// <summary>614, 608.2h (Wizards ruling 2024-11-08): a permanent exiled instead was still destroyed and counts; a replacing enchantment that is
+    /// <summary>614, 608.2h (rulings on Ori 2026-06-29): a permanent exiled instead was still destroyed and counts; a replacing enchantment that is
     /// itself a victim leaves last, so it covers the others. Two such effects on one move (616.1): the same in either order. The count is Ori's own
     /// victims only (review, change 3).</summary>
     [MtgTest]
@@ -872,6 +874,86 @@ public static class BatchE9bTests
         Assert.True(cells > 100, "cells " + cells);
         Assert.True(bad.Count == 0, $"{bad.Count} of {cells}: " + string.Join(" | ", bad.Take(12)));
     }
+    // From the review of E9b: a spell's damage, two attacks, an effect that shrinks later, an exiled token, no targets, prevented damage.
+    [MtgTest]
+    public static void Test_E9b_Michiko_ASpellsDamage()
+    {
+        var eng = Setup(49201, 3, new[] { "e9_rock", "e9_hard" }, new[] { Mk }, "e9_bolt");
+        int n0 = Of(eng, 0).Length, n1 = Of(eng, 1).Length, n2 = Of(eng, 2).Length, life = eng.State.Players[1].Life;
+        TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "e9_bolt") is var h && h >= 0 ? h : throw new Exception("no bolt"), 1);
+        Settle(eng, q => q is ChooseObjectsRequest);
+        Assert.Equal(life - 3, eng.State.Players[1].Life, "hit");
+        var ask = eng.Pending as ChooseObjectsRequest ?? throw new Exception("asked");
+        Assert.True(ask.PlayerIndex == 0 && Queued(eng, 0) == 1, "the caster chooses, once for 3 damage");
+        Ok(eng.SubmitDecision(new ChooseObjectsResponse(ask.RequestId, 0, ImmutableArray.Create(One(eng, "e9_rock"))))); Settle(eng);
+        Assert.True(Of(eng, 0).Length == n0 - 1 && Of(eng, 1).Length == n1 && Of(eng, 2).Length == n2 && Count(eng, "e9_rock", 0) == 0, "only that one");
+        Finish(eng);
+    }
+    [MtgTest]
+    public static void Test_E9b_Auron_TwoAttacks_BothComeBack()
+    {
+        var (eng, a) = AuronAttacks(49202, (1, new[] { "e9_bear", "e9_ogre" }));
+        Settle(eng); TestHelpers.FinishCombat(eng); Settle(eng);
+        Assert.True(Exiled(eng, "e9_bear") && Count(eng, "e9_ogre", 1) == 1, "first attack: the 2/2");
+        var dar = TestHelpers.SetupAttack(eng, 0);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray.Create(new AttackAssignment(a, 1)))));
+        Settle(eng);
+        Assert.True(O(eng, a).PlusOneCounters == 2 && Exiled(eng, "e9_ogre") && Exiled(eng, "e9_bear"), "second attack, power 4: the 3/3 too");
+        eng.TestMoveObject(a, Zone.Graveyard); Settle(eng);
+        Assert.True(Count(eng, "e9_bear", 1) == 1 && Count(eng, "e9_ogre", 1) == 1, "both back");
+        Finish(eng);
+    }
+
+    [MtgTest]
+    public static void Test_E9b_Auron_ShrinksLater_TheCreatureStaysExiled()
+    {
+        var (eng, a) = AuronAttacks(49203, (1, new[] { "e9_bear" }));
+        Settle(eng);
+        Assert.True(Exiled(eng, "e9_bear"), "exiled");
+        eng.TestCreateEffect((n, seq) => new ContinuousEffectEntry(n, a, Au, "pump", -3, 0, "", "indefinite", null, false, seq, Origin: "resolution", AffectedIds: ImmutableArray.Create(a), CreatedTurn: eng.State.TurnNumber));
+        TestHelpers.FinishCombat(eng); Settle(eng);
+        Assert.True(Exiled(eng, "e9_bear") && Count(eng, "e9_bear", 1) == 0, "still exiled (ruling 2025-06-06)");
+        Finish(eng);
+    }
+    [MtgTest]
+    public static void Test_E9b_Auron_AnExiledTokenDoesNotReturn()
+    {
+        var (eng, a) = AuronAttacks(49204, (1, new[] { "e9_bear" }));
+        int bear = One(eng, "e9_bear", 1);
+        eng = eng.TestFork(eng.State with { Objects = eng.State.Objects.SetItem(bear, O(eng, bear) with { IsToken = true }) });
+        Settle(eng);
+        Assert.True(Count(eng, "e9_bear", 1) == 0, "gone");
+        eng.TestMoveObject(a, Zone.Graveyard); Settle(eng);
+        Assert.Equal(0, Count(eng, "e9_bear", 1), "a token doesn't return (ruling 2025-06-06)");
+        FuzzTests.ValidateState(eng);
+    }
+    [MtgTest]
+    public static void Test_E9b_Hammers_NoTargetsAtAll()
+    {
+        var (eng, _) = HammersAttack(49205, (1, new[] { "e9_bear" }), (2, new[] { "e9_golem" }), (3, new[] { "e9_bear" }));
+        int log = eng.Log.Count;
+        foreach (int p in new[] { 1, 2, 3 }) Pick(eng, Ask(eng, p));
+        Resolve(eng, copies: false);
+        Assert.Equal(0, eng.Log.Skip(log).OfType<ObjectTappedEvent>().Count(), "nothing tapped");
+        Finish(eng);
+    }
+    [MtgTest]
+    public static void Test_E9b_Michiko_NoTriggerForPreventedOrCreatureDamage()
+    {
+        var eng = Setup(49206, 2, new[] { Mk, "e9_shield" }, new[] { "e9_ping" }, "e9_bear");
+        int life = eng.State.Players[0].Life;
+        Cast(eng, "e9_bear"); Settle(eng, q => q is ChooseObjectsRequest);
+        Assert.Equal(life, eng.State.Players[0].Life, "prevented"); Assert.Equal(0, Queued(eng, 0), "no damage, no trigger");
+        Finish(eng);
+        eng = Setup(49207, 2, new[] { Mk, "e9_ogre" }, new[] { "e9_bear" });
+        int at = One(eng, "e9_bear", 1), bl = One(eng, "e9_ogre");
+        var dar = TestHelpers.SetupAttack(eng, 1);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 1, ImmutableArray.Create(new AttackAssignment(at, 0)))));
+        TestHelpers.FinishCombat(eng, _ => ImmutableArray.Create(new BlockAssignment(bl, at))); Settle(eng);
+        Assert.True(InGrave(eng, "e9_bear", 1), "blocked and killed"); Assert.Equal(0, Queued(eng, 0), "damage to a creature isn't damage to you");
+        Finish(eng);
+    }
+
     /// <summary>A shape file's card and every one-step change of its abilities, with what was changed ("whole": nothing).</summary>
     internal static void Mutate(string file, Action<string, string> compare)
     {

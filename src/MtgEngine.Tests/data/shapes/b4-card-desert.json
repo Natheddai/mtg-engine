@@ -1,6 +1,67 @@
-{"schemaVersion":"0.28","cards":[{"id":"desert","oracleId":"Desert","name":"Desert","manaCost":"","types":["Land"],"subtypes":["Desert"],"text":"",
-"abilities":[
-{"kind":"activated","costs":[{"cost":"tap"}],"effects":[{"node":"addMana","target":{"of":"player","controller":"you"},"color":"C","amount":1}]},
-{"kind":"activated","costs":[{"cost":"tap"}],"activateIf":{"condition":"step","step":"endOfCombat"},
- "effects":[{"node":"damage","amount":1,"target":{"of":"permanent","mode":"target","types":["Creature"],"state":["attacking"]}}]}
-]}]}
+{
+ "schemaVersion": "0.28",
+ "cards": [
+  {
+   "id": "desert",
+   "oracleId": "Desert",
+   "name": "Desert",
+   "manaCost": "",
+   "types": [
+    "Land"
+   ],
+   "subtypes": [
+    "Desert"
+   ],
+   "text": "{T}: Add {C}.\n{T}: This land deals 1 damage to target attacking creature. Activate only during the end of combat step.",
+   "abilities": [
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "effects": [
+      {
+       "node": "addMana",
+       "target": {
+        "of": "player",
+        "controller": "you"
+       },
+       "color": "C",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "kind": "activated",
+     "costs": [
+      {
+       "cost": "tap"
+      }
+     ],
+     "activateIf": {
+      "condition": "step",
+      "step": "endOfCombat"
+     },
+     "effects": [
+      {
+       "node": "damage",
+       "amount": 1,
+       "target": {
+        "of": "permanent",
+        "mode": "target",
+        "types": [
+         "Creature"
+        ],
+        "state": [
+         "attacking"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

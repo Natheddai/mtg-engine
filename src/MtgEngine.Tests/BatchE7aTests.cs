@@ -392,10 +392,12 @@ public static class BatchE7aTests
     [MtgTest]
     public static void Test_E7a_LonelyMountain_TokenForReducedCost_SorceryOnly() => Manual(() =>
     {
-        void Run(string[] equipment)
+        void Run(bool equipment)
         {
-            var eng = Setup(7011, equipment, Array.Empty<string>(), "the_lonely_mountain");
+            var eng = Setup(7011, new[] { "e7_plate", "e7_plate" }, Array.Empty<string>(), "the_lonely_mountain");
             int land = Land(eng, "the_lonely_mountain");
+            Assert.False(O(eng, land).Tapped, "entered untapped: you control an Equipment");
+            if (!equipment) while (eng.State.Battlefield.Any(x => O(eng, x).DefinitionId == "e7_plate")) eng.TestMoveObject(One(eng, "e7_plate"), Zone.Hand);
             eng.TestMoveObject(eng.State.Players[0].Library.First(x => O(eng, x).DefinitionId == "plateau"), Zone.Battlefield); // {W}{W} floating + one land = {2}{R}
             ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, land), "activate");
             Done(eng);
@@ -404,9 +406,11 @@ public static class BatchE7aTests
             Assert.True(eng.State.Players[0].Mana.Total == 0 && O(eng, land).Tapped, "{4}{R} less {1} for each of two Equipment: three mana, all of it spent");
             Finish(eng);
         }
-        Run(new[] { "e7_plate", "e7_plate" });
-        Fails(() => Run(Array.Empty<string>()), "ablation: no Equipment, full cost");
-        var e2 = Setup(7012, new[] { "e7_bear" }, Array.Empty<string>(), "the_lonely_mountain");
+        Run(true);
+        Fails(() => Run(false), "ablation: no Equipment, full cost");
+        var e3 = Setup(7012, new[] { "e7_bear" }, Array.Empty<string>(), "the_lonely_mountain");
+        Assert.True(O(e3, Land(e3, "the_lonely_mountain")).Tapped, "enters tapped: no Equipment");
+        var e2 = Setup(7012, new[] { "e7_bear", "e7_plate" }, Array.Empty<string>(), "the_lonely_mountain");
         int land2 = Land(e2, "the_lonely_mountain");
         Attack(e2, One(e2, "e7_bear"));
         Assert.True(e2.Pending is PriorityActionRequest { PlayerIndex: 0 }, "setup: priority in combat");
@@ -423,8 +427,9 @@ public static class BatchE7aTests
     {
         void Run(GameEngine.E7aAblation ab)
         {
-            var eng = Setup(7013, new[] { "e7_bear", "e7_cub", "e7_wall" }, new[] { "e7_foe" }, "e7_kill", "abandoned_air_temple");
+            var eng = Setup(7013, new[] { "e7_bear", "e7_cub", "e7_wall" }, new[] { "e7_foe" }, "e7_kill", "abandoned_air_temple", "plains");
             eng.TestE7aAblation = ab;
+            eng.TestMoveObject(Hand(eng, "plains"), Zone.Battlefield); // a basic land: the Temple enters untapped
             int temple = Land(eng, "abandoned_air_temple"), bear = One(eng, "e7_bear"), cub = One(eng, "e7_cub"), wall = One(eng, "e7_wall"), foe = One(eng, "e7_foe", 1);
             var a = eng.Cards.Get("abandoned_air_temple").Activated!;
             ActivatedAbilityTests.Must(ActivatedAbilityTests.Act(eng, 0, temple, a.ToList().FindIndex(x => x.Effects.Any(y => y.Effect == CardEffect.AddCounters))), "activate");
@@ -586,7 +591,7 @@ public static class BatchE7aTests
         foreach (var card in cards)
         {
             for (int m = 25; m <= 36; m++) Compare(card, "0." + m, "whole");
-            foreach (var (mutant, what) in Mutants(card, words))
+            foreach (var (mutant, what) in Mutants(card, words).Where(m => !(m.What.Contains("$.abilities[0]", StringComparison.Ordinal) && card.Contains("\"abilities\":[{\"kind\":\"replacement\"", StringComparison.Ordinal)))) // the manifest describes replacements outside the oracle's reach
                 Compare(mutant, "0.36", what);
         }
         Assert.True(cells > 1000 && bad.Count == 0, $"{bad.Count}/{cells} cells disagree:\n  " + string.Join("\n  ", bad.Take(25)));

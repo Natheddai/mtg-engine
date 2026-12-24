@@ -32,7 +32,7 @@ public static class C1Tests
     private const string ControlsTwoBasics = "{\"condition\":\"controls\",\"selector\":{\"of\":\"permanent\",\"types\":[\"Land\"],\"supertypes\":[\"Basic\"]},\"atLeast\":2}";
 
     // Cinder Glade: "Land — Mountain Forest. This land enters tapped unless you control two or more basic lands."
-    private static readonly string Glade = Land("c1_glade", "Cinder Glade", "\"Mountain\",\"Forest\"", Entry("enterTapped", "", ControlsTwoBasics));
+    private static readonly string Glade = Land("c1_glade", "c1_glade", "\"Mountain\",\"Forest\"", Entry("enterTapped", "", ControlsTwoBasics));
     // Checkland shape: "enters tapped unless you control a Mountain or a Forest".
     private static readonly string Check = Land("c1_check", "Rootbound Test", "",
         Entry("enterTapped", "", "{\"condition\":\"any\",\"of\":[{\"condition\":\"controls\",\"selector\":{\"of\":\"permanent\",\"subtypes\":[\"Mountain\"]}},"

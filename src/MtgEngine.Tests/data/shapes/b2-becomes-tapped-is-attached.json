@@ -4,7 +4,7 @@
   {
    "id": "warchanter_skald",
    "oracleId": "Warchanter Skald",
-   "name": "Warchanter Skald",
+   "name": "Warchanter Skald (test shape)",
    "manaCost": "{2}",
    "types": [
     "Creature"

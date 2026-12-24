@@ -75,7 +75,8 @@
       "of": "source"
      }
     }
-   ]
+   ],
+   "text": "As this artifact enters, choose a creature type.\nWhenever you cast a spell of the chosen type, put a charge counter on this artifact.\nCreatures you control of the chosen type get +1/+1 for each charge counter on this artifact."
   }
  ]
 }

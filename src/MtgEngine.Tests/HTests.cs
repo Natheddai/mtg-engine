@@ -31,7 +31,7 @@ public static class HTests
     // The engine's own basics spell the intrinsic ability out (src/cards.json); this is the same shape under a test id.
     private static readonly string SpelledPlains =
         "{\"id\":\"" + SpelledPlainsId + "\",\"oracleId\":\"" + SpelledPlainsId + "\",\"name\":\"Plains\",\"supertypes\":[\"Basic\"],\"types\":[\"Land\"],\"subtypes\":[\"Plains\"],"
-        + "\"text\":\"{T}: Add {W}.\",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"W\",\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}";
+        + "\"text\":\"({T}: Add {W}.)\",\"abilities\":[{\"kind\":\"activated\",\"costs\":[{\"cost\":\"tap\"}],\"effects\":[{\"node\":\"addMana\",\"color\":\"W\",\"target\":{\"controller\":\"you\",\"of\":\"player\"}}]}]}";
 
     /// <summary>The fuzz pool's H1 card (seed % 4 == 3 decks, FuzzTests).</summary>
     internal static IEnumerable<CardDefinition> FuzzLoad() => DslLoader.LoadFromJson(Doc("0.14", Plateau)).All;

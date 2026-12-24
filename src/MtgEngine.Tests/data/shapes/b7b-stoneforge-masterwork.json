@@ -54,7 +54,8 @@
    ],
    "subtypes": [
     "Equipment"
-   ]
+   ],
+   "text": "Equipped creature gets +1/+1 for each other creature you control that shares a creature type with it.\nEquip {2}"
   }
  ]
 }

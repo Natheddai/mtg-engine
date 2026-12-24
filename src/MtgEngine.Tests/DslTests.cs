@@ -176,10 +176,10 @@ public static class DslTests
         string div = "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"divination\",\"oracleId\":\"div-test\",\"name\":\"Divination\",\"manaCost\":\"{2}{U}\",\"types\":[\"Sorcery\"],\"text\":\"Draw two cards.\",\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":2}]}}]}";
         string divOut = OutcomeOf(CheckCard.RunJson(div), "divination");
         Assert.True(divOut.StartsWith("pass"), divOut);
-        string mur = "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"murder\",\"oracleId\":\"mur-test\",\"name\":\"Murder\",\"manaCost\":\"{1}{B}{B}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":\"targetCreature\"}]}}]}";
+        string mur = "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"murder\",\"oracleId\":\"mur-test\",\"name\":\"Murder\",\"text\":\"Destroy target creature.\",\"manaCost\":\"{1}{B}{B}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":\"targetCreature\"}]}}]}";
         string murOut = OutcomeOf(CheckCard.RunJson(mur), "murder");
         Assert.True(murOut.StartsWith("pass"), murOut);
-        string can = "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"cancel\",\"oracleId\":\"can-test\",\"name\":\"Cancel\",\"manaCost\":\"{1}{U}{U}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetSpell\",\"effects\":[{\"node\":\"counter\",\"target\":\"targetSpell\"}]}}]}";
+        string can = "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"cancel\",\"oracleId\":\"can-test\",\"name\":\"Cancel\",\"text\":\"Counter target spell.\",\"manaCost\":\"{1}{U}{U}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetSpell\",\"effects\":[{\"node\":\"counter\",\"target\":\"targetSpell\"}]}}]}";
         string canOut = OutcomeOf(CheckCard.RunJson(can), "cancel");
         Assert.True(canOut.StartsWith("pass"), canOut);
         string imp = "{\"schemaVersion\":\"0.1\",\"cards\":[{\"id\":\"mire_imp\",\"oracleId\":\"imp-test\",\"name\":\"Mire Imp\",\"manaCost\":\"{1}{B}\",\"types\":[\"Creature\"],\"subtypes\":[\"Imp\"],\"power\":1,\"toughness\":1,\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"scope\":\"self\"},\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":1}]}]}]}";

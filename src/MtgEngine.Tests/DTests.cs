@@ -11,7 +11,7 @@ namespace MtgEngine.Tests;
 public static class DTests
 {
     private const string GladeDoc =
-        "{\"schemaVersion\":\"0.11\",\"cards\":[{\"id\":\"d_glade\",\"oracleId\":\"d_glade\",\"name\":\"Cinder Glade\",\"types\":[\"Land\"],"
+        "{\"schemaVersion\":\"0.11\",\"cards\":[{\"id\":\"d_glade\",\"oracleId\":\"d_glade\",\"name\":\"Cinder Glade\",\"text\":\"({T}: Add {R} or {G}.)\\nThis land enters tapped unless you control two or more basic lands.\",\"types\":[\"Land\"],"
         + "\"subtypes\":[\"Mountain\",\"Forest\"],\"abilities\":[{\"kind\":\"replacement\",\"replaces\":{\"event\":\"entersBattlefield\",\"scope\":\"self\"},"
         + "\"instead\":{\"node\":\"enterTapped\"},\"duration\":\"indefinite\",\"unless\":{\"condition\":\"controls\","
         + "\"selector\":{\"of\":\"permanent\",\"types\":[\"Land\"],\"supertypes\":[\"Basic\"]},\"atLeast\":2}}]}]}";

@@ -26,7 +26,7 @@ public static class EntersTappedTests
 
     // Sorcery: put target creature onto the battlefield (a battlefield-to-battlefield move, 400.7).
     private const string Blink =
-        "{\"id\":\"t_blink\",\"oracleId\":\"t_blink\",\"name\":\"Reset\",\"manaCost\":\"{G}\",\"types\":[\"Sorcery\"],"
+        "{\"id\":\"t_blink\",\"oracleId\":\"t_blink\",\"name\":\"Test Blink\",\"manaCost\":\"{G}\",\"types\":[\"Sorcery\"],"
         + "\"abilities\":[],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"moveZone\",\"target\":\"targetCreature\",\"destination\":\"battlefield\"}]}}";
 
     private const string Clone =

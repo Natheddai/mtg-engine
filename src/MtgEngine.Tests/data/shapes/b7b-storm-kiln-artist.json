@@ -61,7 +61,8 @@
     "Shaman"
    ],
    "power": 2,
-   "toughness": 2
+   "toughness": 2,
+   "text": "This creature gets +1/+0 for each artifact you control.\nMagecraft — Whenever you cast or copy an instant or sorcery spell, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   }
  ]
 }

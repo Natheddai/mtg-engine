@@ -10,7 +10,7 @@ namespace MtgEngine.Tests;
 /// buddy is now a grizzly. Cards written from their Oracle text.</summary>
 public static class CheckerFindingTests
 {
-    internal const string ForceOfSavagery = "{\"id\":\"force_of_savagery\",\"oracleId\":\"force_of_savagery\",\"name\":\"Force of Savagery\",\"manaCost\":\"{2}{G}\",\"types\":[\"Creature\"],\"subtypes\":[\"Elemental\"],\"power\":8,\"toughness\":0,\"keywords\":[\"trample\"],\"abilities\":[]}";
+    internal const string ForceOfSavagery = "{\"id\":\"force_of_savagery\",\"oracleId\":\"force_of_savagery\",\"name\":\"Force of Savagery\",\"text\":\"Trample\",\"manaCost\":\"{2}{G}\",\"types\":[\"Creature\"],\"subtypes\":[\"Elemental\"],\"power\":8,\"toughness\":0,\"keywords\":[\"trample\"],\"abilities\":[]}";
     internal const string Kongming = "{\"id\":\"kongming_sleeping_dragon\",\"oracleId\":\"kongming_sleeping_dragon\",\"name\":\"Kongming, Sleeping Dragon\",\"manaCost\":\"{2}{W}{W}\",\"supertypes\":[\"Legendary\"],\"types\":[\"Creature\"],\"subtypes\":[\"Human\",\"Advisor\"],\"power\":2,\"toughness\":2,\"abilities\":[{\"kind\":\"static\",\"static\":\"modifyPT\",\"power\":1,\"toughness\":1,\"affected\":{\"controller\":\"you\",\"mode\":\"each\",\"of\":\"permanent\",\"other\":true,\"types\":[\"Creature\"]},\"duration\":\"indefinite\"}]}";
 
     [MtgTest]

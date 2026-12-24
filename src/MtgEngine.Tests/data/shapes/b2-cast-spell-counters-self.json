@@ -4,7 +4,7 @@
   {
    "id": "electrostatic_infantry",
    "oracleId": "Electrostatic Infantry",
-   "name": "Electrostatic Infantry",
+   "name": "Electrostatic Infantry (test shape)",
    "manaCost": "{2}",
    "types": [
     "Creature"

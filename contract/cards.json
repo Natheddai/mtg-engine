@@ -17,7 +17,7 @@
       "colorIdentity": [
         "W"
       ],
-      "text": "{T}: Add {W}.",
+      "text": "({T}: Add {W}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -53,7 +53,7 @@
       "colorIdentity": [
         "U"
       ],
-      "text": "{T}: Add {U}.",
+      "text": "({T}: Add {U}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -89,7 +89,7 @@
       "colorIdentity": [
         "B"
       ],
-      "text": "{T}: Add {B}.",
+      "text": "({T}: Add {B}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -125,7 +125,7 @@
       "colorIdentity": [
         "R"
       ],
-      "text": "{T}: Add {R}.",
+      "text": "({T}: Add {R}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -161,7 +161,7 @@
       "colorIdentity": [
         "G"
       ],
-      "text": "{T}: Add {G}.",
+      "text": "({T}: Add {G}.)",
       "abilities": [
         {
           "kind": "activated",
@@ -227,7 +227,7 @@
       ],
       "power": 2,
       "toughness": 2,
-      "text": "Vanilla 2/2."
+      "text": ""
     },
     {
       "id": "rune_mare",
@@ -266,7 +266,7 @@
     {
       "id": "sage_owl",
       "oracleId": "sage-owl-test-001",
-      "name": "Sage Owl",
+      "name": "Test Owl",
       "manaCost": "{1}{U}",
       "types": [
         "Creature"
@@ -279,7 +279,7 @@
       ],
       "power": 1,
       "toughness": 1,
-      "text": "Flying. When Sage Owl enters the battlefield, draw a card.",
+      "text": "Flying. When Test Owl enters the battlefield, draw a card.",
       "keywords": [
         "flying"
       ],
@@ -457,7 +457,7 @@
     {
       "id": "memoricide_dummy",
       "oracleId": "memoricide-dummy-test-001",
-      "name": "Colossal Dreadmaw",
+      "name": "Test Dreadmaw",
       "manaCost": "{4}{G}{G}",
       "types": [
         "Creature"
@@ -543,7 +543,7 @@
       ],
       "power": 2,
       "toughness": 4,
-      "text": "Reach.",
+      "text": "Reach (This creature can block creatures with flying.)",
       "keywords": [
         "reach"
       ]
@@ -635,7 +635,7 @@
     {
       "id": "soul_warden",
       "oracleId": "soul-warden-test-001",
-      "name": "Soul Warden",
+      "name": "Test Cleric",
       "manaCost": "{1}{W}",
       "types": [
         "Creature"

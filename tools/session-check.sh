@@ -16,7 +16,7 @@ git push -q --dry-run origin "HEAD:$branch" >/dev/null 2>&1 || die "push dry-run
 ci() { # $1 = full commit hash
   local out
   out=$(gh api "repos/$repo/commits/$1/check-runs?per_page=100" \
-    --jq '.check_runs | if length == 0 then "not run yet" else (map(select(.status != "completed")) | length) as $open
+    --jq '.check_runs | if length == 0 then "not run yet" elif all(.name | startswith("test") | not) then "no test run (a conflicted pull request gets only lint)" else (map(select(.status != "completed")) | length) as $open
       | (map(select(.status == "completed" and .conclusion != "success" and .conclusion != "skipped")) | map(.name) | join(",")) as $bad
       | if $bad != "" then "FAILED (" + $bad + ")" elif $open > 0 then "running" else "success (" + (length|tostring) + " runs)" end end' 2>/dev/null) || out="unreadable"
   echo "$out"

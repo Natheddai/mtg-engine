@@ -131,7 +131,7 @@ public static class HardeningTests
         using var doc = JsonDocument.Parse(DslCapabilities.ToJson());
         Assert.Equal(string.Join(",", DslVersion.Accepted),
             string.Join(",", doc.RootElement.GetProperty("dslAccepted").EnumerateArray().Select(e => e.GetString())));
-        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27,0.28,0.29,0.30,0.31,0.32,0.33,0.34,0.35,0.36,0.37,0.38,0.39,0.40,0.41", string.Join(",", DslVersion.Accepted));
+        Assert.Equal("0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,0.10,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.20,0.21,0.22,0.23,0.24,0.25,0.26,0.27,0.28,0.29,0.30,0.31,0.32,0.33,0.34,0.35,0.36,0.37,0.38,0.39,0.40,0.41,0.42", string.Join(",", DslVersion.Accepted));
         Assert.Equal(DslVersion.Supported, DslVersion.Accepted[^1]);
 
         // Accept: every table entry, plus PATCH tolerance and surrounding space.
@@ -140,14 +140,14 @@ public static class HardeningTests
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
         foreach (var v in new[] { "0.43", "1.0", "9.9", "1.5" })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.41 (need MAJOR 0, MINOR <= 41).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.42 (need MAJOR 0, MINOR <= 42).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));
         Assert.Equal("Card file rejected: missing schemaVersion (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(""));
 
         // Reject, NEW in 0.2.18: in range but no schema behind it (I9).
         foreach (var (v, mm) in new[] { ("0.0", "0.0"), ("0.0.3", "0.0"), ("0.-1", "0.-1") })
-            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.41 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.30, 0.31, 0.32, 0.33, 0.34, 0.35, 0.36, 0.37, 0.38, 0.39, 0.40, 0.41).", VersionError(v));
+            Assert.Equal($"Card file rejected: schemaVersion '{v}' not accepted by engine DSL 0.42 (no schema for {mm}; accepted: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.30, 0.31, 0.32, 0.33, 0.34, 0.35, 0.36, 0.37, 0.38, 0.39, 0.40, 0.41, 0.42).", VersionError(v));
     }
 
     [MtgTest]
@@ -538,7 +538,7 @@ public static class HardeningTests
             ["plains"] = "Plains — Basic Land — Plains\n({T}: Add {W}.)", // H1 (305.6): the intrinsic ability prints as Oracle reminder text, once
             ["grizzly"] = "Grizzly Bears {1}{G} — Creature — Bear",
             ["rune_mare"] = "Rune Mare {2}{W} — Creature — Horse\nWhen Rune Mare enters the battlefield, draw a card.",
-            ["sage_owl"] = "Sage Owl {1}{U} — Creature — Bird\nFlying.\nWhen Sage Owl enters the battlefield, draw a card.",
+            ["sage_owl"] = "Test Owl {1}{U} — Creature — Bird\nFlying.\nWhen Test Owl enters the battlefield, draw a card.",
             ["divination"] = "Divination {2}{U} — Sorcery\nDraw two cards.",
             ["murder"] = "Murder {1}{B}{B} — Instant\nDestroy target creature.",
             ["anthem_bearer"] = "Anthem Bearer {2}{W} — Creature — Soldier\nOther creatures you control get +1/+1.",
@@ -779,7 +779,7 @@ public static class HardeningTests
     [MtgTest]
     public static void Test_CheckCard_ExpectSpellDraws()
     {
-        string div = "{\"id\":\"divination\",\"oracleId\":\"div-test\",\"name\":\"Divination\",\"manaCost\":\"{2}{U}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":2}]}}";
+        string div = "{\"id\":\"divination\",\"oracleId\":\"div-test\",\"name\":\"Divination\",\"text\":\"Draw two cards.\",\"manaCost\":\"{2}{U}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":2}]}}";
         string o = OutcomeOf(CheckCard.RunJson(WithExpect(div, "{\"draws\":2}")), "divination");
         Assert.True(o.StartsWith("pass"), o);
         Assert.Contains(o, "expect ok (draws=2)");
@@ -791,7 +791,7 @@ public static class HardeningTests
     [MtgTest]
     public static void Test_CheckCard_ExpectTargetDestroyed()
     {
-        string mur = "{\"id\":\"murder\",\"oracleId\":\"mur-test\",\"name\":\"Murder\",\"manaCost\":\"{1}{B}{B}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":\"targetCreature\"}]}}";
+        string mur = "{\"id\":\"murder\",\"oracleId\":\"mur-test\",\"name\":\"Murder\",\"text\":\"Destroy target creature.\",\"manaCost\":\"{1}{B}{B}\",\"types\":[\"Instant\"],\"spell\":{\"targets\":\"targetCreature\",\"effects\":[{\"node\":\"destroy\",\"target\":\"targetCreature\"}]}}";
         string o = OutcomeOf(CheckCard.RunJson(WithExpect(mur, "{\"targetDestroyed\":true}")), "murder");
         Assert.True(o.StartsWith("pass"), o);
         Assert.Contains(o, "targetDestroyed=true");
@@ -819,7 +819,7 @@ public static class HardeningTests
     [MtgTest]
     public static void Test_CheckCard_ExpectUnknownKeyFails()
     {
-        string div = "{\"id\":\"divination\",\"oracleId\":\"div-test\",\"name\":\"Divination\",\"manaCost\":\"{2}{U}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":2}]}}";
+        string div = "{\"id\":\"divination\",\"oracleId\":\"div-test\",\"name\":\"Divination\",\"text\":\"Draw two cards.\",\"manaCost\":\"{2}{U}\",\"types\":[\"Sorcery\"],\"spell\":{\"targets\":\"none\",\"effects\":[{\"node\":\"draw\",\"target\":\"you\",\"count\":2}]}}";
         string o = OutcomeOf(CheckCard.RunJson(WithExpect(div, "{\"power\":99}")), "divination");
         Assert.True(o.StartsWith("fail"), o);
         Assert.Contains(o, "unknown expect key");
