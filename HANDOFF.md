@@ -23,7 +23,7 @@ Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see
 
 ## Open items <!-- budget 4300 -->
 One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (0.3.44, D79), O-31 (0.3.46, D81), O-50 (0.3.48, D83), O-54 (0.3.57, D91), O-40 (0.3.58, D92).
-- **O-61** E10's limits: D93. Not built: Banishing Slash (up to one target of several kinds, a token only if you control both), Underdark Rift (exile as a cost, "just beneath the top X"), one trigger giving one target +N/+N and a keyword, `dies` with "this or another".
+- **O-61** E10's limits: D93. Not built (report): Banishing Slash, Underdark Rift, +N/+N with a keyword on one target, `dies` with "this or another".
 - **O-60** E9b's limits (ward on a trigger, myriad): D92.
 - **O-59** E9a's limits: D91.
 - **O-58** E8b's limits: D90.
