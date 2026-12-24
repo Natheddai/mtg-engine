@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.66, ruling ENGINE-2026-12-24-cast-while-resolving: casting a spell while another resolves, sources that left play keep their colour, and attack costs with many symbols (schema v0.44, D100)
+## [Unreleased] — 0.3.67, ruling ENGINE-2026-12-24-left-over-cards: other ways to pay for a spell (overload, flashback, its mana value), and suggested payments that keep your life (schema v0.44, D101)
+- Winds of Abandon, Kentaro, Prismatic Strands: `reports/2026-12-24-93e500b.md`.
+
+## 0.3.66, ruling ENGINE-2026-12-24-cast-while-resolving: casting a spell while another resolves, sources that left play keep their colour, and attack costs with many symbols (schema v0.44, D100)
 - Rishkar's Expertise, Buster Sword; the Norn's Annex crash: `reports/2026-12-24-90e11ee.md`.
 
 ## 0.3.65, ruling ENGINE-2026-12-24-play-from-exile: playing cards from exile, and copied static and replacement abilities (schema v0.43, D99)
@@ -668,7 +671,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. From the code ma
 
 - I14: guard fails if `src/data/formats.json` is missing or differs from `Formats.EmbeddedJson` (the old
   try/catch hid a mismatch); I14 reworded. I1 bans ambient time/entropy; I6 IL walker. `only <substr>` runner mode.
-- Gate 2 (single-assembly) is build-only, recursive globs; CI skips `reports/`+`rulings/` pushes.
+- Gate 2 (single-assembly) is build-only, recursive globs; CI skips `reports/2026-12-24-93e500b.md`+`rulings/` pushes.
 - `tools/check-contract.sh`: every file in `contract/` byte-checked or allowlisted.
 - `rulings/` + report-header ritual; HANDOFF open items. Manifest unchanged.
 

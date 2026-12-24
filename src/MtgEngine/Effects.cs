@@ -2055,6 +2055,7 @@ public static class ReplacementEngine
     /// <summary>A damage replacement's source filter (`replaces.source`): null passes everything.</summary>
     private static bool SourcePasses(ReplacementEntry e, DamageDealtEvent dd, int controller, GameState state, CardDatabase cards)
     {
+        if (e.SourceColor is { } colour && DamageSourceView(dd, state, cards).Colors?.Contains(colour) != true) return false; // D101
         var sel = DefOf(e, cards)?.Source;
         if (sel == null) return true;
         return Selectors.Matches(sel, new Candidate(CandidateKind.Permanent, dd.SourceObjectId, DamageSourceView(dd, state, cards)),

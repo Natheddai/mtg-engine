@@ -414,9 +414,9 @@ public static class PlayerSurfaceTests
                 var pool = f.State.Players[pi].Mana;
                 foreach (var a in notAff)
                 {
-                    var cost = a.Type == PriorityActionType.CastSpell ? Costs.CastTotal(f.State, f.Cards, pi, a.CardObjectId)
-                        : Costs.SpellTotal(f.State, f.Cards, pi, f.Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty);
-                    if (pool.CanPay(cost)) r.Bad($"{at}: {a.DefinitionId} marked not affordable is paid after tapping every source (pool {pool})");
+                    bool paid = a.Type == PriorityActionType.CastSpell ? CastWaysTests.PoolPays(f, pi, a.CardObjectId, pool)
+                        : pool.CanPay(Costs.SpellTotal(f.State, f.Cards, pi, f.Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty));
+                    if (paid) r.Bad($"{at}: {a.DefinitionId} marked not affordable is paid after tapping every source (pool {pool})");
                 }
             }
             void Dfs(GameEngine f, int i)
@@ -510,6 +510,8 @@ public static class PlayerSurfaceTests
                     break;
                 case AbilityCostChoiceRequest ac:
                     res = f.SubmitDecision(new AbilityCostChoiceResponse(ac.RequestId, ac.PlayerIndex, 0)); break;
+                case AlternativeCostRequest wy: // D101: the first way that can be paid (none: the first, for its refusal)
+                    res = f.SubmitDecision(new AlternativeCostResponse(wy.RequestId, wy.PlayerIndex, Math.Max(0, wy.Options.ToList().FindIndex(o => o.Affordable)))); break;
                 case ChooseModesRequest cm: // D95: the first modes that can be chosen
                     res = f.SubmitDecision(new ChooseModesResponse(cm.RequestId, cm.PlayerIndex, cm.Options.Where(o => o.Legal).Take(cm.Least).Select(o => o.Index).ToImmutableArray())); break;
                 case ChooseXRequest xq: // D96: "affordable" means payable at X = 0
@@ -652,7 +654,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.22.0", PlayerApi.Version);
+        Assert.Equal("1.23.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

@@ -22,7 +22,7 @@ public sealed partial class GameEngine
 
     /// <summary>The "as chosen" view of a spell (601.2b, 700.2f): never the printed card where a stack item is read.</summary>
     private static ImmutableArray<SpellPart> PartsOf(CardDefinition def, ImmutableArray<Target> targets, CastChoices? choices)
-        => def.Modal is not { } modal ? ImmutableArray.Create(new SpellPart(def, targets))
+        => def.Modal is not { } modal ? ImmutableArray.Create(new SpellPart(AsCast(def, choices?.Way), targets))
             : choices?.Modes is not { } ms ? ImmutableArray<SpellPart>.Empty
             : ms.Select((m, i) => new SpellPart(modal.Modes[m].Spell!, choices.ModeTargets is { } mt ? mt[i] : ImmutableArray<Target>.Empty)).ToImmutableArray();
 
@@ -59,6 +59,7 @@ public sealed partial class GameEngine
         {
             c = _cast = c with { WayAsked = true };
             if (SpellChoice(player, cardId, def) is { } acq) { Pending = acq; return SubmitResult.Success(); } // E9a (118.9)
+            c = _cast!;
         }
         if (def.GiftsCard && !c.GiftAsked)
         {
@@ -71,7 +72,7 @@ public sealed partial class GameEngine
             if (c.Alternative != "free") { Pending = CastXRequest(player, cardId, def); return SubmitResult.Success(); }
             c = _cast = c with { X = 0 }; // 107.3b: cast without paying its mana cost
         }
-        if (def.Modal == null) return ChooseCastTargets(player, cardId, def, c.Alternative);
+        if (def.Modal == null) return ChooseCastTargets(player, cardId, def, _cast!.Alternative);
         var modes = c.Modes!.Value; var by = c.ModeTargets;
         for (int i = by.Length; i < modes.Length; i++)
         {
@@ -147,7 +148,8 @@ public sealed partial class GameEngine
     }
 
     /// <summary>What the cast in progress puts on the stack item, or null for a spell with no such choice (old logs keep their bytes).</summary>
-    private static CastChoices? ChoicesOf(PendingCast c) => c.Modes == null && c.GiftTo == null && c.X == null ? null : new CastChoices(c.Modes, c.Modes == null ? null : c.ModeTargets, c.GiftTo, c.X);
+    private static CastChoices? ChoicesOf(PendingCast c) => c.Modes == null && c.GiftTo == null && c.X == null && c.Alternative is not (Ways.Overload or Ways.Flashback) ? null
+            : new CastChoices(c.Modes, c.Modes == null ? null : c.ModeTargets, c.GiftTo, c.X, c.Alternative is Ways.Overload or Ways.Flashback ? c.Alternative : null);
 
     /// <summary>800.4a: a player left while modes, the gift or a mode's targets were being chosen: asked again from the live state. A promised opponent
     /// who left can't be the choice any more (601.2b), so the cast goes back (734.1).</summary>
@@ -155,10 +157,11 @@ public sealed partial class GameEngine
     {
         var c = _cast!;
         var def = Cards.Get(c.DefinitionId);
-        if (c.GiftTo == left || !HasLegalTargets(def, asked.PlayerIndex)
+        if (c.GiftTo == left || (c.WayAsked ? !HasLegalTargets(AsCast(def, c.Alternative), asked.PlayerIndex) : !SomeWay(asked.PlayerIndex, c.HandCardId, def))
             || c.Modes is { } ms && ms.Any(m => !ModeLegal(def.Modal!.Modes[m], asked.PlayerIndex, def, -1))
             || !c.ModeTargets.IsDefaultOrEmpty && c.ModeTargets.Where((ts, i) => ts.Any(t => ValidateTarget(def.Modal!.Modes[c.Modes!.Value[i]].Spell!, t, asked.PlayerIndex) != null)).Any()) { _cast = null; Pending = null; return; }
         if (asked is GiftRequest) _cast = c with { GiftAsked = false };
+        if (asked is AlternativeCostRequest) _cast = c with { WayAsked = false };
         ContinueCastChoices(asked.PlayerIndex, c.HandCardId, def);
     }
 
@@ -236,7 +239,7 @@ public sealed partial class GameEngine
 
     /// <summary>707.10, 700.2g, 702.174: a copy has the same modes, the same promised opponent, and its own targets for each mode.</summary>
     private CastChoices? CopiedChoices(StackItem copied, ImmutableArray<ImmutableArray<Target>>? byMode)
-        => (TestXAblation & XAblation.CopyForgets) != 0 && copied.Choices is { X: not null } noX ? noX with { X = 0 } : (TestModesAblation & ModesAblation.CopyForgets) != 0 ? null : byMode == null || copied.Choices == null ? copied.Choices : copied.Choices with { ModeTargets = byMode };
+        => Cwa(CastWaysAblation.CopyForgets) && copied.Choices is { Way: not null } noWay ? noWay with { Way = null } : (TestXAblation & XAblation.CopyForgets) != 0 && copied.Choices is { X: not null } noX ? noX with { X = 0 } : (TestModesAblation & ModesAblation.CopyForgets) != 0 ? null : byMode == null || copied.Choices == null ? copied.Choices : copied.Choices with { ModeTargets = byMode };
 
     // ------------------------------------------------------------------ the single pieces
     /// <summary>608.2h, 400.7: the creature "equipped creature" means as the ability resolves: the source's host now, or, if the source left the battlefield,

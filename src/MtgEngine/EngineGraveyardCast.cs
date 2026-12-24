@@ -61,12 +61,13 @@ public sealed partial class GameEngine
     /// <summary>The CastSpell offers for the player's graveyard permissions (never a land: cast only).</summary>
     private void AddGraveyardCastOffers(int pi, ImmutableArray<AvailableAction>.Builder avail)
     {
-        foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
+        // the cards a permission names, then those with flashback (702.34a), each once
+        foreach (int id in (State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Where(p => p.Player == pi && p.FromGraveyard && GraveyardCastAllowed(p.ObjectId, pi)).Select(p => p.ObjectId)
+            .Concat(State.Players[pi].Graveyard.Where(g => FlashbackOf(g, pi) != null)).Distinct().ToList())
         {
-            if (perm.Player != pi || !perm.FromGraveyard || !GraveyardCastAllowed(perm.ObjectId, pi)) continue;
-            if (!State.Objects.TryGetValue(perm.ObjectId, out var go) || !Cards.TryGet(go.DefinitionId, out var gdef) || gdef == null
-                || gdef.IsLand || !CastableNow(pi, gdef) || !SpellDiscardPayable(pi, gdef, perm.ObjectId)) continue; // 0.3.48 (D83)
-            avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, gdef.Id) { TargetsRequired = gdef.TargetsRequired });
+            if (!State.Objects.TryGetValue(id, out var go) || !Cards.TryGet(go.DefinitionId, out var gdef) || gdef == null
+                || gdef.IsLand || !CastableNow(pi, gdef, id) || !SpellDiscardPayable(pi, gdef, id)) continue; // 0.3.48 (D83)
+            avail.Add(new AvailableAction(PriorityActionType.CastSpell, id, gdef.Id) { TargetsRequired = gdef.TargetsRequired });
         }
     }
 }

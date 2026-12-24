@@ -430,7 +430,7 @@ public sealed partial class GameEngine
                 case AlternativeCostRequest aq when aq.Options.Any(o => o.Affordable): // E9a (601.2b): the first affordable way, {0} first
                     {
                         int w = aq.Options.TakeWhile(o => !o.Affordable).Count();
-                        run.Choose(aq.PlayerIndex, "601.2b", $"which cost to pay → {(aq.Options[w].Kind == "free" ? "{0}" : "the printed cost " + aq.Options[w].Cost)}");
+                        run.Choose(aq.PlayerIndex, "601.2b", $"which cost to pay → {aq.Options[w].Kind switch { Ways.Free => "{0}", Ways.Printed => "the printed cost " + aq.Options[w].Cost, Ways.ManaValue => $"{aq.Options[w].Cost}, its mana value", var k => $"its {k} cost{(aq.Options[w].Tap == null ? " " + aq.Options[w].Cost : "")}" }}");
                         resp = new AlternativeCostResponse(aq.RequestId, aq.PlayerIndex, w);
                         break;
                     }

@@ -75,6 +75,7 @@ public static class ModesTests
         for (int i = 0; i < 20 && eng.Pending is not (null or PriorityActionRequest); i++)
             switch (eng.Pending)
             {
+                case AlternativeCostRequest w: Ok(eng.SubmitDecision(new AlternativeCostResponse(w.RequestId, w.PlayerIndex, CastWaysTests.PickWay(w)))); break; // D101
                 case ChooseModesRequest m: Ok(eng.SubmitDecision(new ChooseModesResponse(m.RequestId, m.PlayerIndex, (modes ?? new[] { 0 }).ToImmutableArray()))); break;
                 case TriggerOrderRequest: TestHelpers.AutoHandleNonPriority(eng); break;
                 case ChooseXRequest x: Ok(eng.SubmitDecision(new ChooseXResponse(x.RequestId, x.PlayerIndex, SayX))); break;

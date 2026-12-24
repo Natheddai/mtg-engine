@@ -526,10 +526,17 @@ public sealed record Rejection(string Reason)
     public override string ToString() => Reason;
 }
 
-/// <summary>E9a (PlayerApi 1.13.0, D91; 118.9, 601.2b): one way to pay. Kind: "printed" | "free". Cost: the mana part before increases
+/// <summary>E9a (PlayerApi 1.13.0, D91; 118.9, 601.2b): one way to pay. Kind: "printed" | "free" | (1.23.0, D101) "manaValue" (generic mana equal to the
+/// spell's mana value) | "overload" (each instead of target: no targets) | "flashback" (from the graveyard; then exiled). Cost: the mana part before increases
 /// and reductions. PermittedBy: the permanent (or the card itself) that lets the player pay {0}. Affordable false is refused (I15).</summary>
 public sealed record AlternativeCostOption(string Kind, ManaCost Cost, bool Affordable,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PermittedBy = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PermittedBy = null)
+{
+    /// <summary>1.23.0 (D101): why this way can't be chosen now (Affordable is false): no legal target, nothing to tap, or too little mana.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WhyNot { get; init; }
+    /// <summary>1.23.0 (702.34a): the flashback cost is tapping one untapped permanent this selector (JSON) matches; asked after the targets when there are several.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Tap { get; init; }
+}
 /// <summary>E9a: which cost to pay, asked as an equip ability (SourceObjectId, AbilityIndex) or a spell (SpellObjectId) is announced. Cancelable.</summary>
 public sealed record AlternativeCostRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, ImmutableArray<AlternativeCostOption> Options)
     : DecisionRequest(RequestId, PlayerIndex, "AlternativeCost")

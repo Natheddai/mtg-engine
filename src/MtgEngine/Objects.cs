@@ -291,7 +291,8 @@ public sealed record ReplacementEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SourceObjectFilter = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RedirectTo = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ConsumedDealing = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecipientSelector = null // D95: with InsteadTarget "youAndGroup": the permanents (JSON), read when damage would be dealt (611.2c)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecipientSelector = null, // D95: with InsteadTarget "youAndGroup": the permanents (JSON), read when damage would be dealt
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceColor = null // D101 (609.7b): only damage from sources of this colour (a letter), read when it would be dealt; chosen as the spell resolved, so no definition has it (611.2c)
 );
 
 /// <summary>One active copy effect (CR 707; copy slice). Lives in

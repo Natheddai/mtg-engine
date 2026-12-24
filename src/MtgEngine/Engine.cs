@@ -46,6 +46,8 @@ internal sealed record PendingCast(int HandCardId, string DefinitionId, Immutabl
     /// <summary>D97 (702.51a): the permanents that will be tapped to pay, and what is left of LockedCost for the pool (null: all of it).</summary>
     public ImmutableArray<ConvokeOption> Convoke { get; init; } = ImmutableArray<ConvokeOption>.Empty;
     public ManaCost? CostLeft { get; init; }
+    /// <summary>D101 (702.34a): the permanent tapped as the flashback cost; it makes no mana for this cast.</summary>
+    public int? TapForCost { get; init; }
     /// <summary>D100 (608.2g): the resolving effect this cast belongs to, and what follows it; null for a cast made with priority.</summary>
     public PendingEffectChoice? For { get; init; }
 } // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
@@ -961,6 +963,8 @@ public sealed partial class GameEngine
                 return RunLookRest(lrt); // E8b
             case SearchFinishTail sft:
                 return RunSearchFinish(sft); // I
+            case ShuffleTail sht:
+                return RunShuffleTail(sht); // D101 (701.23i)
             case ExileTopTail ett:
                 return RunExileTopTail(ett); // D99
             case CloseGroupTail cgt:
@@ -1316,7 +1320,9 @@ public sealed partial class GameEngine
             MoveZone(sourceObjectId, Zone.Exile, causeStack, "716.3d: adventure resolved", tail: new AdventureExileTail(controller, sourceObjectId, tail ?? NoTail.Instance));
             return;
         }
-        MoveZone(sourceObjectId, Zone.Graveyard, causeStack, reason, tail: tail);
+        // D101 (702.34a, Wizards 2021-03-19): a spell cast with flashback is exiled however it leaves the stack. The one place a spell leaves it from.
+        bool flashback = o is { Zone: Zone.Stack } && !Cwa(CastWaysAblation.NoFlashbackExile) && State.Stack.Any(it => it.Kind == StackItemKind.Spell && it.SourceObjectId == sourceObjectId && it.Choices?.Way == Ways.Flashback);
+        MoveZone(sourceObjectId, flashback ? Zone.Exile : Zone.Graveyard, causeStack, reason, tail: tail);
     }
 
     // ============ public actions ============
@@ -1452,7 +1458,9 @@ public sealed partial class GameEngine
         {
             var during = _cast.For;
             if (asksL) _cast = null; // the spell never became cast; its card left the game
-            else if (asked is ChooseModesRequest or GiftRequest or ChooseXRequest or TargetSelectionRequest { Mode: not null } || _cast.GiftTo == L) RecheckChoicesAfterLeave(L, asked!); // D95
+            else if (_cast is { Alternative: Ways.Flashback, TapForCost: null } fc && Cards.Get(fc.DefinitionId) is { Flashback.Tap: not null } fd && TapCostOptions(asked!.PlayerIndex, fd).IsEmpty) _cast = null; // D101: nothing left to tap (734.1)
+            else if (asked is AbilityCostChoiceRequest { CostKind: "tap" }) ContinueCastCosts(asked.PlayerIndex, _cast.HandCardId, Cards.Get(_cast.DefinitionId), _cast.Targets);
+            else if (asked is ChooseModesRequest or GiftRequest or ChooseXRequest or AlternativeCostRequest or TargetSelectionRequest { Mode: not null } || _cast.GiftTo == L) RecheckChoicesAfterLeave(L, asked!); // D95
             else { Pending = RecheckTargets(asked!, () => _cast = null); RecheckPaymentAfterLeave(); }
             if (during != null && _cast == null && Pending == null) { ran = true; FreeCastAfterLeave(during, L); } // D100: back to its question, not to priority
         }
@@ -1536,7 +1544,7 @@ public sealed partial class GameEngine
         else if (_search != null)
         {
             var st = _search;
-            if (st.Searcher == L) { _search = null; ran = true; RunTail(st.Tail, null); } // INT-11: the search does nothing, the rest runs
+            if (st.Searcher == L) { _search = null; ran = true; if (st.Group is { } gs) NextLandSearch(gs); else RunTail(st.Tail, null); } // INT-11: the search does nothing, the rest runs
             else Pending = asked; // C ≠ L: the searcher's own library and found cards are unchanged (O-21, Q2)
         }
         else if (_pendingReplacement != null)
@@ -1599,7 +1607,7 @@ public sealed partial class GameEngine
         => req == null ? 0 : req.Options.Count(o => o.Type == TargetType.Player ? AliveCheck(o.Id)
             : o.Type == TargetType.StackItem ? StackHas(o.Id) : State.Objects.ContainsKey(o.Id));
     private int CopyTargetsNeeded(PendingCopyChoice cc)
-        => cc.Count ?? (cc.ByMode != null ? 1 : Cards.TryGet(cc.CopiedDefinitionId, out var d) && d != null ? d.TargetsRequired : 0);
+        => cc.Count ?? (cc.ByMode != null ? 1 : Cards.TryGet(cc.CopiedDefinitionId, out var d) && d != null ? d.TargetsRequired : 0); // an overloaded spell never comes here: its copy asks nothing
 
     private DecisionRequest ReissueCopyChoice(ChooseCopyTargetsRequest c)
     {
@@ -2469,7 +2477,7 @@ public sealed partial class GameEngine
         // 716.3d, 601.3: from exile only with this player's permission; as an Adventure only if they may play the card (D99, 701.18b).
         bool fromExile = State.Exile.Contains(handCardId) && PlayableOutsideHand(req.PlayerIndex, handCardId) is var may && (asAdventure ? may.Adventure : may.Spell);
         // 0.3.42 (§6, 601.3): or from a graveyard, with this player's permission (Norika); never as an Adventure.
-        bool fromGraveyard = !asAdventure && GraveyardCastAllowed(handCardId, req.PlayerIndex);
+        bool fromGraveyard = !asAdventure && (GraveyardCastAllowed(handCardId, req.PlayerIndex) || FlashbackOf(handCardId, req.PlayerIndex) != null); // or by its flashback (702.34a)
         // CZ (903.8): a commander its owner owns, from the command zone (never as an Adventure: not in this slice).
         bool fromCommand = !asAdventure && State.Command.Contains(handCardId) && ho.CommanderKey != null && ho.OwnerIndex == req.PlayerIndex;
         if (State.Command.Contains(handCardId) && !fromCommand)
@@ -2491,7 +2499,8 @@ public sealed partial class GameEngine
         if (!CanCastNow(req.PlayerIndex, def))
             return SubmitResult.Fail($"{def.Name} cannot be cast now: sorcery speed requires your main phase with an empty stack (307.1).");
         if (CastProhibited(req.PlayerIndex) is string cpw) return SubmitResult.Fail($"{def.Name} can't be cast: {cpw}"); // 0.3.42 (§4; 101.2, I15)
-        if (!HasLegalTargets(def, req.PlayerIndex)) // 0.3.49: "any number" may be zero (601.2c); 700.2a: enough modes that can be chosen
+        var ways = WaysToCast(req.PlayerIndex, handCardId, def); // D101: each way with its own targets and price
+        if (!ways.Any(w => HasLegalTargets(AsCast(def, w.Kind), req.PlayerIndex))) // 0.3.49: "any number" may be zero (601.2c); 700.2a: enough modes that can be chosen
             return SubmitResult.Fail($"{def.Name} needs a legal target but none exist; cannot cast (601.2).");
         if (!SpellDiscardPayable(req.PlayerIndex, def, handCardId)) // 0.3.48 (D83; 601.2h, I15): nothing staged, this request stays pending
             return SubmitResult.Fail(SpellDiscardRefusal(req.PlayerIndex, def, handCardId));
@@ -2500,10 +2509,14 @@ public sealed partial class GameEngine
         // target's total unless a target-dependent reduction applies (ruling 0848ff3 Q2); then the chosen target is checked.
         _cast = null; // E9a: no answer yet
         if ((TestTreasureAblation & TreasureAblation.NoRefusal) == 0
-            && TotalCastCost(def, ImmutableArray<Target>.Empty, req.PlayerIndex, handCardId) is var startCost
-            && !CastAffordable(req.PlayerIndex, def, startCost, out var refPool, out var refSources)
-            && !(def.MayTarget && Costs.TargetDependentReduction(State, Cards, req.PlayerIndex, def)))
+            && ways.All(w => WhyNotWay(req.PlayerIndex, handCardId, def, w) != null))
+        {
+            if (ways.FirstOrDefault(w => WhyNotWay(req.PlayerIndex, handCardId, def, w, priced: false) == null) is not { } way)
+                return SubmitResult.Fail($"{def.Name} can't be cast now: {string.Join("; ", ways.Select(w => $"{w.Kind}: {WhyNotWay(req.PlayerIndex, handCardId, def, w, priced: false)}"))}.");
+            var startCost = WayTotal(req.PlayerIndex, handCardId, def, way.Kind);
+            CastAffordable(req.PlayerIndex, def, startCost, out var refPool, out var refSources);
             return SubmitResult.Fail(CantPayMessage($"cast {def.Name}", startCost, refPool, refSources));
+        }
         _cast = new PendingCast(handCardId, def.Id, ImmutableArray<Target>.Empty, false);
         return ContinueCastChoices(req.PlayerIndex, handCardId, def); // 601.2b: modes, the way to pay (E9a), the gift; then the targets
     }
@@ -2511,7 +2524,7 @@ public sealed partial class GameEngine
     /// <summary>601.2c on: the targets, then the costs. <paramref name="way"/>: the answered alternative cost (E9a), null when none was asked.</summary>
     private SubmitResult ChooseCastTargets(int player, int handCardId, CardDefinition def, string? way)
     {
-        if (def.NeedsTargets)
+        if (AsCast(def, way).NeedsTargets) // 702.96a: an overloaded spell has none
         {
             var options = LegalTargetOptions(def, player);
             _cast = _cast! with { Alternative = way };
@@ -2620,7 +2633,7 @@ public sealed partial class GameEngine
         => Costs.SpellTotal(State, Cards, caster, def, targets,
             (TestCzAblation & CzAblation.PerObjectCount) != 0 && CommanderKeyIfInCommandZone(cardId) != cardId ? (CommanderKeyIfInCommandZone(cardId) is null ? null : -1)
             : CommanderKeyIfInCommandZone(cardId), cardId,
-            _cast is { Alternative: { } way } pc && pc.HandCardId == cardId ? way == "free" : FreeSpell(caster, def), x ?? (_cast is { } xc && xc.HandCardId == cardId ? xc.X ?? 0 : 0)); // D96: the chosen X, 0 before it is asked // E9a: before the answer, the cheapest allowed way
+            _cast is { Alternative: { } way } pc && pc.HandCardId == cardId ? way : FreeSpell(caster, def) ? Ways.Free : null, x ?? (_cast is { } xc && xc.HandCardId == cardId ? xc.X ?? 0 : 0)); // D96: the chosen X, 0 before it is asked // E9a: before the answer, the cheapest allowed way
 
     /// <summary>CZ (903.8): the commander key of a card being cast from the command zone (null otherwise).</summary>
     private int? CommanderKeyIfInCommandZone(int cardId)
@@ -2632,7 +2645,7 @@ public sealed partial class GameEngine
         var pool = State.Players[playerIndex].Mana;
         if (_cast != null) _cast = _cast with { LockedCost = cost }; // 601.2f: the total is locked in here (walkthrough §4)
         // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged with the cast).
-        if (_cast is { ManaSources: null } && !cost.IsZero && (!pool.CanPay(cost, SpendLegal(playerIndex, def)) || !ConvokeOptions(playerIndex, def, cost).IsEmpty) && SourcesRequest(playerIndex, cost, null, handCardId, null, null, def) is { } sr)
+        if (_cast is { ManaSources: null } && !cost.IsZero && (!pool.CanPay(cost, SpendLegal(playerIndex, def)) || !ConvokeOptions(playerIndex, def, cost).IsEmpty) && SourcesRequest(playerIndex, cost, TapReserved, handCardId, null, null, def) is { } sr)
         {
             Pending = sr;
             return SubmitResult.Success();
@@ -2668,7 +2681,7 @@ public sealed partial class GameEngine
         _castReversed = false;
         var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom,
             ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles) // 0.3.42: the halves chosen now are kept
-            { DiscardIds = (TestSpellDiscardAblation ? null : _cast.DiscardIds) ?? ImmutableArray<int>.Empty, Choices = ChoicesOf(_cast), Convoke = _cast.Convoke }; // 0.3.48 (D83): paid first (601.2h)
+            { DiscardIds = (TestSpellDiscardAblation ? null : _cast.DiscardIds) ?? ImmutableArray<int>.Empty, Choices = ChoicesOf(_cast), Convoke = _cast.Convoke, TapForCost = _cast.TapForCost }; // 0.3.48 (D83): paid first (601.2h)
         var sources = _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty;
         if (_cast.For is { } during)
         { // D100: the rest of the list runs inside this commit and may ask again, or start another cast, so nothing staged is left behind and nothing is read back
@@ -2704,7 +2717,8 @@ public sealed partial class GameEngine
         {
             if (!CastStillPayable(t, def)) return ReverseCast(t);
             foreach (var c in t.Convoke) Append(new ObjectTappedEvent(0, c.ObjectId, true)); // 702.51a, 601.2h: after the mana abilities; no mana
-            t = t with { Checked = true, Convoke = ImmutableArray<ConvokeOption>.Empty };
+            if (t.TapForCost is int tap) Append(new ObjectTappedEvent(0, tap, true)); // D101 (702.34a): once, however often a waiting cost brings the payment back here
+            t = t with { Checked = true, Convoke = ImmutableArray<ConvokeOption>.Empty, TapForCost = null };
         }
         else if (!CasterAndCardThere(t) && !Cfa(CastFreeAblation.NoSecondLook)) return ReverseCast(t); // D100 (800.4a): the caster left while a cost waited on a replacement choice
         // 0.3.48 (D83; 601.2h, 701.9a): the discard cost first, one card at a time, each a routed move (I6) that may pause on a replacement;
@@ -3703,8 +3717,8 @@ public sealed partial class GameEngine
         => TurnStructure.IsMainPhase(State.Step) && State.Stack.IsEmpty && player == State.ActivePlayer;
 
     /// <summary>Sorcery-speed check with flash (702.8): flash cards cast any time an instant could.</summary>
-    private bool CastableNow(int player, CardDefinition def)
-        => CanCastNow(player, def) && CastProhibited(player) == null && (def.Modal != null ? HasLegalTargets(def, player) : !(def.NeedsTargets && LegalTargetOptions(def, player).IsEmpty)); // 0.3.42 (§4)
+    private bool CastableNow(int player, CardDefinition def, int cardId)
+        => CanCastNow(player, def) && CastProhibited(player) == null && SomeWay(player, cardId, def); // 0.3.42 (§4); D101: each way with its own targets
 
     private bool CanCastNow(int player, CardDefinition def)
     {
@@ -4442,9 +4456,9 @@ public sealed partial class GameEngine
             CardDefinition def;
             try { def = Cards.Get(ho.DefinitionId); } catch { continue; }
             if (def.IsLand) continue;
-            if (def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv))
+            if (def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv, hid))
                 avail.Add(new AvailableAction(PriorityActionType.CastAdventure, hid, adv.Id) { TargetsRequired = AdventureTargetsOffered(adv, def) }); // F: 716.3, 716.3a (the Adventure's own timing/targets)
-            if (!CastableNow(pi, def)) continue;
+            if (!CastableNow(pi, def, hid)) continue;
             if (!SpellDiscardPayable(pi, def, hid)) continue; // 0.3.48 (D83; 601.2h, I15): a discard cost the hand can't pay
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, hid, def.Id) { TargetsRequired = def.TargetsRequired });
         }
@@ -4454,7 +4468,7 @@ public sealed partial class GameEngine
         foreach (var cid in State.Command)
         {
             if (!State.Objects.TryGetValue(cid, out var co) || co.CommanderKey == null || co.OwnerIndex != pi) continue;
-            if (!Cards.TryGet(co.DefinitionId, out var cdef) || cdef == null || cdef.IsLand || !CastableNow(pi, cdef) || !SpellDiscardPayable(pi, cdef, cid)) continue;
+            if (!Cards.TryGet(co.DefinitionId, out var cdef) || cdef == null || cdef.IsLand || !CastableNow(pi, cdef, cid) || !SpellDiscardPayable(pi, cdef, cid)) continue;
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, cid, cdef.Id) { TargetsRequired = cdef.TargetsRequired });
         }
         foreach (var bid in State.Battlefield)
@@ -5186,7 +5200,7 @@ public sealed partial class GameEngine
                     if (def.CopyNewTargets == "choose" && tst.Choices?.Modes != null
                         && AskModalCopyTargets(new PendingCopyChoice(0, top.ControllerIndex, top.StackId, top.SourceObjectId, tst.StackId, tst.DefinitionId, cstail), tst)) return; // 700.2g
                     if (def.CopyNewTargets == "choose"
-                        && Cards.TryGet(tst.DefinitionId, out var copiedDef) && copiedDef != null
+                        && Cards.TryGet(tst.DefinitionId, out var printedDef) && printedDef != null && AsCast(printedDef, tst.Choices?.Way) is var copiedDef // 702.96b: a copy of an overloaded spell has no targets
                         && copiedDef.TargetsRequired > 0 && !(copiedDef.AnyNumberOfTargets && tst.Targets.IsEmpty)) // 601.2c, 707.10c: as many targets as it has, never more
                     {
                         var options = LegalTargetOptions(copiedDef, top.ControllerIndex);

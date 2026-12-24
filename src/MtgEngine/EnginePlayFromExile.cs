@@ -75,9 +75,9 @@ public sealed partial class GameEngine
             var may = PlayableOutsideHand(pi, perm.ObjectId);
             if (!may.Spell || !State.Objects.TryGetValue(perm.ObjectId, out var xo) || !Cards.TryGet(xo.DefinitionId, out var def) || def == null) continue;
             if (def.IsLand) { if (may.Land && landNow) avail.Add(new AvailableAction(PriorityActionType.PlayLand, perm.ObjectId, def.Id)); continue; }
-            if (may.Adventure && def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv))
+            if (may.Adventure && def.AdventureId is string advId && Cards.TryGet(advId, out var adv) && adv != null && CastableNow(pi, adv, perm.ObjectId))
                 avail.Add(new AvailableAction(PriorityActionType.CastAdventure, perm.ObjectId, adv.Id) { TargetsRequired = AdventureTargetsOffered(adv, def) });
-            if (CastableNow(pi, def) && SpellDiscardPayable(pi, def, perm.ObjectId))
+            if (CastableNow(pi, def, perm.ObjectId) && SpellDiscardPayable(pi, def, perm.ObjectId))
                 avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, def.Id) { TargetsRequired = def.TargetsRequired });
         }
     }

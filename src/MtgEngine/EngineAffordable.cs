@@ -193,14 +193,19 @@ public sealed partial class GameEngine
         return new PaymentPlan(plan, taps.ToImmutable());
     }
 
-    /// <summary>0.3.42 (D77, change 5): the suggested sources for a cost with Phyrexian symbols pay every half in mana when the
-    /// sources can; otherwise, when the pool can already pay with life, none (the payment then takes life); otherwise the plan with
-    /// life. For a cost without Phyrexian symbols this is <see cref="PlanFor"/> (life never matters there).</summary>
+    /// <summary>TEST-ONLY ablation (0.3.67): the payer's whole life may be planned, as before 0.3.67 (as few sources as possible, the rest as life).</summary>
+    internal static bool TestLifeBeforeMana { get; set; }
+
+    /// <summary>0.3.42 (D77, change 5); 0.3.67 (D101): the suggested sources for a cost with Phyrexian symbols take the least life the pool and the sources allow (none when
+    /// mana pays every symbol), then as few sources as that needs. The payment itself pays symbols with mana first, so it takes exactly that life. For a cost without
+    /// Phyrexian symbols this is <see cref="PlanFor"/> (life never matters there).</summary>
     private PaymentPlan? PlannedPreferringMana(ManaPool pool, ManaCost cost, List<PlanSource> sources, int life)
     {
         if (WholePlan(pool, cost, sources) is { } manaOnly) return manaOnly;
-        if (life <= 0 || !cost.HasPhyrexian) return null;
-        return pool.CanPay(cost, p => !p.Restricted, life) ? new PaymentPlan(ImmutableArray<ManaStep>.Empty, ImmutableArray<ConvokeOption>.Empty) : WholePlan(pool, cost, sources, life);
+        if (life <= 0 || !cost.HasPhyrexian || !Feasible(pool, cost, sources, life)) return null;
+        int no = 0, yes = Math.Min(life, 2 * cost.HybridSymbols.Count); // 107.4f: 2 life a symbol; more life never pays less, so halve the gap
+        while (yes - no > 1) { int mid = (no + yes) / 2; if (Feasible(pool, cost, sources, mid)) yes = mid; else no = mid; }
+        return WholePlan(pool, cost, sources, TestLifeBeforeMana ? life : yes);
     }
 
     /// <summary>Price one action (PLAYER_API.md §4): Payable against the pool, Affordable with the {T}-only and sacrifice-self sources, and a plan when
@@ -208,7 +213,7 @@ public sealed partial class GameEngine
     private AvailableAction Priced(AvailableAction a, ManaCost total, ManaPool pool, List<PlanSource> sources, int life = 0)
     {
         if (pool.CanPay(total, p => !p.Restricted, life)) return a with { Payable = true, Affordable = true };
-        var plan = PlanFor(pool, total, sources, life);
+        var plan = PlannedPreferringMana(pool, total, sources, life)?.Mana;
         return plan is { } pl ? a with { Payable = false, Affordable = true, ManaPlan = pl } : a with { Payable = false, Affordable = false };
     }
 
@@ -224,8 +229,7 @@ public sealed partial class GameEngine
             switch (a.Type)
             {
                 case PriorityActionType.CastSpell:
-                    res.Add(Priced(a, Costs.CastTotal(State, Cards, pi, a.CardObjectId, FreeSpell(pi, Cards.Get(a.DefinitionId))), pool.HasTagged ? pool.Flatten(SpendLegal(pi, Cards.Get(a.DefinitionId))) : pool, WithConvoke(pi, Cards.Get(a.DefinitionId), all),
-                        State.Players[pi].Life)); // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life
+                    res.Add(PricedByWay(a, pi, all)); // 0.3.42 (D77): a spell's Phyrexian symbols may be paid with life; D101: the easiest way
                     break;
                 case PriorityActionType.CastAdventure:
                     res.Add(Priced(a, Costs.SpellTotal(State, Cards, pi, Cards.Get(a.DefinitionId), ImmutableArray<Target>.Empty),

@@ -35,8 +35,8 @@ public static class AttackCostManyTests
         var q = Ask(eng, Bears(eng));
         Assert.Equal(Repeat("{W/P}", 40), q.Cost.ToString(), "{W/P} for each of the 40 attackers");
         Assert.True(!q.Suggested.IsEmpty, "sources suggested");
-        // The suggestion leaves out every source that life can stand in for (D77), here down to 0 life: this player taps all 32.
-        Assert.Equal(30, q.Suggested.Length, "the fewest sources that pay with 20 life");
+        // 0.3.67 (D101): the suggestion takes the least life, so it uses all 32 (it used to suggest 30 and pay 20 life, down to 0).
+        Assert.Equal(32, q.Suggested.Length, "every source, so the least life");
         LeaveForced.Ok(eng.SubmitDecision(new AttackCostResponse(q.RequestId, 0, Enumerable.Range(0, q.Options.Length).ToImmutableArray())));
         clock.Stop();
         Assert.True(clock.Elapsed.TotalSeconds < 20, $"offered and paid quickly ({clock.Elapsed.TotalSeconds:0.0} s)"); // 2^40 ways never ended

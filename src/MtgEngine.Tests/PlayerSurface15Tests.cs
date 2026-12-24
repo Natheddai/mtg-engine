@@ -92,7 +92,7 @@ public static class PlayerSurface15Tests
                 var f = eng.TestFork();
                 if (!f.SubmitDecision(new PriorityActionResponse(pr.RequestId, pr.PlayerIndex, a.Type, a.CardObjectId, a.AbilityIndex)).Ok) continue;
                 // E9a (601.2b): which cost to pay is asked before targets (601.2c); the count is of the next target request, whichever is chosen.
-                var next = new List<GameEngine> { f };
+                var next = new List<(GameEngine G, int Says)> { (f, a.TargetsRequired) };
                 if (f.Pending is AlternativeCostRequest alt)
                 {
                     next.Clear();
@@ -101,16 +101,16 @@ public static class PlayerSurface15Tests
                         if (!alt.Options[o].Affordable) continue;
                         var g = f.TestFork();
                         Assert.True(g.SubmitDecision(new AlternativeCostResponse(alt.RequestId, alt.PlayerIndex, o)).Ok, $"{at}: {a.DefinitionId}: affordable option {o} accepted");
-                        next.Add(g); costAsked++;
+                        next.Add((g, alt.Options[o].Kind == Ways.Overload ? 0 : a.TargetsRequired)); costAsked++; // D101: an overloaded spell has no targets (702.96a), PLAYER_API 4r
                     }
                 }
-                foreach (var g in next)
+                foreach (var (g, says) in next)
                 {
                     // D96 (601.2b): X too is asked before targets.
                     if (g.Pending is ChooseXRequest xq) { Assert.True(g.SubmitDecision(new ChooseXResponse(xq.RequestId, xq.PlayerIndex, 0)).Ok, $"{at}: {a.DefinitionId}: X = 0 accepted"); xAsked++; }
                     int asked = g.Pending is TargetSelectionRequest or AbilityTargetsRequest ? 1 : 0;
                     taken++; targeted += asked;
-                    if (asked != a.TargetsRequired && bad.Count < 5) bad.Add($"{at}: {a.Type} {a.DefinitionId} says {a.TargetsRequired}, next request {g.Pending?.GetType().Name}");
+                    if (asked != says && bad.Count < 5) bad.Add($"{at}: {a.Type} {a.DefinitionId} says {says}, next request {g.Pending?.GetType().Name}");
                 }
             }
         }, every: 11, fuzzSeeds: 16, deckSeeds: 6);

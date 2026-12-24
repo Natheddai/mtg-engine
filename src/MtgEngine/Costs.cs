@@ -32,7 +32,7 @@ public static class Costs
     /// for an Adventure) with <paramref name="targets"/>: printed cost, cost modifiers (static ones on the battlefield and the
     /// card's own self modifier), then ward of targeted opponents' permanents.</summary>
     public static ManaCost SpellTotal(GameState state, CardDatabase cards, int caster, CardDefinition def, ImmutableArray<Target> targets,
-        int? commanderKey = null, int? castId = null, bool free = false, int x = 0)
+        int? commanderKey = null, int? castId = null, string? way = null, int x = 0)
     {
         var inc = new List<ManaCost>();
         var red = new List<ManaCost>();
@@ -55,7 +55,7 @@ public static class Costs
         if (def.SelfCostModifier is CostModifierDef self && TurnHolds(self, caster, state))
             (self.Increases ? inc : red).Add(AmountOf(self, castId ?? -1, caster, state, cards)); // "you" = the caster (the spell's controller)
         // E9a (118.9d): an alternative cost replaces the mana cost only; the tax, increases, and reductions still apply to {0}.
-        var printed = free ? ManaCost.Zero : AtX(def.Cost ?? ManaCost.Zero, x); // 107.3a-b: the chosen X is part of the cost before increases and reductions; without the mana cost it is 0
+        var printed = way is null or Ways.Printed ? AtX(def.Cost ?? ManaCost.Zero, x) : BaseOf(def, way); // 107.3a-b: the chosen X is part of the cost before increases and reductions; without the mana cost it is 0
         // CZ (903.8, 601.2f): the commander tax is an additional cost: added to the base before increases and reductions, so the
         // floor applies to the sum and a generic reduction can lower the tax.
         var tax = commanderKey is int key ? CommanderTax(state, caster, key) : ManaCost.Zero;
@@ -63,6 +63,16 @@ public static class Costs
             return Add(Modified(printed, inc, red), tax);
         return Modified(Add(printed, tax), inc, red);
     }
+
+    /// <summary>118.9 (D101): the cost each way of casting starts from, before the tax, increases and reductions (118.9d). It never changes the spell's mana cost (118.9c).</summary>
+    internal static ManaCost BaseOf(CardDefinition def, string way) => way switch
+    {
+        Ways.Free => ManaCost.Zero,
+        Ways.ManaValue => ManaCost.Zero with { Generic = (def.Cost ?? ManaCost.Zero).Total }, // 202.3
+        Ways.Overload => def.OverloadCost ?? throw new InvalidOperationException($"{def.Id} has no overload cost"),
+        Ways.Flashback => (def.Flashback ?? throw new InvalidOperationException($"{def.Id} has no flashback")).Mana ?? ManaCost.Zero, // tapping is no mana
+        _ => def.Cost ?? ManaCost.Zero,
+    };
 
     /// <summary>0.3.40 (D75, ruling 0848ff3 Q2): whether a cost reduction whose `targeting` depends on the spell's targets applies to
     /// this spell (a battlefield modifier, read as SpellTotal reads it, or its own modifier). Then the untargeted total is not a lower
@@ -90,11 +100,11 @@ public static class Costs
 
     /// <summary>CZ: the untargeted total for <paramref name="caster"/> to cast card object <paramref name="cardId"/> from where it
     /// is (the tax when it is a commander in the command zone). For drivers and checkers; the engine's own path is the same.</summary>
-    public static ManaCost CastTotal(GameState state, CardDatabase cards, int caster, int cardId, bool free = false)
+    public static ManaCost CastTotal(GameState state, CardDatabase cards, int caster, int cardId, string? way = null)
     {
         var o = state.Objects[cardId];
         int? key = state.Command.Contains(cardId) ? o.CommanderKey : null;
-        return SpellTotal(state, cards, caster, cards.Get(o.DefinitionId), ImmutableArray<Target>.Empty, key, cardId, free);
+        return SpellTotal(state, cards, caster, cards.Get(o.DefinitionId), ImmutableArray<Target>.Empty, key, cardId, way);
     }
 
     /// <summary>CZ (903.8): {2} for each previous time <paramref name="caster"/> cast commander card <paramref name="key"/> from the

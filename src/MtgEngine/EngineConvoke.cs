@@ -147,6 +147,7 @@ public sealed partial class GameEngine
         if ((TestConvokeAblation & ConvokeAblation.NoLastLook) != 0) return true;
         if (!State.Players[t.Player].IsAlive || !State.Objects.ContainsKey(t.HandCardId)) return false;
         if (!t.Convoke.IsEmpty && (TapRuleOf(def) is not { } rule || !t.Convoke.All(c => TapMask(t.Player, rule, c.ObjectId) is int m && (c.Pays is not { } col || (m & 1 << (int)col) != 0)))) return false;
+        if (t.TapForCost is int tap && !TapCostOptions(t.Player, def).Contains(tap)) return false; // D101: sacrificed for mana, or gone with its owner
         if (t.Cost.IsZero || State.Players[t.Player].Mana.Pay(t.Cost, t.GenericFrom, t.HybridAs, t.FromPiles, SpendRank(t.Player, def), State.Players[t.Player].Life) != null) return true;
         return !MayFallShort(t); // else an engine bug, which the payment itself reports (I15 fail-hard)
     }
