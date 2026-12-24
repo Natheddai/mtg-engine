@@ -161,7 +161,9 @@ public sealed record LastKnownInfo(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Subtypes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsToken = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<AttachmentInfo>? Attachments = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AttachedTo = null // 608.2h: the permanent it was attached to (Umezawa's Jitte, 2005-02-01)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AttachedTo = null, // 608.2h: the permanent it was attached to (Umezawa's Jitte, 2005-02-01)
+    // D100 (608.2h, 113.7a): the colours it had, only when they were not the printed ones of DefinitionId (a copy, a layer-5 effect).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? Colors = null
 );
 
 /// <summary>E1: one object attached to a departed host, as it was immediately before the event (603.10a).</summary>

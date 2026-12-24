@@ -70,6 +70,32 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
         return result;
     }
 
+    /// <summary>0.3.66 (D100): <see cref="Resolutions"/> without the repeats, in the same order. Two answers that differ only in which of
+    /// several identical symbols takes which half cost the same mana and the same life, so only the first of them is listed: among
+    /// identical symbols the first halves come first. n identical symbols give n + 1 ways, not 2^n (Norn's Annex and 40 attackers).
+    /// The first payable one is the one <see cref="Resolutions"/> gives.</summary>
+    public IEnumerable<(ManaCost Cost, ImmutableArray<string> HybridAs)> DistinctResolutions()
+    {
+        if (TestEveryResolution) return Resolutions();
+        var hs = HybridSymbols;
+        // the previous identical symbol of each symbol (-1: none)
+        var before = Enumerable.Range(0, hs.Count).Select(i => Enumerable.Range(0, i).LastOrDefault(j => string.Equals(hs[j].Symbol, hs[i].Symbol, StringComparison.OrdinalIgnoreCase), -1)).ToArray();
+        return From(0, Concrete, ImmutableArray<string>.Empty);
+        IEnumerable<(ManaCost, ImmutableArray<string>)> From(int i, ManaCost acc, ImmutableArray<string> chosen)
+        {
+            // a run of symbols with only one half left to take is walked here, so a long cost isn't a deep chain of iterators
+            bool First(int k) => before[k] < 0 || chosen[before[k]] == hs[before[k]].Symbol.Split('/')[0];
+            while (i < hs.Count && !First(i)) { acc = AddPlain(acc, hs[i].Second); chosen = chosen.Add(hs[i].Symbol.Split('/')[1]); i++; }
+            if (i == hs.Count) { yield return (acc, chosen); yield break; }
+            var parts = hs[i].Symbol.Split('/');
+            foreach (var r in From(i + 1, AddPlain(acc, hs[i].First), chosen.Add(parts[0]))) yield return r;
+            foreach (var r in From(i + 1, AddPlain(acc, hs[i].Second), chosen.Add(parts[1]))) yield return r;
+        }
+    }
+
+    /// <summary>Ablation (D100): every resolution, repeats included, as before 0.3.66.</summary>
+    [ThreadStatic] internal static bool TestEveryResolution;
+
     /// <summary>The concrete cost for one half named per hybrid symbol (a response's HybridAs); null when the names don't fit.</summary>
     public ManaCost? Resolve(IReadOnlyList<string> hybridAs)
     {
@@ -277,7 +303,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
         if (cost.X > 0) throw new InvalidOperationException($"{cost}: X must be chosen before paying (Costs turns it into mana)");
         var f = Flatten(legal);
         if (cost.Hybrid == null) return f.CanPayPlain(cost);
-        foreach (var r in cost.Resolutions()) if (ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && f.CanPayPlain(r.Cost)) return true;
+        foreach (var r in cost.DistinctResolutions()) if (ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && f.CanPayPlain(r.Cost)) return true;
         return false;
     }
 
@@ -311,7 +337,7 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
                 if (cost.Resolve(hybridAs) is not ManaCost named || ManaCost.LifeFor(hybridAs) > Math.Max(0, life)) return null;
                 return PayConcrete(named, genericFrom, fromPiles, rank) is { } p1 ? new ManaPaid(p1.After, hybridAs.ToImmutableArray(), p1.Spent) : null;
             }
-            foreach (var r in cost.Resolutions())
+            foreach (var r in cost.DistinctResolutions())
                 if (ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && PayConcrete(r.Cost, genericFrom, fromPiles, rank) is { } p2) return new ManaPaid(p2.After, r.HybridAs, p2.Spent);
             return null;
         }

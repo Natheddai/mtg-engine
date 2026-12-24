@@ -82,7 +82,7 @@ public static class DslVocabulary
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "cantCast", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
     public static readonly string[] TriggerEffectNodes = { "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform", "untap", "additionalCombatPhase", "castFromGraveyard", "tap" }; // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
-    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "createToken", "damage", "destroy", "draw", "exileTop", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
+    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "castFree", "chooseSource", "createToken", "damage", "destroy", "draw", "exileTop", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.41 (O-39, walkthrough 2026-12-05 F1; 605.1a): can this effect move a card to or from a library? Read by the
     /// loader's mana-ability test. Every <see cref="CardEffect"/> is classified here (a new member throws until it is; the
     /// completeness test calls this for each). MoveZoneTo is true because its destination can be a library (it is targeted, so
@@ -115,6 +115,7 @@ public static class DslVocabulary
         CardEffect.Proliferate => false, // E9b
         CardEffect.LookTop => true, // E8b (701.20e)
         CardEffect.ExileTop => true, CardEffect.DelayedDamage => false, // D99
+        CardEffect.CastFree => false, // D100: a hand card to the stack
         CardEffect.Scry => true, // 0.3.50 (701.22a): cards are put on the bottom of a library (conservative for 605.1a)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
     };
@@ -134,6 +135,7 @@ public static class DslVocabulary
         CardEffect.DoubleCounters => false, CardEffect.DiscardHand => true, // E10: counters are public, a hand is not
         CardEffect.Proliferate => false, // E9b: counters are public
         CardEffect.LookTop => true, // E8b: the top of a library
+        CardEffect.CastFree => true, // D100: a hand, and a question about it
         CardEffect.ExileTop => true, CardEffect.DelayedDamage => false, // D99: the next cards; cards in exile are public
         CardEffect.ChooseWord => false, // E8b: reads nothing hidden (the options are the rules' own lists)
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
@@ -159,6 +161,7 @@ public static class DslVocabulary
     {
         ["addMana"] = new[] { "you" },
         ["exileTop"] = new[] { "you" },        // D99: your library
+        ["castFree"] = new[] { "you" },        // D100: you cast it
         ["rollDice"] = new[] { "you" },        // 0.3.30 (v0.23, 706): the ability's controller rolls
         ["addManaIdentity"] = new[] { "you" }, // D1 (0.12): one mana of any color in your commander's color identity (INT-7)
         ["attach"] = new[] { "targetCreatureYouControl" }, // AE: equip (702.6a), v0.6+ only
@@ -239,6 +242,7 @@ public static class DslVocabulary
           ["transform.self"] = Batch3Since, // 0.3.38 (§4, D73)
           ["attach.triggerObject"] = Batch7aSince, // 0.3.53 (v0.36, E7a): "attach this Equipment to it"
         ["exileTop.you"] = Batch11Since, // D99
+        ["castFree.you"] = Batch11Since, // D100
         ["scry.you"] = Batch6a4Since, // 0.3.50 (v0.34; 701.22a): "scry N" as a triggered ability's one effect (a list of one)
           ["damage.targetCreature"] = Batch3Since, ["damage.targetAny"] = Batch3Since, // 0.3.38 (§7.2, K3; 115.4): a triggered damage's chosen target by its word
           ["mustBlock.targetCreature"] = Batch4Since, ["untap.triggerObject"] = Batch4Since,
@@ -262,6 +266,7 @@ public static class DslVocabulary
             "damage.targetCreatureYouControl", "grantKeyword.group", "grantKeyword.targetArtifactOrCreature", "grantKeyword.targetArtifactOrCreatureYouControl", "grantKeyword.targetCreature",
             "grantKeyword.targetCreatureYouControl", "grantKeyword.targetPermanent", "pump.group", "pump.targetCreature", "pump.targetCreatureYouControl", "pump.targetPermanent", "rollDice.you", "untap.group",
             "additionalLand.you", // E8a row 8 (305.2): Explore
+            "castFree.you", // D100
             "search.targetController",
             "destroy.targetArtifact", "destroy.targetEnchantment", // as a mode or in a list (700.2)
             "choose.you", "addCounters.targetCreature", "addCounters.targetCreatureYouControl" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a): Path to Exile // 0.3.50: scry (v0.34) // 0.3.49: blinks (v0.33) // 0.3.48: createToken, destroy.targetPermanent, discard
@@ -269,6 +274,7 @@ public static class DslVocabulary
             "addCounters.target", "damage.target", "grantKeyword.target", "pump.target", "tap.target",
             "destroy.group", // E9b (701.8)
             "exileTop.you", "delayed.you", // D99
+            "castFree.you", // D100
             "choose.you", "createToken.you", "lookTop.you", "pay.you", "reflexive.you" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a, D87): "target" = the ability's one chosen target (603.3d) // 0.3.48: discard; 0.3.50: scry (v0.34); 0.3.51: pump.triggerObject, rollDice.you (v0.35, Strength-Testing Hammer)
     };
     /// <summary>0.3.46: the spell `targets` a targeted list effect needs (manifest `v06.effectLists.spellTargets`); "its controller"
@@ -301,7 +307,7 @@ public static class DslVocabulary
     public static readonly Dictionary<string, string[]> EffectListSingles = new(StringComparer.Ordinal)
     {
         ["spell"] = new[] { "grantKeyword.group", "grantKeyword.targetArtifactOrCreature", "grantKeyword.targetCreatureYouControl", "grantKeyword.targetPermanent",
-            "pump.group", "pump.targetCreatureYouControl", "rollDice.you", "scry.you", "untap.group", "additionalLand.you", "exileTop.you" },
+            "pump.group", "pump.targetCreatureYouControl", "rollDice.you", "scry.you", "untap.group", "additionalLand.you", "exileTop.you", "castFree.you" },
     };
     /// <summary>0.3.51 (v0.35, E6b): from this MINOR, several effects of a list may name the spell's one target (they share it: one target
     /// is chosen, 601.2c); before it, at most one effect of a list names a target. Manifest `v06.effectLists.sameTargetSince`.</summary>
@@ -345,6 +351,7 @@ public static class DslVocabulary
     {
         ["destroy.group"] = Batch9bSince, // E9b
         ["exileTop.you"] = Batch11Since, ["delayed.you"] = Batch11Since, // D99
+        ["castFree.you"] = Batch11Since, // D100
         ["destroy.targetArtifact"] = Batch11Since, ["destroy.targetEnchantment"] = Batch11Since,
         [TriggeredTokenShape] = Batch8bSince, ["choose.you"] = Batch8bSince, ["lookTop.you"] = Batch8bSince, ["pay.you"] = Batch8bSince, ["reflexive.you"] = Batch8bSince, ["addCounters.targetCreature"] = Batch8bSince, ["addCounters.targetCreatureYouControl"] = Batch8bSince, // E8b
         ["destroy.targetPermanent"] = Batch6a2Since, ["createToken.you"] = Batch6a2Since, ["createToken.targetController"] = Batch6a2Since,
@@ -1231,7 +1238,7 @@ public static partial class DslLoader
                 }
                 else if (v06Words && dslMinor >= DslVocabulary.Batch6a4Minor && !TestE6cNoScrySpellList && tgt == "none" && eEl[0].ValueKind == JsonValueKind.Object
                          && eEl[0].TryGetProperty("node", out var scn0) && scn0.ValueKind == JsonValueKind.String
-                         && (scn0.GetString() is "scry" or "exileTop" || scn0.GetString() == "additionalLand" && dslMinor >= DslVocabulary.Batch8aMinor)) // E8a row 8: Explore
+                         && (scn0.GetString() is "scry" or "exileTop" or CastFree.Node || scn0.GetString() == "additionalLand" && dslMinor >= DslVocabulary.Batch8aMinor)) // E8a row 8: Explore
                 { // 0.3.52 (E6c; 701.22a): a spell list that starts with scry (Opt, Preordain, Foresee) or is scry alone: a list shape like any other,
                   // so TrySpellEffect (single effects) is not asked about a node it has never owned
                     string? scwhy = null;
@@ -1398,7 +1405,7 @@ public static partial class DslLoader
             && !(a.TryGetProperty("kind", out var ak) && ak.ValueKind == JsonValueKind.String && ak.GetString() == "eventAmount") // 0.3.37: stamped from the event (AmountFromEvent)
             ? ComputedAmount.FromJson(a) : null;
     /// <summary>The effect's one amount slot (`amount` or `count`; manifest `amount.computedSlots`).</summary>
-    internal static ComputedAmount? ComputedOfAny(JsonElement e) => ComputedOf(e, "amount") ?? ComputedOf(e, "count");
+    internal static ComputedAmount? ComputedOfAny(JsonElement e) => ComputedOf(e, "amount") ?? ComputedOf(e, "count") ?? ComputedOf(e, "manaValue"); // D100: castFree
 
     /// <summary>0.3.46 (v0.30, walkthrough 2026-12-18-batch5 §4-5, D81; 608.2c): a spell's or triggered ability's list of effects, each
     /// one of DslVocabulary.EffectListShapes[kind] (node.word), lowered for the one effect runner (RunAbilityEffects). Flags optional,
@@ -1458,6 +1465,7 @@ public static partial class DslLoader
                 ("destroy", "group") => new AbilityEffect(CardEffect.DestroyGroup, 0, 0, "", null, null, word, GroupSelector: groupSel), // E9b (701.8)
                 ("destroy", _) => new AbilityEffect(CardEffect.DestroyTargetCreature, 0, 1, word is "targetPermanent" or "targetArtifact" or "targetEnchantment" ? "permanent" : "creature", null, null, word),
                 ("discard", _) => new AbilityEffect(CardEffect.Discard, n, 0, "", "you", null, word), // 0.3.48 (701.9)
+                (CastFree.Node, _) => CastFree.Of(e, amt, out why), // D100 (608.2g)
                 ("exileTop", _) => new AbilityEffect(CardEffect.ExileTop, n, 0, "", "you", null, EStr("play") ?? ""), // D99
                 ("delayed", _) => PlayFromExile.DelayedOf(e, out why), // D99 (603.7)
                 ("scry", _) => new AbilityEffect(CardEffect.Scry, n, 0, "", "you", null, word), // 0.3.50 (v0.34; 701.22a)
@@ -1504,6 +1512,7 @@ public static partial class DslLoader
         if (E8bLists.PaysTwice(effects)) { why = $"{kind} effect list with more than one payment not implemented"; return null; } // E8b
         if (E8bLists.WhenPaidUnpaid(effects)) { why = $"{kind} effect list: 'when you do' without a payment before it not implemented"; return null; } // E8b
         if (PlayFromExile.Unlinked(effects)) { why = $"{kind} effect list: a delayed ability without an exileTop before it not implemented"; return null; } // D99
+        if (CastFree.Twice(effects)) { why = $"{kind} effect list: {CastFree.TwiceRefused}"; return null; } // D100
         if (E8bLists.UnboundChosen(effects, kind) is string ubc) { why = $"{kind} effect list: {ubc}"; return null; }
         // 0.3.51 (v0.35): several effects may name the spell's one target (the checker gates it by MINOR); at most one target word.
         if (list.Where(x => x.TargetsRequired > 0).Select(x => x.Word).Distinct().Count() > 1 || list.Count(x => x.Word == "target") > 1) { why = $"{kind} effect list with more than 1 targeted effect not implemented"; return null; }
@@ -1784,6 +1793,7 @@ public static partial class DslLoader
             if (selfT && az == Zone.Hand) return new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.SelfFromGraveyard, Destination: az);
             why = "activated effect 'moveZone' with this target not implemented"; return null;
         }
+        if (v06Words && node == CastFree.Node) return CastFree.Of(e, ComputedOfAny(e), out why); // D100 (608.2g)
         if (v06Words && node == "exileTop") // D99 (701.18b): your library
         {
             int top = e.TryGetProperty("count", out var tcEl) && tcEl.TryGetInt32(out int tc) ? tc : 0;
@@ -2265,7 +2275,7 @@ public static partial class DslLoader
             td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: rl));
         }
-        else if (v06Words && node is "scry" or "lookTop" or "exileTop" && ef.GetArrayLength() == 1)
+        else if (v06Words && node is "scry" or "lookTop" or "exileTop" or CastFree.Node && ef.GetArrayLength() == 1)
         {
             // 0.3.50 (v0.34; 701.22a): "scry N" as the ability's one effect: a list of one, run by the one effect runner.
             if (delayed != null || partner != null) { why = $"{node} needs a trigger that is not delayed and has no partner"; return null; }

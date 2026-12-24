@@ -28,6 +28,7 @@ internal sealed record CastPayTail(int Player, int HandCardId, string Definition
     public ImmutableArray<ConvokeOption> Convoke { get; init; } = ImmutableArray<ConvokeOption>.Empty;
     /// <summary>D97: the last look before anything is paid (CastStillPayable) was done; a re-entry after a discard or the life doesn't repeat it.</summary>
     public bool Checked { get; init; }
+    public PendingEffectChoice? For { get; init; } // D100: the resolving effect the cast belongs to (PendingCast.For)
 }
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
 internal sealed record ActivationPayTail(int Player, int SourceId, int StackId, AbilityCosts Costs, ManaCost Cost,

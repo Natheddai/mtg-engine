@@ -204,6 +204,12 @@ public sealed partial class GameEngine
     private bool RecheckEffectChoiceAfterLeave(DecisionRequest? asked, int leaver)
     {
         var ec = _effectChoice!;
+        if (ec.Effect.Effect == CardEffect.CastFree) // D100: the same request while the same can be cast
+        {
+            if (ec.Player != leaver && asked is FreeCastRequest fr && fr.Options.SequenceEqual(FreeCastOptions(ec.Player, ec.Effect))) { Pending = asked; return false; }
+            FreeCastAfterLeave(ec, leaver);
+            return Pending == null;
+        }
         if (ec.Effect.Unless != null) return RecheckUnlessAfterLeave(ec, asked, leaver); // ward (800.4a, 800.4f)
         if (ec.Player == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; }
         if (IsPlayerSacrifice(ec.Effect) && ec.Run.Controller == leaver) { _effectChoice = null; RunTail(ec.Next, null); return true; } // E9b (800.4a): the ability left with its controller

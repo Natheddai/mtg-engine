@@ -46,6 +46,8 @@ internal sealed record PendingCast(int HandCardId, string DefinitionId, Immutabl
     /// <summary>D97 (702.51a): the permanents that will be tapped to pay, and what is left of LockedCost for the pool (null: all of it).</summary>
     public ImmutableArray<ConvokeOption> Convoke { get; init; } = ImmutableArray<ConvokeOption>.Empty;
     public ManaCost? CostLeft { get; init; }
+    /// <summary>D100 (608.2g): the resolving effect this cast belongs to, and what follows it; null for a cast made with priority.</summary>
+    public PendingEffectChoice? For { get; init; }
 } // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
 
 public sealed partial class GameEngine
@@ -685,8 +687,8 @@ public sealed partial class GameEngine
                 old.Zone, m.CauseStack, m.Reason, LkiOf(old), m.ToTop),
             DrawResume d when State.Players[d.DrawPlayer].IsAlive && !State.Players[d.DrawPlayer].Library.IsEmpty
                 => new CardDrawnEvent(0, d.DrawPlayer, State.Players[d.DrawPlayer].Library[0], State.NextObjectId),
-            DamageResume g => new DamageDealtEvent(0, g.SourceId, g.SourceController, g.Amount,
-                g.RecipPlayer, g.RecipObj, g.IsCombat, g.LifeGained, g.Deathtouch, g.CauseStack, CommanderDamageKey(g.SourceId, g.IsCombat)), // CZ: from the live source (I18)
+            DamageResume g => WithGoneColors(new DamageDealtEvent(0, g.SourceId, g.SourceController, g.Amount,
+                g.RecipPlayer, g.RecipObj, g.IsCombat, g.LifeGained, g.Deathtouch, g.CauseStack, CommanderDamageKey(g.SourceId, g.IsCombat))), // CZ: from the live source (I18)
             LifeResume l => new LifeChangedEvent(0, l.LifePlayer, l.LifeNewLife),
             _ => null,
         };
@@ -899,9 +901,12 @@ public sealed partial class GameEngine
                     Append(new LandPlayedEvent(0, pl.PlayerIndex, State.Players[pl.PlayerIndex].LandsPlayedThisTurn + 1));
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
+            case CastTail { Then: { } unmade } nct when !nct.Landed(main): // D100: a replacement kept the card off the stack: no cast, and the list goes on
+                return RunTail(AfterFreeCast(unmade, false), null);
             case CastTail ct:
                 var castEv = Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
                 QueueSpentRiders(ct, castEv.Seq); // D97 (603.7a)
+                if (ct.Then is { } made && !Cfa(CastFreeAblation.PriorityAfter)) return RunTail(AfterFreeCast(made, true), null); // D100 (608.2g, 117.3c): nobody gets priority here
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
@@ -1247,8 +1252,8 @@ public sealed partial class GameEngine
         if (State.Objects.TryGetValue(sourceId, out var so) && Cards.TryGet(so.DefinitionId, out var sd) && sd != null && IsCreature(so))
         { dt = HasKeyword(so, Keywords.Deathtouch); ll = HasKeyword(so, Keywords.Lifelink); }
         int gained = ll ? amount : 0;
-        return CommitThenTail(new DamageDealtEvent(0, sourceId, sourceController, amount,
-            recipPlayer, recipObj, false, gained, dt, causeStack, CommanderDamageKey(sourceId, false)), tail,
+        return CommitThenTail(WithGoneColors(new DamageDealtEvent(0, sourceId, sourceController, amount,
+            recipPlayer, recipObj, false, gained, dt, causeStack, CommanderDamageKey(sourceId, false))), tail,
             dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 
@@ -1342,6 +1347,7 @@ public sealed partial class GameEngine
             (ProliferateRequest plr, ProliferateResponse plresp) => SubmitProliferate(plr, plresp), // E9b
             (LibraryLookRequest llr, LibraryLookResponse llresp) => SubmitLibraryLook(llr, llresp), // E8b
             (ChooseWordRequest cwr, ChooseWordResponse cwresp) => SubmitChooseWord(cwr, cwresp), // E8b
+            (FreeCastRequest fcr, FreeCastResponse fcresp) => SubmitFreeCast(fcr, fcresp), // D100 (608.2g)
             (ScryRequest scr, ScryResponse scresp) => SubmitScry(scr, scresp), // 0.3.50 (v0.34; 701.22a)
             (DeclareAttackersRequest dar, DeclareAttackersResponse daresp) => SubmitDeclareAttackers(dar, daresp),
             (DeclareBlockersRequest dbr, DeclareBlockersResponse dbresp) => SubmitDeclareBlockers(dbr, dbresp),
@@ -1384,6 +1390,7 @@ public sealed partial class GameEngine
         if (req is AttackCostRequest) { Pending = null; AutoAdvance(); return SubmitResult.Success(); } // 0.3.42 (D77): declare again (nothing was committed)
         if (_cast == null && _activation == null)
             throw new InvalidOperationException($"cancelable {req.GetType().Name} with nothing staged (Cancelable is set only while a cast or activation is staged)");
+        if (_cast?.For is { } during) return CancelFreeCast(during); // D100: the caster doesn't hold priority
         if (State.PriorityPlayer != req.PlayerIndex)
             throw new InvalidOperationException($"cancel by player {req.PlayerIndex} while player {State.PriorityPlayer} holds priority (a staged cast or activation belongs to the priority holder)");
         _cast = null;
@@ -1443,9 +1450,11 @@ public sealed partial class GameEngine
         bool ran = false; // a dropped staging ran its tail (it may have paused or asked again)
         if (_cast != null)
         {
+            var during = _cast.For;
             if (asksL) _cast = null; // the spell never became cast; its card left the game
             else if (asked is ChooseModesRequest or GiftRequest or ChooseXRequest or TargetSelectionRequest { Mode: not null } || _cast.GiftTo == L) RecheckChoicesAfterLeave(L, asked!); // D95
             else { Pending = RecheckTargets(asked!, () => _cast = null); RecheckPaymentAfterLeave(); }
+            if (during != null && _cast == null && Pending == null) { ran = true; FreeCastAfterLeave(during, L); } // D100: back to its question, not to priority
         }
         else if (_activation != null)
         {
@@ -2660,7 +2669,15 @@ public sealed partial class GameEngine
         var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom,
             ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles) // 0.3.42: the halves chosen now are kept
             { DiscardIds = (TestSpellDiscardAblation ? null : _cast.DiscardIds) ?? ImmutableArray<int>.Empty, Choices = ChoicesOf(_cast), Convoke = _cast.Convoke }; // 0.3.48 (D83): paid first (601.2h)
-        PayWithSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
+        var sources = _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty;
+        if (_cast.For is { } during)
+        { // D100: the rest of the list runs inside this commit and may ask again, or start another cast, so nothing staged is left behind and nothing is read back
+            _cast = null;
+            Pending = null;
+            PayWithSources(req.PlayerIndex, sources, payTail with { For = during });
+            return AfterResolutionPay();
+        }
+        PayWithSources(req.PlayerIndex, sources, payTail);
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume pays, moves and announces the cast
         if (_castReversed) { _cast = null; Pending = null; AutoAdvance(); return SubmitResult.Success(); } // D97 (734.1)
         var mv = _castMove;
@@ -2689,6 +2706,7 @@ public sealed partial class GameEngine
             foreach (var c in t.Convoke) Append(new ObjectTappedEvent(0, c.ObjectId, true)); // 702.51a, 601.2h: after the mana abilities; no mana
             t = t with { Checked = true, Convoke = ImmutableArray<ConvokeOption>.Empty };
         }
+        else if (!CasterAndCardThere(t) && !Cfa(CastFreeAblation.NoSecondLook)) return ReverseCast(t); // D100 (800.4a): the caster left while a cost waited on a replacement choice
         // 0.3.48 (D83; 601.2h, 701.9a): the discard cost first, one card at a time, each a routed move (I6) that may pause on a replacement;
         // the rest of the payment rides the move's tail (built from live state when it runs, I18). The card must still be in the
         // caster's hand: state is frozen while the cast's choices are made, so anything else is an engine bug (I15 fail-hard).
@@ -2720,8 +2738,8 @@ public sealed partial class GameEngine
         int stackId = State.NextStackId;
         bool fromCommand = CommanderKeyIfInCommandZone(t.HandCardId) != null; // CZ (903.8): counted for the tax
         _castMove = MoveZone(t.HandCardId, Zone.Stack, null, $"cast {def.Name}",
-            tail: new CastTail(stackId, t.Player, def.Id, predictedStackObj, t.Targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders) { Choices = t.Choices, SpentRiders = SpentRidersOf(pool, paid) });
-        return !Paused();
+            tail: new CastTail(stackId, t.Player, def.Id, predictedStackObj, t.Targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders) { Choices = t.Choices, SpentRiders = SpentRidersOf(pool, paid), Then = t.For?.Next });
+        return !Paused() && (t.For == null || Pending == null);
     }
 
     private SubmitResult SubmitTriggerOrder(TriggerOrderRequest req, TriggerOrderResponse resp)
@@ -2858,7 +2876,7 @@ public sealed partial class GameEngine
         if (t.Type == TargetType.Card) return GraveyardTargetLegal(sel, t.Id, controller); // 0.3.42 (§6)
         if (t.Type != TargetType.Permanent || !State.Objects.TryGetValue(t.Id, out var o) || o.Zone != Zone.Battlefield) return false;
         if ((TestTriggerTargetAblation & TriggerTargetAblation.SkipUntargetable) == 0
-            && WhyUntargetable(o, controller, EffectHooks.SourceColors(sourceId, State, Cards)) != null) return false; // 702.18a, 702.11b, 702.16b
+            && WhyUntargetable(o, controller, SourceColorsNow(sourceId)) != null) return false; // 702.18a, 702.11b, 702.16b
         return Selectors.Matches(sel, Amounts.FullCandidate(o, State, Cards), ctx);
     }
 

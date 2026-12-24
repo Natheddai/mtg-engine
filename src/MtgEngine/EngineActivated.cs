@@ -81,6 +81,7 @@ public sealed partial class GameEngine
     private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or ChooseModesRequest { SpellObjectId: null } or AlternativeCostRequest { SpellObjectId: null } or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
+        or FreeCastRequest // D100
         or ManaSourcesRequest { SourceStackId: not null } // E8b (608.2g)
         or ChooseWordRequest or LibraryLookRequest or ProliferateRequest; // E8b
 
@@ -128,9 +129,9 @@ public sealed partial class GameEngine
     private CardDefinition AbilityAsSpell(CardDefinition def, ActivatedDef ab, int sourceId)
     {
         var p = ab.Primary;
-        // 0.3.36 (702.16b): an ability's "spell view" carries its SOURCE's colours (layer 5; printed when the source is gone, O-42),
+        // 0.3.36 (702.16b): an ability's "spell view" carries its SOURCE's colours (layer 5; the last known when the source is gone, D100),
         // which the target check reads for protection.
-        var cols = EffectHooks.SourceColors(sourceId, State, Cards).ToList();
+        var cols = SourceColorsNow(sourceId).ToList();
         var eff = p.Effect is CardEffect.Pump or CardEffect.GrantKeyword or CardEffect.GainControl or CardEffect.TapTarget ? CardEffect.AddCounters : p.Effect;
         return def with
         {
@@ -379,6 +380,7 @@ public sealed partial class GameEngine
         => Subsets(DiscardCandidates(player, sourceId, ab), ab.Costs.DiscardCount); // 0.3.48: the one enumeration, shared with a spell's discard cost
 
     internal const int MaxAllocations = 100;
+    internal const int MaxHybridListed = 6;
     /// <summary>Every distinct way the pool pays the generic part after the colored parts (empty when unpayable).</summary>
     internal static ImmutableArray<ManaAllocation> ManaAllocations(ManaPool pool, ManaCost cost)
     {
@@ -388,7 +390,8 @@ public sealed partial class GameEngine
         if (cost.Hybrid != null)
         {
             var all = ImmutableArray.CreateBuilder<ManaAllocation>();
-            foreach (var r in cost.Resolutions())
+            // 0.3.66 (D100): up to MaxHybridListed symbols, every naming of the halves is its own option, as before; above, the repeats go
+            foreach (var r in cost.HybridSymbols.Count <= MaxHybridListed ? cost.Resolutions() : cost.DistinctResolutions())
                 foreach (var al in ManaAllocations(pool, r.Cost)) all.Add(al with { HybridAs = r.HybridAs });
             return all.ToImmutable();
         }
@@ -603,7 +606,7 @@ public sealed partial class GameEngine
         if (e.If is { } cond && (TestB6bAblation & B6bAblation.IfIgnored) == 0 && !EffectIfHolds(run, cond))
             return RunAbilityEffects(run, i + 1, final);
         if (e.Unless != null) return RunUnless(run, e, new AbilityEffectsTail(run, i + 1, final)); // 118.12a
-        if (e.Optional)
+        if (e.Optional && e.Effect != CardEffect.CastFree) // D100: its own question has "none"
         {
             // 603.5/608.2d: asked as it is reached. A controller who left can't choose: the effect isn't performed (INT-11: the rest
             // of the list runs; nothing for the leaver). 0.3.46 (INT-49, CR 118.12 Standstill, 608.2d): an action that can't be performed
@@ -673,6 +676,8 @@ public sealed partial class GameEngine
             case CardEffect.WhenPaid: // E8b (603.12)
                 RunWhenPaid(run, e);
                 return RunTail(next, null);
+            case CardEffect.CastFree: // D100 (608.2g)
+                return RunCastFree(run, e, next);
             case CardEffect.ExileTop: // D99 (701.18b)
                 return RunExileTop(run, e, next);
             case CardEffect.DelayedDamage: // D99 (603.7a)
@@ -986,6 +991,24 @@ public sealed partial class GameEngine
         }
     }
 
+    /// <summary>D100 (608.2h, 113.7a): the colours of the source of an ability or of damage: live while it is an object; once it has left, those it last
+    /// had, from its own logged move (the colours it had if they weren't printed, else its card's).</summary>
+    private IReadOnlyList<string> SourceColorsNow(int sourceId)
+    {
+        if (sourceId < 0 || State.Objects.ContainsKey(sourceId)) return EffectHooks.SourceColors(sourceId, State, Cards);
+        if (!TestGoneSourceColourless)
+            for (int i = _log.Count - 1; i >= 0; i--)
+                if (_log[i] is ObjectMovedZoneEvent mv && mv.OldObjectId == sourceId)
+                    return mv.LastKnown.Colors is { } had ? had : EffectHooks.CardColors(mv.LastKnown.DefinitionId, Cards).ToList();
+        return Array.Empty<string>();
+    }
+    /// <summary>TEST-ONLY ablation: a source that has left has no colour, as before 0.3.66.</summary>
+    internal static bool TestGoneSourceColourless { get; set; }
+
+    /// <summary>The damage event with the last known colours of a source that has left (the replacement module reads state only, I11).</summary>
+    private DamageDealtEvent WithGoneColors(DamageDealtEvent d)
+        => !State.Objects.ContainsKey(d.SourceObjectId) && SourceColorsNow(d.SourceObjectId) is { Count: > 0 } cols ? d with { GoneColors = cols.ToImmutableArray() } : d;
+
     /// <summary>Ability damage: the source's deathtouch/lifelink come from the live object, or from its last-known definition
     /// when it has left (608.2h; printed keywords only: a gone object's layer-granted keywords are not in LastKnownInfo).</summary>
     private bool DealAbilityDamage(int sourceId, int controller, int amount, int? recipPlayer, int? recipObj, int causeStack, LastKnownInfo? lki, ReplacementTail tail)
@@ -999,8 +1022,8 @@ public sealed partial class GameEngine
             dt = creature && ld.Keywords?.Contains(Keywords.Deathtouch) == true;
             ll = creature && ld.Keywords?.Contains(Keywords.Lifelink) == true;
         }
-        return CommitThenTail(new DamageDealtEvent(0, sourceId, controller, amount, recipPlayer, recipObj, false, ll ? amount : 0, dt, causeStack,
-            CommanderDamageKey(sourceId, false)), tail,
+        return CommitThenTail(WithGoneColors(new DamageDealtEvent(0, sourceId, controller, amount, recipPlayer, recipObj, false, ll ? amount : 0, dt, causeStack,
+            CommanderDamageKey(sourceId, false))), tail,
             dev => { if (dev is DamageDealtEvent d && d.Amount > 0) QueueDealsDamageTriggers(d); });
     }
 }

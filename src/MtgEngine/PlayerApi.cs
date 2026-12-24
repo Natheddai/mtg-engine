@@ -408,6 +408,7 @@ public sealed partial class GameEngine
             ChooseObjectsRequest co => co.Options, // 0.3.48 (D83): what this seat chooses among: permanents on the battlefield (public), or, when Ordered, its own hand (W5: to that seat only)
             ProliferateRequest pl => pl.Permanents, // E9b (701.34a): permanents on the battlefield (public)
             LibraryLookRequest ll => ll.Cards, // E8b (701.20e, W5): the top of the seat's own library, to that seat only
+            FreeCastRequest fc => fc.Options.Select(o => o.CardObjectId), // D100: the seat's own hand, to that seat only
             ScryRequest sc => sc.Cards, // 0.3.50 (701.22a): the top of the seat's own library, to that seat only
             _ => Array.Empty<int>(),
         };
@@ -416,6 +417,7 @@ public sealed partial class GameEngine
         {
             case PriorityActionRequest pr: foreach (var a in pr.Available) yield return a.DefinitionId; break;
             case TargetSelectionRequest ts: yield return ts.DefinitionId; break;
+            case FreeCastRequest fc: foreach (var o in fc.Options) yield return o.DefinitionId; break; // an Adventure half too
             case ChooseCopyTargetsRequest cc: yield return cc.CopiedDefinitionId; break;
             case ManaPaymentRequest mp: yield return mp.DefinitionId; break;
             case EntryChoiceRequest ec: // 1.2.0 (D71): the entering card, and the cards a reveal, copy or enchant choice lists (own hand, battlefield)
