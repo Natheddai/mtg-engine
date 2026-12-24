@@ -249,7 +249,8 @@ public static partial class PlayFromExileTests
     public static void Test_PlayExile_LeaverAndPreview()
     {
         var eng = Game("p_next p_big", "p_gain p_bear plains", hand: "p_hawk", players: 3); Use(eng, "p_next"); CastHawk(eng); int gain = Ex(eng, "p_gain");
-        Assert.True(eng.State.PlayPermissions is { Count: 3 } && eng.State.DelayedTriggers.Length == 1, "given"); eng.LeavePlayer(0); FuzzTests.ValidateState(eng);
+        Assert.True(eng.State.PlayPermissions is { Count: 3 } && eng.State.DelayedTriggers.Length == 1, "given"); var seen = eng.ViewFor(1).Exile.Single(c => c.ObjectId == gain).Playable!;
+        Assert.Equal((0, "untilEndOfYourNextTurn", false), (seen.Player, seen.Until, seen.SpellOnly), "every seat sees who may play it, and until when"); eng.LeavePlayer(0); FuzzTests.ValidateState(eng);
         Assert.True(eng.State.PlayPermissions == null && eng.State.DelayedTriggers.IsEmpty && !eng.State.Exile.Contains(gain), "all gone"); Done(eng);
         Assert.True(DslVocabulary.ReadsHiddenOrRandom(CardEffect.ExileTop, null) && !DslVocabulary.ReadsHiddenOrRandom(CardEffect.DelayedDamage, null), "the preview leaves exileTop out by name");
     }

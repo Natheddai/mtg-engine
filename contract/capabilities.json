@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.64",
+  "engine": "0.3.65",
   "dsl": "0.43",
   "dslAccepted": [
     "0.1",
@@ -64,6 +64,7 @@
     "destroy",
     "destroyAll",
     "draw",
+    "exileTop",
     "gainControl",
     "gainLife",
     "grantKeyword",
@@ -337,6 +338,17 @@
       "creatureType",
       "color"
     ],
+    "chooseWord": {
+      "since": "0.43",
+      "choose": "word",
+      "options": "two or more different words",
+      "field": "ifChosen",
+      "kinds": [
+        "triggered"
+      ],
+      "maxPerCard": 1,
+      "everyWordUsed": true
+    },
     "unlessConditionsSince": {
       "opponents": "0.27"
     },
@@ -3955,9 +3967,15 @@
           "power",
           "toughness"
         ],
+        "exileTop": [
+          "count"
+        ],
         "scry": [
           "count"
         ]
+      },
+      "effectCountFieldsSince": {
+        "stats": "0.43"
       },
       "computedOwners": [
         "activated",
@@ -4364,6 +4382,7 @@
           }
         },
         "effects": [
+          "exileTop",
           "additionalLand",
           "choose",
           "untap",
@@ -4406,7 +4425,8 @@
           "moveZone",
           "pump",
           "search",
-          "scry"
+          "scry",
+          "exileTop"
         ],
         "maxEffects": 1,
         "implementedEffects": 1,
@@ -4414,6 +4434,7 @@
         "costsImplemented": [],
         "implementedCosts": 0,
         "effectsSince": {
+          "exileTop": "0.43",
           "additionalLand": "0.38",
           "choose": "0.39",
           "cantCast": "0.28",
@@ -4464,6 +4485,12 @@
             "implementedSince": {
               "oncePerTurn": "0.40"
             }
+          },
+          "ifChosen": {
+            "type": "string",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.43"
           },
           "trigger": {
             "type": "object",
@@ -4618,6 +4645,8 @@
           }
         },
         "effects": [
+          "delayed",
+          "exileTop",
           "pay",
           "choose",
           "lookTop",
@@ -4671,7 +4700,8 @@
           "tap",
           "search",
           "scry",
-          "lookTop"
+          "lookTop",
+          "exileTop"
         ],
         "maxEffects": 2,
         "implementedEffects": 1,
@@ -4679,6 +4709,8 @@
         "costsImplemented": [],
         "implementedCosts": 0,
         "effectsSince": {
+          "exileTop": "0.43",
+          "delayed": "0.43",
           "pay": "0.39",
           "choose": "0.39",
           "lookTop": "0.39",
@@ -4823,6 +4855,7 @@
           }
         },
         "effects": [
+          "exileTop",
           "proliferate",
           "createToken",
           "moveZone",
@@ -4856,6 +4889,7 @@
           "damage",
           "destroy",
           "draw",
+          "exileTop",
           "gainControl",
           "gainLife",
           "grantKeyword",
@@ -4895,6 +4929,7 @@
         "implementedEffectsMax": 2,
         "maxTargetedEffects": 1,
         "effectsSince": {
+          "exileTop": "0.43",
           "proliferate": "0.41",
           "createToken": "0.36",
           "removeKeyword": "0.37",
@@ -7931,6 +7966,194 @@
         },
         "since": "0.34"
       },
+      "exileTop": {
+        "slots": {
+          "count": {
+            "type": "amount",
+            "required": true,
+            "position": "effect",
+            "min": 1,
+            "nonEmpty": false
+          },
+          "play": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "untilEndOfTurn",
+              "untilEndOfYourNextTurn",
+              "untilYourNextEndStep"
+            ],
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDidNot": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.30"
+          },
+          "if": {
+            "type": "object",
+            "required": false,
+            "nonEmpty": false,
+            "fields": {
+              "condition": {
+                "type": "enum",
+                "required": true,
+                "values": [
+                  "compare",
+                  "is"
+                ],
+                "nonEmpty": false
+              },
+              "of": {
+                "type": "enum",
+                "required": false,
+                "values": [
+                  "target"
+                ],
+                "nonEmpty": false
+              },
+              "selector": {
+                "type": "selector",
+                "required": false,
+                "position": "conditionObject",
+                "nonEmpty": false
+              },
+              "left": {
+                "type": "amount",
+                "required": false,
+                "position": "effect",
+                "min": 0,
+                "nonEmpty": false
+              },
+              "op": {
+                "type": "enum",
+                "required": false,
+                "values": [
+                  "atLeast"
+                ],
+                "nonEmpty": false
+              },
+              "right": {
+                "type": "amount",
+                "required": false,
+                "position": "effect",
+                "min": 0,
+                "nonEmpty": false
+              }
+            },
+            "since": "0.35"
+          }
+        },
+        "since": "0.43"
+      },
+      "delayed": {
+        "slots": {
+          "at": {
+            "type": "enum",
+            "required": true,
+            "values": [
+              "yourNextEndStep"
+            ],
+            "nonEmpty": false
+          },
+          "ability": {
+            "type": "object",
+            "required": true,
+            "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDidNot": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.30"
+          },
+          "if": {
+            "type": "object",
+            "required": false,
+            "nonEmpty": false,
+            "fields": {
+              "condition": {
+                "type": "enum",
+                "required": true,
+                "values": [
+                  "compare",
+                  "is"
+                ],
+                "nonEmpty": false
+              },
+              "of": {
+                "type": "enum",
+                "required": false,
+                "values": [
+                  "target"
+                ],
+                "nonEmpty": false
+              },
+              "selector": {
+                "type": "selector",
+                "required": false,
+                "position": "conditionObject",
+                "nonEmpty": false
+              },
+              "left": {
+                "type": "amount",
+                "required": false,
+                "position": "effect",
+                "min": 0,
+                "nonEmpty": false
+              },
+              "op": {
+                "type": "enum",
+                "required": false,
+                "values": [
+                  "atLeast"
+                ],
+                "nonEmpty": false
+              },
+              "right": {
+                "type": "amount",
+                "required": false,
+                "position": "effect",
+                "min": 0,
+                "nonEmpty": false
+              }
+            },
+            "since": "0.35"
+          }
+        },
+        "since": "0.43"
+      },
       "proliferate": {
         "slots": {
           "optional": {
@@ -10159,6 +10382,9 @@
       "transform": [
         "self"
       ],
+      "exileTop": [
+        "you"
+      ],
       "scry": [
         "you"
       ],
@@ -10190,6 +10416,7 @@
       "destroy.targetEnchantment": "0.31",
       "destroy.targetPermanent": "0.31",
       "destroy.triggerObject": "0.25",
+      "exileTop.you": "0.43",
       "grantKeyword.chosenTarget": "0.25",
       "grantKeyword.triggerObject": "0.25",
       "mustBlock.targetCreature": "0.28",
@@ -10233,6 +10460,9 @@
         "targetPermanent"
       ],
       "draw": [
+        "you"
+      ],
+      "exileTop": [
         "you"
       ],
       "gainControl": [
@@ -12146,6 +12376,7 @@
         "node",
         "of",
         "optional",
+        "options",
         "target",
         "token"
       ],
@@ -13080,6 +13311,7 @@
           "moveZone.targetCreatureYouControl",
           "moveZone.movedByPreviousEffect",
           "scry.you",
+          "exileTop.you",
           "damage.targetCreatureYouControl",
           "grantKeyword.group",
           "grantKeyword.targetArtifactOrCreature",
@@ -13116,6 +13348,8 @@
           "pump.target",
           "tap.target",
           "destroy.group",
+          "exileTop.you",
+          "delayed.you",
           "choose.you",
           "createToken.you",
           "lookTop.you",
@@ -13155,11 +13389,13 @@
         "createToken.you": "0.32",
         "damage.target": "0.36",
         "damage.targetCreatureYouControl": "0.35",
+        "delayed.you": "0.43",
         "destroy.group": "0.41",
         "destroy.targetArtifact": "0.43",
         "destroy.targetEnchantment": "0.43",
         "destroy.targetPermanent": "0.32",
         "discard.you": "0.32",
+        "exileTop.you": "0.43",
         "grantKeyword.group": "0.35",
         "grantKeyword.target": "0.36",
         "grantKeyword.targetArtifactOrCreature": "0.35",
@@ -13200,7 +13436,8 @@
           "rollDice.you",
           "scry.you",
           "untap.group",
-          "additionalLand.you"
+          "additionalLand.you",
+          "exileTop.you"
         ]
       },
       "singlesSince": "0.35",
@@ -13239,6 +13476,21 @@
         "node": "attach",
         "attachment": "self",
         "to": "triggerObject"
+      }
+    },
+    "delayedAfterExile": {
+      "since": "0.43",
+      "node": "delayed",
+      "word": "you",
+      "after": "exileTop",
+      "effect": {
+        "node": "damage",
+        "amountKind": "stillExiled",
+        "target": {
+          "of": "player",
+          "mode": "each",
+          "controller": "opponent"
+        }
       }
     },
     "putBack": {

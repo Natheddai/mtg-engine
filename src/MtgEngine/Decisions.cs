@@ -278,7 +278,7 @@ public sealed record CommanderZoneChoiceRequest(int RequestId, int PlayerIndex, 
 /// <summary>0.3.38 (D71, walkthrough §2.1; 614.12a, 614.1c, 707.5): a choice made as a permanent enters, asked of the player it
 /// enters under. EntryObjectId: the moving object (its id before the move); DefinitionId: the definition it enters with. Kind:
 /// reveal (a hand card id, or "none") | copy (a battlefield permanent id, or "none" when AllowNone) | creatureType | color | enchant (0.3.64, D98; 303.4f:
-/// a battlefield permanent id, what the Aura enchants; never "none"). Options:
+/// a battlefield permanent id, what the Aura enchants; never "none") | word (0.3.65, D99; 607.2m: one of the words the card offers, "Khans"). Options:
 /// every legal choice (ids as invariant strings), recomputed fresh at every re-run of the pass (I18).</summary>
 public sealed record EntryChoiceRequest(int RequestId, int PlayerIndex, int EntryObjectId, string DefinitionId, string EntryKind,
     ImmutableArray<string> Options, bool AllowNone, string Description)

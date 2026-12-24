@@ -808,6 +808,7 @@ public static class PreviewTests
             // 0.3.49 (D84; 400.7): which objects the previous effect of the same resolution exiled; reads back no further than the sandbox's floor
             "ExiledByPreviousEffect",
             "DestroyedThisWay", // E9b
+            "ExiledFrom", // D99 (400.7): the objects this resolution's exileTop made; reads back no further than the sandbox's floor, and a preview leaves exileTop out
             // 0.3.51 (D86; 706.2): the roll this resolution appended (its Seq rides the run); in a sandbox that roll is in the suffix
             "DiceResultOf",
             // 0.3.55 (E8a row 4; 400.7e): where the permanent that died went, a public move; guarded by HiddenPrefixMove as LastKnownFromLog is
