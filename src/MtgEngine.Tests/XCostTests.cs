@@ -435,4 +435,62 @@ public static class XCostTests
             if (eng.Pending is ReplacementOrderRequest) { paused = true; TestHelpers.AutoHandleNonPriority(eng); } else if (eng.Pending is ManaSourcesRequest ms) Ok(eng.SubmitDecision(new ManaSourcesResponse(ms.RequestId, 0, ms.Suggested))); else if (eng.Pending is ManaPaymentRequest mp) Ok(eng.SubmitDecision(new ManaPaymentResponse(mp.RequestId, 0, null))); else TestHelpers.AutoHandleNonPriority(eng);
         Assert.True(paused && eng.State.Stack[^1].Choices!.X == 1, $"paused {paused}"); int life = Life(eng, 0); Done(eng); Assert.Equal(life + 1, Life(eng, 0), "X = 1");
     }
+
+    /// <summary>601.2c, 800.4a: "up to X target ..." as a whole spell; the player with every legal target leaves while they are asked: the cast goes on without targets.</summary>
+    [MtgTest]
+    public static void Test_X_UpTo_EveryTargetLeaves_CastGoesOn()
+    {
+        string card = Spell("p_smash", "{X}{R}", "{\"node\":\"destroy\",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"anyTypes\":[\"Artifact\",\"Enchantment\"],\"quantity\":{\"kind\":\"upTo\",\"n\":" + X + "}}}", "targetArtifactOrEnchantment");
+        var all = Db().All.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase); foreach (var x in DslLoader.LoadFromJson(Doc(card)).All) all[x.Id] = x;
+        var eng = BoardOn(new CardDatabase(all.Values), 5400, new[] { 0, 0, 0, 0 }, new[] { (1, "w_rock"), (1, "m_relic") }, new[] { "p_smash" }); Announce(eng, "p_smash", (ManaColor.Red, 4)); AnswerX(eng, 2);
+        Assert.True(eng.Pending is TargetSelectionRequest { Min: 0, Max: 2 }, "up to two"); eng.LeavePlayer(1); FuzzTests.ValidateState(eng);
+        Assert.True(eng.Pending is TargetSelectionRequest { Max: 0 } q && q.Options.IsEmpty, "still asked, nothing to choose: " + eng.Pending);
+        Ok(eng.SubmitDecision(new TargetSelectionResponse(eng.Pending!.RequestId, 0, ImmutableArray<Target>.Empty))); Say(eng, SubmitResult.Success(), null, null);
+        Assert.True(eng.State.Stack[^1].Choices!.X == 2 && eng.State.Stack[^1].Targets.IsEmpty, "cast with X = 2 and no targets"); Done(eng);
+    }
+
+    /// <summary>107.3a, 800.4a: a cost increase leaves with its controller while X is asked: the greatest X is worked out again, for a spell and for an ability.</summary>
+    [MtgTest]
+    public static void Test_X_TaxLeaves_GreatestXAskedAgain()
+    {
+        string Tax(string id, string to) => C(id, "Enchantment", ",\"abilities\":[{\"kind\":\"costModifier\",\"appliesTo\":\"" + to + "\",\"direction\":\"increase\",\"amount\":{\"mana\":\"{2}\"},\"affected\":" + (to == "spell" ? "{\"of\":\"spell\"}" : "{\"of\":\"permanent\"}") + "}]");
+        var all = Db().All.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase); foreach (var x in DslLoader.LoadFromJson(Doc(Tax("p_tax", "spell"), Tax("p_tax2", "activated"))).All) { Assert.True(x.Supported, x.UnsupportedReason ?? ""); all[x.Id] = x; }
+        foreach (bool spell in new[] { true, false })
+        {
+            var eng = BoardOn(new CardDatabase(all.Values), 5402, new[] { 0, 0, 0, 0 }, new[] { (1, spell ? "p_tax" : "p_tax2"), (0, "x_gun"), (2, "m_wall") }, new[] { "x_only" });
+            if (spell) Announce(eng, "x_only", (ManaColor.Red, 5)); else { PassTo(eng, 0); Pool(eng, 0, (ManaColor.Red, 5)); Ok(Start(eng, 0, One(eng, "x_gun", 0), 0)); }
+            Assert.Equal(3, ((ChooseXRequest)eng.Pending!).Most, "five less the tax of two"); eng.LeavePlayer(1); FuzzTests.ValidateState(eng); Assert.Equal(5, ((ChooseXRequest)eng.Pending!).Most, "the tax left");
+            AnswerX(eng, 5); Say(eng, SubmitResult.Success(), null, null); Assert.Equal(0, eng.State.Players[0].Mana.Total, "paid"); Done(eng);
+        }
+    }
+
+    /// <summary>605.1a, D96: a mana ability with {X} in its cost is never planned as a free source: with nothing else, a spell that needs its mana isn't on offer.</summary>
+    [MtgTest]
+    public static void Test_X_ManaAbilityWithX_IsNotAFreeSource()
+    {
+        string rock = C("p_xrock", "Artifact", Ab("{X}", "{\"node\":\"addMana\",\"color\":\"C\",\"amount\":1,\"target\":" + You + "}", "{\"cost\":\"tap\"},"));
+        var all = Db().All.ToDictionary(x => x.Id, StringComparer.OrdinalIgnoreCase); foreach (var x in DslLoader.LoadFromJson(Doc(rock)).All) { Assert.True(x.Supported, x.UnsupportedReason ?? ""); all[x.Id] = x; }
+        var eng = BoardOn(new CardDatabase(all.Values), 5403, new[] { 0, 0, 0, 0 }, new[] { (0, "p_xrock") }, new[] { "x_only" }); Announce(eng, "x_only"); Assert.Equal(0, ((ChooseXRequest)eng.Pending!).Most, "its mana is made by hand, first");
+        Ok(eng.SubmitDecision(new CancelResponse(eng.Pending!.RequestId, 0))); int r = One(eng, "p_xrock", 0); Ok(Start(eng, 0, r, 0)); AnswerX(eng, 0); Say(eng, SubmitResult.Success(), null, null); Assert.True(eng.State.Players[0].Mana.Colorless == 1 && O(eng, r).Tapped, "used by hand: one mana"); Done(eng);
+    }
+
+    /// <summary>107.3i-k: a token made by an {X} spell has abilities of its own: X in them is not the spell's X, so the card is refused by name.</summary>
+    [MtgTest]
+    public static void Test_X_TokenAbilityWithX_RefusedByName()
+    {
+        string card = Spell("p_tok", "{X}{G}", "{\"node\":\"createToken\",\"count\":" + X + ",\"name\":\"Soldier\",\"types\":[\"Creature\"],\"subtypes\":[\"Soldier\"],\"colors\":[\"W\"],\"power\":1,\"toughness\":1,\"target\":" + You + ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"dies\",\"source\":{\"self\":true}},\"effects\":[" + Gain("%") + "]}]}");
+        Assert.True(Load(card.Replace("%", "1")).Supported, "with a plain number it loads: " + Load(card.Replace("%", "1")).UnsupportedReason);
+        var d = Load(card.Replace("%", X)); Assert.True(!d.Supported && d.UnsupportedReason!.Contains("own cost has no {X}", StringComparison.Ordinal), "refused: " + d.UnsupportedReason);
+    }
+
+    /// <summary>The card's own text says X: two wordings that say "a" or "1" (check-card reads the text beside the card).</summary>
+    [MtgTest]
+    public static void Test_X_TextSaysX_CountersAndScry()
+    {
+        foreach (var (effect, targets) in new[] { ("{\"node\":\"addCounters\",\"kind\":\"p1p1\",\"count\":" + X + ",\"target\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"]}}", "targetCreature"), ("{\"node\":\"scry\",\"count\":" + X + ",\"target\":" + You + "}", "none") })
+        {
+            string card = Spell("p_text", "{X}{U}", effect, targets), says = Describe.Card(Load(card), Db()).Split('\n').Last();
+            Assert.True(System.Text.RegularExpressions.Regex.IsMatch(says, "\\bX\\b"), says); Assert.True(CheckCard.RunJson(Doc(card)).Contains("\"pass\"", StringComparison.Ordinal), "check-card: " + says);
+        }
+    }
 }

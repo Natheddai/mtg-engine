@@ -240,6 +240,7 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpendOnlyCast = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderSpentOn = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderKeyword = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? RiderEffect = null, // D97 (106.6a, 603.7a): "when that mana is spent to cast ..., [effects]"
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CouldProduce = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ImmutableArray<ManaColor>>? Combinations = null,
     // 0.3.42 (v0.28, §10; 603.12, 115.1d): Thorin's attach-then-reflexive. GroupTargetSpec: the selector of a group of chosen targets asked
@@ -674,6 +675,8 @@ public static class Keywords
     public const string CantBlock = "cant_block";
     public const string Shroud = "shroud"; // 0.3.36 (702.18)
     public const string Storied = "storied"; // E8a row 1 (702.195a)
+    public const string Convoke = "convoke"; // D97 (702.51a): read by the payment (TapRuleOf)
+    public const string Improvise = "improvise"; // D97 (702.126a)
     public const string CantBeBlocked = "cant_be_blocked"; // 0.3.36: "can't be blocked" (509.1b), a declared non-CR keyword like cant_block
     // 0.3.36: parameterised keywords live in the same set as canonical strings (walkthrough 2026-12-11 §2); not listed as names.
     /// <summary>0.3.41 (O-48, 509.1b): "can't be blocked except by N or more creatures", by keyword: menace (702.111b) needs 2. Read

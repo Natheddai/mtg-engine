@@ -652,7 +652,7 @@ public static class PlayerSurfaceTests
     [MtgTest]
     public static void Test_PS_SurfaceVersionAndSeatHandle()
     {
-        Assert.Equal("1.18.0", PlayerApi.Version);
+        Assert.Equal("1.19.0", PlayerApi.Version);
         var eng = TestHelpers.NewGame(new List<List<string>> { Enumerable.Repeat("forest", 40).ToList(), Enumerable.Repeat("island", 40).ToList() }, 3, TestHelpers.Cards());
         var p = eng.Pending!;
         var mine = eng.Seat(p.PlayerIndex);

@@ -151,7 +151,7 @@ public static class CheckCard
                 detail = SmokeArtifact(db, def);
             }
             else return new CheckResult(def.Id, "fail", $"types [{string.Join(", ", def.Types ?? new List<string>())}] have no smoke driver");
-            return new CheckResult(def.Id, "pass", detail);
+            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def)); // D97
         }
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
@@ -947,7 +947,7 @@ public static class CheckCard
             + (sub == "" ? "" : ",\"subtypes\":[\"" + sub + "\"]") + (type == "Creature" ? ",\"power\":1,\"toughness\":3" : "") + "}]}").All.First();
         var view = new CharView(0, blank.Types ?? new List<string>(), (blank.Subtypes ?? new List<string>()).Select(SubtypeTable.Normalize).ToList(), Array.Empty<string>(), false);
         if (!blank.Supported || !Selectors.Matches(t.Source with { Controller = null, Other = false }, new Candidate(CandidateKind.Permanent, -1, view), new SelectorContext(-2, 0))) return null;
-        var eng = NewGame(new CardDatabase(db.All.Append(blank)), LandDeck(def.Cost, 20).Concat(TestHelpers.Deck((def.Id, 4), (blank.Id, 6))).ToList(), 2005);
+        var eng = NewGame(new CardDatabase(db.All.Append(blank)), LandDeck(def.Cost, 20).Concat(TestHelpers.Deck((def.Id, 4), (blank.Id, 6))).ToList(), 2005, oppDeck: t.Source.Controller == "opponent" ? OppDeck.Concat(TestHelpers.Deck((blank.Id, 6))).ToList() : null); // the entry must be the opponent's for "an opponent controls"
         TestHelpers.KeepAllMulligans(eng);
         TestHelpers.AdvanceRamping(eng, 7);
         SetupPaid(eng, 0, def.Id);
@@ -957,7 +957,7 @@ public static class CheckCard
         for (int n = 1; n <= 2; n++)
         {
             int placed = Placed(), drawn = Drawn(), want = n == 2 && t.OncePerTurn != null ? 0 : 1;
-            int card = eng.State.Objects.Values.Where(o => o.OwnerIndex == 0 && o.DefinitionId == blank.Id && o.Zone is Zone.Library or Zone.Hand).Select(o => o.Id).DefaultIfEmpty(-1).Min();
+            int card = eng.State.Objects.Values.Where(o => o.OwnerIndex == (t.Source!.Controller == "opponent" ? 1 : 0) && o.DefinitionId == blank.Id && o.Zone is Zone.Library or Zone.Hand).Select(o => o.Id).DefaultIfEmpty(-1).Min();
             if (card < 0) throw new Exception("entry driver: no blank card left");
             eng.TestMoveObject(card, Zone.Battlefield);
             TestHelpers.ResolveAll(eng);
@@ -1132,6 +1132,14 @@ public static class CheckCard
             eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, big, probeDef.Id, "pump", need, 0, "", "indefinite", null, false, seq,
                 Origin: "resolution", AffectedIds: ImmutableArray.Create(big), CreatedTurn: eng.State.TurnNumber));
             DeclareSingleAttack(eng, hitter, big, 1 - hitter);
+            TestHelpers.FinishCombat(eng);
+            TestHelpers.ResolveAll(eng);
+        }
+        // A dealsDamage watcher whose recipient is a player: the probes above only met in blocked combats, so one probe also hits a player.
+        if (drivable.Any(t => t.On(TriggerEvent.DealsDamage) && t.AmountAtLeast == 0 && t.Recipient != null))
+        {
+            int by = drivable.Any(t => t.On(TriggerEvent.DealsDamage) && t.Source!.Controller == "opponent") ? 1 : 0;
+            DeclareSingleAttack(eng, by, TestHelpers.SetupCreature(eng, by, probeDef.Id), 1 - by);
             TestHelpers.FinishCombat(eng);
             TestHelpers.ResolveAll(eng);
         }
@@ -1834,6 +1842,14 @@ public static class CheckCard
             int outsider = AffectsItsOwnCopy(def) ? SetupPaid(eng, 0, OutsiderFor(def)) : -1;
             foreach (var e in eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && sel.Any(s => s.Node == e.Node && s.Target == e.Target)))
             {
+                if (EffectHooks.ParseSelectorCached(e.Target).State is { IsDefaultOrEmpty: false } status) // D97 (110.5): not before the helper is tapped (untapped), then at once
+                {
+                    foreach (bool on in new[] { status[0] != "tapped", status[0] == "tapped" })
+                    {
+                        eng.TestFact(new ObjectTappedEvent(0, ab, on), keepQuestion: true);
+                        if (EffectHooks.EntryAppliesTo(e, eng.State.Objects[ab], eng.State, db) != (on == (status[0] == "tapped"))) throw new Exception($"live: entry #{e.Id} ({e.Node}) doesn't follow the helper's status");
+                    }
+                }
                 if (!EffectHooks.EntryAppliesTo(e, eng.State.Objects[ab], eng.State, db)) throw new Exception($"live: entry #{e.Id} ({e.Node}) does not apply to its affected helper");
 // 0.3.53 (E7a, F3): a second copy of a Dwarf lord is itself an "other Dwarf you control": the selector says who is in, and
                 // the check of who must stay out moves to a plain creature then.

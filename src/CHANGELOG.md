@@ -3,7 +3,10 @@
 Keep-a-changelog style. One reviewed slice per git commit; releases are identified
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
-## [Unreleased] — 0.3.62, ruling ENGINE-2026-12-24-x-costs: {X} in mana costs and activation costs (schema v0.43, D96)
+## [Unreleased] — 0.3.63, ruling ENGINE-2026-12-24-convoke: convoke, mana that triggers when spent, and three payment mistakes (schema v0.43, D97)
+- Obelisk of Urd, The Wandering Rescuer, Path of Ancestry; restricted and tagged mana while paying; findings of the E10, ward and {X} reviews: `reports/2026-12-24-6a6360c.md`.
+
+## 0.3.62, ruling ENGINE-2026-12-24-x-costs: {X} in mana costs and activation costs (schema v0.43, D96)
 - Four deck cards; X is asked, kept on the stack item and copied; a copy has as many targets as the original: `reports/2026-12-24-db0b977.md`.
 
 ## 0.3.61, ruling ENGINE-2026-12-24-modes-cast-choices: modes on spells and activated abilities, gift a card (schema v0.43, D95)

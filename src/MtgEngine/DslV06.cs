@@ -607,6 +607,10 @@ public sealed class V06Checker
             case "object":
                 if (v.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, $"'{name}' must be an object"); break; }
                 if (spec.Fields != null) Fields(v, spec.Fields, ctx);
+                if (spec.Fields?.ContainsKey("spentOn") == true && v.TryGetProperty("effects", out _) && (v.TryGetProperty("grantKeyword", out _) || v.TryGetProperty("duration", out _))) Fail(RejectionCauses.Unimplemented, "a mana rider with both a keyword and effects not implemented"); // D97
+                break;
+            case "riderEffects": // D97 (manifest riderEffects)
+                if (RiderEffects.Refused(v) is string rw) Fail(v.ValueKind == JsonValueKind.Array ? RejectionCauses.Unimplemented : RejectionCauses.Structure, rw);
                 break;
             case "selector":
                 {
@@ -686,7 +690,7 @@ public sealed class V06Checker
                     // 0.3.45 (v0.29, §3): a modifyPT / grantKeyword / grantAbility static's filtered affected (manifest filteredAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch5Since)
                         && ctx.Owner is System.Text.Json.JsonElement fae && fae.TryGetProperty("static", out var fan) && fan.ValueKind == JsonValueKind.String
-                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v, InVersion(DslVocabulary.Batch8aSince)))
+                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v, InVersion(DslVocabulary.Batch8aSince), InVersion(RiderEffects.Since) && V06Tables.FilteredAffectedStateNodes.Contains(fan.GetString()!, StringComparer.Ordinal)))
                         break;
                     // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)

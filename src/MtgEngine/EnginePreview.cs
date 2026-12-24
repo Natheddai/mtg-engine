@@ -71,7 +71,7 @@ public sealed partial class GameEngine
         ["<State>k__BackingField"] = "redacted", ["<Pending>k__BackingField"] = "copied", ["<Cards>k__BackingField"] = "sandbox",
         ["_log"] = "prefix", ["_seq"] = "copied", ["_nextRequestId"] = "copied", ["_damageDealtFor"] = "copied", ["_preMove"] = "fresh",
         ["_preview"] = "sandbox",
-        ["_cast"] = "staging", ["_castMove"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
+        ["_cast"] = "staging", ["_castMove"] = "scratch", ["_castReversed"] = "scratch", ["_pendingReplacement"] = "staging", ["_pendingCopyChoice"] = "staging",
         ["_decisionNote"] = "scratch", ["_activation"] = "staging", ["_manaChoice"] = "staging", ["_sourceChoice"] = "staging", ["_optional"] = "staging", ["_optionalAccepted"] = "staging",
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
@@ -79,7 +79,7 @@ public sealed partial class GameEngine
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
-        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE10Ablation>k__BackingField"] = "test", ["<TestModesAblation>k__BackingField"] = "test", ["<TestXAblation>k__BackingField"] = "test", ["<TestWardAblation>k__BackingField"] = "test", ["<TestE9bAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
+        ["<TestCostStepRewrite>k__BackingField"] = "test", ["<TestAttachAblation>k__BackingField"] = "test", ["<TestE7aAblation>k__BackingField"] = "test", ["<TestE10Ablation>k__BackingField"] = "test", ["<TestModesAblation>k__BackingField"] = "test", ["<TestXAblation>k__BackingField"] = "test", ["<TestConvokeAblation>k__BackingField"] = "test", ["<TestWardAblation>k__BackingField"] = "test", ["<TestE9bAblation>k__BackingField"] = "test", ["<TestE8bAblation>k__BackingField"] = "test", ["<TestDiceAblation>k__BackingField"] = "test", ["<TestB6bAblation>k__BackingField"] = "test", ["<TestDiceResultModifier>k__BackingField"] = "test",
         ["<TestOptionalAblation>k__BackingField"] = "test", ["<TestListAblation>k__BackingField"] = "test", ["<TestWatcherAblation>k__BackingField"] = "test",
     };
 

@@ -235,7 +235,7 @@ public static class TestHelpers
             // E8b (608.2g): a payment during resolution: the suggested sources, the first way to pay
             if (eng.Pending is ManaSourcesRequest { SourceStackId: not null } or AbilityManaPaymentRequest { SourceStackId: not null })
             {
-                var r = eng.SubmitDecision(eng.Pending is ManaSourcesRequest ms ? new ManaSourcesResponse(ms.RequestId, ms.PlayerIndex, ms.Suggested)
+                var r = eng.SubmitDecision(eng.Pending is ManaSourcesRequest ms ? ManaSourcesBot.Respond(ms, null)
                     : new AbilityManaPaymentResponse(eng.Pending.RequestId, eng.Pending.PlayerIndex, 0));
                 if (!r.Ok) throw new Exception("payment failed: " + r.Rejection?.Reason);
                 continue;
@@ -442,6 +442,11 @@ public static class TestHelpers
             var rc = eng.SubmitDecision(new AbilityCostChoiceResponse(sc.RequestId, player, 0));
             if (!rc.Ok) throw new Exception("Cast cost choice failed: " + rc.Rejection?.Reason);
             AutoHandleNonPriority(eng);
+        }
+        if (eng.Pending is ManaSourcesRequest { Convoke: not null } cv) // D97: the engine's suggestion (the pool first)
+        {
+            var rv = eng.SubmitDecision(ManaSourcesBot.Respond(cv, null));
+            if (!rv.Ok) throw new Exception("Cast sources failed: " + rv.Rejection?.Reason);
         }
         if (eng.Pending is ManaPaymentRequest mr)
         {

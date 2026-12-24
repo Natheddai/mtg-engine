@@ -23,4 +23,18 @@ public static class CheckerFindingTests
         Assert.Equal("pass", res["kongming_sleeping_dragon"].Item1, res["kongming_sleeping_dragon"].Item2 ?? "");
         Assert.Contains(res["kongming_sleeping_dragon"].Item2 ?? "", "buddy: a grizzly");
     }
+
+    /// <summary>Two faults of the checker only (reviews 8e6059a and 5305ba7): "whenever a land an opponent controls enters" (Shattered Angel's trigger) got its land on the wrong
+    /// side, and "a Dwarf you control deals combat damage to a player" (Thorin, Company's Leader) never saw an attack get through when its probe was another card of the file.</summary>
+    [MtgTest]
+    public static void Test_Checker_OpponentsLand_AndDamageToAPlayer_Pass()
+    {
+        string C(string id, string more, string on, string source) => "{\"id\":\"" + id + "\",\"oracleId\":\"" + id + "\",\"name\":\"" + id + "\",\"manaCost\":\"{3}{W}{W}\",\"types\":[\"Creature\"],\"power\":3,\"toughness\":3" + more
+            + (on == "" ? "" : ",\"abilities\":[{\"kind\":\"triggered\",\"trigger\":{\"on\":\"" + on + ",\"source\":{\"of\":\"permanent\"," + source + "}},\"effects\":[{\"node\":\"gainLife\",\"amount\":3,\"target\":{\"of\":\"player\",\"controller\":\"you\"}}]}]") + "}";
+        var res = CheckCard.RunJson("{\"schemaVersion\":\"0.43\",\"cards\":[" + C("cf_angel", ",\"keywords\":[\"flying\"]", "entersBattlefield\"", "\"controller\":\"opponent\",\"types\":[\"Land\"]")
+            + "," + C("cf_leader", ",\"subtypes\":[\"Dwarf\"]", "dealsDamage\",\"combat\":true,\"recipient\":{\"of\":\"player\"}", "\"controller\":\"you\",\"subtypes\":[\"Dwarf\"]") + "," + C("cf_dwarf", ",\"subtypes\":[\"Dwarf\"]", "", "").Replace("{3}{W}{W}", "{W}") + "]}");
+        using var doc = System.Text.Json.JsonDocument.Parse(res);
+        foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray()) Assert.Equal("pass", r.GetProperty("outcome").GetString(), r.GetRawText());
+        Assert.Contains(res, "entering twice"); Assert.Contains(res, "driven with probe cf_dwarf");
+    }
 }

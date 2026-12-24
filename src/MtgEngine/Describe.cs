@@ -218,7 +218,7 @@ public static class Describe
                 var run = new List<AbilityEffect> { e };
                 while (i + 1 < effects.Count && effects[i + 1].Effect == CardEffect.AddMana && IsFixedMana(e) && IsFixedMana(effects[i + 1])
                        && !effects[i + 1].Optional && !effects[i + 1].IfYouDid) run.Add(effects[++i]);
-                clause = ManaClause(run, extra);
+                clause = ManaClause(run, extra, name, db);
             }
             else clause = EffectClause(e, name, db, targetSpec, eventKind) ?? Marker;
             if (clause != Marker && e.If is { } cond) clause = IfText(cond, name) is { } it ? it + ", " + clause : Marker; // 0.3.51 (v0.35, 608.2c)
@@ -265,7 +265,7 @@ public static class Describe
     private static bool IsFixedMana(AbilityEffect e) => e.Color != null && e.Choice == null && !e.FromCommanderIdentity && e.Combinations == null
         && e.CouldProduce == null && e.SpendOnlyCast == null && e.RiderSpentOn == null && e.Amount == null;
 
-    private static string ManaClause(List<AbilityEffect> run, List<string> extra)
+    private static string ManaClause(List<AbilityEffect> run, List<string> extra, string name, CardDatabase? db)
     {
         var e = run[0];
         string clause;
@@ -289,6 +289,8 @@ public static class Describe
         if (e.SpendOnlyCast != null) extra.Add("Spend this mana only to cast " + Noun(ParseSelector(e.SpendOnlyCast), true, false) + ".");
         if (e.RiderSpentOn != null && e.RiderKeyword != null)
             extra.Add($"If that mana is spent on {ANoun(ParseSelector(e.RiderSpentOn), false)}, that spell gains {KeywordPhrase(e.RiderKeyword)} until end of turn.");
+        if (e.RiderSpentOn != null && e.RiderEffect?.List is { } does) // D97
+            extra.Add($"When that mana is spent to cast {ANoun(ParseSelector(e.RiderSpentOn), false)}, {string.Join(", then ", does.Select(x => EffectClause(x, name, db, null, null)))}.");
         return clause;
     }
 
@@ -380,7 +382,7 @@ public static class Describe
             CardEffect.WhenPaid when e.Word == GameEngine.DefendingPlayerWord => $"when you do, exile target creature defending player controls with power less than {name}'s power until {name} leaves the battlefield", // E9b (603.12)
             CardEffect.WhenPaid => $"when you do, attach {name} to it", // E8b (603.12)
             CardEffect.ChooseWord => e.Word == "color" ? "choose a color" : "choose a creature type", // E8b (608.2d)
-            CardEffect.Scry => $"scry {e.Value}", // 0.3.50 (701.22a)
+            CardEffect.Scry => $"scry {(e.Amount != null ? "X" : e.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))}", // 0.3.50 (701.22a)
             CardEffect.AdditionalLand => e.Value == 1 ? "you may play an additional land this turn" : $"you may play {NumberWord(e.Value)} additional lands this turn", // E8a (305.2)
             CardEffect.CreateToken when e.TokenId != null => (e.Word == "targetController" ? "its controller creates " : "create ") // 0.3.48: in a list
                 + TappedToken(TokenPhrase(e.TokenId, e.Amount != null ? int.MinValue : e.Value, db), e.Tapped),
@@ -1215,7 +1217,7 @@ public static class Describe
                 _ => $"You lose {life} life.",
             },
             CardEffect.CreateToken when def.TokenId != null => $"Create {TokenPhrase(def.TokenId, def.EffectAmount != null ? int.MinValue : def.EffectValue, db)}.",
-            CardEffect.AddCounters => def.EffectValue == 1
+            CardEffect.AddCounters => def.EffectValue == 1 && def.EffectAmount == null
                 ? "Put a +1/+1 counter on target creature."
                 : $"Put {v} +1/+1 counters on target creature.",
             CardEffect.MoveZoneTo => (def.MoveDestination, def.MoveToLibraryTop) switch
@@ -1374,6 +1376,7 @@ public static class Describe
     /// power 4 or greater", "other creatures your opponents control". <paramref name="ctl"/>: say who controls it.</summary>
     internal static string Noun(Selector s, bool plural, bool ctl = true)
     {
+        if (s.SharesTypeWithCommander) return Noun(s with { SharesTypeWithCommander = false }, plural, ctl) + (plural ? " that share" : " that shares") + " a creature type with your commander"; // D97
         if (s.Relation == "host") return plural ? "equipped creatures" : "equipped creature";
         if (s.Self) return plural ? "these" : "it";
         if (L(s.Subtypes).Any(x => x.StartsWith(Selectors.ChosenPrefix, StringComparison.Ordinal))) // batch 7b: "creatures you control of the chosen type"
@@ -1382,6 +1385,7 @@ public static class Describe
         if (s.Other && plural) pre.Add("other");
         if (s.Historic == true) pre.Add("historic"); // E9a (700.6)
         if (s.Attacking == true) pre.Add("attacking");
+        foreach (var st in L(s.State)) if (st is "tapped" or "untapped") pre.Add(st); // D97
         if (s.Token == false) pre.Add("nontoken");
         pre.AddRange(L(s.Colors).Select(ColorWord));
         pre.AddRange(L(s.Supertypes).Select(x => x.ToLowerInvariant()));

@@ -43,6 +43,9 @@ internal sealed record PendingCast(int HandCardId, string DefinitionId, Immutabl
     ImmutableArray<int>? Modes = null, bool WayAsked = false, bool GiftAsked = false, int? GiftTo = null, int? X = null)
 {
     public ImmutableArray<ImmutableArray<Target>> ModeTargets { get; init; } = ImmutableArray<ImmutableArray<Target>>.Empty;
+    /// <summary>D97 (702.51a): the permanents that will be tapped to pay, and what is left of LockedCost for the pool (null: all of it).</summary>
+    public ImmutableArray<ConvokeOption> Convoke { get; init; } = ImmutableArray<ConvokeOption>.Empty;
+    public ManaCost? CostLeft { get; init; }
 } // 0.3.48 (D83; 601.2h): the cards chosen to pay the spell's discard cost
 
 public sealed partial class GameEngine
@@ -894,7 +897,8 @@ public sealed partial class GameEngine
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
             case CastTail ct:
-                Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
+                var castEv = Append(new SpellCastEvent(0, ct.StackId, ct.Controller, ct.DefinitionId, ct.StackObjectId, ct.Targets, ct.AsAdventure, ct.FromCommandZone, ct.ManaRiders) { Choices = (TestXAblation & XAblation.LostInCast) != 0 && ct.Choices is { X: not null } lx ? lx with { X = 0 } : ct.Choices });
+                QueueSpentRiders(ct, castEv.Seq); // D97 (603.7a)
                 Append(new PriorityResetEvent(0, ct.Controller));
                 return true;
             case ResolveSpellTail rs when rs.SpellObjectIdToMove.HasValue && !State.Objects.ContainsKey(rs.SpellObjectIdToMove.Value):
@@ -2605,12 +2609,12 @@ public sealed partial class GameEngine
         var pool = State.Players[playerIndex].Mana;
         if (_cast != null) _cast = _cast with { LockedCost = cost }; // 601.2f: the total is locked in here (walkthrough §4)
         // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged with the cast).
-        if (!pool.CanPay(cost, SpendLegal(playerIndex, def)) && _cast is { ManaSources: null } && SourcesRequest(playerIndex, cost, null, handCardId, null, null) is { } sr)
+        if (_cast is { ManaSources: null } && !cost.IsZero && (!pool.CanPay(cost, SpendLegal(playerIndex, def)) || !ConvokeOptions(playerIndex, def, cost).IsEmpty) && SourcesRequest(playerIndex, cost, null, handCardId, null, null, def) is { } sr)
         {
             Pending = sr;
             return SubmitResult.Success();
         }
-        Pending = new ManaPaymentRequest(NextReq(), playerIndex, cost, Projected(pool, _cast?.ManaSources), handCardId, def.Id) { Cancelable = _cast != null };
+        Pending = new ManaPaymentRequest(NextReq(), playerIndex, _cast?.CostLeft ?? cost, Projected(pool, _cast?.ManaSources, playerIndex), handCardId, def.Id) { Cancelable = _cast != null };
         return SubmitResult.Success();
     }
 
@@ -2619,8 +2623,8 @@ public sealed partial class GameEngine
         if (_cast == null || _cast.HandCardId != req.HandCardId)
             return SubmitResult.Fail("No matching cast in progress (stale mana request).");
         var def = Cards.Get(req.DefinitionId);
-        var cost = (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex, req.HandCardId); // 601.2f: pay the locked-in total
-        var pool = Projected(State.Players[req.PlayerIndex].Mana, _cast.ManaSources); // 0.3.34: with the staged sources (601.2g)
+        var cost = _cast.CostLeft ?? (Costs.LockIn ? _cast.LockedCost : null) ?? TotalCastCost(def, _cast.Targets, req.PlayerIndex, req.HandCardId); // 601.2f: pay the locked-in total
+        var pool = Projected(State.Players[req.PlayerIndex].Mana, _cast.ManaSources, req.PlayerIndex); // 0.3.34: with the staged sources (601.2g)
         ManaPaid? paid;
         if (cost.IsZero) paid = new ManaPaid(pool, default, default);
         else
@@ -2638,11 +2642,13 @@ public sealed partial class GameEngine
         // 601.2g then 601.2h: the staged sources are committed first (0.3.40, D75: a sacrificed source's routed move can pause, so
         // the payment and the move to the stack ride CastPayTail), then the cost is paid from the live pool with this answer.
         _castMove = null;
+        _castReversed = false;
         var payTail = new CastPayTail(req.PlayerIndex, req.HandCardId, def.Id, _cast.Targets, cost, resp.GenericFrom,
             ManaCost.LifeFor(paid.HybridAs) > 0 ? paid.HybridAs : resp.HybridAs, resp.FromPiles) // 0.3.42: the halves chosen now are kept
-            { DiscardIds = (TestSpellDiscardAblation ? null : _cast.DiscardIds) ?? ImmutableArray<int>.Empty, Choices = ChoicesOf(_cast) }; // 0.3.48 (D83): paid first (601.2h)
+            { DiscardIds = (TestSpellDiscardAblation ? null : _cast.DiscardIds) ?? ImmutableArray<int>.Empty, Choices = ChoicesOf(_cast), Convoke = _cast.Convoke }; // 0.3.48 (D83): paid first (601.2h)
         CommitSources(req.PlayerIndex, _cast.ManaSources ?? ImmutableArray<ManaSourceOption>.Empty, payTail);
         if (Paused()) { _cast = null; return SubmitResult.Success(); } // resume pays, moves and announces the cast
+        if (_castReversed) { _cast = null; Pending = null; AutoAdvance(); return SubmitResult.Success(); } // D97 (734.1)
         var mv = _castMove;
         if (mv == null) return SubmitResult.Fail($"Cast replaced ({def.Name} never reached the stack).");
         if (mv.NewObject.Zone != Zone.Stack) return SubmitResult.Fail($"Cast replaced ({def.Name} went to {mv.NewObject.Zone} instead of the stack).");
@@ -2654,6 +2660,8 @@ public sealed partial class GameEngine
 
     /// <summary>The cast's last move to the stack on the fast path (read by SubmitMana for its replaced-cast messages).</summary>
     private ObjectMovedZoneEvent? _castMove;
+    /// <summary>D97 (734.1): RunCastPay took the cast back instead of paying (read by SubmitMana, as _castMove).</summary>
+    private bool _castReversed;
 
     /// <summary>0.3.40 (D75): 601.2h after the staged sources: pay from the live pool with the stored answer, record the riders,
     /// then move the card to the stack (the CastTail announces it). The answer was checked against the projected pool, which the
@@ -2661,6 +2669,12 @@ public sealed partial class GameEngine
     private bool RunCastPay(CastPayTail t)
     {
         var def = Cards.Get(t.DefinitionId);
+        if (!t.Checked)
+        {
+            if (!CastStillPayable(t, def)) return ReverseCast(t);
+            foreach (var c in t.Convoke) Append(new ObjectTappedEvent(0, c.ObjectId, true)); // 702.51a, 601.2h: after the mana abilities; no mana
+            t = t with { Checked = true, Convoke = ImmutableArray<ConvokeOption>.Empty };
+        }
         // 0.3.48 (D83; 601.2h, 701.9a): the discard cost first, one card at a time, each a routed move (I6) that may pause on a replacement;
         // the rest of the payment rides the move's tail (built from live state when it runs, I18). The card must still be in the
         // caster's hand: state is frozen while the cast's choices are made, so anything else is an engine bug (I15 fail-hard).
@@ -2692,7 +2706,7 @@ public sealed partial class GameEngine
         int stackId = State.NextStackId;
         bool fromCommand = CommanderKeyIfInCommandZone(t.HandCardId) != null; // CZ (903.8): counted for the tax
         _castMove = MoveZone(t.HandCardId, Zone.Stack, null, $"cast {def.Name}",
-            tail: new CastTail(stackId, t.Player, def.Id, predictedStackObj, t.Targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders) { Choices = t.Choices });
+            tail: new CastTail(stackId, t.Player, def.Id, predictedStackObj, t.Targets, AsAdventure: def.AdventureOf != null, FromCommandZone: fromCommand, ManaRiders: riders) { Choices = t.Choices, SpentRiders = SpentRidersOf(pool, paid) });
         return !Paused();
     }
 

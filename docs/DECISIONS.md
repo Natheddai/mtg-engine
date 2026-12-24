@@ -104,6 +104,7 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
 | D94 | 0.3.60, ward as a triggered ability | Ward (702.21a) triggers once per instance, stamped with its cost, the payer and the stack id it counters; "[effect] unless that player pays" (118.12a) is one runner that asks that player as it resolves; replaces the ward parts of D29, D69, D70 and D92 |
 | D95 | 0.3.61, modes and gift | A card with modes or a gift is checked and parsed once per mode, as the ordinary card it is with that mode alone; what was chosen (modes, each mode's targets, the promised opponent) is one record on the stack item that a copy takes along; targets are judged by their own mode and the spell does nothing only when all of them are illegal; "you and creatures you control" and "all creatures able to block" are read when they matter, never fixed on resolution |
 | D96 | 0.3.62, {X} costs | X is asked after modes, the way to pay and the gift, before targets; it is kept in the record of choices on the stack item (a copy takes it along) and in the mana ability's event; `Costs.AtX` is the only place {X} becomes generic mana, before increases and reductions; the greatest X offered is what the ordinary "can it be paid" check accepts; an X on a card without {X} in the same cost is refused by name |
+| D97 | 0.3.63, convoke, mana riders with effects | A permanent tapped for convoke lowers what is left of the locked total and is one more unit in the one affordability check; it rides on the payment tail and is tapped after the mana abilities, after a last look that takes the cast back if it can't be paid; a rider with effects is queued once per spent mana as a delayed trigger when the spell is cast |
 | D53 | 0.3.21, cost modifiers part 1 | One cost module (`Costs.cs`, I11 extension); totals locked into the staging at the payment request; a spell's colours from its mana cost |
 
 - 2026-11 (0.2.0) — Engine first, card DSL after Phase 2. The deterministic core
@@ -1165,6 +1166,16 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   a cost on a mode, pawprints, an opponent's choice, "that hasn't been chosen", gifts other than a card. Unknown fields in a replacement ability of a file older than v0.6 go through
   the lowering and aren't refused. Overload and flashback (rows 4 and 6 of the ruling) aren't built. Everything it adds to the DSL is v0.43; v0.42
   went to the compiler with 0.3.60 and is frozen (I13). No per-card code (I9).
+- 2026-12-24 (0.3.63) — **D97.** *Convoke, improvise, and mana that triggers when spent.*
+  Walkthrough: mtg-reviewer `notes/convoke-walkthrough.md`. (1) `TapRuleOf` turns the keyword into data: which permanents, and whether they pay for colours. (2) One question: `ManaSourcesRequest.Convoke`
+  beside the sources. Each pick takes one symbol away; the first way in printed order that can be paid is what is left (I8). (3) In `PlanSource` a permanent is one unit with a mask of its colours, never {C}; one with a
+  mana ability is one source with one more use, planned for its mana first. The offer, the greatest X and the cast ask the same `Feasible`. (4) The creatures ride on `CastPayTail` and are tapped after the
+  sources (601.2g before 601.2h). `CastStillPayable` looks once more just before, for every cast. (5) Mana made while paying carries the same tags as mana made beforehand, through `SourceAdds`, which the projected pool uses
+  too. (6) A pile whose rider has effects names its permanent (603.7e), so two Paths have two piles. The rider is queued like a reflexive trigger after `SpellCastEvent`, one for each mana: never doubled (603.2d).
+  (7) `sharesTypeWith` is decided beside `Selectors.Matches`, which sees no game object (I21). (8) `tapped`/`untapped` in what a static affects is read from the live object: a status, no layer (110.5).
+  Declared approximations: a cast that can't be finished after a player leaves, or after a mana ability changed a staged creature, is taken back with the mana kept in the pool; 734.1 would also let the player take back the mana
+  abilities. A commander off the battlefield has its printed types (nothing changes them there yet). Creature types are a creature's subtypes without the artifact, enchantment and land types (205.3g-i).
+  Refused by name: delve, giving convoke or improvise, "each creature that convoked it". No per-card code (I9).
 - 2026-12-24 (0.3.62) — **D96.** *{X} in mana costs and activation costs.*
   Walkthrough: mtg-reviewer `rulings/engine/ENGINE-2026-12-24-x-costs-walkthrough.md`. (1) `ManaCost.X` counts the {X} symbols. The number is asked by `ChooseXRequest` after modes,
   way to pay and gift and before targets (107.3a, 601.2b), always, also when only 0 can be paid; cast without paying its mana cost, X is 0 and isn't asked (107.3b). (2) It is
@@ -1175,5 +1186,6 @@ Index only — an entry's own text below is unchanged; cite decisions by ID
   no {X} they are refused by name (`v06.xAmounts`; 107.3i-k). (7) A copy asks for as many targets as the original has (`ChooseCopyTargetsRequest.Count`, 707.10c). (8) Reveal X plus
   one cards and choose: `LibraryLookRequest` with `Groups`, `Least`, `Destinations`; one card for each kind (INT-64), at least one when one can be (INT-63), moved in one group.
   Limits: refused by name: {X} on a permanent's own entry or trigger (107.3m), X in ward, equip and other costs, "X can't be 0", X in counters as a cost, mana to spend only on X.
+  A copy's several targets are chosen all new or all kept; 707.10c lets the player change some and leave others, also illegal ones.
   An ability with {X} in its cost is never planned as a mana source for another payment. The greatest X counts the pool and the sources the engine plans, not mana made by hand in between.
   No trigger in the DSL reads a spell's mana value yet; the selector does. Rows 5 to 8 of the ruling aren't built. No per-card code (I9).

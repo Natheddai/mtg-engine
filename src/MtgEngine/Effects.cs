@@ -181,6 +181,7 @@ public static class EffectHooks
         var cv = subs == null ? new CharView(controller, types) : new CharView(controller, types, subs);
         // E8a row 3 (613.4c): "each creature token you control that's enchanted or equipped": the token flag and what is attached now
         // (ids, layer-4 types and stored attachments only: layers 5-7 ask, none of them is read here).
+        if (sel is { State.IsDefaultOrEmpty: false }) cv = cv with { Tapped = obj.Tapped }; // D97 (110.5): a status, not a characteristic: no layer reads or changes it
         if (sel is { Token: not null }) cv = cv with { IsToken = obj.IsToken };
         if (sel is { AttachedBy: not null }) cv = cv with { Attached = AttachedViews(obj, state, cards) };
         return sel != null && Selectors.Matches(Batch7bAmounts.Bind(sel, src), new Candidate(CandidateKind.Permanent, obj.Id, cv),

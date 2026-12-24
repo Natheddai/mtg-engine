@@ -310,6 +310,7 @@ public sealed partial class GameEngine
                     continue;
                 }
                 var hitObj = new List<int>(); var hitAmt = new List<int?>(); // E10: the source that dealt it and how much, per trigger
+                var hitPlayer = new List<int?>();
                 foreach (var sid in sources)
                 {
                     if (!State.Objects.TryGetValue(sid, out var so) || so.Zone != Zone.Battlefield) continue;
@@ -318,8 +319,14 @@ public sealed partial class GameEngine
                     if (mine.Count == 0) continue;
                     foreach (var part in tr.Recipient == null || perSource ? new[] { mine } : mine.GroupBy(d => d.RecipientPlayerIndex).Select(g => g.ToList()).ToArray())
                     {
-                        hits.Add(part[0].Seq); hitObj.Add(sid); hitAmt.Add(part.Sum(d => d.Amount));
+                        hits.Add(part[0].Seq); hitObj.Add(sid); hitAmt.Add(part.Sum(d => d.Amount)); hitPlayer.Add(part[0].RecipientPlayerIndex);
                     }
+                }
+                if (tr.OneOrMore && tr.Recipient != null && !perSource) // 603.2c: "to a player": once for each player hit, with the damage dealt to that player (rulings 2019-10-04, 2023-09-01)
+                {
+                    foreach (var g in Enumerable.Range(0, hits.Count).GroupBy(i => hitPlayer[i]))
+                        QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), g.Select(i => hits[i]).ToList(), EffectHooks.LastKnownOf(w, State, Cards), "deals combat damage", g.Select(i => hitObj[i]).ToList(), amounts: UsesEventAmount(tr) ? g.Select(i => hitAmt[i]).ToList() : null);
+                    continue;
                 }
                 QueueWatcher(tr, wdef, wid, WatcherController(w, wctl, host), hits, EffectHooks.LastKnownOf(w, State, Cards), "deals combat damage", hitObj, amounts: UsesEventAmount(tr) ? hitAmt : null);
             }

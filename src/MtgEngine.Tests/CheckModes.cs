@@ -52,7 +52,7 @@ internal static class CheckModes
             TestHelpers.ResolveAll(eng);
             var after = eng.Log.Skip(from).ToList();
             if (!after.OfType<SpellResolvedEvent>().Any(e => e.StackId == top.StackId && e.Outcome != SpellOutcome.Fizzle)) throw new Exception($"{what}: did not resolve");
-            if (!after.Any(e => e is ContinuousCreatedEvent or ReplacementCreatedEvent or LifeChangedEvent or DamageDealtEvent or CardDrawnEvent or CounterChangedEvent or TokenCreatedEvent or ObjectTappedEvent or PlayerHexproofEvent or CardsRevealedEvent
+            if (!after.Any(e => e is ContinuousCreatedEvent or ReplacementCreatedEvent or LifeChangedEvent or DamageDealtEvent or CardDrawnEvent or CounterChangedEvent or TokenCreatedEvent or ObjectTappedEvent or PlayerHexproofEvent or CardsRevealedEvent or DecisionLoggedEvent { Request: ScryRequest }
                 || e is ObjectMovedZoneEvent m && m.FromZone != Zone.Stack)) throw new Exception($"{what}: resolved and changed nothing");
             if (gift != null && !after.OfType<CardDrawnEvent>().Any(e => e.PlayerIndex == gift)) throw new Exception($"{what}: the promised player drew no card");
             CostModifierTests.Finish(eng);
@@ -73,5 +73,40 @@ internal static class CheckModes
             else if (a.Costs.Mana is { X: > 0 }) foreach (int x in Xs(a.Costs.Mana, a.Effects)) Play(a.Index, null, null, x);
         return $"; {runs} ways to choose played";
     }
+    /// <summary>D97: a spell with convoke or improvise is cast twice, with mana only and with as many permanents as it can use; one with {X} at X = 2. The first time nothing is
+    /// tapped; the second time the cost and what was tapped agree.</summary>
+    internal static string RunConvoke(CardDatabase db, CardDefinition def)
+    {
+        if (GameEngine.TapRuleOf(def) is not { } rule) return "";
+        const string C5 = "WUBRG";
+        string Helper(int i) => "{\"id\":\"cv_" + i + "\",\"oracleId\":\"cv_" + i + "\",\"name\":\"cv_" + i + "\",\"manaCost\":\"" + (rule.ForColour && i < 5 ? "{" + C5[i] + "}" : "{0}") + "\",\"types\":[\"Artifact\",\"Creature\"],\"power\":1,\"toughness\":1}";
+        var with = new CardDatabase(DslLoader.LoadFromJson(Helpers).All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.43\",\"cards\":[" + string.Join(",", Enumerable.Range(0, 6).Select(Helper)) + "]}").All).Append(FuzzPlateau).Concat(db.All)
+            .GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()));
+        int most = 0;
+        foreach (bool taps in new[] { false, true })
+        {
+            ModesTests.SayX = 2; ManaSourcesBot.MostTaps = taps;
+            try
+            {
+                var eng = WardTests.BoardOn(with, 9310, new[] { 1, 1 }, Enumerable.Range(0, 24).Select(i => (0, "cv_" + i % 6)).Concat(new[] { (1, "cm_bear"), (1, "cm_rock"), (1, "cm_shrine") }).ToArray(), new[] { def.Id, "cm_bear" });
+                int src = WardTests.Put(eng, 0, def.Id, Zone.Hand);
+                WardTests.PassTo(eng, 0);
+                foreach (var c in new[] { ManaColor.White, ManaColor.Blue, ManaColor.Black, ManaColor.Red, ManaColor.Green, ManaColor.Colorless }) eng.TestFact(new ManaAddedEvent(0, 0, c, 12));
+                int from = eng.Log.Count;
+                ModesTests.Say(eng, ModesTests.Start(eng, 0, src, -1), null, null);
+                var cast = eng.Log.Skip(from).ToList();
+                int tapped = cast.OfType<ObjectTappedEvent>().Count(e => e.Tapped);
+                var asked = cast.OfType<DecisionLoggedEvent>().Select(e => e.Request).OfType<ManaSourcesRequest>().FirstOrDefault() ?? throw new Exception("convoke: never asked which permanents to tap");
+                if (tapped != (taps ? cast.OfType<DecisionLoggedEvent>().Select(e => e.Response).OfType<ManaSourcesResponse>().First().Convoke!.Value.Length : 0) || taps && tapped == 0) throw new Exception($"convoke: {tapped} permanents tapped for {asked.Cost}");
+                if (!cast.OfType<SpellCastEvent>().Any(e => e.DefinitionId == def.Id)) throw new Exception("convoke: not cast");
+                most = Math.Max(most, tapped);
+                TestHelpers.ResolveAll(eng);
+                CostModifierTests.Finish(eng);
+            }
+            finally { ManaSourcesBot.MostTaps = false; }
+        }
+        return $"; cast with mana only and with {most} permanents tapped";
+    }
+
     private static readonly CardDefinition FuzzPlateau = DslLoader.LoadFromJson("{\"schemaVersion\":\"0.43\",\"cards\":[{\"id\":\"plateau\",\"oracleId\":\"plateau\",\"name\":\"Plateau\",\"types\":[\"Land\"],\"subtypes\":[\"Mountain\",\"Plains\"]}]}").All.First();
 }

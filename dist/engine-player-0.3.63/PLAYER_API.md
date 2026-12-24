@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.18.0)
+# Player surface (`PlayerApi` 1.19.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -333,7 +333,7 @@ public sealed record ManaSourcesResponse(int RequestId, int PlayerIndex, Immutab
   paying: float its mana first.
 - **When it is asked:** after targets and cost choices, once the total is locked (601.2f), **only when the pool cannot pay
   it** and some choice of sources can (601.2g). A cast (`HandCardId` set) or an activation (`SourceObjectId`,
-  `AbilityIndex` set). **No request is asked when the pool already pays**, so a program that floats mana first (every
+  `AbilityIndex` set). **No request is asked when the pool already pays** (except for a spell with convoke or improvise, §4n), so a program that floats mana first (every
   `ManaPlan` follower) never sees one. 1.4.0: a cast or activation whose shortfall no source covers never gets here. It is
   refused at its start, nothing staged or logged and the priority request still pending, with one message such as `Can't cast
   Blade Test: it costs {1}{W}, your pool is empty, and you have no untapped mana source the engine can use. If you have another
@@ -518,7 +518,7 @@ Asked in this order as a spell is cast: modes, the way to pay (§4i), gift, then
   `AbilityIndex` is -1; for an ability `SourceObjectId` and `AbilityIndex`. `Cost` is the cost as printed. Answer `ChooseXResponse(X)`, a whole number from `Least` (0) to `Most`.
   It is asked even when `Most` is 0. `Cancelable`; nothing is logged or paid before the last answer. A spell cast without paying its mana cost has X = 0 and isn't asked (107.3b).
 - **`Most`** is what the pool and the mana sources the engine plans can pay, after increases, commander tax and reductions. A source it doesn't plan (a mana ability with a mana or other cost of its own) isn't
-  counted: use that one first, then cast. With a reduction that depends on the target, `Most` is for the best target, and the target question then offers only targets that can still be paid for.
+  counted: use that one first, then cast. With a reduction that depends on the target, `Most` is for the best target; the target question still offers every legal target, and refuses one whose total can't be paid (the question stays open).
 - The offers in `PriorityActionRequest` price a card with {X} at X = 0: castable means castable with some X.
 - **`StackItemView.X`**: the number chosen, null without one (public). **`StackItemView.ManaValue`**: a spell's mana value on the stack, X counted (202.3e); null for an ability.
 - **`TargetSelectionRequest`** for "up to X target ..." (Klauth's Will): `Min` 0, `Max` at most X.
@@ -526,6 +526,18 @@ Asked in this order as a spell is cast: modes, the way to pay (§4i), gift, then
 - **`LibraryLookRequest` with `Groups`** (701.20a; Green Sun's Twilight): the cards are revealed to everyone, and every seat sees them in `PlayerView.Revealed` while the choice is open. `Groups` has one list
   for each "a [kind of] card": take at most one card from each, a card counting for one of them only (INT-64). Take at least `Least` (INT-63). `Destinations` are "hand", or "hand" and "battlefield":
   `LibraryLookResponse.Destination` names one for all the cards taken, null means the first. `ToGraveyard` stays empty. The rest go to the bottom in a random order that nobody is told.
+
+## 4n. Convoke and improvise (1.19.0; D97)
+- **`ManaSourcesRequest.Convoke`** (702.51a, 702.126a; Obelisk of Urd, The Wandering Rescuer): for a spell with convoke or improvise, one `ConvokeOption(ObjectId, Pays)` for each way to tap one of your
+  untapped creatures (improvise: artifacts) instead of paying mana: `Pays` is one of its colours that the total asks for, or null for {1}. Null when there is nothing to tap; then the request is as before.
+- **Answer** `ManaSourcesResponse(Chosen) { Convoke = [indices] }`; left out: none. A permanent counts once, over both lists. Tapping one that would pay for nothing is refused, and what is left must be payable
+  from `Pool` and the chosen sources. A refusal leaves the question open.
+- **`SuggestedConvoke`** goes with `Suggested`: the two together always pay. A bot that answers with `Suggested` alone is refused when mana isn't enough. Mana comes first, then as few creatures as possible, the weakest first.
+- For such a spell the question is asked **also when the pool can pay** (then both suggestions are empty), but not for a total of {0}.
+- The next `ManaPaymentRequest.Cost` is what the tapped permanents leave (it can be {0}). They are tapped after the mana abilities, so "becomes tapped" triggers go on the stack above the spell.
+- An offer's `Affordable` and `ChooseXRequest.Most` count these permanents. `ManaPlan` holds only its mana steps: tapping a creature for convoke isn't an action of its own.
+- If using a source, or a player who leaves while it is used, makes a staged creature unable to pay, the cast is taken back (734.1): nothing is tapped, the card stays, the mana stays in your pool, and you have priority.
+- **Restricted mana** already in the pool (Fíli and Kíli, Haven of the Spirit Dragon) now counts in this question, for spells it may be spent on.
 
 ## 5. Runner checks without `State`
 ```csharp
