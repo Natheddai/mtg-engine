@@ -37,9 +37,11 @@ internal sealed record CastTail(int StackId, int Controller, string DefinitionId
 {
     public CastChoices? Choices { get; init; } // 601.2b (D95)
     public ImmutableArray<SpentRider> SpentRiders { get; init; } = default; // D97 (106.6a): one for each spent mana whose rider has effects
-    public override bool RunOnSkip => false; // replaced cast never reaches the stack: no announcement
-    public override bool AppliesTo(GameEvent? main)
-        => main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Stack && mv.NewObject.Id == StackObjectId;
+    /// <summary>D100 (608.2g): the rest of the list during whose resolution this was cast. It runs whether or not the card reached the stack, instead of a priority reset.</summary>
+    public ReplacementTail? Then { get; init; }
+    public bool Landed(GameEvent? main) => main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Stack && mv.NewObject.Id == StackObjectId;
+    public override bool RunOnSkip => Then != null && (GameEngine.TestCastFreeAblation & GameEngine.CastFreeAblation.RestLost) == 0; // replaced cast never reaches the stack: no announcement
+    public override bool AppliesTo(GameEvent? main) => RunOnSkip || Landed(main);
 }
 /// <summary>Spell-resolution tail. SpellObjectIdToMove is the spell's own
 /// stack->graveyard (or cease) move when it has NOT run yet; null when the

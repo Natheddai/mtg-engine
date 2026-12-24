@@ -1155,6 +1155,7 @@ public sealed class V06Checker
                 if (prot && e.TryGetProperty("keywords", out _)) { Fail(RejectionCauses.Unimplemented, "protection together with 'keywords' not implemented"); continue; }
                 if (prot && !isList) { Fail(RejectionCauses.Unimplemented, $"an effect granting protection outside an effect list not implemented"); continue; }
             }
+            if (node == CastFree.Node && F.Count == before && CastFree.Refused(e) is string cfw) { Fail(RejectionCauses.Unimplemented, cfw); continue; } // D100 (manifest castFree)
             if (node == "pay" && F.Count == before && E8bLists.PayOf(e, out string? pwhy) == null) { Fail(RejectionCauses.Unimplemented, pwhy!); continue; } // E8b (manifest resolutionPayment)
             if (node == "reflexive" && isList && F.Count == before && InVersion(DslVocabulary.Batch8bSince) && E8bLists.WhenPaidOf(e, out string? rwhy) == null) { Fail(RejectionCauses.Unimplemented, rwhy!); continue; } // E8b (manifest whenPaid)
             if (node == PlayFromExile.DelayedNode && F.Count == before && PlayFromExile.DelayedOf(e, out string? dlwhy) == null) { Fail(RejectionCauses.Unimplemented, dlwhy!); continue; } // D99 (manifest delayedAfterExile)
@@ -1206,6 +1207,7 @@ public sealed class V06Checker
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmounts(v, null); // 0.3.51 (v0.35, E6b)
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.PaysTwice(v)) Fail(RejectionCauses.Unimplemented, "more than one payment in an effect list not implemented"); // E8b
+        if (CastFree.Twice(v)) Fail(RejectionCauses.Unimplemented, CastFree.TwiceRefused); // D100
         if (PlayFromExile.Unlinked(v)) Fail(RejectionCauses.Unimplemented, "a delayed ability without an exileTop before it not implemented"); // D99
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.UnboundChosen(v, kind) is string ub) Fail(RejectionCauses.Unimplemented, ub); // E8b
     }

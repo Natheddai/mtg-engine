@@ -254,6 +254,12 @@ public static class TestHelpers
                 if (!r.Ok) throw new Exception("Discard failed: " + r.Rejection?.Reason);
                 continue;
             }
+            if (eng.Pending is FreeCastRequest fcr) // D100: nothing is cast
+            {
+                var r = eng.SubmitDecision(new FreeCastResponse(fcr.RequestId, fcr.PlayerIndex, null));
+                if (!r.Ok) throw new Exception("free cast declined failed: " + r.Rejection?.Reason);
+                continue;
+            }
             if (AutoScry && eng.Pending is ScryRequest scq) // 0.3.50: every card stays on top in its order
             {
                 var r = eng.SubmitDecision(new ScryResponse(scq.RequestId, scq.PlayerIndex, scq.Cards, ImmutableArray<int>.Empty));

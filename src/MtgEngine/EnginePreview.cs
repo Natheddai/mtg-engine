@@ -231,6 +231,7 @@ public sealed partial class GameEngine
         [typeof(ProliferateRequest)] = true, // E9b: nothing chosen
         [typeof(LibraryLookRequest)] = true, // E8b: nothing taken (a trigger with a look is left out)
         [typeof(ChooseWordRequest)] = true, // E8b: the first word listed
+        [typeof(FreeCastRequest)] = false, // D100: a free cast is left out of a preview
         [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = true /* E8b: a payment during resolution, the suggested sources */,
         [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = true /* E8b, as above: the first allocation */, [typeof(ManaChoiceRequest)] = false,

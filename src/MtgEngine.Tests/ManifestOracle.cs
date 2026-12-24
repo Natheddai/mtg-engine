@@ -1426,6 +1426,8 @@ public sealed class ManifestOracle
                 && eskn.EnumerateObject().Any(x => Prop(e, x.Name, out _) && !Has(x.Value, kind))) { Bad("Unimplemented"); continue; }
             if (bad.Count == before && InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpm && node == Str(rpm, "node")
                 && !(Flag(e, Str(rpm, "needs")!) && System.Text.RegularExpressions.Regex.IsMatch(Str(e, Str(rpm, "field")!) ?? "", Str(rpm, "pattern")!))) { Bad("Unimplemented"); continue; } // E8b
+            if (bad.Count == before && InVersionMinor("castFree") && V.GetProperty("castFree") is var cfm && node == Str(cfm, "node")
+                && !(Flag(e, Str(cfm, "needs")!) && cfm.GetProperty("together").EnumerateArray().Select(x => Prop(e, x.GetString()!, out _)).Distinct().Count() == 1)) { Bad("Unimplemented"); continue; } // D100
             if (isList && bad.Count == before && InVersionMinor("whenPaid") && V.GetProperty("whenPaid") is var wpm && node == Str(wpm, "node") && !WhenPaidO(e, wpm)) { Bad("Unimplemented"); continue; } // E8b
             if (bad.Count == before && InVersionMinor("delayedAfterExile") && V.GetProperty("delayedAfterExile") is var dax && node == Str(dax, "node") && !DelayedO(e, dax)) { Bad("Unimplemented"); continue; } // D99
             if (bad.Count == before && InVersionMinor("lookTop") && V.GetProperty("lookTop") is var lt && node == Str(lt, "node"))
@@ -1495,6 +1497,8 @@ public sealed class ManifestOracle
         DiceResultAmountsO(v, false); // 0.3.51 (manifest v06.diceResults.amount)
         if (InVersionMinor("resolutionPayment") && V.GetProperty("resolutionPayment") is var rpl
             && v.EnumerateArray().Count(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") == Str(rpl, "node")) > rpl.GetProperty("maxPerList").GetInt32()) Bad("Unimplemented"); // E8b
+        if (InVersionMinor("castFree") && V.GetProperty("castFree") is var cfl
+            && v.EnumerateArray().Count(x => x.ValueKind == JsonValueKind.Object && Str(x, "node") == Str(cfl, "node")) > cfl.GetProperty("maxPerList").GetInt32()) Bad("Unimplemented"); // D100
         if (InVersionMinor("resolutionChoice")) ResolutionChoiceO(v, kind);
         if (InVersionMinor("delayedAfterExile") && V.GetProperty("delayedAfterExile") is var dal)
         { // D99 (manifest delayedAfterExile.after): an exile earlier in the list

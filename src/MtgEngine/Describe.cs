@@ -313,6 +313,15 @@ public static class Describe
         return (all.StartsWith(name, StringComparison.Ordinal) ? all[0] : char.ToLowerInvariant(all[0])) + all[1..^1]; // 0.3.53: a name keeps its capital
     }
 
+    /// <summary>D100: "a Dwarf spell"; " with mana value 5 or less", " with mana value less than or equal to that damage".</summary>
+    private static string CastFreeText(AbilityEffect e) => $"cast {CastFreeNoun(e)} from your hand{CastFreeLimit(e)} without paying its mana cost";
+    private static string CastFreeNoun(AbilityEffect e)
+        => e.GroupSelector is { } g && Noun(EffectHooks.ParseSelectorCached(g), false) is var n ? Article(n) + " " + n : "a spell";
+    private static string CastFreeLimit(AbilityEffect e)
+        => e.Amount == null && e.Value == int.MaxValue ? ""
+            : e.Amount?.Kind == "eventAmount" ? $" with mana value {(e.Word == "=" ? "" : "less than or ")}equal to that damage"
+            : $" with mana value {(e.Amount != null ? "X" : e.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))}{(e.Word == "=" ? "" : " or less")}";
+
     /// <summary>"you may draw a card"; "you may have Vrondiss deal one damage to itself" (603.5).</summary>
     private static string MayClause(string clause, string name)
     {
@@ -334,6 +343,7 @@ public static class Describe
                 ? $"{does} unless that player pays {u.Mana ?? "{X}, where " + AmountTail(u.Generic!, name)[..^1]}" : null;
         string amount = e.Amount != null ? "X" : NumberWord(e.Value);
         // E10: "that many", "the result" (603.2, 706.2)
+        if (e.Amount?.Kind == "eventAmount" && e.Effect == CardEffect.CastFree) return CastFreeText(e); // D100: "that damage"
         if (e.Amount?.Kind == "eventAmount" && e.Effect == CardEffect.DrawCards) return "draw that many cards";
         if (e.Effect == CardEffect.AddCounters && e.Amount?.Kind == "eventAmount") return $"put that many {CounterName(e.CounterKind)} counters on {(e.Word == "self" ? name : "that creature")}";
         if (e.Effect == CardEffect.AddCounters && e.Word == "self" && e.Amount == null && e.CounterKind is not (null or "p1p1"))
@@ -385,6 +395,7 @@ public static class Describe
             CardEffect.Discard => e.Value == 1 ? "discard a card" : $"discard {NumberWord(e.Value)} cards", // 0.3.48 (701.9)
             CardEffect.LookTop => $"look at the top {(e.Value == 1 ? "card" : e.Value + " cards")} of your library; you may reveal {(Noun(EffectHooks.ParseSelectorCached(e.GroupSelector!), false, false) is var ln ? Article(ln) + " " + ln : "")} from among them and put it into your hand"
                 + (e.Word == "bottomRandom" ? "; put the rest on the bottom in a random order" : e.Word == "topOrGraveyard" ? "; if you don't, you may put the card into your graveyard" : ""), // E8b (701.20e)
+            CardEffect.CastFree => CastFreeText(e), // D100 (608.2g)
             CardEffect.ExileTop => $"exile the top {(e.Amount != null ? "X cards" : e.Value == 1 ? "card" : NumberWord(e.Value) + " cards")} of your library" + (e.Word == "" ? "" // D99
                 : $". {Cap(PlayFromExile.Words(e.Word))}, you may play {(e.Amount == null && e.Value == 1 ? "that card" : "those cards")}"),
             CardEffect.DelayedDamage => $"at the beginning of your next end step, {name} deals {e.Value} damage to each opponent for each of those cards that are still exiled", // D99

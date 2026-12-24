@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.21.0)
+# Player surface (`PlayerApi` 1.22.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -556,6 +556,14 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
 - `untilYourNextEndStep` ends as that end step begins: the last chance is your second main phase (instants: until the step ends).
 - `EntryChoiceRequest` with `EntryKind` `word`: "as this enters, choose Khans or Dragons". `Options` are the words, `AllowNone` is false. `PermanentView` shows the word where it shows a chosen color or type.
 
+## 4q. A spell cast while something resolves (1.22.0; D100)
+
+- `FreeCastRequest`: "you may cast a spell with mana value 5 or less from your hand without paying its mana cost". Each option is a way to cast one card of the seat's own hand: `CardObjectId`, `DefinitionId` (the
+  Adventure half has its own) and `ManaValue`. Answer with `FreeCastResponse`: the index, or null to cast nothing. Only the caster is sent it. It can't be cancelled; null is the way out.
+- After an index come the usual questions of a cast (modes, gift, targets, a discard as a cost, mana sources, payment), each `Cancelable`. **A cancel goes back to `FreeCastRequest`, not to priority**, so a program
+  that cancels must be ready for the same request again. There is no question about another way to pay, and X is 0 and isn't asked. The price may still be more than nothing: an additional cost or a tax is paid as ever.
+- After the cast nobody gets priority until the first spell or ability has finished. Then the active player does, with the new spell on the stack.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -623,6 +631,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ArrangeLibraryTopRequest` / `AssignFoundCardsRequest` | the cards it found; 1.3.0: `CardDefinitions` for them | yes (own search) | checked against the found cards (no names) |
 | `CommanderZoneChoiceRequest` | own commander's id and name, including at 903.9b as it would be drawn or put into its library | yes: the rule gives the owner this choice, so the owner learns it | no ids taken |
 | `OptionalEffectRequest` | the resolving item and the effect's sentence | yes (public) | no ids taken |
+| `FreeCastRequest` (1.22.0) | the resolving source's id, own hand card ids with their definitions and mana values | yes (own hand); only that seat is sent it | "Option N is not offered." (the index only) |
 | `EntryChoiceRequest` (1.2.0) | the entering card (its definition: it is about to be public), and as options own hand card ids (a reveal), battlefield permanent ids (a copy; since 1.20.0 also `EntryKind` `enchant`, §4o), or names (a type, a color, since 1.21.0 a `word`, §4p) | yes (own hand, public battlefield) | checked against `Options`: "'N' is not one of the reveal options." (the id only) |
 
 **Findings:**

@@ -164,6 +164,8 @@ internal static class LeaveForced
         ("TargetSelectionRequest (any number)", Batch6a3Tests.LeaveSetupAnyNumber), // 0.3.49 (D84): Eerie Interlude's target range
         ("ProliferateRequest", BatchE9bTests.LeaveSetupProliferate), // E9b: the chooser leaving skips it, anyone else is re-asked
         ("ScryRequest", Batch6a4Tests.LeaveSetupScry), // 0.3.50 (701.22a): the scrier leaving skips it; anyone else leaving re-asks the same request (800.4a)
+        ("FreeCastRequest", CastFreeTests.LeaveSetupFree), ("TargetSelectionRequest (during a resolution)", CastFreeTests.LeaveSetupFreeTarget), ("ManaSourcesRequest (during a resolution)", CastFreeTests.LeaveSetupFreeSources), // D100 (608.2g)
+        ("ManaPaymentRequest (during a resolution)", CastFreeTests.LeaveSetupFreePayment), ("ReplacementOrderRequest (during a resolution)", CastFreeTests.LeaveSetupFreeWaiting),
         ("TargetSelectionRequest", () =>
         {
             var eng = Game4(Mono("swamp", ("murder", 10)), Filler, Filler, Filler);

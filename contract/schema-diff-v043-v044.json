@@ -1,0 +1,16 @@
+{
+  "oldVersion": "0.43",
+  "newVersion": "0.44",
+  "requiredBump": "minor",
+  "actualBump": "minor",
+  "additions": [
+    "enum #/$defs/effectV06/properties/compare/enum: \u002B\u003C=",
+    "enum #/$defs/effectV06/properties/compare/enum: \u002B=",
+    "enum #/$defs/effectV06/properties/node/enum: \u002BcastFree",
+    "property #/$defs/effectV06: \u002Bcompare",
+    "property #/$defs/effectV06: \u002BmanaValue"
+  ],
+  "breaking": [],
+  "compatible": true,
+  "versionOk": true
+}

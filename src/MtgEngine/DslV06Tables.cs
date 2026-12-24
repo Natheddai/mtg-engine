@@ -114,7 +114,7 @@ public sealed record V06Tables(
           "equipTarget", // 0.3.36 (v0.25): an equip ability's quality (702.6c), ANDed with "creature you control"
           "triggerPartner", // 0.3.36 (v0.25): blocks / becomesBlocked: the other creature ("a creature with deathtouch", INT-23)
           "triggerBy", "effectSource", "attachedBy", "anyOfMember", // 0.3.37 (v0.26): becomesTarget's `by`; damage `source`; attachedBy's and anyOf's nested selectors
-          "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant" }; // 0.3.64 (D98): what an Aura may enchant (702.5a). 0.3.38 (v0.27): addMana spendOnly/rider spell; couldProduce lands; optionalCost reveal card; other-scope entry `affected`; enterAsCopy `of`
+          "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant", CastFree.Position }; // D100: the spell a castFree lets you cast. 0.3.64 (D98): what an Aura may enchant (702.5a). 0.3.38 (v0.27): addMana spendOnly/rider spell; couldProduce lands; optionalCost reveal card; other-scope entry `affected`; enterAsCopy `of`
 
     public static V06Tables Default { get; } = Build();
 
@@ -199,7 +199,7 @@ public sealed record V06Tables(
     private static V06Tables Build()
     {
         string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
-        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner", "triggerBy", "effectSource", "attachedBy", "anyOfMember", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
+        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner", "triggerBy", "effectSource", "attachedBy", "anyOfMember", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant", CastFree.Position }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
         string[] WithSearch(string[] p) => p.Concat(new[] { "search" }).ToArray(); // I (v0.15): library-card fields only (DslLoader.SearchFilterFields)
         string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
         // 0.3.21 (v0.16, walkthrough 2026-11-28 §6 W2): costAffected = the spell being paid for. It joins only the fields listed
@@ -304,6 +304,7 @@ public sealed record V06Tables(
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
         JoinSince(b3, "conditionObject", "anySubtypes");
         JoinSince(AuraRules.Since, "enchant", "of", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes", "notSupertypes", "controller", "anyOf"); // D98 (702.5a, 303.4a)
+        JoinSince(CastFree.Since, CastFree.Position, "of", "types", "notTypes", "anyTypes", "subtypes", "anySubtypes", "colors"); // D100 (608.2g): the spell as it would be cast
         JoinSince(AuraRules.Since, "effectCount", "anyTypes"); JoinSince(AuraRules.Since, "staticCount", "anyTypes"); // D98: "each artifact and/or enchantment you control"
         JoinSince(DslVocabulary.Batch4Since, "anyOfMember", "state");
         JoinSince(DslVocabulary.Batch5bSince, "damageRecipient", "anyOf");                                     // 0.3.46 (v0.30): "to a player or planeswalker" (The Reaver Cleaver)                                            // 0.3.42 (§7): "attacking or blocking" members                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
@@ -555,6 +556,8 @@ public sealed record V06Tables(
             ["scry"] = new(new() { ["count"] = Amt("effect", true), ["target"] = tgt }, DslVocabulary.Batch6a4Since),
             // D99 (701.18b): "exile the top N cards of your library", and how long you may play them; `delayed`: a delayed ability on those cards.
             ["exileTop"] = new(new() { ["count"] = Amt("effect", true), ["play"] = Enum(PlayFromExile.Durations), ["target"] = tgt }, PlayFromExile.Since),
+            // D100 (608.2g, 118.9): "you may cast a [filter] spell from your hand with mana value N or less without paying its mana cost" (CastFree).
+            [CastFree.Node] = new(new() { ["from"] = Enum(CastFree.From, true), ["filter"] = Sel(CastFree.Position), ["manaValue"] = Amt("effect", false, 0), ["compare"] = Enum(CastFree.Compares), ["target"] = tgt }, CastFree.Since),
             [PlayFromExile.DelayedNode] = new(new() { ["at"] = Enum(new[] { PlayFromExile.At }, true), ["ability"] = new("object", true) }, PlayFromExile.Since),
             // E8a row 8 (305.2): "you may play N additional lands this turn" (Explore); spell effect lists only (v06.effectLists).
             ["proliferate"] = new(new(), DslVocabulary.Batch9bSince), // E9b (701.34a): no parameters
@@ -626,9 +629,9 @@ public sealed record V06Tables(
             n.Slots["if"] = new("object", Since: DslVocabulary.Batch6bSince, Fields: EffectIfFields);
         }
 
-        string[] spellDefined = { "exileTop", "additionalLand", "choose", "untap", "discard", "scry", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
-        string[] trigDefined = { "delayed", "exileTop", "pay", "choose", "lookTop", "tap", "discard", "scry", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
-        string[] actDefined = { "exileTop", "proliferate", "createToken", "moveZone", "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "removeKeyword", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
+        string[] spellDefined = { "castFree", "exileTop", "additionalLand", "choose", "untap", "discard", "scry", "addCounters", "attach", "cantCast", "copyPermanent", "copySpell", "counter", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump", "rollDice", "search", "unattach" }; // 0.3.35: pump
+        string[] trigDefined = { "delayed", "castFree", "exileTop", "pay", "choose", "lookTop", "tap", "discard", "scry", "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "search", "transform", "unattach", "untap", "additionalCombatPhase", "castFromGraveyard", "attackingCopies", "reflexive" }; // 0.3.42: reflexive (only as attachThenReflexive), mustBlock, untap, additionalCombatPhase, castFromGraveyard, attackingCopies // 0.3.36: destroy, grantKeyword // G1: addMana; I: search; 0.3.26: pump; 0.3.27: sacrifice; 0.3.38: transform
+        string[] actDefined = { "castFree", "exileTop", "proliferate", "createToken", "moveZone", "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "removeKeyword", "rollDice", "search", "tap", "unattach" }; // 0.3.42: chooseSource, preventDamage (v0.28) // 0.3.36: tap; 0.3.38: destroy (v0.27, EffectsSince)
 
         var abilityKinds = new Dictionary<string, AbilityKind>(StringComparer.Ordinal)
         {
@@ -636,9 +639,9 @@ public sealed record V06Tables(
                 new() { ["additionalCosts"] = new("additionalCosts", Since: DslVocabulary.Batch6a2Since), // 0.3.48 (v0.32, D83; 601.2b, 118.8)
                     ["effects"] = new("effects", true), ["targets"] = Enum(DslVocabulary.SpellTargets.OrderBy(s => s, StringComparer.Ordinal).ToArray())
                     with { ValuesSince = new() { [DslVocabulary.TargetCardInGraveyard] = DslVocabulary.Batch11Since, [DslVocabulary.TargetArtifactOrEnchantment] = DslVocabulary.Batch11Since, ["targetArtifactOrCreatureYouControl"] = "0.14", ["targetPermanent"] = DslVocabulary.Batch6aSince, ["targetArtifact"] = DslVocabulary.Batch6aSince, ["targetEnchantment"] = DslVocabulary.Batch6aSince, ["targetCreatureYouControl"] = DslVocabulary.Batch6a3Since, ["targetArtifactOrCreature"] = DslVocabulary.Batch6bSince } } }, // 0.3.47 (v0.31); 0.3.49 (v0.33)
-                spellDefined, DslVocabulary.SpellEffectNodes.Append("search").Append("scry").Append("exileTop").ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0, // 0.3.52 (E6c): scry is implemented in a spell (alone or in a list; 701.22a)
+                spellDefined, DslVocabulary.SpellEffectNodes.Append("search").Append("scry").Append("exileTop").Append(CastFree.Node).ToArray(), 1, DslVocabulary.EffectsFor("spell"), Array.Empty<string>(), Array.Empty<string>(), 0, // 0.3.52 (E6c): scry is implemented in a spell (alone or in a list; 701.22a)
                 EffectsImplementedSince: new() { ["scry"] = DslVocabulary.Batch6a4Since },
-                EffectsSince: new() { ["exileTop"] = PlayFromExile.Since, ["additionalLand"] = DslVocabulary.Batch8aSince, ["choose"] = DslVocabulary.Batch8bSince, ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
+                EffectsSince: new() { [CastFree.Node] = CastFree.Since, ["exileTop"] = PlayFromExile.Since, ["additionalLand"] = DslVocabulary.Batch8aSince, ["choose"] = DslVocabulary.Batch8bSince, ["cantCast"] = DslVocabulary.Batch4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since, ["untap"] = DslVocabulary.Batch6bSince }), // 0.3.51: untap a group (lists) // 0.3.42 (§4): Silence; 0.3.48: discard; 0.3.50: scry
             ["triggered"] = new(true, false,
                 new()
                 {
@@ -668,8 +671,8 @@ public sealed record V06Tables(
                         ["amountAtLeast"] = Int(false, 1) with { Since = DslVocabulary.Batch4Since }, // 0.3.42 (v0.28, §1.6): deals N or more damage (any source)
                     }),
                 },
-                trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").Append("scry").Append("lookTop").Append("exileTop").ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
-                EffectsSince: new() { ["exileTop"] = PlayFromExile.Since, ["delayed"] = PlayFromExile.Since, ["pay"] = DslVocabulary.Batch8bSince, ["choose"] = DslVocabulary.Batch8bSince, ["lookTop"] = DslVocabulary.Batch8bSince, ["tap"] = DslVocabulary.Batch7aSince, ["scry"] = DslVocabulary.Batch6a4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["moveZone"] = DslVocabulary.Batch6a2Since, ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
+                trigDefined, DslVocabulary.TriggerEffectNodes.Append("search").Append("scry").Append("lookTop").Append("exileTop").Append(CastFree.Node).ToArray(), 2, DslVocabulary.EffectsFor("trigger"), Array.Empty<string>(), Array.Empty<string>(), 0,
+                EffectsSince: new() { [CastFree.Node] = CastFree.Since, ["exileTop"] = PlayFromExile.Since, ["delayed"] = PlayFromExile.Since, ["pay"] = DslVocabulary.Batch8bSince, ["choose"] = DslVocabulary.Batch8bSince, ["lookTop"] = DslVocabulary.Batch8bSince, ["tap"] = DslVocabulary.Batch7aSince, ["scry"] = DslVocabulary.Batch6a4Since, ["discard"] = DslVocabulary.Batch6a2Since, ["moveZone"] = DslVocabulary.Batch6a2Since, ["pump"] = DslVocabulary.TriggeredPumpSince, ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["mustBlock"] = DslVocabulary.Batch4Since, ["untap"] = DslVocabulary.Batch4Since, ["additionalCombatPhase"] = DslVocabulary.Batch4Since, ["castFromGraveyard"] = DslVocabulary.Batch4Since, ["attackingCopies"] = DslVocabulary.Batch4Since, ["reflexive"] = DslVocabulary.Batch4Since }, // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard // 0.3.36
                 EffectsImplementedSince: new() { ["createToken"] = DslVocabulary.TokenAbilitiesSince, ["attach"] = DslVocabulary.TriggerTargetSince, ["rollDice"] = DslVocabulary.DiceSince,
                     ["destroy"] = DslVocabulary.Batch1Since, ["grantKeyword"] = DslVocabulary.Batch1Since, ["addCounters"] = DslVocabulary.Batch2Since,
                     ["moveZone"] = DslVocabulary.Batch6a2Since, ["scry"] = DslVocabulary.Batch6a4Since }), // 0.3.48: moveZone of a chosen permanent only (chosenObjects); 0.3.50: scry
@@ -689,7 +692,7 @@ public sealed record V06Tables(
                 actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").Append("removeKeyword").Append("proliferate").ToArray(), 2, 1,
                 new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
-                EffectsSince: new() { ["exileTop"] = PlayFromExile.Since, ["proliferate"] = DslVocabulary.Batch9bSince, ["createToken"] = DslVocabulary.Batch7aSince, ["removeKeyword"] = DslVocabulary.Batch7bSince, ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
+                EffectsSince: new() { [CastFree.Node] = CastFree.Since, ["exileTop"] = PlayFromExile.Since, ["proliferate"] = DslVocabulary.Batch9bSince, ["createToken"] = DslVocabulary.Batch7aSince, ["removeKeyword"] = DslVocabulary.Batch7bSince, ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
                 EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince, ["moveZone"] = DslVocabulary.Batch6a3Since }),
             ["static"] = new(true, false,
                 new()
@@ -793,7 +796,7 @@ public sealed record V06Tables(
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
 
-        return new V06Tables(WithTgt(WithCost(WithSearch(allPos))).Append("effectSource").Concat(new[] { "spellSpent", "couldProduce" }).ToArray(), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
+        return new V06Tables(WithTgt(WithCost(WithSearch(allPos))).Append("effectSource").Concat(new[] { "spellSpent", "couldProduce", CastFree.Position }).ToArray(), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
     }
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -943,6 +946,7 @@ public sealed record V06Tables(
         ["addCounters"] = new[] { "count" }, ["createToken"] = new[] { "count" }, ["damage"] = new[] { "amount" }, ["draw"] = new[] { "count" },
         ["gainLife"] = new[] { "amount" }, ["loseLife"] = new[] { "amount" }, ["pump"] = new[] { "power", "toughness" },
         ["exileTop"] = new[] { "count" }, // D99
+        ["castFree"] = new[] { "manaValue" }, // D100
         ["scry"] = new[] { "count" }, // 0.3.50 (v0.34): "scry X"; X = 0 is no scry (701.22b)
     };
     /// <summary>0.3.25: the ability kinds (and `spell`) whose effects may carry a computed amount (manifest `amount.computedOwners`).</summary>
@@ -1234,6 +1238,8 @@ public sealed record V06Tables(
         // `reflexive` in a list ("when you do", 603.12; word "you"): after a payment in the same list, exactly this `when` and one ability effect.
         ["whenPaid"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch8bSince, ["node"] = "reflexive", ["word"] = "you", ["after"] = "pay", ["when"] = "paid",
             ["effect"] = new Dictionary<string, object> { ["node"] = "attach", ["attachment"] = "self", ["to"] = "triggerObject" } },
+        // `castFree` (word "you"): only with `optional`; `manaValue` and `compare` together or not at all; at most `maxPerList` in a list.
+        [CastFree.Node] = CastFree.Manifest,
         // `delayed` (word "you"; triggered lists): after an exileTop in the same list, exactly these fields: at your next end step, `times` damage to each opponent for each
         // card that exileTop took and that is still exiled (603.7a, 400.7).
         ["delayedAfterExile"] = new Dictionary<string, object> { ["since"] = PlayFromExile.Since, ["node"] = PlayFromExile.DelayedNode, ["word"] = "you", ["after"] = PlayFromExile.Node,

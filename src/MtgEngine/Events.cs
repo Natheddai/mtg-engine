@@ -292,7 +292,11 @@ public sealed record DamageDealtEvent(int Seq, int SourceObjectId, int SourceCon
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CommanderKey = null,
     // 0.3.42 (D76, 120.4c): the life a player recipient loses when a result-stage replacement changed it (Worship); Amount stays the
     // damage dealt (lifelink, commander damage and dealt-damage triggers read it). Omitted when null: life loss = Amount.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LifeLoss = null) : GameEvent(Seq);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? LifeLoss = null) : GameEvent(Seq)
+{
+    /// <summary>D100 (608.2h, 113.7a): the colours a source that has left last had, stated by the engine; absent while the source is there, and for a colourless one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? GoneColors { get; init; }
+}
 /// <summary>
 /// A token entered the battlefield under a player's control (one-shot createToken).
 /// Tokens have no previous zone, so they are created (not moved) by this additive fact.

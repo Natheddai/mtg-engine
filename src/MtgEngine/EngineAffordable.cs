@@ -59,7 +59,7 @@ public sealed partial class GameEngine
     private static bool PaysWithUnits(ManaPool pool, ManaCost cost, IReadOnlyList<int> units, int life = 0)
     {
         if (cost.Hybrid != null) // 0.3.38: either half (107.4e); 0.3.42 (D77): a life half only within the payer's life (119.4)
-            return cost.Resolutions().Any(r => ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && PaysWithUnits(pool, r.Cost, units));
+            return cost.DistinctResolutions().Any(r => ManaCost.LifeFor(r.HybridAs) <= Math.Max(0, life) && PaysWithUnits(pool, r.Cost, units));
         int plain = 0; for (int c = 0; c < 6; c++) plain += Amount(pool, c);
         if (plain + units.Count < cost.Total) return false;
         for (int mask = 1; mask < 64; mask++)

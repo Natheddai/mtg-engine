@@ -126,6 +126,9 @@ public enum CardEffect
     /// <summary>D99 (603.7): Value damage to each opponent at the controller's next end step for each card the list's ExileTop took that is still exiled. As a
     /// delayed trigger's effect: EffectValue is the exile link, Amount.Times the damage for each card.</summary>
     DelayedDamage,
+    /// <summary>D100 (608.2g, 118.9): "you may cast a spell from your hand with mana value N or less without paying its mana cost": Value (or Amount): the limit; Word: "&lt;=" or
+    /// "="; GroupSelector: the spell filter, or none. Its own question also answers the "you may".</summary>
+    CastFree,
     /// <summary>0.3.50 (v0.34, ruling ENGINE-2026-12-19-batch6a-part4; 701.22a): "scry N" (Value = N; Word "you": the ability's
     /// controller). The player looks at the top N cards of their library (all of them if fewer, 609.3) and answers one ScryRequest:
     /// the cards for the bottom in order and the rest on top in order; one LibraryScriedEvent (I8). Scry 0 is nothing (701.22b).</summary>

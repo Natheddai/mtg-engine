@@ -292,9 +292,9 @@ internal static class EventReferences
         if (it && events.FirstOrDefault(x => !ObjectEvents.Contains(x)) is string noObject) return $"triggerObject ('it'): the event '{noObject}' supplies no object";
         return null;
     }
-    /// <summary>The reduced effect's count is eventAmount (`computedAmounts.count`).</summary>
+    /// <summary>The reduced effect's count, or castFree's limit, is eventAmount (`computedAmounts.count`, `.manaValue`).</summary>
     internal static bool CountsThatMuch(JsonElement e)
-        => e.TryGetProperty("computedAmounts", out var c) && c.ValueKind == JsonValueKind.Object && c.TryGetProperty("count", out var a) && a.ValueKind == JsonValueKind.Object
+        => e.TryGetProperty("computedAmounts", out var c) && c.ValueKind == JsonValueKind.Object && (c.TryGetProperty("count", out var a) || c.TryGetProperty("manaValue", out a)) && a.ValueKind == JsonValueKind.Object
            && a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "eventAmount";
     private static bool Uses(JsonElement v, string field, string word) => v.ValueKind switch
     {

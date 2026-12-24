@@ -43,6 +43,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ChooseWordRequest), "chooseWord")]
 [JsonDerivedType(typeof(ProliferateRequest), "proliferate")]
 [JsonDerivedType(typeof(LibraryLookRequest), "libraryLook")]
+[JsonDerivedType(typeof(FreeCastRequest), "freeCast")]
 [JsonDerivedType(typeof(ScryRequest), "scry")]
 public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Kind)
 {
@@ -51,6 +52,13 @@ public abstract record DecisionRequest(int RequestId, int PlayerIndex, string Ki
     /// request. Never serialized: false on a request read back from a log.</summary>
     [JsonIgnore] public bool Cancelable { get; init; }
 }
+
+/// <summary>1.22.0 (D100; 608.2g): "you may cast a spell from your hand without paying its mana cost", asked while the source's spell or ability resolves: one of the options, or
+/// none. After a choice come the usual questions of a cast, still during that resolution; a cancel there returns to this question. To its seat only (the options are hand cards).</summary>
+public sealed record FreeCastRequest(int RequestId, int PlayerIndex, int SourceObjectId, ImmutableArray<FreeCastOption> Options)
+    : DecisionRequest(RequestId, PlayerIndex, "FreeCast");
+/// <summary>One card, and the definition it would be cast as: itself or its Adventure (716.3a), with that half's printed mana value.</summary>
+public readonly record struct FreeCastOption(int CardObjectId, string DefinitionId, int ManaValue);
 
 public sealed record MulliganRequest(int RequestId, int PlayerIndex, ImmutableArray<int> HandCardIds, int MulligansTaken)
     : DecisionRequest(RequestId, PlayerIndex, "Mulligan");
@@ -430,6 +438,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(ChooseWordResponse), "chooseWord")]
 [JsonDerivedType(typeof(ProliferateResponse), "proliferate")]
 [JsonDerivedType(typeof(LibraryLookResponse), "libraryLook")]
+[JsonDerivedType(typeof(FreeCastResponse), "freeCast")]
 [JsonDerivedType(typeof(ScryResponse), "scry")]
 public abstract record DecisionResponse(int RequestId, int PlayerIndex);
 
@@ -462,6 +471,8 @@ public sealed record LibraryLookResponse(int RequestId, int PlayerIndex, Immutab
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Destination { get; init; } // 1.18.0 (D96)
 }
+/// <summary>1.22.0: the FreeCastRequest option to cast, or null for none.</summary>
+public sealed record FreeCastResponse(int RequestId, int PlayerIndex, int? OptionIndex) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>E9b: any subset of the ProliferateRequest's Permanents and Players, each at most once.</summary>
 public sealed record ProliferateResponse(int RequestId, int PlayerIndex, ImmutableArray<int> Permanents, ImmutableArray<int> Players) : DecisionResponse(RequestId, PlayerIndex);
 /// <summary>E8b: one of the ChooseWordRequest's Options.</summary>

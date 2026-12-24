@@ -698,8 +698,12 @@ public static class EffectHooks
         => EffectiveKeywords(obj, state, cards).Where(k => k.StartsWith(Keywords.LandwalkPrefix, StringComparison.Ordinal))
             .Select(k => k.Substring(Keywords.LandwalkPrefix.Length)).OrderBy(k => k, StringComparer.Ordinal).ToList();
 
-    /// <summary>0.3.36: colours of a damage or ability source: as it is now while it is on the battlefield or the stack, else its printed
-    /// colours (declared approximation O-42: LKI records no colours).</summary>
+    /// <summary>The colours printed on a card or token definition.</summary>
+    internal static IEnumerable<string> CardColors(string definitionId, CardDatabase cards)
+        => cards.TryGet(definitionId, out var d) && d?.Colors != null ? d.Colors : Enumerable.Empty<string>();
+
+    /// <summary>0.3.36: colours of a damage or ability source that is still an object: live on the battlefield, else its card's. A source that has
+    /// left is no object here: GameEngine.SourceColorsNow reads its last known colours (608.2h, D100), and a damage event carries them.</summary>
     public static IReadOnlyList<string> SourceColors(int objectId, GameState state, CardDatabase cards)
     {
         if (!state.Objects.TryGetValue(objectId, out var o)) return Array.Empty<string>();
@@ -987,10 +991,12 @@ public static class EffectHooks
                 .Select(id => new AttachmentInfo(id, state.Objects[id].DefinitionId)).ToImmutableArray();
             if (!list.IsEmpty) att = list;
         }
+        ImmutableArray<string>? colors = null; // D100
+        if (obj.Zone == Zone.Battlefield && EffectiveColors(obj, state, cards) is var now && !now.ToHashSet(StringComparer.Ordinal).SetEquals(CardColors(obj.DefinitionId, cards))) colors = now.ToImmutableArray();
         return new LastKnownInfo(obj.DefinitionId, obj.OwnerIndex, Ctl(obj, state, cards, StoredCtl.Lki), // I23: who controlled it (603.10a)
             obj.Tapped, obj.Damage, FullPower(obj, state, cards), FullToughness(obj, state, cards),
             obj.PlusOneCounters, leg,
-            types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att, obj.Zone == Zone.Battlefield ? HostOf(obj, state)?.Id : null);
+            types.ToImmutableArray(), subtypes.Select(SubtypeTable.Normalize).ToImmutableArray(), obj.IsToken, att, obj.Zone == Zone.Battlefield ? HostOf(obj, state)?.Id : null, colors);
     }
 
     /// <summary>asLongAs while clause for replacement entries (same shapes as
@@ -1372,14 +1378,14 @@ public static class ReplacementEngine
     public static int ProtectionId(int recipientObjectId) => -(recipientObjectId * 64 + ProtectionIndex + 1);
 
     /// <summary>0.3.36 (702.16e): the rules-made prevention for a damage event: one entry when the recipient permanent has protection from
-    /// a colour of the damage source (`SourceColors`: live on the battlefield or stack, else printed, O-42). It prevents all of that event's
+    /// a colour of the damage source (live on the battlefield or stack, else the last known, D100). It prevents all of that event's
     /// damage and never counts down (615.6, like "all"); its controller is the recipient's (616.1 orders it with the others).</summary>
     internal static List<ReplacementEntry> ProtectionEntries(DamageDealtEvent dd, GameState state, CardDatabase cards)
     {
         var list = new List<ReplacementEntry>();
         if ((GameEngine.TestProtectionAblation & GameEngine.ProtectionAblation.IgnoreDamage) != 0) return list;
         if (dd.Amount <= 0 || dd.RecipientObjectId is not int rid || !state.Objects.TryGetValue(rid, out var r) || r.Zone != Zone.Battlefield) return list;
-        if (!EffectHooks.ProtectedFrom(EffectHooks.ProtectionsOf(r, state, cards), EffectHooks.SourceColors(dd.SourceObjectId, state, cards))) return list;
+        if (!EffectHooks.ProtectedFrom(EffectHooks.ProtectionsOf(r, state, cards), DamageSourceColors(dd, state, cards))) return list;
         list.Add(new ReplacementEntry(ProtectionId(rid), rid, r.DefinitionId, "damage", "self", null, null, "preventDamage", 0, false, "self", null,
             "indefinite", null, false, int.MaxValue, 0, EffectHooks.Ctl(r, state, cards, StoredCtl.Replacement), PreventAll: true));
         return list;
@@ -2036,12 +2042,14 @@ public static class ReplacementEngine
     internal static DamageAblation TestDamageAblation { get; set; }
 
     /// <summary>The damage source as a selector reads it (I21): the event's source controller (I23, stated by the engine), its
-    /// types through the view and its colours (live on the battlefield or the stack, else printed: O-42).</summary>
+    /// types through the view and its colours (live, or the last known ones the event carries: D100).</summary>
+    private static IReadOnlyList<string> DamageSourceColors(DamageDealtEvent dd, GameState state, CardDatabase cards)
+        => dd.GoneColors is { } gone ? gone : EffectHooks.SourceColors(dd.SourceObjectId, state, cards);
     private static CharView DamageSourceView(DamageDealtEvent dd, GameState state, CardDatabase cards)
     {
         IReadOnlyList<string> types = Array.Empty<string>();
         if (state.Objects.TryGetValue(dd.SourceObjectId, out var o)) types = EffectHooks.DerivedTypes(o, state, cards).types;
-        return new CharView(dd.SourceController, types, Colors: EffectHooks.SourceColors(dd.SourceObjectId, state, cards));
+        return new CharView(dd.SourceController, types, Colors: DamageSourceColors(dd, state, cards));
     }
 
     /// <summary>A damage replacement's source filter (`replaces.source`): null passes everything.</summary>

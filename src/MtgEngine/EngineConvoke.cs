@@ -155,6 +155,7 @@ public sealed partial class GameEngine
     /// player take back the mana abilities). The caster has priority again.</summary>
     private bool ReverseCast(CastPayTail t)
     {
+        if (t.For is { } during) return AskFreeCast(during); // D100: nobody has priority during a resolution; a caster who left is asked nothing
         _castReversed = true;
         Append(new PriorityResetEvent(0, AliveOrNext(t.Player)));
         return true;

@@ -1,6 +1,6 @@
 {
-  "engine": "0.3.65",
-  "dsl": "0.43",
+  "engine": "0.3.66",
+  "dsl": "0.44",
   "dslAccepted": [
     "0.1",
     "0.2",
@@ -44,7 +44,8 @@
     "0.40",
     "0.41",
     "0.42",
-    "0.43"
+    "0.43",
+    "0.44"
   ],
   "comprehensiveRules": "2026-11-06",
   "effectNodes": [
@@ -54,6 +55,7 @@
     "additionalCombatPhase",
     "attach",
     "cantCast",
+    "castFree",
     "castFromGraveyard",
     "chooseSource",
     "copyPermanent",
@@ -762,7 +764,8 @@
       "costTargets",
       "effectSource",
       "spellSpent",
-      "couldProduce"
+      "couldProduce",
+      "castFree"
     ],
     "cardFields": [
       "abilities",
@@ -2642,13 +2645,15 @@
             "spellSpent",
             "revealCard",
             "conditionObject",
-            "enchant"
+            "enchant",
+            "castFree"
           ],
           "sub": null,
           "since": "0.15",
           "positionsSince": {
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
+            "castFree": "0.44",
             "conditionObject": "0.27",
             "enchant": "0.43",
             "looked": "0.39",
@@ -2681,6 +2686,7 @@
             "looked",
             "spellSpent",
             "enchant",
+            "castFree",
             "effectCount",
             "staticCount"
           ],
@@ -2689,6 +2695,7 @@
           "positionsSince": {
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
+            "castFree": "0.44",
             "effectCount": "0.43",
             "enchant": "0.43",
             "looked": "0.39",
@@ -2753,11 +2760,13 @@
           "valuesFrom": null,
           "positions": [
             "costAffected",
-            "target"
+            "target",
+            "castFree"
           ],
           "sub": null,
           "since": "0.16",
           "positionsSince": {
+            "castFree": "0.44",
             "target": "0.39"
           }
         },
@@ -3015,11 +3024,13 @@
             "landwalk",
             "anyOfMember",
             "entryAffected",
-            "enchant"
+            "enchant",
+            "castFree"
           ],
           "sub": null,
           "positionsSince": {
             "anyOfMember": "0.26",
+            "castFree": "0.44",
             "enchant": "0.43",
             "entryAffected": "0.27",
             "landwalk": "0.25"
@@ -3060,11 +3071,13 @@
             "couldProduce",
             "entryAffected",
             "copySource",
-            "enchant"
+            "enchant",
+            "castFree"
           ],
           "sub": null,
           "positionsSince": {
             "anyOfMember": "0.27",
+            "castFree": "0.44",
             "copySource": "0.27",
             "couldProduce": "0.27",
             "effectSource": "0.26",
@@ -3276,12 +3289,14 @@
             "revealCard",
             "entryAffected",
             "copySource",
-            "enchant"
+            "enchant",
+            "castFree"
           ],
           "sub": null,
           "positionsSince": {
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
+            "castFree": "0.44",
             "copySource": "0.27",
             "couldProduce": "0.27",
             "enchant": "0.43",
@@ -3389,12 +3404,14 @@
             "revealCard",
             "entryAffected",
             "copySource",
-            "enchant"
+            "enchant",
+            "castFree"
           ],
           "sub": null,
           "positionsSince": {
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
+            "castFree": "0.44",
             "copySource": "0.27",
             "couldProduce": "0.27",
             "enchant": "0.43",
@@ -3970,6 +3987,9 @@
         "exileTop": [
           "count"
         ],
+        "castFree": [
+          "manaValue"
+        ],
         "scry": [
           "count"
         ]
@@ -4382,6 +4402,7 @@
           }
         },
         "effects": [
+          "castFree",
           "exileTop",
           "additionalLand",
           "choose",
@@ -4426,7 +4447,8 @@
           "pump",
           "search",
           "scry",
-          "exileTop"
+          "exileTop",
+          "castFree"
         ],
         "maxEffects": 1,
         "implementedEffects": 1,
@@ -4434,6 +4456,7 @@
         "costsImplemented": [],
         "implementedCosts": 0,
         "effectsSince": {
+          "castFree": "0.44",
           "exileTop": "0.43",
           "additionalLand": "0.38",
           "choose": "0.39",
@@ -4646,6 +4669,7 @@
         },
         "effects": [
           "delayed",
+          "castFree",
           "exileTop",
           "pay",
           "choose",
@@ -4701,7 +4725,8 @@
           "search",
           "scry",
           "lookTop",
-          "exileTop"
+          "exileTop",
+          "castFree"
         ],
         "maxEffects": 2,
         "implementedEffects": 1,
@@ -4709,6 +4734,7 @@
         "costsImplemented": [],
         "implementedCosts": 0,
         "effectsSince": {
+          "castFree": "0.44",
           "exileTop": "0.43",
           "delayed": "0.43",
           "pay": "0.39",
@@ -4855,6 +4881,7 @@
           }
         },
         "effects": [
+          "castFree",
           "exileTop",
           "proliferate",
           "createToken",
@@ -4884,6 +4911,7 @@
           "addMana",
           "addManaIdentity",
           "attach",
+          "castFree",
           "chooseSource",
           "createToken",
           "damage",
@@ -4929,6 +4957,7 @@
         "implementedEffectsMax": 2,
         "maxTargetedEffects": 1,
         "effectsSince": {
+          "castFree": "0.44",
           "exileTop": "0.43",
           "proliferate": "0.41",
           "createToken": "0.36",
@@ -8065,6 +8094,118 @@
         },
         "since": "0.43"
       },
+      "castFree": {
+        "slots": {
+          "from": {
+            "type": "enum",
+            "required": true,
+            "values": [
+              "hand"
+            ],
+            "nonEmpty": false
+          },
+          "filter": {
+            "type": "selector",
+            "required": false,
+            "position": "castFree",
+            "nonEmpty": false
+          },
+          "manaValue": {
+            "type": "amount",
+            "required": false,
+            "position": "effect",
+            "min": 0,
+            "nonEmpty": false
+          },
+          "compare": {
+            "type": "enum",
+            "required": false,
+            "values": [
+              "\u003C=",
+              "="
+            ],
+            "nonEmpty": false
+          },
+          "target": {
+            "type": "selector",
+            "required": true,
+            "position": "target",
+            "nonEmpty": false
+          },
+          "optional": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDid": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.22"
+          },
+          "ifYouDidNot": {
+            "type": "bool",
+            "required": false,
+            "nonEmpty": false,
+            "since": "0.30"
+          },
+          "if": {
+            "type": "object",
+            "required": false,
+            "nonEmpty": false,
+            "fields": {
+              "condition": {
+                "type": "enum",
+                "required": true,
+                "values": [
+                  "compare",
+                  "is"
+                ],
+                "nonEmpty": false
+              },
+              "of": {
+                "type": "enum",
+                "required": false,
+                "values": [
+                  "target"
+                ],
+                "nonEmpty": false
+              },
+              "selector": {
+                "type": "selector",
+                "required": false,
+                "position": "conditionObject",
+                "nonEmpty": false
+              },
+              "left": {
+                "type": "amount",
+                "required": false,
+                "position": "effect",
+                "min": 0,
+                "nonEmpty": false
+              },
+              "op": {
+                "type": "enum",
+                "required": false,
+                "values": [
+                  "atLeast"
+                ],
+                "nonEmpty": false
+              },
+              "right": {
+                "type": "amount",
+                "required": false,
+                "position": "effect",
+                "min": 0,
+                "nonEmpty": false
+              }
+            },
+            "since": "0.35"
+          }
+        },
+        "since": "0.44"
+      },
       "delayed": {
         "slots": {
           "at": {
@@ -10385,6 +10526,9 @@
       "exileTop": [
         "you"
       ],
+      "castFree": [
+        "you"
+      ],
       "scry": [
         "you"
       ],
@@ -10408,6 +10552,7 @@
       "addCounters.self": "0.26",
       "addCounters.triggerObject": "0.26",
       "attach.triggerObject": "0.36",
+      "castFree.you": "0.44",
       "damage.self": "0.23",
       "damage.targetAny": "0.27",
       "damage.targetCreature": "0.27",
@@ -10437,6 +10582,9 @@
       ],
       "attach": [
         "targetCreatureYouControl"
+      ],
+      "castFree": [
+        "you"
       ],
       "chooseSource": [
         "self"
@@ -13326,6 +13474,7 @@
           "rollDice.you",
           "untap.group",
           "additionalLand.you",
+          "castFree.you",
           "search.targetController",
           "destroy.targetArtifact",
           "destroy.targetEnchantment",
@@ -13350,6 +13499,7 @@
           "destroy.group",
           "exileTop.you",
           "delayed.you",
+          "castFree.you",
           "choose.you",
           "createToken.you",
           "lookTop.you",
@@ -13384,6 +13534,7 @@
         "addCounters.targetCreature": "0.39",
         "addCounters.targetCreatureYouControl": "0.39",
         "additionalLand.you": "0.38",
+        "castFree.you": "0.44",
         "choose.you": "0.39",
         "createToken.targetController": "0.32",
         "createToken.you": "0.32",
@@ -13437,7 +13588,8 @@
           "scry.you",
           "untap.group",
           "additionalLand.you",
-          "exileTop.you"
+          "exileTop.you",
+          "castFree.you"
         ]
       },
       "singlesSince": "0.35",
@@ -13477,6 +13629,17 @@
         "attachment": "self",
         "to": "triggerObject"
       }
+    },
+    "castFree": {
+      "since": "0.44",
+      "node": "castFree",
+      "word": "you",
+      "needs": "optional",
+      "together": [
+        "compare",
+        "manaValue"
+      ],
+      "maxPerList": 1
     },
     "delayedAfterExile": {
       "since": "0.43",

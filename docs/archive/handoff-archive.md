@@ -283,3 +283,9 @@ Current state only. History: git log, `src/CHANGELOG.md`, `reports/`, `docs/arch
 - **O-10** Auras / attachment (`enchantedCreature`); walkthrough reviewed and sound, parked.
 - **O-21** Search gaps: another player's library (the target's controller's own: built), Open the Armory's Aura half, changeling.
 - Batch 5 cards left: Ethereal Armor, All That Glitters (E8). Planeswalkers are not an engine card type yet.
+
+**Block 2026-12-24, from 4bb23f7 (0.3.65):** closed or changed by 0.3.66 (D100), verbatim.
+
+- **O-42** Protection reads a gone source's printed colours (declared approximation, D69).
+- **O-67** Play-from-exile limits: D99. A gone source: printed lifelink only.
+- Batch 5 cards left: Buster Sword.
