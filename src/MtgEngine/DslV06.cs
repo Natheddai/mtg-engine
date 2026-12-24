@@ -261,7 +261,7 @@ public sealed class V06Checker
         Fields(obj, spec.Fields, new Ctx(kind, null, null), skip: "kind");
         _attackCostField = false;
         Constraints("ability", obj);
-        if (EventReferences.Refusal(kind, obj) is string noRef) Fail(RejectionCauses.Constraint, noRef); // E10 (manifest eventReferences): every version
+        if (EventReferences.Refusal(kind, obj, InVersion(DslVocabulary.Batch5bSince)) is string noRef) Fail(RejectionCauses.Constraint, noRef); // E10 (manifest eventReferences): every version
         if (kind == "static") StaticParams(obj);
         if (kind == "costModifier") CostModifierParams(obj);
         if (kind == "activated" && obj.TryGetProperty("costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object && InVersion("0.17")) CostModifierParams(acm); // 0.3.22 (W4)

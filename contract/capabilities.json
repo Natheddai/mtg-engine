@@ -383,6 +383,7 @@
   },
   "delayedTriggers": {
     "effectsNotImplemented": [
+      "addMana",
       "attach",
       "createToken",
       "pump",

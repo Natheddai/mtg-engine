@@ -647,6 +647,7 @@ public static class CheckCard
             if (bears > 0) deck.AddRange(TestHelpers.Deck(("grizzly", bears)));
             if (CheckCardHelpers.AffectedSubtypes(def) != null) deck.AddRange(TestHelpers.Deck((CheckCardHelpers.AffectedId(def), 2))); // 0.3.42 (§8)
             foreach (var id in need) deck.AddRange(TestHelpers.Deck((id, 2)));
+            if (CheckCardHelpers.NeedsStory(def) && statics.Count > 0) deck.AddRange(TestHelpers.Deck(("grizzly", 2))); // E10: the creature beside it while the gate is closed (OpenStory)
         }
         else if (TestF4Ablation == 0 && IfControlsNeeds(def) is { Count: > 0 } trig)
         {
@@ -2127,7 +2128,7 @@ public static class CheckCard
         if (eng.State.Players[0].HasEnduringStory) throw new Exception("enduring story before three artifacts, Sagas or legendary permanents");
         var gated = (def.Statics ?? new List<StaticDef>()).Where(s => s.WhileCond?.Contains("enduringStory", StringComparison.Ordinal) == true).ToList();
         // E10: asked of every permanent, not of the source alone (a bonus may only affect others), with a creature beside it.
-        if (gated.Count > 0) SetupNamed(eng, db, 0, "grizzly");
+        if (gated.Count > 0 && eng.State.Players[0].Library.Concat(eng.State.Players[0].Hand).Any(id => eng.State.Objects[id].DefinitionId == "grizzly")) SetupNamed(eng, db, 0, "grizzly");
         int[] Affected(StaticDef s) => eng.State.ContinuousEffects.Where(e => e.SourceDefId == def.Id && e.Node == s.Node && e.Duration == s.Duration)
             .SelectMany(e => eng.State.Battlefield.Where(x => EffectHooks.EntryAppliesTo(e, eng.State.Objects[x], eng.State, db))).Distinct().ToArray();
         foreach (var s in gated)

@@ -1124,7 +1124,7 @@ public sealed class ManifestOracle
             if (x.ValueKind == JsonValueKind.Array) foreach (var y in x.EnumerateArray()) Walk(y);
             if (x.ValueKind != JsonValueKind.Object) return;
             if (Str(x, "kind") == "eventAmount") much = true;
-            if (Str(x, "ref") == "triggerObject" || Str(x, "kind") == "statOf" && Str(x, "of") == "triggerObject") it = true;
+            if (Str(x, "ref") == "triggerObject" || minor >= 30 && Str(x, "kind") == "statOf" && Str(x, "of") == "triggerObject") it = true; // v0.30: "its power"
             foreach (var f in x.EnumerateObject()) if (f.Name != "ability") Walk(f.Value); // a reflexive or token ability has an event of its own
         }
         Walk(effects);

@@ -384,7 +384,7 @@ public static class DslVocabulary
     /// <summary>0.3.31 (ruling 767b7d2): what a delayed trigger (`delayUntil`) cannot carry yet: DelayedTrigger has no slot for these
     /// effects' specs or for the "you may" flag, so the loader names each as Unimplemented. Manifest key `delayedTriggers` (I12); the
     /// loader's rejections are pinned against this table (DelayedLimitTests).</summary>
-    public static readonly string[] DelayedEffectsNotImplemented = { "attach", "createToken", "pump", "rollDice", "sacrifice", "search" };
+    public static readonly string[] DelayedEffectsNotImplemented = { "addMana", "attach", "createToken", "pump", "rollDice", "sacrifice", "search" };
     public static readonly string[] DelayedFlagsNotImplemented = { "optional" }; // the `turn` gate is built for damage replacements only (others: O-33)
     // Object-scoped trigger events require scope "self" (CR 603); the rest allow self/you/each.
     public static readonly string[] SelfScopedTriggerEvents =
@@ -2657,7 +2657,7 @@ public static partial class DslLoader
             // G1 (605.1b): a triggered ability that adds mana isn't a mana ability unless it triggers from one; it uses the stack.
             // One color, an amount (default 1); orColors (a choice) isn't implemented in a trigger.
             if (e.TryGetProperty("orColors", out _)) { why = "trigger addMana orColors not implemented"; return null; }
-            if (delayed != null) { why = "a delayed addMana not implemented"; return null; }
+            if (delayed != null) { why = "delayed trigger addMana not implemented"; return null; }
             foreach (var more in new[] { "spendOnly", "rider", "combinations", "keep", "fromCommanderIdentity", "couldProduce" }) // E10: refused by name, never ignored
                 if (e.TryGetProperty(more, out _)) { why = $"trigger addMana {more} not implemented"; return null; }
             string col = e.TryGetProperty("color", out var colEl) && colEl.ValueKind == JsonValueKind.String ? colEl.GetString()! : "";

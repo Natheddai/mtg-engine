@@ -177,10 +177,11 @@ internal static class EventReferences
     /// <summary>addMana fields a triggered ability would ignore outside a listed shape (manifest `v06.triggerAddManaNot`).</summary>
     internal static readonly string[] TriggerAddManaNot = { "combinations", "couldProduce", "keep", "orColors", "rider", "spendOnly" };
 
-    internal static string? Refusal(string kind, JsonElement ability)
+    /// <param name="statOfIt">"its power" exists in this version (v0.30); before, the amount itself is refused as unimplemented.</param>
+    internal static string? Refusal(string kind, JsonElement ability, bool statOfIt)
     {
         if (!ability.TryGetProperty("effects", out var ef)) return null;
-        bool amount = Uses(ef, "kind", "eventAmount"), it = Uses(ef, "ref", "triggerObject") || UsesStatOfIt(ef);
+        bool amount = Uses(ef, "kind", "eventAmount"), it = Uses(ef, "ref", "triggerObject") || statOfIt && UsesStatOfIt(ef);
         if (!amount && !it) return null;
         if (kind != "triggered") return amount ? "eventAmount ('that much') needs a triggered ability" : "triggerObject ('it') needs a triggered ability";
         if (!ability.TryGetProperty("trigger", out var tr) || tr.ValueKind != JsonValueKind.Object || !tr.TryGetProperty("on", out var onEl) || onEl.ValueKind != JsonValueKind.String) return null; // refused elsewhere
