@@ -406,6 +406,7 @@ public static partial class FuzzTests
         {
             AbilityTargetsRequest a when a.TriggerId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex),
             ChooseModesRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // D95
+            ChooseXRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // D96
             AlternativeCostRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E9a
             AbilityCostChoiceRequest a when a.SpellObjectId == null => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // 0.3.48: a spell's cost choice is cast staging
             AbilityManaPaymentRequest { SourceStackId: null } a => (a.SourceObjectId, a.AbilityIndex, a.PlayerIndex), // E8b: a payment during resolution is an effect's choice

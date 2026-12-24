@@ -522,7 +522,7 @@ Asked in this order as a spell is cast: modes, the way to pay (§4i), gift, then
 - The offers in `PriorityActionRequest` price a card with {X} at X = 0: castable means castable with some X.
 - **`StackItemView.X`**: the number chosen, null without one (public). **`StackItemView.ManaValue`**: a spell's mana value on the stack, X counted (202.3e); null for an ability.
 - **`TargetSelectionRequest`** for "up to X target ..." (Klauth's Will): `Min` 0, `Max` at most X.
-- **`ChooseCopyTargetsRequest.Count`** (707.10c): a copy of a spell with several targets has as many as the original: name exactly `Count` different ones, or keep the old ones. Absent: one.
+- **`ChooseCopyTargetsRequest.Count`** (707.10c): a copy of a spell with several targets has as many as the original: name exactly `Count` different ones, or keep the old ones. Absent: the number the card prints (one, for a mode).
 - **`LibraryLookRequest` with `Groups`** (701.20a; Green Sun's Twilight): the cards are revealed to everyone, and every seat sees them in `PlayerView.Revealed` while the choice is open. `Groups` has one list
   for each "a [kind of] card": take at most one card from each, a card counting for one of them only (INT-64). Take at least `Least` (INT-63). `Destinations` are "hand", or "hand" and "battlefield":
   `LibraryLookResponse.Destination` names one for all the cards taken, null means the first. `ToGraveyard` stays empty. The rest go to the bottom in a random order that nobody is told.

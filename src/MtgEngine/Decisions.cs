@@ -122,7 +122,7 @@ public sealed record ChooseCopyTargetsRequest(int RequestId, int PlayerIndex, in
 {
     /// <summary>1.17.0 (700.2g): the mode of the copied spell these targets are for. An empty answer keeps that mode's targets.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Mode { get; init; }
-    /// <summary>1.18.0 (D96; 601.2c, 707.10c): how many different targets to name, as many as the copied spell has; absent: one.</summary>
+    /// <summary>1.18.0 (D96; 601.2c, 707.10c): how many different targets to name, as many as the copied spell has; absent: the number the card prints (one, for a mode).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Count { get; init; }
 }
 

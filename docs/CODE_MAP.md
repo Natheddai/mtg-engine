@@ -92,7 +92,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryCostModifier 1559-1614, ActivatedCostKinds 184, CostModifierAmountKinds 419, CostModifierAmountKindsDefined 421, Costs 451; DslV06.cs: CostModifierParams 323-350; DslV06Tables.cs: Build 424-427, 572-575, 674-677, 691-694, 719-722 (+1), ToManifest 1036-1039, 1209-1212; +4
 - rules: Costs.cs: AbilityTotal 114-141; EngineActivated.cs: ContinueActivationChoices 318-321; EngineAffordable.cs: PlanSources 94-149; EngineE9a.cs: CostsNothing 117, EquipChoice 174-182; EngineXCosts.cs: AbilityXRequest 102-109
 - describe: Describe.cs: CostParts 179-195
-- tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; BatchE9aTests.cs: Test_E9a_RefusedByName 145-165; CostModifierPart2Tests.cs: Test_CM2_Loader_ShapesAndRejections 295-334; FuzzTests.cs: E9aPartnerCards 1527-1536; +79
+- tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; BatchE9aTests.cs: Test_E9a_RefusedByName 145-165; CostModifierPart2Tests.cs: Test_CM2_Loader_ShapesAndRejections 295-334; FuzzTests.cs: E9aPartnerCards 1528-1537; +79
 
 ## cost payLife
 - load: Dsl.cs: ActivatedCostKinds 184, EntryOptionalCostDefined 544, TryActivated 1969-1972; DslV06Tables.cs: Build 430-433, 674-677, 735-738
@@ -687,7 +687,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: RuleStaticNodes 473, TryRuleStatic 1317-1376; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: Build 698-701, 753-756
 - rules: EngineE9a.cs: EquipWhiles 78-79, FreeEquipSource 163-164
 - describe: Describe.cs: RuleStaticSentence 635-651
-- tests: BatchE9aTests.cs: Pool 21-31, Test_E9a_RefusedByName 145-165; FuzzTests.cs: CheckReachFloors 1333-1377
+- tests: BatchE9aTests.cs: Pool 21-31, Test_E9a_RefusedByName 145-165; FuzzTests.cs: CheckReachFloors 1334-1378
 
 ## static grantAbility
 - load: Dsl.cs: TryStatic 3114-3121, 3199-3202, DefinedStaticEffects 469-470, ParseCard 1087-1090, StaticEffects 465; DslV06.cs: Reduce 1578-1581; DslV06Tables.cs: Build 698-701, 748-751, FilteredAffectedNodes 1620, GrantAffectedNodes 1595

@@ -124,7 +124,7 @@ public static class LeaveTests
     /// <summary>A random copy-target answer: empty ("keep the old targets", ruling 2d60a72 F4) a quarter of the time.</summary>
     internal static ImmutableArray<Target> CopyPicks(GameEngine eng, ChooseCopyTargetsRequest cc, Random rng)
         => rng.NextDouble() < 0.25 ? ImmutableArray<Target>.Empty
-            : cc.Options.OrderBy(_ => rng.Next()).Take(cc.Mode != null ? 1 : eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired).Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
+            : cc.Options.OrderBy(_ => rng.Next()).Take(cc.Count ?? (cc.Mode != null ? 1 : eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired)).Select(o => new Target(o.Type, o.Id)).ToImmutableArray();
 
     /// <summary>Ruling 2d60a72 F2: a pending target, ability-target or copy-target request offers at least as many options as
     /// it requires. Null if it does, else the failure text.</summary>
@@ -134,7 +134,7 @@ public static class LeaveTests
         {
             TargetSelectionRequest t => (t.Options.Length, t.Mode != null ? 1 : eng.Cards.Get(t.DefinitionId).TargetsRequired),
             AbilityTargetsRequest a => (a.Options.Length, 1),
-            ChooseCopyTargetsRequest cc => (cc.Options.Length, eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired),
+            ChooseCopyTargetsRequest cc => (cc.Options.Length, cc.Count ?? eng.Cards.Get(cc.CopiedDefinitionId).TargetsRequired),
             _ => null,
         };
         return c is { } x && x.have < x.need ? $"{eng.Pending!.GetType().Name} for p{eng.Pending.PlayerIndex} offers {x.have} option(s), needs {x.need}" : null;
