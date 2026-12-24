@@ -28,7 +28,7 @@ public sealed partial class GameEngine
                 return !ChosenObjectOptions(run, e).IsEmpty;
             case CardEffect.PayMana: // E8b (118.3, 608.2d, INT-49): a cost that can't be paid isn't offered
                 return AffordableWithSources(run.Controller, ManaCost.Parse(e.Word), null);
-            case CardEffect.DiscardHand: // E10 (608.2d, ruling on Balin 2026-06-29 left to the player): an empty hand may be "discarded"
+            case CardEffect.DiscardHand: // E10 (608.2d): with an empty hand "yes" is still offered; X is 0 either way
                 return true;
             case CardEffect.Discard: // 0.3.48 (701.9): an empty hand discards nothing
                 return !State.Players[run.Controller].Hand.IsEmpty;

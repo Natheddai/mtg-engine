@@ -10,7 +10,7 @@ public sealed partial class GameEngine
 {
     [Flags] internal enum E10Ablation
     {
-        None = 0, NoEventAmount = 1, DoubleIgnoresGone = 2, ExertIgnored = 4, ExertEveryPlayer = 8, UntapStoredController = 16, HandOneByOne = 32, StoryAtStart = 64, NoPlannedCount = 128,
+        None = 0, NoEventAmount = 1, ExertIgnored = 4, ExertEveryPlayer = 8, UntapStoredController = 16, NoPlannedCount = 128,
     }
     /// <summary>TEST-ONLY ablations (report). Never set by engine code.</summary>
     internal E10Ablation TestE10Ablation { get; set; }
@@ -54,7 +54,6 @@ public sealed partial class GameEngine
         var hand = State.Players[run.Controller].Hand;
         if (next is AbilityEffectsTail n) next = n with { Run = n.Run with { DiscardedThisWay = hand.Length } };
         if (hand.IsEmpty) return RunTail(next, null);
-        if ((TestE10Ablation & E10Ablation.HandOneByOne) != 0) return DiscardThese(run.Controller, hand, run, next);
         OpenGroup(ExileGroupKind, State, hand.ToImmutableHashSet());
         return DiscardThese(run.Controller, hand, run, new CloseGroupTail(ExileGroupKind, next));
     }

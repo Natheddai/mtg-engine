@@ -47,7 +47,7 @@ public static class ManaDiceCountTests
             Perm("e10_two", "Creature", "", PT(2, 2)), Perm("e10_three", "Creature", "", PT(3, 3)), Perm("e10_wall", "Creature", "", PT(0, 7)),
             Perm("e10_twice", "Creature", "", PT(1, 5) + ",\"keywords\":[\"double_strike\"]"),
             Perm("e10_dwarf", "Creature", "", ",\"subtypes\":[\"Dwarf\"]" + PT(1, 1)), Perm("e10_dwarf2", "Creature", "", ",\"subtypes\":[\"Dwarf\"]" + PT(1, 1)),
-            Perm("e10_aura", "Enchantment", ""), Perm("e10_big", "Creature", "", PT(4, 4), "{2}{R}"), Perm("e10_ogre", "Creature", "", PT(2, 2), "{2}"), Perm("e10_gadget", "Artifact", "", "", "{1}"),
+            Perm("e10_aura", "Enchantment", ""), Perm("e10_big", "Creature", "", PT(4, 4), "{2}{R}"), Perm("e10_ogre", "Creature", "", PT(2, 2), "{2}"), Perm("e10_giant", "Creature", "", PT(5, 5), "{4}{R}"), Perm("e10_one", "Creature", "", PT(1, 1), "{1}"), Perm("e10_gadget", "Artifact", "", "", "{1}"),
             Perm("e10_dwarfaura", "Creature", "", ",\"subtypes\":[\"Dwarf\"]" + PT(1, 1)),
             Perm("e10_haste", "Creature", "{\"kind\":\"activated\",\"costs\":[{\"cost\":\"untap\"}],\"effects\":[{\"node\":\"gainLife\",\"amount\":1,\"target\":" + Player + "}]}", PT(1, 1))) + "]}");
         return new CardDatabase(merged.Values);
@@ -408,6 +408,38 @@ public static class ManaDiceCountTests
         Run("Dwarf", 3); Run("Elf", 0);
     }
 
+    /// <summary>605.3b, 601.2g: a counted amount is worked out while a payment is planned: three Dwarves, so the City pays the rest of {4}{R}. Ablation: planned
+    /// as no mana, the spell isn't offered.</summary>
+    [MtgTest]
+    public static void Test_E10_ThreeTreeCity_PlannedForASpell()
+    {
+        void Run(E10Ablation a)
+        {
+            string? was = TestHelpers.EntryWant;
+            try
+            {
+                TestHelpers.EntryWant = "Dwarf";
+                var eng = Setup(51027, 2, new[] { "e10_dwarf", "e10_dwarf", "e10_dwarf2" }, Array.Empty<string>(), "e10_city", "e10_giant");
+                eng.TestMoveObject(HandCard(eng, "e10_city"), Zone.Battlefield); TestHelpers.AutoHandleNonPriority(eng);
+                int city = Each(eng, "e10_city")[^1], h = HandCard(eng, "e10_giant");
+                foreach (var l in eng.State.Battlefield.Where(x => O(eng, x).ControllerIndex == 0 && x != city && !O(eng, x).Tapped && O(eng, x).DefinitionId is "plateau" or "e10_city" && x != city).ToList()) eng.TestFact(new ObjectTappedEvent(0, l, true));
+                eng.TestE10Ablation = a;
+                Assert.Equal(2, eng.State.Players[0].Mana.Total, "setup: {W}{W} in the pool, no untapped land but the City");
+                var pr = (PriorityActionRequest)eng.Pending!;
+                Ok(eng.SubmitDecision(new PriorityActionResponse(pr.RequestId, 0, PriorityActionType.CastSpell, h)));
+                var ms = eng.Pending as ManaSourcesRequest ?? throw new Exception("sources are asked, got " + eng.Pending?.GetType().Name);
+                Ok(eng.SubmitDecision(new ManaSourcesResponse(ms.RequestId, 0, ms.Suggested)));
+                if (eng.Pending is ManaPaymentRequest mp) Ok(eng.SubmitDecision(new ManaPaymentResponse(mp.RequestId, 0, null)));
+                Settle(eng);
+                Assert.True(Each(eng, "e10_giant").Count == 1 && O(eng, city).Tapped, "cast with the City's three mana and the pool's two");
+                Finish(eng);
+            }
+            finally { TestHelpers.EntryWant = was; }
+        }
+        Run(E10Ablation.None);
+        Fails(() => Run(E10Ablation.NoPlannedCount), "ablation: the amount isn't counted while planning");
+    }
+
     // ------------------------------------------------------------------------------------------------ row 6: Arena of Glory
     /// <summary>701.43a-b, 502.3: exerted, it stays tapped in its controller's next untap step and untaps in the one after; exerted twice is still one
     /// step. The logged event names what stayed (I3, I4).</summary>
@@ -489,6 +521,23 @@ public static class ManaDiceCountTests
         Finish(eng);
     }
 
+    /// <summary>106.6: the two mana spent on two spells: both creatures gain haste; spent on an artifact and a creature: the creature only.</summary>
+    [MtgTest]
+    public static void Test_E10_ArenaOfGlory_TwoSpells()
+    {
+        foreach (var first in new[] { "e10_one", "e10_gadget" })
+        {
+            var eng = Setup(51024, 2, Array.Empty<string>(), Array.Empty<string>(), "arena_of_glory", "e10_one", "e10_one", "e10_gadget");
+            int arena = Put(eng, "arena_of_glory");
+            Untapped(eng, arena); Ok(Act(eng, arena, 0));
+            TestHelpers.Cast(eng, 0, HandCard(eng, first)); Settle(eng);
+            TestHelpers.Cast(eng, 0, HandCard(eng, "e10_one")); Settle(eng);
+            Assert.True(Each(eng, "e10_one").Count == (first == "e10_one" ? 2 : 1) && Each(eng, "e10_one").All(x => B1ProtectionTests.Has(eng, x, "haste")), "every creature it paid for");
+            Assert.True(Each(eng, "e10_gadget").All(x => !B1ProtectionTests.Has(eng, x, "haste")), "not the artifact");
+            Finish(eng);
+        }
+    }
+
     /// <summary>601.2g-h: mana already in the pool in a pile of its own (Arena of Glory's, Ventmaw's) still pays when lands are needed as well: the
     /// engine's own suggestion is accepted, and the creature gains haste.</summary>
     [MtgTest]
@@ -539,6 +588,25 @@ public static class ManaDiceCountTests
         Run(new[] { "sphere_of_safety", "sphere_of_safety" }, 4, 1);
     }
 
+    /// <summary>508.1h: the cost is locked in as the attack is declared: an enchantment that leaves before it is paid changes nothing.</summary>
+    [MtgTest]
+    public static void Test_E10_SphereOfSafety_LockedIn()
+    {
+        var eng = Setup(51025, 2, new[] { "e10_two" }, new[] { "sphere_of_safety", "e10_aura" });
+        var dar = TestHelpers.PassToDeclare(eng, 0);
+        for (int i = 0; i < 3; i++) eng.TestFact(new ManaAddedEvent(0, 0, ManaColor.White, 1), keepQuestion: true);
+        Ok(eng.SubmitDecision(new DeclareAttackersResponse(dar.RequestId, 0, ImmutableArray.Create(new AttackAssignment(One(eng, "e10_two"), 1)))));
+        var q = eng.Pending as AttackCostRequest ?? throw new Exception("no attack cost asked");
+        Assert.Equal(2, q.Cost.Generic, "two enchantments");
+        int aura = One(eng, "e10_aura", 1), mana = eng.State.Players[0].Mana.Total;
+        var gone = O(eng, aura) with { Zone = Zone.Graveyard };
+        eng = eng.TestFork(eng.State with { Battlefield = eng.State.Battlefield.Remove(aura), Objects = eng.State.Objects.SetItem(aura, gone) });
+        q = eng.Pending as AttackCostRequest ?? throw new Exception("still asked");
+        Ok(eng.SubmitDecision(new AttackCostResponse(q.RequestId, 0, ImmutableArray<int>.Empty)));
+        for (int i = 0; i < 5 && eng.Pending is ManaSourcesRequest ms; i++) Ok(eng.SubmitDecision(new ManaSourcesResponse(ms.RequestId, 0, ms.Suggested)));
+        Assert.Equal(mana - 2, eng.State.Players[0].Mana.Total, "still {2}");
+    }
+
     // ------------------------------------------------------------------------------------------------ row 8: Duergar Mine-Captain
     /// <summary>107.6, 611.2c (Wizards rulings 2008-08-01): {Q} needs a tapped creature without summoning sickness; every attacking creature gets +1/+0,
     /// whoever controls it; the set is fixed as it resolves.</summary>
@@ -553,6 +621,19 @@ public static class ManaDiceCountTests
         Assert.True(!O(eng, cap).Tapped, "untapped as a cost");
         int P(int id) => EffectHooks.FullPower(O(eng, id), eng.State, eng.Cards);
         Assert.True(P(cap) == 3 && P(two) == 3 && P(three) == 3 && P(One(eng, "e10_wall", 1)) == 0, "the attackers, and only they (the 3/3 stays 3)");
+        Assert.True(eng.State.ContinuousEffects.Last().AffectedIds!.Value.OrderBy(x => x).SequenceEqual(new[] { cap, two }.OrderBy(x => x)), "the set is fixed: a creature attacking later gets nothing (611.2c)");
+        Finish(eng);
+    }
+
+    /// <summary>302.6: {Q} in the cost: not while the creature came under your control this turn, though it is tapped.</summary>
+    [MtgTest]
+    public static void Test_E10_MineCaptain_SummoningSick()
+    {
+        var eng = Setup(51026, 2, Array.Empty<string>(), Array.Empty<string>(), "e10_captain");
+        int cap = Put(eng, "e10_captain");
+        eng.TestFact(new ObjectTappedEvent(0, cap, true));
+        var r = Act(eng, cap, 0);
+        Assert.True(!r.Ok && r.Rejection!.Reason.Contains("302.6", StringComparison.Ordinal), "summoning sick: " + r.Rejection?.Reason);
         Finish(eng);
     }
 
