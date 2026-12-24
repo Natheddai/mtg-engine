@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.61, ruling ENGINE-2026-12-24-modes-cast-choices: modes on spells and activated abilities, gift a card (schema v0.43, D95)
-- Four deck cards; a replacement ability with a field it doesn't know is refused; a prevention reads its source: `reports/2026-12-24-afd2c70.md`.
+- Four deck cards; a replacement ability with a field it doesn't know is refused; a prevention reads its source: `reports/2026-12-24-808a8c3.md`.
 
 ## 0.3.60, ruling ENGINE-2026-12-24-ward-trigger: ward as a triggered ability, Esper Sentinel (schema v0.42, D94)
 - Ward goes on the stack and is paid or counters; one new deck card; two equal wards are two: `reports/2026-12-24-a281586.md`.
