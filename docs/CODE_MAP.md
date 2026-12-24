@@ -328,7 +328,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryTrigger 2241-2245, 2319-2322, 2326-2358, 2370-2375, 2406-2409, TryEffectList 1456-1470, TryAbilityEffect 1783-1786, 1795-1798, 1803-1809, EffectMovesLibraryCard 90-121, ReadsHiddenOrRandom 126-153; DslV06.cs: Effects 1173-1176, 1180-1183, 1190-1193; DslV06Tables.cs: Build 572-575, 633-638, 676-682, 696-700, ZoneReturnsManifest 1728-1767; +21
 - rules: AbilityShapes.cs: Lower 230-233, 254-258; Engine.cs: ResolveTop 4661-4664, 5101-5104, SpellTargetSelector 3734-3751, LegalTargetOptions 3774-3828; EngineActivated.cs: RunAbilityEffect 649-652, 670-673; EngineDiscard.cs: SubmitChooseObjects 184-200; EngineLists.cs: TryRunListEffect 47-50, 73-76, 83-86, 90-95, OptionalPossible 20-41; +3
 - describe: Describe.cs: EffectClause 353-356, 376-395, 409-412, EffectSentences 218-243, ReplacementSentence 886-941, SpellSentence 1261-1264
-- tests: AuraTests.cs: Build 32-73; CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +77
+- tests: AuraTests.cs: Build 32-73; CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +78
 
 ## effect mustBlock
 - load: Dsl.cs: TryTriggerEffect 2545-2548, 2557-2561, EffectMovesLibraryCard 90-121, ReadsHiddenOrRandom 126-153, TriggerEffectNodes 84; DslV06Tables.cs: Build 532-535, 634-637, 676-679
@@ -481,7 +481,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryTrigger 2319-2322, 2332-2335, 2342-2345, 2355-2358, TryEffectList 1456-1466, NonStringEnumField 1700-1709; DslV06.cs: Effects 1173-1176, 1180-1183, 1190-1193, ReduceEffects 1663-1695, ZoneReturnShape 1368-1421; DslV06Tables.cs: Build 572-575, 633-638, 676-682, 696-700, ZoneReturnsManifest 1728-1767; +18
 - rules: AbilityShapes.cs: Build 47-102; Effects.cs: TryApplyOne 1793-1796, 1800-1803, CandidatesFor 1623-1626; Engine.cs: SteppedKind 392-398; EngineAura.cs: Entry 53-80; EngineE8b.cs: IsPutBack 105-112
 - describe: Describe.cs: ReplacementSentence 886-941
-- tests: AuraTests.cs: Build 32-73; CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +74
+- tests: AuraTests.cs: Build 32-73; CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +75
 
 ## instead preventDamage
 - load: Dsl.cs: TryReplacement 3382-3385, 3557-3561, ActivatedEffectNodes 85, ActivatedExtraTargets 160-175, DefinedEffectNodes 208-209, DefinedInsteadNodes 543, InsteadNodes 542, InsteadPairings 594-607; DslV06Tables.cs: Build 576-579, 635-638, 696-699; +1
@@ -644,7 +644,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 ## replaces entersBattlefield
 - load: Dsl.cs: InsteadPairings 594-607, EntryEvent 559, ReplacesEvents 553, SelfScopedTriggerEvents 421-422, TriggerEventsByName 211-231; DslV06Tables.cs: BuildConstraints 832-835, 870-873, 878-881, ToManifest 1051-1054, 1059-1062, Build 797-800; +2
 - rules: AbilityShapes.cs: ObjectEvents 280; EngineE9a.cs: IsLimited 61-62, IsLimitedAsWritten 64-65
-- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +74
+- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +75
 
 ## replaces lifeGain
 - load: Dsl.cs: InsteadPairings 594-607, ReplacesEvents 553, TryReplacement 3557-3560
@@ -833,7 +833,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: InsteadPairings 594-607, TryTrigger 2419-2422, 2430-2433, EntryEvent 559, ReplacesEvents 553, SelfScopedTriggerEvents 421-422, TriggerEventsByName 211-231; DslV06Tables.cs: BuildConstraints 832-835, 870-873, 878-881, ToManifest 1051-1054, 1059-1062; +3
 - rules: Engine.cs: DetectZoneTriggers 2197-2252, DetectTokenEntryTriggers 2274-2286; EngineWatchers.cs: DetectEnterWatchers 161-184
 - describe: Describe.cs: EventVerbs 1036-1055, TriggerWhen 1063-1084, VerbOf 1015-1029
-- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +76
+- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +77
 
 ## trigger firstMainPhase
 - load: Dsl.cs: TriggerEventsByName 211-231, TriggerEventsSince 234-236; DslV06Tables.cs: BuildConstraints 839-842, 878-881, 892-895

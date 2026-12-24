@@ -1673,8 +1673,8 @@ public sealed class V06Checker
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
             if (triggered && (string?)e["node"] == "moveZone" && e["target"] is JsonObject mzo && IsWholeMoveNode(mzo)) continue; // E9b rows 10-11: rides whole
-            if (triggered && (string?)e["node"] == "moveZone" && e["until"] != null && e["target"] is JsonObject uto && uto["anyTypes"] != null)
-            { var whole = uto.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; } // D98: "until ~ leaves" on an or-list: the selector, never its word
+            if (triggered && (string?)e["node"] == "moveZone" && e["until"] != null && e["target"] is JsonObject uto)
+            { var whole = uto.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; } // D98: "until ~ leaves": the selector, never its word (a new word must not change an older card)
             if (triggered && (string?)e["node"] == "destroy" && e["target"] is JsonObject dgo && IsDestroyGroupNode(dgo)) continue; // E9b: rides whole
             if (triggered && (string?)e["node"] == "tap" && e["target"] is JsonObject poo && poo["controller"] is JsonValue pov && pov.ToString() == "eachOpponent") continue; // E9b: rides whole
             if (triggered && (string?)e["node"] == "sacrifice" && e["target"] is JsonObject pso && (string?)pso["mode"] == "chosen") continue; // E9b: rides whole
