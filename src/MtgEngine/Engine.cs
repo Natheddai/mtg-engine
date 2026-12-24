@@ -1366,6 +1366,7 @@ public sealed partial class GameEngine
             (AbilityCostChoiceRequest acr, AbilityCostChoiceResponse acresp) => SubmitAbilityCostChoice(acr, acresp),
             (AbilityManaPaymentRequest amr, AbilityManaPaymentResponse amresp) => SubmitAbilityMana(amr, amresp),
             (ManaChoiceRequest mcr, ManaChoiceResponse mcresp) => SubmitManaChoice(mcr, mcresp),
+            (ChooseManaMixRequest mxr, ChooseManaMixResponse mxp) => SubmitManaMix(mxr, mxp), // D102
             (ChooseSourceRequest csr, ChooseSourceResponse csresp) => SubmitChooseSource(csr, csresp), // 0.3.42 (D76)
             (SearchLibraryRequest slr, SearchLibraryResponse slresp) => SubmitSearchLibrary(slr, slresp), // I
             (ArrangeLibraryTopRequest alr, ArrangeLibraryTopResponse alresp) => SubmitArrangeLibraryTop(alr, alresp),

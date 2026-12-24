@@ -204,6 +204,7 @@ public static class Describe
         if (c.Exert) l.Add($"Exert {name}"); // E10
         if (c.PayLife > 0) l.Add($"Pay {c.PayLife} life");
         if (c.RemoveNamed is { } rn) l.Add(rn.Count == 1 ? $"Remove a {rn.Name} counter from {name}" : $"Remove {NumberWord(rn.Count)} {rn.Name} counters from {name}");
+        if (c.RemoveXKind is { } rx) l.Add($"Remove X {(rx == "p1p1" ? "+1/+1" : rx)} counters from {name}"); // D102
         if (c.RemoveP1P1 > 0) l.Add(c.RemoveP1P1 == 1 ? $"Remove a +1/+1 counter from {name}" : $"Remove {NumberWord(c.RemoveP1P1)} +1/+1 counters from {name}");
         if (c.DiscardSelf) l.Add($"Discard {name}");
         if (c.DiscardCount > 0) l.Add(c.DiscardCount == 1 ? "Discard a card" : $"Discard {NumberWord(c.DiscardCount)} cards");
@@ -282,7 +283,7 @@ public static class Describe
         return all[..^1];
     }
 
-    private static bool IsFixedMana(AbilityEffect e) => e.Color != null && e.Choice == null && !e.FromCommanderIdentity && e.Combinations == null
+    private static bool IsFixedMana(AbilityEffect e) => e.Color != null && e.Choice == null && !e.FromCommanderIdentity && e.Combinations == null && e.Mix == null && e.SpendOnlyActivate == null
         && e.CouldProduce == null && e.SpendOnlyCast == null && e.RiderSpentOn == null && e.Amount == null;
 
     private static string ManaClause(List<AbilityEffect> run, List<string> extra, string name, CardDatabase? db)
@@ -292,6 +293,8 @@ public static class Describe
         if (run.All(IsFixedMana)) clause = "add " + string.Concat(run.Select(x => string.Concat(Enumerable.Repeat(ManaLetter(x.Color!.Value), Math.Max(1, x.Value)))));
         else if (e.FromCommanderIdentity) clause = "add one mana of any color in your commander's color identity";
         else if (e.Combinations is { } cb) clause = "add " + OrList(cb.Select(c => string.Concat(c.Select(ManaLetter))).ToList());
+        else if (e.Mix is { } mx)
+            clause = $"add {(e.Amount == null ? NumberWord(e.Value) : "X")} mana in any combination of {(mx.Length == 5 ? "colors" : AndList(mx.Select(ManaLetter).ToList()))}" + (e.Amount is null or { Kind: "x" } ? "" : $", where {AmountTail(e.Amount, name)[..^1]}");
         else if (e.CouldProduce != null) clause = "add one mana of any color that " + Noun(ParseSelector(e.CouldProduce), true) + " could produce";
         else if (e.Amount is { Kind: "count", Of: { } per } && e.Choice is { Length: 5 }) // E10 (Three Tree City)
             clause = $"choose a color and add an amount of mana of that color equal to the number of {Noun(per, true)}";
@@ -306,12 +309,20 @@ public static class Describe
         else if (e.Color is { } col) clause = "add " + string.Concat(Enumerable.Repeat(ManaLetter(col), Math.Max(1, e.Value)));
         else return Marker;
         if (e.KeepMana) extra.Add("Until end of turn, you don't lose this mana as steps and phases end."); // E10 (500.5)
-        if (e.SpendOnlyCast != null) extra.Add("Spend this mana only to cast " + Noun(ParseSelector(e.SpendOnlyCast), true, false) + ".");
+        if (e.SpendOnlyCast != null || e.SpendOnlyActivate != null)
+            extra.Add("Spend this mana only to " + string.Join(" or ", new[] { e.SpendOnlyCast is { } sc ? "cast " + Noun(ParseSelector(sc), true, false) : null, e.SpendOnlyActivate is { } sa ? "activate abilities of " + AbilitySourceNoun(sa) : null }.Where(x => x != null)) + ".");
         if (e.RiderSpentOn != null && e.RiderKeyword != null)
             extra.Add($"If that mana is spent on {ANoun(ParseSelector(e.RiderSpentOn), false)}, that spell gains {KeywordPhrase(e.RiderKeyword)} until end of turn.");
         if (e.RiderSpentOn != null && e.RiderEffect?.List is { } does) // D97
             extra.Add($"When that mana is spent to cast {ANoun(ParseSelector(e.RiderSpentOn), false)}, {string.Join(", then ", does.Select(x => EffectClause(x, name, db, null, null)))}.");
         return clause;
+    }
+
+    /// <summary>"Dragons", "creatures": the permanents whose abilities restricted mana may activate (106.6).</summary>
+    private static string AbilitySourceNoun(string selector)
+    {
+        var s = ParseSelector(selector); var kinds = L(s.Subtypes).Concat(L(s.AnySubtypes)).ToList();
+        return kinds.Count == 1 && L(s.Types).IsEmpty && L(s.AnyTypes).IsEmpty ? Plural(kinds[0]) : Noun(s, true, false);
     }
 
     /// <summary>0.3.46 (v0.30, D81): an effect list as its sentences, lower-case start and no final full stop (the caller ends it).</summary>

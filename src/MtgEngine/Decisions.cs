@@ -30,6 +30,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ChooseXRequest), "chooseX")]
 [JsonDerivedType(typeof(AbilityManaPaymentRequest), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceRequest), "manaChoice")]
+[JsonDerivedType(typeof(ChooseManaMixRequest), "chooseManaMix")]
 [JsonDerivedType(typeof(SearchLibraryRequest), "searchLibrary")]
 [JsonDerivedType(typeof(ArrangeLibraryTopRequest), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsRequest), "assignFoundCards")]
@@ -428,6 +429,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(ChooseXResponse), "chooseX")]
 [JsonDerivedType(typeof(AbilityManaPaymentResponse), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceResponse), "manaChoice")]
+[JsonDerivedType(typeof(ChooseManaMixResponse), "chooseManaMix")]
 [JsonDerivedType(typeof(SearchLibraryResponse), "searchLibrary")]
 [JsonDerivedType(typeof(ArrangeLibraryTopResponse), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
@@ -575,3 +577,9 @@ public sealed record ChooseXRequest(int RequestId, int PlayerIndex, int SourceOb
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
 }
 public sealed record ChooseXResponse(int RequestId, int PlayerIndex, int X) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>1.24.0 (D102; 106.1, 605.3b): "add N mana in any combination of colors": how many of each of Colors, Amount in all. Asked as the ability resolves; not
+/// cancelable; not asked for no mana. The answer names each colour at most once.</summary>
+public sealed record ChooseManaMixRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Amount, ImmutableArray<ManaColor> Colors, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseManaMix");
+public sealed record ManaAmount(ManaColor Color, int Count);
+public sealed record ChooseManaMixResponse(int RequestId, int PlayerIndex, ImmutableArray<ManaAmount> Mana) : DecisionResponse(RequestId, PlayerIndex);

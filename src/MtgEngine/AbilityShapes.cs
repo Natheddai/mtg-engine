@@ -38,11 +38,16 @@ internal static class AbilityShapes
         ["$amount"] = "an integer, 1 or more, or an $x",
         ["$cardFilters"] = "a non-empty array of {of: card} and types or subtypes (non-empty arrays), one for each \"a [filter] card\"",
         ["$damageEachAnyOf"] = "{of: permanent, mode: each, anyOf: two or more members, each with any of types (Planeswalker too: no such card loads yet), subtypes, keywords and notKeywords (non-empty arrays)}",
+        ["$namedCounter"] = "a plain counter name (namedCounters)",
+        ["$mixColors"] = "two to five different colours (W U B R G)",
+        ["$mixAmount"] = "an integer, 1 or more, an $x, {kind: count, of: $yourPermanents}, or {kind: total, stat: power, toughness or manaValue, of: {of: permanent} and any of controller (you, opponent), types, subtypes and attacking (true)}",
+        ["$spendOnly"] = "{cast: {of: spell}} with, optionally, activate: {of: permanent} beside it; each and any of types, anyTypes, subtypes, anySubtypes (non-empty arrays of words)",
         ["$x"] = "{kind: x} and optionally plus and times, integers, 1 or more",
         ["$keyword"] = "a keyword without a parameter",
         ["$yourPermanents"] = "{of: permanent, controller: you} and any of types, subtypes ({chosen: creatureType} too)",
     };
 
+    internal const string MixPrefix = "manaMix"; // D102
     internal static readonly ImmutableArray<Shape> All = Build();
     private static ImmutableArray<Shape> Build()
     {
@@ -51,6 +56,10 @@ internal static class AbilityShapes
         Shape M(string name, string kind, string effects) => S(name, kind, effects) with { Since = DslVocabulary.Batch11Since }; // modes and gift (D95)
         Shape W(string name, string effects) => S(name, "spell", effects) with { Since = DslVocabulary.Batch12Since }; // ways to pay (D101)
         string ExileCreature(string mode) => "[{\"node\":\"moveZone\",\"destination\":\"exile\",\"target\":{\"of\":\"permanent\",\"mode\":\"" + mode + "\",\"controller\":\"opponent\",\"types\":[\"Creature\"]}},{\"node\":\"search\",\"library\":\"exiledControllers\",\"filter\":{\"of\":\"card\",\"supertypes\":[\"Basic\"],\"types\":[\"Land\"]},\"destination\":\"battlefieldTapped\",\"shuffle\":\"after\"}]";
+        // 106.1, 106.6, 500.5: "add N mana in any combination of [colours]", alone, spent only on something, kept until end of turn, or both; in a trigger and in an activated ability
+        var mixes = from kind in new[] { "triggered", "activated" } from only in new[] { false, true } from kept in new[] { false, true }
+            select S(MixPrefix + (kind == "triggered" ? "Triggered" : "") + (only ? "SpendOnly" : "") + (kept ? "Kept" : ""), kind, "[{\"node\":\"addMana\",\"target\":" + You + ",\"amount\":\"$mixAmount\",\"mix\":\"$mixColors\""
+                + (only ? ",\"spendOnly\":\"$spendOnly\"" : "") + (kept ? ",\"keep\":\"untilEndOfTurn\"" : "") + "}]") with { Since = DslVocabulary.Batch12Since };
         return ImmutableArray.Create(
             // 106.4, 500.5: "add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end."
             S("manaKept", "triggered", "[{\"node\":\"addMana\",\"target\":" + You + ",\"combinations\":[\"$colors\"],\"keep\":\"untilEndOfTurn\"}]"),
@@ -98,7 +107,9 @@ internal static class AbilityShapes
             // cards onto the battlefield tapped, then shuffle", and the same with "each" (702.96a)
             W("exileTargetForLand", ExileCreature("target")) with { Targets = DslVocabulary.TargetCreatureYouDontControl }, W("exileEachForLands", ExileCreature("each")) with { Targets = "none" },
             // 609.7b, 615.1a: "prevent all damage that sources of the color of your choice would deal this turn"
-            W("preventDamageFromColor", "[{\"node\":\"choose\",\"choice\":\"color\"},{\"node\":\"preventDamage\",\"amount\":\"all\"," + ThisTurn + ",\"source\":{\"of\":\"any\",\"colors\":[{\"chosen\":\"color\"}]}}]") with { Targets = "none" });
+            W("preventDamageFromColor", "[{\"node\":\"choose\",\"choice\":\"color\"},{\"node\":\"preventDamage\",\"amount\":\"all\"," + ThisTurn + ",\"source\":{\"of\":\"any\",\"colors\":[{\"chosen\":\"color\"}]}}]") with { Targets = "none" })
+            // 122.1: an activated ability that puts N [name] counters on its own permanent (Crucible of the Spirit Dragon)
+            .Add(S("putNamedCounters", "activated", "[{\"node\":\"addCounters\",\"kind\":\"$namedCounter\",\"count\":\"$n\",\"target\":{\"self\":true}}]") with { Since = DslVocabulary.Batch12Since }).AddRange(mixes);
     }
 
     private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
@@ -116,6 +127,11 @@ internal static class AbilityShapes
                 "$nat" => IsInt(v, 0),
                 "$amount" => IsInt(v, 1) || X(v),
                 "$x" => X(v),
+                "$namedCounter" => v.ValueKind == JsonValueKind.String && NamedCounters.IsNamed(v.GetString()!),
+                "$mixColors" => Letters(v, "WUBRG", true) && v.GetArrayLength() >= 2,
+                "$mixAmount" => IsInt(v, 1) || X(v) || v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 2 && Str(v, "kind", out var ck) && ck == "count" && v.TryGetProperty("of", out var cof) && YourPermanents(cof)
+                    || Str(v, "kind", out var tk) && tk == "total" && v.EnumerateObject().Count() == 3 && Str(v, "stat", out var ts) && ts is "power" or "toughness" or "manaValue" && v.TryGetProperty("of", out var tof) && TotalOf(tof),
+                "$spendOnly" => v.ValueKind == JsonValueKind.Object && v.TryGetProperty("cast", out var sc) && Spent(sc, "spell") && v.EnumerateObject().All(p => p.Name == "cast" || p.Name == "activate" && Spent(p.Value, "permanent")),
                 "$cardFilters" => Words(v, f => f.ValueKind == JsonValueKind.Object && Str(f, "of", out var fo) && fo == "card" && f.EnumerateObject().Count() > 1
                     && f.EnumerateObject().All(p => p.Name == "of" || p.Name == "types" && Words(p.Value, CardType) || p.Name == "subtypes" && Words(p.Value, Text))),
                 "$damageEachAnyOf" => v.ValueKind == JsonValueKind.Object && v.EnumerateObject().Count() == 3 && Str(v, "of", out var ao) && ao == "permanent" && Str(v, "mode", out var am) && am == "each"
@@ -154,6 +170,11 @@ internal static class AbilityShapes
         => Str(v, "of", out var of) && of == "card" && Str(v, "zone", out var z) && z == "graveyard" && Str(v, "mode", out var m) && m == "target"
            && v.EnumerateObject().All(f => f.Name is "of" or "zone" or "mode" || f.Name == "controller" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is "you" or "opponent"
                || f.Name == "types" && Words(f.Value, x => x.ValueKind == JsonValueKind.String && DslVocabulary.CardTypeNames.Contains(x.GetString()!)));
+    private static bool TotalOf(JsonElement v)
+        => Str(v, "of", out var of) && of == "permanent" && v.EnumerateObject().All(f => f.Name == "of" || f.Name == "types" && Words(f.Value, CardType) || f.Name == "subtypes" && Words(f.Value, Text)
+            || f.Name == "controller" && f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() is "you" or "opponent" || f.Name == "attacking" && f.Value.ValueKind == JsonValueKind.True);
+    private static bool Spent(JsonElement v, string what)
+        => Str(v, "of", out var of) && of == what && v.EnumerateObject().All(f => f.Name == "of" || f.Name is "types" or "anyTypes" && Words(f.Value, CardType) || f.Name is "subtypes" or "anySubtypes" && Words(f.Value, Text));
     internal static bool YourPermanents(JsonElement v)
         => Str(v, "of", out var of) && of == "permanent" && Str(v, "controller", out var c) && c == "you"
            && v.EnumerateObject().All(f => f.Name is "of" or "controller"
@@ -193,6 +214,13 @@ internal static class AbilityShapes
         AbilityEffect Roll(ImmutableArray<DiceRow>? rows = null) => new(CardEffect.RollDice, 1, 0, "", "you", null, "you", Sides: N(e, "sides"), Results: rows);
         AbilityEffect Counters(JsonElement x, string word, ComputedAmount? amount) => new(CardEffect.AddCounters, amount == null ? N(x, "count") : 0, 0, "", null, x.GetProperty("kind").GetString(), word, Amount: amount);
         ManaColor C(JsonElement x) => DslLoader.ColorOf(x.GetString()!)!.Value;
+        if (shape.Name.StartsWith(MixPrefix, StringComparison.Ordinal)) // D102
+        {
+            var n = e.GetProperty("amount"); string? Only(string f) => e.TryGetProperty("spendOnly", out var o) && o.TryGetProperty(f, out var s) ? s.GetRawText() : null;
+            return ImmutableArray.Create(new AbilityEffect(CardEffect.AddMana, n.ValueKind == JsonValueKind.Number ? n.GetInt32() : 0, 0, "", "you", null, "you", Mix: e.GetProperty("mix").EnumerateArray().Select(C).ToImmutableArray(),
+                Amount: n.ValueKind == JsonValueKind.Number ? null : ComputedAmount.FromJson(n), SpendOnlyCast: Only("cast"), SpendOnlyActivate: Only("activate"), KeepMana: e.TryGetProperty("keep", out _)));
+        }
+        if (shape.Name == "putNamedCounters") return ImmutableArray.Create(new AbilityEffect(CardEffect.AddCounters, e.GetProperty("count").GetInt32(), 0, "", null, e.GetProperty("kind").GetString(), "self"));
         switch (shape.Name)
         {
             case "manaKept":

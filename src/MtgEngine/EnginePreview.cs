@@ -234,7 +234,7 @@ public sealed partial class GameEngine
         [typeof(FreeCastRequest)] = false, // D100: a free cast is left out of a preview
         [typeof(ScryRequest)] = true, // 0.3.50: every card stays on top in its order (only reached by a resolving spell; a trigger is left out)
         [typeof(TargetSelectionRequest)] = false, [typeof(ManaPaymentRequest)] = false, [typeof(ManaSourcesRequest)] = true /* E8b: a payment during resolution, the suggested sources */,
-        [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = true /* E8b, as above: the first allocation */, [typeof(ManaChoiceRequest)] = false,
+        [typeof(AbilityCostChoiceRequest)] = false, [typeof(AbilityManaPaymentRequest)] = true /* E8b, as above: the first allocation */, [typeof(ManaChoiceRequest)] = false, [typeof(ChooseManaMixRequest)] = true /* D102: all of the first colour */,
         [typeof(ChooseCopyTargetsRequest)] = false, [typeof(SearchLibraryRequest)] = false, [typeof(ArrangeLibraryTopRequest)] = false,
         [typeof(AssignFoundCardsRequest)] = false, [typeof(MulliganRequest)] = false, [typeof(BottomCardsRequest)] = false,
     };
@@ -422,6 +422,10 @@ public sealed partial class GameEngine
                 case ChooseXRequest xq: // D96 (107.3a): the greatest X that can be paid
                     run.Choose(xq.PlayerIndex, "107.3a", $"X → {xq.Most}");
                     resp = new ChooseXResponse(xq.RequestId, xq.PlayerIndex, xq.Most);
+                    break;
+                case ChooseManaMixRequest mxq: // D102: the player is not asked
+                    run.Choose(mxq.PlayerIndex, "106.1", $"which mana → {mxq.Amount} {mxq.Colors[0]}");
+                    resp = new ChooseManaMixResponse(mxq.RequestId, mxq.PlayerIndex, ImmutableArray.Create(new ManaAmount(mxq.Colors[0], mxq.Amount)));
                     break;
                 case GiftRequest gq:
                     run.Choose(gq.PlayerIndex, "702.174a", "the gift → not promised");

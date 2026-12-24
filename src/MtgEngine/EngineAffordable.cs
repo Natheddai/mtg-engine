@@ -117,12 +117,12 @@ public sealed partial class GameEngine
             // a sacrifice-only Spawn token). Each object is still used at most once: it taps or it leaves.
             bool sac = k.SacrificeSelf && (TestTreasureAblation & TreasureAblation.SacrificeNotPlanned) == 0;
             if (k.SacrificeSelf && !sac) continue;
-            if (!(k.Tap || sac) || k.Untap || k.Exert || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0 || k.RemoveNamed != null) continue;
+            if (!(k.Tap || sac) || k.Untap || k.Exert || k.DiscardCount > 0 || k.DiscardSelf || k.PayLife > 0 || k.RemoveP1P1 > 0 || k.RemoveNamed != null || k.RemoveXKind != null) continue;
             if (ab.Costs.Mana is { X: > 0 } || !TotalAbilityCost(o.Id, ab, ImmutableArray<Target>.Empty, pi).IsZero) continue; // D96: an {X} ability is never a free source
             if (ab.Effects.Any(e => !(e.Effect == CardEffect.AddMana || e.Effect == CardEffect.RollDice && e.Results == null) || e.Optional || e.IfYouDid)) continue;
             // 0.3.38 (D72): restricted mana and lists of mana aren't planned (the player makes it first). Rider mana is planned as
             // plain mana of its colour: it pays any cost (106.6; the rider only adds a grant), and the default pile order spends it.
-            if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.Combinations != null)) continue;
+            if (ab.Effects.Any(e => e.SpendOnlyCast != null || e.SpendOnlyActivate != null || e.Combinations != null || e.Mix != null)) continue;
             var fixedPart = new ManaPool(0, 0, 0, 0, 0, 0);
             (int Amount, ImmutableArray<ManaColor> Opts)? choice = null;
             bool usable = true;
@@ -239,11 +239,12 @@ public sealed partial class GameEngine
                     {
                         TryAbility(a.CardObjectId, a.AbilityIndex, out _, out var def, out var ab);
                         ab = EasiestWay(pi, ab); // E9a
+                        var own = PoolForAbility(pi, a.CardObjectId); // D102 (106.6): with the restricted mana this ability may use
                         if (!needsMana.Contains(a))
                         {
                             // Offered as before: payable now (an untargeted total, or some target's). Computed for the agreement test.
                             bool pay = ab.TargetsRequired == 0
-                                ? pool.CanPay(TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi))
+                                ? own.CanPay(TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi))
                                 : !PoolPayableTargetOptions(a.CardObjectId, def, ab, pi).IsEmpty;
                             res.Add(a with { Payable = pay, Affordable = pay });
                             break;
@@ -252,11 +253,11 @@ public sealed partial class GameEngine
                         var k = ab.Costs;
                         var src = k.Tap || k.Untap || k.SacrificeSelf ? PlanSources(pi, offered.Where(x => !needsMana.Contains(x)), a.CardObjectId) : all;
                         ImmutableArray<ManaStep>? plan = null;
-                        if (ab.TargetsRequired == 0) plan = PlanFor(pool, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
+                        if (ab.TargetsRequired == 0) plan = PlanFor(own, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
                         else
                             foreach (var opt in LegalTargetOptions(AbilityAsSpell(def, ab, a.CardObjectId), pi)) // the first target (option order) a plan pays
                             {
-                                plan = PlanFor(pool, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), pi), src);
+                                plan = PlanFor(own, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), pi), src);
                                 if (plan != null) break;
                             }
                         if (plan is { } pl) res.Add(a with { Payable = false, Affordable = true, ManaPlan = pl });

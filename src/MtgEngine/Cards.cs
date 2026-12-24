@@ -194,7 +194,8 @@ public sealed record AbilityCosts(
     int SacrificeCount = 1, // E8a row 5: "sacrifice N [selector]": how many the SacrificeSelector takes, all in one event
     string? SacrificeSelector = null, // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Exert = false, // E10 (701.43a): "exert this permanent"
-    NamedCounter? RemoveNamed = null);   // batch 7b: "remove N [name] counters from ~" (122.1, 602.2b)
+    NamedCounter? RemoveNamed = null,    // batch 7b: "remove N [name] counters from ~" (122.1, 602.2b)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RemoveXKind = null); // D102 (107.3a): "remove X [kind] counters from ~"; once X is chosen it reads as RemoveNamed or RemoveP1P1
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell
 /// (Effect/Value/TargetsRequired/TargetType/TargetPlayer/CounterKind, via the spell triple table); AddMana carries a color or a
@@ -246,6 +247,8 @@ public sealed record AbilityEffect(
     // goes to a tagged pile (ManaPile). CouldProduce: "one mana of any color that <selector> could produce" (106.7, least fixed
     // point); Combinations: one of these lists of colours ("{R}{R}, {R}{W}, or {W}{W}"), asked as one choice.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpendOnlyCast = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpendOnlyActivate = null, // D102 (106.6): "... or activate abilities of Dragons": the permanent whose ability it is
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<ManaColor>? Mix = null, // D102: "in any combination of colors": the whole amount split by its player among these
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderSpentOn = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RiderKeyword = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AbilityEffect? RiderEffect = null, // D97 (106.6a, 603.7a): "when that mana is spent to cast ..., [effects]"

@@ -459,7 +459,7 @@ public static partial class FuzzTests
             _ => ((int, int, string)?)null,
         };
         if (srReq != eng.StagedSearch) throw new Exception($"Staging/pending mismatch: search request {srReq} vs staged {eng.StagedSearch}.");
-        var mcReq = eng.Pending is ManaChoiceRequest mcr ? (mcr.SourceObjectId, mcr.AbilityIndex, mcr.PlayerIndex) : ((int, int, int)?)null;
+        var mcReq = eng.Pending is ManaChoiceRequest mcr ? (mcr.SourceObjectId, mcr.AbilityIndex, mcr.PlayerIndex) : eng.Pending is ChooseManaMixRequest mxr ? (mxr.SourceObjectId, mxr.AbilityIndex, mxr.PlayerIndex) : ((int, int, int)?)null;
         if (mcReq != eng.StagedManaChoice)
             throw new Exception($"Staging/pending mismatch: mana choice request {mcReq} vs staged {eng.StagedManaChoice}.");
         var scReq = eng.Pending is ChooseSourceRequest csr ? (csr.SourceObjectId, csr.AbilityIndex, csr.PlayerIndex) : ((int, int, int)?)null; // 0.3.42
@@ -682,6 +682,12 @@ public static partial class FuzzTests
                         if (!r.Ok) throw new Exception($"seed {seed}: mana sources rejected: {r.Rejection}");
                         break;
                     }
+                case ChooseManaMixRequest mxq: // D102
+                    {
+                        var r = eng.SubmitDecision(ManaMixTests.AnyMix(mxq, rng));
+                        if (!r.Ok) throw new Exception($"seed {seed}: mana mix rejected: {r.Rejection}");
+                        break;
+                    }
                 case ManaChoiceRequest mcq:
                     {
                         var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
@@ -901,6 +907,7 @@ public static partial class FuzzTests
                 if (ExileGame(seed)) d.AddRange(ExileDeck); // D99
                 if (FreeCastGame(seed)) d.AddRange(FreeCastDeck); // D100
                 if (WaysGame(seed)) d.AddRange(WaysDeck); // D101
+                if (MixGame(seed)) d.AddRange(MixDeck); // D102
                 decks.Add(d);
             }
             GameEngine eng;
@@ -920,12 +927,12 @@ public static partial class FuzzTests
                 }
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, CommandZone = commanders, StartingLife = 40 });
             }
-            else if ((seed % 8 is 1 or 4 or 6 || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed)) && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
+            else if ((seed % 8 is 1 or 4 or 6 || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed) || MixGame(seed)) && !TestExcludeShapes && players == null) // 0.3.55: Commander's 40 life (903.7), so games last until six-mana shapes are cast
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40 });
             else if (ConvokeGame(seed, players)) // D97
                 eng = GameEngine.NewGame(new NewGameOptions { PlayerCount = nPlayers, Decklists = decks, Seed = seed, Cards = cardDb, StartingLife = 40, CommandZone = decks.Select(_ => new List<string> { ConvokeShapes + "the-wandering-rescuer" }).ToList() });
             else eng = TestHelpers.NewGame(decks, seed, cardDb);
-            int steps = 0, played = players != null ? 0 : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : FreeCastGame(seed) ? SetUpFreeCast(eng) : 0; // the log index where the random play starts
+            int steps = 0, played = players != null ? 0 : AuraGame(seed) ? SetUpExiledAura(eng) : ExileGame(seed) ? SetUpExile(eng, seed % 32 == 5) : FreeCastGame(seed) ? SetUpFreeCast(eng) : MixGame(seed) ? SetUpMix(eng) : 0; // the log index where the random play starts
             // Log cap: token-snowball games (hoarder_loot: every draw makes a token) reach 100k+ events and
             // minutes of runtime; a deterministic cap keeps the fuzz bounded (the game just ends there).
             while (!eng.State.IsGameOver && eng.State.TurnNumber <= 60 && steps++ < 4000 && eng.Log.Count < LogCap)
@@ -947,7 +954,7 @@ public static partial class FuzzTests
             // Earthquake Dragon ({14}{G}, "gy only") is in for its graveyard ability, so activating that is its play.
             if (reach != null) foreach (var e in eng.Log) if (e is AbilityActivatedEvent { Item.DefinitionId: ShapePrefix + "b6a3-quake" } aa)
                 reach.ShapesPlayed[aa.Item.DefinitionId] = reach.ShapesPlayed.GetValueOrDefault(aa.Item.DefinitionId) + 1;
-            if (reach != null && (seed % 8 is 1 or 2 or 4 or 6 || ConvokeGame(seed, players) || AuraGame(seed) || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed))) CountShapeUse(eng, reach, played);
+            if (reach != null && (seed % 8 is 1 or 2 or 4 or 6 || ConvokeGame(seed, players) || AuraGame(seed) || ExileGame(seed) || FreeCastGame(seed) || WaysGame(seed) || MixGame(seed))) CountShapeUse(eng, reach, played);
             OnGameEnd?.Invoke(seed, eng); // 0.3.32: the fuzz-digest command's seam (test-only; null in the suite)
             if (seed % 10 == 0)
             {
@@ -1209,6 +1216,12 @@ public static partial class FuzzTests
                     if (!r.Ok) throw new Exception($"seed {seed}: mana sources: {r.Rejection}");
                     break;
                 }
+            case ChooseManaMixRequest mxq: // D102
+                {
+                    var r = eng.SubmitDecision(ManaMixTests.AnyMix(mxq, rng));
+                    if (!r.Ok) throw new Exception($"seed {seed}: mana mix: {r.Rejection}");
+                    break;
+                }
             case ManaChoiceRequest mcq:
                 {
                     var r = eng.SubmitDecision(new ManaChoiceResponse(mcq.RequestId, mcq.PlayerIndex, rng.Next(mcq.Options.Length)));
@@ -1459,7 +1472,7 @@ public static partial class FuzzTests
     internal const int ShapeGroupSize = 9;
     internal static bool TestExcludeShapes;
     /// <summary>0.3.55: the shape files whose cards are in the 1000 games. A new engine slice adds its own prefix here.</summary>
-    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-", "exile-", "castfree-", "ways-" };
+    internal static readonly string[] ShapeFilePrefixes = { "b5-", "b6a-", "b6a2-", "b6a3-", "b6a4-", "b6b-", "b7b-", "e7a-", "e8a-", "e8b-", "e9a-", "e9b-", "e10-", "ward-", "modes-", "x-", "convoke-", "aura-", "exile-", "castfree-", "ways-", "mix-" };
     /// <summary>E10: a new slice's cards are groups of their own, in seed % 8 == 1, so the older cards keep their groups and games.</summary>
     private static readonly string[] LaterGroups = { ShapePrefix + "e10-" };
     /// <summary>Ward (D94): the shape files "ward-" are only in these decks, so the older groups and E10's keep their cards.</summary>
@@ -1535,6 +1548,22 @@ public static partial class FuzzTests
     private const string WaysShapes = ShapePrefix + "ways-";
     private static readonly string[] WaysDeck = new[] { (WaysShapes + "winds-of-abandon", 5), (WaysShapes + "kentaro", 5), (WaysShapes + "prismatic-strands", 5), ("fz_strong", 4), ("plains", 14), ("mountain", 4) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static bool WaysGame(ulong seed) => seed % 16 == 3 && !TestExcludeShapes;
+    /// <summary>Mana in any combination of colours (D102): the shape files "mix-" are only in these games (seed % 16 == 8, beside the {X} cards), 40 life. The first two players
+    /// begin with a Klauth, a Crucible with four storage counters, a Dragon with an ability and three lands. Draws from no random stream. Returns the log's length.</summary>
+    private const string MixShapes = ShapePrefix + "mix-";
+    private static readonly string[] MixDeck = new[] { (MixShapes + "klauth", 3), (MixShapes + "crucible-of-the-spirit-dragon", 4), ("fz_drake", 6), ("fz_strong", 4), ("mountain", 8), ("forest", 6) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
+    private static bool MixGame(ulong seed) => seed % 16 == 8 && !TestExcludeShapes;
+    private static int SetUpMix(GameEngine eng)
+    {
+        TestHelpers.KeepAllMulligans(eng);
+        foreach (int p in new[] { 0, 1 })
+        {
+            foreach (string id in new[] { MixShapes + "klauth", MixShapes + "crucible-of-the-spirit-dragon", "fz_drake", "mountain", "mountain", "forest" })
+                eng.TestMoveObject(eng.State.Players[p].Library.Concat(eng.State.Players[p].Hand).First(x => eng.State.Objects[x].DefinitionId == id), Zone.Battlefield);
+            eng.TestSetCounters(eng.State.Battlefield.First(x => eng.State.Objects[x].DefinitionId == MixShapes + "crucible-of-the-spirit-dragon" && eng.State.Objects[x].ControllerIndex == p), 4, "storage");
+        }
+        return eng.Log.Count;
+    }
     private const string XShapes = ShapePrefix + "x-";
     private static readonly string[] XDeck = new[] { (XShapes + "magmaquake", 4), (XShapes + "tyvars-stand", 4), (XShapes + "klauths-will", 4), (XShapes + "green-suns-twilight", 4), ("mountain", 9), ("forest", 11) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
     private static readonly string[] ModesDeck = new[] { (ModesShapes + "return-to-nature", 4), (ModesShapes + "umezawas-jitte", 4), (ModesShapes + "tarrasque", 3), (ModesShapes + "dawns-truce", 4), ("plateau", 6), ("forest", 8) }.SelectMany(x => Enumerable.Repeat(x.Item1, x.Item2)).ToArray();
@@ -1664,6 +1693,7 @@ public static partial class FuzzTests
          {"id":"e9a_regent","oracleId":"e9a-regent","name":"E9a Regent","manaCost":"{4}","supertypes":["Legendary"],"types":["Artifact","Creature"],"subtypes":["Golem"],"power":2,"toughness":5},
          {"id":"fz_warded","oracleId":"fz-warded","name":"Warded Bear","manaCost":"{W}","types":["Creature"],"subtypes":["Bear"],"power":2,"toughness":2,"abilities":[{"kind":"ward","costs":[{"cost":"mana","amount":"{1}"}]}]},
          {"id":"fz_strong","oracleId":"fz-strong","name":"Strong Ogre","manaCost":"{1}{R}","types":["Creature"],"subtypes":["Ogre"],"power":4,"toughness":3},
+         {"id":"fz_drake","oracleId":"fz-drake","name":"Test Drake","manaCost":"{1}{R}","types":["Creature"],"subtypes":["Dragon"],"power":2,"toughness":2,"keywords":["flying"],"abilities":[{"kind":"activated","costs":[{"cost":"mana","amount":"{1}{R}"}],"effects":[{"node":"pump","power":1,"toughness":0,"duration":"untilEndOfTurn","target":{"self":true}}]}]},
          {"id":"fz_shot","oracleId":"fz-shot","name":"Test Shot","manaCost":"{R}","types":["Instant"],"spell":{"targets":"targetCreature","effects":[{"node":"damage","amount":2,"target":{"mode":"target","of":"permanent","types":["Creature"]}}]}},
          {"id":"e9a_blade","oracleId":"e9a-blade","name":"E9a Blade","manaCost":"{1}","supertypes":["Legendary"],"types":["Artifact"],"subtypes":["Equipment"],"abilities":[{"kind":"keyword","keyword":"equip","costs":[{"cost":"mana","amount":"{1}"}]}]}]}
         """;
@@ -1671,7 +1701,7 @@ public static partial class FuzzTests
     /// <summary>Every n-th card, so each group mixes the batches; two copies, three from mana value 4, five from 6 (single copies left cards unplayed).</summary>
     private static IEnumerable<string> ShapeGroup(int k, bool later = false)
     {
-        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ExileShapes, StringComparison.Ordinal) && !d.Id.StartsWith(FreeCastShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WaysShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
+        List<CardDefinition> Pool(bool later) => ShapePool().Where(d => !d.Id.StartsWith(WardShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ModesShapes, StringComparison.Ordinal) && !d.Id.StartsWith(XShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ConvokeShapes, StringComparison.Ordinal) && !d.Id.StartsWith(AuraShapes, StringComparison.Ordinal) && !d.Id.StartsWith(ExileShapes, StringComparison.Ordinal) && !d.Id.StartsWith(FreeCastShapes, StringComparison.Ordinal) && !d.Id.StartsWith(WaysShapes, StringComparison.Ordinal) && !d.Id.StartsWith(MixShapes, StringComparison.Ordinal)).Where(d => LaterGroups.Any(x => d.Id.StartsWith(x, StringComparison.Ordinal)) == later).ToList();
         List<CardDefinition> g;
         if (later)
         {
