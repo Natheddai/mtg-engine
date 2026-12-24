@@ -4,12 +4,12 @@ Current state only; budgets: `CONTRIBUTING.md` "State size". Full text of every 
 block "2026-12-17, from a1ce72f" (read only when a line points there). History: git log, `src/CHANGELOG.md`, `reports/`.
 
 ## State <!-- budget 1700 -->
-- **Version:** engine 0.3.64, `PlayerApi` 1.20.0, .NET 10 (D66). `dist/` at 0.3.64. Last: D98.
+- **Version:** engine 0.3.65, `PlayerApi` 1.21.0, .NET 10 (D66). `dist/` at 0.3.65. Last: D99.
 - **DSL:** v0.43, open: the next slice adds to it until it is handed to the compiler. v0.42 is frozen.
-- **Next:** play from exile, casting while resolving. Planned: Auras ruling card 4 (Konda's Banner); convoke ruling row 4 (Banner of Kinship); {X} rows 5, 8, 7, 6; modes rows 4, 6.
-- **Random-game pool:** every slice adds its shape files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played. New cards: a deck each (`AuraDeck`).
-- **Play:** a re-pin brings `EntryChoiceRequest` kind `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer`, `AlternativeCostRequest`, `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId`, `SeatView.HasEnduringStory`, `PermanentView.Counters`, `ScryRequest`, `ChooseObjectsRequest`, `DiscardRequest.Reason`,
-  `TargetSelectionRequest.Min`/`Max` (zero targets allowed) and the "sacrifice" cost choice.
+- **Next:** casting while resolving. Planned: Mystic Forge (walkthrough §7); Auras ruling card 4 (Konda's Banner); convoke ruling row 4 (Banner of Kinship); {X} rows 5, 8, 7, 6; modes rows 4, 6.
+- **Random-game pool:** a slice adds its files' prefix to `ShapeFilePrefixes` (FuzzTests.cs); `Test_Fuzz_1000` fails on one never played. New cards: own deck.
+- **Play:** a re-pin brings offers for cards in exile, `CardView.Playable`, `EntryChoiceRequest` kinds `word` (1.21.0) and `enchant` (1.20.0), `ManaSourcesRequest.Convoke` (1.19.0), `ChooseXRequest`, `LibraryLookRequest.Groups`, `ChooseCopyTargetsRequest.Count` (1.18.0), `ChooseModesRequest`, `GiftRequest` (1.17.0), `OptionalEffectRequest.Cost` (1.16.0), `ManaPile.Kept` (1.15.0), `ProliferateRequest`, `ForPlayer`, `AlternativeCostRequest`, `LibraryLookRequest`, `ChooseWordRequest`, `ChooseObjectsRequest.Ordered`, payments with `SourceStackId`, `SeatView.HasEnduringStory`, `PermanentView.Counters`, `ScryRequest`, `DiscardRequest.Reason`,
+ `TargetSelectionRequest.Min`/`Max` and the "sacrifice" cost choice.
 - **Finding:** 128 previews per bot decision miss the 1 s p95 target (0.3.41 report F1).
 - **Partly built:** command zone A+B done; cost modifiers (not: coloured reductions, "costs N"; alternative costs only {0} with a commander).
 - **Queued:** computed spell pumps other than `diceResult`; `stats` in `watcherSource`; O-44; O-15;
@@ -21,9 +21,10 @@ Planeswalkers are not an engine card type yet.
 Effect lists hold at most 3 effects (`maxEffects`). E6a cards not yet built: see the walkthrough's card table.
 
 ## Open items <!-- budget 4300 -->
-One line each; full text in the archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98).
-- **O-66** Aura limits: D98 (enchant player, bestow, Aura tokens and copies, 702.16n). Ossification owes a test with a planeswalker, and with a land that stops being yours or basic.
-- **O-65** Convoke limits: D97 (delve, giving convoke or improvise, "each creature that convoked it" are refused).
+Full text in the archive block. Archived: O-23, O-41. Closed: O-26 (D79), O-31 (D81), O-50 (D83), O-54 (D91), O-40 (D92), O-55 (D97), O-1 and O-10 (D98).
+- **O-67** Play-from-exile limits: D99. A gone source: printed lifelink only.
+- **O-66** Aura limits: D98. Ossification owes a test with a planeswalker, and with a land that stops being yours or basic.
+- **O-65** Convoke limits: D97 (delve, giving convoke or improvise, "each creature that convoked it").
 - **O-64** {X} limits: D96. Planeswalkers owe Magmaquake a test (120.3c).
 - **O-63** Modes, gift: D95.
 - **O-61** E10's limits: D93. Not built (report): Banishing Slash, Underdark Rift, +N/+N with a keyword on one target, `dies` "this or another".

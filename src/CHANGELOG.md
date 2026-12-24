@@ -4,7 +4,7 @@ Keep-a-changelog style. One reviewed slice per git commit; releases are identifi
 by commit SHA (no tags). `Unreleased` tracks the current batch. From the code map on, an entry is one line that links to its report.
 
 ## [Unreleased] — 0.3.65, ruling ENGINE-2026-12-24-play-from-exile: playing cards from exile, and copied static and replacement abilities (schema v0.43, D99)
-- Cori Mountain Monastery, Outpost Siege, Dragonhawk; two findings of the Auras review: `reports/2026-12-24-REPORT.md`.
+- Cori Mountain Monastery, Outpost Siege, Dragonhawk; two findings of the Auras review: `reports/2026-12-24-4da0d71.md`.
 
 ## 0.3.64, ruling ENGINE-2026-12-24-auras: Auras, and a payment that comes up short (schema v0.43, D98)
 - Ethereal Armor, All That Glitters, Ossification; an Aura that enters without being cast; two findings of the convoke review: `reports/2026-12-24-e893524.md`.
