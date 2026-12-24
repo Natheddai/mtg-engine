@@ -671,7 +671,7 @@ by commit SHA (no tags). `Unreleased` tracks the current batch. From the code ma
 
 - I14: guard fails if `src/data/formats.json` is missing or differs from `Formats.EmbeddedJson` (the old
   try/catch hid a mismatch); I14 reworded. I1 bans ambient time/entropy; I6 IL walker. `only <substr>` runner mode.
-- Gate 2 (single-assembly) is build-only, recursive globs; CI skips `reports/2026-12-24-93e500b.md`+`rulings/` pushes.
+- Gate 2 (single-assembly) is build-only, recursive globs; CI skips `reports/`+`rulings/` pushes.
 - `tools/check-contract.sh`: every file in `contract/` byte-checked or allowlisted.
 - `rulings/` + report-header ritual; HANDOFF open items. Manifest unchanged.
 

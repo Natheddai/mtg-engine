@@ -61,7 +61,7 @@ public sealed partial class GameEngine
                 for (int k = 0; k < (perDie ? dice : 1); k++)
                     QueueTrigger(ctl, def.Id, id, $"{def.Name} roll", tr.Effect, tr.EffectValue, rollSeq, EffectHooks.LastKnownOf(o, State, Cards),
                         tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander,
-                        search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventAmount: UsesEventAmount(tr) ? result : null);
+                        search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventAmount: UsesEventAmount(tr) ? result : null, ability: tr);
             }
         }
     }

@@ -381,7 +381,7 @@ public sealed partial class GameEngine
         var ids = cands.Select(e => e.Id).ToImmutableArray();
         var resume = Stage(reqId, affected, desc, ids);
         _pendingReplacement = new PendingReplacementSlot(resume);
-        Pending = new ReplacementOrderRequest(reqId, affected, 0, ids, desc);
+        Pending = new ReplacementOrderRequest(reqId, affected, 0, ids, desc) { Items = ReplacementItems(affected, ids, proposed0, cands) };
         return null;
     }
 
@@ -437,7 +437,7 @@ public sealed partial class GameEngine
         if (resume.RequestId != 0 && _sbaMark != null && _sbaMarkRequest == resume.RequestId) _sbaMarkRequest = reqId;
         string desc = $"Choose the order {State.Players[oa.AffectedPlayer].Name} applies {oa.Ids.Length} replacements to {ReplacementOrderSupport.DescribeProposed(shown, State, Cards)} (616.1).";
         _pendingReplacement = new PendingReplacementSlot(resume with { RequestId = reqId, AffectedPlayer = oa.AffectedPlayer, CandidateIds = oa.Ids, Description = desc });
-        Pending = new ReplacementOrderRequest(reqId, oa.AffectedPlayer, 0, oa.Ids, desc);
+        Pending = new ReplacementOrderRequest(reqId, oa.AffectedPlayer, 0, oa.Ids, desc) { Items = ReplacementItems(oa.AffectedPlayer, oa.Ids, shown) };
     }
 
     /// <summary>Commit a pass's event (if any), then one ReplacementAppliedEvent per application (and its retirement when used up).</summary>
@@ -734,7 +734,7 @@ public sealed partial class GameEngine
                 var rids = rc.Select(e => e.Id).ToImmutableArray();
                 string rdesc = $"Choose the order {State.Players[entry.EntersUnder].Name} applies {rc.Count} replacements to {ReplacementOrderSupport.DescribeProposed(main0, State, Cards)} (616.1).";
                 _pendingReplacement = new PendingReplacementSlot(staged with { RequestId = rreq, AffectedPlayer = entry.EntersUnder, CandidateIds = rids, Description = rdesc });
-                Pending = new ReplacementOrderRequest(rreq, entry.EntersUnder, 0, rids, rdesc);
+                Pending = new ReplacementOrderRequest(rreq, entry.EntersUnder, 0, rids, rdesc) { Items = ReplacementItems(entry.EntersUnder, rids, main0, rc) };
                 return;
             }
         }
@@ -1677,7 +1677,7 @@ public sealed partial class GameEngine
             // D98: the order is asked again, so what the pass asked under the old one is too; only the copy choice comes before the order.
             var kept = Auras.Off(Auras.Ablation.AnswersKept) ? staged.EntryAnswers : staged.EntryAnswers.Take(entry?.AnswerStart ?? 0).ToImmutableArray();
             slot.Resume = staged with { RequestId = rid, CandidateIds = ids, AffectedPlayer = affected, Order = null, EntryAnswers = kept };
-            Pending = new ReplacementOrderRequest(rid, affected, 0, ids, staged.Description);
+            Pending = new ReplacementOrderRequest(rid, affected, 0, ids, staged.Description) { Items = ReplacementItems(affected, ids, main0, cands) };
             return false;
         }
         _pendingReplacement = null;
@@ -2021,7 +2021,7 @@ public sealed partial class GameEngine
 
     private void QueueTrigger(int controller, string defId, int sourceObjectId, string name,
         CardEffect effect, int value, int triggeringSeq, LastKnownInfo lki, string? ifControls, bool fromDelayed = false, TurnStep? delayedUntil = null, string? targetPlayer = null, bool requiresCommander = false, ManaColor? manaColor = null, SearchSpec? search = null, ComputedAmount? amount = null, AbilityEffect? pump = null, string? tokenId = null, string? targetSpec = null, bool optional = false,
-        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null, int? oncePerTurn = null)
+        string? condition = null, int? eventPlayer = null, int? eventAmount = null, bool reflexive = false, GameState? lookBack = null, int? oncePerTurn = null, TriggerDef? ability = null, ImmutableArray<int>? cause = null)
     {
         if (ifControls != null && !ControlsDef(controller, ifControls)) return;
         if (requiresCommander && !ControlsCommander(controller)) return;
@@ -2032,7 +2032,7 @@ public sealed partial class GameEngine
         if (pump != null && (eventPlayer != null || eventAmount != null)) pump = pump with { EventPlayer = eventPlayer, EventAmount = eventAmount };
         int tid = State.NextTriggerId;
         var queued = (TriggerQueuedEvent)Append(new TriggerQueuedEvent(0, new QueuedTrigger(tid, controller, defId, sourceObjectId,
-            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition, OncePerTurn = oncePerTurn }));
+            name, effect, value, triggeringSeq, lki, delayedUntil, ifControls, fromDelayed, targetPlayer, requiresCommander, manaColor) { Search = search, Amount = amount, Pump = pump, TokenId = tokenId, TargetSpec = targetSpec, Optional = optional, Condition = condition, OncePerTurn = oncePerTurn, Ability = ability == null ? null : Cards.TriggerRefOf(ability, defId), Cause = cause }));
         if (oncePerTurn != null && !TestTriggerLimitBeforeExtra) return; // INT-56: Bifur raises how many times it would trigger; its own limit still leaves one
         if (fromDelayed || reflexive || !Cards.AnyExtraTrigger) return; // E8a row 10 (603.2d): neither delayed nor reflexive triggers
         // Inside a simultaneous event the count waits for its end (CloseGroup): what enters with the source, and the enduring story, count.
@@ -2247,7 +2247,7 @@ public sealed partial class GameEngine
             int srcId = isEnter && State.Objects.ContainsKey(mv.NewObject.Id) ? mv.NewObject.Id : mv.OldObjectId;
             var srcLki = srcId == mv.NewObject.Id ? EffectHooks.LastKnownOf(State.Objects[srcId], State, Cards) : mv.LastKnown;
             QueueTrigger(controller, named.Id, srcId, $"{named.Name} {what}",
-                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: isEnter ? tr.Pump : StampLeftHost(tr.Pump, mv), tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, lookBack: isEnter ? null : LeaverView(mv));
+                tr.Effect, tr.EffectValue, mv.Seq, srcLki, tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: isEnter ? tr.Pump : StampLeftHost(tr.Pump, mv), tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, lookBack: isEnter ? null : LeaverView(mv), ability: tr);
         }
     }
 
@@ -2281,7 +2281,7 @@ public sealed partial class GameEngine
             if (tr.EnterState is string es && (TestB2Ablation & B2Ablation.EnteredIgnored) == 0 && entered.Tapped != (es == "tapped")) continue; // 0.3.37 (§2.5)
             QueueTrigger(Ctl(entered, StoredCtl.Triggers), edef.Id, entered.Id, $"{edef.Name} ETB", // I23
                 tr.Effect, tr.EffectValue, enterSeq, EffectHooks.LastKnownOf(entered, State, Cards),
-                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                tr.IfControls, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, ability: tr);
         }
     }
 
@@ -2300,7 +2300,7 @@ public sealed partial class GameEngine
                 bool hit = (TestCAblation & CAblation.DropStepScope) != 0 ? ctl == player : tr.Scope == "each" || ctl == player;
                 if (!hit) continue;
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} draw",
-                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                    tr.Effect, tr.EffectValue, drawSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, ability: tr);
             }
         }
     }
@@ -3312,7 +3312,7 @@ public sealed partial class GameEngine
                 if (!tr.On(TriggerEvent.Attacks)) continue;
                 if (tr.Alone && assignments.Length != 1 && (GameEngine.TestB2Ablation & B2Ablation.AloneIgnored) == 0) continue; // 0.3.37 (506.5)
                 QueueTrigger(player, def.Id, a.AttackerId, $"{def.Name} attacks",
-                    tr.Effect, tr.EffectValue, declSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                    tr.Effect, tr.EffectValue, declSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, ability: tr);
             }
         }
         DetectAttackWatchers(assignments.Select(a => a.AttackerId).ToList(), declSeq); // E2: one declaration, one event (INT-4)
@@ -4143,7 +4143,7 @@ public sealed partial class GameEngine
                 int ctl = Ctl(o, StoredCtl.Triggers); // I23 (603.3a)
                 if (!StepScopeMatches(tr.Scope, ctl, State.ActivePlayer)) continue; // C0 F3: "your upkeep" vs "each upkeep"
                 QueueTrigger(ctl, def.Id, id, $"{def.Name} {want}",
-                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                    tr.Effect, tr.EffectValue, stepSeq, EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, manaColor: tr.ManaColor, search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, ability: tr);
             }
         }
     }
@@ -4423,7 +4423,7 @@ public sealed partial class GameEngine
             {
                 Pending = new TriggerOrderRequest(NextReq(), pi,
                     mine.Select(t => t.TriggerId).ToImmutableArray(),
-                    $"Order your {mine.Length} simultaneous triggers (APNAP 603.3b).");
+                    $"Order your {mine.Length} simultaneous triggers (APNAP 603.3b).") { Items = TriggerItems(pi, mine) };
                 return false;
             }
         }

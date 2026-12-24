@@ -176,6 +176,15 @@ public static class Describe
     /// <summary>0.3.39: one triggered ability of <paramref name="def"/> as a sentence (the card text's line).</summary>
     public static string TriggerText(CardDefinition def, TriggerDef t, CardDatabase? db = null) => TriggerSentence(def, t, db);
 
+    /// <summary>D102: one replacement ability of <paramref name="def"/>; the clause of one effect (null: no template); a colour letter's name.</summary>
+    internal static string ReplacementText(CardDefinition def, ReplacementDef r, CardDatabase? db)
+        => r.Scope == "other" && r.InsteadNode is "enterTapped" or "enterUntapped" && r.Affected is { } af
+            ? $"{Cap(Noun(af, true))} enter {(r.InsteadNode == "enterTapped" ? "tapped" : "untapped")}." // 614.1d: not the source itself
+            : r.ChooseKind is { } k ? $"As {def.Name} enters, choose a {(k == "creatureType" ? "creature type" : k)}." // 614.1c
+            : ReplacementSentence(def, r, db);
+    internal static string? EffectText(AbilityEffect e, string name, CardDatabase? db, string? targetSpec) => EffectClause(e, name, db, targetSpec, "object");
+    internal static string ColorName(string letter) => ColorWord(letter);
+
     /// <summary>0.3.39: a granted activated ability's text (113.10), the same function as a printed one, with "this creature" as
     /// its source's name.</summary>
     private static string GrantedText(GrantedAbility g, CardDatabase? db, string self = "this creature")

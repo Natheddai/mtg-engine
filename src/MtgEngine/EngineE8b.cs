@@ -357,7 +357,7 @@ public sealed partial class GameEngine
                 if (tr.Source == null && tr.Event == TriggerEvent.GainsLife && (tr.Scope == "each" || ctl == player))
                     QueueTrigger(ctl, def.Id, id, $"{def.Name} gains life", tr.Effect, tr.EffectValue, seq, EffectHooks.LastKnownOf(o, State, Cards),
                         tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander,
-                        search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                        search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, ability: tr);
         }
     }
 

@@ -736,5 +736,23 @@ public sealed class CardDatabase
     private bool? _anyExtraTrigger;
     public int Count => _byId.Count;
 
+    /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>
+    internal TriggerRef? TriggerRefOf(TriggerDef t, string defId)
+    {
+        if (_byId.TryGetValue(defId, out var d) && d.Triggers is { } own) for (int i = 0; i < own.Count; i++) if (ReferenceEquals(own[i], t)) return new TriggerRef(d.Id, i);
+        if (_triggerRefs == null)
+        {
+            var refs = new Dictionary<TriggerDef, TriggerRef>(ReferenceEqualityComparer.Instance);
+            foreach (var c in _byId.Values)
+            {
+                for (int i = 0; i < (c.Triggers?.Count ?? 0); i++) refs.TryAdd(c.Triggers![i], new TriggerRef(c.Id, i));
+                for (int i = 0; i < (c.GrantedAbilities?.Count ?? 0); i++) if (c.GrantedAbilities![i].Trigger is { } g) refs.TryAdd(g, new TriggerRef(c.Id, i, true));
+            }
+            _triggerRefs = refs; // built whole before it is shared: games on several threads use one database
+        }
+        return _triggerRefs.GetValueOrDefault(t);
+    }
+    private Dictionary<TriggerDef, TriggerRef>? _triggerRefs;
+
     public static CardDatabase FromJson(string json) => DslLoader.LoadFromJson(json);
 }

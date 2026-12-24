@@ -345,7 +345,11 @@ public sealed record ManaPaymentRequest(int RequestId, int PlayerIndex, ManaCost
     : DecisionRequest(RequestId, PlayerIndex, "Mana");
 
 public sealed record TriggerOrderRequest(int RequestId, int PlayerIndex, ImmutableArray<int> TriggerIds, string Description)
-    : DecisionRequest(RequestId, PlayerIndex, "TriggerOrder");
+    : DecisionRequest(RequestId, PlayerIndex, "TriggerOrder")
+{
+    /// <summary>1.24.0: what each trigger is, in TriggerIds' order. Null on logs written before it, and in a preview.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<OrderItem>? Items { get; init; }
+}
 
 public sealed record DiscardRequest(int RequestId, int PlayerIndex, int CountToDiscard, ImmutableArray<int> HandCardIds)
     : DecisionRequest(RequestId, PlayerIndex, "Discard")
@@ -510,7 +514,11 @@ public sealed record TriggerOrderResponse(int RequestId, int PlayerIndex, Immuta
 /// (unsequenced): the committed event's Seq is reserved fresh at resume time
 /// and cited by the applied/retired facts, never pre-reserved at propose.</summary>
 public sealed record ReplacementOrderRequest(int RequestId, int PlayerIndex, int TargetEventSeq, ImmutableArray<int> CandidateReplacementIds, string Description)
-    : DecisionRequest(RequestId, PlayerIndex, "ReplacementOrder");
+    : DecisionRequest(RequestId, PlayerIndex, "ReplacementOrder")
+{
+    /// <summary>1.24.0: what each replacement effect is, in CandidateReplacementIds' order. Null on logs written before it, and in a preview.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<OrderItem>? Items { get; init; }
+}
 
 public sealed record ReplacementOrderResponse(int RequestId, int PlayerIndex, ImmutableArray<int> OrderedReplacementIds) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record DiscardResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardObjectIdsToDiscard) : DecisionResponse(RequestId, PlayerIndex);
