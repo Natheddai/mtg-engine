@@ -162,7 +162,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryAbilityEffect 1863-1866, 1882-1890, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TryActivated 2033-2036, TryTriggerEffect 2697-2700; DslV06Tables.cs: Build 488-491, 625-628; +1
 - rules: AbilityShapes.cs: Lower 193-196, 210-213; Engine.cs: ResolveTop 4652-4655; EngineActivated.cs: RunAbilityEffect 635-638, 656-661, 755-758; EngineAffordable.cs: PlanSources 100-155; EngineE8b.cs: BindChosenWords 193-205; EngineManaPayment.cs: SourceAdds 307-321; EngineManaTags.cs: CouldProduceColors 119-155, ManaTagEffect 20-24
 - describe: Describe.cs: EffectSentences 208-232, TriggerWhat 1097-1148
-- tests: CheckCard.cs: AnswerManaChoices 582-598, SmokeBackFace 409-440; ConvokeTests.cs: Test_Convoke_Refusals 371-390; DTests.cs: Test_D1_Load_TowerAndSignet_CheckCardPass_AndV012Gate 228-246; +4
+- tests: CheckCard.cs: AnswerManaChoices 582-598, SmokeBackFace 409-440; ConvokeTests.cs: Test_Convoke_Refusals 379-398; DTests.cs: Test_D1_Load_TowerAndSignet_CheckCardPass_AndV012Gate 228-246; +4
 
 ## effect additionalCombatPhase
 - load: Dsl.cs: TryTrigger 2171-2174, 2355-2358, TryTriggerEffect 2495-2502, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06Tables.cs: Build 531-534, 624-627, 665-668, IsUntapThenExtraCombatShape 1565-1573, TriggerEffectSequences 1285-1287
@@ -294,7 +294,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryStatic 3121-3128, 3197-3203, TryAbilityEffect 1836-1839, 1899-1907, TryEffectList 1460-1465, BuildSpellTriples 478-504, TrySpellEffect 2889-2892, 2898-2901, TryTrigger 2167-2170, 2347-2350, TryTriggerEffect 2580-2583, 2590-2593; DslV06Tables.cs: Build 481-484, 492-495, 583-586, 623-628, 665-670 (+1); +26
 - rules: AbilityShapes.cs: Lower 228-235; Engine.cs: GrantToObject 1979-1989, LegalTargetOptions 3728-3781, ValidateTarget 3810-3813, 3818-3821, ResolveTop 4998-5001, SpellTargetSelector 3688-3705; EngineActivated.cs: CreateResolutionEffect 925-982, RunAbilityEffect 810-817; +2
 - describe: Describe.cs: EffectClause 340-343, 408-411, StaticSentence 683-742, SpellSentence 1205-1208, TriggerWhat 1097-1148
-- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2151-2154, 2164-2167; ConvokeTests.cs: Test_Convoke_Refusals 371-390; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +49
+- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2151-2154, 2164-2167; ConvokeTests.cs: Test_Convoke_Refusals 379-398; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +49
 
 ## effect lookTop
 - load: Dsl.cs: EffectMovesLibraryCard 90-119, ListWordOf 1503-1515, ReadsHiddenOrRandom 124-149, TryEffectList 1444-1447, TryTrigger 2247-2250; DslV06.cs: Effects 1155-1158, ListWordOfEffect 1214-1224; DslV06Tables.cs: Build 578-581, 624-627, 664-668; +1
@@ -501,7 +501,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 ## keyword convoke
 - load: Dsl.cs: GrantableKeywords 643, KeywordsSince 371
 - rules: EngineConvoke.cs: TapRuleOf 24-25
-- tests: ConvokeTests.cs: Test_Convoke_Refusals 371-390, You 19
+- tests: ConvokeTests.cs: Test_Convoke_Refusals 379-398, You 19
 
 ## keyword deathtouch
 - rules: Engine.cs: DealEffectDamagePausable 1235-1248, EmitCombatAttackers 3539-3542, EmitCombatBlockersFrom 3597-3618; EngineActivated.cs: DealAbilityDamage 986-1000
@@ -544,12 +544,12 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 
 ## keyword hexproof
 - rules: AbilityShapes.cs: Lower 232-235; Engine.cs: WhyUntargetable 2816-2825
-- tests: B1ConditionTests.cs: Test_B1_While_HostLegendary_ChampionsHelm 67-84; Batch6bTests.cs: Test_B6b_Group_LockedAtResolution_LaterArrivalAndStolenUnaffected 151-177; Batch7bTests.cs: Test_B7b_RemoveKeywords_Shadowspear 271-301; ConvokeTests.cs: Test_Rescuer_SavesTheTarget_FollowsTheStatus 269-279; +30
+- tests: B1ConditionTests.cs: Test_B1_While_HostLegendary_ChampionsHelm 67-84; Batch6bTests.cs: Test_B6b_Group_LockedAtResolution_LaterArrivalAndStolenUnaffected 151-177; Batch7bTests.cs: Test_B7b_RemoveKeywords_Shadowspear 271-301; ConvokeTests.cs: Test_Rescuer_SavesTheTarget_FollowsTheStatus 277-287; +30
 
 ## keyword improvise
 - load: Dsl.cs: GrantableKeywords 643, KeywordsSince 371
 - rules: EngineConvoke.cs: TapRuleOf 24-25
-- tests: ConvokeTests.cs: Extra 33-50, Test_Convoke_Refusals 371-390
+- tests: ConvokeTests.cs: Extra 33-50, Test_Convoke_Refusals 379-398
 
 ## keyword indestructible
 - rules: Engine.cs: ResolveTop 4749-4752, 4835-4838, 4965-4968, 4974-4977, ContinueMassDestroy 1099-1119, ResolveB2Effect 2056-2112, RunSbaOnce 4217-4220; EngineActivated.cs: RunAbilityEffect 722-725; EngineE9b.cs: RunDestroyGroup 141-153
@@ -667,7 +667,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3228-3231; DslV06Tables.cs: Build 749-752
 - rules: Effects.cs: EffectiveColors 607-618, LayerOf 72-82
 - describe: Describe.cs: StaticSentence 683-742
-- tests: BatchE8bTests.cs: Test_E8b_Brave_ColourChosenGroupLocked 841-862; CheckCard.cs: AssertStaticsLive 2201-2206, ProbeAddDamage 1654-1682; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +3
+- tests: BatchE8bTests.cs: Test_E8b_Brave_ColourChosenGroupLocked 841-862; CheckCard.cs: AssertStaticsLive 2201-2206, ProbeAddDamage 1654-1682; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +4
 
 ## static changeTypes
 - load: Dsl.cs: TryStatic 3121-3124, 3217-3220, DefinedStaticEffects 469-470, StaticEffects 465; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: Build 750-753
@@ -709,7 +709,7 @@ No `preview` line = the preview has no code of its own for it. A merge conflict 
 - load: Dsl.cs: TryStatic 3121-3128, 3197-3203, BuildSpellTriples 478-504, TryAbilityEffect 1836-1839, 1899-1902, TryEffectList 1460-1464, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedStaticEffects 469-470; DslV06Tables.cs: Build 481-484, 492-495, 583-586, 623-628, 665-670 (+1); +22
 - rules: AbilityShapes.cs: Build 47-95; Effects.cs: WalkKeywords 634-675, LayerOf 72-82; Engine.cs: GrantToObject 1979-1989, ResolveTop 5009-5012, RunTail 921-924; EngineActivated.cs: CreateResolutionEffect 925-982; EngineConvoke.cs: Keyword 217; +1
 - describe: Describe.cs: StaticSentence 683-742
-- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2151-2154, 2164-2167; ConvokeTests.cs: Test_Convoke_Refusals 371-390; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +47
+- tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2151-2154, 2164-2167; ConvokeTests.cs: Test_Convoke_Refusals 379-398; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +47
 
 ## static modifyPT
 - load: Dsl.cs: TryStatic 3121-3128, 3186-3189, 3247-3251, DefinedStaticEffects 469-470, StaticEffects 465; DslLowering.cs: Lower 101-145; DslV06.cs: Reduce 1569-1572; DslV06Tables.cs: Build 753-756, FilteredAffectedNodes 1632, FilteredAffectedStates 1620; +1

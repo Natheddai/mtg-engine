@@ -197,6 +197,14 @@ public static class ConvokeTests
         // an artifact that is a creature now can help (702.51a, layer 4)
         eng = Game(6034, Mine(("v_rock", 1)), "v_three"); int rock = One(eng, "v_rock", 0); eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, rock, "v_rock", "pump", 1, 1, "", "indefinite", null, false, seq, Origin: "resolution", AffectedIds: ImmutableArray.Create(rock), CreatedTurn: eng.State.TurnNumber)); eng.TestCreateEffect((id, seq) => new ContinuousEffectEntry(id, rock, "v_rock", "changeTypes", 0, 0, "", "indefinite", null, false, seq, Origin: "resolution", AffectedIds: ImmutableArray.Create(rock), CreatedTurn: eng.State.TurnNumber, AddTypes: ImmutableArray.Create("Creature")));
         PassTo(eng, 0); Announce(eng, "v_three", (ManaColor.Red, 2)); Suggested(eng); Assert.True(O(eng, rock).Tapped, "the animated artifact paid"); Done(eng);
+        // its colours are read now (layer 5): a green creature made white pays {W}, and a white one made green can't
+        foreach (var (id, to, pays) in new[] { ("v_g", "W", true), ("v_w", "G", false) })
+        {
+            eng = Game(pays ? 6035u : 6036u, Mine((id, 1), ("v_none", 1)), "v_ww", "v_two"); int c = One(eng, id, 0); eng.TestCreateEffect((e, seq) => new ContinuousEffectEntry(e, c, id, "changeColors", 0, 0, "", "indefinite", null, false, seq, Origin: "resolution", AffectedIds: ImmutableArray.Create(c), CreatedTurn: eng.State.TurnNumber, Colors: ImmutableArray.Create(to)));
+            if (pays) { PassTo(eng, 0); Announce(eng, "v_ww"); Ok(Taps(eng, Array.Empty<int>(), (c, ManaColor.White))); Assert.True(O(eng, c).Tapped, "white now: it paid {W}"); }
+            else { Announce(eng, "v_two", (ManaColor.White, 1), (ManaColor.Red, 1)); Assert.True(Asked(eng).Convoke!.Value.Contains(new ConvokeOption(c, ManaColor.Green)) && !Asked(eng).Convoke!.Value.Contains(new ConvokeOption(c, ManaColor.White)), "green now, white no more"); Suggested(eng); }
+            Done(eng);
+        }
         // planned for its mana first, tapped for convoke only when nothing else pays; the lowest power first
         eng = Announce(Game(6032, Mine(("v_ring", 1), ("v_big", 1), ("v_w", 1)), "v_three"), "v_three"); var q = Asked(eng); Assert.Equal(1, q.Suggested.Length, "two mana from it"); Assert.Equal(One(eng, "v_w", 0), q.Convoke!.Value[q.SuggestedConvoke!.Value.Single()].ObjectId, "the weakest"); Suggested(eng); Done(eng);
         eng = Announce(Game(6033, Mine(("v_dork", 1)), "v_ww"), "v_ww"); Suggested(eng); Assert.Equal((1, 0), (Tapped(eng, "v_dork"), eng.Log.OfType<ManaAddedEvent>().Count(m => m.PlayerIndex == 0 && m.Color == ManaColor.Green)), "a white creature that makes {G}: tapped for {W}"); Done(eng);
