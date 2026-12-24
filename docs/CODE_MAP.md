@@ -4,853 +4,856 @@ Look up `## <kind> <name>`, then read only those line ranges. `+N` = more places
 No `preview` line = the preview has no code of its own for it. A merge conflict here: regenerate.
 
 ## condition all
-- load: Dsl.cs: TryReplacement 3290-3293, 3428-3431, DamageScopes 561, PreventAmountWords 391; DslV06Tables.cs: Build 252-255, 459-462
-- rules: AbilityShapes.cs: Build 47-95; Cards.cs: ReplacementDef 502-532; EngineActivated.cs: CreateAbilityEntry 874-881; EngineSearch.cs: SearchPurpose 84-85; Objects.cs: ReplacementEntry 255-286
+- load: Dsl.cs: TryReplacement 3293-3296, 3431-3434, DamageScopes 561, PreventAmountWords 391; DslV06Tables.cs: Build 253-256, 462-465
+- rules: AbilityShapes.cs: Build 47-95; Cards.cs: ReplacementDef 502-532; EngineActivated.cs: CreateAbilityEntry 875-882; EngineSearch.cs: SearchPurpose 84-85; Objects.cs: ReplacementEntry 255-286
 - tests: BatchE8aRowTests.cs: Test_E8a_Row2_LoaderOracleDescribe 261-275; CheckCard.cs: CheckPreventedFold 1600-1649; CombatShieldTests.cs: Test_CombatShield_BindsScope 192-214; PreventionTests.cs: Test_PV_Loader_AllAndTurnGate_VersionedAndNamed 103-138; +9
 
 ## condition any
-- load: Dsl.cs: TryEntryCondition 3707-3716, TryTriggerEffect 2629-2632, 2644-2647, CostModifierTurns 422, EntryUnlessConditions 553, ParseCard 1185-1188; DslV06Tables.cs: Build 212-215, 222-225, 323-326, 370-375, 460-463, ToManifest 1131-1143, 1193-1196, BuildConstraints 819-826; +9
-- rules: Cards.cs: CostModifierDef 366-370; Effects.cs: UnlessHolds 1475-1501; Engine.cs: LegalTargetOptions 3728-3781, SpellTargetSelector 3688-3705, TriggerTargetOptions 2783-2798, ValidateTarget 3824-3827; EngineWatchers.cs: ByOk 587-593; Selectors.cs: Matches 187-190, 241-244
-- describe: Describe.cs: UnlessPhrase 911-919, SpellSentence 1196-1199, TargetPhrase 1351-1357
+- load: Dsl.cs: TryEntryCondition 3710-3719, TryTriggerEffect 2632-2635, 2647-2650, CostModifierTurns 422, EntryUnlessConditions 553, ParseCard 1185-1188; DslV06Tables.cs: Build 212-215, 222-225, 326-329, 373-378, 463-466, ToManifest 1136-1148, 1198-1201, BuildConstraints 823-830; +9
+- rules: Cards.cs: CostModifierDef 366-370; Effects.cs: UnlessHolds 1497-1523; Engine.cs: LegalTargetOptions 3734-3788, SpellTargetSelector 3694-3711, TriggerTargetOptions 2789-2804, ValidateTarget 3832-3835; EngineWatchers.cs: ByOk 587-593; Selectors.cs: Matches 187-190, 241-244
+- describe: Describe.cs: UnlessPhrase 921-929, SpellSentence 1206-1209, TargetPhrase 1361-1367
 - tests: B1ProtectionTests.cs: Rolls 38; B2TriggerTests.cs: Wrathful 44-45; GTests.cs: Test_G1_NewShapes_OutsideTheirPositions_Unsupported_OracleAgrees 333-351; ManaDiceCountTests.cs: Build 30-55; +26
 
 ## condition controls
-- load: Dsl.cs: TryEntryCondition 3667-3675, 3699-3702, TryReplacement 3474-3477, 3484-3487, Conditions 452, EntryUnlessConditions 553, ReplacementGateConditions 392; DslLowering.cs: Cond 28-36; DslV06.cs: ReduceActivateIf 1711-1719, ReduceTriggered 1463-1487; +7
-- rules: Effects.cs: StaticConditionHolds 268-310, UnlessHolds 1475-1501; Engine.cs: V06ConditionHolds 2019-2043
-- describe: Describe.cs: CondPhrase 773-790, UnlessPhrase 911-919, WhilePhrase 745-760
+- load: Dsl.cs: TryEntryCondition 3670-3678, 3702-3705, TryReplacement 3477-3480, 3487-3490, Conditions 452, EntryUnlessConditions 553, ReplacementGateConditions 392; DslLowering.cs: Cond 28-36; DslV06.cs: ReduceActivateIf 1719-1727, ReduceTriggered 1468-1492; +7
+- rules: Effects.cs: StaticConditionHolds 268-310, UnlessHolds 1497-1523; Engine.cs: V06ConditionHolds 2025-2049
+- describe: Describe.cs: CondPhrase 783-800, UnlessPhrase 921-929, WhilePhrase 755-770
 - tests: B3CheckerTests.cs: Sejiri 67-69; Batch4CheckerTests.cs: Test_B4_Checker_ActivateIf_Unmeetable_NotApplicable 37-46; C1Tests.cs: Check 37-39; DurationTests.cs: Test_Duration_WhileOnlyWithAsLongAs 117-126; +29
 
 ## condition controlsCommander
-- load: Dsl.cs: Conditions 452, ReplacementGateConditions 392, TryActivated 2026-2029, TryReplacement 3486-3489, TryStatic 3146-3149, TryTrigger 2130-2133; DslV06.cs: ReduceCondition 1721-1726; DslV06Tables.cs: Build 441-444; +1
-- rules: CastChoices.cs: Manifest 142-146, Of 60-116; Engine.cs: V06ConditionHolds 2019-2043; EngineE9a.cs: IsFreeWithCommander 97-98
-- describe: Describe.cs: CondPhrase 773-790
+- load: Dsl.cs: Conditions 452, ReplacementGateConditions 392, TryActivated 2029-2032, TryReplacement 3489-3492, TryStatic 3149-3152, TryTrigger 2133-2136; DslV06.cs: ReduceCondition 1729-1734; DslV06Tables.cs: Build 444-447; +1
+- rules: CastChoices.cs: Manifest 142-146, Of 60-116; Engine.cs: V06ConditionHolds 2025-2049; EngineE9a.cs: IsFreeWithCommander 97-98
+- describe: Describe.cs: CondPhrase 783-800
 - tests: BatchE8aRowTests.cs: Test_E8a_Row2_LoaderOracleDescribe 261-275; BatchE9aTests.cs: Test_E9a_RefusedByName 145-165; CommandZoneTests.cs: Anthem 54-56; DurationTests.cs: Test_Duration_WhileShapes 128-140; +7
 
 ## condition enduringStory
-- load: DslV06.cs: Reduce 1595-1598; DslV06Tables.cs: Build 451-454, RuleStaticConditions 1622
+- load: DslV06.cs: Reduce 1601-1604; DslV06Tables.cs: Build 454-457, RuleStaticConditions 1627
 - rules: AbilityShapes.cs: Build 47-95, Lower 208-211; Effects.cs: StaticConditionHolds 268-310; EngineBatch6b.cs: EffectIfHolds 45-65; Events.cs: GameEvent 81-84
-- describe: Describe.cs: IfText 236-250, WhilePhrase 745-760
+- describe: Describe.cs: IfText 246-260, WhilePhrase 755-770
 - tests: BatchE8aRowTests.cs: Test_E8a_Row2_LoaderOracleDescribe 261-275, Test_E8a_Row10_LoaderOracleDescribe 677-693; BatchE9aTests.cs: Test_E9a_RefusedByName 145-165; CheckCardHelpers.cs: NeedsStory 31-32; +4
 
 ## condition firstCombatPhase
-- load: Dsl.cs: TryTrigger 2382-2385; DslV06.cs: ReduceTriggered 1463-1487; DslV06Tables.cs: Build 455-458
-- rules: Engine.cs: V06ConditionHolds 2019-2043
-- describe: Describe.cs: CondPhrase 773-790
+- load: Dsl.cs: TryTrigger 2385-2388; DslV06.cs: ReduceTriggered 1468-1492; DslV06Tables.cs: Build 458-461
+- rules: Engine.cs: V06ConditionHolds 2025-2049
+- describe: Describe.cs: CondPhrase 783-800
 - tests: Batch4CombatTests.cs: GloveTrigger 19-21
 
 ## condition host
-- load: Dsl.cs: TryTriggerEffect 2630-2633; DslV06.cs: Reduce 1595-1598; DslV06Tables.cs: Build 215-218, 318-321, 355-358, 449-452, ExileHost 1699
-- rules: AbilityShapes.cs: Build 47-95; Effects.cs: StaticConditionHolds 268-310; Engine.cs: ResolveB2Effect 2056-2112; Selectors.cs: Matches 174-181
-- describe: Describe.cs: ANoun 1425-1432, CounterTarget 470-481, CreatureNoun 999-1000, Noun 1377-1422, SubjectOf 484-499, WhilePhrase 745-760
-- tests: AeEquipmentTests.cs: Host 17; B1ConditionTests.cs: Host 15, HostLegendary 23; Batch5ListTests.cs: Cleaver 40-46; +19
+- load: Dsl.cs: TryTriggerEffect 2633-2636; DslV06.cs: Reduce 1601-1604; DslV06Tables.cs: Build 215-218, 321-324, 358-361, 452-455, ExileHost 1704
+- rules: AbilityShapes.cs: Build 47-95; AuraRules.cs: Refusals 49-82; Effects.cs: StaticConditionHolds 268-310; Engine.cs: ResolveB2Effect 2062-2118; Selectors.cs: Matches 174-181
+- describe: Describe.cs: ANoun 1435-1442, CounterTarget 480-491, CreatureNoun 1009-1010, Noun 1387-1432, SubjectOf 494-509, WhilePhrase 755-770
+- tests: AeEquipmentTests.cs: Host 17; AuraTests.cs: W 16; B1ConditionTests.cs: Host 15; Batch5ListTests.cs: Cleaver 40-46; +21
 
 ## condition is
-- load: Dsl.cs: EffectConditionOf 1537-1558, TryTrigger 2383-2386; DslV06.cs: EffectIf 1231-1242, ReduceTriggered 1463-1487; DslV06Tables.cs: Build 453-456, EffectIfFields 182-190, ToManifest 1237-1240
-- rules: Engine.cs: V06ConditionHolds 2019-2043; EngineBatch6b.cs: EffectIfHolds 45-65
-- describe: Describe.cs: StaticSentence 683-742, CondPhrase 773-790, IfText 236-250
+- load: Dsl.cs: EffectConditionOf 1540-1561, TryTrigger 2386-2389; DslV06.cs: EffectIf 1235-1246, ReduceTriggered 1468-1492; DslV06Tables.cs: Build 456-459, EffectIfFields 182-190, ToManifest 1242-1245
+- rules: Engine.cs: V06ConditionHolds 2025-2049; EngineBatch6b.cs: EffectIfHolds 45-65
+- describe: Describe.cs: StaticSentence 693-752, CondPhrase 783-800, IfText 246-260
 - tests: B2TriggerTests.cs: Skald 50-51; Batch6bTests.cs: Skill 41-42, Test_B6b_Checker_Refusals 511-532; T1LoweringDropTests.cs: Test_T1_V06InputUnaffected 121-127
 
 ## condition not
-- load: Dsl.cs: EntryUnlessConditions 553, TryEntryCondition 3720-3723; DslV06Tables.cs: Build 458-461
-- rules: Effects.cs: UnlessHolds 1475-1501
-- describe: Describe.cs: UnlessPhrase 911-919
+- load: Dsl.cs: EntryUnlessConditions 553, TryEntryCondition 3723-3726; DslV06Tables.cs: Build 461-464
+- rules: Effects.cs: UnlessHolds 1497-1523
+- describe: Describe.cs: UnlessPhrase 921-929
 - tests: BatchE8aRowTests.cs: Test_E8a_Row2_LoaderOracleDescribe 261-275; C1Tests.cs: Fast 41-42
 
 ## condition opponents
-- load: Dsl.cs: TryEntryCondition 3665-3670, 3701-3708, EntryReplacements 746-777, EntryUnlessConditions 553, TrySpellEffect 2770-2773; DslV06.cs: ReduceActivateIf 1711-1719; DslV06Tables.cs: Build 442-445, 543-546
-- rules: Effects.cs: UnlessHolds 1475-1501; Engine.cs: V06ConditionHolds 2019-2043
-- describe: Describe.cs: CondPhrase 773-790, UnlessPhrase 911-919
+- load: Dsl.cs: TryEntryCondition 3668-3673, 3704-3711, EntryReplacements 746-777, EntryUnlessConditions 553, TrySpellEffect 2773-2776; DslV06.cs: ReduceActivateIf 1719-1727; DslV06Tables.cs: Build 445-448, 546-549
+- rules: Effects.cs: UnlessHolds 1497-1523; Engine.cs: V06ConditionHolds 2025-2049
+- describe: Describe.cs: CondPhrase 783-800, UnlessPhrase 921-929
 - tests: B3LandTests.cs: Seating 18-20; Batch4CastTests.cs: Silence 21-22; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413
 
 ## condition selfState
-- load: DslV06Tables.cs: Build 444-447, 785-788
+- load: DslV06Tables.cs: Build 447-450, 789-792
 - tests: V06GridTests.cs: Test_V06_Ablation_OtherLies_EachCaught 317-343
 
 ## condition step
-- load: DslV06.cs: ReduceActivateIf 1711-1719; DslV06Tables.cs: Build 457-460
-- rules: Engine.cs: V06ConditionHolds 2019-2043; Events.cs: GameEvent 26-29
-- describe: Describe.cs: CondIsStep 766-770, CondPhrase 773-790
+- load: DslV06.cs: ReduceActivateIf 1719-1727; DslV06Tables.cs: Build 460-463
+- rules: Engine.cs: V06ConditionHolds 2025-2049; Events.cs: GameEvent 26-29
+- describe: Describe.cs: CondIsStep 776-780, CondPhrase 783-800
 - tests: Batch4ChannelTests.cs: Desert 24-26
 
 ## condition turn
-- load: Dsl.cs: TryReplacement 3461-3464, 3472-3475, CostModifiers 720-731, ReplacementGateConditions 392, TryCostModifier 1563-1618; DslV06.cs: Reduce 1595-1598; DslV06Tables.cs: Build 445-448, CostModifierFields 948-969
+- load: Dsl.cs: TryReplacement 3464-3467, 3475-3478, CostModifiers 720-731, ReplacementGateConditions 392, TryCostModifier 1566-1621; DslV06.cs: Reduce 1601-1604; DslV06Tables.cs: Build 448-451, CostModifierFields 952-973
 - rules: Effects.cs: StaticConditionHolds 268-310
-- describe: Describe.cs: RuleStaticSentence 637-653, WhilePhrase 745-760
+- describe: Describe.cs: RuleStaticSentence 647-663, WhilePhrase 755-770
 - tests: B1ConditionTests.cs: YourTurn 24; BatchE8aRowTests.cs: Test_E8a_Row10_LoaderOracleDescribe 677-693, Test_E8a_Row2_LoaderOracleDescribe 261-275; PreventionTests.cs: Test_PV_Loader_AllAndTurnGate_VersionedAndNamed 103-138; +5
 
 ## cost discard
-- load: Dsl.cs: TryEffectList 1405-1408, 1413-1416, 1448-1451, ActivatedCostKinds 184, ParseCard 1294-1297, TryActivated 1971-1974; DslV06.cs: SpellAdditionalCosts 978-994; DslV06Tables.cs: Build 429-432, 549-552, 623-627, 635-638, 665-668 (+2), SelfFromGraveyardSelfCostsNot 1676, ToManifest 1249-1252
+- load: Dsl.cs: TryEffectList 1408-1411, 1416-1419, 1451-1454, ActivatedCostKinds 184, ParseCard 1294-1297, TryActivated 1974-1977; DslV06.cs: SpellAdditionalCosts 982-998; DslV06Tables.cs: Build 432-435, 552-555, 626-630, 638-641, 668-671 (+2), SelfFromGraveyardSelfCostsNot 1681, ToManifest 1254-1257
 - rules: EngineActivated.cs: WhyCannotActivate 163-217; EngineDiscard.cs: SpellDiscardCandidates 34-53
 - tests: ActivatedAbilityTests.cs: Test_B1_EveryDecisionType_IsJsonRegistered_WithDecoy 512-524; BCards.cs: Discard 30, DiscardSelf 29; Batch4ChannelTests.cs: Eiganjo 20-23; +11
 
 ## cost exert
-- load: Dsl.cs: ActivatedCostKinds 184, TryActivated 1965-1968; DslV06Tables.cs: Build 430-433, 683-686, 744-747, SelfFromGraveyardCostsNot 1675
-- rules: EngineActivated.cs: RunActivationPay 490-518; EngineUntapStep.cs: UntapStepNow 14-24
-- describe: Describe.cs: CostParts 179-195
+- load: Dsl.cs: ActivatedCostKinds 184, TryActivated 1968-1971; DslV06Tables.cs: Build 433-436, 686-689, 748-751, SelfFromGraveyardCostsNot 1680
+- rules: EngineActivated.cs: RunActivationPay 490-519; EnginePaymentReversal.cs: ActivationStillPayable 34-41; EngineUntapStep.cs: UntapStepNow 14-24
+- describe: Describe.cs: CostParts 189-205
 
 ## cost mana
-- load: Dsl.cs: TryCostModifier 1563-1618, ActivatedCostKinds 184, CostModifierAmountKinds 419, CostModifierAmountKindsDefined 421, Costs 451; DslV06.cs: CostModifierParams 323-350; DslV06Tables.cs: Build 425-428, 581-584, 683-686, 700-703, 728-731 (+1), ToManifest 1046-1049, 1219-1222; +4
+- load: Dsl.cs: TryCostModifier 1566-1621, ActivatedCostKinds 184, CostModifierAmountKinds 419, CostModifierAmountKindsDefined 421, Costs 451; DslV06.cs: CostModifierParams 327-354; DslV06Tables.cs: Build 428-431, 584-587, 686-689, 703-706, 731-734 (+1), ToManifest 1050-1053, 1224-1227; +4
 - rules: Costs.cs: AbilityTotal 114-141; EngineActivated.cs: ContinueActivationChoices 318-321; EngineAffordable.cs: PlanSources 100-155; EngineE9a.cs: CostsNothing 117, EquipChoice 174-182; EngineXCosts.cs: AbilityXRequest 102-109
-- describe: Describe.cs: CostParts 179-195
-- tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; BatchE9aTests.cs: Test_E9a_RefusedByName 145-165; CostModifierPart2Tests.cs: Test_CM2_Loader_ShapesAndRejections 295-334; FuzzTests.cs: E9aPartnerCards 1541-1550; +81
+- describe: Describe.cs: CostParts 189-205
+- tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; AuraTests.cs: Build 32-72; BatchE9aTests.cs: Test_E9a_RefusedByName 145-165; CostModifierPart2Tests.cs: Test_CM2_Loader_ShapesAndRejections 295-334; +85
 
 ## cost payLife
-- load: Dsl.cs: ActivatedCostKinds 184, EntryOptionalCostDefined 544, TryActivated 1976-1979; DslV06Tables.cs: Build 431-434, 683-686, 744-747
-- rules: EngineActivated.cs: RunActivationPay 490-518
-- describe: Describe.cs: CostParts 179-195
+- load: Dsl.cs: ActivatedCostKinds 184, EntryOptionalCostDefined 544, TryActivated 1979-1982; DslV06Tables.cs: Build 434-437, 686-689, 748-751
+- rules: EngineActivated.cs: RunActivationPay 490-519
+- describe: Describe.cs: CostParts 189-205
 - tests: BCards.cs: Life 31; E6cCheckerTests.cs: Reclamation 39-40; ITests.cs: AridMesa 33-35; V06GridTests.cs: Test_V06_Ablation_OtherLies_EachCaught 317-343
 
 ## cost removeCounters
-- load: Dsl.cs: ActivatedCostKinds 184, TryActivated 1977-1980; DslV06Tables.cs: Build 432-435, 683-686, 744-747, SelfFromGraveyardCostsNot 1675
-- rules: EngineActivated.cs: RunActivationPay 490-518, WhyCannotActivate 163-217
+- load: Dsl.cs: ActivatedCostKinds 184, TryActivated 1980-1983; DslV06Tables.cs: Build 435-438, 686-689, 748-751, SelfFromGraveyardCostsNot 1680
+- rules: EngineActivated.cs: RunActivationPay 490-519, WhyCannotActivate 163-217
 - tests: BCards.cs: Counters 32
 
 ## cost sacrifice
-- load: Dsl.cs: ActivatedCostKinds 184, DelayedEffectsNotImplemented 398, NonStringEnumField 1662-1665, PredefinedTokens 3068-3074, TriggerEffectNodes 84, TriggerShapes 186-196; DslV06.cs: ZoneReturnActivated 303-319; DslV06Tables.cs: Build 428-431, 544-547, 624-627, 683-686, 744-747; +9
-- rules: EngineActivated.cs: RunActivationPay 490-518, WhyCannotActivate 163-217
-- tests: AeEquipmentTests.cs: Cards 33-46; BatchE9bTests.cs: Test_E9b_Michiko_Refusals 280-295; TokenTriggerTests.cs: Test_TT_Loader_VersionsShapesAndOracle 146-183; WardTests.cs: Test_Ward_SomeoneLeavesWhileItIsPaid 369-393; +25
+- load: Dsl.cs: ActivatedCostKinds 184, DelayedEffectsNotImplemented 398, NonStringEnumField 1665-1668, PredefinedTokens 3071-3077, TriggerEffectNodes 84, TriggerShapes 186-196; DslV06.cs: ZoneReturnActivated 307-323; DslV06Tables.cs: Build 431-434, 547-550, 627-630, 686-689, 748-751; +9
+- rules: EngineActivated.cs: RunActivationPay 490-519, WhyCannotActivate 163-217
+- tests: AeEquipmentTests.cs: Cards 33-46; BatchE9bTests.cs: Test_E9b_Michiko_Refusals 280-295; TokenTriggerTests.cs: Test_TT_Loader_VersionsShapesAndOracle 146-183; WardTests.cs: Test_Ward_SomeoneLeavesWhileItIsPaid 369-393; +26
 
 ## cost tap
-- load: Dsl.cs: ActivatedCostKinds 184, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, ActivatedShapes 408, Costs 451, IsLegacyLandMana 1721-1734, NonStringEnumField 1664-1667; DslV06Tables.cs: Build 426-429, 595-598, 624-628, 665-668, 683-686 (+1); +14
-- rules: EngineActivated.cs: RunActivationPay 490-518; EngineManaPayment.cs: CommitSources 273-303, PaymentExclude 124
-- describe: Describe.cs: CostParts 179-195
-- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Test_E9b_Hammers_Refusals 433-451; CardsJson.cs: Json 30-33, 66-69, 102-105, 138-141, 174-177 (+1); HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +40
+- load: Dsl.cs: ActivatedCostKinds 184, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, ActivatedShapes 408, Costs 451, IsLegacyLandMana 1724-1737, NonStringEnumField 1667-1670; DslV06Tables.cs: Build 429-432, 598-601, 627-631, 668-671, 686-689 (+1); +14
+- rules: EngineActivated.cs: RunActivationPay 490-519; EngineManaPayment.cs: CommitSources 278-309, PaymentExclude 129; EnginePaymentReversal.cs: ActivationStillPayable 34-41
+- describe: Describe.cs: CostParts 189-205
+- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Test_E9b_Hammers_Refusals 433-451; CardsJson.cs: Json 30-33, 66-69, 102-105, 138-141, 174-177 (+1); HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +41
 
 ## cost untap
-- load: Dsl.cs: ActivatedCostKinds 184, SpellGroupNodes 306, TriggerEffectNodes 84, TryActivated 1964-1967, TryEffectList 1467-1470, TryTrigger 2171-2174, TryTriggerEffect 2477-2480; DslV06Tables.cs: Build 427-430, 530-533, 623-627, 635-638, 665-668 (+2); +3
-- rules: EngineActivated.cs: RunActivationPay 490-518; EngineManaPayment.cs: PaymentExclude 124
-- describe: Describe.cs: CostParts 179-195
+- load: Dsl.cs: ActivatedCostKinds 184, SpellGroupNodes 306, TriggerEffectNodes 84, TryActivated 1967-1970, TryEffectList 1470-1473, TryTrigger 2174-2177, TryTriggerEffect 2480-2483; DslV06Tables.cs: Build 430-433, 533-536, 626-630, 638-641, 668-671 (+2); +3
+- rules: EngineActivated.cs: RunActivationPay 490-519; EngineManaPayment.cs: PaymentExclude 129; EnginePaymentReversal.cs: ActivationStillPayable 34-41
+- describe: Describe.cs: CostParts 189-205
 - tests: BCards.cs: Untap 26; Batch4CombatTests.cs: GloveTrigger 19-21; Batch6bTests.cs: Glory 38-39; ManaDiceCountTests.cs: Build 30-55
 
 ## duration asLongAs
-- load: Dsl.cs: TryRuleStatic 1321-1380, TryReplacement 3501-3505, TryStatic 3161-3165, DefinedDurations 457, Durations 456; DslV06Tables.cs: BuildConstraints 887-891, ToManifest 1045-1048
-- rules: Effects.cs: AppliesInPass 387-400, EntryAppliesTo 238-251, GateHolds 1986-1996; EngineE9a.cs: WhyNotEquipStatic 86-93
-- describe: Describe.cs: StaticSentence 683-742, ReplacementSentence 855-909
+- load: Dsl.cs: TryRuleStatic 1324-1383, TryReplacement 3504-3508, TryStatic 3164-3168, DefinedDurations 457, Durations 456; DslV06Tables.cs: BuildConstraints 891-895, ToManifest 1049-1052
+- rules: Effects.cs: AppliesInPass 387-400, EntryAppliesTo 238-251, GateHolds 2008-2018; EngineE9a.cs: WhyNotEquipStatic 86-93
+- describe: Describe.cs: StaticSentence 693-752, ReplacementSentence 865-919
 - tests: B3CheckerTests.cs: Sejiri 67-69; BatchE8aRowTests.cs: Test_E8a_Row10_LoaderOracleDescribe 677-693; DurationTests.cs: Test_Duration_WhileShapes 128-140; PreventionTests.cs: Test_PV_Loader_AllAndTurnGate_VersionedAndNamed 103-138; +25
 
 ## duration indefinite
-- load: Dsl.cs: DefinedDurations 457, Durations 456, EntryDurations 550; DslV06Tables.cs: Build 575-578, 583-592
-- rules: Effects.cs: ProtectionEntries 1351-1360, Synth 1365-1367, SynthCommanderReturn 1303-1305; PlayerApi.cs: AlwaysEntersTapped 345-348
-- describe: Describe.cs: TriggerWhat 1097-1148
-- tests: BCards.cs: Replacements 93-103; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +130
+- load: Dsl.cs: DefinedDurations 457, Durations 456, EntryDurations 550; DslV06Tables.cs: Build 578-581, 586-595
+- rules: Effects.cs: ProtectionEntries 1373-1382, Synth 1387-1389, SynthCommanderReturn 1325-1327; PlayerApi.cs: AlwaysEntersTapped 345-348
+- describe: Describe.cs: TriggerWhat 1107-1158
+- tests: BCards.cs: Replacements 93-103; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +132
 
 ## duration untilEndOfTurn
-- load: Dsl.cs: TryAbilityEffect 1779-1782, 1898-1910, TrySpellEffect 2771-2774, 2896-2899, 2905-2908, TryTriggerEffect 2545-2548, 2557-2560, 2583-2586, TryEffectList 1463-1468, DefinedDurations 457, Durations 456, ListDuration 1525-1526; DslV06Tables.cs: Build 482-485, 493-496, 527-530, 541-546, 575-578 (+2); +3
-- rules: AbilityShapes.cs: Lower 217-223, 227-235, Build 47-95, You 17-21; Engine.cs: ResolveTop 4769-4772, 5010-5013, 5034-5037, AutoAdvanceCore 3934-3940, GrantToObject 1979-1989, RunTail 922-925; EngineActivated.cs: CreateAbilityEntry 874-881; +2
-- describe: Describe.cs: DurationTail 537, ReplacementSentence 855-909, StaticSentence 683-742
-- tests: BatchE7aTests.cs: Extra 29-41; CheckCard.cs: ValidateStoredReplacements 1312-1315, 1323-1326, 1332-1335, 1342-1345, 1377-1380, ValidateStaticPump 1814-1817, 1821-1824; MultiTypeTests.cs: AnimatedLandRun 423-453; +61
+- load: Dsl.cs: TryAbilityEffect 1782-1785, 1901-1913, TrySpellEffect 2774-2777, 2899-2902, 2908-2911, TryTriggerEffect 2548-2551, 2560-2563, 2586-2589, TryEffectList 1466-1471, DefinedDurations 457, Durations 456, ListDuration 1528-1529; DslV06Tables.cs: Build 485-488, 496-499, 530-533, 544-549, 578-581 (+2); +3
+- rules: AbilityShapes.cs: Lower 217-223, 227-235, Build 47-95, You 17-21; Engine.cs: ResolveTop 4779-4782, 5022-5025, 5046-5049, AutoAdvanceCore 3943-3949, GrantToObject 1985-1995, RunTail 925-928; EngineActivated.cs: CreateAbilityEntry 875-882; +2
+- describe: Describe.cs: DurationTail 547, ReplacementSentence 865-919, StaticSentence 693-752
+- tests: BatchE7aTests.cs: Extra 29-41; CheckCard.cs: ValidateStoredReplacements 1312-1315, 1323-1326, 1332-1335, 1342-1345, 1377-1380, ValidateStaticPump 1814-1817, 1821-1824; MultiTypeTests.cs: AnimatedLandRun 423-453; +62
 
 ## duration whileSourceRemains
-- load: Dsl.cs: TryRuleStatic 1321-1380, DefinedDurations 457, Durations 456, TryReplacement 3453-3456; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: ToManifest 1037-1040, 1045-1048
+- load: Dsl.cs: TryRuleStatic 1324-1383, DefinedDurations 457, Durations 456, TryReplacement 3456-3459; DslV06.cs: StaticParams 403-451; DslV06Tables.cs: ToManifest 1041-1044, 1049-1052
 - rules: EngineE9a.cs: WhyNotEquipStatic 86-93
-- describe: Describe.cs: ReplacementSentence 855-909, StaticSentence 683-742
-- tests: Batch5ListTests.cs: Cleaver 40-46; BatchE8aRowTests.cs: Test_E8a_Row7_LoaderOracleDescribe 539-554, Extra 17-33; BatchE8bTests.cs: Build 23-53; +51
+- describe: Describe.cs: ReplacementSentence 865-919, StaticSentence 693-752
+- tests: AuraTests.cs: Build 32-72; Batch5ListTests.cs: Cleaver 40-46; BatchE8aRowTests.cs: Test_E8a_Row7_LoaderOracleDescribe 539-554; BatchE8bTests.cs: Build 23-53; +57
 
 ## effect addCounters
-- load: Dsl.cs: TryEffectList 1405-1408, 1418-1421, 1440-1443, TryTriggerEffect 2613-2616, 2632-2636, TryAbilityEffect 1794-1802, TrySpellEffect 2804-2811, ActivatedEffectNodes 85, BuildSpellTriples 478-504; DslV06.cs: Effects 1137-1143; DslV06Tables.cs: Build 468-471, 623-628, 667-670; +15
-- rules: AbilityShapes.cs: Lower 187-190; Engine.cs: ResolveB2Effect 2056-2112, IsB2Effect 2046-2049, LegalTargetOptions 3728-3781, ResolveTop 5041-5044, SpellTargetSelector 3688-3705, ValidateTarget 3807-3810; EngineActivated.cs: RunAbilityEffect 694-708; +3
-- describe: Describe.cs: EffectClause 328-332, 426-429, SpellSentence 1220-1223
-- tests: B2TriggerTests.cs: Counters 28-29; BCards.cs: Grow 37; ComputedAmountTests.cs: Test_CA_Manifest_And_OracleGrid 386-412; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +15
+- load: Dsl.cs: TryEffectList 1408-1411, 1421-1424, 1443-1446, TryTriggerEffect 2616-2619, 2635-2639, TryAbilityEffect 1797-1805, TrySpellEffect 2807-2814, ActivatedEffectNodes 85, BuildSpellTriples 478-504; DslV06.cs: Effects 1141-1147; DslV06Tables.cs: Build 471-474, 626-631, 670-673; +15
+- rules: AbilityShapes.cs: Lower 187-190; Engine.cs: ResolveB2Effect 2062-2118, IsB2Effect 2052-2055, LegalTargetOptions 3734-3788, ResolveTop 5053-5056, SpellTargetSelector 3694-3711, ValidateTarget 3815-3818; EngineActivated.cs: RunAbilityEffect 695-709; +3
+- describe: Describe.cs: EffectClause 338-342, 436-439, SpellSentence 1230-1233
+- tests: AuraTests.cs: Build 32-72; B2TriggerTests.cs: Counters 28-29; ComputedAmountTests.cs: Test_CA_Manifest_And_OracleGrid 386-412; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +16
 
 ## effect addMana
-- load: Dsl.cs: TryAbilityEffect 1829-1832, 1863-1866, 1882-1890, TryTriggerEffect 2685-2688, 2697-2700, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, ActivatedShapes 408, DefinedEffectNodes 202-203, DelayedEffectsNotImplemented 398; DslV06Tables.cs: Build 470-473, 624-628; +11
-- rules: AbilityShapes.cs: Lower 193-196, 210-213; Engine.cs: ResolveTop 4652-4655; EngineActivated.cs: RunAbilityEffect 635-638, 656-661, 755-758; EngineAffordable.cs: PlanSources 100-155; EngineE8b.cs: BindChosenWords 193-205; EngineManaPayment.cs: SourceAdds 307-321; EngineManaTags.cs: CouldProduceColors 119-155, ManaTagEffect 20-24
-- describe: Describe.cs: EffectSentences 208-232, TriggerWhat 1097-1148
-- tests: B1GrantTests.cs: Test_B1_Granted_Loader 146-155; CardsJson.cs: Json 35-38, 71-74, 107-110, 143-146, 179-182 (+1); HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ManaDiceCountTests.cs: Build 30-55; +29
+- load: Dsl.cs: TryAbilityEffect 1832-1835, 1866-1869, 1885-1893, TryTriggerEffect 2688-2691, 2700-2703, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, ActivatedShapes 408, DefinedEffectNodes 202-203, DelayedEffectsNotImplemented 398; DslV06Tables.cs: Build 473-476, 627-631; +11
+- rules: AbilityShapes.cs: Lower 193-196, 210-213; Engine.cs: ResolveTop 4662-4665; EngineActivated.cs: RunAbilityEffect 636-639, 657-662, 756-759; EngineAffordable.cs: PlanSources 100-155; EngineE8b.cs: BindChosenWords 193-205; EngineManaPayment.cs: SourceAdds 313-328; EngineManaTags.cs: CouldProduceColors 119-155, ManaTagEffect 20-24
+- describe: Describe.cs: EffectSentences 218-242, TriggerWhat 1107-1158
+- tests: B1GrantTests.cs: Test_B1_Granted_Loader 146-155; CardsJson.cs: Json 35-38, 71-74, 107-110, 143-146, 179-182 (+1); HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ManaDiceCountTests.cs: Build 30-55; +30
 
 ## effect addManaIdentity
-- load: Dsl.cs: TryAbilityEffect 1863-1866, 1882-1890, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TryActivated 2033-2036, TryTriggerEffect 2697-2700; DslV06Tables.cs: Build 488-491, 625-628; +1
-- rules: AbilityShapes.cs: Lower 193-196, 210-213; Engine.cs: ResolveTop 4652-4655; EngineActivated.cs: RunAbilityEffect 635-638, 656-661, 755-758; EngineAffordable.cs: PlanSources 100-155; EngineE8b.cs: BindChosenWords 193-205; EngineManaPayment.cs: SourceAdds 307-321; EngineManaTags.cs: CouldProduceColors 119-155, ManaTagEffect 20-24
-- describe: Describe.cs: EffectSentences 208-232, TriggerWhat 1097-1148
+- load: Dsl.cs: TryAbilityEffect 1866-1869, 1885-1893, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TryActivated 2036-2039, TryTriggerEffect 2700-2703; DslV06Tables.cs: Build 491-494, 628-631; +1
+- rules: AbilityShapes.cs: Lower 193-196, 210-213; Engine.cs: ResolveTop 4662-4665; EngineActivated.cs: RunAbilityEffect 636-639, 657-662, 756-759; EngineAffordable.cs: PlanSources 100-155; EngineE8b.cs: BindChosenWords 193-205; EngineManaPayment.cs: SourceAdds 313-328; EngineManaTags.cs: CouldProduceColors 119-155, ManaTagEffect 20-24
+- describe: Describe.cs: EffectSentences 218-242, TriggerWhat 1107-1158
 - tests: CheckCard.cs: AnswerManaChoices 582-598, SmokeBackFace 409-440; ConvokeTests.cs: Test_Convoke_Refusals 379-398; DTests.cs: Test_D1_Load_TowerAndSignet_CheckCardPass_AndV012Gate 228-246; +4
 
 ## effect additionalCombatPhase
-- load: Dsl.cs: TryTrigger 2171-2174, 2355-2358, TryTriggerEffect 2495-2502, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06Tables.cs: Build 531-534, 624-627, 665-668, IsUntapThenExtraCombatShape 1565-1573, TriggerEffectSequences 1285-1287
-- rules: Engine.cs: ResolveTop 4619-4622; EngineExtraCombat.cs: ResolveExtraCombat 13-19
-- describe: Describe.cs: TriggerWhat 1097-1148
+- load: Dsl.cs: TryTrigger 2174-2177, 2358-2361, TryTriggerEffect 2498-2505, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06Tables.cs: Build 534-537, 627-630, 668-671, IsUntapThenExtraCombatShape 1570-1578, TriggerEffectSequences 1290-1292
+- rules: Engine.cs: ResolveTop 4629-4632; EngineExtraCombat.cs: ResolveExtraCombat 13-19
+- describe: Describe.cs: TriggerWhat 1107-1158
 - tests: Batch4CombatTests.cs: GloveTrigger 19-21
 
 ## effect additionalLand
-- load: Dsl.cs: TryEffectList 1405-1408, 1418-1421, 1450-1453, EffectMovesLibraryCard 90-119, ParseCard 1225-1228, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 555-558, 623-626, 635-638
-- rules: EngineActivated.cs: RunAbilityEffect 650-653; EngineLists.cs: TryRunListEffect 68-71
-- describe: Describe.cs: EffectClause 386-389
+- load: Dsl.cs: TryEffectList 1408-1411, 1421-1424, 1453-1456, EffectMovesLibraryCard 90-119, ParseCard 1225-1228, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 558-561, 626-629, 638-641
+- rules: EngineActivated.cs: RunAbilityEffect 651-654; EngineLists.cs: TryRunListEffect 68-71
+- describe: Describe.cs: EffectClause 396-399
 - tests: BatchE8aTests.cs: LandThenDraw 38, Test_E8a_Row8_LoaderOracleDescribe 172-186; CheckCard.cs: SmokeSpell 2694-2697
 
 ## effect attach
-- load: Dsl.cs: TryTriggerEffect 2447-2450, 2456-2461, 2469-2478, TryAbilityEffect 1751-1754, 1805-1808, 1821-1830, TryTrigger 2166-2169, 2213-2218, 2342-2345, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, ActivatedEffectNodes 85; DslV06Tables.cs: Build 496-499, 623-628, 666-669, 780-788, ToManifest 1043-1046, 1223-1226; +12
-- rules: Engine.cs: ResolveTop 4562-4565, 4586-4589, 4601-4604, LegalTargetOptions 3728-3781, SpellTargetSelector 3688-3705, ValidateTarget 3809-3812; EngineActivated.cs: ResolveActivated 573-589, RunAbilityEffect 850-853; EngineE7a.cs: AttachesTriggerObject 18; EngineE8b.cs: WhenPaidOf 77-90
-- describe: Describe.cs: TriggerWhat 1097-1148, EffectClause 416-419
+- load: Dsl.cs: TryTriggerEffect 2450-2453, 2459-2464, 2472-2481, TryAbilityEffect 1754-1757, 1808-1811, 1824-1833, TryTrigger 2169-2172, 2216-2221, 2345-2348, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, ActivatedEffectNodes 85; DslV06Tables.cs: Build 499-502, 626-631, 669-672, 784-792, ToManifest 1047-1050, 1228-1231; +12
+- rules: Engine.cs: ResolveTop 4572-4575, 4596-4599, 4611-4614, LegalTargetOptions 3734-3788, SpellTargetSelector 3694-3711, ValidateTarget 3817-3820; EngineActivated.cs: ResolveActivated 574-590, RunAbilityEffect 851-854; EngineE7a.cs: AttachesTriggerObject 18; EngineE8b.cs: WhenPaidOf 77-90
+- describe: Describe.cs: TriggerWhat 1107-1158, EffectClause 426-429
 - tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; AttachToTargetTests.cs: Test_AT_Loader_OracleCheckerDescribe 230-259, EnterAttach 21-22; CheckCard.cs: SmokeArtifact 534-538; +20
 
 ## effect attackingCopies
-- load: Dsl.cs: EffectMovesLibraryCard 90-119, TryTriggerEffect 2485-2488, 2493-2496, ReadsHiddenOrRandom 124-149, TryTrigger 2339-2342; DslV06Tables.cs: Build 538-541, 624-627, 665-668, 783-786
-- rules: Engine.cs: ResolveTop 4617-4621; EngineMyriad.cs: FinishMyriad 67-100
-- describe: Describe.cs: StaticSentence 683-742, TriggerWhat 1097-1148
+- load: Dsl.cs: EffectMovesLibraryCard 90-119, TryTriggerEffect 2488-2491, 2496-2499, ReadsHiddenOrRandom 124-149, TryTrigger 2342-2345; DslV06Tables.cs: Build 541-544, 627-630, 668-671, 787-790
+- rules: Engine.cs: ResolveTop 4627-4631; EngineMyriad.cs: FinishMyriad 67-100
+- describe: Describe.cs: StaticSentence 693-752, TriggerWhat 1107-1158
 - tests: Batch4MyriadTests.cs: Test_B4_Myriad_Loader_VersionGate_Sentence 89-98; BatchE9bTests.cs: Test_E9b_Hammers_Refusals 433-451
 
 ## effect cantCast
-- load: Dsl.cs: TryRuleStatic 1321-1380, TrySpellEffect 2766-2769, 2773-2776, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, RuleStaticNodes 473, SpellEffectNodes 83; DslV06Tables.cs: Build 543-546, 623-626, 635-638, 707-710, 760-763, RuleStaticPlayers 1623
-- rules: Engine.cs: ResolveTop 5018-5021
-- describe: Describe.cs: RuleStaticSentence 637-653, SpellSentence 1191-1194
+- load: Dsl.cs: TryRuleStatic 1324-1383, TrySpellEffect 2769-2772, 2776-2779, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, RuleStaticNodes 473, SpellEffectNodes 83; DslV06Tables.cs: Build 546-549, 626-629, 638-641, 710-713, 764-767, RuleStaticPlayers 1628
+- rules: Engine.cs: ResolveTop 5030-5033
+- describe: Describe.cs: RuleStaticSentence 647-663, SpellSentence 1201-1204
 - tests: Batch4CastTests.cs: Test_B4_CantCast_Loader_VersionGate_Sentences 70-80, Law 19-20; BatchE8aRowTests.cs: Test_E8a_Row7_LoaderOracleDescribe 539-554; HardeningTests.cs: Test_Capabilities_SpellTriplesGrid 860-907; +2
 
 ## effect castFromGraveyard
-- load: Dsl.cs: TryTriggerEffect 2516-2519, 2526-2529, EffectMovesLibraryCard 90-119, NonStringEnumField 1668-1671, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06.cs: Value 732-735; DslV06Tables.cs: Build 541-544, 624-627, 665-668, ToManifest 1178-1181
-- rules: Engine.cs: ResolveTop 4610-4613
-- describe: Describe.cs: TriggerWhat 1097-1148
+- load: Dsl.cs: TryTriggerEffect 2519-2522, 2529-2532, EffectMovesLibraryCard 90-119, NonStringEnumField 1671-1674, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06.cs: Value 736-739; DslV06Tables.cs: Build 544-547, 627-630, 668-671, ToManifest 1183-1186
+- rules: Engine.cs: ResolveTop 4620-4623
+- describe: Describe.cs: TriggerWhat 1107-1158
 - tests: Batch4GraveyardTests.cs: Test_B4_Norika_Checker_Passes_OldVersionConstraint 280-289, Test_B4_Norika_Loader_VersionGate_Sentence 109-120, Trigger 18-21; CheckCard.cs: SmokeWatchers 1067-1070; +1
 
 ## effect choose
-- load: Dsl.cs: TryEntryReplacement 3564-3567, 3575-3580, 3596-3599, CopyNewTargets 598, DefinedInsteadNodes 523, EffectMovesLibraryCard 90-119, EntryBatch3Nodes 541, EntryNodes 540, InsteadNodes 522; DslV06Tables.cs: Build 582-585, 623-627, 635-638, 665-668; +7
-- rules: EngineActivated.cs: RunAbilityEffect 662-665; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE8b.cs: SubmitChooseWord 174-189
-- describe: Describe.cs: EffectClause 384-387, SpellSentence 1236-1239
-- tests: B3EntryTests.cs: ChooseGear 46-47, Incubator 48-51, Test_B3_Entry_ChosenReference_Loader 402-415; CopyTests.cs: Test_Copy_ChooseAndTokenBind 164-189; +24
+- load: Dsl.cs: TryEntryReplacement 3567-3570, 3578-3583, 3599-3602, CopyNewTargets 598, DefinedInsteadNodes 523, EffectMovesLibraryCard 90-119, EntryBatch3Nodes 541, EntryNodes 540, InsteadNodes 522; DslV06Tables.cs: Build 585-588, 626-630, 638-641, 668-671; +7
+- rules: EngineActivated.cs: RunAbilityEffect 663-666; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE8b.cs: SubmitChooseWord 174-189
+- describe: Describe.cs: EffectClause 394-397, SpellSentence 1246-1249
+- tests: AuraTests.cs: AsEnters 25; B3EntryTests.cs: ChooseGear 46-47, Incubator 48-51; CopyTests.cs: Test_Copy_ChooseAndTokenBind 164-189; +25
 
 ## effect chooseSource
-- load: Dsl.cs: TryAbilityEffect 1915-1920, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 504-507, 625-628, 685-688
-- rules: EngineActivated.cs: RunAbilityEffect 833-836
-- describe: Describe.cs: EffectClause 421-424
-- tests: Batch4DamageTests.cs: OpalRedirect 30; FuzzTests.cs: ValidateState 330-333
+- load: Dsl.cs: TryAbilityEffect 1918-1923, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 507-510, 628-631, 688-691
+- rules: EngineActivated.cs: RunAbilityEffect 834-837
+- describe: Describe.cs: EffectClause 431-434
+- tests: Batch4DamageTests.cs: OpalRedirect 30; FuzzTests.cs: ValidateState 337-340
 
 ## effect copyPermanent
-- load: Dsl.cs: TrySpellEffect 2841-2844, 2886-2889, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, IsCloneShape 1623-1637, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 497-500, 623-626; +1
-- rules: Engine.cs: ResolveTop 5076-5079, 5098-5101, LegalTargetOptions 3728-3781, SpellTargetSelector 3688-3705, ValidateTarget 3805-3808
-- describe: Describe.cs: SpellSentence 1234-1238, Parts 51-84
+- load: Dsl.cs: TrySpellEffect 2844-2847, 2889-2892, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, IsCloneShape 1626-1640, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 500-503, 626-629; +1
+- rules: Engine.cs: ResolveTop 5088-5091, 5110-5113, LegalTargetOptions 3734-3788, SpellTargetSelector 3694-3711, ValidateTarget 3813-3816
+- describe: Describe.cs: SpellSentence 1244-1248, Parts 51-86
 - tests: BatchE8aRowTests.cs: Extra 17-33; BatchE9bTests.cs: Build 24-50; C1Tests.cs: TokenCopy 52-54; CommandZoneTests.cs: Docs 27-47; +11
 
 ## effect copySpell
-- load: Dsl.cs: TrySpellEffect 2830-2833, 2838-2841, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 503-506, 623-626
-- rules: Engine.cs: LegalTargetOptions 3728-3781, ResolveTop 5136-5139, SpellTargetSelector 3688-3705, ValidateTarget 3847-3850
-- describe: Describe.cs: SpellSentence 1236-1240, Parts 51-84
-- tests: B2TriggerTests.cs: Twin 42; CheckCard.cs: SmokeSpell 2596-2599; CopyTests.cs: Test_Copy_BindAll 138-162; WardTests.cs: Extra 26-41; +7
+- load: Dsl.cs: TrySpellEffect 2833-2836, 2841-2844, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 506-509, 626-629
+- rules: Engine.cs: LegalTargetOptions 3734-3788, ValidateTarget 3855-3859, ResolveTop 5148-5151, SpellTargetSelector 3694-3711
+- describe: Describe.cs: SpellSentence 1246-1250, Parts 51-86
+- tests: AuraTests.cs: Build 32-72; B2TriggerTests.cs: Twin 42; CheckCard.cs: SmokeSpell 2596-2599; WardTests.cs: Extra 26-41; +8
 
 ## effect counter
-- load: Dsl.cs: TrySpellEffect 2789-2793, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 396-399, 505-508, 623-626
-- rules: Engine.cs: LegalTargetOptions 3728-3781, ResolveTop 4846-4849, SpellTargetSelector 3688-3705, ValidateTarget 3846-3849
-- describe: Describe.cs: EffectClause 405-408, SpellSentence 1192-1195, StaticAmountSentence 1299-1319
+- load: Dsl.cs: TrySpellEffect 2792-2796, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 399-402, 508-511, 626-629
+- rules: Engine.cs: LegalTargetOptions 3734-3788, ResolveTop 4858-4861, SpellTargetSelector 3694-3711, ValidateTarget 3854-3857
+- describe: Describe.cs: EffectClause 415-418, SpellSentence 1202-1205, StaticAmountSentence 1309-1329
 - tests: Batch4CastTests.cs: Counter 25-26; Batch7bTests.cs: Cancel 23; CardsJson.cs: Json 368-371; CheckCard.cs: SmokeSpell 2352-2355; +7
 
 ## effect createToken
-- load: Dsl.cs: TryAbilityEffect 1805-1808, 1813-1821, TryEffectList 1405-1410, 1451-1454, TryReplacement 3396-3399, 3504-3507, 3513-3516, TryTriggerEffect 2431-2434, 2444-2448, TrySpellEffect 2799-2806, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169; DslV06Tables.cs: Build 506-509, 623-628, 666-669, 685-688, 784-787; +15
-- rules: Engine.cs: ResolveTop 4707-4710, 4988-4991; EngineActivated.cs: RunAbilityEffect 647-650; EngineLists.cs: TryRunListEffect 75-78
-- describe: Describe.cs: EffectClause 387-390, ReplacementSentence 855-909, SpellSentence 1219-1222, TriggerWhat 1097-1148
-- tests: BatchE8aRowTests.cs: Test_E8a_Row9_LoaderOracleDescribe 75-87; CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +46
+- load: Dsl.cs: TryAbilityEffect 1808-1811, 1816-1824, TryEffectList 1408-1413, 1454-1457, TryReplacement 3399-3402, 3507-3510, 3516-3519, TryTriggerEffect 2434-2437, 2447-2451, TrySpellEffect 2802-2809, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169; DslV06Tables.cs: Build 509-512, 626-631, 669-672, 688-691, 788-791; +15
+- rules: Engine.cs: ResolveTop 4717-4720, 5000-5003; EngineActivated.cs: RunAbilityEffect 648-651; EngineLists.cs: TryRunListEffect 75-78
+- describe: Describe.cs: EffectClause 397-400, ReplacementSentence 865-919, SpellSentence 1229-1232, TriggerWhat 1107-1158
+- tests: BatchE8aRowTests.cs: Test_E8a_Row9_LoaderOracleDescribe 75-87; CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +48
 
 ## effect damage
-- load: Dsl.cs: InsteadPairings 574-587, TryTriggerEffect 2639-2650, 2668-2672, 2701-2704, TryAbilityEffect 1781-1791, 1926-1928, BuildSpellTriples 478-504, ParseCard 1185-1188, 1234-1243, TryEffectList 1418-1421, 1453-1456, 1473-1476, TryReplacement 3295-3298, 3329-3332, 3379-3382; DslV06Tables.cs: Build 522-525, 623-628; +24
-- rules: AbilityShapes.cs: Lower 208-211, 236-239; Engine.cs: LegalTargetOptions 3728-3781, ResolveTop 4662-4665, 4673-4676, 4876-4879, ValidateTarget 3806-3809, 3824-3827, 3836-3839, IsB2Effect 2046-2049, SpellTargetSelector 3688-3705; EngineActivated.cs: RunAbilityEffect 656-661, 709-712, 717-720, 729-732
-- describe: Describe.cs: SpellSentence 1194-1197, 1201-1207, ReplacementSentence 855-909, EffectClause 394-397, TriggerWhat 1097-1148
-- tests: CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; FuzzTests.cs: ValidateState 306-309, 313-324; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +112
+- load: Dsl.cs: InsteadPairings 574-587, TryTriggerEffect 2642-2653, 2671-2675, 2704-2707, TryAbilityEffect 1784-1794, 1929-1931, BuildSpellTriples 478-504, ParseCard 1185-1188, 1234-1243, TryEffectList 1421-1424, 1456-1459, 1476-1479, TryReplacement 3298-3301, 3332-3335, 3382-3385; DslV06Tables.cs: Build 525-528, 626-631; +24
+- rules: AbilityShapes.cs: Lower 208-211, 236-239; Engine.cs: LegalTargetOptions 3734-3788, ResolveTop 4672-4675, 4683-4686, 4888-4891, ValidateTarget 3814-3817, 3832-3835, 3844-3847, IsB2Effect 2052-2055, SpellTargetSelector 3694-3711; EngineActivated.cs: RunAbilityEffect 657-662, 710-713, 718-721, 730-733
+- describe: Describe.cs: SpellSentence 1204-1207, 1211-1217, ReplacementSentence 865-919, EffectClause 404-407, TriggerWhat 1107-1158
+- tests: CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; FuzzTests.cs: ValidateState 313-316, 320-331; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +112
 
 ## effect destroy
-- load: Dsl.cs: TryTriggerEffect 2573-2588, TryAbilityEffect 1781-1784, 1790-1794, 1805-1808, BuildSpellTriples 478-504, EffectMovesLibraryCard 90-119, NonStringEnumField 1661-1670, ReadsHiddenOrRandom 124-149, TryEffectList 1446-1450; DslV06Tables.cs: Build 524-527, 623-628, 665-670, 685-688; +12
-- rules: AbilityShapes.cs: Lower 238-241; Engine.cs: LegalTargetOptions 3728-3781, ResolveTop 4747-4750, 4828-4831, SpellTargetSelector 3688-3705, ValidateTarget 3804-3807, 3819-3822, IsB2Effect 2046-2049, ResolveB2Effect 2056-2112; EngineActivated.cs: RunAbilityEffect 668-671, 719-722; +1
-- describe: Describe.cs: EffectClause 343-346, 380-383, 395-398, SpellSentence 1189-1192
-- tests: AttachToTargetTests.cs: Kill 40; B1GrantTests.cs: Shield 23-25; B1ProtectionTests.cs: Kill 36-37; ModesTests.cs: Extra 30-47; +33
+- load: Dsl.cs: TryTriggerEffect 2576-2591, TryAbilityEffect 1784-1787, 1793-1797, 1808-1811, BuildSpellTriples 478-504, EffectMovesLibraryCard 90-119, NonStringEnumField 1664-1673, ReadsHiddenOrRandom 124-149, TryEffectList 1449-1453; DslV06Tables.cs: Build 527-530, 626-631, 668-673, 688-691; +12
+- rules: AbilityShapes.cs: Lower 238-241; Engine.cs: LegalTargetOptions 3734-3788, ResolveTop 4757-4760, 4840-4843, SpellTargetSelector 3694-3711, ValidateTarget 3812-3815, 3827-3830, IsB2Effect 2052-2055, ResolveB2Effect 2062-2118; EngineActivated.cs: RunAbilityEffect 669-672, 720-723; +1
+- describe: Describe.cs: EffectClause 353-356, 390-393, 405-408, SpellSentence 1199-1202
+- tests: AttachToTargetTests.cs: Kill 40; AuraTests.cs: Build 32-72; B1GrantTests.cs: Shield 23-25; ModesTests.cs: Extra 30-47; +35
 
 ## effect destroyAll
-- load: Dsl.cs: TrySpellEffect 2797-2801, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 546-549, 623-626
-- rules: Engine.cs: ResolveTop 4953-4956
-- describe: Describe.cs: SpellSentence 1190-1193
-- tests: B2TriggerTests.cs: Wrath 65; Batch6a4Tests.cs: Wrath 40; CheckCard.cs: SmokeSpell 2261-2264; DslTests.cs: Test_Dsl_Capabilities_ListsImplementedNodes 142-161; +2
+- load: Dsl.cs: TrySpellEffect 2800-2804, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, SpellEffectNodes 83; DslV06Tables.cs: Build 549-552, 626-629
+- rules: Engine.cs: ResolveTop 4965-4968
+- describe: Describe.cs: SpellSentence 1200-1203
+- tests: AuraTests.cs: Build 32-72; B2TriggerTests.cs: Wrath 65; Batch6a4Tests.cs: Wrath 40; CheckCard.cs: SmokeSpell 2261-2264; +3
 
 ## effect discard
-- load: Dsl.cs: TryEffectList 1405-1408, 1413-1416, 1448-1451, ActivatedCostKinds 184, EffectMovesLibraryCard 90-119, ParseCard 1294-1297, ReadsHiddenOrRandom 124-149, TryActivated 1971-1974; DslV06.cs: SpellAdditionalCosts 978-994; DslV06Tables.cs: Build 429-432, 549-552, 623-627, 635-638, 665-668 (+2); +2
-- rules: EngineActivated.cs: RunAbilityEffect 647-650; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineEventAmounts.cs: RunDiscardHand 51-59; EngineLists.cs: OptionalPossible 20-41, TryRunListEffect 64-67
-- describe: Describe.cs: EffectClause 375-378
+- load: Dsl.cs: TryEffectList 1408-1411, 1416-1419, 1451-1454, ActivatedCostKinds 184, EffectMovesLibraryCard 90-119, ParseCard 1294-1297, ReadsHiddenOrRandom 124-149, TryActivated 1974-1977; DslV06.cs: SpellAdditionalCosts 982-998; DslV06Tables.cs: Build 432-435, 552-555, 626-630, 638-641, 668-671 (+2); +2
+- rules: EngineActivated.cs: RunAbilityEffect 648-651; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineEventAmounts.cs: RunDiscardHand 51-59; EngineLists.cs: OptionalPossible 20-41, TryRunListEffect 64-67
+- describe: Describe.cs: EffectClause 385-388
 - tests: ActivatedAbilityTests.cs: Test_B1_EveryDecisionType_IsJsonRegistered_WithDecoy 512-524; BCards.cs: Discard 30, DiscardSelf 29; Batch4ChannelTests.cs: Eiganjo 20-23; +12
 
 ## effect draw
-- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1405-1408, 1418-1421, 1454-1457, TryReplacement 3363-3366, 3372-3375, 3513-3516, TrySpellEffect 2783-2787, ActivatedEffectNodes 85, BuildSpellTriples 478-504; DslV06Tables.cs: Build 547-550, 623-628, BuildConstraints 826-829, 865-868, 879-882; +12
-- rules: AbilityShapes.cs: Lower 196-202, 207-210; Engine.cs: ResolveTop 4641-4644, 4823-4826; EngineActivated.cs: RunAbilityEffect 656-661, 677-680; EngineCastChoices.cs: ResolveSpellParts 169-193; EngineConvoke.cs: Of 220-226
-- describe: Describe.cs: EffectClause 327-330, 349-352, ReplacementSentence 855-909, SpellSentence 1188-1191, TriggerWhat 1097-1148
+- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1408-1411, 1421-1424, 1457-1460, TryReplacement 3366-3369, 3375-3378, 3516-3519, TrySpellEffect 2786-2790, ActivatedEffectNodes 85, BuildSpellTriples 478-504; DslV06Tables.cs: Build 550-553, 626-631, BuildConstraints 830-833, 869-872, 883-886; +12
+- rules: AbilityShapes.cs: Lower 196-202, 207-210; Engine.cs: ResolveTop 4651-4654, 4835-4838; EngineActivated.cs: RunAbilityEffect 657-662, 678-681; EngineCastChoices.cs: ResolveSpellParts 169-193; EngineConvoke.cs: Of 215-221
+- describe: Describe.cs: EffectClause 337-340, 359-362, ReplacementSentence 865-919, SpellSentence 1198-1201, TriggerWhat 1107-1158
 - tests: CardsJson.cs: Json 262-265, 299-302, 323-326, 421-424, 435-438 (+8); CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; InsteadDrawGainTests.cs: Test_Instead_LoaderPairings 343-370; +120
 
 ## effect enterTapped
-- load: Dsl.cs: EntryReplacements 746-777, DefinedInsteadNodes 523, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587, TryEntryReplacement 3555-3558; DslV06Tables.cs: Build 556-559
-- rules: Effects.cs: SelfEntries 1317-1334, TryApplyOne 1742-1745
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: B3EntryTests.cs: Authority 29-32; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413, FuzzLoad 421-432; CheckCard.cs: ValidateEntryReplacements 1184-1217; +21
+- load: Dsl.cs: EntryReplacements 746-777, DefinedInsteadNodes 523, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587, TryEntryReplacement 3558-3561; DslV06Tables.cs: Build 559-562
+- rules: Effects.cs: SelfEntries 1339-1356, TryApplyOne 1764-1767
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: AuraTests.cs: Build 32-72; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413, FuzzLoad 421-432; CheckCard.cs: ValidateEntryReplacements 1184-1217; +22
 
 ## effect enterWithCounters
-- load: Dsl.cs: TryEntryReplacement 3563-3570, DefinedInsteadNodes 523, EntryNodes 540, EntryReplacements 746-777, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 557-560
-- rules: Effects.cs: SelfEntries 1317-1334, TryApplyOne 1742-1745
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: TryEntryReplacement 3566-3573, DefinedInsteadNodes 523, EntryNodes 540, EntryReplacements 746-777, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 560-563
+- rules: Effects.cs: SelfEntries 1339-1356, TryApplyOne 1764-1767
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: B3EntryTests.cs: Hatch 36, TwoGear 44-45; C1Tests.cs: FuzzLoad 421-432, Test_C1_Loader_NamedRejections 381-413; +9
 
 ## effect gainControl
-- load: Dsl.cs: TryAbilityEffect 1906-1910, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 575-578, 625-628
-- rules: EngineActivated.cs: RunAbilityEffect 635-638, 816-819, AbilityAsSpell 128-140, CreateResolutionEffect 925-982
-- describe: Describe.cs: EffectClause 412-415
-- tests: BCards.cs: Steal 70; ModesTests.cs: Extra 30-47
+- load: Dsl.cs: TryAbilityEffect 1909-1913, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 578-581, 628-631
+- rules: EngineActivated.cs: RunAbilityEffect 636-639, 817-820, AbilityAsSpell 128-140, CreateResolutionEffect 926-983
+- describe: Describe.cs: EffectClause 422-425
+- tests: AuraTests.cs: Build 32-72; BCards.cs: Steal 70; ModesTests.cs: Extra 30-47
 
 ## effect gainLife
-- load: Dsl.cs: TryReplacement 3363-3366, 3374-3377, 3383-3386, 3513-3516, TryEffectList 1418-1421, 1455-1458, TrySpellEffect 2791-2795, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, DefinedInsteadNodes 523; DslV06Tables.cs: Build 558-561, 623-628; +9
-- rules: Engine.cs: ResolveTop 4647-4650, 4872-4875; EngineActivated.cs: RunAbilityEffect 646-649, 656-659, 670-673, 691-694; EngineConvoke.cs: Of 220-226; EngineLists.cs: TryRunListEffect 98-101
-- describe: Describe.cs: EffectClause 350-354, ReplacementSentence 855-909, SpellSentence 1193-1196, TriggerWhat 1097-1148
-- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1426-1468; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +88
+- load: Dsl.cs: TryReplacement 3366-3369, 3377-3380, 3386-3389, 3516-3519, TryEffectList 1421-1424, 1458-1461, TrySpellEffect 2794-2798, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, DefinedInsteadNodes 523; DslV06Tables.cs: Build 561-564, 626-631; +9
+- rules: Engine.cs: ResolveTop 4657-4660, 4884-4887; EngineActivated.cs: RunAbilityEffect 647-650, 657-660, 671-674, 692-695; EngineConvoke.cs: Of 215-221; EngineLists.cs: TryRunListEffect 98-101
+- describe: Describe.cs: EffectClause 360-364, ReplacementSentence 865-919, SpellSentence 1203-1206, TriggerWhat 1107-1158
+- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1426-1468; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +90
 
 ## effect grantKeyword
-- load: Dsl.cs: TryStatic 3121-3128, 3197-3203, TryAbilityEffect 1836-1839, 1899-1907, TryEffectList 1460-1465, BuildSpellTriples 478-504, TrySpellEffect 2889-2892, 2898-2901, TryTrigger 2167-2170, 2347-2350, TryTriggerEffect 2580-2583, 2590-2593; DslV06Tables.cs: Build 481-484, 492-495, 583-586, 623-628, 665-670 (+1); +26
-- rules: AbilityShapes.cs: Lower 228-235; Engine.cs: GrantToObject 1979-1989, LegalTargetOptions 3728-3781, ValidateTarget 3810-3813, 3818-3821, ResolveTop 4998-5001, SpellTargetSelector 3688-3705; EngineActivated.cs: CreateResolutionEffect 925-982, RunAbilityEffect 810-817; +2
-- describe: Describe.cs: EffectClause 340-343, 408-411, StaticSentence 683-742, SpellSentence 1205-1208, TriggerWhat 1097-1148
+- load: Dsl.cs: TryStatic 3124-3131, 3200-3206, TryAbilityEffect 1839-1842, 1902-1910, TryEffectList 1463-1468, BuildSpellTriples 478-504, TrySpellEffect 2892-2895, 2901-2904, TryTrigger 2170-2173, 2350-2353, TryTriggerEffect 2583-2586, 2593-2596; DslV06Tables.cs: Build 484-487, 495-498, 586-589, 626-631, 668-673 (+1); +26
+- rules: AbilityShapes.cs: Lower 228-235; Engine.cs: GrantToObject 1985-1995, LegalTargetOptions 3734-3788, ValidateTarget 3818-3821, 3826-3829, ResolveTop 5010-5013, SpellTargetSelector 3694-3711; EngineActivated.cs: CreateResolutionEffect 926-983, RunAbilityEffect 811-818; +2
+- describe: Describe.cs: EffectClause 350-353, 418-421, StaticSentence 693-752, SpellSentence 1215-1218, TriggerWhat 1107-1158
 - tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2151-2154, 2164-2167; ConvokeTests.cs: Test_Convoke_Refusals 379-398; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +49
 
 ## effect lookTop
-- load: Dsl.cs: EffectMovesLibraryCard 90-119, ListWordOf 1503-1515, ReadsHiddenOrRandom 124-149, TryEffectList 1444-1447, TryTrigger 2247-2250; DslV06.cs: Effects 1155-1158, ListWordOfEffect 1214-1224; DslV06Tables.cs: Build 578-581, 624-627, 664-668; +1
-- rules: AbilityShapes.cs: Lower 241-244; EngineActivated.cs: RunAbilityEffect 675-678; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE8b.cs: LookTopOf 116-125, SubmitLibraryLook 402-425
-- describe: Describe.cs: EffectClause 376-379
+- load: Dsl.cs: EffectMovesLibraryCard 90-119, ListWordOf 1506-1518, ReadsHiddenOrRandom 124-149, TryEffectList 1447-1450, TryTrigger 2250-2253; DslV06.cs: Effects 1159-1162, ListWordOfEffect 1218-1228; DslV06Tables.cs: Build 581-584, 627-630, 667-671; +1
+- rules: AbilityShapes.cs: Lower 241-244; EngineActivated.cs: RunAbilityEffect 676-679; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE8b.cs: LookTopOf 116-125, SubmitLibraryLook 402-425
+- describe: Describe.cs: EffectClause 386-389
 - tests: BatchE8bTests.cs: Build 23-53, Test_E8b_Mutations_LoaderAgreesWithTheManifestOracle 970-995
 
 ## effect loseLife
-- load: Dsl.cs: TryEffectList 1418-1421, 1456-1459, TrySpellEffect 2795-2799, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 559-562, 623-628; +5
-- rules: Engine.cs: LegalTargetOptions 3728-3781, ResolveTop 4692-4695, 4924-4927, SpellTargetSelector 3688-3705, ValidateTarget 3837-3840; EngineActivated.cs: RunAbilityEffect 656-659, 714-717, 744-747
-- describe: Describe.cs: SpellSentence 1208-1216, EffectClause 389-392, TriggerWhat 1097-1148
+- load: Dsl.cs: TryEffectList 1421-1424, 1459-1462, TrySpellEffect 2798-2802, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06Tables.cs: Build 562-565, 626-631; +5
+- rules: Engine.cs: LegalTargetOptions 3734-3788, ResolveTop 4702-4705, 4936-4939, SpellTargetSelector 3694-3711, ValidateTarget 3845-3848; EngineActivated.cs: RunAbilityEffect 657-660, 715-718, 745-748
+- describe: Describe.cs: SpellSentence 1218-1226, EffectClause 399-402, TriggerWhat 1107-1158
 - tests: BCards.cs: Lose 36; CheckCard.cs: SmokeSpell 2437-2440, 2454-2457; D1SbaBatchTests.cs: Mine 24-41; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +14
 
 ## effect moveZone
-- load: Dsl.cs: TryTrigger 2197-2201, 2275-2278, 2282-2314, 2326-2331, 2362-2365, TryEffectList 1424-1438, TryAbilityEffect 1746-1749, 1758-1761, 1766-1772, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06.cs: Effects 1157-1160, 1164-1167, 1174-1177; DslV06Tables.cs: Build 562-565, 623-628, 665-671, 685-689, ZoneReturnsManifest 1703-1742; +21
-- rules: AbilityShapes.cs: Lower 223-226; Engine.cs: ResolveTop 4616-4619, 5054-5057, SpellTargetSelector 3688-3705, LegalTargetOptions 3728-3781; EngineActivated.cs: RunAbilityEffect 645-648, 666-669; EngineDiscard.cs: SubmitChooseObjects 183-199; EngineLists.cs: TryRunListEffect 47-50, 73-76, 83-86, 90-93, OptionalPossible 20-41; +3
-- describe: Describe.cs: EffectClause 332-335, 354-371, 381-384, EffectSentences 208-232, ReplacementSentence 855-909, SpellSentence 1223-1226
-- tests: CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +72
+- load: Dsl.cs: TryTrigger 2200-2204, 2278-2281, 2285-2317, 2329-2334, 2365-2368, TryEffectList 1427-1441, TryAbilityEffect 1749-1752, 1761-1764, 1769-1775, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149; DslV06.cs: Effects 1161-1164, 1168-1171, 1178-1181; DslV06Tables.cs: Build 565-568, 626-631, 668-674, 688-692, ZoneReturnsManifest 1708-1747; +21
+- rules: AbilityShapes.cs: Lower 223-226; Engine.cs: ResolveTop 4626-4629, 5066-5069, SpellTargetSelector 3694-3711, LegalTargetOptions 3734-3788; EngineActivated.cs: RunAbilityEffect 646-649, 667-670; EngineDiscard.cs: SubmitChooseObjects 183-199; EngineLists.cs: TryRunListEffect 47-50, 73-76, 83-86, 90-93, OptionalPossible 20-41; +3
+- describe: Describe.cs: EffectClause 342-345, 364-381, 391-394, EffectSentences 218-242, ReplacementSentence 865-919, SpellSentence 1233-1236
+- tests: AuraTests.cs: Build 32-72; CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +74
 
 ## effect mustBlock
-- load: Dsl.cs: TryTriggerEffect 2501-2504, 2513-2517, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06Tables.cs: Build 527-530, 624-627, 665-668
-- rules: AbilityShapes.cs: Lower 229-232; Engine.cs: ResolveTop 4625-4628; EngineActivated.cs: RunAbilityEffect 822-829
-- describe: Describe.cs: TriggerWhat 1097-1148, EffectClause 339-342
+- load: Dsl.cs: TryTriggerEffect 2504-2507, 2516-2520, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06Tables.cs: Build 530-533, 627-630, 668-671
+- rules: AbilityShapes.cs: Lower 229-232; Engine.cs: ResolveTop 4635-4638; EngineActivated.cs: RunAbilityEffect 823-830
+- describe: Describe.cs: TriggerWhat 1107-1158, EffectClause 349-352
 - tests: Batch4BlockTests.cs: HookTrigger 21-23
 
 ## effect pay
-- load: Dsl.cs: EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, ListWordOf 1503-1515, TryEffectList 1442-1445, TryTrigger 2202-2205; DslV06.cs: Effects 1153-1156; DslV06Tables.cs: Build 581-584, 624-627, 665-668, ToManifest 1219-1225; +1
-- rules: EngineActivated.cs: RunAbilityEffect 664-667, 672-675; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE8b.cs: PayOf 63-70, WhenPaidOf 77-90; EngineLists.cs: OptionalPossible 20-41; EngineWard.cs: IsPayment 67
-- describe: Describe.cs: EffectClause 378-386
+- load: Dsl.cs: EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, ListWordOf 1506-1518, TryEffectList 1445-1448, TryTrigger 2205-2208; DslV06.cs: Effects 1157-1160; DslV06Tables.cs: Build 584-587, 627-630, 668-671, ToManifest 1224-1230; +1
+- rules: EngineActivated.cs: RunAbilityEffect 665-668, 673-676; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE8b.cs: PayOf 63-70, WhenPaidOf 77-90; EngineLists.cs: OptionalPossible 20-41; EngineWard.cs: IsPayment 67
+- describe: Describe.cs: EffectClause 388-396
 - tests: BatchE8bTests.cs: Test_E8b_Mutations_LoaderAgreesWithTheManifestOracle 970-995; CardTextTests.cs: Test_CardText_GrantedAbility_MenuTargetAndStack 70-111
 
 ## effect preventDamage
-- load: Dsl.cs: TryReplacement 3338-3341, 3513-3517, TryAbilityEffect 1908-1916, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, EffectMovesLibraryCard 90-119; DslV06Tables.cs: Build 566-569, 625-628, 685-688; +3
-- rules: AbilityShapes.cs: Lower 225-228; EngineActivated.cs: RunAbilityEffect 819-822, 828-831
-- describe: Describe.cs: EffectClause 338-341, 420-423, ReplacementSentence 855-909
-- tests: FuzzTests.cs: ValidateState 289-296, 330-333; HardeningTests.cs: Test_Capabilities_InsteadPairingsRoundTrip 253-256, 275-278, 292-298; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +47
+- load: Dsl.cs: TryReplacement 3341-3344, 3516-3520, TryAbilityEffect 1911-1919, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, EffectMovesLibraryCard 90-119; DslV06Tables.cs: Build 569-572, 628-631, 688-691; +3
+- rules: AbilityShapes.cs: Lower 225-228; EngineActivated.cs: RunAbilityEffect 820-823, 829-832
+- describe: Describe.cs: EffectClause 348-351, 430-433, ReplacementSentence 865-919
+- tests: FuzzTests.cs: ValidateState 296-303, 337-340; HardeningTests.cs: Test_Capabilities_InsteadPairingsRoundTrip 253-256, 275-278, 292-298; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +47
 
 ## effect proliferate
-- load: Dsl.cs: EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TryAbilityEffect 1772-1775; DslV06Tables.cs: Build 554-557, 625-628, 682-688
-- rules: EngineActivated.cs: RunAbilityEffect 660-663; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE9b.cs: SubmitProliferate 93-113
-- describe: Describe.cs: EffectClause 379-382
+- load: Dsl.cs: EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TryAbilityEffect 1775-1778; DslV06Tables.cs: Build 557-560, 628-631, 685-691
+- rules: EngineActivated.cs: RunAbilityEffect 661-664; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineE9b.cs: SubmitProliferate 93-113
+- describe: Describe.cs: EffectClause 389-392
 
 ## effect pump
-- load: Dsl.cs: TryTriggerEffect 2542-2554, 2562-2570, TryAbilityEffect 1896-1900, TryEffectList 1460-1467, TrySpellEffect 2900-2903, 2907-2910, TryStatic 3110-3113, 3176-3179, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169; DslV06Tables.cs: Build 589-592, 623-628, 665-668, 779-782; +21
-- rules: AbilityShapes.cs: Lower 217-223, 227-230; Engine.cs: ResolveTop 4784-4787, 5024-5027, LegalTargetOptions 3728-3781, SpellTargetSelector 3688-3705, ValidateTarget 3811-3814; EngineActivated.cs: AbilityAsSpell 128-140, CreateResolutionEffect 925-982, RunAbilityEffect 813-816
-- describe: Describe.cs: EffectClause 331-334, 406-409, SpellSentence 1207-1210, StaticSentence 683-742, TriggerWhat 1097-1148
+- load: Dsl.cs: TryTriggerEffect 2545-2557, 2565-2573, TryAbilityEffect 1899-1903, TryEffectList 1463-1470, TrySpellEffect 2903-2906, 2910-2913, TryStatic 3113-3116, 3179-3182, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169; DslV06Tables.cs: Build 592-595, 626-631, 668-671, 783-786; +21
+- rules: AbilityShapes.cs: Lower 217-223, 227-230; Engine.cs: ResolveTop 4794-4797, 5036-5039, LegalTargetOptions 3734-3788, SpellTargetSelector 3694-3711, ValidateTarget 3819-3822; EngineActivated.cs: AbilityAsSpell 128-140, CreateResolutionEffect 926-983, RunAbilityEffect 814-817
+- describe: Describe.cs: EffectClause 341-344, 416-419, SpellSentence 1217-1220, StaticSentence 693-752, TriggerWhat 1107-1158
 - tests: CheckCard.cs: AssertStaticsLive 2133-2139, 2143-2146, 2176-2179; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; ComputedAmountTests.cs: Test_CA_Manifest_And_OracleGrid 386-412; ReplayTests.cs: Test_Replay_Pre029PumpEntriesFold 125-168; +35
 
 ## effect reflexive
-- load: Dsl.cs: TryTrigger 2202-2205, 2213-2218, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, ListWordOf 1503-1515, NonStringEnumField 1654-1657, TryEffectList 1443-1446; DslV06.cs: Effects 1154-1157; DslV06Tables.cs: Build 535-538, 624-627, 665-668; +4
-- rules: Engine.cs: ResolveTop 4562-4565; EngineActivated.cs: RunAbilityEffect 672-675; EngineE8b.cs: QueueReflexive 265-269, WhenPaidOf 77-90
-- describe: Describe.cs: EffectClause 382-386, TriggerWhat 1097-1148
+- load: Dsl.cs: TryTrigger 2205-2208, 2216-2221, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, ListWordOf 1506-1518, NonStringEnumField 1657-1660, TryEffectList 1446-1449; DslV06.cs: Effects 1158-1161; DslV06Tables.cs: Build 538-541, 627-630, 668-671; +4
+- rules: Engine.cs: ResolveTop 4572-4575; EngineActivated.cs: RunAbilityEffect 673-676; EngineE8b.cs: QueueReflexive 265-269, WhenPaidOf 77-90
+- describe: Describe.cs: EffectClause 392-396, TriggerWhat 1107-1158
 - tests: Batch4ThorinTests.cs: Test_B4_Thorin_AlreadyAttached_DoesNotCount 152-160, Test_B4_Thorin_AttachTwo_Reflexive 124-138, Test_B4_Thorin_Loader 108-121; BatchE8aRowTests.cs: Test_E8a_Row10_NotDelayed_NotReflexive 638-651; +4
 
 ## effect rollDice
-- load: Dsl.cs: TryAbilityEffect 1805-1808, 1889-1897, TryTriggerEffect 2594-2597, 2603-2607, TryEffectList 1468-1477, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedEffectNodes 202-203; DslV06.cs: DiceResults 1245-1291; DslV06Tables.cs: Build 569-572, 623-628, 666-669, 686-689; +9
-- rules: AbilityShapes.cs: Lower 186-189; Engine.cs: ResolveTop 4775-4778; EngineActivated.cs: RunAbilityEffect 635-638, 679-682; EngineAffordable.cs: PlanSources 100-155; EngineDice.cs: RollDiceNow 20-34; EngineEventAmounts.cs: RollWithMana 70-73
-- describe: Describe.cs: EffectClause 422-427, TriggerWhat 1097-1148
-- preview: EnginePreview.cs: SandboxDropsTrigger 164-176
+- load: Dsl.cs: TryAbilityEffect 1808-1811, 1892-1900, TryTriggerEffect 2597-2600, 2606-2610, TryEffectList 1471-1480, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedEffectNodes 202-203; DslV06.cs: DiceResults 1249-1295; DslV06Tables.cs: Build 572-575, 626-631, 669-672, 689-692; +9
+- rules: AbilityShapes.cs: Lower 186-189; Engine.cs: ResolveTop 4785-4788; EngineActivated.cs: RunAbilityEffect 636-639, 680-683; EngineAffordable.cs: PlanSources 100-155; EngineDice.cs: RollDiceNow 20-34; EngineEventAmounts.cs: RollWithMana 70-73
+- describe: Describe.cs: EffectClause 432-437, TriggerWhat 1107-1158
+- preview: EnginePreview.cs: SandboxDropsTrigger 165-177
 - tests: Batch6bTests.cs: Hammer 56-60, Roll 33; DelayedLimitTests.cs: Test_Delayed_OptionalAndSearch_NamedRejections 21-49; DiceTests.cs: Test_DX_Loader_Versions_Oracle_CheckCard 174-212; +3
 
 ## effect sacrifice
-- load: Dsl.cs: TryTrigger 2266-2273, TryTriggerEffect 2528-2536, ActivatedCostKinds 184, DelayedEffectsNotImplemented 398, EffectMovesLibraryCard 90-119, NonStringEnumField 1662-1665; DslV06.cs: ZoneReturnActivated 303-319; DslV06Tables.cs: Build 428-431, 544-547, 624-627, 683-686, 744-747; +11
-- rules: Engine.cs: ResolveTop 4727-4730; EngineActivated.cs: RunAbilityEffect 645-648; EngineE9b.cs: IsPlayerSacrifice 18; EngineLists.cs: TryRunListEffect 55-60, OptionalPossible 20-41
-- describe: Describe.cs: EffectClause 352-356, TriggerWhat 1097-1148
-- tests: AeEquipmentTests.cs: Cards 33-46; BatchE9bTests.cs: Test_E9b_Michiko_Refusals 280-295; TokenTriggerTests.cs: Test_TT_Loader_VersionsShapesAndOracle 146-183; WardTests.cs: Test_Ward_SomeoneLeavesWhileItIsPaid 369-393; +25
+- load: Dsl.cs: TryTrigger 2269-2276, TryTriggerEffect 2531-2539, ActivatedCostKinds 184, DelayedEffectsNotImplemented 398, EffectMovesLibraryCard 90-119, NonStringEnumField 1665-1668; DslV06.cs: ZoneReturnActivated 307-323; DslV06Tables.cs: Build 431-434, 547-550, 627-630, 686-689, 748-751; +11
+- rules: Engine.cs: ResolveTop 4737-4740; EngineActivated.cs: RunAbilityEffect 646-649; EngineE9b.cs: IsPlayerSacrifice 18; EngineLists.cs: TryRunListEffect 55-60, OptionalPossible 20-41
+- describe: Describe.cs: EffectClause 362-366, TriggerWhat 1107-1158
+- tests: AeEquipmentTests.cs: Cards 33-46; BatchE9bTests.cs: Test_E9b_Michiko_Refusals 280-295; TokenTriggerTests.cs: Test_TT_Loader_VersionsShapesAndOracle 146-183; WardTests.cs: Test_Ward_SomeoneLeavesWhileItIsPaid 369-393; +26
 
 ## effect scry
-- load: Dsl.cs: TryEffectList 1405-1408, 1418-1421, 1449-1452, EffectMovesLibraryCard 90-119, ParseCard 1225-1228, ReadsHiddenOrRandom 124-149, TryTrigger 2247-2250; DslV06.cs: Effects 1196-1199; DslV06Tables.cs: Build 552-555, 623-627, 633-638, 664-671, ComputedAmountSlots 933-938
-- rules: EngineActivated.cs: RunAbilityEffect 648-651; EngineConvoke.cs: Of 220-226; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineLists.cs: TryRunListEffect 71-74; EngineScry.cs: SubmitScry 39-58
-- describe: Describe.cs: EffectClause 385-388
+- load: Dsl.cs: TryEffectList 1408-1411, 1421-1424, 1452-1455, EffectMovesLibraryCard 90-119, ParseCard 1225-1228, ReadsHiddenOrRandom 124-149, TryTrigger 2250-2253; DslV06.cs: Effects 1200-1203; DslV06Tables.cs: Build 555-558, 626-630, 636-641, 667-674, ComputedAmountSlots 937-942
+- rules: EngineActivated.cs: RunAbilityEffect 649-652; EngineConvoke.cs: Of 215-221; EngineDiscard.cs: RecheckEffectChoiceAfterLeave 204-228; EngineLists.cs: TryRunListEffect 71-74; EngineScry.cs: SubmitScry 39-58
+- describe: Describe.cs: EffectClause 395-398
 - tests: Batch6a4Tests.cs: Test_B6a4_Checker_Refusals 372-391, Scry 24, Test_B6a4_Scry_HiddenFromOtherSeats 208-230; E6cCheckerTests.cs: Test_E6c_Manifest_SpellScryImplemented 70-78; +7
 
 ## effect search
-- load: Dsl.cs: ParseCard 1199-1202, 1217-1224, TryEffectList 1417-1420, 1445-1448, 1481-1484, TryAbilityEffect 1752-1759, TryTriggerEffect 2606-2614, DelayedEffectsNotImplemented 398, EffectMovesLibraryCard 90-119, ListWordOf 1503-1515; DslV06Tables.cs: Build 203-206, 230-239, 257-260, 598-607, 623-628 (+3); +4
-- rules: Engine.cs: ResolveTop 4658-4661, 4819-4822; EngineActivated.cs: RunAbilityEffect 635-638, 687-690, RunAbilityEffects 591-621
-- describe: Describe.cs: EffectClause 418-422, SpellSentence 1233-1236, TriggerWhat 1097-1148
-- tests: B2TriggerTests.cs: Ramp 54; BatchE7aTests.cs: Test_E7a_OlderVersionAndRefusals 553-570; CheckCard.cs: SmokeSpell 2284-2287, 2296-2299; JTests.cs: Search 95-97; +19
+- load: Dsl.cs: ParseCard 1199-1202, 1217-1224, TryEffectList 1420-1423, 1448-1451, 1484-1487, TryAbilityEffect 1755-1762, TryTriggerEffect 2609-2617, DelayedEffectsNotImplemented 398, EffectMovesLibraryCard 90-119, ListWordOf 1506-1518; DslV06Tables.cs: Build 203-206, 230-240, 258-261, 601-610, 626-631 (+3); +4
+- rules: Engine.cs: ResolveTop 4668-4671, 4831-4834; EngineActivated.cs: RunAbilityEffect 636-639, 688-691, RunAbilityEffects 592-622
+- describe: Describe.cs: EffectClause 428-432, SpellSentence 1243-1246, TriggerWhat 1107-1158
+- tests: AuraTests.cs: Build 32-72; B2TriggerTests.cs: Ramp 54; CheckCard.cs: SmokeSpell 2284-2287, 2296-2299; JTests.cs: Search 95-97; +20
 
 ## effect skip
-- load: Dsl.cs: InsteadPairings 574-587, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522, TryReplacement 3347-3350; DslV06Tables.cs: Build 567-570
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: InsteadPairings 574-587, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522, TryReplacement 3350-3353; DslV06Tables.cs: Build 570-573
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: BCards.cs: Replacements 93-103; CheckCard.cs: ProbeReplacementLive 1426-1468; CombatShieldTests.cs: Test_CombatShield_RejectsBadPairings 216-236; ReplacementTests.cs: Test_Replacement_RejectUnknownsWhileRules 257-280; +33
 
 ## effect tap
-- load: Dsl.cs: TryAbilityEffect 1918-1923, TryTrigger 2256-2259, 2263-2266, ActivatedCostKinds 184, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, ActivatedShapes 408, Costs 451; DslV06Tables.cs: Build 426-429, 595-598, 624-628, 665-668, 683-686 (+1); +16
-- rules: EngineActivated.cs: RunAbilityEffect 844-848, AbilityAsSpell 128-140; EngineLists.cs: TryRunListEffect 51-54
-- describe: Describe.cs: EffectClause 413-417
-- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Test_E9b_Hammers_Refusals 433-451; CardsJson.cs: Json 30-33, 66-69, 102-105, 138-141, 174-177 (+1); HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +40
+- load: Dsl.cs: TryAbilityEffect 1921-1926, TryTrigger 2259-2262, 2266-2269, ActivatedCostKinds 184, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, ActivatedShapes 408, Costs 451; DslV06Tables.cs: Build 429-432, 598-601, 627-631, 668-671, 686-689 (+1); +16
+- rules: EngineActivated.cs: RunAbilityEffect 845-849, AbilityAsSpell 128-140; EngineLists.cs: TryRunListEffect 51-54
+- describe: Describe.cs: EffectClause 423-427
+- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Test_E9b_Hammers_Refusals 433-451; CardsJson.cs: Json 30-33, 66-69, 102-105, 138-141, 174-177 (+1); HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +41
 
 ## effect transform
-- load: Dsl.cs: TryTriggerEffect 2535-2543, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06Tables.cs: Build 545-548, 624-627
-- rules: Engine.cs: ResolveTop 4715-4718; Events.cs: ApplyTriggerPlaced 914-930
-- describe: Describe.cs: TriggerWhat 1097-1148
+- load: Dsl.cs: TryTriggerEffect 2538-2546, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TriggerEffectNodes 84; DslV06Tables.cs: Build 548-551, 627-630
+- rules: Engine.cs: ResolveTop 4725-4728; Events.cs: ApplyTriggerPlaced 953-969
+- describe: Describe.cs: TriggerWhat 1107-1158
 - tests: B3FacesTests.cs: TransformOnTwo 17-18; PreviewTests.cs: Test_PS15_ReadsHiddenOrRandom_EveryEffectClassified 454-463
 
 ## effect unattach
-- load: DslV06Tables.cs: Build 594-597, 623-628, 785-788
+- load: DslV06Tables.cs: Build 597-600, 626-631, 789-792
 - rules: EngineAttach.cs: UnattachObject 35-39
 - tests: V06GridTests.cs: Test_V06_Ablation_OtherLies_EachCaught 317-343
 
 ## effect untap
-- load: Dsl.cs: TryTriggerEffect 2477-2486, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TryTrigger 2171-2174, 2352-2355, ActivatedCostKinds 184, SpellGroupNodes 306, TriggerEffectNodes 84; DslV06Tables.cs: Build 427-430, 530-533, 623-627, 635-638, 665-668 (+2); +5
-- rules: Engine.cs: ResolveTop 4619-4622; EngineActivated.cs: RunAbilityEffect 684-687; EngineExtraCombat.cs: ResolveExtraCombat 13-19
-- describe: Describe.cs: TriggerWhat 1097-1148, EffectClause 425-428
+- load: Dsl.cs: TryTriggerEffect 2480-2489, EffectMovesLibraryCard 90-119, ReadsHiddenOrRandom 124-149, TryTrigger 2174-2177, 2355-2358, ActivatedCostKinds 184, SpellGroupNodes 306, TriggerEffectNodes 84; DslV06Tables.cs: Build 430-433, 533-536, 626-630, 638-641, 668-671 (+2); +5
+- rules: Engine.cs: ResolveTop 4629-4632; EngineActivated.cs: RunAbilityEffect 685-688; EngineExtraCombat.cs: ResolveExtraCombat 13-19
+- describe: Describe.cs: TriggerWhat 1107-1158, EffectClause 435-438
 - tests: BCards.cs: Untap 26; Batch4CombatTests.cs: GloveTrigger 19-21; Batch6bTests.cs: Glory 38-39; ManaDiceCountTests.cs: Build 30-55
 
 ## instead addDamage
-- load: Dsl.cs: TryReplacement 3413-3416, 3513-3517, DefinedInsteadNodes 523, InsteadNodes 522, InsteadNodesSince 527, InsteadPairings 574-587
-- rules: Effects.cs: TryApplyOne 1842-1845, 1850-1853, CandidatesFor 1611-1614
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: TryReplacement 3416-3419, 3516-3520, DefinedInsteadNodes 523, InsteadNodes 522, InsteadNodesSince 527, InsteadPairings 574-587
+- rules: Effects.cs: TryApplyOne 1864-1867, 1872-1875, CandidatesFor 1633-1636
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: Batch4DamageTests.cs: RedirectShield 340-360, TorbranAbility 23-24, TorbranProtection 301-313, TorbranRedirect 320-331; +7
 
 ## instead choose
-- load: Dsl.cs: TryEntryReplacement 3564-3567, 3575-3580, 3596-3599, CopyNewTargets 598, DefinedInsteadNodes 523, EntryBatch3Nodes 541, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 582-585, 623-627, 635-638, 665-668; +5
-- rules: Effects.cs: TryApplyOne 1726-1729, 1739-1742, TokenEntering 1526-1562; Engine.cs: ResolveTop 5153-5158; EngineE8b.cs: ChosenOnEntryToo 44-60, UnboundChosen 25-40; EngineE9a.cs: NeverChosen 28-55
-- describe: Describe.cs: SpellSentence 1236-1239
-- tests: B3EntryTests.cs: ChooseGear 46-47, Incubator 48-51, Test_B3_Entry_ChosenReference_Loader 402-415; CopyTests.cs: Test_Copy_ChooseAndTokenBind 164-189; +24
+- load: Dsl.cs: TryEntryReplacement 3567-3570, 3578-3583, 3599-3602, CopyNewTargets 598, DefinedInsteadNodes 523, EntryBatch3Nodes 541, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 585-588, 626-630, 638-641, 668-671; +5
+- rules: Effects.cs: TryApplyOne 1748-1751, 1761-1764, TokenEntering 1548-1584; Engine.cs: ResolveTop 5165-5170; EngineE8b.cs: ChosenOnEntryToo 44-60, UnboundChosen 25-40; EngineE9a.cs: NeverChosen 28-55
+- describe: Describe.cs: SpellSentence 1246-1249
+- tests: AuraTests.cs: AsEnters 25; B3EntryTests.cs: ChooseGear 46-47, Incubator 48-51; CopyTests.cs: Test_Copy_ChooseAndTokenBind 164-189; +25
 
 ## instead createToken
-- load: Dsl.cs: TryEffectList 1405-1410, 1451-1454, TryReplacement 3396-3399, 3504-3507, 3513-3516, TryAbilityEffect 1805-1808, 1813-1816, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 506-509, 623-628, 666-669, 685-688, 784-787; +12
-- rules: Effects.cs: TryApplyOne 1791-1799, 1832-1841, CandidatesFor 1599-1602, 1610-1613; Engine.cs: RunEmission 805-824
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: BatchE8aRowTests.cs: Test_E8a_Row9_LoaderOracleDescribe 75-87; CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +43
+- load: Dsl.cs: TryEffectList 1408-1413, 1454-1457, TryReplacement 3399-3402, 3507-3510, 3516-3519, TryAbilityEffect 1808-1811, 1816-1819, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 509-512, 626-631, 669-672, 688-691, 788-791; +12
+- rules: AuraRules.cs: Manifest 23-29, Refusals 49-82; Effects.cs: TryApplyOne 1813-1821, 1854-1863, CandidatesFor 1621-1624, 1632-1635; Engine.cs: RunEmission 808-827
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: BatchE8aRowTests.cs: Test_E8a_Row9_LoaderOracleDescribe 75-87; CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; +45
 
 ## instead draw
-- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1405-1408, 1418-1421, 1454-1457, TryReplacement 3363-3366, 3372-3375, 3513-3516, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 547-550, 623-628, BuildConstraints 826-829, 865-868, 879-882; +10
-- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1772-1775, 1783-1791, 1812-1821, CandidatesFor 1595-1601, 1608-1611; Engine.cs: RunEmission 805-824; EngineConvoke.cs: CountOf 196, Of 220-226
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1408-1411, 1421-1424, 1457-1460, TryReplacement 3366-3369, 3375-3378, 3516-3519, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 550-553, 626-631, BuildConstraints 830-833, 869-872, 883-886; +10
+- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1794-1797, 1805-1813, 1834-1843, CandidatesFor 1617-1623, 1630-1633; Engine.cs: RunEmission 808-827; EngineConvoke.cs: CountOf 191, Of 215-221
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: CardsJson.cs: Json 262-265, 299-302, 323-326, 421-424, 435-438 (+8); CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; InsteadDrawGainTests.cs: Test_Instead_LoaderPairings 343-370; +111
 
 ## instead enterAsCopy
-- load: Dsl.cs: TryEntryReplacement 3564-3567, 3581-3584, 3596-3599, DefinedInsteadNodes 523, EntryBatch3Nodes 541, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587
-- rules: Effects.cs: CopyEntryOf 1452-1453, SelfEntries 1317-1334
+- load: Dsl.cs: TryEntryReplacement 3567-3570, 3584-3587, 3599-3602, DefinedInsteadNodes 523, EntryBatch3Nodes 541, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587
+- rules: Effects.cs: CopyEntryOf 1474-1475, SelfEntries 1339-1356
 - tests: B3EntryTests.cs: Masterwork 39-40, Mimic 41-42; CheckCard.cs: ValidateEntryReplacements 1184-1217; CrossKindInsteadTests.cs: Test_CrossKind_ManifestFlip 473-484; +3
 
 ## instead enterTapped
-- load: Dsl.cs: EntryReplacements 746-777, DefinedInsteadNodes 523, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587, TryEntryReplacement 3555-3558; DslV06Tables.cs: Build 556-559
-- rules: Effects.cs: Describe 1381-1384, SelfEntries 1317-1334, TryApplyOne 1743-1746; PlayerApi.cs: AlwaysEntersTapped 345-348
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: B3EntryTests.cs: Authority 29-32; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413, FuzzLoad 421-432; CheckCard.cs: ValidateEntryReplacements 1184-1217; +21
+- load: Dsl.cs: EntryReplacements 746-777, DefinedInsteadNodes 523, EntryNodes 540, InsteadNodes 522, InsteadPairings 574-587, TryEntryReplacement 3558-3561; DslV06Tables.cs: Build 559-562
+- rules: Effects.cs: Describe 1403-1406, SelfEntries 1339-1356, TryApplyOne 1765-1768; PlayerApi.cs: AlwaysEntersTapped 345-348
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: AuraTests.cs: Build 32-72; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413, FuzzLoad 421-432; CheckCard.cs: ValidateEntryReplacements 1184-1217; +22
 
 ## instead enterUntapped
 - load: Dsl.cs: DefinedInsteadNodes 523, EntryNodes 540, EntryReplacements 746-777, InsteadNodes 522, InsteadPairings 574-587
-- rules: Effects.cs: Describe 1381-1384, TryApplyOne 1745-1748
-- describe: Describe.cs: ReplacementSentence 855-909
+- rules: Effects.cs: Describe 1403-1406, TryApplyOne 1767-1770
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: C1Tests.cs: Flip 46, Test_C1_Manifest_EntryReplacements 434-445; CheckCard.cs: ValidateEntryReplacements 1184-1217; CrossKindInsteadTests.cs: Test_CrossKind_ManifestFlip 473-484; +6
 
 ## instead enterWithCounters
-- load: Dsl.cs: TryEntryReplacement 3563-3570, DefinedInsteadNodes 523, EntryNodes 540, EntryReplacements 746-777, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 557-560
-- rules: Effects.cs: TryApplyOne 1747-1754, Describe 1381-1384
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: TryEntryReplacement 3566-3573, DefinedInsteadNodes 523, EntryNodes 540, EntryReplacements 746-777, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 560-563
+- rules: Effects.cs: TryApplyOne 1769-1776, Describe 1403-1406
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: B3EntryTests.cs: Hatch 36, TwoGear 44-45; C1Tests.cs: FuzzLoad 421-432, Test_C1_Loader_NamedRejections 381-413; +9
 
 ## instead gainLife
-- load: Dsl.cs: TryReplacement 3363-3366, 3374-3377, 3383-3386, 3513-3516, TryEffectList 1418-1421, 1455-1458, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522; DslV06Tables.cs: Build 558-561, 623-628; +7
-- rules: Effects.cs: TryApplyOne 1822-1831, 1903-1906, 1910-1916, CandidatesFor 1609-1612, 1618-1621; Engine.cs: RunEmission 805-824; EngineConvoke.cs: CountOf 196, Of 220-226
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1426-1468; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +83
+- load: Dsl.cs: TryReplacement 3366-3369, 3377-3380, 3386-3389, 3516-3519, TryEffectList 1421-1424, 1458-1461, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522; DslV06Tables.cs: Build 561-564, 626-631; +7
+- rules: Effects.cs: TryApplyOne 1844-1853, 1925-1928, 1932-1938, CandidatesFor 1631-1634, 1640-1643; Engine.cs: RunEmission 808-827; EngineConvoke.cs: CountOf 191, Of 215-221
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: BatchE8aRowTests.cs: Extra 17-33; CheckCard.cs: ProbeReplacementLive 1426-1468; InsteadDrawGainTests.cs: Test_Instead_DoublingVsFlatOrders 463-504, Test_Instead_LoaderPairings 343-370; +85
 
 ## instead lifeFloor
-- load: Dsl.cs: TryReplacement 3422-3425, 3513-3517, DefinedInsteadNodes 523, InsteadNodes 522, InsteadNodesSince 527, InsteadPairings 574-587
-- rules: Effects.cs: LifeFloorStage 2146-2165
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: TryReplacement 3425-3428, 3516-3520, DefinedInsteadNodes 523, InsteadNodes 522, InsteadNodesSince 527, InsteadPairings 574-587
+- rules: Effects.cs: LifeFloorStage 2168-2187
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: Batch4DamageTests.cs: WorshipAbility 25-27; CrossKindInsteadTests.cs: Test_CrossKind_ManifestFlip 473-484; HardeningTests.cs: Test_Capabilities_InsteadPairingsRoundTrip 235-238; InsteadDrawGainTests.cs: Test_Instead_ManifestFlip 372-382; +3
 
 ## instead moveZone
-- load: Dsl.cs: TryTrigger 2275-2278, 2288-2291, 2298-2301, 2311-2314, TryEffectList 1424-1434, NonStringEnumField 1663-1672, TryReplacement 3354-3357, 3514-3517; DslV06.cs: Effects 1157-1160, 1164-1167, 1174-1177, ZoneReturnShape 1348-1401; DslV06Tables.cs: Build 562-565, 623-628, 665-671, 685-689, ZoneReturnsManifest 1703-1742; +18
-- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1761-1764, 1768-1771, CandidatesFor 1591-1594; Engine.cs: SteppedKind 387-393; EngineE8b.cs: IsPutBack 105-112
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +69
+- load: Dsl.cs: TryTrigger 2278-2281, 2291-2294, 2301-2304, 2314-2317, TryEffectList 1427-1437, NonStringEnumField 1666-1675; DslV06.cs: Effects 1161-1164, 1168-1171, 1178-1181, ReduceEffects 1648-1680, ZoneReturnShape 1353-1406; DslV06Tables.cs: Build 565-568, 626-631, 668-674, 688-692, ZoneReturnsManifest 1708-1747; +18
+- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1783-1786, 1790-1793, CandidatesFor 1613-1616; Engine.cs: SteppedKind 388-394; EngineAura.cs: Entry 53-80; EngineE8b.cs: IsPutBack 105-112
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: AuraTests.cs: Build 32-72; CommandZoneTests.cs: Docs 27-47; ETests.cs: Test_SliceE_111_8_Approximation_NoShippedDoubleMove 208-226; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +71
 
 ## instead preventDamage
-- load: Dsl.cs: TryReplacement 3338-3341, 3513-3517, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 566-569, 625-628, 685-688; +1
-- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1865-1868, 1882-1891, CandidatesFor 1607-1610, ProtectionEntries 1351-1360; EngineActivated.cs: RunAbilityEffect 831-834; EngineCastChoices.cs: CreateYouAndGroupShield 249-255
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: FuzzTests.cs: ValidateState 289-296; HardeningTests.cs: Test_Capabilities_InsteadPairingsRoundTrip 253-256, 275-278, 292-298; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +47
+- load: Dsl.cs: TryReplacement 3341-3344, 3516-3520, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522, InsteadPairings 574-587; DslV06Tables.cs: Build 569-572, 628-631, 688-691; +1
+- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1887-1890, 1904-1913, CandidatesFor 1629-1632, ProtectionEntries 1373-1382; EngineActivated.cs: RunAbilityEffect 832-835; EngineCastChoices.cs: CreateYouAndGroupShield 249-255
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: FuzzTests.cs: ValidateState 296-303; HardeningTests.cs: Test_Capabilities_InsteadPairingsRoundTrip 253-256, 275-278, 292-298; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255, Test_Replacement_RejectUnknownsWhileRules 257-280; +47
 
 ## instead skip
-- load: Dsl.cs: InsteadPairings 574-587, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522, TryReplacement 3347-3350; DslV06Tables.cs: Build 567-570
-- rules: Effects.cs: TryApplyOne 1755-1760, 1777-1782, 1897-1902, CandidatesFor 1590-1593, 1597-1600, 1613-1620
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: InsteadPairings 574-587, DefinedEffectNodes 202-203, DefinedInsteadNodes 523, InsteadNodes 522, TryReplacement 3350-3353; DslV06Tables.cs: Build 570-573
+- rules: Effects.cs: TryApplyOne 1777-1782, 1799-1804, 1919-1924, CandidatesFor 1612-1615, 1619-1622, 1635-1642
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: BCards.cs: Replacements 93-103; CheckCard.cs: ProbeReplacementLive 1426-1468; CombatShieldTests.cs: Test_CombatShield_RejectsBadPairings 216-236; ReplacementTests.cs: Test_Replacement_RejectUnknownsWhileRules 257-280; +33
 
 ## keyword bushido
-- load: DslV06Tables.cs: Build 391-394, 736-740, 779-782, BuildConstraints 873-878
+- load: DslV06Tables.cs: Build 394-397, 739-743, 783-786, BuildConstraints 877-882
 - tests: Batch5StaticTests.cs: Bu 17, Bushido 16; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274, Test_CT_Manifest_And_OracleGrid 278-306; +3
 
 ## keyword cant_attack
-- rules: Engine.cs: LegalAttackers 3041-3057, ValidateAttacker 3059-3074
-- describe: Describe.cs: KeywordSentence 826-833, StaticSentence 683-742
+- rules: Engine.cs: LegalAttackers 3047-3063, ValidateAttacker 3065-3080
+- describe: Describe.cs: KeywordSentence 836-843, StaticSentence 693-752
 
 ## keyword cant_be_blocked
 - load: Dsl.cs: KeywordsSince 371
-- rules: Engine.cs: WhyCantBlock 3176-3188
-- describe: Describe.cs: KeywordPhrase 800-822, KeywordSentence 826-833, StaticSentence 683-742
+- rules: Engine.cs: WhyCantBlock 3182-3194
+- describe: Describe.cs: KeywordPhrase 810-832, KeywordSentence 836-843, StaticSentence 693-752
 - tests: B1ProtectionTests.cs: Regalia 57, Test_B1_CantBeBlocked_Ward_AndLosesAllAbilities 384-404
 
 ## keyword cant_block
-- rules: Engine.cs: CanBlock 3121-3128
-- describe: Describe.cs: KeywordSentence 826-833, StaticSentence 683-742
+- rules: Engine.cs: CanBlock 3127-3134
+- describe: Describe.cs: KeywordSentence 836-843, StaticSentence 693-752
 - tests: ModesTests.cs: Extra 30-47
 
 ## keyword convoke
 - load: Dsl.cs: GrantableKeywords 643, KeywordsSince 371
 - rules: EngineConvoke.cs: TapRuleOf 24-25
-- tests: ConvokeTests.cs: Test_Convoke_Refusals 379-398, You 19
+- tests: ConvokeTests.cs: Test_Convoke_Refusals 379-398, You 19; PaymentReversalTests.cs: You 7
 
 ## keyword deathtouch
-- rules: Engine.cs: DealEffectDamagePausable 1235-1248, EmitCombatAttackers 3539-3542, EmitCombatBlockersFrom 3597-3618; EngineActivated.cs: DealAbilityDamage 986-1000
+- rules: Engine.cs: DealEffectDamagePausable 1238-1251, EmitCombatAttackers 3545-3548, EmitCombatBlockersFrom 3603-3624; EngineActivated.cs: DealAbilityDamage 987-1001
 - tests: B1GrantTests.cs: Deathtouch 22, Viper 26; CardsJson.cs: Json 615-618
 
 ## keyword defender
-- load: Dsl.cs: TryRuleStatic 1321-1380; DslV06Tables.cs: Build 713-716, 759-762
-- rules: Engine.cs: LegalAttackers 3041-3057, ValidateAttacker 3059-3074
+- load: Dsl.cs: TryRuleStatic 1324-1383; DslV06Tables.cs: Build 716-719, 763-766
+- rules: Engine.cs: LegalAttackers 3047-3063, ValidateAttacker 3065-3080
 - tests: Batch4AttackCostTests.cs: AttackCost 38-39, Test_B4_AttackCost_Loader_VersionGate_Sentences 85-106; Batch5StaticTests.cs: Test_B5_ManifestOracle_AgreesOnNewShapesAndPhyrexian 111-126; CardsJson.cs: Json 741-744; +2
 
 ## keyword double_strike
-- rules: Engine.cs: DealsThisStep 3414-3423, RecordFirstStepStrikers 3428-3439, ShouldSkipFirstStrike 3620-3638
-- tests: B1GrantTests.cs: Test_B1_Atarka_TriggerObjectGainsDoubleStrike 199-211, Atarka 27-28; B3FacesTests.cs: Four 16; B3PathOfMettleTests.cs: Four 16; +9
+- rules: Engine.cs: DealsThisStep 3420-3429, RecordFirstStepStrikers 3434-3445, ShouldSkipFirstStrike 3626-3644
+- tests: AuraTests.cs: Test_Aura_Reyav_And_WarchanterSkald 893-907; B1GrantTests.cs: Test_B1_Atarka_TriggerObjectGainsDoubleStrike 199-211, Atarka 27-28; B3FacesTests.cs: Four 16; +10
 
 ## keyword enchant
-- load: DslV06Tables.cs: Build 736-739, 781-784
-- tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274
+- load: DslV06Tables.cs: Build 202-205, 306-309, 739-748, 785-788, AllPositions 110-117, ToManifest 1132-1135
+- rules: EngineAura.cs: AuraTargetOptions 92-94
+- describe: Describe.cs: ToString 24-30
+- preview: EnginePreview.cs: Drive 393-396
+- tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; AuraTests.cs: Asked 102-109, Enchant 21, Test_Aura_Loader_Refusals 932-975; +3
 
 ## keyword equip
-- load: Dsl.cs: CostModifierKeywords 420; DslV06.cs: Ability 247-264, Reduce 1543-1546, Value 763-766; DslV06Tables.cs: Build 736-739, 780-783, BuildConstraints 808-811, GrantedKeywordAbilities 1559, GrantedKeywordAbilitiesSince 1562
-- rules: EngineAttach.cs: ResolveAttach 50-57
-- describe: Describe.cs: ActivatedSentence 142-164, CostModifierSentence 608-634, StaticSentence 683-742
-- tests: AeEquipmentTests.cs: Equip 89-95, Equipment 21-24, Test_AE_E2_Equip_BonusAndKeywordInCombat 115-135; CostModifierPart2Tests.cs: Test_CM2_Loader_ShapesAndRejections 295-334; +48
+- load: Dsl.cs: CostModifierKeywords 420; DslV06.cs: Ability 251-268, Reduce 1549-1552, Value 767-770; DslV06Tables.cs: Build 739-742, 784-787, BuildConstraints 812-815, GrantedKeywordAbilities 1564, GrantedKeywordAbilitiesSince 1567
+- rules: EngineAttach.cs: ResolveAttach 51-58
+- describe: Describe.cs: ActivatedSentence 152-174, CostModifierSentence 618-644, StaticSentence 693-752
+- tests: AeEquipmentTests.cs: Equip 89-95, Equipment 21-24, Test_AE_E2_Equip_BonusAndKeywordInCombat 115-135; CostModifierPart2Tests.cs: Test_CM2_Loader_ShapesAndRejections 295-334; +50
 
 ## keyword first_strike
-- rules: Engine.cs: DealsThisStep 3414-3423, RecordFirstStepStrikers 3428-3439, ShouldSkipFirstStrike 3620-3638
-- tests: B1ConditionTests.cs: Test_B1_While_YourTurn_QuickDrawKatana 87-106, Katana 31-32; B3CheckerTests.cs: Sejiri 67-69; B3FacesTests.cs: Four 16; +11
+- rules: Engine.cs: DealsThisStep 3420-3429, RecordFirstStepStrikers 3434-3445, ShouldSkipFirstStrike 3626-3644
+- tests: AuraTests.cs: Test_Aura_EtherealArmor_CountsItself 162-174; B1ConditionTests.cs: Test_B1_While_YourTurn_QuickDrawKatana 87-106, Katana 31-32; B3CheckerTests.cs: Sejiri 67-69; +12
 
 ## keyword flash
-- rules: Engine.cs: CanCastNow 3677-3682
+- rules: Engine.cs: CanCastNow 3683-3688
 - tests: B1GrantTests.cs: Armor 30-33; B1ProtectionTests.cs: Memorial 53-54; CardsJson.cs: Json 836-839; CheckCard.cs: CanCastAnyTime 307-308; +2
 
 ## keyword flying
-- rules: Engine.cs: WhyCantBlock 3176-3188
+- rules: Engine.cs: WhyCantBlock 3182-3194
 - tests: CopyTests.cs: Test_Copy_CloneExceptionsAndCounters 308-331, Test_Copy_CopyChainUnionsExceptions 392-419, Test_Copy_TokenCopiesACopy 938-964, Test_Copy_TokenRetiresOnDeath 902-936; +42
 
 ## keyword haste
 - rules: EngineActivated.cs: IsSummoningSick 146-158
-- tests: B1ConditionTests.cs: Test_B1_GraveyardStatic_Anger 131-153; Batch5ListTests.cs: Test_B5_Tempest_HasteAndDragonDamage 300-322; ManaDiceCountTests.cs: Test_E10_ArenaOfGlory_TwoSpells 526-540; ModesTests.cs: Extra 30-47; +21
+- tests: B1ConditionTests.cs: Test_B1_GraveyardStatic_Anger 131-153; Batch5ListTests.cs: Test_B5_Tempest_HasteAndDragonDamage 300-322; ManaDiceCountTests.cs: Test_E10_ArenaOfGlory_TwoSpells 526-540; ModesTests.cs: Extra 30-47; +23
 
 ## keyword hexproof
-- rules: AbilityShapes.cs: Lower 232-235; Engine.cs: WhyUntargetable 2816-2825
-- tests: B1ConditionTests.cs: Test_B1_While_HostLegendary_ChampionsHelm 67-84; Batch6bTests.cs: Test_B6b_Group_LockedAtResolution_LaterArrivalAndStolenUnaffected 151-177; Batch7bTests.cs: Test_B7b_RemoveKeywords_Shadowspear 271-301; ConvokeTests.cs: Test_Rescuer_SavesTheTarget_FollowsTheStatus 277-287; +30
+- rules: AbilityShapes.cs: Lower 232-235; Engine.cs: WhyUntargetable 2822-2831
+- tests: B1ConditionTests.cs: Test_B1_While_HostLegendary_ChampionsHelm 67-84; Batch6bTests.cs: Test_B6b_Group_LockedAtResolution_LaterArrivalAndStolenUnaffected 151-177; Batch7bTests.cs: Test_B7b_RemoveKeywords_Shadowspear 271-301; ConvokeTests.cs: Test_Rescuer_SavesTheTarget_FollowsTheStatus 277-287; +31
 
 ## keyword improvise
 - load: Dsl.cs: GrantableKeywords 643, KeywordsSince 371
 - rules: EngineConvoke.cs: TapRuleOf 24-25
-- tests: ConvokeTests.cs: Extra 33-50, Test_Convoke_Refusals 379-398
+- tests: ConvokeTests.cs: Extra 33-50, Test_Convoke_Refusals 379-398; PaymentReversalTests.cs: Cards 12-22, Test_Rv_G_RandomPayments 200-224
 
 ## keyword indestructible
-- rules: Engine.cs: ResolveTop 4749-4752, 4835-4838, 4965-4968, 4974-4977, ContinueMassDestroy 1099-1119, ResolveB2Effect 2056-2112, RunSbaOnce 4217-4220; EngineActivated.cs: RunAbilityEffect 722-725; EngineE9b.cs: RunDestroyGroup 141-153
+- rules: Engine.cs: ResolveTop 4759-4762, 4847-4850, 4977-4980, 4986-4989, ContinueMassDestroy 1102-1122, ResolveB2Effect 2062-2118, RunSbaOnce 4226-4229; EngineActivated.cs: RunAbilityEffect 723-726; EngineE9b.cs: RunDestroyGroup 141-153
 - tests: AttachToTargetTests.cs: Test_AT_Withstand_IndestructibleUntilEndOfTurn 173-196; B1GrantTests.cs: Test_B1_CelestialArmor_AttachThenGrant 216-244; Batch6bTests.cs: Test_B6b_BlacksmithsSkill_IfArtifactCreature 262-285; Batch7bTests.cs: Test_B7b_RemoveKeywords_Shadowspear 271-301; +24
 
 ## keyword lifelink
-- rules: Engine.cs: DealEffectDamagePausable 1235-1248, EmitCombatAttackers 3541-3544, EmitCombatBlockersFrom 3597-3618; EngineActivated.cs: DealAbilityDamage 986-1000
+- rules: Engine.cs: DealEffectDamagePausable 1238-1251, EmitCombatAttackers 3547-3550, EmitCombatBlockersFrom 3603-3624; EngineActivated.cs: DealAbilityDamage 987-1001
 - tests: B3CheckerTests.cs: Sejiri 67-69; BCards.cs: V06 40-63; BatchE8bTests.cs: Build 23-53, Test_E8b_Company 709-747; +3
 
 ## keyword livingWeapon
-- load: DslV06Tables.cs: Build 736-739, 784-787
+- load: DslV06Tables.cs: Build 739-742, 788-791
 - tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505
 
 ## keyword menace
-- rules: Engine.cs: MinimumBlockers 3134-3140
+- rules: Engine.cs: MinimumBlockers 3140-3146
 - tests: B3CheckerTests.cs: Brute 71; Batch4BlockTests.cs: Test_B4_GrapplingHook_MenaceAttacker_NeedsSecondBlocker 133-146; CardsJson.cs: Json 720-723; CheckCard.cs: Menace 898-899; +5
 
 ## keyword myriad
-- load: DslV06Tables.cs: Build 736-740, 783-786, BuildConstraints 876-879, GrantedKeywordAbilities 1559, PrintedKeywordAbilitiesSince 1561
+- load: DslV06Tables.cs: Build 739-743, 787-790, BuildConstraints 880-883, GrantedKeywordAbilities 1564, PrintedKeywordAbilitiesSince 1566
 - rules: EngineMyriad.cs: ResolveAttackingCopies 27-36
-- tests: Batch4MyriadTests.cs: Blade 20-22; BatchE9bTests.cs: Test_E9b_Hammers_Refusals 433-451, Build 24-50; V06GridTests.cs: Test_V06_KeywordExpansions_PassTheSameOracle 358-396
+- tests: AuraTests.cs: Test_Aura_Loader_Refusals 932-975; Batch4MyriadTests.cs: Blade 20-22; BatchE9bTests.cs: Test_E9b_Hammers_Refusals 433-451, Build 24-50; +1
 
 ## keyword reach
-- rules: Engine.cs: WhyCantBlock 3176-3188
+- rules: Engine.cs: WhyCantBlock 3182-3194
 - tests: CardsJson.cs: Json 552-555; FuzzShards.cs: RunFloors 45-87, RunGames 15-42
 
 ## keyword reconfigure
-- load: DslV06Tables.cs: Build 736-739, 785-788
+- load: DslV06Tables.cs: Build 739-742, 789-792
 - tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; CostModifierPart2Tests.cs: Test_CM2_Loader_ShapesAndRejections 295-334
 
 ## keyword shroud
 - load: Dsl.cs: KeywordsSince 371
-- rules: Engine.cs: WhyUntargetable 2816-2825
-- tests: B1ProtectionTests.cs: Greaves 56, Test_B1_Shroud_NoOneTargets 367-379; B3TriggerTargetTests.cs: ShroudBear 20
+- rules: Engine.cs: WhyUntargetable 2822-2831
+- tests: AuraTests.cs: Build 32-72; B1ProtectionTests.cs: Greaves 56, Test_B1_Shroud_NoOneTargets 367-379; B3TriggerTargetTests.cs: ShroudBear 20
 
 ## keyword storied
 - load: Dsl.cs: KeywordsSince 371
-- rules: Cards.cs: AnyStoried 711-712; EngineE8a.cs: MayBeStoried 34-41, PrintsStoried 42-43, StoryHolds 46-58
+- rules: Cards.cs: AnyStoried 714-715; EngineE8a.cs: MayBeStoried 34-41, PrintsStoried 42-43, StoryHolds 46-58
 - tests: BatchE8aRowTests.cs: Test_E8a_Row10_LoaderOracleDescribe 677-693; CheckCard.cs: OpenStory 2214-2238; StoryTimingTests.cs: StoryCards 13-19
 
 ## keyword trample
-- rules: Engine.cs: EmitCombatAttackers 3540-3543
+- rules: Engine.cs: EmitCombatAttackers 3546-3549
 - tests: AeEquipmentTests.cs: Cards 33-46, E5 208-220; E2Tests.cs: Test_E2_EquippedCreatureDealsCombatDamageToAPlayer 150-164; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +23
 
 ## keyword vigilance
-- rules: Engine.cs: DeclareAndTap 3242-3253; EngineAttackCost.cs: TappedByDeclaration 51-53
+- rules: Engine.cs: DeclareAndTap 3248-3259; EngineAttackCost.cs: TappedByDeclaration 56-58
 - tests: B1ConditionTests.cs: Test_B1_While_ControlsLegendarySamurai_Self_KondasHatamoto 110-127, Konda 33-34; B3FacesTests.cs: Four 16; B3PathOfMettleTests.cs: Four 16; +5
 
 ## keyword ward
-- load: Dsl.cs: IsKeyword 376-385, ParseCard 1120-1123, ToJson 796-848; DslV06.cs: KeywordParams 451-462, CanonicalKeywords 465-481, Card 186-189; DslV06Tables.cs: Build 425-428, 726-729
+- load: Dsl.cs: IsKeyword 376-385, ParseCard 1120-1123, ToJson 796-848; DslV06.cs: KeywordParams 455-466, CanonicalKeywords 469-485, Card 189-192; DslV06Tables.cs: Build 428-431, 729-732
 - rules: Effects.cs: WalkKeywords 634-675, WardCosts 867-872; EngineWard.cs: QueueWards 21-31
-- describe: Describe.cs: KeywordSentence 826-833
-- tests: B1ProtectionTests.cs: Regalia 57, Test_B1_Loader_CanonicalKeywords 124-152; CardsJson.cs: Json 804-811; WardTests.cs: Test_Ward_YourOwn_Stolen_NotTargeted 235-249; +12
+- describe: Describe.cs: KeywordSentence 836-843
+- tests: AuraTests.cs: Build 32-72; B1ProtectionTests.cs: Regalia 57; CardsJson.cs: Json 804-811; WardTests.cs: Test_Ward_YourOwn_Stolen_NotTargeted 235-249; +14
 
 ## replaces damage
-- load: Dsl.cs: InsteadPairings 574-587, TryTriggerEffect 2639-2650, 2701-2704, BuildSpellTriples 478-504, TryAbilityEffect 1781-1787, 1926-1928, TryEffectList 1418-1421, 1453-1456, 1473-1476, TryReplacement 3295-3298, 3329-3332, 3379-3382; DslV06Tables.cs: Build 522-525, 623-628, ListTargetEffectOk 1348-1359; +21
-- rules: AbilityShapes.cs: Build 47-95; Effects.cs: CandidatesFor 1602-1605, LifeFloorStage 2146-2165, ProtectionEntries 1351-1360, TryApplyOne 1800-1803; EngineActivated.cs: CreateAbilityEntry 874-881; EngineCastChoices.cs: CreateYouAndGroupShield 249-255; EngineWatchers.cs: CloseDamageGroup 232; +6
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; FuzzTests.cs: ValidateState 306-309, 313-324; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +106
+- load: Dsl.cs: InsteadPairings 574-587, TryTriggerEffect 2642-2653, 2704-2707, BuildSpellTriples 478-504, TryAbilityEffect 1784-1790, 1929-1931, TryEffectList 1421-1424, 1456-1459, 1476-1479, TryReplacement 3298-3301, 3332-3335, 3382-3385; DslV06Tables.cs: Build 525-528, 626-631, ListTargetEffectOk 1353-1364; +21
+- rules: AbilityShapes.cs: Build 47-95; Effects.cs: CandidatesFor 1624-1627, LifeFloorStage 2168-2187, ProtectionEntries 1373-1382, TryApplyOne 1822-1825; EngineActivated.cs: CreateAbilityEntry 875-882; EngineCastChoices.cs: CreateYouAndGroupShield 249-255; EngineWatchers.cs: CloseDamageGroup 232; +6
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; FuzzTests.cs: ValidateState 313-316, 320-331; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; +106
 
 ## replaces dies
-- load: Dsl.cs: InsteadPairings 574-587, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryReplacement 3306-3309; DslV06Tables.cs: BuildConstraints 819-822, DiedCardReturnOk 1680-1688, ExileHostTrigger 1698; +2
-- rules: AbilityShapes.cs: ObjectEvents 267; Effects.cs: MatchesZone 2170-2188; Engine.cs: DetectZoneTriggers 2166-2220; EngineWatchers.cs: DetectLeaveWatchers 116-152
-- describe: Describe.cs: ReplacementSentence 855-909, VerbOf 983-997
+- load: Dsl.cs: InsteadPairings 574-587, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryReplacement 3309-3312; DslV06Tables.cs: BuildConstraints 823-826, DiedCardReturnOk 1685-1693, ExileHostTrigger 1703; +2
+- rules: AbilityShapes.cs: ObjectEvents 267; Effects.cs: MatchesZone 2192-2210; Engine.cs: DetectZoneTriggers 2172-2226; EngineWatchers.cs: DetectLeaveWatchers 116-152
+- describe: Describe.cs: ReplacementSentence 865-919, VerbOf 993-1007
 - tests: BatchE8aRowTests.cs: Extra 17-33; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; WatcherTests.cs: Test_E1_Loader_WatcherShapesVersionsAndConstraints 127-166; +57
 
 ## replaces draw
-- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1405-1408, 1418-1421, 1454-1457, TryReplacement 3363-3366, 3372-3375, 3513-3516, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 547-550, 623-628, BuildConstraints 826-829, 865-868, 879-882; +10
-- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1772-1775, 1783-1791, 1812-1821, CandidatesFor 1595-1601, 1608-1611; Engine.cs: RunEmission 805-824; EngineConvoke.cs: CountOf 196, Of 220-226
-- describe: Describe.cs: ReplacementSentence 855-909
+- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1408-1411, 1421-1424, 1457-1460, TryReplacement 3366-3369, 3375-3378, 3516-3519, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 550-553, 626-631, BuildConstraints 830-833, 869-872, 883-886; +10
+- rules: AbilityShapes.cs: Build 47-95; Effects.cs: TryApplyOne 1794-1797, 1805-1813, 1834-1843, CandidatesFor 1617-1623, 1630-1633; Engine.cs: RunEmission 808-827; EngineConvoke.cs: CountOf 191, Of 215-221
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: CardsJson.cs: Json 262-265, 299-302, 323-326, 421-424, 435-438 (+8); CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; InsteadDrawGainTests.cs: Test_Instead_LoaderPairings 343-370; +111
 
 ## replaces entersBattlefield
-- load: Dsl.cs: InsteadPairings 574-587, EntryEvent 539, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 819-822, 857-860, 865-868, ToManifest 1033-1036, 1041-1044, Build 784-787; +2
+- load: Dsl.cs: InsteadPairings 574-587, EntryEvent 539, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 823-826, 861-864, 869-872, ToManifest 1037-1040, 1045-1048, Build 788-791; +2
 - rules: AbilityShapes.cs: ObjectEvents 267; EngineE9a.cs: IsLimited 61-62, IsLimitedAsWritten 64-65
-- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +67
+- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +70
 
 ## replaces lifeGain
-- load: Dsl.cs: InsteadPairings 574-587, ReplacesEvents 533, TryReplacement 3513-3516
-- rules: Effects.cs: MatchesLife 2236-2245
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; FuzzTests.cs: ValidateState 300-303, 317-320; InsteadDrawGainTests.cs: Test_Instead_LoaderPairings 343-370, Test_Instead_DoublingBinds 386-417; +13
+- load: Dsl.cs: InsteadPairings 574-587, ReplacesEvents 533, TryReplacement 3516-3519
+- rules: Effects.cs: MatchesLife 2258-2267
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; FuzzTests.cs: ValidateState 307-310, 324-327; InsteadDrawGainTests.cs: Test_Instead_LoaderPairings 343-370, Test_Instead_DoublingBinds 386-417; +13
 
 ## replaces lifeLoss
 - load: Dsl.cs: InsteadPairings 574-587, ReplacesEvents 533
-- rules: Effects.cs: MatchesLife 2236-2245
-- describe: Describe.cs: ReplacementSentence 855-909
+- rules: Effects.cs: MatchesLife 2258-2267
+- describe: Describe.cs: ReplacementSentence 865-919
 - tests: BCards.cs: Replacements 93-103; CheckCard.cs: ProbeReplacementLive 1426-1468; CombatShieldTests.cs: Test_CombatShield_ManifestFlip 523-534, Test_CombatShield_RejectsBadPairings 216-236; +6
 
 ## replaces zoneChange
 - load: Dsl.cs: InsteadPairings 574-587, ReplacesEvents 533
-- rules: Effects.cs: MatchesZone 2170-2188
-- describe: Describe.cs: ReplacementSentence 855-909
-- tests: Batch6a2Tests.cs: Redirect 48-51; Batch6a3Tests.cs: Redirect 56-59; CheckCard.cs: ProbeReplacementLive 1426-1468; CommandZoneTests.cs: Docs 27-47; +13
+- rules: Effects.cs: MatchesZone 2192-2210
+- describe: Describe.cs: ReplacementSentence 865-919
+- tests: AuraTests.cs: Build 32-72; Batch6a2Tests.cs: Redirect 48-51; Batch6a3Tests.cs: Redirect 56-59; CommandZoneTests.cs: Docs 27-47; +14
 
 ## static attackCost
-- load: Dsl.cs: TryRuleStatic 1321-1380, RuleStaticNodes 473; DslV06.cs: StaticParams 399-447, AbilityBody 286-298; DslV06Tables.cs: Build 707-710, 759-762, RuleStaticWhileNodes 1624
-- rules: Decisions.cs: DecisionRequest 12-53, DecisionResponse 397-433; EngineAttackCost.cs: AttackCostOf 22-34
-- describe: Describe.cs: RuleStaticSentence 637-653
+- load: Dsl.cs: TryRuleStatic 1324-1383, RuleStaticNodes 473; DslV06.cs: StaticParams 403-451, AbilityBody 290-302; DslV06Tables.cs: Build 710-713, 763-766, RuleStaticWhileNodes 1629
+- rules: Decisions.cs: DecisionRequest 12-53, DecisionResponse 398-434; EngineAttackCost.cs: AttackCostOf 27-39
+- describe: Describe.cs: RuleStaticSentence 647-663
 - tests: Batch4AttackCostTests.cs: AttackCost 38-39, Test_B4_AttackCost_Loader_VersionGate_Sentences 85-106; Batch5StaticTests.cs: Test_B5_ManifestOracle_AgreesOnNewShapesAndPhyrexian 111-126; BatchE8aRowTests.cs: Test_E8a_Row10_LoaderOracleDescribe 677-693; +2
 
 ## static cantCast
-- load: Dsl.cs: TryRuleStatic 1321-1380, RuleStaticNodes 473, SpellEffectNodes 83, TrySpellEffect 2766-2769; DslV06Tables.cs: Build 543-546, 623-626, 635-638, 707-710, 760-763, RuleStaticPlayers 1623
+- load: Dsl.cs: TryRuleStatic 1324-1383, RuleStaticNodes 473, SpellEffectNodes 83, TrySpellEffect 2769-2772; DslV06Tables.cs: Build 546-549, 626-629, 638-641, 710-713, 764-767, RuleStaticPlayers 1628
 - rules: EngineCastLimits.cs: CastProhibited 21-34
-- describe: Describe.cs: RuleStaticSentence 637-653
+- describe: Describe.cs: RuleStaticSentence 647-663
 - tests: Batch4CastTests.cs: Law 19-20, Silence 21-22; BatchE8aRowTests.cs: Test_E8a_Row7_LoaderOracleDescribe 539-554; HardeningTests.cs: Test_Capabilities_SpellTriplesGrid 860-907; +1
 
 ## static castAsThoughFlash
-- load: Dsl.cs: TryRuleStatic 1321-1380, RuleStaticNodes 473; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: Build 707-710, 761-764, RuleStaticPlayers 1623, RuleStaticWithout 1626, ToManifest 1037-1040
+- load: Dsl.cs: TryRuleStatic 1324-1383, RuleStaticNodes 473; DslV06.cs: StaticParams 403-451; DslV06Tables.cs: Build 710-713, 765-768, RuleStaticPlayers 1628, RuleStaticWithout 1631, ToManifest 1041-1044
 - rules: EngineCastLimits.cs: CastAsThoughFlash 40-47
-- describe: Describe.cs: RuleStaticSentence 637-653
+- describe: Describe.cs: RuleStaticSentence 647-663
 - tests: BatchE8aRowTests.cs: Test_E8a_Row7_LoaderOracleDescribe 539-554
 
 ## static changeColors
-- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3228-3231; DslV06Tables.cs: Build 749-752
+- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3231-3234; DslV06Tables.cs: Build 753-756
 - rules: Effects.cs: EffectiveColors 607-618, LayerOf 72-82
-- describe: Describe.cs: StaticSentence 683-742
+- describe: Describe.cs: StaticSentence 693-752
 - tests: BatchE8bTests.cs: Test_E8b_Brave_ColourChosenGroupLocked 841-862; CheckCard.cs: AssertStaticsLive 2201-2206, ProbeAddDamage 1654-1682; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +4
 
 ## static changeTypes
-- load: Dsl.cs: TryStatic 3121-3124, 3217-3220, DefinedStaticEffects 469-470, StaticEffects 465; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: Build 750-753
-- rules: Effects.cs: ComputeLayerPass 464-467, Derive24 544-563, LayerOf 72-82
-- describe: Describe.cs: StaticSentence 683-742
-- tests: A2OrderGateTests.cs: GateCards 180-188; AeEquipmentTests.cs: Cards 33-46; D1LayerPassTests.cs: Pins 21-30; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +21
+- load: Dsl.cs: TryStatic 3124-3127, 3220-3223, DefinedStaticEffects 469-470, StaticEffects 465; DslV06.cs: StaticParams 403-451; DslV06Tables.cs: Build 754-757
+- rules: AuraRules.cs: Manifest 23-29, Refusals 49-82; Effects.cs: ComputeLayerPass 464-467, Derive24 544-563, LayerOf 72-82
+- describe: Describe.cs: StaticSentence 693-752
+- tests: A2OrderGateTests.cs: GateCards 180-188; AeEquipmentTests.cs: Cards 33-46; D1LayerPassTests.cs: Pins 21-30; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +24
 
 ## static definePT
-- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3191-3194; DslV06Tables.cs: Build 751-754
+- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3194-3197; DslV06Tables.cs: Build 755-758
 - rules: Effects.cs: LayerOf 72-82, LayeredPT 891-917
-- describe: Describe.cs: StaticSentence 683-742
+- describe: Describe.cs: StaticSentence 693-752
 - tests: CheckCard.cs: AssertStaticsLive 2133-2136, 2143-2146, 2175-2178, AssertSelfStaticsLive 2081-2103; LayerTests.cs: Dfine 61-62, Test_Layer_AllNineNodesBind 141-169; +2
 
 ## static equipAtInstantSpeed
-- load: Dsl.cs: RuleStaticNodes 473, TryRuleStatic 1321-1380; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: Build 707-710, 762-765
+- load: Dsl.cs: RuleStaticNodes 473, TryRuleStatic 1324-1383; DslV06.cs: StaticParams 403-451; DslV06Tables.cs: Build 710-713, 766-769
 - rules: EngineE9a.cs: EquipAtInstantSpeed 172, EquipWhiles 78-79
-- describe: Describe.cs: RuleStaticSentence 637-653
+- describe: Describe.cs: RuleStaticSentence 647-663
 - tests: BatchE9aTests.cs: Test_E9a_RefusedByName 145-165, Pool 21-31
 
 ## static extraTrigger
-- load: Dsl.cs: TryRuleStatic 1321-1380, RuleStaticNodes 473; DslV06.cs: Reduce 1581-1584, StaticParams 399-447; DslV06Tables.cs: Build 707-710, 763-766, FilteredAffectedNodes 1632, RuleStaticWhileNodes 1624, RuleStaticWithout 1626
-- rules: Cards.cs: AnyExtraTrigger 715; Effects.cs: ExtraTriggers 852-863
-- describe: Describe.cs: RuleStaticSentence 637-653
+- load: Dsl.cs: TryRuleStatic 1324-1383, RuleStaticNodes 473; DslV06.cs: Reduce 1587-1590, StaticParams 403-451; DslV06Tables.cs: Build 710-713, 767-770, FilteredAffectedNodes 1637, RuleStaticWhileNodes 1629, RuleStaticWithout 1631
+- rules: Cards.cs: AnyExtraTrigger 718; Effects.cs: ExtraTriggers 852-863
+- describe: Describe.cs: RuleStaticSentence 647-663
 - tests: BatchE8aRowTests.cs: Test_E8a_Row10_LoaderOracleDescribe 677-693, Extra 17-33; BatchE8bTests.cs: Build 23-53; CheckCard.cs: OpenStory 2214-2238; +1
 
 ## static freeFirstEquip
-- load: Dsl.cs: RuleStaticNodes 473, TryRuleStatic 1321-1380; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: Build 707-710, 762-765
+- load: Dsl.cs: RuleStaticNodes 473, TryRuleStatic 1324-1383; DslV06.cs: StaticParams 403-451; DslV06Tables.cs: Build 710-713, 766-769
 - rules: EngineE9a.cs: EquipWhiles 78-79, FreeEquipSource 163-164
-- describe: Describe.cs: RuleStaticSentence 637-653
-- tests: BatchE9aTests.cs: Pool 21-31, Test_E9a_RefusedByName 145-165; FuzzTests.cs: CheckReachFloors 1338-1383
+- describe: Describe.cs: RuleStaticSentence 647-663
+- tests: BatchE9aTests.cs: Pool 21-31, Test_E9a_RefusedByName 145-165; FuzzTests.cs: CheckReachFloors 1346-1392
 
 ## static grantAbility
-- load: Dsl.cs: TryStatic 3121-3128, 3206-3209, DefinedStaticEffects 469-470, ParseCard 1091-1094, StaticEffects 465; DslV06.cs: Reduce 1582-1585; DslV06Tables.cs: Build 707-710, 757-760, FilteredAffectedNodes 1632, FilteredAffectedStates 1620; +1
+- load: Dsl.cs: TryStatic 3124-3131, 3209-3212, DefinedStaticEffects 469-470, ParseCard 1091-1094, StaticEffects 465; DslV06.cs: Reduce 1588-1591; DslV06Tables.cs: Build 710-713, 761-764, FilteredAffectedNodes 1637, FilteredAffectedStates 1625; +1
 - rules: Effects.cs: GrantedAbilitiesOf 747-760, LayerOf 72-82
-- describe: Describe.cs: StaticSentence 683-742
-- tests: B1GrantTests.cs: Grant 18; Batch4CheckerTests.cs: N2Axe 87-90; Batch4ManaTests.cs: Goldspan 17-22; Batch4MyriadTests.cs: Blade 20-22; +6
+- describe: Describe.cs: StaticSentence 693-752
+- tests: AuraTests.cs: Test_Aura_Loader_Refusals 932-975; B1GrantTests.cs: Grant 18; Batch4CheckerTests.cs: N2Axe 87-90; Batch4ManaTests.cs: Goldspan 17-22; +7
 
 ## static grantKeyword
-- load: Dsl.cs: TryStatic 3121-3128, 3197-3203, BuildSpellTriples 478-504, TryAbilityEffect 1836-1839, 1899-1902, TryEffectList 1460-1464, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedStaticEffects 469-470; DslV06Tables.cs: Build 481-484, 492-495, 583-586, 623-628, 665-670 (+1); +22
-- rules: AbilityShapes.cs: Build 47-95; Effects.cs: WalkKeywords 634-675, LayerOf 72-82; Engine.cs: GrantToObject 1979-1989, ResolveTop 5009-5012, RunTail 921-924; EngineActivated.cs: CreateResolutionEffect 925-982; EngineConvoke.cs: Keyword 217; +1
-- describe: Describe.cs: StaticSentence 683-742
+- load: Dsl.cs: TryStatic 3124-3131, 3200-3206, BuildSpellTriples 478-504, TryAbilityEffect 1839-1842, 1902-1905, TryEffectList 1463-1467, ActivatedEffectNodes 85, ActivatedExtraTargets 156-169, DefinedStaticEffects 469-470; DslV06Tables.cs: Build 484-487, 495-498, 586-589, 626-631, 668-673 (+1); +22
+- rules: AbilityShapes.cs: Build 47-95; Effects.cs: WalkKeywords 634-675, LayerOf 72-82; Engine.cs: GrantToObject 1985-1995, ResolveTop 5021-5024, RunTail 924-927; EngineActivated.cs: CreateResolutionEffect 926-983; EngineConvoke.cs: Keyword 212; +1
+- describe: Describe.cs: StaticSentence 693-752
 - tests: B3CheckerTests.cs: Sejiri 67-69; CheckCard.cs: AssertStaticsLive 2151-2154, 2164-2167; ConvokeTests.cs: Test_Convoke_Refusals 379-398; DurationTests.cs: Test_Duration_LayerNodesBindNow 151-169; +47
 
 ## static modifyPT
-- load: Dsl.cs: TryStatic 3121-3128, 3186-3189, 3247-3251, DefinedStaticEffects 469-470, StaticEffects 465; DslLowering.cs: Lower 101-145; DslV06.cs: Reduce 1569-1572; DslV06Tables.cs: Build 753-756, FilteredAffectedNodes 1632, FilteredAffectedStates 1620; +1
-- rules: Effects.cs: LayerOf 72-82, LayeredPT 891-917; Engine.cs: ResolveTop 4768-4771, 5033-5036, GrantToObject 1979-1989; EngineActivated.cs: CreateResolutionEffect 925-982
-- describe: Describe.cs: StaticSentence 683-742
-- tests: CheckCard.cs: AssertStaticsLive 2133-2139, 2143-2146, 2176-2179, AssertSelfStaticsLive 2081-2103; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; MigrationTests.cs: Test_Migration_PumpNormalizesToModifyPT 22-41; +42
+- load: Dsl.cs: TryStatic 3124-3131, 3189-3192, 3250-3254, DefinedStaticEffects 469-470, StaticEffects 465; DslLowering.cs: Lower 101-145; DslV06.cs: Reduce 1575-1578; DslV06Tables.cs: Build 757-760, FilteredAffectedNodes 1637, FilteredAffectedStates 1625; +1
+- rules: Effects.cs: LayerOf 72-82, LayeredPT 891-917; Engine.cs: ResolveTop 4778-4781, 5045-5048, GrantToObject 1985-1995; EngineActivated.cs: CreateResolutionEffect 926-983
+- describe: Describe.cs: StaticSentence 693-752
+- tests: CheckCard.cs: AssertStaticsLive 2133-2139, 2143-2146, 2176-2179, AssertSelfStaticsLive 2081-2103; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; MigrationTests.cs: Test_Migration_PumpNormalizesToModifyPT 22-41; +43
 
 ## static noMaximumHandSize
-- load: Dsl.cs: TryRuleStatic 1321-1380, RuleStaticNodes 473; DslV06Tables.cs: Build 707-710, 764-767, PlayerAffectedNodes 1647
+- load: Dsl.cs: TryRuleStatic 1324-1383, RuleStaticNodes 473; DslV06Tables.cs: Build 710-713, 768-771, PlayerAffectedNodes 1652
 - rules: EngineCastLimits.cs: MaxHandSize 51-58
-- describe: Describe.cs: RuleStaticSentence 637-653
+- describe: Describe.cs: RuleStaticSentence 647-663
 - tests: Batch4ManaTests.cs: Test_B4_ReliquaryTower_Loader_VersionGate_Sentence 157-168, Tower 25-27; CheckCard.cs: HandSizeCheck 397-403
 
 ## static removeAllAbilities
-- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3212-3215; DslV06Tables.cs: Build 754-757
+- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3215-3218; DslV06Tables.cs: Build 758-761
 - rules: Effects.cs: AbilityWiped 724-731, GrantedAbilitiesOf 747-760, LayerOf 72-82, WalkKeywords 634-675
-- describe: Describe.cs: StaticSentence 683-742
+- describe: Describe.cs: StaticSentence 693-752
 - tests: AeEquipmentTests.cs: Cards 33-46; B1ProtectionTests.cs: Humble 59; CheckCard.cs: AssertStaticsLive 2157-2160; HTests.cs: Test_H1_613_1f_LoseAllAbilities_BeatsAddedType_BothOrders 221-238; +10
 
 ## static removeKeyword
-- load: Dsl.cs: TryAbilityEffect 1773-1781, DefinedStaticEffects 469-470, EffectMovesLibraryCard 90-119, NonStringEnumField 1665-1668, ReadsHiddenOrRandom 124-149, StaticEffects 465, TryStatic 3198-3201; DslV06Tables.cs: Build 591-594, 625-628, 682-688, 755-758; +2
-- rules: EngineActivated.cs: CreateResolutionEffect 925-982, RunAbilityEffect 815-818
-- describe: Describe.cs: EffectClause 410-413, StaticSentence 683-742
+- load: Dsl.cs: TryAbilityEffect 1776-1784, DefinedStaticEffects 469-470, EffectMovesLibraryCard 90-119, NonStringEnumField 1668-1671, ReadsHiddenOrRandom 124-149, StaticEffects 465, TryStatic 3201-3204; DslV06Tables.cs: Build 594-597, 628-631, 685-691, 759-762; +2
+- rules: EngineActivated.cs: CreateResolutionEffect 926-983, RunAbilityEffect 816-819
+- describe: Describe.cs: EffectClause 420-423, StaticSentence 693-752
 - tests: Batch7bTests.cs: Test_B7b_Mutations_LoaderAgreesWithTheManifestOracle 360-387; BatchE8aRowTests.cs: Test_E8a_Row2_LoaderOracleDescribe 261-275; CheckCard.cs: AssertStaticsLive 2154-2157; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +2
 
 ## static setController
-- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3234-3237; DslV06.cs: StaticParams 399-447; DslV06Tables.cs: Build 756-759
-- rules: Effects.cs: GivesController 404-411, LayerOf 72-82; EngineActivated.cs: CreateResolutionEffect 925-982
-- describe: Describe.cs: StaticSentence 683-742
+- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3237-3240; DslV06.cs: StaticParams 403-451; DslV06Tables.cs: Build 760-763
+- rules: Effects.cs: GivesController 404-411, LayerOf 72-82; EngineActivated.cs: CreateResolutionEffect 926-983
+- describe: Describe.cs: StaticSentence 693-752
 - tests: A2OrderGateTests.cs: GateCards 180-188; ActivatedB2Tests.cs: Test_B2_Layer2_LockedEntry_DependencyOrder_WithAblation 333-362; D1LayerPassTests.cs: Pins 21-30; LayerTests.cs: Test_Layer_AllNineNodesBind 141-169; +18
 
 ## static setPT
-- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3192-3195; DslV06Tables.cs: Build 758-761
+- load: Dsl.cs: DefinedStaticEffects 469-470, StaticEffects 465, TryStatic 3195-3198; DslV06Tables.cs: Build 762-765
 - rules: Effects.cs: LayerOf 72-82, LayeredPT 891-917
-- describe: Describe.cs: StaticSentence 683-742
+- describe: Describe.cs: StaticSentence 693-752
 - tests: AeEquipmentTests.cs: Test_AE_L1_LoaderRows 455-505; Batch5StaticTests.cs: Test_B5_StaticAmount_VersionGateAndNodeGate 95-107; CheckCard.cs: AssertStaticsLive 2133-2136, 2143-2146, 2175-2178, AssertSelfStaticsLive 2081-2103; +10
 
 ## trigger attacks
-- load: Dsl.cs: TryTrigger 2195-2198, 2361-2364, 2369-2372, 2386-2392, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryTriggerEffect 2488-2491; DslV06Tables.cs: BuildConstraints 819-822, 843-849, 865-868, Build 783-786, CounterThenExileTrigger 1482, WatcherEvents 1281
-- rules: Engine.cs: AttackTriggers 3256-3273; EngineWatchers.cs: DetectAttackWatchers 454-473
-- describe: Describe.cs: EventVerbs 1004-1023, VerbOf 983-997
-- tests: BatchE9aTriggerTests.cs: Test_E9a_OnceEachTurn_RefusedByName 181-204; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; E2Tests.cs: E2CardJson 35-55; TokenTriggerTests.cs: Test_TT_Loader_VersionsShapesAndOracle 146-183; +50
+- load: Dsl.cs: TryTrigger 2198-2201, 2364-2367, 2372-2375, 2389-2395, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryTriggerEffect 2491-2494; DslV06Tables.cs: BuildConstraints 823-826, 847-853, 869-872, Build 787-790, CounterThenExileTrigger 1487, WatcherEvents 1286
+- rules: Engine.cs: AttackTriggers 3262-3279; EngineWatchers.cs: DetectAttackWatchers 454-473
+- describe: Describe.cs: EventVerbs 1014-1033, VerbOf 993-1007
+- tests: BatchE9aTriggerTests.cs: Test_E9a_OnceEachTurn_RefusedByName 181-204; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; E2Tests.cs: E2CardJson 35-55; TokenTriggerTests.cs: Test_TT_Loader_VersionsShapesAndOracle 146-183; +52
 
 ## trigger becomesBlocked
-- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTrigger 2160-2163; DslV06Tables.cs: BuildConstraints 819-822, 865-868, Build 779-782, WatcherEvents 1281
+- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTrigger 2163-2166; DslV06Tables.cs: BuildConstraints 823-826, 869-872, Build 783-786, WatcherEvents 1286
 - rules: EngineWatchers.cs: DetectBlockTriggers 393-396, 436-439
-- describe: Describe.cs: VerbOf 983-997
+- describe: Describe.cs: VerbOf 993-1007
 - tests: B1GrantTests.cs: Shield 23-25; B3CheckerTests.cs: Brute 71; CheckCard.cs: FreshMine 681-688, SmokeCreature 789-792; +4
 
 ## trigger becomesTapped
-- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 819-822, 865-868, WatcherEvents 1281
+- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 823-826, 869-872, WatcherEvents 1286
 - rules: EngineWatchers.cs: DetectTapTriggers 528-546
-- describe: Describe.cs: VerbOf 983-997
-- tests: B2TriggerTests.cs: Skald 50-51; B3CheckerTests.cs: Herald 77, Tapper 73; BatchE8aRowTests.cs: Test_E8a_Row56_LoaderOracleDescribe 478-491; +3
+- describe: Describe.cs: VerbOf 993-1007
+- tests: B2TriggerTests.cs: Skald 50-51; B3CheckerTests.cs: Herald 77, Tapper 73; BatchE8aRowTests.cs: Test_E8a_Row56_LoaderOracleDescribe 478-491; +4
 
 ## trigger becomesTarget
-- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTrigger 2371-2374; DslV06Tables.cs: BuildConstraints 819-822, 851-857, WatcherEvents 1281
+- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTrigger 2374-2377; DslV06Tables.cs: BuildConstraints 823-826, 855-861, WatcherEvents 1286
 - rules: EngineWatchers.cs: DetectTargetTriggers 552-583
-- describe: Describe.cs: EventVerbs 1004-1023, TriggerWhat 1097-1148, VerbOf 983-997
-- tests: B2TriggerTests.cs: Thunderbreak 48-49; B3CheckerTests.cs: Watched 75; Batch4ManaTests.cs: Goldspan 17-22; CheckCardHelpers.cs: NudgedBy 113-118
+- describe: Describe.cs: EventVerbs 1014-1033, TriggerWhat 1107-1158, VerbOf 993-1007
+- tests: B2TriggerTests.cs: Thunderbreak 48-49; B3CheckerTests.cs: Watched 75; Batch4ManaTests.cs: Goldspan 17-22; CheckCardHelpers.cs: NudgedBy 114-119
 
 ## trigger blocks
-- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTrigger 2160-2163; DslV06Tables.cs: BuildConstraints 819-822, 865-868, Build 779-782, WatcherEvents 1281
+- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTrigger 2163-2166; DslV06Tables.cs: BuildConstraints 823-826, 869-872, Build 783-786, WatcherEvents 1286
 - rules: EngineWatchers.cs: DetectBlockTriggers 393-396, 405-408, 436-439
-- describe: Describe.cs: EventVerbs 1004-1023, VerbOf 983-997
+- describe: Describe.cs: EventVerbs 1014-1033, VerbOf 993-1007
 - tests: B1GrantTests.cs: Shield 23-25; CheckCard.cs: FreshMine 681-684, SmokeCreature 790-793; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; +2
 
 ## trigger castSpell
-- load: Dsl.cs: TryTrigger 2363-2366, 2400-2403, TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 838-844, ToManifest 1136-1139, WatcherEvents 1281
+- load: Dsl.cs: TryTrigger 2366-2369, 2403-2406, TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 842-848, ToManifest 1141-1144, WatcherEvents 1286
 - rules: EngineWatchers.cs: DetectCastTriggers 508-524
-- describe: Describe.cs: TriggerWhat 1097-1148, TriggerWhen 1031-1052, WatcherWhen 1055-1078
+- describe: Describe.cs: TriggerWhat 1107-1158, TriggerWhen 1041-1062, WatcherWhen 1065-1088
 - tests: B2TriggerTests.cs: Infantry 39-40; Batch7bTests.cs: Test_B7b_LoaderAndOracleAgree 333-353, Test_B7b_Mutations_LoaderAgreesWithTheManifestOracle 360-387; CheckCard.cs: DriveUnlessPaid 977-1030; +2
 
 ## trigger dealsDamage
-- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryTrigger 2395-2398, TryTriggerEffect 2443-2446; DslV06Tables.cs: BuildConstraints 813-825, 831-838, 860-868, ToManifest 1131-1134, WatcherEvents 1281
+- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryTrigger 2398-2401, TryTriggerEffect 2446-2449; DslV06Tables.cs: BuildConstraints 817-829, 835-842, 864-872, ToManifest 1136-1139, WatcherEvents 1286
 - rules: EngineWatchers.cs: DetectDamage 269-272, 297-300
-- describe: Describe.cs: EventVerbs 1004-1023, VerbOf 983-997
+- describe: Describe.cs: EventVerbs 1014-1033, VerbOf 993-1007
 - tests: CheckCard.cs: SmokeWatchers 1109-1112, 1126-1129, 1139-1144; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; E2Tests.cs: E2CardJson 35-55, Test_E2_Loader_DamageQualifiersVersionsAndConstraints 303-340; +11
 
 ## trigger dies
-- load: Dsl.cs: InsteadPairings 574-587, TryTrigger 2291-2294, 2362-2365, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryReplacement 3306-3309; DslV06Tables.cs: BuildConstraints 819-822, DiedCardReturnOk 1680-1688; +3
-- rules: Engine.cs: DetectZoneTriggers 2166-2220; EngineWatchers.cs: DetectLeaveWatchers 116-152
-- describe: Describe.cs: VerbOf 983-997, ReplacementSentence 855-909, TriggerWhen 1031-1052
+- load: Dsl.cs: InsteadPairings 574-587, TryTrigger 2294-2297, 2365-2368, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TryReplacement 3309-3312; DslV06Tables.cs: BuildConstraints 823-826, DiedCardReturnOk 1685-1693; +3
+- rules: Engine.cs: DetectZoneTriggers 2172-2226; EngineWatchers.cs: DetectLeaveWatchers 116-152
+- describe: Describe.cs: VerbOf 993-1007, ReplacementSentence 865-919, TriggerWhen 1041-1062
 - tests: BatchE8aRowTests.cs: Extra 17-33; HardeningTests.cs: Test_Capabilities_EffectNodesRoundTrip 415-469; ReplacementTests.cs: Test_Replacement_RejectBadPairingsParams 235-255; WatcherTests.cs: Test_E1_Loader_WatcherShapesVersionsAndConstraints 127-166; +59
 
 ## trigger draw
-- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1405-1408, 1418-1421, 1454-1457, TryReplacement 3363-3366, 3372-3375, 3513-3516, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 547-550, 623-628, BuildConstraints 826-829, 865-868, 879-882; +10
-- rules: Engine.cs: DetectDrawTriggers 2256-2274
-- describe: Describe.cs: ReplacementSentence 855-909, TriggerWhat 1097-1148, TriggerWhen 1031-1052
+- load: Dsl.cs: InsteadPairings 574-587, TryEffectList 1408-1411, 1421-1424, 1457-1460, TryReplacement 3366-3369, 3375-3378, 3516-3519, ActivatedEffectNodes 85, BuildSpellTriples 478-504, DefinedEffectNodes 202-203; DslV06Tables.cs: Build 550-553, 626-631, BuildConstraints 830-833, 869-872, 883-886; +10
+- rules: Engine.cs: DetectDrawTriggers 2262-2280
+- describe: Describe.cs: ReplacementSentence 865-919, TriggerWhat 1107-1158, TriggerWhen 1041-1062
 - tests: CardsJson.cs: Json 262-265, 299-302, 323-326, 421-424, 435-438 (+8); CheckCard.cs: ProbeReplacementLive 1426-1468; CrossKindInsteadTests.cs: Test_CrossKind_LoaderRejects 175-203; InsteadDrawGainTests.cs: Test_Instead_LoaderPairings 343-370; +112
 
 ## trigger endStep
-- load: Dsl.cs: TryEffectList 1425-1430, DefinedDelaySteps 455, DelaySteps 454, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 826-829, 865-868, 879-882, ZoneReturnDelay 1661
-- rules: Engine.cs: FireStepTriggers 4079-4101
-- describe: Describe.cs: TriggerWhat 1097-1148, TriggerWhen 1031-1052
+- load: Dsl.cs: TryEffectList 1428-1433, DefinedDelaySteps 455, DelaySteps 454, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 830-833, 869-872, 883-886, ZoneReturnDelay 1666
+- rules: Engine.cs: FireStepTriggers 4088-4110
+- describe: Describe.cs: TriggerWhat 1107-1158, TriggerWhen 1041-1062
 - tests: Batch6a3Tests.cs: Eerie 45-47; BatchE8aRowTests.cs: Test_E8a_Row34_LoaderOracleDescribe 384-399; C0Tests.cs: Test_C0_F3_EachEndStepFiresEveryTurn 219-224; CardsJson.cs: Json 969-972, 1094-1097; +3
 
 ## trigger entersBattlefield
-- load: Dsl.cs: InsteadPairings 574-587, TryTrigger 2375-2378, 2386-2389, EntryEvent 539, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 819-822, 857-860, 865-868, ToManifest 1033-1036, 1041-1044; +3
-- rules: Engine.cs: DetectZoneTriggers 2166-2220, DetectTokenEntryTriggers 2242-2254; EngineWatchers.cs: DetectEnterWatchers 161-184
-- describe: Describe.cs: EventVerbs 1004-1023, TriggerWhen 1031-1052, VerbOf 983-997
-- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +69
+- load: Dsl.cs: InsteadPairings 574-587, TryTrigger 2378-2381, 2389-2392, EntryEvent 539, ReplacesEvents 533, SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 823-826, 861-864, 869-872, ToManifest 1037-1040, 1045-1048; +3
+- rules: Engine.cs: DetectZoneTriggers 2172-2226, DetectTokenEntryTriggers 2248-2260; EngineWatchers.cs: DetectEnterWatchers 161-184
+- describe: Describe.cs: EventVerbs 1014-1033, TriggerWhen 1041-1062, VerbOf 993-1007
+- tests: BatchE8bTests.cs: Build 23-53; BatchE9bTests.cs: Build 24-50; C1Tests.cs: Test_C1_Loader_NamedRejections 381-413; CardsJson.cs: Json 257-260, 294-297, 416-419, 430-433, 994-997; +72
 
 ## trigger firstMainPhase
-- load: Dsl.cs: TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 826-829, 865-868, 879-882
-- rules: Engine.cs: FireStepTriggers 4079-4101
-- describe: Describe.cs: TriggerWhen 1031-1052, TriggerWhat 1097-1148
+- load: Dsl.cs: TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 830-833, 869-872, 883-886
+- rules: Engine.cs: FireStepTriggers 4088-4110
+- describe: Describe.cs: TriggerWhen 1041-1062, TriggerWhat 1107-1158
 - tests: CheckCard.cs: SmokeCreature 798-801; GTests.cs: Test_G1_Load_BofurAndGloin_V014_AndGates 117-149, Gloin 26-33, Test_G1_NewShapes_OutsideTheirPositions_Unsupported_OracleAgrees 333-351
 
 ## trigger gainsLife
-- load: Dsl.cs: TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 865-868, 879-882
+- load: Dsl.cs: TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 869-872, 883-886
 - rules: EngineE8b.cs: DetectLifeGain 350-362
-- describe: Describe.cs: TriggerWhat 1097-1148, TriggerWhen 1031-1052
+- describe: Describe.cs: TriggerWhat 1107-1158, TriggerWhen 1041-1062
 - tests: CheckCard.cs: SmokeCreature 818-821
 
 ## trigger isDealtDamage
-- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTriggerEffect 2443-2446; DslV06Tables.cs: BuildConstraints 819-822, 833-838, 860-868, WatcherEvents 1281
+- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225, TriggerEventsSince 228-230, TryTriggerEffect 2446-2449; DslV06Tables.cs: BuildConstraints 823-826, 837-842, 864-872, WatcherEvents 1286
 - rules: EngineWatchers.cs: DetectDealtDamage 342-380
-- describe: Describe.cs: VerbOf 983-997
+- describe: Describe.cs: VerbOf 993-1007
 - tests: B2TriggerTests.cs: Wrathful 44-45; CheckCard.cs: FreshMine 681-688; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; TokenTriggerTests.cs: Test_TT_Loader_VersionsShapesAndOracle 146-183; +11
 
 ## trigger leavesBattlefield
-- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 819-822, WatcherEvents 1281
-- rules: Engine.cs: DetectZoneTriggers 2166-2220; EngineWatchers.cs: DetectLeaveWatchers 116-152
-- describe: Describe.cs: TriggerWhen 1031-1052, VerbOf 983-997
+- load: Dsl.cs: SelfScopedTriggerEvents 401-402, TriggerEventsByName 205-225; DslV06Tables.cs: BuildConstraints 823-826, WatcherEvents 1286
+- rules: Engine.cs: DetectZoneTriggers 2172-2226; EngineWatchers.cs: DetectLeaveWatchers 116-152
+- describe: Describe.cs: TriggerWhen 1041-1062, VerbOf 993-1007
 - tests: Batch6a4Tests.cs: Watch 35-36; BatchE8aRowTests.cs: Test_E8a_Row34_LoaderOracleDescribe 384-399; CardsJson.cs: Json 857-860; CheckCard.cs: SmokeCreature 828-831; +6
 
 ## trigger leavesGraveyard
-- load: Dsl.cs: TryTrigger 2118-2122, 2363-2366, TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06.cs: Value 622-625; DslV06Tables.cs: BuildConstraints 865-868, 883-889, ToManifest 1039-1042, WatcherEvents 1281
+- load: Dsl.cs: TryTrigger 2121-2125, 2366-2369, TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06.cs: Value 626-629; DslV06Tables.cs: BuildConstraints 869-872, 887-893, ToManifest 1043-1046, WatcherEvents 1286
 - rules: EngineE9a.cs: DetectGraveyardLeaves 134-150
-- describe: Describe.cs: WatcherWhen 1055-1078
+- describe: Describe.cs: WatcherWhen 1065-1088
 - tests: BatchE9aTriggerTests.cs: Leaves 14-15; CheckCard.cs: SmokeWatchers 1100-1103
 
 ## trigger rollsDice
-- load: Dsl.cs: TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 865-868
+- load: Dsl.cs: TriggerEventsByName 205-225, TriggerEventsSince 228-230; DslV06Tables.cs: BuildConstraints 869-872
 - rules: EngineDice.cs: DetectRollTriggers 47-67
-- describe: Describe.cs: TriggerWhat 1097-1148, TriggerWhen 1031-1052
+- describe: Describe.cs: TriggerWhat 1107-1158, TriggerWhen 1041-1062
 - tests: B1ProtectionTests.cs: Rolls 38; CheckCard.cs: SmokeCreature 823-826; DiceTests.cs: Test_DX_Loader_Versions_Oracle_CheckCard 174-212, Rolls 19; +2
 
 ## trigger upkeep
-- load: Dsl.cs: DefinedDelaySteps 455, DelaySteps 454, TriggerEventsByName 205-225, TryTrigger 2153-2156; DslV06Tables.cs: BuildConstraints 826-829, 865-868, 879-882
-- rules: Engine.cs: FireStepTriggers 4079-4101
-- describe: Describe.cs: TriggerWhat 1097-1148, TriggerWhen 1031-1052
+- load: Dsl.cs: DefinedDelaySteps 455, DelaySteps 454, TriggerEventsByName 205-225, TryTrigger 2156-2159; DslV06Tables.cs: BuildConstraints 830-833, 869-872, 883-886
+- rules: Engine.cs: FireStepTriggers 4088-4110
+- describe: Describe.cs: TriggerWhat 1107-1158, TriggerWhen 1041-1062
 - tests: BatchE8aRowTests.cs: Extra 17-33; CommanderTriggerTests.cs: Test_CT_Loader_ShapesVersionsAndRejections 231-274; ControllerSweepTests.cs: SweepJson 25-40; DelayedLimitTests.cs: Test_Delayed_OptionalAndSearch_NamedRejections 21-49; +15

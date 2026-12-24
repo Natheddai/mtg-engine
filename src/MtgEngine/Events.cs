@@ -96,6 +96,8 @@ public static class EventSchema
 [JsonDerivedType(typeof(ManaAbilityActivatedEvent), "manaAbilityActivated")]
 [JsonDerivedType(typeof(AttachedEvent), "attached")]
 [JsonDerivedType(typeof(CardsRevealedEvent), "cardsRevealed")]
+[JsonDerivedType(typeof(ActivationReversedEvent), "activationReversed")]
+[JsonDerivedType(typeof(AttackReversedEvent), "attackReversed")]
 public abstract record GameEvent(int Seq);
 
 // --- setup (v2: Version carried; shuffle states its resulting order) ---
@@ -111,6 +113,14 @@ public sealed record CardsRevealedEvent(int Seq, int PlayerIndex, ImmutableArray
 public sealed record LibraryShuffledEvent(int Seq, int PlayerIndex, ImmutableArray<int> ResultingOrder, ulong NewRngS) : GameEvent(Seq);
 public sealed record MulliganTakenEvent(int Seq, int PlayerIndex) : GameEvent(Seq); // counter only; moves/shuffle/draws are separate facts
 public sealed record MulliganKeptEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+
+/// <summary>D98 (734.1): an activation that could no longer be paid was taken back: what the activation event (<paramref name="ActivationSeq"/>) did is undone.
+/// StackId is null for a mana ability. The mana made meanwhile stays.</summary>
+public sealed record ActivationReversedEvent(int Seq, int ActivationSeq, int? StackId, int Player, int SourceObjectId, int AbilityIndex, bool OncePerTurn, bool Equip, ImmutableArray<int> DroppedTriggers) : GameEvent(Seq);
+/// <summary>D98 (734.1, 508.1): a declaration of attackers whose cost could no longer be paid was taken back; the player declares again.</summary>
+public sealed record AttackReversedEvent(int Seq, int DeclaredSeq, int Player, ImmutableArray<AttackedBefore> Attackers, ImmutableArray<int> DroppedTriggers) : GameEvent(Seq);
+/// <summary>One attacker as it was before: the turn it last attacked, and whether the declaration tapped it.</summary>
+public sealed record AttackedBefore(int ObjectId, int AttackedTurn, bool WasTappedForIt);
 
 // --- turns ---
 public sealed record TurnStartedEvent(int Seq, int TurnNumber, int ActivePlayer) : GameEvent(Seq);
@@ -460,6 +470,8 @@ public static class EventApplier
             PlayPermissionEndedEvent e => ApplyPermissionEnded(s, e),
             GameEndedEvent e => s with { Status = GameStatus.Finished, Winner = e.Winner },
             AbilityActivatedEvent e => ApplyAbilityActivated(s, e),
+            ActivationReversedEvent e => ApplyActivationReversed(s, e),
+            AttackReversedEvent e => ApplyAttackReversed(s, e),
             ManaAbilityActivatedEvent e => e.OncePerTurn
                 ? s with { ActivationsThisTurn = (s.ActivationsThisTurn ?? ImmutableList<ActivationUse>.Empty).Add(new ActivationUse(e.SourceObjectId, e.AbilityIndex)) }
                 : s,
@@ -754,7 +766,7 @@ public static class EventApplier
             throw new InvalidOperationException($"Zone move: object {e.OldObjectId} is in {old.Zone}, event says {e.FromZone}.");
         if (e.NewObject.Id != s.NextObjectId)
             throw new InvalidOperationException($"Zone move: new id {e.NewObject.Id} != NextObjectId {s.NextObjectId}.");
-        var objs = s.Objects.Remove(e.OldObjectId).Add(e.NewObject.Id, e.NewObject);
+        var objs = s.Objects.Remove(e.OldObjectId).Add(e.NewObject.Id, EffectHooks.HostOf(e.NewObject, s) == null ? e.NewObject : e.NewObject with { AttachTimestamp = e.Seq }); // 613.7e (D98): an Aura enters attached
         var players = s.Players;
         ImmutableArray<int> bf = s.Battlefield, ex = s.Exile, cmd = s.Command;
         // Remove old from its zone list (stack objects live in no list).
@@ -873,6 +885,33 @@ public static class EventApplier
         if (e.OncePerTurn) uses = (uses ?? ImmutableList<ActivationUse>.Empty).Add(new ActivationUse(it.SourceObjectId, it.AbilityIndex));
         if (e.Equip) s = s with { Players = s.Players.SetItem(it.ControllerIndex, s.Players[it.ControllerIndex] with { EquipsThisTurn = s.Players[it.ControllerIndex].EquipsThisTurn + 1 }) }; // E9a
         return s with { NextStackId = s.NextStackId + 1, Stack = s.Stack.Add(it), ActivationsThisTurn = uses };
+    }
+
+    /// <summary>D98 (734.1): an activation taken back: off the stack, not counted, and the triggers it alone caused gone.</summary>
+    private static GameState ApplyActivationReversed(GameState s, ActivationReversedEvent e)
+    {
+        s = DropTriggers(s, e.DroppedTriggers);
+        if (e.OncePerTurn) s = s with { ActivationsThisTurn = s.ActivationsThisTurn?.Remove(new ActivationUse(e.SourceObjectId, e.AbilityIndex)) is { IsEmpty: false } left ? left : null };
+        if (e.Equip) s = s with { Players = s.Players.SetItem(e.Player, s.Players[e.Player] with { EquipsThisTurn = s.Players[e.Player].EquipsThisTurn - 1 }) };
+        return e.StackId is int id ? s with { Stack = s.Stack.RemoveAll(i => i.StackId == id) } : s;
+    }
+
+    /// <summary>D98 (734.1, 508.1): a declaration of attackers taken back: no combat was declared, the attackers are as they were.</summary>
+    private static GameState ApplyAttackReversed(GameState s, AttackReversedEvent e)
+    {
+        s = DropTriggers(s, e.DroppedTriggers);
+        var objs = s.Objects;
+        foreach (var b in e.Attackers)
+            if (objs.TryGetValue(b.ObjectId, out var o)) objs = objs.SetItem(b.ObjectId, o with { AttackedTurn = b.AttackedTurn, Tapped = o.Tapped && !b.WasTappedForIt });
+        return s with { Objects = objs, Combat = null };
+    }
+
+    private static GameState DropTriggers(GameState s, ImmutableArray<int> ids)
+    {
+        if (ids.IsEmpty) return s;
+        var uses = s.ActivationsThisTurn;
+        foreach (var q in s.QueuedTriggers) if (ids.Contains(q.TriggerId) && q.OncePerTurn is int k) uses = uses?.Remove(ActivationUse.OfTrigger(q.SourceObjectId, k));
+        return s with { QueuedTriggers = s.QueuedTriggers.RemoveAll(q => ids.Contains(q.TriggerId)), ActivationsThisTurn = uses is { IsEmpty: true } ? null : uses };
     }
 
     private static GameState ApplyCast(GameState s, SpellCastEvent e)

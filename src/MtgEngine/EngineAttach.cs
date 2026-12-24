@@ -41,6 +41,7 @@ public sealed partial class GameEngine
     /// <summary>704.5n (S0 read): battlefield Equipment attached to a permanent it can't legally equip, in battlefield order.</summary>
     private System.Collections.Generic.List<int> IllegalAttachments()
         => State.Battlefield.Where(id => State.Objects.TryGetValue(id, out var o) && EffectHooks.HostOf(o, State) is { } h
+                                           && !Auras.IsAura(o, State, Cards) // an illegal Aura goes to the graveyard instead (704.5m, StrandedAuras)
                                            && (TestAttachAblation & AttachAblation.NoSba704_5n) == 0 && !LegalEquipHost(o, h)).ToList();
 
     // map: keyword equip

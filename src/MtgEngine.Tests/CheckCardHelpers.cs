@@ -82,7 +82,8 @@ internal static class CheckCardHelpers
     /// the copy choice has something to copy.</summary>
     internal static string CopyId(CardDefinition def) => "smoke_copy__" + def.Id;
     internal static Selector? CopySelector(CardDefinition def)
-        => (def.Replacements ?? new List<ReplacementDef>()).FirstOrDefault(x => x.ReplacesEvent == DslVocabulary.EntryEvent && x.CopyOf != null)?.CopyOf;
+        => (def.Replacements ?? new List<ReplacementDef>()).FirstOrDefault(x => x.ReplacesEvent == DslVocabulary.EntryEvent && x.CopyOf != null)?.CopyOf
+            ?? (def.EnchantSelector is string es && Selectors.Parse(JsonDocument.Parse(es).RootElement) is var en && !L(en.Types).Contains("Land") ? en : null); // D98: something for an Aura to enchant
     private static List<string> L(System.Collections.Immutable.ImmutableArray<string> a) => a.IsDefault ? new List<string>() : a.ToList();
 
     /// <summary>0.3.42 (§6): a card with a castFromGraveyard trigger gets a helper card of the target's types ({2}; never a land), which

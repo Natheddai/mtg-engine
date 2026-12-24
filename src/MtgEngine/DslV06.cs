@@ -59,6 +59,8 @@ public sealed class V06Checker
             using var bd = JsonDocument.Parse(dback!.ToJsonString());
             var ff = Check(fd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "front face: " + f.Reason });
             var bf = Check(bd.RootElement, tables, strictVocabulary, minor).Failures.Select(f => f with { Reason = "back face: " + f.Reason });
+            if (minor >= DslVocabulary.MinorOf(AuraRules.Since) && (AuraRules.HasEnchant(fd.RootElement) || AuraRules.HasEnchant(bd.RootElement)))
+                bf = bf.Append(new V06Failure(RejectionCauses.Unimplemented, AuraRules.FaceRefused));
             return new V06Verdict(ff.Concat(bf).ToList());
         }
         if (!asMode && strictVocabulary && ModesShape.Of(card, minor) is { } split) // 700.2, 702.174: one ordinary card per mode
@@ -127,7 +129,8 @@ public sealed class V06Checker
         }
         if (typesOk && typeNames.Contains("Enchantment", StringComparer.Ordinal))
             foreach (var s in StrArray(c, "subtypes", false, out _))
-                if (T.UnimplementedSubtypes.Contains(SubtypeTable.Normalize(s), StringComparer.Ordinal))
+                if (T.UnimplementedSubtypes.Contains(SubtypeTable.Normalize(s), StringComparer.Ordinal)
+                    && !(AuraRules.SubtypesSince.TryGetValue(SubtypeTable.Normalize(s), out var sis) && InVersion(sis))) // D98
                     Fail(RejectionCauses.Unimplemented, $"enchantment subtype '{s}' not implemented");
         foreach (var s in StrArray(c, "supertypes", false, out _))
             if (!DslVocabulary.Supertypes.Contains(s, StringComparer.Ordinal)) Fail(RejectionCauses.Vocabulary, $"supertype '{s}' unknown");
@@ -195,6 +198,7 @@ public sealed class V06Checker
             else AbilityBody(sp, "spell", sp);
         }
         Adventure(c, typeNames);
+        if (InVersion(AuraRules.Since)) foreach (var (cause, why) in AuraRules.Refusals(c)) Fail(cause, why); // D98
         if (F.Count == 0 && E9aLists.NeverChosen(c) is string nc) Fail(RejectionCauses.Constraint, $"a chosen {nc} on a card that never chooses a {nc} (607.2d)"); // E9a (manifest selector.chosen.needsChoice)
     }
 
@@ -1339,7 +1343,8 @@ public sealed class V06Checker
         if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsDiedCardOfSubtype(t)) return "diedCard"; // E9b row 10
         if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsExileHostTarget(t)) return "exileHost"; // E9b row 11
         if (kind == "spell" && ListWord(t) is "targetCreatureYouControl" or "movedByPreviousEffect") return "word";
-        if (kind == "triggered" && effect.TryGetProperty("until", out _) && V06Tables.IsExileUntilTargetShape(t)) return "exileUntil";
+        if (kind == "triggered" && effect.TryGetProperty("until", out _) && V06Tables.IsExileUntilTargetShape(t)
+            && (!t.TryGetProperty("anyTypes", out _) || InVersion(AuraRules.Since))) return "exileUntil";
         return null;
     }
 
@@ -1515,6 +1520,7 @@ public sealed class V06Checker
                     }
                     continue;
                 }
+                if (an is JsonObject en && AuraRules.IsEnchant(en)) { o[AuraRules.CardKey] = en["selector"]!.ToJsonString(); continue; } // D98 (702.5a)
                 outList.Add(an);
             }
             o["abilities"] = outList;
@@ -1652,6 +1658,8 @@ public sealed class V06Checker
                 foreach (var r in rows) if (r is JsonObject ro) ReduceEffects(ro, triggered, spell);
             // 0.3.51 (v0.35, E6b): a spell's group rides whole (a word like creaturesYouControl too).
             if (triggered && (string?)e["node"] == "moveZone" && e["target"] is JsonObject mzo && IsWholeMoveNode(mzo)) continue; // E9b rows 10-11: rides whole
+            if (triggered && (string?)e["node"] == "moveZone" && e["until"] != null && e["target"] is JsonObject uto && uto["anyTypes"] != null)
+            { var whole = uto.DeepClone(); ReduceSlots(e, triggered, skipTarget: true); e["target"] = whole; continue; } // D98: "until ~ leaves" on an or-list: the selector, never its word
             if (triggered && (string?)e["node"] == "destroy" && e["target"] is JsonObject dgo && IsDestroyGroupNode(dgo)) continue; // E9b: rides whole
             if (triggered && (string?)e["node"] == "tap" && e["target"] is JsonObject poo && poo["controller"] is JsonValue pov && pov.ToString() == "eachOpponent") continue; // E9b: rides whole
             if (triggered && (string?)e["node"] == "sacrifice" && e["target"] is JsonObject pso && (string?)pso["mode"] == "chosen") continue; // E9b: rides whole

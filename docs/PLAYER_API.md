@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.19.0)
+# Player surface (`PlayerApi` 1.20.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -539,6 +539,14 @@ Asked in this order as a spell is cast: modes, the way to pay (§4i), gift, then
 - If using a source, or a player who leaves while it is used, makes a staged creature unable to pay, the cast is taken back (734.1): nothing is tapped, the card stays, the mana stays in your pool, and you have priority.
 - **Restricted mana** already in the pool (Fíli and Kíli, Haven of the Spirit Dragon) now counts in this question, for spells it may be spent on.
 
+## 4o. What an Aura enchants (1.20.0; D98)
+
+An Aura put onto the battlefield without being cast (Banishing Light gives one back) enchants what the player it enters under chooses (303.4f).
+That player gets an `EntryChoiceRequest` with `EntryKind` `enchant`: `Options` are the ids of every permanent it may enchant, `AllowNone` is
+false, and it is asked even when there is one option. It isn't a target, so an opponent's hexproof creature can be listed. With nothing to
+enchant nothing is asked and the card stays where it is. A bot should put a helpful Aura on its own creature and not take the first option.
+An Aura that is cast asks the usual `TargetSelectionRequest`.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -606,7 +614,7 @@ its submit path says about an object id the caller sends that the seat may not s
 | `ArrangeLibraryTopRequest` / `AssignFoundCardsRequest` | the cards it found; 1.3.0: `CardDefinitions` for them | yes (own search) | checked against the found cards (no names) |
 | `CommanderZoneChoiceRequest` | own commander's id and name, including at 903.9b as it would be drawn or put into its library | yes: the rule gives the owner this choice, so the owner learns it | no ids taken |
 | `OptionalEffectRequest` | the resolving item and the effect's sentence | yes (public) | no ids taken |
-| `EntryChoiceRequest` (1.2.0) | the entering card (its definition: it is about to be public), and as options own hand card ids (a reveal), battlefield permanent ids (a copy), or names (a type, a color) | yes (own hand, public battlefield) | checked against `Options`: "'N' is not one of the reveal options." (the id only) |
+| `EntryChoiceRequest` (1.2.0) | the entering card (its definition: it is about to be public), and as options own hand card ids (a reveal), battlefield permanent ids (a copy; since 1.20.0 also `EntryKind` `enchant`, §4o), or names (a type, a color) | yes (own hand, public battlefield) | checked against `Options`: "'N' is not one of the reveal options." (the id only) |
 
 **Findings:**
 - **A-1 (leak, fixed): `Pending` is one public property.** A program that reads it while another seat is deciding sees

@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.63",
+  "engine": "0.3.64",
   "dsl": "0.43",
   "dslAccepted": [
     "0.1",
@@ -1892,6 +1892,7 @@
     "costModifier": {
       "reductionGenericOnly": true,
       "countFields": [
+        "anyTypes",
         "attacking",
         "controller",
         "historic",
@@ -2002,6 +2003,7 @@
             "triggerSource",
             "search",
             "spellSpent",
+            "enchant",
             "damageRecipient"
           ],
           "sub": {
@@ -2012,6 +2014,7 @@
           "since": "0.26",
           "positionsSince": {
             "damageRecipient": "0.30",
+            "enchant": "0.43",
             "search": "0.38",
             "spellSpent": "0.27"
           }
@@ -2626,7 +2629,8 @@
             "target",
             "spellSpent",
             "revealCard",
-            "conditionObject"
+            "conditionObject",
+            "enchant"
           ],
           "sub": null,
           "since": "0.15",
@@ -2634,6 +2638,7 @@
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "conditionObject": "0.27",
+            "enchant": "0.43",
             "looked": "0.39",
             "revealCard": "0.27",
             "spellSpent": "0.27",
@@ -2649,6 +2654,7 @@
             "Enchantment",
             "Instant",
             "Land",
+            "Planeswalker",
             "Sorcery"
           ],
           "valuesFrom": null,
@@ -2661,17 +2667,26 @@
             "anyOfMember",
             "triggerSource",
             "looked",
-            "spellSpent"
+            "spellSpent",
+            "enchant",
+            "effectCount",
+            "staticCount"
           ],
           "sub": null,
           "since": "0.14",
           "positionsSince": {
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
+            "effectCount": "0.43",
+            "enchant": "0.43",
             "looked": "0.39",
             "spellSpent": "0.27",
             "staticAffected": "0.38",
+            "staticCount": "0.43",
             "triggerSource": "0.26"
+          },
+          "valuesSince": {
+            "Planeswalker": "0.43"
           }
         },
         "attachedBy": {
@@ -2773,12 +2788,14 @@
             "triggerBy",
             "couldProduce",
             "entryAffected",
-            "copySource"
+            "copySource",
+            "enchant"
           ],
           "sub": null,
           "positionsSince": {
             "copySource": "0.27",
             "couldProduce": "0.27",
+            "enchant": "0.43",
             "entryAffected": "0.27",
             "triggerBy": "0.26"
           }
@@ -2930,11 +2947,13 @@
             "search",
             "costAffected",
             "landwalk",
-            "anyOfMember"
+            "anyOfMember",
+            "enchant"
           ],
           "sub": null,
           "positionsSince": {
             "anyOfMember": "0.26",
+            "enchant": "0.43",
             "landwalk": "0.25"
           }
         },
@@ -2948,10 +2967,14 @@
           "positions": [
             "landwalk",
             "conditionObject",
-            "target"
+            "target",
+            "enchant"
           ],
           "sub": null,
-          "since": "0.25"
+          "since": "0.25",
+          "positionsSince": {
+            "enchant": "0.43"
+          }
         },
         "notTypes": {
           "type": "enumlist",
@@ -2979,11 +3002,13 @@
             "costAffected",
             "landwalk",
             "anyOfMember",
-            "entryAffected"
+            "entryAffected",
+            "enchant"
           ],
           "sub": null,
           "positionsSince": {
             "anyOfMember": "0.26",
+            "enchant": "0.43",
             "entryAffected": "0.27",
             "landwalk": "0.25"
           }
@@ -3022,7 +3047,8 @@
             "anyOfMember",
             "couldProduce",
             "entryAffected",
-            "copySource"
+            "copySource",
+            "enchant"
           ],
           "sub": null,
           "positionsSince": {
@@ -3030,6 +3056,7 @@
             "copySource": "0.27",
             "couldProduce": "0.27",
             "effectSource": "0.26",
+            "enchant": "0.43",
             "entryAffected": "0.27",
             "equipTarget": "0.25",
             "landwalk": "0.25",
@@ -3236,7 +3263,8 @@
             "couldProduce",
             "revealCard",
             "entryAffected",
-            "copySource"
+            "copySource",
+            "enchant"
           ],
           "sub": null,
           "positionsSince": {
@@ -3244,6 +3272,7 @@
             "attachedBy": "0.26",
             "copySource": "0.27",
             "couldProduce": "0.27",
+            "enchant": "0.43",
             "entryAffected": "0.27",
             "equipTarget": "0.25",
             "landwalk": "0.25",
@@ -3279,13 +3308,15 @@
             "looked",
             "couldProduce",
             "revealCard",
-            "copySource"
+            "copySource",
+            "enchant"
           ],
           "sub": null,
           "positionsSince": {
             "anyOfMember": "0.26",
             "copySource": "0.27",
             "couldProduce": "0.27",
+            "enchant": "0.43",
             "equipTarget": "0.25",
             "landwalk": "0.25",
             "looked": "0.39",
@@ -3345,7 +3376,8 @@
             "couldProduce",
             "revealCard",
             "entryAffected",
-            "copySource"
+            "copySource",
+            "enchant"
           ],
           "sub": null,
           "positionsSince": {
@@ -3353,6 +3385,7 @@
             "attachedBy": "0.26",
             "copySource": "0.27",
             "couldProduce": "0.27",
+            "enchant": "0.43",
             "entryAffected": "0.27",
             "landwalk": "0.25",
             "looked": "0.39",
@@ -3574,6 +3607,7 @@
             "effect"
           ],
           "countFields": [
+            "anyTypes",
             "attacking",
             "controller",
             "historic",
@@ -3715,6 +3749,7 @@
           "since": "0.37",
           "supportedSince": "0.37",
           "countFields": [
+            "anyTypes",
             "attacking",
             "controller",
             "historic",
@@ -3759,6 +3794,7 @@
             "effect"
           ],
           "countFields": [
+            "anyTypes",
             "attacking",
             "controller",
             "historic",
@@ -3880,6 +3916,7 @@
             "effect"
           ],
           "countFields": [
+            "anyTypes",
             "attacking",
             "controller",
             "historic",
@@ -5340,6 +5377,9 @@
               "landwalk": "0.25",
               "myriad": "0.28",
               "protection": "0.25"
+            },
+            "implementedSince": {
+              "enchant": "0.43"
             }
           },
           "from": {
@@ -5390,6 +5430,13 @@
             "position": "equipTarget",
             "nonEmpty": false,
             "since": "0.25"
+          },
+          "selector": {
+            "type": "selector",
+            "required": false,
+            "position": "enchant",
+            "nonEmpty": false,
+            "since": "0.43"
           }
         },
         "effects": [],
@@ -11857,6 +11904,37 @@
       "Room",
       "Saga"
     ],
+    "subtypesImplementedSince": {
+      "Aura": "0.43"
+    },
+    "enchant": {
+      "since": "0.43",
+      "keyword": "enchant",
+      "field": "selector",
+      "subtype": "Aura",
+      "type": "Enchantment",
+      "of": "permanent",
+      "maxPerCard": 1,
+      "notWithTypes": [
+        "Creature"
+      ],
+      "notWithLayouts": [
+        "adventure",
+        "dfc"
+      ],
+      "withoutFields": [
+        "costs"
+      ],
+      "ownAbilitiesOnly": true,
+      "hostTypesChange": {
+        "static": "changeTypes",
+        "needsType": "Creature"
+      },
+      "notMadeBy": {
+        "createToken": "subtypes",
+        "changeTypes": "addSubtypes"
+      }
+    },
     "watcherSource": {
       "events": [
         "attacks",
@@ -13370,13 +13448,17 @@
           "of": "permanent",
           "mode": "target",
           "fields": [
+            "anyTypes",
             "controller",
             "mode",
             "notTypes",
             "of",
             "subtypes",
             "types"
-          ]
+          ],
+          "fieldsSince": {
+            "anyTypes": "0.43"
+          }
         }
       },
       "returnMoved": {

@@ -149,7 +149,7 @@ internal sealed record LookRestTail(AbilityRun Run, AbilityEffect Effect, Immuta
 
 /// <summary>E8b (118.12): a payment during resolution after its staged sources (605.3b): the mana from the live pool, then Next.</summary>
 /// Choice: who pays, and what happens if it turns out that they can't.
-internal sealed record ResolutionPayTail(PendingEffectChoice Choice, ManaCost Cost, Dictionary<ManaColor, int>? GenericFrom) : ReplacementTail;
+internal sealed record ResolutionPayTail(PendingEffectChoice Choice, ManaCost Cost, Dictionary<ManaColor, int>? GenericFrom) : PayTail(Choice.Player);
 
 /// <summary>E8b: look at the top cards, pay as it resolves, choose a colour or a creature type. Every pause stages the run and what follows
 /// (I18); every answer is a logged decision (I8). No per-card code (I9).</summary>
@@ -233,7 +233,7 @@ public sealed partial class GameEngine
     {
         _effectChoice = null;
         Pending = null;
-        return CommitSources(st.Player, st.Sources ?? ImmutableArray<ManaSourceOption>.Empty, new ResolutionPayTail(st, cost, how?.ToGenericFromOrRule()));
+        return PayWithSources(st.Player, st.Sources ?? ImmutableArray<ManaSourceOption>.Empty, new ResolutionPayTail(st, cost, how?.ToGenericFromOrRule()));
     }
 
     private bool RunResolutionPay(ResolutionPayTail t)
@@ -244,7 +244,7 @@ public sealed partial class GameEngine
         // 800.4a: a sacrificed source can wait on a replacement choice (616.1); someone who left meanwhile may be the payer, or have taken a source.
         if (!State.Players[p].IsAlive) return DeclinePayment(t.Choice);
         if (State.Players[p].Mana.Pay(t.Cost, t.GenericFrom, null, null, SpendRank(p, null)) is not { } paid)
-            return State.Players.Any(x => x.HasLeft) ? DeclinePayment(t.Choice)
+            return MayFallShort(t) ? DeclinePayment(t.Choice)
                 : throw new InvalidOperationException($"payment {t.Cost} unpayable at commit (checked at choice time)");
         Append(new ManaPoolSetEvent(0, p, paid.After, default, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
         return RunTail(next is AbilityEffectsTail n ? n with { Run = n.Run with { PaidSeq = _log[^1].Seq } } : next, null);

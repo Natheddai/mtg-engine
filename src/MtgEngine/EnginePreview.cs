@@ -76,6 +76,7 @@ public sealed partial class GameEngine
         ["_search"] = "staging", ["_triggerTargets"] = "staging", ["_group"] = "staging", ["_carriedDamage"] = "staging",
         ["_sbaBatch"] = "staging", ["_sbaMark"] = "staging", ["_sbaMarkRequest"] = "staging", ["_czAnswers"] = "staging",
         ["_myriad"] = "staging", ["_groupAsk"] = "scratch", ["_effectChoice"] = "staging", // 0.3.48 (D83) // 0.3.42: myriad's pending question; a target group asked and recorded in one call
+        ["<TestShortPaymentThrows>k__BackingField"] = "test", // 0.3.64 (D98, step 0)
         ["<TestSbaAblation>k__BackingField"] = "test", ["<TestEmitHook>k__BackingField"] = "test", ["<TestCAblation>k__BackingField"] = "test",
         ["<TestDAblation>k__BackingField"] = "test", ["<TestGAblation>k__BackingField"] = "test", ["<TestTriggerTargetAblation>k__BackingField"] = "test",
         ["<TestManaSickAblation>k__BackingField"] = "test", ["<TestSacrificeDoesNothing>k__BackingField"] = "test",
@@ -389,7 +390,7 @@ public sealed partial class GameEngine
                 case EntryChoiceRequest ecr when !ecr.Options.IsEmpty || ecr.AllowNone:
                     {
                         string pick = ecr.Options.IsEmpty ? "none" : ecr.Options[0];
-                        string rule = ecr.EntryKind switch { "reveal" => "614.12a", "copy" => "707.5", _ => "614.1c" };
+                        string rule = ecr.EntryKind switch { "reveal" => "614.12a", "copy" => "707.5", "enchant" => "303.4f", _ => "614.1c" };
                         run.Choose(ecr.PlayerIndex, rule, $"{ecr.Description} (#{ecr.EntryObjectId}) → the first option listed: {pick}");
                         resp = new EntryChoiceResponse(ecr.RequestId, ecr.PlayerIndex, pick);
                         break;

@@ -19,7 +19,7 @@ internal sealed record StagedSourcesTail(int Player, ImmutableArray<(ManaColor C
 /// allocation answer is stored; the pool is read live (it equals the projected pool the answer was checked against).</summary>
 internal sealed record CastPayTail(int Player, int HandCardId, string DefinitionId, ImmutableArray<Target> Targets, ManaCost Cost,
     Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string>? HybridAs, ImmutableArray<PileUse>? FromPiles,
-    bool LifePaid = false) : ReplacementTail // 0.3.42 (D77): the Phyrexian life part was paid (re-entry pays the mana)
+    bool LifePaid = false) : PayTail(Player) // 0.3.42 (D77): the Phyrexian life part was paid (re-entry pays the mana)
 {
     /// <summary>0.3.48 (D83; 601.2h): the spell's discard cost still to pay, paid before the life and the mana (any order is legal).</summary>
     public ImmutableArray<int> DiscardIds { get; init; } = ImmutableArray<int>.Empty;
@@ -31,10 +31,15 @@ internal sealed record CastPayTail(int Player, int HandCardId, string Definition
 }
 /// <summary>0.3.40 (D75): an activation's payment after its staged sources: mana, tap/untap, counters, then the routed costs and Tail.</summary>
 internal sealed record ActivationPayTail(int Player, int SourceId, int StackId, AbilityCosts Costs, ManaCost Cost,
-    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, ImmutableArray<int>? DiscardIds, ReplacementTail Tail) : ReplacementTail
+    Dictionary<ManaColor, int>? GenericFrom, ImmutableArray<string> HybridAs, ImmutableArray<int>? DiscardIds, ReplacementTail Tail) : PayTail(Player)
 {
     /// <summary>0.3.49 (D84): the permanents chosen for a "sacrifice a [selector]" cost.</summary>
     public ImmutableArray<int> SacrificeIds { get; init; } = ImmutableArray<int>.Empty;
+    /// <summary>D98 (734.1): the announcement this pays for (its Seq) and what it counted as, so that it can be taken back.</summary>
+    public int Announced { get; init; }
+    public int AbilityIndex { get; init; }
+    public bool OncePerTurn { get; init; }
+    public bool Equip { get; init; }
 }
 
 public sealed partial class GameEngine
@@ -288,6 +293,7 @@ public sealed partial class GameEngine
             Append(new ManaAbilityActivatedEvent(0, pi, s.ObjectId, ab.Index, ab.OncePerTurn));
             if (ab.Costs.Tap) Append(new ObjectTappedEvent(0, s.ObjectId, true));
             var adds = SourceAdds(pi, s, def, ab);
+            then = Noting(then, s, adds);
             if (!ab.Costs.SacrificeSelf)
             {
                 foreach (var (col, n, tag) in adds) Append(new ManaAddedEvent(0, pi, col, n, tag));
@@ -314,6 +320,7 @@ public sealed partial class GameEngine
             ImmutableArray<ManaColor>? opts = e.FromCommanderIdentity ? EffectHooks.CommanderIdentity(pi, State, Cards)
                 : e.CouldProduce is string cps ? CouldProduceColors(cps, pi, s.ObjectId) // 0.3.38 (106.7)
                 : e.Choice is { Length: > 1 } ch ? ch : null;
+            if (opts is { Length: 0 }) continue; // D98 (106.7): what it could produce is gone since it was chosen: no mana
             var col = opts is { Length: > 1 } ? s.Choice!.Value : opts?[0] ?? e.Color ?? e.Choice!.Value[0];
             b.Add((col, e.Value, (TestConvokeAblation & ConvokeAblation.TagLost) != 0 ? null : PileFor(e, def.Id, ab.Index, s.ObjectId))); // tagged as its own activation tags it (106.6)
         }
@@ -324,11 +331,11 @@ public sealed partial class GameEngine
     /// the staged sources are committed, then Then runs.</summary>
     private bool RunStagedSourcesTail(StagedSourcesTail t)
     {
-        // 800.4a: the payer of a payment during resolution left while the sacrifice waited on a choice: no mana, no further source.
-        if (t.Then is ResolutionPayTail or CastPayTail && !State.Players[t.Player].IsAlive) return RunTail(t.Then, null);
+        // 800.4a: the payer left while the sacrifice waited on a choice: no mana, no further source.
+        if (t.Then is PayTail && !State.Players[t.Player].IsAlive) return RunTail(t.Then, null);
         foreach (var (col, n, tag) in t.Adds) Append(new ManaAddedEvent(0, t.Player, col, n, tag));
         RollWithMana(t.Player, t.Ability); // 605.3b
-        var rest = t.Then is ResolutionPayTail or CastPayTail ? t.Rest.Where(s => State.Objects.ContainsKey(s.ObjectId)).ToImmutableArray() : t.Rest; // a source that left with its owner
+        var rest = t.Then is PayTail ? t.Rest.Where(s => State.Objects.ContainsKey(s.ObjectId)).ToImmutableArray() : t.Rest; // a source that left with its owner
         return CommitSources(t.Player, rest, t.Then);
     }
 

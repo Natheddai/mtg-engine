@@ -175,6 +175,14 @@ itself silently.
   resolution and the 704.5n gather. Pinned by `Test_Inv20_AttachmentStateHasOneWriterAndOneReader`
   (IL scan over the engine; a decoy that appends the event directly is reported).
   Added 0.3.5 (slice AE, ruling f6ebf39).
+  0.3.64 (D98, Auras): `AttachedTo` has a second writer, the move event of an
+  Aura that enters: its `NewObject` carries the host, written only by
+  `Auras.WithHost`; the applier copies it and sets the timestamp (613.7e). No
+  `AttachedEvent` is ever made for an Aura, which never becomes unattached and
+  stays: 704.5m moves it to the graveyard. What an Aura may enchant (303.4a,
+  303.4c-d, 702.16c) is decided only by `Auras.LegalHost`, called from the cast,
+  the entry pass (`Auras.Entry`) and the 704.5m gather. `HostOf` stays the one
+  reader. The same test scans both, with a second decoy that writes a host.
 
 ### I21 — Selector evaluation reads only the characteristics view
 - I21. Selector evaluation is a pure function of an explicit **characteristics

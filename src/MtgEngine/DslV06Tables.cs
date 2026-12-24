@@ -114,7 +114,7 @@ public sealed record V06Tables(
           "equipTarget", // 0.3.36 (v0.25): an equip ability's quality (702.6c), ANDed with "creature you control"
           "triggerPartner", // 0.3.36 (v0.25): blocks / becomesBlocked: the other creature ("a creature with deathtouch", INT-23)
           "triggerBy", "effectSource", "attachedBy", "anyOfMember", // 0.3.37 (v0.26): becomesTarget's `by`; damage `source`; attachedBy's and anyOf's nested selectors
-          "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked" }; // 0.3.38 (v0.27): addMana spendOnly/rider spell; couldProduce lands; optionalCost reveal card; other-scope entry `affected`; enterAsCopy `of`
+          "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant" }; // 0.3.64 (D98): what an Aura may enchant (702.5a). 0.3.38 (v0.27): addMana spendOnly/rider spell; couldProduce lands; optionalCost reveal card; other-scope entry `affected`; enterAsCopy `of`
 
     public static V06Tables Default { get; } = Build();
 
@@ -199,7 +199,7 @@ public sealed record V06Tables(
     private static V06Tables Build()
     {
         string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
-        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner", "triggerBy", "effectSource", "attachedBy", "anyOfMember", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
+        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner", "triggerBy", "effectSource", "attachedBy", "anyOfMember", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant" }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
         string[] WithSearch(string[] p) => p.Concat(new[] { "search" }).ToArray(); // I (v0.15): library-card fields only (DslLoader.SearchFilterFields)
         string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
         // 0.3.21 (v0.16, walkthrough 2026-11-28 §6 W2): costAffected = the spell being paid for. It joins only the fields listed
@@ -227,7 +227,8 @@ public sealed record V06Tables(
             // the field (schema-diff: no bump); only the legal positions grow.
             ["token"] = new("bool", null, new[] { "triggerSource", "effectCount", "staticAffected" }, PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch8aSince }, Since: "0.9"),
             // G1 (schema v0.14): "artifact or creature": at least one of these types (types = all of them). Chosen targets only.
-            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeNames.OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search", CostAffected, "staticAffected" }, PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch8aSince }, Since: "0.14"),
+            ["anyTypes"] = new("enumlist", DslVocabulary.CardTypeNames.Append("Planeswalker").OrderBy(s => s, StringComparer.Ordinal).ToArray(), new[] { "target", "search", CostAffected, "staticAffected" }, PositionsSince: new() { ["staticAffected"] = DslVocabulary.Batch8aSince }, Since: "0.14",
+                ValuesSince: new() { ["Planeswalker"] = AuraRules.Since }), // D98: "creature or planeswalker" (Ossification)
             // I (schema v0.15): "Mountain or Plains card" (at least one of these subtypes) and a card's name (201.2). Search only.
             ["anySubtypes"] = new("enumlist", SubtypeTable.All, new[] { "search", CostAffected }, Since: "0.15"),
             // 0.3.21 (v0.16): a spell's colours, read from its mana cost (105.2, 202.2a). Cost modifiers only.
@@ -302,6 +303,8 @@ public sealed record V06Tables(
         JoinSince(b3, "entryAffected", "of", "types", "notTypes", "subtypes", "controller", "token");             // §2.4: the object as it would exist on the battlefield
         JoinSince(b3, "copySource", "of", "types", "subtypes", "supertypes", "controller", "other");             // §2.5: the permanent copied on entry (707.5)
         JoinSince(b3, "conditionObject", "anySubtypes");
+        JoinSince(AuraRules.Since, "enchant", "of", "types", "notTypes", "anyTypes", "subtypes", "notSubtypes", "anySubtypes", "supertypes", "notSupertypes", "controller", "anyOf"); // D98 (702.5a, 303.4a)
+        JoinSince(AuraRules.Since, "effectCount", "anyTypes"); JoinSince(AuraRules.Since, "staticCount", "anyTypes"); // D98: "each artifact and/or enchantment you control"
         JoinSince(DslVocabulary.Batch4Since, "anyOfMember", "state");
         JoinSince(DslVocabulary.Batch5bSince, "damageRecipient", "anyOf");                                     // 0.3.46 (v0.30): "to a player or planeswalker" (The Reaver Cleaver)                                            // 0.3.42 (§7): "attacking or blocking" members                                                         // §3.5: "a Mountain or a Plains" (activateIf, Sunbillow Verge)
 
@@ -734,11 +737,12 @@ public sealed record V06Tables(
                     ["costs"] = new("costs"),
                     // 0.3.26 (v0.19): bushido N (702.45a); its expansion is the triggered ability (blocks or becomes blocked, pump).
                     ["keyword"] = Enum(new[] { "bushido", "enchant", "equip", "landwalk", "livingWeapon", "myriad", "protection", "reconfigure" }, true, new[] { "bushido", "equip", "landwalk", "myriad", "protection" })
-                        with { ValuesSince = new() { ["bushido"] = DslVocabulary.BushidoSince, ["landwalk"] = DslVocabulary.Batch1Since, ["myriad"] = DslVocabulary.Batch4Since, ["protection"] = DslVocabulary.Batch1Since } }, // 0.3.42: myriad (702.116)
+                        with { ImplementedSince = new() { ["enchant"] = AuraRules.Since }, ValuesSince = new() { ["bushido"] = DslVocabulary.BushidoSince, ["landwalk"] = DslVocabulary.Batch1Since, ["myriad"] = DslVocabulary.Batch4Since, ["protection"] = DslVocabulary.Batch1Since } }, // 0.3.42: myriad (702.116)
                     ["from"] = ProtectionFrom with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.16a)
                     ["walk"] = Sel("landwalk") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.14a)
                     ["n"] = Int(false, 1) with { Since = DslVocabulary.BushidoSince }, // 0.3.26: a keyword's number (bushido N)
                     ["target"] = Sel("equipTarget") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.6c): equip only
+                    ["selector"] = Sel("enchant") with { Since = AuraRules.Since }, // D98 (702.5a): enchant only, and enchant needs it
                 },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0,
                 new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1, DslVocabulary.ActivatedCostKinds.Length),
@@ -939,7 +943,7 @@ public sealed record V06Tables(
     /// <summary>0.3.25: the ability kinds (and `spell`) whose effects may carry a computed amount (manifest `amount.computedOwners`).</summary>
     public static readonly string[] ComputedAmountOwners = { "activated", "spell", "triggered" };
 
-    public static string[] CostCountFields => new[] { "attacking", "controller", "historic", "notSubtypes", "notTypes", "of", "other", "subtypes", "supertypes", "token", "types" };
+    public static string[] CostCountFields => new[] { "anyTypes", "attacking", "controller", "historic", "notSubtypes", "notTypes", "of", "other", "subtypes", "supertypes", "token", "types" };
 
     /// <summary>0.3.21 (v0.16, walkthrough 2026-11-28 §1/§6): the fields of a cost modifier. With `affected` (and `appliesTo`): the
     /// static ability kind. Without: the card's self `costModifier` (W4). `amount` is an object: `mana` (part 1), or `per` /
@@ -1125,6 +1129,7 @@ public sealed record V06Tables(
         ["keywordExpansions"] = KeywordExpansions,
         ["constraints"] = Constraints,
         ["unimplementedSubtypes"] = UnimplementedSubtypes.OrderBy(s => s, StringComparer.Ordinal).ToArray(),
+        ["subtypesImplementedSince"] = AuraRules.SubtypesSince, ["enchant"] = AuraRules.Manifest, // D98
         ["watcherSource"] = new Dictionary<string, object> { ["events"] = WatcherEvents, ["of"] = "permanent", ["fields"] = WatcherSourceFields,
             ["fieldsSince"] = WatcherSourceFieldsSince }, // 0.3.37: fields from a later MINOR
         // 0.3.42 (v0.28, §1.6): dealsDamage's source "a source you control" needs no word: `of` any, only these fields, with amountAtLeast.
@@ -1667,7 +1672,7 @@ public sealed record V06Tables(
     /// <summary>"Sacrifice a land" as an activation cost: a permanent you control, chosen as the ability is activated (602.2b via 601.2h).</summary>
     public static string[] SacrificeChosenFields => new[] { "controller", "of", "subtypes", "types" };
     /// <summary>The triggered moveZone to exile "until ~ leaves the battlefield" (610.3): a chosen target of any controller.</summary>
-    public static string[] ExileUntilTargetFields => new[] { "controller", "mode", "notTypes", "of", "subtypes", "types" };
+    public static string[] ExileUntilTargetFields => new[] { "anyTypes", "controller", "mode", "notTypes", "of", "subtypes", "types" };
     /// <summary>Effect nodes that make an activated ability a mana ability (605.1a): a sacrifice-a-[selector] cost is not implemented there.</summary>
     public static string[] SacrificeChosenNotWithEffects => new[] { "addMana", "addManaIdentity" };
     /// <summary>An ability that works from the graveyard ("return this card to your hand"): its one effect, and the costs it can't have
@@ -1720,7 +1725,7 @@ public sealed record V06Tables(
         ["sacrificeChosen"] = new Dictionary<string, object> { ["of"] = "permanent", ["controller"] = "you", ["fields"] = SacrificeChosenFields, ["max"] = 1, ["countOnlyCost"] = true, ["notWithEffects"] = SacrificeChosenNotWithEffects },
         // Banishing Light: a triggered moveZone to exile with `until` sourceLeaves and a chosen target (of permanent, any controller).
         ["exileUntil"] = new Dictionary<string, object> { ["kind"] = "triggered", ["node"] = "moveZone", ["destination"] = "exile", ["until"] = ZoneReturnUntil,
-            ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "target", ["fields"] = ExileUntilTargetFields } },
+            ["target"] = new Dictionary<string, object> { ["of"] = "permanent", ["mode"] = "target", ["fields"] = ExileUntilTargetFields, ["fieldsSince"] = new Dictionary<string, object> { ["anyTypes"] = AuraRules.Since } } },
         // A spell's list "exile target creature(s) you control, then return that card (those cards) to the battlefield": the second
         // effect's target is `ref` movedByPreviousEffect with `under` (required) and optional `delayUntil` (the next end step).
         ["returnMoved"] = new Dictionary<string, object> { ["shape"] = "moveZone.movedByPreviousEffect", ["destination"] = "battlefield", ["under"] = ZoneReturnUnder,
