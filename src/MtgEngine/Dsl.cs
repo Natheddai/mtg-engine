@@ -82,7 +82,7 @@ public static class DslVocabulary
     // Effect nodes the interpreter maps to engine primitives (loader dispatch arms).
     public static readonly string[] SpellEffectNodes = { "addCounters", "cantCast", "counter", "copyPermanent", "copySpell", "createToken", "damage", "destroy", "destroyAll", "draw", "gainLife", "grantKeyword", "loseLife", "moveZone", "pump" }; // 0.3.35: pump (v0.6+ node) // G1: grantKeyword (I: search is v0.15-only, V06Tables.SearchOnly)
     public static readonly string[] TriggerEffectNodes = { "moveZone", "addCounters", "addMana", "attach", "createToken", "damage", "destroy", "draw", "gainLife", "grantKeyword", "loseLife", "mustBlock", "pump", "rollDice", "sacrifice", "transform", "untap", "additionalCombatPhase", "castFromGraveyard", "tap" }; // 0.3.42: mustBlock, untap, additionalCombatPhase, castFromGraveyard (v0.28) // 0.3.38: transform (v0.27) // 0.3.37: addCounters (v0.26) // 0.3.36: destroy, grantKeyword (v0.25: trigger object / chosen target) // 0.3.30: rollDice (v0.23) // 0.3.28: attach (v0.21) // G1: addMana (uses the stack, 605.1b); 0.3.26: pump (self, v0.19 files only); 0.3.27: createToken, sacrifice (v0.20)
-    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "createToken", "damage", "destroy", "draw", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
+    public static readonly string[] ActivatedEffectNodes = { "addCounters", "addMana", "addManaIdentity", "attach", "chooseSource", "createToken", "damage", "destroy", "draw", "exileTop", "gainControl", "gainLife", "grantKeyword", "loseLife", "preventDamage", "pump", "rollDice", "tap" }; // 0.3.42: chooseSource, preventDamage (v0.28, Opal-Eye) // 0.3.30: rollDice (v0.23); 0.3.36: tap (v0.25); 0.3.38: destroy (v0.27, §5)
     /// <summary>0.3.41 (O-39, walkthrough 2026-12-05 F1; 605.1a): can this effect move a card to or from a library? Read by the
     /// loader's mana-ability test. Every <see cref="CardEffect"/> is classified here (a new member throws until it is; the
     /// completeness test calls this for each). MoveZoneTo is true because its destination can be a library (it is targeted, so
@@ -114,6 +114,7 @@ public static class DslVocabulary
         CardEffect.CounterStackItem => false, // ward: stack to graveyard
         CardEffect.Proliferate => false, // E9b
         CardEffect.LookTop => true, // E8b (701.20e)
+        CardEffect.ExileTop => true, CardEffect.DelayedDamage => false, // D99
         CardEffect.Scry => true, // 0.3.50 (701.22a): cards are put on the bottom of a library (conservative for 605.1a)
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "unclassified CardEffect: add it to EffectMovesLibraryCard"),
     };
@@ -133,6 +134,7 @@ public static class DslVocabulary
         CardEffect.DoubleCounters => false, CardEffect.DiscardHand => true, // E10: counters are public, a hand is not
         CardEffect.Proliferate => false, // E9b: counters are public
         CardEffect.LookTop => true, // E8b: the top of a library
+        CardEffect.ExileTop => true, CardEffect.DelayedDamage => false, // D99: the next cards; cards in exile are public
         CardEffect.ChooseWord => false, // E8b: reads nothing hidden (the options are the rules' own lists)
         CardEffect.Scry => true, // 0.3.50 (701.22a): the player looks at the top of their library (hidden from the other seats)
         CardEffect.None or CardEffect.DestroyTargetCreature or CardEffect.CounterTargetSpell or CardEffect.GainLife or CardEffect.DamageAny
@@ -156,6 +158,7 @@ public static class DslVocabulary
     private static readonly Dictionary<string, string[]> ActivatedExtraTargets = new()
     {
         ["addMana"] = new[] { "you" },
+        ["exileTop"] = new[] { "you" },        // D99: your library
         ["rollDice"] = new[] { "you" },        // 0.3.30 (v0.23, 706): the ability's controller rolls
         ["addManaIdentity"] = new[] { "you" }, // D1 (0.12): one mana of any color in your commander's color identity (INT-7)
         ["attach"] = new[] { "targetCreatureYouControl" }, // AE: equip (702.6a), v0.6+ only
@@ -235,6 +238,7 @@ public static class DslVocabulary
           ["addCounters.self"] = Batch2Since, ["addCounters.triggerObject"] = Batch2Since, ["addCounters.equippedCreature"] = Batch2Since, ["pump.triggerObject"] = Batch2Since, ["damage.triggerPlayer"] = Batch2Since, // 0.3.37
           ["transform.self"] = Batch3Since, // 0.3.38 (§4, D73)
           ["attach.triggerObject"] = Batch7aSince, // 0.3.53 (v0.36, E7a): "attach this Equipment to it"
+        ["exileTop.you"] = Batch11Since, // D99
         ["scry.you"] = Batch6a4Since, // 0.3.50 (v0.34; 701.22a): "scry N" as a triggered ability's one effect (a list of one)
           ["damage.targetCreature"] = Batch3Since, ["damage.targetAny"] = Batch3Since, // 0.3.38 (§7.2, K3; 115.4): a triggered damage's chosen target by its word
           ["mustBlock.targetCreature"] = Batch4Since, ["untap.triggerObject"] = Batch4Since,
@@ -253,7 +257,7 @@ public static class DslVocabulary
     /// EffectListMax effects, one of them targeted (a spell's). Manifest key `v06.effectLists` (I12).</summary>
     public static readonly Dictionary<string, string[]> EffectListShapes = new(StringComparer.Ordinal)
     {
-        ["spell"] = new[] { "createToken.targetController", "createToken.you", "damage.targetAny", "destroy.targetCreature", "destroy.targetPermanent", "discard.you", "draw.you", "gainLife.targetController", "gainLife.you", "loseLife.you", "moveZone.targetCreature", "moveZone.targetCreatureYouControl", "moveZone.movedByPreviousEffect", "scry.you",
+        ["spell"] = new[] { "createToken.targetController", "createToken.you", "damage.targetAny", "destroy.targetCreature", "destroy.targetPermanent", "discard.you", "draw.you", "gainLife.targetController", "gainLife.you", "loseLife.you", "moveZone.targetCreature", "moveZone.targetCreatureYouControl", "moveZone.movedByPreviousEffect", "scry.you", "exileTop.you",
             // 0.3.51 (v0.35, E6b; 611.2a, 611.2c): spell continuous effects on the spell's target or on a group, untap a group, Rile's damage, a roll
             "damage.targetCreatureYouControl", "grantKeyword.group", "grantKeyword.targetArtifactOrCreature", "grantKeyword.targetArtifactOrCreatureYouControl", "grantKeyword.targetCreature",
             "grantKeyword.targetCreatureYouControl", "grantKeyword.targetPermanent", "pump.group", "pump.targetCreature", "pump.targetCreatureYouControl", "pump.targetPermanent", "rollDice.you", "untap.group",
@@ -264,6 +268,7 @@ public static class DslVocabulary
         ["triggered"] = new[] { "discard.you", "draw.you", "gainLife.you", "loseLife.you", "sacrifice.self", "scry.you", "pump.triggerObject", "rollDice.you",
             "addCounters.target", "damage.target", "grantKeyword.target", "pump.target", "tap.target",
             "destroy.group", // E9b (701.8)
+            "exileTop.you", "delayed.you", // D99
             "choose.you", "createToken.you", "lookTop.you", "pay.you", "reflexive.you" }, // E8b (608.2c-d) // 0.3.53 (v0.36, E7a, D87): "target" = the ability's one chosen target (603.3d) // 0.3.48: discard; 0.3.50: scry (v0.34); 0.3.51: pump.triggerObject, rollDice.you (v0.35, Strength-Testing Hammer)
     };
     /// <summary>0.3.46: the spell `targets` a targeted list effect needs (manifest `v06.effectLists.spellTargets`); "its controller"
@@ -296,7 +301,7 @@ public static class DslVocabulary
     public static readonly Dictionary<string, string[]> EffectListSingles = new(StringComparer.Ordinal)
     {
         ["spell"] = new[] { "grantKeyword.group", "grantKeyword.targetArtifactOrCreature", "grantKeyword.targetCreatureYouControl", "grantKeyword.targetPermanent",
-            "pump.group", "pump.targetCreatureYouControl", "rollDice.you", "scry.you", "untap.group", "additionalLand.you" },
+            "pump.group", "pump.targetCreatureYouControl", "rollDice.you", "scry.you", "untap.group", "additionalLand.you", "exileTop.you" },
     };
     /// <summary>0.3.51 (v0.35, E6b): from this MINOR, several effects of a list may name the spell's one target (they share it: one target
     /// is chosen, 601.2c); before it, at most one effect of a list names a target. Manifest `v06.effectLists.sameTargetSince`.</summary>
@@ -339,6 +344,7 @@ public static class DslVocabulary
     public static readonly Dictionary<string, string> EffectListShapesSince = new(StringComparer.Ordinal)
     {
         ["destroy.group"] = Batch9bSince, // E9b
+        ["exileTop.you"] = Batch11Since, ["delayed.you"] = Batch11Since, // D99
         ["destroy.targetArtifact"] = Batch11Since, ["destroy.targetEnchantment"] = Batch11Since,
         [TriggeredTokenShape] = Batch8bSince, ["choose.you"] = Batch8bSince, ["lookTop.you"] = Batch8bSince, ["pay.you"] = Batch8bSince, ["reflexive.you"] = Batch8bSince, ["addCounters.targetCreature"] = Batch8bSince, ["addCounters.targetCreatureYouControl"] = Batch8bSince, // E8b
         ["destroy.targetPermanent"] = Batch6a2Since, ["createToken.you"] = Batch6a2Since, ["createToken.targetController"] = Batch6a2Since,
@@ -767,6 +773,7 @@ public static class DslCapabilities
         ["affectedFields"] = DslVocabulary.EntryAffectedFields,
         ["copySourceFields"] = DslVocabulary.EntryCopySourceFields,
         ["chooseKinds"] = DslVocabulary.EntryChooseKinds,
+        ["chooseWord"] = ChosenWords.Manifest, // D99
         ["unlessConditionsSince"] = new Dictionary<string, string> { ["opponents"] = DslVocabulary.Batch3Since },
         ["optionalCost"] = new Dictionary<string, object>
         {
@@ -1075,6 +1082,7 @@ public static partial class DslLoader
                                 if (!E9aLists.IsLimited(a)) { bad = E9aLists.TriggerLimitRefused; break; }
                                 td = td with { OncePerTurn = trigs.Count };
                             }
+                            if (a.TryGetProperty(ChosenWords.Field, out var icEl) && icEl.ValueKind == JsonValueKind.String) td = td with { IfChosen = icEl.GetString() }; // D99
                             trigs.Add(a.TryGetProperty("effects", out var tes) && tes.ValueKind == JsonValueKind.Array && tes.GetArrayLength() == 1
                                 ? td with { Amount = ComputedOfAny(tes[0]) } : td); // 0.3.25 (v0.18)
                         }
@@ -1143,6 +1151,7 @@ public static partial class DslLoader
         }
 
         bad ??= E8bLists.ChosenOnEntryToo(c); // E8b (607.2d)
+        bad ??= ChosenWords.Refusal(c); // D99 (607.2m)
 
         CardEffect effect = CardEffect.None;
         int effectValue = 0, targetsRequired = 0;
@@ -1222,7 +1231,7 @@ public static partial class DslLoader
                 }
                 else if (v06Words && dslMinor >= DslVocabulary.Batch6a4Minor && !TestE6cNoScrySpellList && tgt == "none" && eEl[0].ValueKind == JsonValueKind.Object
                          && eEl[0].TryGetProperty("node", out var scn0) && scn0.ValueKind == JsonValueKind.String
-                         && (scn0.GetString() == "scry" || scn0.GetString() == "additionalLand" && dslMinor >= DslVocabulary.Batch8aMinor)) // E8a row 8: Explore
+                         && (scn0.GetString() is "scry" or "exileTop" || scn0.GetString() == "additionalLand" && dslMinor >= DslVocabulary.Batch8aMinor)) // E8a row 8: Explore
                 { // 0.3.52 (E6c; 701.22a): a spell list that starts with scry (Opt, Preordain, Foresee) or is scry alone: a list shape like any other,
                   // so TrySpellEffect (single effects) is not asked about a node it has never owned
                     string? scwhy = null;
@@ -1405,7 +1414,7 @@ public static partial class DslLoader
             string word = ListWordOf(e, kind, out string? groupSel);
             if (!DslVocabulary.EffectListShapes.TryGetValue(kind, out var shapes) || !shapes.Contains(node + "." + word))
             { why = $"{kind} effect list: '{node}' with target '{word}' not implemented"; return null; }
-            int n = e.TryGetProperty(node is "draw" or "discard" or "createToken" or "scry" or "addCounters" or "additionalLand" ? "count" : "amount", out var aEl) && aEl.TryGetInt32(out int av) ? av : node is "draw" or "discard" or "createToken" or "scry" ? 1 : 0;
+            int n = e.TryGetProperty(node is "draw" or "discard" or "createToken" or "scry" or "addCounters" or "additionalLand" or "exileTop" ? "count" : "amount", out var aEl) && aEl.TryGetInt32(out int av) ? av : node is "draw" or "discard" or "createToken" or "scry" ? 1 : 0;
             string? tokId = null;
             if (node == "createToken")
             {
@@ -1418,7 +1427,7 @@ public static partial class DslLoader
             if (word == "target" && !V06Tables.ListTargetEffectOk(e)) { why = $"{kind} effect list: '{node}' on a chosen target not implemented in this shape"; return null; }
             SearchSpec? srch = null;
             if (node == "search" && !TrySearchSpec(e, out srch, out string? srWhy, "targetController")) { why = srWhy; return null; } // 0.3.53
-            if (node is "draw" or "gainLife" or "loseLife" or "damage" or "scry" or "addCounters" or "additionalLand" && n < 1 && amt == null) { why = $"{node} needs an amount >= 1"; return null; }
+            if (node is "draw" or "gainLife" or "loseLife" or "damage" or "scry" or "addCounters" or "additionalLand" or "exileTop" && n < 1 && amt == null) { why = $"{node} needs an amount >= 1"; return null; }
             string? EStr(string f) => e.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             AbilityEffect? ae = (node, word) switch
             {
@@ -1449,6 +1458,8 @@ public static partial class DslLoader
                 ("destroy", "group") => new AbilityEffect(CardEffect.DestroyGroup, 0, 0, "", null, null, word, GroupSelector: groupSel), // E9b (701.8)
                 ("destroy", _) => new AbilityEffect(CardEffect.DestroyTargetCreature, 0, 1, word is "targetPermanent" or "targetArtifact" or "targetEnchantment" ? "permanent" : "creature", null, null, word),
                 ("discard", _) => new AbilityEffect(CardEffect.Discard, n, 0, "", "you", null, word), // 0.3.48 (701.9)
+                ("exileTop", _) => new AbilityEffect(CardEffect.ExileTop, n, 0, "", "you", null, EStr("play") ?? ""), // D99
+                ("delayed", _) => PlayFromExile.DelayedOf(e, out why), // D99 (603.7)
                 ("scry", _) => new AbilityEffect(CardEffect.Scry, n, 0, "", "you", null, word), // 0.3.50 (v0.34; 701.22a)
                 ("additionalLand", _) => new AbilityEffect(CardEffect.AdditionalLand, n, 0, "", "you", null, word), // E8a row 8 (305.2)
                 ("createToken", _) => new AbilityEffect(CardEffect.CreateToken, n, 0, "", word == "you" ? "you" : null, null, word, TokenId: tokId,
@@ -1492,6 +1503,7 @@ public static partial class DslLoader
         }
         if (E8bLists.PaysTwice(effects)) { why = $"{kind} effect list with more than one payment not implemented"; return null; } // E8b
         if (E8bLists.WhenPaidUnpaid(effects)) { why = $"{kind} effect list: 'when you do' without a payment before it not implemented"; return null; } // E8b
+        if (PlayFromExile.Unlinked(effects)) { why = $"{kind} effect list: a delayed ability without an exileTop before it not implemented"; return null; } // D99
         if (E8bLists.UnboundChosen(effects, kind) is string ubc) { why = $"{kind} effect list: {ubc}"; return null; }
         // 0.3.51 (v0.35): several effects may name the spell's one target (the checker gates it by MINOR); at most one target word.
         if (list.Where(x => x.TargetsRequired > 0).Select(x => x.Word).Distinct().Count() > 1 || list.Count(x => x.Word == "target") > 1) { why = $"{kind} effect list with more than 1 targeted effect not implemented"; return null; }
@@ -1507,7 +1519,7 @@ public static partial class DslLoader
     {
         groupSel = null;
         string node = e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()! : "";
-        if (node is "choose" or "lookTop" or "pay" or "reflexive") return "you"; // E8b: always the controller (608.2d)
+        if (node is "choose" or "lookTop" or "pay" or "reflexive" or "delayed") return "you"; // E8b: always the controller (608.2d)
         if (node == "search") return e.TryGetProperty("library", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString()! : ""; // 0.3.53
         if (!e.TryGetProperty("target", out var t)) return "";
         if (kind == "triggered" && V06Tables.TriggerListTargetNodes.Contains(node) && V06Tables.TriggerTargetSpecOf(t) != null) return "target"; // 0.3.53 (v0.36, E7a, D87)
@@ -1654,7 +1666,7 @@ public static partial class DslLoader
                 if (p.Name == "target" && E8bLists.IsPutBack(el)) continue; // E8b: judged whole
                 if (p.Name == "effects" && (V06Tables.IsCounterThenExileShape(p.Value) || AbilityShapes.Any(p.Value, mode: true))) continue; // E9b, E10: judged whole
                 if (p.Name == "rider") continue; // D97: checked whole (manifest addMana, riderEffects)
-                if (p.Name == "ability" && el.TryGetProperty("node", out var rfn) && rfn.ValueKind == JsonValueKind.String && rfn.GetString() == "reflexive") continue; // 0.3.42 (§10): checked whole by V06Tables.IsAttachThenReflexiveShape
+                if (p.Name == "ability" && el.TryGetProperty("node", out var rfn) && rfn.ValueKind == JsonValueKind.String && rfn.GetString() is "reflexive" or "delayed") continue; // 0.3.42 (§10): checked whole by V06Tables.IsAttachThenReflexiveShape
                 if (p.Name == "target" && p.Value.ValueKind == JsonValueKind.Object && el.TryGetProperty("node", out var gpn) && gpn.ValueKind == JsonValueKind.String
                     && ((gpn.GetString() == "pump" && V06Tables.IsGroupPumpShape(p.Value))
                         || (V06Tables.TriggerListTargetNodes.Contains(gpn.GetString()!) && V06Tables.TriggerTargetSpecOf(p.Value) != null) // 0.3.53 (v0.36, E7a): a trigger's chosen target rides whole
@@ -1771,6 +1783,12 @@ public static partial class DslLoader
             bool selfT = word == "self" || (e.TryGetProperty("target", out var asEl) && asEl.ValueKind == JsonValueKind.Object && asEl.TryGetProperty("self", out var asv) && asv.ValueKind == JsonValueKind.True);
             if (selfT && az == Zone.Hand) return new AbilityEffect(CardEffect.MoveZoneTo, 0, 0, "", null, null, ZoneReturnWords.SelfFromGraveyard, Destination: az);
             why = "activated effect 'moveZone' with this target not implemented"; return null;
+        }
+        if (v06Words && node == "exileTop") // D99 (701.18b): your library
+        {
+            int top = e.TryGetProperty("count", out var tcEl) && tcEl.TryGetInt32(out int tc) ? tc : 0;
+            if (top < 1 && ComputedOfAny(e) == null) { why = "exileTop needs count >= 1"; return null; }
+            return new AbilityEffect(CardEffect.ExileTop, top, 0, "", "you", null, e.TryGetProperty("play", out var plEl) && plEl.ValueKind == JsonValueKind.String ? plEl.GetString()! : "", Amount: ComputedOfAny(e));
         }
         if (v06Words && node == "proliferate") return new AbilityEffect(CardEffect.Proliferate, 0, 0, "", null, null, ""); // E9b (701.34a): no target
         if (v06Words && node == "removeKeyword") // batch 7b (113.10b, 611.2c): "[group] lose [keywords] until end of turn"
@@ -2247,7 +2265,7 @@ public static partial class DslLoader
             td0 = new TriggerDef(ev, CardEffect.EffectList, 0, ifControls, delayed, RequiresCommander: requiresCommander, Source: watch, OneOrMore: oneOrMore, Combat: combat, Recipient: recipient, Scope: scope,
                 Pump: new AbilityEffect(CardEffect.EffectList, 0, 0, "", null, null, "", List: rl));
         }
-        else if (v06Words && node is "scry" or "lookTop" && ef.GetArrayLength() == 1)
+        else if (v06Words && node is "scry" or "lookTop" or "exileTop" && ef.GetArrayLength() == 1)
         {
             // 0.3.50 (v0.34; 701.22a): "scry N" as the ability's one effect: a list of one, run by the one effect runner.
             if (delayed != null || partner != null) { why = $"{node} needs a trigger that is not delayed and has no partner"; return null; }
@@ -3559,12 +3577,13 @@ public static partial class DslLoader
         { why = $"Card '{cardId}': replaces {DslVocabulary.EntryEvent} scope 'other' takes instead 'enterTapped' only (not '{node}')"; return false; }
         int amount = 0;
         string? chooseKind = null;
+        System.Collections.Immutable.ImmutableArray<string>? chooseWords = null;
         Selector? copyOf = null;
         bool copyOptional = false;
         foreach (var p in iEl.EnumerateObject())
         {
             bool ok = p.Name == "node" || (node == "enterWithCounters" && p.Name is "kind" or "amount")
-                || (node == "choose" && p.Name == "choose") || (node == "enterAsCopy" && p.Name is "of" or "optional");
+                || (node == "choose" && (p.Name == "choose" || p.Name == "options" && dslMinor >= DslVocabulary.MinorOf(ChosenWords.Since))) || (node == "enterAsCopy" && p.Name is "of" or "optional");
             if (!ok) { why = $"Card '{cardId}': instead '{node}' takes no '{p.Name}'"; return false; }
         }
         if (node == "enterWithCounters")
@@ -3578,7 +3597,13 @@ public static partial class DslLoader
         if (node == "choose")
         {
             chooseKind = iEl.TryGetProperty("choose", out var chEl) && chEl.ValueKind == JsonValueKind.String ? chEl.GetString()! : "";
-            if (!DslVocabulary.EntryChooseKinds.Contains(chooseKind, StringComparer.Ordinal))
+            if (chooseKind == "word" && dslMinor >= DslVocabulary.MinorOf(ChosenWords.Since)) // D99 (607.2m)
+            {
+                if (ChosenWords.OptionsOf(iEl) is not { } words) { why = $"Card '{cardId}': instead 'choose' word needs 'options': two or more different words"; return false; }
+                chooseWords = words;
+            }
+            else if (iEl.TryGetProperty("options", out _)) { why = $"Card '{cardId}': instead 'choose' choose '{chooseKind}' takes no 'options'"; return false; }
+            else if (!DslVocabulary.EntryChooseKinds.Contains(chooseKind, StringComparer.Ordinal))
             { why = $"Card '{cardId}': instead 'choose' choose '{chooseKind}' not implemented (kinds: {string.Join(", ", DslVocabulary.EntryChooseKinds)})"; return false; }
         }
         if (node == "enterAsCopy")
@@ -3627,7 +3652,7 @@ public static partial class DslLoader
             if (unless == null) return false;
         }
         rdef = new ReplacementDef(rev, scope, null, null, node, amount, false, null, null, dur, Unless: unless,
-            RevealCard: revealCard, ChooseKind: chooseKind, CopyOf: copyOf, CopyOptional: copyOptional, Affected: affected);
+            RevealCard: revealCard, ChooseKind: chooseKind, ChooseWords: chooseWords, CopyOf: copyOf, CopyOptional: copyOptional, Affected: affected);
         return true;
     }
 

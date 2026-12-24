@@ -191,6 +191,7 @@ public sealed class V06Checker
             }
         }
         if (wards > DslVocabulary.WardMaxPerCard) Fail(RejectionCauses.Unimplemented, "multiple ward abilities not implemented");
+        if (InVersion(ChosenWords.Since) && ChosenWords.Refusal(c) is string cw) Fail(RejectionCauses.Unimplemented, cw); // D99 (607.2m; manifest entry chooseWord)
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.ChosenOnEntryToo(c) is string ce) Fail(RejectionCauses.Unimplemented, ce); // E8b (607.2d)
         if (c.TryGetProperty("spell", out var sp))
         {
@@ -939,7 +940,7 @@ public sealed class V06Checker
             if (!(sel.TryGetProperty("of", out var sof) && sof.ValueKind == JsonValueKind.String && sof.GetString() == ak.CountOf))
                 Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' count of anything but {ak.CountOf}s not implemented");
             foreach (var p in sel.EnumerateObject())
-                if (!ak.CountFields.Contains(p.Name, StringComparer.Ordinal) && T.SelectorFields.ContainsKey(p.Name))
+                if (!ak.CountFields.Contains(p.Name, StringComparer.Ordinal) && !(spec.Position == "effect" && V06Tables.EffectCountFieldsSince.TryGetValue(p.Name, out var efs) && InVersion(efs)) && T.SelectorFields.ContainsKey(p.Name))
                     Fail(RejectionCauses.Unimplemented, $"amount kind '{k.GetString()}' count selector field '{p.Name}' not implemented");
         }
         bool supported = ak.Supported || (ak.SupportedSince != null && InVersion(ak.SupportedSince));
@@ -1156,6 +1157,7 @@ public sealed class V06Checker
             }
             if (node == "pay" && F.Count == before && E8bLists.PayOf(e, out string? pwhy) == null) { Fail(RejectionCauses.Unimplemented, pwhy!); continue; } // E8b (manifest resolutionPayment)
             if (node == "reflexive" && isList && F.Count == before && InVersion(DslVocabulary.Batch8bSince) && E8bLists.WhenPaidOf(e, out string? rwhy) == null) { Fail(RejectionCauses.Unimplemented, rwhy!); continue; } // E8b (manifest whenPaid)
+            if (node == PlayFromExile.DelayedNode && F.Count == before && PlayFromExile.DelayedOf(e, out string? dlwhy) == null) { Fail(RejectionCauses.Unimplemented, dlwhy!); continue; } // D99 (manifest delayedAfterExile)
             if (node == "lookTop" && F.Count == before && E8bLists.LookTopOf(e, out string? lwhy) == null) { Fail(RejectionCauses.Unimplemented, lwhy!); continue; } // E8b (manifest lookTop)
             // 0.3.49 (v0.33, D84): zone returns (manifest zoneReturns), judged whole.
             if (node == "moveZone" && F.Count == before && InVersion(DslVocabulary.Batch6a3Since) && ZoneReturnShape(e, kind, isList, owner, v) is bool zr)
@@ -1204,6 +1206,7 @@ public sealed class V06Checker
         ComputedAmounts(kind, v, hasTarget || (spellTargets != null && spellTargets != "none"));
         DiceResultAmounts(v, null); // 0.3.51 (v0.35, E6b)
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.PaysTwice(v)) Fail(RejectionCauses.Unimplemented, "more than one payment in an effect list not implemented"); // E8b
+        if (PlayFromExile.Unlinked(v)) Fail(RejectionCauses.Unimplemented, "a delayed ability without an exileTop before it not implemented"); // D99
         if (InVersion(DslVocabulary.Batch8bSince) && E8bLists.UnboundChosen(v, kind) is string ub) Fail(RejectionCauses.Unimplemented, ub); // E8b
     }
 
@@ -1218,6 +1221,7 @@ public sealed class V06Checker
     private string? ListWordOfEffect(string node, JsonElement e, string kind)
     {
         if (node is "choose" or "lookTop" or "pay" or "reflexive" && InVersion(DslVocabulary.Batch8bSince)) return "you"; // E8b
+        if (node == PlayFromExile.DelayedNode) return "you"; // D99
         if (InVersion(DslVocabulary.Batch7aSince))
         {
             if (kind == "spell" && node == "search") return e.TryGetProperty("library", out var lb) && lb.ValueKind == JsonValueKind.String ? lb.GetString() : null;

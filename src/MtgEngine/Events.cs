@@ -196,9 +196,13 @@ public sealed record SpellCastEvent(int Seq, int StackId, int Controller, string
 /// ObjectId (its new id, 400.7) for as long as it remains exiled. Emitted right after the committed stack-to-exile move.</summary>
 public sealed record PlayPermissionGrantedEvent(int Seq, int ObjectId, int Player, string Rule,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FromGraveyard = false, // 0.3.42 (§6, 601.3): Norika
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false) : GameEvent(Seq);
-/// <summary>0.3.42 (v0.28, §6; 514.2): an until-end-of-turn play permission ended at cleanup. Removes the entry.</summary>
-public sealed record PlayPermissionEndedEvent(int Seq, int ObjectId, int Player, string Reason) : GameEvent(Seq);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UntilEndOfTurn = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Play = false, // D99: see PlayPermission
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Until = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int GrantedTurn = 0) : GameEvent(Seq);
+/// <summary>0.3.42 (v0.28, §6; 514.2): a play permission's time ended. Removes the entry. Until (D99): which of the player's entries for the card; null: "this turn".</summary>
+public sealed record PlayPermissionEndedEvent(int Seq, int ObjectId, int Player, string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Until = null) : GameEvent(Seq);
 /// <summary>A trigger was created (603.2). Appends to state QueuedTriggers. Never re-detected on replay.</summary>
 public sealed record TriggerQueuedEvent(int Seq, QueuedTrigger Trigger) : GameEvent(Seq);
 /// <summary>A queued trigger goes on the stack (603.3). Consumes the queue entry.</summary>
@@ -715,16 +719,17 @@ public static class EventApplier
         var zone = e.FromGraveyard ? Zone.Graveyard : Zone.Exile; // 0.3.42 (§6): or a graveyard card (Norika, 601.3)
         if (!s.Objects.TryGetValue(e.ObjectId, out var o) || o.Zone != zone)
             throw new InvalidOperationException($"PlayPermissionGranted: object {e.ObjectId} is not in {(e.FromGraveyard ? "a graveyard" : "exile")}.");
-        return s with { PlayPermissions = (s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Add(new PlayPermission(e.ObjectId, e.Player, e.Rule, e.FromGraveyard, e.UntilEndOfTurn)) };
+        return s with { PlayPermissions = (s.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Add(new PlayPermission(e.ObjectId, e.Player, e.Rule, e.FromGraveyard, e.UntilEndOfTurn, e.Play, e.Until, e.GrantedTurn)) };
     }
 
-    /// <summary>0.3.42 (§6, 514.2): remove this player's until-end-of-turn permission for the object; it must exist.</summary>
+    /// <summary>0.3.42 (§6, 514.2): remove this player's permission for the object that ends now; it must exist.</summary>
     private static GameState ApplyPermissionEnded(GameState s, PlayPermissionEndedEvent e)
     {
         var l = s.PlayPermissions;
-        if (l == null || !l.Any(p => p.ObjectId == e.ObjectId && p.Player == e.Player && p.UntilEndOfTurn))
-            throw new InvalidOperationException($"PlayPermissionEnded: no until-end-of-turn permission for object {e.ObjectId}, player {e.Player}.");
-        var r = l.RemoveAll(p => p.ObjectId == e.ObjectId && p.Player == e.Player && p.UntilEndOfTurn);
+        bool Ends(PlayPermission p) => p.ObjectId == e.ObjectId && p.Player == e.Player && (e.Until == null ? p.UntilEndOfTurn : p.Until == e.Until);
+        if (l == null || !l.Any(Ends))
+            throw new InvalidOperationException($"PlayPermissionEnded: no {e.Until ?? "untilEndOfTurn"} permission for object {e.ObjectId}, player {e.Player}.");
+        var r = l.RemoveAll(Ends);
         return s with { PlayPermissions = r.IsEmpty ? null : r };
     }
 
@@ -1297,6 +1302,9 @@ public static class EventApplier
             combat = combat with { Attackers = atk, Blockers = blk, BlockerOrders = ord.ToImmutable() };
         }
         s2 = s2 with { QueuedTriggers = qt, DelayedTriggers = dt, Combat = combat };
+        // D99 (800.4a): what the player may play ends with them, and so do others' permissions for cards that leave with their owner.
+        if (s2.PlayPermissions is { } pps && pps.RemoveAll(x => x.Player == playerIndex || !s2.Objects.TryGetValue(x.ObjectId, out var po) || po.OwnerIndex == playerIndex) is var left && left.Count != pps.Count)
+            s2 = s2 with { PlayPermissions = left.IsEmpty ? null : left };
         // 800.4a: all objects owned by the player leave the game (not a zone change: no zone events).
         var objs = s2.Objects.ToBuilder();
         var bf = s2.Battlefield.ToBuilder();

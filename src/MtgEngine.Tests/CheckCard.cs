@@ -151,7 +151,7 @@ public static class CheckCard
                 detail = SmokeArtifact(db, def);
             }
             else return new CheckResult(def.Id, "fail", $"types [{string.Join(", ", def.Types ?? new List<string>())}] have no smoke driver");
-            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def)); // D97
+            return new CheckResult(def.Id, "pass", detail + CheckModes.RunConvoke(db, def) + CheckPlayFromExile.Run(db, def)); // D97, D99
         }
         catch (EnteredThenLeft ok) { return new CheckResult(def.Id, "pass", ok.Message); }
         catch (Exception ex)
@@ -1200,6 +1200,8 @@ public static class CheckCard
         {
             var copied = eng.Log.OfType<CopiedEvent>().FirstOrDefault(c => c.Entry.ObjectId == sourceId);
             if (copied == null) throw new Exception("enterAsCopy: the source entered without copying (a matching permanent was on the battlefield)");
+            if (copied.Entry.CopiedDefId == CheckCardHelpers.CopyId(def) && !eng.Log.OfType<ContinuousCreatedEvent>().Any(c => c.Effect.SourceObjectId == sourceId && c.Effect.SourceDefId == copied.Entry.CopiedDefId))
+                throw new Exception("enterAsCopy: the copy doesn't have the copied static ability (707.2)");
             copyNote = $"; entered as a copy of {copied.Entry.CopiedDefId}";
             entries = entries.Where(r => r.InsteadNode != "enterAsCopy").ToList();
             if (copied.Entry.CopiedDefId != def.Id) entries.Clear();

@@ -895,7 +895,7 @@ public sealed partial class GameEngine
         {
             case NoTail: return true;
             case PlayLandTail pl:
-                if (main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield && AliveCheck(pl.PlayerIndex))
+                if (main is ObjectMovedZoneEvent mv && mv.NewObject.Zone == Zone.Battlefield && AliveCheck(pl.PlayerIndex) && !(mv.FromZone == Zone.Exile && Pfe(PlayFromExileAblation.FreeLand)))
                     Append(new LandPlayedEvent(0, pl.PlayerIndex, State.Players[pl.PlayerIndex].LandsPlayedThisTurn + 1));
                 Append(new PriorityResetEvent(0, AliveOrNext(pl.PlayerIndex))); // §B4b: never to a player who left
                 return true;
@@ -956,6 +956,8 @@ public sealed partial class GameEngine
                 return RunLookRest(lrt); // E8b
             case SearchFinishTail sft:
                 return RunSearchFinish(sft); // I
+            case ExileTopTail ett:
+                return RunExileTopTail(ett); // D99
             case CloseGroupTail cgt:
                 return RunCloseGroup(cgt); // 0.3.50 (review F2): a blink's simultaneous exile
             case SpellPartsTail spt:
@@ -1844,12 +1846,18 @@ public sealed partial class GameEngine
         return ev;
     }
 
+    /// <summary>707.2: what an object that entered has the abilities of: on the battlefield the card it copies (its CopiedEvent is logged by now); a graveyard card
+    /// (<paramref name="zone"/>) is only itself. TEST-ONLY ablation: the printed card, as before 0.3.65.</summary>
+    private bool EnteredDef(GameObject entered, string? zone, out CardDefinition? def)
+        => zone != null || TestPrintedEntryAbilities ? Cards.TryGet(entered.DefinitionId, out def) : EffectHooks.TryEffectiveDef(entered, State, Cards, out def);
+    internal static bool TestPrintedEntryAbilities { get; set; }
+
     /// <summary>CR 611: a permanent's static abilities generate continuous
     /// effects as it enters (timestamp = the entry event's Seq). Logged facts;
     /// replay folds them without reading card definitions.</summary>
     private void DetectStaticEntry(GameObject entered, int enterSeq, string? zone = null)
     {
-        if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Statics == null) return;
+        if (!EnteredDef(entered, zone, out var def) || def?.Statics == null) return;
         foreach (var st in def.Statics)
         {
             if (st.Zone != zone) continue; // 0.3.36 (113.6b): a graveyard static starts when its card is put into a graveyard (INT-22)
@@ -1867,7 +1875,7 @@ public sealed partial class GameEngine
     /// replay folds them without reading card definitions.</summary>
     private void DetectReplacementEntry(GameObject entered, int enterSeq)
     {
-        if (!Cards.TryGet(entered.DefinitionId, out var def) || def?.Replacements == null) return;
+        if (!EnteredDef(entered, null, out var def) || def?.Replacements == null) return;
         foreach (var r in def.Replacements)
         {
             if (r.ReplacesEvent == DslVocabulary.EntryEvent && r.Scope != "other") continue; // C1: a self entry acts only as its object enters (614.12), synthesised then
@@ -2174,6 +2182,7 @@ public sealed partial class GameEngine
         if (!Cards.TryGet(mv.LastKnown.DefinitionId, out var def) || def == null) return;
         var probe = new GameObject(mv.OldObjectId, mv.LastKnown.DefinitionId,
             mv.LastKnown.ControllerIndex, mv.LastKnown.ControllerIndex, Zone.Battlefield);
+        if (mv.FromZone == Zone.Battlefield && LeaverView(mv)?.Objects.GetValueOrDefault(mv.OldObjectId)?.ChosenWord is { } word) probe = probe with { ChosenWord = word }; // D99 (607.2m): its chosen ability, as it last existed
         GameObject selfProbe = probe;
         CardDefinition selfDef = def;
         var view = State;
@@ -2448,9 +2457,8 @@ public sealed partial class GameEngine
         if (!State.Objects.TryGetValue(handCardId, out var ho))
             return SubmitResult.Fail($"Card {handCardId} does not exist.");
         var pl = State.Players[req.PlayerIndex];
-        // F (716.3d): from exile only with this player's permission, and never as an Adventure.
-        bool fromExile = !asAdventure && State.Exile.Contains(handCardId)
-            && (State.PlayPermissions?.Any(p => p.ObjectId == handCardId && p.Player == req.PlayerIndex) ?? false);
+        // 716.3d, 601.3: from exile only with this player's permission; as an Adventure only if they may play the card (D99, 701.18b).
+        bool fromExile = State.Exile.Contains(handCardId) && PlayableOutsideHand(req.PlayerIndex, handCardId) is var may && (asAdventure ? may.Adventure : may.Spell);
         // 0.3.42 (§6, 601.3): or from a graveyard, with this player's permission (Norika); never as an Adventure.
         bool fromGraveyard = !asAdventure && GraveyardCastAllowed(handCardId, req.PlayerIndex);
         // CZ (903.8): a commander its owner owns, from the command zone (never as an Adventure: not in this slice).
@@ -3662,7 +3670,7 @@ public sealed partial class GameEngine
         if (!State.Objects.TryGetValue(cardObjectId, out var o))
             return $"Card {cardObjectId} does not exist.";
         var pl = State.Players[player];
-        if (!pl.Hand.Contains(cardObjectId)) return $"Card {cardObjectId} is not in your hand.";
+        if (!pl.Hand.Contains(cardObjectId) && !PlayableOutsideHand(player, cardObjectId).Land) return $"Card {cardObjectId} is not in your hand."; // D99: or exiled, and they may play it
         CardDefinition def;
         try { def = Cards.Get(o.DefinitionId); } catch { return $"Unknown card {o.DefinitionId}."; }
         if (!def.IsLand) return $"{def.Name} is not a land.";
@@ -3945,9 +3953,7 @@ public sealed partial class GameEngine
                                 Append(new ContinuousExpiredEvent(0, e.Id, "514.2: until-end-of-turn effects end"));
                         foreach (var e in State.ReplacementEffects.Where(e => e.Duration == "untilEndOfTurn").ToArray())
                             Append(new ReplacementExpiredEvent(0, e.Id, "514.2: until-end-of-turn replacements end"));
-                        if ((TestGraveyardCastAblation & GraveyardCastAblation.NoTurnEnd) == 0)
-                        foreach (var pp in (State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty).Where(p => p.UntilEndOfTurn).ToArray())
-                            Append(new PlayPermissionEndedEvent(0, pp.ObjectId, pp.Player, "514.2: \"this turn\" ends")); // 0.3.42 (§6)
+                        EndPermissionsAtCleanup(); // 0.3.42 (§6), D99
                         foreach (var hp in State.Players.Where(p => p.HexproofThisTurn).ToArray()) Append(new PlayerHexproofEvent(0, hp.Index, false)); // 514.2, 702.11c
                         foreach (var id in State.Battlefield.ToArray())
                             if (State.Objects.TryGetValue(id, out var o) && o.Damage > 0)
@@ -4065,6 +4071,7 @@ public sealed partial class GameEngine
     {
         if (!next.HasValue) { AdvanceTurn(); return; }
         var sev = (StepAdvancedEvent)Append(new StepAdvancedEvent(0, next.Value));
+        EndPermissionsAtEndStep(); // D99 (500.4): before anything triggers
         FireDueDelayed(sev.Seq);
         FireStepTriggers(sev.Seq, next.Value);
     }
@@ -4073,7 +4080,7 @@ public sealed partial class GameEngine
     {
         foreach (var d in State.DelayedTriggers.ToArray())
         {
-            if (d.FireTurnNumber != State.TurnNumber || d.FireStep != State.Step) continue;
+            if (d.FireStep != State.Step || (d.YourStep ? d.FireTurnNumber > State.TurnNumber || d.Controller != State.ActivePlayer : d.FireTurnNumber != State.TurnNumber)) continue;
             Append(new DelayedTriggerFiredEvent(0, d.TriggerId));
             QueueTrigger(d.Controller, d.DefinitionId, d.SourceObjectId, d.TriggerName,
                 d.Effect, d.EffectValue, stepSeq, d.LastKnown, null, fromDelayed: true, targetPlayer: d.EffectTargetPlayer, requiresCommander: d.RequiresCommander, amount: d.Amount);
@@ -4400,7 +4407,8 @@ public sealed partial class GameEngine
         var pl = State.Players[pi];
         var avail = ImmutableArray.CreateBuilder<AvailableAction>();
         avail.Add(new AvailableAction(PriorityActionType.Pass, 0, ""));
-        if (TurnStructure.IsMainPhase(State.Step) && pi == State.ActivePlayer && State.Stack.IsEmpty && HasLandPlayLeft(pl))
+        bool landNow = TurnStructure.IsMainPhase(State.Step) && pi == State.ActivePlayer && State.Stack.IsEmpty && HasLandPlayLeft(pl); // 116.2a, 305.2
+        if (landNow)
         {
             foreach (var hid in pl.Hand)
             {
@@ -4422,13 +4430,7 @@ public sealed partial class GameEngine
             if (!SpellDiscardPayable(pi, def, hid)) continue; // 0.3.48 (D83; 601.2h, I15): a discard cost the hand can't pay
             avail.Add(new AvailableAction(PriorityActionType.CastSpell, hid, def.Id) { TargetsRequired = def.TargetsRequired });
         }
-        // F (CR 716.3d): an exiled card this player may play: cast with its normal characteristics, never as an Adventure.
-        foreach (var perm in State.PlayPermissions ?? ImmutableList<PlayPermission>.Empty)
-        {
-            if (perm.Player != pi || perm.FromGraveyard || !State.Exile.Contains(perm.ObjectId) || !State.Objects.TryGetValue(perm.ObjectId, out var xo)) continue;
-            if (!Cards.TryGet(xo.DefinitionId, out var xdef) || xdef == null || xdef.IsLand || !CastableNow(pi, xdef) || !SpellDiscardPayable(pi, xdef, perm.ObjectId)) continue;
-            avail.Add(new AvailableAction(PriorityActionType.CastSpell, perm.ObjectId, xdef.Id) { TargetsRequired = xdef.TargetsRequired });
-        }
+        AddExilePlayOffers(pi, landNow, avail); // 716.3d; D99 (701.18b)
         AddGraveyardCastOffers(pi, avail); // 0.3.42 (§6, 601.3): Norika's "cast target card from your graveyard this turn"
         // CZ (CR 903.8): a commander this player owns, from the command zone, at its normal timing.
         foreach (var cid in State.Command)
@@ -4623,6 +4625,7 @@ public sealed partial class GameEngine
                 if (!RunTail(new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects), null)) return;
                 return;
             }
+            if (top.Effect == CardEffect.DelayedDamage) { ResolveDelayedDamage(top); return; } // D99 (603.7)
             if (top.Effect == CardEffect.ReturnLinked) { ResolveReturnLinked(top); return; } // 0.3.49 (v0.33, D84; 603.7): Eerie Interlude's return
             if (top.Effect == CardEffect.AttackingCopies) { ResolveAttackingCopies(top); return; } // 0.3.42 (§9; 702.116a): myriad
             if (top.Effect == CardEffect.ExileMarkedTokens) { ResolveExileMarked(top); return; } // 0.3.42 (§9): its end-of-combat exile

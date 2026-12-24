@@ -137,7 +137,7 @@ public static class Amounts
     {
         var ctx = new SelectorContext(srcId, ctl);
         foreach (var id in state.Battlefield)
-            if (state.Objects.TryGetValue(id, out var o) && Selectors.Matches(sel, PermanentCandidate(o, state, cards), ctx)) yield return o;
+            if (state.Objects.TryGetValue(id, out var o) && Selectors.Matches(sel, PermanentCandidate(o, state, cards, full: !sel.Stats.IsDefaultOrEmpty), ctx)) yield return o; // D99: "with power 4 or greater" reads the layers
     }
 
     /// <summary>A permanent as a selector reads it (I21: computed here, through the characteristics view): derived controller,
