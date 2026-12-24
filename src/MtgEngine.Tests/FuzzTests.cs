@@ -1495,7 +1495,7 @@ public static partial class FuzzTests
     internal static readonly string[] Batch1FuzzIds = { "b1_hoh", "b1_greaves", "b1_regalia", "b1_boots", "b1_wrench", "b1_shield" };
     internal static readonly string[] Batch2FuzzIds = { "b2_dwalin", "b2_cathars", "b2_infantry", "b2_skald", "b2_thunderbreak", "b2_exemplar", "b2_gimli", "b2_wrathful", "b2_soulcleaver", "b2_mine", "b2_pumpfoe" };
     internal static int RunDigest(string? path, bool hideNewOffers = false, bool excludeMultiType = false, bool excludeBatch1 = false, bool excludeBatch2 = false, bool excludeBatch3 = false,
-        bool restore0339 = false, bool restore0340 = false, bool excludeBatch4 = false, bool restore0341 = false, bool excludeShapes = false)
+        bool restore0339 = false, bool restore0340 = false, bool excludeBatch4 = false, bool restore0341 = false, bool excludeShapes = false, ulong from = 0, ulong to = 1000)
     {
         TestExcludeShapes = excludeShapes || restore0341;
         TestExcludeBatch4 = excludeBatch4 || restore0341; // 0.3.42: 0.3.41's pool (its paths are unchanged without the batch's cards)
@@ -1518,7 +1518,7 @@ public static partial class FuzzTests
         };
         try
         {
-            for (ulong seed = 0; seed < 1000; seed++)
+            for (ulong seed = from; seed < to; seed++)
                 try { RunOneManaAwareSeed(seed); }
                 catch (Exception e) { throw new InvalidOperationException($"fuzz-digest: seed {seed} threw", e); } // name the seed
         }

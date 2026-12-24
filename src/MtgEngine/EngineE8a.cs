@@ -22,10 +22,25 @@ public sealed partial class GameEngine
     private void CheckStory(bool atSba = false)
     {
         if (_group != null || TestNoStory || TestStoryLate && !atSba) return;
-        if (!Cards.AnyStoried && !State.ContinuousEffects.Any(e => e.Keyword == Keywords.Storied)) return;
+        if (!MayBeStoried()) return;
         foreach (var p in State.Players)
             if (p.IsAlive && !p.HasEnduringStory && StoryHolds(p.Index)) Append(new EnduringStoryEvent(0, p.Index));
     }
+    /// <summary>TEST-ONLY: CheckStory works out every permanent's keywords each time, as before the shortcut (the comparison run).</summary>
+    internal static bool TestStoryNoShortcut { get; set; }
+    /// <summary>Whether any permanent could have storied now, without working out layers: its own definition (the copied one for a
+    /// copy, 707.2) prints it, or an effect gives it (layer 6). It may say yes when "loses all abilities" or a copy's exception takes the
+    /// keyword away; StoryHolds then decides. It never says no when a permanent has it.</summary>
+    private bool MayBeStoried()
+    {
+        if (TestStoryNoShortcut) return true;
+        foreach (var e in State.ContinuousEffects) if (string.Equals(e.Keyword, Keywords.Storied, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!Cards.AnyStoried) return false;
+        foreach (var id in State.Battlefield) if (State.Objects.TryGetValue(id, out var o) && PrintsStoried(o)) return true;
+        return false;
+    }
+    private bool PrintsStoried(GameObject o)
+        => Cards.TryGet(EffectHooks.CopyEntryFor(o, State)?.CopiedDefId ?? o.DefinitionId, out var d) && d != null && EffectHooks.PrintedHasKeyword(d, Keywords.Storied);
     /// <summary>TEST-ONLY (check-card): give a player the designation, logged like the real one.</summary>
     internal void TestGiveStory(int player) => Append(new EnduringStoryEvent(0, player));
     private bool StoryHolds(int player)
