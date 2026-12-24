@@ -228,6 +228,10 @@ public static partial class PlayFromExileTests
     {
         var eng = Game("p_turn p_turn p_bear", "p_shot a_plain", hand: "p_shot p_shot"); Use(eng, "p_turn"); Use(eng, "p_turn"); int bear = On(eng, "p_bear"), aura = Ex(eng, "a_plain");
         Assert.True(May(eng, aura, PriorityActionType.CastSpell), "an Aura with something to enchant");
+        // cancelled at its targets: nothing happened (I15)
+        int shot = Ex(eng, "p_shot"), log = eng.Log.Count; var ask = (PriorityActionRequest)eng.Pending!; LeaveForced.Ok(eng.SubmitDecision(new PriorityActionResponse(ask.RequestId, 0, PriorityActionType.CastSpell, shot)));
+        Assert.True(eng.Pending is TargetSelectionRequest, "its target"); LeaveForced.Ok(eng.SubmitDecision(new CancelResponse(eng.Pending!.RequestId, 0)));
+        Assert.True(May(eng, shot, PriorityActionType.CastSpell) && O(eng, shot).Zone == Zone.Exile && Permission(eng, shot) && eng.Log.Skip(log).All(e => e is DecisionLoggedEvent), "in exile, still playable, only the two answers logged (I8)");
         CastEx(eng, "p_shot", bear); eng.TestMoveObject(bear, Zone.Graveyard); Settle(eng);
         Assert.True(eng.State.Objects.Values.Any(o => o.Zone == Zone.Graveyard && o.DefinitionId == "p_shot") && eng.State.PlayPermissions!.Count == 1, "fizzled: in the graveyard, no permission");
         Refused(eng, aura, PriorityActionType.CastSpell, "nothing to enchant"); Assert.Equal(Zone.Exile, O(eng, aura).Zone, "it stays"); Done(eng);
@@ -393,6 +397,9 @@ public static partial class PlayFromExileTests
     {
         var eng = Game("p_big", "p_bear p_bear", hand: "p_lifehawk"); CastHawk(eng, "p_lifehawk"); eng.TestMoveObject(On(eng, "p_lifehawk"), Zone.Graveyard); int from = eng.Log.Count; To(eng, eng.State.TurnNumber, TurnStep.End, 0); Settle(eng);
         Assert.Equal((24, 16, 1), (Life(eng, 0), Life(eng, 1), DamageEvents(eng, 1, from).Length), "4 dealt, 4 gained"); Done(eng);
+        // gone before its enters trigger resolves, with nothing else to count: X is 0, nothing is exiled, no damage later
+        eng = Game("p_bear", "p_gain", hand: "p_hawk"); TestHelpers.Cast(eng, 0, TestHelpers.HandCardOf(eng, 0, "p_hawk")); Until(eng, e => On(e, "p_hawk") > 0); eng.TestMoveObject(On(eng, "p_hawk"), Zone.Graveyard); Settle(eng); Assert.False(Exiled(eng).Any(), "X is 0 (608.2h)");
+        To(eng, eng.State.TurnNumber, TurnStep.End, 0); Settle(eng); Assert.Equal(20, Life(eng, 1), "no damage (120.8)"); Done(eng);
         eng = Game("p_big", "p_bear p_bear", hand: "p_hawk", players: 3); CastHawk(eng); int t = eng.State.TurnNumber; eng.LeavePlayer(0); FuzzTests.ValidateState(eng); Assert.True(eng.State.PlayPermissions == null && eng.State.DelayedTriggers.IsEmpty, "gone");
         Until(eng, e => e.State.TurnNumber == t + 3); Assert.Equal((20, 20), (Life(eng, 1), Life(eng, 2)), "no damage"); Done(eng);
     }
