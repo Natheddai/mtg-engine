@@ -69,8 +69,11 @@ public sealed record Selector(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool SharesTypeWithCommander = false)
 {
+    /// <summary>D103: "that share a color / a creature type with equipped creature": "color" or "creatureType". The caller, which sees the host, puts its colours or creature
+    /// types in this field's place (EquipmentRules.BindHost, I21); read unbound it matches nothing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? SharesWithHost { get; init; }
     /// <summary>D97: every field can be read where the caller fills no status and asks for no commander (cost modifiers, counted costs).</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool AllRead => Unhandled.IsEmpty && !SharesTypeWithCommander && (State.IsDefaultOrEmpty || !State.Any(x => x is "tapped" or "untapped"));
+    [System.Text.Json.Serialization.JsonIgnore] public bool AllRead => Unhandled.IsEmpty && !SharesTypeWithCommander && SharesWithHost == null && (State.IsDefaultOrEmpty || !State.Any(x => x is "tapped" or "untapped"));
 } // 0.3.42 (v0.28, §7): each of "attacking", "blocking" holds (506.4, 509.1); the other `state` values stay unhandled
 
 /// <summary>0.3.28: one `stats` entry: the candidate's stat compared with Value by Op ("&lt;=", "=", "&gt;=").</summary>
@@ -124,8 +127,8 @@ public static class Selectors
         ImmutableArray<string> Sub(string k) => List(k).Select(SubtypeTable.Normalize).ToImmutableArray();
         bool combatState = e.TryGetProperty("state", out var stv) && stv.ValueKind == JsonValueKind.Array && stv.GetArrayLength() > 0
             && stv.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String && x.GetString() is "attacking" or "blocking" or "tapped" or "untapped"); // 0.3.42 (§7)
-        var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n) && !(n == "state" && combatState || n == "sharesTypeWith")).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();
-        return new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
+        var unhandled = e.EnumerateObject().Select(p => p.Name).Where(n => !Handled.Contains(n) && !(n == "state" && combatState || n is "sharesTypeWith" or "sharesWithHost")).OrderBy(n => n, StringComparer.Ordinal).ToImmutableArray();
+        var sel = new Selector(Str("of"), Str("mode"), Bool("self"), Str("relation"), Str("controller"), Bool("other"),
             List("types"), List("notTypes"), Sub("subtypes"), Sub("notSubtypes"), List("supertypes"), unhandled,
             e.TryGetProperty("token", out var tk) && tk.ValueKind is JsonValueKind.True or JsonValueKind.False ? tk.GetBoolean() : null,
             List("anyTypes"), Sub("anySubtypes"), Str("name"), List("colors"), List("anyColors"),
@@ -147,6 +150,7 @@ public static class Selectors
             e.TryGetProperty("attackedThisTurn", out var att) && att.ValueKind is JsonValueKind.True or JsonValueKind.False ? att.GetBoolean() : null,
             combatState ? List("state") : default,
             Str("sharesTypeWith") == "commander"); // D97: decided beside Matches, which sees no game object (GameEngine.SpellMatches)
+        return Str("sharesWithHost") is { } sh ? sel with { SharesWithHost = sh } : sel; // D103
     }
 
     private static readonly Dictionary<string, Dictionary<string, Selector>> ShorthandCache = BuildShorthands();
@@ -190,6 +194,7 @@ public static class Selectors
                 break;
             default: throw new InvalidOperationException($"selector of:'{s.Of}' has no behaviour in engine 0.3.0");
         }
+        if (s.SharesWithHost != null) return false; // D103: no host, or one without colours or creature types
         if (s.Self && (c.Kind == CandidateKind.Player || c.Id != ctx.SourceObjectId)) return false;
         if (s.Other && c.Kind != CandidateKind.Player && c.Id == ctx.SourceObjectId) return false;
         if ((CardDefinition.TestMultiTypeAblation & CardDefinition.MultiTypeAblation.SelectorFirstTypeOnly) != 0 && c.View.Types is { Count: > 1 } vt)

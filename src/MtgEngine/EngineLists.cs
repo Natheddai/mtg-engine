@@ -27,7 +27,7 @@ public sealed partial class GameEngine
             case CardEffect.MoveZoneTo when e.Word == "chosen": // 0.3.48: possible when something matches
                 return !ChosenObjectOptions(run, e).IsEmpty;
             case CardEffect.PayMana: // E8b (118.3, 608.2d, INT-49): a cost that can't be paid isn't offered
-                return AffordableWithSources(run.Controller, ManaCost.Parse(e.Word), null);
+                return e.Word == PayX || AffordableWithSources(run.Controller, ManaCost.Parse(e.Word), null); // D103: X can be 0 (107.3f)
             case CardEffect.DiscardHand: // E10 (608.2d): with an empty hand "yes" is still offered; X is 0 either way
                 return true;
             case CardEffect.Discard: // 0.3.48 (701.9): an empty hand discards nothing

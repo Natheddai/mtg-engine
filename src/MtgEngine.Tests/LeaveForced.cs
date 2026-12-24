@@ -154,7 +154,7 @@ internal static class LeaveForced
         ("ReplacementOrderRequest (ward paid with a Treasure)", WardTests.LeaveSetupSacrifice), ("ReplacementOrderRequest (countered by ward)", WardTests.LeaveSetupCountered),
         ("OptionalEffectRequest (unless that player pays)", WardTests.LeaveSetupSentinel),
         ("ChooseManaMixRequest (trigger)", ManaMixTests.LeaveSetupMix), ("ChooseManaMixRequest (mana ability)", ManaMixTests.LeaveSetupAbilityMix), // D102
-        ("ChooseModesRequest", ModesTests.LeaveSetupModes), ("TargetSelectionRequest (a mode's)", ModesTests.LeaveSetupModeTarget), ("GiftRequest", ModesTests.LeaveSetupGift), ("ChooseXRequest", XCostTests.LeaveSetupX), ("ChooseXRequest (ability)", XCostTests.LeaveSetupAbilityX), ("LibraryLookRequest (revealed)", XCostTests.LeaveSetupReveal), // D96
+        ("ChooseModesRequest", ModesTests.LeaveSetupModes), ("TargetSelectionRequest (a mode's)", ModesTests.LeaveSetupModeTarget), ("GiftRequest", ModesTests.LeaveSetupGift), ("ChooseXRequest", XCostTests.LeaveSetupX), ("ChooseXRequest (ability)", XCostTests.LeaveSetupAbilityX), ("ChooseXRequest (resolution)", PayXTests.LeaveSetupPayX), /* D103 */ ("LibraryLookRequest (revealed)", XCostTests.LeaveSetupReveal), // D96
         ("TargetSelectionRequest (up to X)", XCostTests.LeaveSetupUpTo), ("ChooseCopyTargetsRequest (two targets)", XCostTests.LeaveSetupCopy), // D95 (601.2b-c)
         ("ChooseModesRequest (ability)", ModesTests.LeaveSetupAbilityModes), ("ChooseCopyTargetsRequest (a mode's)", ModesTests.LeaveSetupCopy),
         ("LibraryLookRequest", BatchE8bTests.LeaveSetupLook), // E8b (W1)

@@ -24,7 +24,8 @@ internal static class CheckCardHelpers
     internal static List<JsonElement> EquipQualities(CardDefinition def)
         => (def.Activated ?? new List<ActivatedDef>())
             .Where(a => a.Keyword == "equip" && a.Primary.TargetQuality != null)
-            .Select(a => JsonDocument.Parse(a.Primary.TargetQuality!).RootElement.Clone()).ToList();
+            .Select(a => JsonDocument.Parse(a.Primary.TargetQuality!).RootElement.Clone())
+            .Concat(def.AttachOnlyTo is { } only ? new[] { JsonDocument.Parse(only).RootElement.Clone() } : Array.Empty<JsonElement>()).ToList(); // D103: what it can be attached to
 
     /// <summary>E8a (702.195a): a card whose static waits for an enduring story gets two plain artifacts besides its own storied, legendary self.</summary>
     internal const string StoryId = "smoke_story", AttachmentId = "smoke_attachment";
@@ -103,8 +104,8 @@ internal static class CheckCardHelpers
     internal static string AffectedId(CardDefinition def) => "smoke_affected__" + def.Id;
     internal static List<string>? AffectedSubtypes(CardDefinition def)
     {
-        var st = (def.Statics ?? new List<StaticDef>()).FirstOrDefault(x => x.Target != null && x.Target.StartsWith("{", StringComparison.Ordinal));
-        return st == null ? null : Strs(JsonDocument.Parse(st.Target!).RootElement, "subtypes");
+        var st = (def.Statics ?? new List<StaticDef>()).Where(x => x.Target != null && x.Target.StartsWith("{", StringComparison.Ordinal)).ToList();
+        return st.Count == 0 ? null : st.SelectMany(x => Strs(JsonDocument.Parse(x.Target!).RootElement, "subtypes")).Distinct().ToList(); // D103: of all of them ("other Dwarves ...", "Vehicles ...")
     }
 
     /// <summary>0.3.38 (§7.1, K3): the helper instant the smoke casts at a card with a self becomesTarget trigger ({1}, target creature

@@ -617,7 +617,7 @@ public sealed partial class GameEngine
             if (chooser < 0 || !State.Players[chooser].IsAlive || !OptionalPossible(run, e)) return RunAbilityEffects(run with { LastOptionalDeclined = true }, i + 1, final);
             if ((TestOptionalAblation & OptionalAblation.NeverAsk) == 0)
             {
-                AskOptional(chooser, run.StackId, i, $"{Cards.Get(run.DefId).Name}: you may (effect {i + 1}, 603.5).", run, final);
+                AskOptional(chooser, run.StackId, i, $"{Cards.Get(run.DefId).Name}: you may {(e.Effect == CardEffect.PayMana && e.Word == PayX ? "pay {X}; X is asked next " : "")}(effect {i + 1}, 603.5).", run, final);
                 return false;
             }
             run = run with { LastOptionalDeclined = false };

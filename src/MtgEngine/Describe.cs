@@ -18,12 +18,12 @@ public static class Describe
     public const string Marker = "(an ability this text doesn't describe yet)";
 
     /// <summary>0.3.39: which slot of a definition a line of its text renders (walkthrough 2026-12-12 §4.2).</summary>
-    public enum PartKind { EntersTapped, Enchant, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost }
+    public enum PartKind { EntersTapped, Enchant, Keyword, SelfCostModifier, Static, CostModifier, IntrinsicMana, Produces, Replacement, Trigger, Spell, Activated, RuleStatic, AlternativeCost, AttachOnlyTo }
     public readonly record struct AbilityRef(PartKind Kind, int Index)
     {
         public override string ToString() => Kind switch
         {
-            PartKind.EntersTapped => "enters tapped", PartKind.Enchant => "enchant", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
+            PartKind.EntersTapped => "enters tapped", PartKind.AttachOnlyTo => "attach only to", PartKind.Enchant => "enchant", PartKind.Keyword => $"keyword {Index}", PartKind.SelfCostModifier => "self cost modifier",
             PartKind.Static => $"static {Index}", PartKind.CostModifier => $"cost modifier {Index}", PartKind.IntrinsicMana => "intrinsic mana",
             PartKind.Produces => "produces", PartKind.Replacement => $"replacement {Index}", PartKind.Trigger => $"trigger {Index}",
             PartKind.Spell => "spell", PartKind.AlternativeCost => "alternative cost", PartKind.RuleStatic => $"rule static {Index}", _ => $"activated {Index}",
@@ -53,6 +53,7 @@ public static class Describe
         var o = new List<(AbilityRef, string)>();
         if (def.EntersTapped) o.Add((new(PartKind.EntersTapped, 0), $"{def.Name} enters the battlefield tapped."));
         if (Auras.IsAura(def)) o.Add((new(PartKind.Enchant, 0), "Enchant " + Noun(ParseSelector(def.EnchantSelector!), false))); // D98 (702.5a)
+        if (def.AttachOnlyTo is { } only) o.Add((new(PartKind.AttachOnlyTo, 0), $"{def.Name} can be attached only to {ANoun(ParseSelector(only), false)}.")); // D103 (301.5b)
         var kws = def.Keywords ?? new List<string>();
         for (int i = 0; i < kws.Count; i++) o.Add((new(PartKind.Keyword, i), KeywordSentence(def, kws[i])));
         var printedCm = Costs.PrintedModifiers(def); // I11: cost modifiers are read through Costs (0.3.39)
@@ -313,8 +314,7 @@ public static class Describe
             extra.Add("Spend this mana only to " + string.Join(" or ", new[] { e.SpendOnlyCast is { } sc ? "cast " + Noun(ParseSelector(sc), true, false) : null, e.SpendOnlyActivate is { } sa ? "activate abilities of " + AbilitySourceNoun(sa) : null }.Where(x => x != null)) + ".");
         if (e.RiderSpentOn != null && e.RiderKeyword != null)
             extra.Add($"If that mana is spent on {ANoun(ParseSelector(e.RiderSpentOn), false)}, that spell gains {KeywordPhrase(e.RiderKeyword)} until end of turn.");
-        if (e.RiderSpentOn != null && e.RiderEffect?.List is { } does) // D97
-            extra.Add($"When that mana is spent to cast {ANoun(ParseSelector(e.RiderSpentOn), false)}, {string.Join(", then ", does.Select(x => EffectClause(x, name, db, null, null)))}.");
+        if (RiderText(e, name, db) is { } rider) extra.Add(rider); // D97
         return clause;
     }
 
@@ -396,7 +396,7 @@ public static class Describe
             CardEffect.MoveZoneTo when e.Word == "chosen" && e.GroupSelector != null => e.Destination == Zone.Hand // 0.3.48 (608.2c): a chosen permanent
                 ? $"return {Article(Noun(ParseSelector(e.GroupSelector), false))} {Noun(ParseSelector(e.GroupSelector), false)} to its owner's hand" : null,
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.GraveyardCard => e.Destination == Zone.Battlefield // 0.3.49 (v0.33, D84)
-                ? "return target card from your graveyard to the battlefield" : e.Destination == Zone.Hand ? "return target card from your graveyard to your hand" : null,
+                ? $"return target {GraveyardNoun(e, targetSpec)} from your graveyard to the battlefield" : e.Destination == Zone.Hand ? $"return target {GraveyardNoun(e, targetSpec)} from your graveyard to your hand" : null,
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.LeftHost => "exile equipped creature", // E9b row 11
             CardEffect.MoveZoneTo when e.Word == ZoneReturnWords.DiedCard && e.Destination == Zone.Battlefield && ParseSelector(e.GroupSelector!).Subtypes is { } sts // E9b row 10
                 => $"return that card to the battlefield under your control if it's {Article(string.Join(" or ", sts))} {string.Join(" or ", sts)} card",
@@ -447,6 +447,7 @@ public static class Describe
                 "targetArtifact" => "destroy target artifact",
                 "targetEnchantment" => "destroy target enchantment",
                 "triggerObject" => "destroy that creature",
+                "chosenTarget" when targetSpec != null => "destroy " + TargetPhrase(targetSpec), // D103: a trigger's (Duergar Hedge-Mage)
                 "random" when e.GroupSelector != null => $"destroy one {Noun(ParseSelector(e.GroupSelector), false)} chosen at random",
                 _ => null,
             },
@@ -482,6 +483,15 @@ public static class Describe
 
     /// <summary>0.3.53 (v0.36, D87): a "target creature" with more said about it: "attacking creature" (combatTarget), "other
     /// creature you control" (qualifiedTarget).</summary>
+    /// <summary>D103: "artifact card", the card a zone return targets (its filter rides on the effect or as the trigger's target).</summary>
+    private static string GraveyardNoun(AbilityEffect e, string? targetSpec)
+        => (e.TargetQuality ?? targetSpec) is { } q ? Noun(ParseSelector(q) with { Controller = null }, false) : "card";
+
+    /// <summary>106.6a, 603.7a (D97, D103): "When that mana is spent to cast [spell], [effects]", the rider of <paramref name="mana"/>; null when it has none.</summary>
+    internal static string? RiderText(AbilityEffect mana, string name, CardDatabase? db)
+        => mana is { RiderSpentOn: { } on, RiderEffect.List: { } does }
+            ? $"When that mana is spent to cast {ANoun(ParseSelector(on), false)}, {string.Join(", then ", does.Select(x => EffectClause(x, name, db, null, null)))}." : null;
+
     private static string TargetCreature(string? quality)
     {
         if (quality == null) return "target creature";
@@ -726,7 +736,7 @@ public static class Describe
     {
         using var d = System.Text.Json.JsonDocument.Parse(json);
         // 0.3.45 (v0.29, filteredAffected): "Other Samurai creatures you control".
-        if (d.RootElement.TryGetProperty("types", out _) || d.RootElement.TryGetProperty("anyTypes", out _)) { string n = Noun(ParseSelector(json), true); return char.ToUpperInvariant(n[0]) + n[1..]; }
+        if (d.RootElement.TryGetProperty("types", out _) || d.RootElement.TryGetProperty("anyTypes", out _) || d.RootElement.TryGetProperty("other", out _)) { string n = Noun(ParseSelector(json), true); return char.ToUpperInvariant(n[0]) + n[1..]; }
         var subs = d.RootElement.TryGetProperty("subtypes", out var se) ? se.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
         return subs.Count == 1 ? Plural(subs[0]) + " you control" : null;
     }
@@ -908,10 +918,13 @@ public static class Describe
         if (r.ReplacesEvent == DslVocabulary.EntryEvent) // C1: "This enters tapped unless you control two or more basic lands."
         {
             if (r.ChooseWords is { } words) return $"As {def.Name} enters, choose {ChosenWords.Or(words)}."; // D99 (614.12c)
+            if (r.InsteadNode == "choose" && r.ChooseKind is { } ck) return $"As {def.Name} enters, choose a {(ck == "color" ? "color" : "creature type")}."; // D103
             string? how = r.InsteadNode switch
             {
                 "enterTapped" => "tapped",
                 "enterUntapped" => "untapped",
+                "enterWithCounters" when r.InsteadCount?.Of is { } per => $"with {Article(r.CounterKind ?? "+1/+1")} {r.CounterKind ?? "+1/+1"} counter on it for each {Noun(per, false)}", // D103
+                "enterWithCounters" when r.CounterKind is { } nk => $"with {(r.InsteadAmount == 1 ? Article(nk) : NumberWord(r.InsteadAmount))} {nk} counter{(r.InsteadAmount == 1 ? "" : "s")} on it",
                 "enterWithCounters" => $"with {(r.InsteadAmount == 1 ? "a" : NumberWord(r.InsteadAmount))} +1/+1 counter{(r.InsteadAmount == 1 ? "" : "s")} on it",
                 _ => null,
             };
@@ -1421,7 +1434,9 @@ public static class Describe
     private static string WithX(string s, ComputedAmount a) => a is { Plus: 0, Times: 1 } ? s : System.Text.RegularExpressions.Regex.Replace(s, "\\bX\\b", XPhrase(a));
     private static string XPhrase(ComputedAmount a) => (a.Times == 1 ? "X" : a.Times == 2 ? "twice X" : NumberWord(a.Times) + " times X") + (a.Plus > 0 ? " plus " + NumberWord(a.Plus) : "");
     private static string RevealText(AbilityEffect e, LookTake t)
-        => $"reveal the top {(e.Amount is { } a ? XPhrase(a) : NumberWord(e.Value))} cards of your library, then choose {string.Join(" and/or ", t.Each.Select(f => Noun(ParseSelector(f), false, false)).Select(n => Article(n) + " " + n))} from among them; "
+        => t.All ? $"reveal the top {(e.Amount is { } n ? XPhrase(n) : NumberWord(e.Value))} cards of your library, put all {AndList(t.Each.Select(f => Noun(ParseSelector(f), false, false)[..^" card".Length]).ToList())} cards from among them into your hand, "
+            + "then put the rest on the bottom of your library in a random order" // D103
+        : $"reveal the top {(e.Amount is { } a ? XPhrase(a) : NumberWord(e.Value))} cards of your library, then choose {string.Join(" and/or ", t.Each.Select(f => Noun(ParseSelector(f), false, false)).Select(n => Article(n) + " " + n))} from among them; "
             + "put those cards into your hand" + (t.OrBattlefield is { } c ? $" (if X is {c.RightN} or more, onto the battlefield or into your hand)" : "") + " and the rest on the bottom of your library in a random order";
     internal static string EachNoun(Selector s)
     {
@@ -1503,6 +1518,7 @@ public static class Describe
         if (!L(s.NotSubtypes).IsEmpty)
             post.Add(plural ? "that aren't " + OrList(s.NotSubtypes.Select(Plural).ToList())
                 : "that isn't " + OrList(s.NotSubtypes.Select(x => Article(x) + " " + x).ToList()));
+        if (s.SharesWithHost is { } sh) post.Add($"that {(plural ? "share" : "shares")} a {(sh == EquipmentRules.Color ? "color" : "creature type")} with equipped creature"); // D103
         if (s.AttackedThisTurn == true) post.Add("that attacked this turn");
         return post.Count == 0 ? "" : " " + string.Join(" ", post);
     }

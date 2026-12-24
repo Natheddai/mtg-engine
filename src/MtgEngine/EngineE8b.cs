@@ -209,6 +209,7 @@ public sealed partial class GameEngine
     /// way. Nothing is committed before the last answer. No way left to pay: it counts as declined (118.3, INT-49).</summary>
     private bool AskResolutionPay(PendingEffectChoice st)
     {
+        if (st.Effect.Word == PayX) return AskPayX(st); // D103 (107.3f)
         int p = st.Player;
         var cost = ManaCost.Parse(st.Effect.Word);
         var live = State.Players[p].Mana;
@@ -300,6 +301,7 @@ public sealed partial class GameEngine
     private bool RecheckResolutionPayAfterLeave(DecisionRequest? asked)
     {
         var st = _effectChoice!;
+        if (st.Effect.Word == PayX) return AskPayX(st, asked) || Pending == null; // D103: the most that can be paid now
         bool stale = asked is ManaSourcesRequest ms ? !SourceOptions(PaymentSources(st.Player, null)).SequenceEqual(ms.Options) : !StagedSourcesLive(st.Player, st.Sources, null);
         if (!stale) { Pending = asked; return false; }
         if (!AffordableWithSources(st.Player, ManaCost.Parse(st.Effect.Word), null)) { _effectChoice = null; Pending = null; DeclinePayment(st); return true; }

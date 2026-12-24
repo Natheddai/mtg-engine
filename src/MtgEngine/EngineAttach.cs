@@ -18,7 +18,7 @@ public sealed partial class GameEngine
         if (h.Zone != Zone.Battlefield || e.Zone != Zone.Battlefield || h.Id == e.Id) return false;
         var (ht, _) = EffectHooks.DerivedTypes(h, State, Cards);
         var (et, es) = EffectHooks.DerivedTypes(e, State, Cards);
-        return ht.Contains("Creature") && es.Contains("Equipment")
+        return ht.Contains("Creature") && es.Contains("Equipment") && EquipmentRules.AllowsHost(e, h, State, Cards) // D103: "can be attached only to ..."
             && (!et.Contains("Creature") || (TestAttachAblation & AttachAblation.CreatureEquipmentEquips) != 0) // 301.5c (0.3.33 ablation seam)
             // 0.3.36 (702.16d): a permanent with protection can't be equipped by Equipment with the stated quality (704.5n unattaches).
             && ((TestProtectionAblation & ProtectionAblation.IgnoreAttach) != 0

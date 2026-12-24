@@ -150,6 +150,8 @@ public static class TestHelpers
     /// <summary>0.3.42 (D77): answer an AttackCostRequest with its suggested sources; false leaves it pending.</summary>
     public static bool AutoAnswerAttackCost = true;
     public static bool AutoAnswerManaMix = true;
+    /// <summary>D103: tests that answer "you may pay {X}" themselves turn this off.</summary>
+    public static bool AutoAnswerPayX = true;
     /// <summary>0.3.42: the order AutoHandleNonPriority gives a ReplacementOrderRequest (null = the proposed order).</summary>
     public static Func<ReplacementOrderRequest, ImmutableArray<int>>? ReplacementOrderPicker;
     /// <summary>0.3.30: answers to "you may" questions, in order (then <see cref="AutoOptionalUse"/>): a chain that asks twice.</summary>
@@ -172,6 +174,11 @@ public static class TestHelpers
             if (AutoAnswerManaMix && eng.Pending is ChooseManaMixRequest mxq) // D102: any answer that adds up
             {
                 if (eng.SubmitDecision(ManaMixTests.AnyMix(mxq, rng ?? new Random(1))) is { Ok: false } mr) throw new Exception("mana mix failed: " + mr.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerPayX && eng.Pending is ChooseXRequest { SourceStackId: not null } pxq) // D103: "you may pay {X}" as an ability resolves: 2, or the most that can be paid
+            {
+                if (eng.SubmitDecision(rng != null ? XCostTests.AnyX(pxq, rng) : new ChooseXResponse(pxq.RequestId, pxq.PlayerIndex, Math.Min(2, pxq.Most))) is { Ok: false } xr) throw new Exception("pay X failed: " + xr.Rejection?.Reason);
                 continue;
             }
             if (eng.Pending is TriggerOrderRequest tor)

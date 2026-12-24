@@ -543,7 +543,12 @@ public sealed record ReplacementDef(
     // "a red source you control"). WhileCond: an asLongAs gate `controls` with a selector (Worship's "if you control a creature").
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Selector? Source = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EntryCondition? WhileCond = null
-);
+)
+{
+    /// <summary>D103: enterWithCounters: a named kind (null: +1/+1), and a counted number in place of InsteadAmount, read on the state before the move.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CounterKind { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ComputedAmount? InsteadCount { get; init; }
+}
 
 /// <summary>C1 (schema 0.11): the `unless` of an entersBattlefield self replacement ("this enters tapped unless you control
 /// two or more basic lands"), parsed from a v0.6 condition object. Kind: controls (Selector + AtLeast: at least AtLeast
@@ -632,6 +637,9 @@ public sealed record CardDefinition(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CardDefinition? Overloaded { get; init; }
     /// <summary>D101 (702.34a): the flashback cost, or null.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public FlashbackDef? Flashback { get; init; }
+
+    /// <summary>D103 (301.5b): "can be attached only to a [selector]" (JSON) on an Equipment, or null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? AttachOnlyTo { get; init; }
 
     /// <summary>D98 (702.5a): an Aura's "enchant [quality]" as a selector (JSON); null for anything but an Aura. "You" is the Aura's controller.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnchantSelector { get; init; }

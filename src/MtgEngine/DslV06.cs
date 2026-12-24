@@ -172,6 +172,7 @@ public sealed class V06Checker
         ManaCostSymbols(c, "");
         if (c.TryGetProperty("alternativeCost", out var alt) && InVersion(DslVocabulary.Batch9aSince) && !E9aLists.IsFreeWithCommander(alt)) // E9a row 4 (manifest alternativeCost)
             Fail(alt.ValueKind == JsonValueKind.Object ? RejectionCauses.Unimplemented : RejectionCauses.Structure, E9aLists.AlternativeCostRefused);
+        if (InVersion(EquipmentRules.Since) && EquipmentRules.Refusal(c) is { } only) Fail(only.Cause, only.Why); // D103
         // 0.3.21 (W4): the self position of a cost modifier ("this spell costs ..."), since 0.16; an older file has it as an unknown key.
         if (c.TryGetProperty("costModifier", out var scm) && InVersion(V06Tables.CardFieldsSince["costModifier"]))
         {
@@ -705,7 +706,8 @@ public sealed class V06Checker
                     // 0.3.45 (v0.29, §3): a modifyPT / grantKeyword / grantAbility static's filtered affected (manifest filteredAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch5Since)
                         && ctx.Owner is System.Text.Json.JsonElement fae && fae.TryGetProperty("static", out var fan) && fan.ValueKind == JsonValueKind.String
-                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v, InVersion(DslVocabulary.Batch8aSince), InVersion(RiderEffects.Since) && V06Tables.FilteredAffectedStateNodes.Contains(fan.GetString()!, StringComparer.Ordinal)))
+                        && V06Tables.FilteredAffectedNodes.Contains(fan.GetString()!, StringComparer.Ordinal) && V06Tables.IsFilteredAffectedShape(v, InVersion(DslVocabulary.Batch8aSince), InVersion(RiderEffects.Since) && V06Tables.FilteredAffectedStateNodes.Contains(fan.GetString()!, StringComparer.Ordinal),
+                            InVersion(EquipmentRules.Since) && EquipmentRules.HostNodes.Contains(fan.GetString()!, StringComparer.Ordinal)))
                         break;
                     // 0.3.42 (v0.28, §8): a rule static's affected "you" (manifest playerAffected).
                     if (ok && word == null && spec.Position == "staticAffected" && InVersion(DslVocabulary.Batch4Since)

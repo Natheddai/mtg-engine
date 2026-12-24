@@ -109,7 +109,7 @@ internal static class Batch7bAmounts
         }
     }
 
-    private static HashSet<string> CreatureTypes(GameObject o, GameState state, CardDatabase cards)
+    internal static HashSet<string> CreatureTypes(GameObject o, GameState state, CardDatabase cards)
         => EffectHooks.DerivedTypes(o, state, cards).subtypes.Select(SubtypeTable.Normalize).Where(GameEngine.CreatureTypeNames.Contains)
             .ToHashSet(StringComparer.Ordinal);
 }

@@ -12,7 +12,11 @@ namespace MtgEngine;
 
 /// <summary>`lookTop` that reveals and chooses (manifest abilityShapes `revealChoose`). Each: a card filter for each "a [filter] card", at most one card for
 /// each; Least: how many must be taken if that many can be; OrBattlefield: when it holds, the taken cards may go onto the battlefield instead.</summary>
-public sealed record LookTake(ImmutableArray<string> Each, int Least, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EffectCondition? OrBattlefield = null);
+public sealed record LookTake(ImmutableArray<string> Each, int Least, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EffectCondition? OrBattlefield = null)
+{
+    /// <summary>D103: "put all [filter] and [filter] cards from among them into your hand": every card that matches one of them; nothing is chosen.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool All { get; init; }
+}
 
 /// <summary>Where the amount X may stand (manifest `v06.xAmounts`): in the spell of a card with {X} in its mana cost, or in an activated ability with {X}
 /// in its own cost (107.3i-k). Anywhere else on a card it is refused by name.</summary>
@@ -37,6 +41,10 @@ internal static class XAmounts
 
     internal const string SymbolRefused = "{X} not implemented here (107.3): only in a card's mana cost and an activated ability's own mana cost";
     private static bool CostsHaveX(JsonElement a) => a.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.Object && (CostHasX(c, "amount") || RemovesX(c)));
+    /// <summary>D103 (107.3f): a triggered ability with "you may pay {X}" among its effects: X is chosen as it resolves, and the rest of the ability reads it.</summary>
+    internal const string PaymentSince = DslVocabulary.Batch12Since;
+    private static bool PaysX(JsonElement a) => a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "triggered" && a.TryGetProperty("effects", out var ef) && ef.ValueKind == JsonValueKind.Array
+        && ef.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object && e.TryGetProperty("node", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == "pay" && CostHasX(e, "mana"));
     private static bool Activated(JsonElement a) => a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "activated";
     /// <summary>{X} in the costs of anything but an activated ability (ward, equip).</summary>
     private static bool SymbolElsewhere(JsonElement v) => v.ValueKind switch
@@ -57,7 +65,7 @@ internal static class XAmounts
                 : p.Name is "adventure" or "faces" or "back" ? Faces(p.Value) : Has(p.Value)) return Refused;
         return null;
         static bool Faces(JsonElement v) => v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Any(f => Misplaced(f) != null) : Misplaced(v) != null;
-        static bool InAbility(JsonElement a) => a.ValueKind == JsonValueKind.Object && Activated(a) && CostsHaveX(a) ? Inner(a) : Has(a);
+        static bool InAbility(JsonElement a) => a.ValueKind == JsonValueKind.Object && (Activated(a) && CostsHaveX(a) || PaysX(a)) ? Inner(a) : Has(a);
         static bool Inner(JsonElement v) => v.ValueKind switch // an ability or a token made by the effect is not this spell's X
         {
             JsonValueKind.Array => v.EnumerateArray().Any(Inner),
@@ -68,7 +76,8 @@ internal static class XAmounts
 
     internal static object Manifest => new Dictionary<string, object>
     {
-        ["since"] = Since, ["kind"] = "x", ["symbol"] = "{X}", ["symbolInCostsOf"] = "activated", ["countersCost"] = new Dictionary<string, object> { ["cost"] = "removeCounters", ["field"] = "count", ["since"] = CountersSince }, ["owners"] = new[] { "spell", "activated" }, ["ownCosts"] = new[] { "abilities", "ability", "token" }, ["faces"] = new[] { "adventure", "back", "faces" },
+        ["since"] = Since, ["kind"] = "x", ["symbol"] = "{X}", ["symbolInCostsOf"] = "activated", ["countersCost"] = new Dictionary<string, object> { ["cost"] = "removeCounters", ["field"] = "count", ["since"] = CountersSince },
+        ["payment"] = new Dictionary<string, object> { ["kind"] = "triggered", ["node"] = "pay", ["field"] = "mana", ["since"] = PaymentSince }, ["owners"] = new[] { "spell", "activated" }, ["ownCosts"] = new[] { "abilities", "ability", "token" }, ["faces"] = new[] { "adventure", "back", "faces" },
     };
 }
 
@@ -122,9 +131,36 @@ public sealed partial class GameEngine
     private static ActivatedDef WithXCounters(ActivatedDef ab, int? x) => x is not int n || ab.Costs.RemoveXKind is not { } kind ? ab
         : ab with { Costs = kind == "p1p1" ? ab.Costs with { RemoveXKind = null, RemoveP1P1 = n } : ab.Costs with { RemoveXKind = null, RemoveNamed = new NamedCounter(kind, n) } };
 
+    // ------------------------------------------------------------------ "you may pay {X}" as an ability resolves (107.3f)
+    /// <summary>The cost of a <c>pay</c> effect that is {X}: once X is chosen it is an ordinary payment of that much generic mana (PayingX).</summary>
+    internal const string PayX = "{X}";
+
+    /// <summary>107.3f, 118.3: X for a payment as an ability resolves, 0 to the most its controller can pay; the "you may" was answered yes. Not asked when only 0
+    /// can be paid; that still counts as paid. A question that already stands is kept while the same X can be paid.</summary>
+    private bool AskPayX(PendingEffectChoice st, DecisionRequest? asked = null)
+    {
+        _effectChoice = null; Pending = null;
+        int most = GreatestX(x => AffordableWithSources(st.Player, ManaCost.Zero with { Generic = x }, null));
+        if (most == 0) return AskResolutionPay(PayingX(st, 0));
+        string name = Cards.Get(st.Run.DefId).Name;
+        _effectChoice = st;
+        Pending = asked is ChooseXRequest q && q.Most == most ? q : new ChooseXRequest(NextReq(), st.Player, st.Run.SourceId, -1, 0, most, ManaCost.Parse(PayX, allowX: true), XText(name, most)) { SourceStackId = st.Run.StackId };
+        return false;
+    }
+
+    /// <summary>The payment with X chosen, and the rest of the ability reading that X.</summary>
+    private static PendingEffectChoice PayingX(PendingEffectChoice st, int x)
+        => st with { Effect = st.Effect with { Word = $"{{{x}}}" }, Run = st.Run with { X = x }, Next = st.Next is AbilityEffectsTail t ? t with { Run = t.Run with { X = x } } : st.Next };
+
     private SubmitResult SubmitX(ChooseXRequest req, ChooseXResponse resp)
     {
         if (resp.X < req.Least || resp.X > req.Most) return SubmitResult.Fail($"X must be {req.Least} to {req.Most}, not {resp.X}: more can't be paid (107.3a, 601.2h).");
+        if (req.SourceStackId is int item) // D103 (107.3f): as an ability resolves
+        {
+            if (_effectChoice is not { Effect: { Effect: CardEffect.PayMana, Word: PayX } } st || st.Run.StackId != item || st.Player != req.PlayerIndex) return SubmitResult.Fail("No matching payment in progress (stale X request).");
+            AskResolutionPay(PayingX(st, resp.X));
+            return AfterResolutionPay();
+        }
         if (req.SpellObjectId is int card)
         {
             if (_cast is not { } c || c.HandCardId != card) return SubmitResult.Fail("No matching cast in progress (stale X request).");
@@ -155,6 +191,7 @@ public sealed partial class GameEngine
         if (cards.IsEmpty) return RunTail(next, null); // X plus something is never 0 here, but N times X is
         Append(new CardsRevealedEvent(0, run.Controller, cards, run.StackId < 0 ? null : run.StackId)); // 701.20a: all of them, to every player
         var eligible = cards.Where(id => groups.Any(g => g.Contains(id))).ToImmutableArray();
+        if (e.Take!.All) return TakeRevealed(run, e, next, cards, eligible, false); // D103: all of them, no choice
         if (eligible.IsEmpty) return RunLookRest(new LookRestTail(run, e, cards, next)); // 609.3: nothing to choose
         bool either = e.Take!.OrBattlefield is { } c && EffectIfHolds(run, c);
         _effectChoice = new PendingEffectChoice(run, e, next, run.Controller);
@@ -176,14 +213,21 @@ public sealed partial class GameEngine
         if (!req.Destinations!.Value.Contains(to)) return SubmitResult.Fail($"The chosen cards can't go to '{to}': {string.Join(" or ", req.Destinations.Value)}, all together.");
         _effectChoice = null;
         Pending = null;
-        int? cause = ec.Run.StackId < 0 ? null : ec.Run.StackId;
-        bool bf = to == "battlefield", group = take.Length > 1 && _group == null && (TestXAblation & XAblation.OneByOne) == 0;
-        ReplacementTail rest = new LookRestTail(ec.Run, ec.Effect, cards.Where(id => !take.Contains(id)).ToImmutableArray(), ec.Next);
-        if (group) { OpenGroup(RevealTakeKind, State, take.ToImmutableHashSet()); rest = new CloseGroupTail(RevealTakeKind, rest); }
-        // 110.2a: under the control of the player who put them there; a land put there this way isn't played (305.4)
-        ContinueMoves(take.Select(id => new MoveIntent(id, bf ? Zone.Battlefield : Zone.Hand, cause, bf ? "put onto the battlefield" : "put into hand", bf ? ec.Run.Controller : null, false, false, null)).ToImmutableArray(), rest);
+        TakeRevealed(ec.Run, ec.Effect, ec.Next, cards, take, to == "battlefield");
         if (Pending != null || Paused()) return SubmitResult.Success();
         AutoAdvance();
         return SubmitResult.Success();
+    }
+
+    /// <summary>The taken cards move together (I5, I6), then the rest of the revealed ones go where the effect says. False: something waits.</summary>
+    private bool TakeRevealed(AbilityRun run, AbilityEffect e, ReplacementTail next, ImmutableArray<int> cards, ImmutableArray<int> take, bool bf)
+    {
+        int? cause = run.StackId < 0 ? null : run.StackId;
+        bool group = take.Length > 1 && _group == null && (TestXAblation & XAblation.OneByOne) == 0;
+        ReplacementTail rest = new LookRestTail(run, e, cards.Where(id => !take.Contains(id)).ToImmutableArray(), next);
+        if (group) { OpenGroup(RevealTakeKind, State, take.ToImmutableHashSet()); rest = new CloseGroupTail(RevealTakeKind, rest); }
+        // 110.2a: under the control of the player who put them there; a land put there this way isn't played (305.4)
+        ContinueMoves(take.Select(id => new MoveIntent(id, bf ? Zone.Battlefield : Zone.Hand, cause, bf ? "put onto the battlefield" : "put into hand", bf ? run.Controller : null, false, false, null)).ToImmutableArray(), rest);
+        return !Paused() && Pending == null;
     }
 }
