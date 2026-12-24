@@ -78,7 +78,7 @@ public sealed partial class GameEngine
     /// runs on the resume path. Null in production; never set by engine code (I1 IL scan).</summary>
     internal Func<CostStep, CostStep>? TestCostStepRewrite { get; set; }
 
-    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or ChooseModesRequest { SpellObjectId: null } or AlternativeCostRequest { SpellObjectId: null } or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or OptionalEffectRequest or ChooseSourceRequest
+    private static bool IsAbilityRequest(DecisionRequest? r) => r is AbilityTargetsRequest or ChooseModesRequest { SpellObjectId: null } or AlternativeCostRequest { SpellObjectId: null } or AbilityCostChoiceRequest or AbilityManaPaymentRequest or ManaChoiceRequest or ChooseManaMixRequest or OptionalEffectRequest or ChooseSourceRequest
         or ChooseObjectsRequest or DiscardRequest { Reason: not null } // 0.3.48 (D83): an effect's choice is open
         or ScryRequest // 0.3.50 (v0.34)
         or FreeCastRequest // D100
@@ -91,7 +91,7 @@ public sealed partial class GameEngine
     internal (int SourceObjectId, int AbilityIndex, int Player)? StagedSourceChoice
         => _sourceChoice == null ? null : (_sourceChoice.Run.SourceId, _sourceChoice.Run.AbilityIndex, _sourceChoice.Run.Controller);
 
-    private PendingManaChoice? _manaChoice; // non-null iff Pending is a ManaChoiceRequest
+    private PendingManaChoice? _manaChoice; // non-null iff Pending is a ManaChoiceRequest or a ChooseManaMixRequest
 
     /// <summary>Test/ValidateState accessor: the source of the mana ability whose color choice is pending, if any.</summary>
     internal (int SourceObjectId, int AbilityIndex, int Player)? StagedManaChoice
@@ -198,6 +198,7 @@ public sealed partial class GameEngine
         if (k.SacrificeSelf && !onBf) return $"{name} can't be sacrificed: it is not a permanent (701.21a).";
         if (k.RemoveP1P1 > 0 && (!onBf || o.PlusOneCounters < k.RemoveP1P1)) return $"{name} has fewer than {k.RemoveP1P1} +1/+1 counters (118.3).";
         if (k.RemoveNamed is { } rn && (!onBf || NamedCounters.CountOf(o, rn.Name) < rn.Count)) return $"{name} has fewer than {rn.Count} {rn.Name} counters (118.3).";
+        if (k.RemoveXKind != null && !onBf) return $"{name} has no counters to remove: it is not a permanent (118.3).";
         if (k.DiscardSelf && !(o.Zone == Zone.Hand && State.Players[player].Hand.Contains(objId))) return $"{name} is not in your hand to discard (118.3).";
         if (k.DiscardCount > 0 && DiscardCandidates(player, objId, ab).Length < k.DiscardCount) return $"Not enough cards in hand to discard {k.DiscardCount} (118.3).";
         if (k.PayLife > 0 && State.Players[player].Life < k.PayLife) return $"Can't pay {k.PayLife} life with {State.Players[player].Life} (119.4).";
@@ -208,9 +209,9 @@ public sealed partial class GameEngine
         // 0.3.36 (F3 of 9907b3c-review, 601.2g via 602.2b): at activation (withSources) an untargeted non-mana ability is refused only
         // when the pool plus the payer's {T}-only sources can't pay it, like a targeted one (AbilityTargetOptions); the priority offer
         // keeps the pool-only check (its NeedsMana pricing adds the plan).
-        if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !State.Players[player].Mana.CanPay(m)
+        if (!ignoreMana && ab.TargetsRequired == 0 && TotalAbilityCost(objId, ab, ImmutableArray<Target>.Empty, player) is ManaCost m && !m.IsZero && !PoolForAbility(player, objId).CanPay(m)
             && !(withSources && !ab.IsManaAbility && (TestMpAblation & MpAblation.PoolOnlyUntargeted) == 0
-                 && Feasible(State.Players[player].Mana, m, PaymentSources(player, PaymentExclude(objId, ab)))))
+                 && Feasible(PoolForAbility(player, objId), m, PaymentSources(player, PaymentExclude(objId, ab)))))
             return withSources && !ab.IsManaAbility // 0.3.40 (D75): the one refusal message at the start (item 5)
                 ? CantPayMessage($"activate {name}", m, State.Players[player].Mana, PaymentSources(player, PaymentExclude(objId, ab)))
                 : $"Insufficient mana to pay {m} (pool {FormatPool(State.Players[player].Mana)}). Activate mana abilities first.";
@@ -237,7 +238,7 @@ public sealed partial class GameEngine
     private ImmutableArray<TargetOption> AbilityTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
     {
         if ((TestMpAblation & MpAblation.PoolOnlyTargets) != 0) return PoolPayableTargetOptions(sourceId, def, ab, player);
-        var pool = State.Players[player].Mana;
+        var pool = PoolForAbility(player, sourceId);
         var src = PaymentSources(player, PaymentExclude(sourceId, ab));
         return LegalTargetOptions(AbilityAsSpell(def, ab, sourceId), player)
             .Where(opt => Feasible(pool, TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player), src))
@@ -248,7 +249,7 @@ public sealed partial class GameEngine
     /// `Payable` read (PLAYER_API.md §4, unchanged).</summary>
     private ImmutableArray<TargetOption> PoolPayableTargetOptions(int sourceId, CardDefinition def, ActivatedDef ab, int player)
     {
-        var pool = State.Players[player].Mana;
+        var pool = PoolForAbility(player, sourceId);
         return LegalTargetOptions(AbilityAsSpell(def, ab, sourceId), player)
             .Where(opt => pool.CanPay(TotalAbilityCost(sourceId, ab, ImmutableArray.Create(new Target(opt.Type, opt.Id)), player)))
             .ToImmutableArray();
@@ -316,7 +317,7 @@ public sealed partial class GameEngine
         }
         if (ab.Modal is { } modal && a.Mode == null) { Pending = ModesRequest(modal, a.Player, def, o.Id, ab.Index); return SubmitResult.Success(); } // 602.2b, 601.2b
         ab = AsChosen(a, ab);
-        if (ab.Costs.Mana is { X: > 0 } && a.X == null) { Pending = AbilityXRequest(a, def, ab); return SubmitResult.Success(); } // 107.3a (602.2b): before the targets
+        if ((ab.Costs.Mana is { X: > 0 } || ab.Costs.RemoveXKind != null) && a.X == null) { Pending = AbilityXRequest(a, def, ab); return SubmitResult.Success(); } // 107.3a (602.2b): before the targets
         if (!a.TargetsChosen)
         {
             // 0.3.48 (O-50, 601.2c; retires D68 (2)): every legal target is offered, priced or not; a target whose total the pool and
@@ -353,14 +354,14 @@ public sealed partial class GameEngine
             var cost = TotalAbilityCost(o.Id, ab, a.Targets, a.Player, a.X ?? 0);
             a = _activation = a with { LockedCost = cost }; // 601.2f via 602.2b: locked in here (walkthrough §4)
             // 0.3.34 (601.2g, 605.3a, D68): a short pool first asks which mana sources to use (staged until the commit).
-            if (!State.Players[a.Player].Mana.CanPay(cost) && a.ManaSources == null
+            if (!PoolForAbility(a.Player, o.Id).CanPay(cost) && a.ManaSources == null
                 && SourcesRequest(a.Player, cost, PaymentExclude(o.Id, ab), null, o.Id, ab.Index) is { } sr)
             {
                 Pending = sr;
                 return SubmitResult.Success();
             }
             var pool = Projected(State.Players[a.Player].Mana, a.ManaSources, a.Player);
-            var allocs = ManaAllocations(pool, cost);
+            var allocs = ManaAllocations(pool, cost, SpendLegal(a.Player, null, o.Id));
             if (allocs.Length > 1)
             {
                 Pending = new AbilityManaPaymentRequest(NextReq(), a.Player, o.Id, ab.Index, cost, pool, allocs) { Cancelable = true };
@@ -382,9 +383,9 @@ public sealed partial class GameEngine
     internal const int MaxAllocations = 100;
     internal const int MaxHybridListed = 6;
     /// <summary>Every distinct way the pool pays the generic part after the colored parts (empty when unpayable).</summary>
-    internal static ImmutableArray<ManaAllocation> ManaAllocations(ManaPool pool, ManaCost cost)
+    internal static ImmutableArray<ManaAllocation> ManaAllocations(ManaPool pool, ManaCost cost, Func<ManaPile, bool>? legal = null)
     {
-        if (!pool.CanPay(cost)) return ImmutableArray<ManaAllocation>.Empty;
+        if (!pool.CanPay(cost, legal ?? (p => !p.Restricted))) return ImmutableArray<ManaAllocation>.Empty;
         // 0.3.38 (D72): tagged mana in the pool: one option, the default rule. Hybrid: each payable resolution's options, in order.
         if (pool.HasTagged) return ImmutableArray.Create(new ManaAllocation(0, 0, 0, 0, 0, 0, ByRule: true));
         if (cost.Hybrid != null)
@@ -424,7 +425,7 @@ public sealed partial class GameEngine
             tab = AsChosen(a, tab); // E9a
             var cost = TotalAbilityCost(a.SourceObjectId, tab, resp.Targets, a.Player, a.X ?? 0);
             var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, tab));
-            if (!Feasible(State.Players[a.Player].Mana, cost, src))
+            if (!Feasible(PoolForAbility(a.Player, a.SourceObjectId), cost, src))
                 return SubmitResult.Fail(CantPayMessage($"activate {tdef.Name} with that target", cost, State.Players[a.Player].Mana, src));
         }
         _activation = a with { Targets = resp.Targets, TargetsChosen = true };
@@ -495,7 +496,7 @@ public sealed partial class GameEngine
         if (MayFallShort(t) && !ActivationStillPayable(t)) return ReverseActivation(t); // D98 (734.1)
         if (!t.Cost.IsZero)
         {
-            var paid = State.Players[t.Player].Mana.Pay(t.Cost, t.GenericFrom, t.HybridAs.IsDefaultOrEmpty ? null : t.HybridAs, null, SpendRank(t.Player, null))
+            var paid = State.Players[t.Player].Mana.Pay(t.Cost, t.GenericFrom, t.HybridAs.IsDefaultOrEmpty ? null : t.HybridAs, null, SpendRank(t.Player, null, t.SourceId))
                 ?? throw new InvalidOperationException($"activation mana {t.Cost} unpayable at commit (checked at choice time)");
             Append(new ManaPoolSetEvent(0, t.Player, paid.After, paid.HybridAs.IsDefaultOrEmpty ? default : paid.HybridAs, paid.Spent.IsDefaultOrEmpty ? default : paid.Spent));
         }
@@ -503,7 +504,7 @@ public sealed partial class GameEngine
         if (t.Costs.Untap) Append(new ObjectTappedEvent(0, t.SourceId, false));
         if (t.Costs.Exert) Append(new PermanentExertedEvent(0, t.SourceId, t.Player)); // E10 (701.43a)
         if (t.Costs.RemoveP1P1 > 0) Append(new CounterChangedEvent(0, t.SourceId, State.Objects[t.SourceId].PlusOneCounters - t.Costs.RemoveP1P1));
-        if (t.Costs.RemoveNamed is { } rnc) Append(NamedCounters.Changed(State.Objects[t.SourceId], rnc.Name, NamedCounters.CountOf(State.Objects[t.SourceId], rnc.Name) - rnc.Count));
+        if (t.Costs.RemoveNamed is { Count: > 0 } rnc) Append(NamedCounters.Changed(State.Objects[t.SourceId], rnc.Name, NamedCounters.CountOf(State.Objects[t.SourceId], rnc.Name) - rnc.Count));
         var steps = ImmutableArray.CreateBuilder<CostStep>();
         if (t.Costs.PayLife > 0) steps.Add(new PayLifeStep(t.Player, t.Costs.PayLife));
         foreach (var id in t.DiscardIds ?? ImmutableArray<int>.Empty) steps.Add(new CostMoveStep(id, Zone.Hand, t.Player, "discarded (cost)"));
@@ -763,6 +764,8 @@ public sealed partial class GameEngine
                         }
                     return RunTail(next, null);
                 }
+            case CardEffect.AddMana when e.Mix is { } mix: // D102
+                return RunManaMix(run, e, mix, next);
             case CardEffect.AddMana:
                 if (e.Combinations is { } combos) // 0.3.38 (v0.27): one of these lists of mana, chosen as it resolves (605.3b)
                 {

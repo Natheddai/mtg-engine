@@ -554,6 +554,7 @@ public static class CheckCard
             ActivatedAbilityTests.NextMain(eng, 0);
             if (acts[idx].Costs.Mana is { IsZero: false } am) EnsureMana(eng, 0, am); // ruling 8e30398: ramp to the ability's own cost, colours included
             else ActivatedAbilityTests.Mana(eng, 0);
+            if (acts[idx].Costs.RemoveXKind is { } rxk) { if (rxk == "p1p1") eng.TestSetCounters(me, 2); else eng.TestSetCounters(me, 2, rxk); } // D102: two counters, so X = 2
             if (acts[idx].Costs.RemoveNamed is { } rnc) eng.TestSetCounters(me, rnc.Count, rnc.Name); // batch 7b: the counters its cost removes (602.2b)
             int since = eng.Log.Count;
             var r = ActivatedAbilityTests.Act(eng, 0, me, idx, target: bear >= 0 ? bear : null);
@@ -587,7 +588,8 @@ public static class CheckCard
             var rr = eng.SubmitDecision(new ManaChoiceResponse(mc.RequestId, mc.PlayerIndex, 0));
             if (!rr.Ok) throw new Exception("mana colour choice rejected: " + rr.Rejection?.Reason);
         }
-        if (eng.Pending is ManaChoiceRequest) throw new Exception("mana colour choice still open after eight answers");
+        if (eng.Pending is ChooseManaMixRequest mx && eng.SubmitDecision(ManaMixTests.AnyMix(mx, new Random(1))) is { Ok: false } bad) throw new Exception("mana mix rejected: " + bad.Rejection?.Reason); // D102
+        if (eng.Pending is ManaChoiceRequest or ChooseManaMixRequest) throw new Exception("mana colour choice still open after eight answers");
         check:
         // An ability that adds mana of the commander's identity, or of a colour some permanent could produce, adds nothing when there
         // is no such colour (903.4f, 106.7): the smoke expects mana only where a colour exists (Arcane Signet with no commander).

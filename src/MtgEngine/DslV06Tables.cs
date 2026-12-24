@@ -47,7 +47,8 @@ public sealed record FieldSpec(
     Dictionary<string, string>? ValuesSince = null, // G1 (0.14): enum values that a file must declare a later schema MINOR for
     string? AmountObjectSince = null, // 0.3.25 (v0.18): an amount slot that took integers only before this MINOR (pump power/toughness)
     Dictionary<string, string>? ImplementedSince = null, // 0.3.46 (v0.30): a defined value implemented from that MINOR (Unimplemented before it)
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NamedSince = null); // batch 7b: also any plain counter name (NamedCounters) from this MINOR
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NamedSince = null, // batch 7b: also any plain counter name (NamedCounters) from this MINOR
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? OrXSince = null); // D102: an int that may be {kind: x}, exactly, from this MINOR
 
 public sealed record SelField(string Type, string[]? Values, string[] Positions, Dictionary<string, string[]>? Sub = null, string? Since = null, // Since: E1 (0.9)
     Dictionary<string, string>? PositionsSince = null, // 0.3.28: a position this field joined at a later MINOR (Position before it)
@@ -114,7 +115,7 @@ public sealed record V06Tables(
           "equipTarget", // 0.3.36 (v0.25): an equip ability's quality (702.6c), ANDed with "creature you control"
           "triggerPartner", // 0.3.36 (v0.25): blocks / becomesBlocked: the other creature ("a creature with deathtouch", INT-23)
           "triggerBy", "effectSource", "attachedBy", "anyOfMember", // 0.3.37 (v0.26): becomesTarget's `by`; damage `source`; attachedBy's and anyOf's nested selectors
-          "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant", CastFree.Position }; // D100: the spell a castFree lets you cast. 0.3.64 (D98): what an Aura may enchant (702.5a). 0.3.38 (v0.27): addMana spendOnly/rider spell; couldProduce lands; optionalCost reveal card; other-scope entry `affected`; enterAsCopy `of`
+          "spellSpent", "couldProduce", "abilitySource", "revealCard", "entryAffected", "copySource", "looked", "enchant", CastFree.Position }; // D100: the spell a castFree lets you cast. 0.3.64 (D98): what an Aura may enchant (702.5a). 0.3.38 (v0.27): addMana spendOnly/rider spell; couldProduce lands; optionalCost reveal card; other-scope entry `affected`; enterAsCopy `of`
 
     public static V06Tables Default { get; } = Build();
 
@@ -199,7 +200,7 @@ public sealed record V06Tables(
     private static V06Tables Build()
     {
         string[] Dest = { "battlefield", "exile", "graveyard", "hand", "libraryBottom", "libraryTop" }; // local: static field order would leave it null here
-        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner", "triggerBy", "effectSource", "attachedBy", "anyOfMember", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource", "looked", "enchant", CastFree.Position }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
+        string[] allPos = AllPositions.Except(new[] { "landwalk", "equipTarget", "triggerPartner", "triggerBy", "effectSource", "attachedBy", "anyOfMember", "spellSpent", "couldProduce", "abilitySource", "revealCard", "entryAffected", "copySource", "looked", "enchant", CastFree.Position }).ToArray(); // 0.3.36: the two v0.25 positions join only the fields listed below
         string[] WithSearch(string[] p) => p.Concat(new[] { "search" }).ToArray(); // I (v0.15): library-card fields only (DslLoader.SearchFilterFields)
         string[] notStatic = allPos.Where(p => p is not ("staticCount")).ToArray();
         // 0.3.21 (v0.16, walkthrough 2026-11-28 §6 W2): costAffected = the spell being paid for. It joins only the fields listed
@@ -297,6 +298,7 @@ public sealed record V06Tables(
         // 0.3.38 (v0.27, walkthrough 2026-12-12-batch3): the batch 3 positions and the fields each takes.
         string b3 = DslVocabulary.Batch3Since;
         JoinSince(b3, "spellSpent", "of", "types", "anyTypes", "subtypes", "anySubtypes", "anyOf");              // §3.1: the spell the mana is spent on (601.2h)
+        JoinSince(DslVocabulary.Batch12Since, "abilitySource", "of", "types", "anyTypes", "subtypes", "anySubtypes"); // D102 (106.6): the permanent whose ability the mana activates
         JoinSince(b3, "anyOfMember", "of");                                                                      // "Dwarf, Equipment or Saga spells" members may say of: spell
         JoinSince(b3, "couldProduce", "of", "types", "subtypes", "supertypes", "controller", "other");           // §3.2: the lands whose mana abilities are read (106.7)
         JoinSince(b3, "revealCard", "types", "subtypes", "anySubtypes", "supertypes");                           // §2.3: a card in hand that may be revealed
@@ -434,7 +436,7 @@ public sealed record V06Tables(
             ["discard"] = new(new() { ["count"] = Int(false, 1), ["selector"] = Sel("costObject") }, new[] { "self" }, new[] { "activated" }),
             ["exert"] = new(new(), Array.Empty<string>(), new[] { "activated" }, DslVocabulary.Batch10Since), // E10 (701.43a): this permanent
             ["payLife"] = new(new() { ["amount"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
-            ["removeCounters"] = new(new() { ["kind"] = Counter(new[] { "p1p1" }), ["count"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
+            ["removeCounters"] = new(new() { ["kind"] = Counter(new[] { "p1p1" }), ["count"] = Int(true, 1) with { OrXSince = XAmounts.CountersSince } }, Array.Empty<string>(), new[] { "activated" }),
         };
 
         string[] allCond = { "activateIf", "interveningIf", "unless", "while" };
@@ -479,7 +481,7 @@ public sealed record V06Tables(
                 ["orColors"] = new("strlist", Values: new[] { "B", "C", "G", "R", "U", "W" }, NonEmpty: true, Since: "0.7"), // a choice among color + these
                 // 0.3.38 (v0.27, §3): mana with strings attached (106.6), "could produce" (106.7), fixed combinations. `color` is
                 // excused when couldProduce or combinations is present (a loosening: every v0.26 file still loads, I13).
-                ["spendOnly"] = new("object", Fields: new() { ["cast"] = Sel("spellSpent", true) }, Since: DslVocabulary.Batch3Since),
+                ["spendOnly"] = new("object", Fields: new() { ["cast"] = Sel("spellSpent", true), ["activate"] = Sel("abilitySource") with { Since = DslVocabulary.Batch12Since } }, Since: DslVocabulary.Batch3Since), // D102: or an ability of this permanent
                 ["rider"] = new("object", Fields: new()
                 {
                     ["spentOn"] = Sel("spellSpent", true),
@@ -798,7 +800,7 @@ public sealed record V06Tables(
             ["reconfigure"] = "[{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"effects\":[{\"node\":\"attach\",\"attachment\":{\"self\":true},\"to\":{\"mode\":\"target\",\"of\":\"permanent\",\"types\":[\"Creature\"],\"controller\":\"you\"}}]},{\"kind\":\"activated\",\"costs\":\"$costs\",\"timing\":\"sorcery\",\"activateIf\":{\"condition\":\"selfState\",\"state\":\"attached\"},\"effects\":[{\"node\":\"unattach\",\"attachment\":{\"self\":true}}]}]",
         };
 
-        return new V06Tables(WithTgt(WithCost(WithSearch(allPos))).Append("effectSource").Concat(new[] { "spellSpent", "couldProduce", CastFree.Position }).ToArray(), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
+        return new V06Tables(WithTgt(WithCost(WithSearch(allPos))).Append("effectSource").Concat(new[] { "spellSpent", "couldProduce", "abilitySource", CastFree.Position }).ToArray(), sel, shorthands, amounts, costs, conds, abilityKinds, nodes, statics, trigShapes, expansions, BuildConstraints(sel), DslVocabulary.ActivatedTargets, DefaultUnimplementedSubtypes);
     }
 
     private static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -1335,7 +1337,7 @@ public sealed record V06Tables(
     public static readonly string[] NamedCounterKinds = { "triggered" };
     /// <summary>0.3.37 (v0.26): positions of nested selectors: they read the outer selector's object (anyOf), its attachments
     /// (attachedBy) or the spell or ability's controller (trigger `by`), so they carry no `of`/`self` (manifest selector.nestedPositions).</summary>
-    public static readonly string[] NestedSelectorPositions = { "anyOfMember", "attachedBy", "triggerBy", "spellSpent", "couldProduce", "revealCard", "entryAffected", "copySource" }; // 0.3.38: the v0.27 positions
+    public static readonly string[] NestedSelectorPositions = { "anyOfMember", "attachedBy", "triggerBy", "spellSpent", "couldProduce", "abilitySource", "revealCard", "entryAffected", "copySource" }; // 0.3.38: the v0.27 positions
     /// <summary>0.3.37: counter kinds implemented only in some ability kinds (manifest `counterKindsImplemented`).</summary>
     /// <summary>0.3.37: effect slots implemented only in some ability kinds (manifest `effectSlotKinds`): damage `source` (triggered).</summary>
     public static readonly Dictionary<string, Dictionary<string, string[]>> EffectSlotKinds = new(StringComparer.Ordinal)

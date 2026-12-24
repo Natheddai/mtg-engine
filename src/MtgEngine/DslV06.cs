@@ -553,6 +553,7 @@ public sealed class V06Checker
                          && !(spec.ImplementedSince != null && spec.ImplementedSince.TryGetValue(v.GetString()!, out var isn) && InVersion(isn))) // 0.3.46
                     Fail(RejectionCauses.Unimplemented, $"'{name}' value '{v.GetString()}' not implemented");
                 break;
+            case "int" when spec.OrXSince is { } ox && InVersion(ox) && XAmounts.IsPlainX(v): break; // D102: "remove X counters"
             case "int":
                 if (v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int n)) { Fail(RejectionCauses.Structure, $"'{name}' must be an integer"); break; }
                 if (spec.Min != null && n < spec.Min) Fail(RejectionCauses.Parameter, $"'{name}' must be >= {spec.Min}");
@@ -1663,7 +1664,7 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
-        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Any(sd.RootElement, _asMode)) return; // E10: rides whole
+        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (triggered ? AbilityShapes.Of("triggered", sd.RootElement) != null : AbilityShapes.Any(sd.RootElement, _asMode)) return; // E10: rides whole (D102: a shape of another kind of ability doesn't)
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;

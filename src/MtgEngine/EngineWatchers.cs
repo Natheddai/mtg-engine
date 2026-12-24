@@ -198,10 +198,12 @@ public sealed partial class GameEngine
             var pump = tr.Pump is { Word: "triggerObject" } tp && objects != null && n < objects.Count ? tp with { TriggerObject = objects[n] } : tr.Pump;
             if (pump is { DamageSource: "triggerObject" } && objects != null && n < objects.Count) pump = pump with { TriggerObject = objects[n] };
             int? ep = players != null && n < players.Count ? players[n] : null, ea = amounts != null && n < amounts.Count ? amounts[n] : null;
+            // D102: what this trigger saw: its own hit, or every one of them when it triggers once for all.
+            ImmutableArray<int>? saw = objects == null ? null : once ? objects.Distinct().ToImmutableArray() : n < objects.Count ? ImmutableArray.Create(objects[n]) : null;
             n++;
             QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what} ({(tr.OneOrMore ? "watcher, one or more" : "watcher")})",
                 tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea, lookBack: lookBack, oncePerTurn: tr.OncePerTurn);
+                targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: ep, eventAmount: ea, lookBack: lookBack, oncePerTurn: tr.OncePerTurn, ability: tr, cause: saw);
         }
     }
 
@@ -281,7 +283,7 @@ public sealed partial class GameEngine
                     QueueTrigger(ctl, def.Id, sid, $"{def.Name} deals damage", tr.Effect, tr.EffectValue, d.Seq,
                         EffectHooks.LastKnownOf(so, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
                         targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition,
-                        eventAmount: UsesEventAmount(tr) ? much : null);
+                        eventAmount: UsesEventAmount(tr) ? much : null, ability: tr);
                 }
             }
         }
@@ -413,13 +415,13 @@ public sealed partial class GameEngine
                             if (!TestPartnerIgnored && !Selectors.Matches(tr.Partner, pc, new SelectorContext(id, Ctl(o, StoredCtl.Triggers)))) continue;
                             QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
                                 EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer,
-                                requiresCommander: tr.RequiresCommander, pump: tr.Pump is { } ppe ? ppe with { TriggerObject = pid } : null, optional: tr.Optional, condition: tr.Condition);
+                                requiresCommander: tr.RequiresCommander, pump: tr.Pump is { } ppe ? ppe with { TriggerObject = pid } : null, optional: tr.Optional, condition: tr.Condition, ability: tr, cause: ImmutableArray.Create(pid));
                         }
                         continue;
                     }
                     QueueTrigger(Ctl(o, StoredCtl.Triggers), def.Id, id, $"{def.Name} {what}", tr.Effect, tr.EffectValue, dev.Seq,
                         EffectHooks.LastKnownOf(o, State, Cards), tr.IfControls, delayedUntil: tr.DelayedUntilStep,
-                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                        targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, ability: tr);
                 }
             }
         // ---- watchers
@@ -490,7 +492,7 @@ public sealed partial class GameEngine
         var pump = tr.Pump is { } tp && (tp.Word == "triggerObject" || tp.DamageSource == "triggerObject") && triggerObject is int to ? tp with { TriggerObject = to } : tr.Pump;
         QueueTrigger(wctl, wdef.Id, wid, $"{wdef.Name} {what}", tr.Effect, tr.EffectValue, seq, wlki, tr.IfControls, delayedUntil: tr.DelayedUntilStep,
             targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander, search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: pump, tokenId: tr.TokenId,
-            targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: eventPlayer, eventAmount: eventAmount);
+            targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventPlayer: eventPlayer, eventAmount: eventAmount, ability: tr, cause: triggerObject is int cto ? ImmutableArray.Create(cto) : null);
     }
 
     /// <summary>The spell as it became cast (601.2i): its definition's characteristics (the Adventure's when cast as one, 716.3), its

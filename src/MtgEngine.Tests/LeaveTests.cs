@@ -93,6 +93,7 @@ public static class LeaveTests
             AbilityTargetsRequest at => eng.SubmitDecision(new AbilityTargetsResponse(at.RequestId, at.PlayerIndex, ImmutableArray.Create(Pick(at.Options, rng)))),
             AbilityCostChoiceRequest ac => eng.SubmitDecision(new AbilityCostChoiceResponse(ac.RequestId, ac.PlayerIndex, rng.Next(ac.Options.Length))),
             AbilityManaPaymentRequest am => eng.SubmitDecision(new AbilityManaPaymentResponse(am.RequestId, am.PlayerIndex, rng.Next(am.Options.Length))),
+            ChooseManaMixRequest mm => eng.SubmitDecision(ManaMixTests.AnyMix(mm, rng)), // D102
             ManaChoiceRequest mc => eng.SubmitDecision(new ManaChoiceResponse(mc.RequestId, mc.PlayerIndex, rng.Next(mc.Options.Length))),
             ChooseSourceRequest cs => eng.SubmitDecision(new ChooseSourceResponse(cs.RequestId, cs.PlayerIndex, cs.Options[rng.Next(cs.Options.Length)])), // 0.3.42 (609.7a)
             ManaSourcesRequest ms => eng.SubmitDecision(ManaSourcesBot.Respond(ms, rng)), // 0.3.34 (601.2g)

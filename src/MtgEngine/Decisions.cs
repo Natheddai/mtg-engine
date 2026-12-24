@@ -30,6 +30,7 @@ namespace MtgEngine;
 [JsonDerivedType(typeof(ChooseXRequest), "chooseX")]
 [JsonDerivedType(typeof(AbilityManaPaymentRequest), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceRequest), "manaChoice")]
+[JsonDerivedType(typeof(ChooseManaMixRequest), "chooseManaMix")]
 [JsonDerivedType(typeof(SearchLibraryRequest), "searchLibrary")]
 [JsonDerivedType(typeof(ArrangeLibraryTopRequest), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsRequest), "assignFoundCards")]
@@ -345,7 +346,11 @@ public sealed record ManaPaymentRequest(int RequestId, int PlayerIndex, ManaCost
     : DecisionRequest(RequestId, PlayerIndex, "Mana");
 
 public sealed record TriggerOrderRequest(int RequestId, int PlayerIndex, ImmutableArray<int> TriggerIds, string Description)
-    : DecisionRequest(RequestId, PlayerIndex, "TriggerOrder");
+    : DecisionRequest(RequestId, PlayerIndex, "TriggerOrder")
+{
+    /// <summary>1.24.0: what each trigger is, in TriggerIds' order. Null on logs written before it, and in a preview.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<OrderItem>? Items { get; init; }
+}
 
 public sealed record DiscardRequest(int RequestId, int PlayerIndex, int CountToDiscard, ImmutableArray<int> HandCardIds)
     : DecisionRequest(RequestId, PlayerIndex, "Discard")
@@ -424,6 +429,7 @@ public sealed record OrderBlockersRequest(int RequestId, int PlayerIndex, int At
 [JsonDerivedType(typeof(ChooseXResponse), "chooseX")]
 [JsonDerivedType(typeof(AbilityManaPaymentResponse), "abilityMana")]
 [JsonDerivedType(typeof(ManaChoiceResponse), "manaChoice")]
+[JsonDerivedType(typeof(ChooseManaMixResponse), "chooseManaMix")]
 [JsonDerivedType(typeof(SearchLibraryResponse), "searchLibrary")]
 [JsonDerivedType(typeof(ArrangeLibraryTopResponse), "arrangeLibraryTop")]
 [JsonDerivedType(typeof(AssignFoundCardsResponse), "assignFoundCards")]
@@ -510,7 +516,11 @@ public sealed record TriggerOrderResponse(int RequestId, int PlayerIndex, Immuta
 /// (unsequenced): the committed event's Seq is reserved fresh at resume time
 /// and cited by the applied/retired facts, never pre-reserved at propose.</summary>
 public sealed record ReplacementOrderRequest(int RequestId, int PlayerIndex, int TargetEventSeq, ImmutableArray<int> CandidateReplacementIds, string Description)
-    : DecisionRequest(RequestId, PlayerIndex, "ReplacementOrder");
+    : DecisionRequest(RequestId, PlayerIndex, "ReplacementOrder")
+{
+    /// <summary>1.24.0: what each replacement effect is, in CandidateReplacementIds' order. Null on logs written before it, and in a preview.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<OrderItem>? Items { get; init; }
+}
 
 public sealed record ReplacementOrderResponse(int RequestId, int PlayerIndex, ImmutableArray<int> OrderedReplacementIds) : DecisionResponse(RequestId, PlayerIndex);
 public sealed record DiscardResponse(int RequestId, int PlayerIndex, ImmutableArray<int> CardObjectIdsToDiscard) : DecisionResponse(RequestId, PlayerIndex);
@@ -567,3 +577,9 @@ public sealed record ChooseXRequest(int RequestId, int PlayerIndex, int SourceOb
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpellObjectId { get; init; }
 }
 public sealed record ChooseXResponse(int RequestId, int PlayerIndex, int X) : DecisionResponse(RequestId, PlayerIndex);
+/// <summary>1.24.0 (D102; 106.1, 605.3b): "add N mana in any combination of colors": how many of each of Colors, Amount in all. Asked as the ability resolves; not
+/// cancelable; not asked for no mana. The answer names each colour at most once.</summary>
+public sealed record ChooseManaMixRequest(int RequestId, int PlayerIndex, int SourceObjectId, int AbilityIndex, int Amount, ImmutableArray<ManaColor> Colors, string Description)
+    : DecisionRequest(RequestId, PlayerIndex, "ChooseManaMix");
+public sealed record ManaAmount(ManaColor Color, int Count);
+public sealed record ChooseManaMixResponse(int RequestId, int PlayerIndex, ImmutableArray<ManaAmount> Mana) : DecisionResponse(RequestId, PlayerIndex);

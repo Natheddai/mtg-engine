@@ -69,8 +69,8 @@ public sealed partial class GameEngine
         }
         if (def.Cost is { X: > 0 } && c.X == null)
         {
-            if (c.Alternative != "free") { Pending = CastXRequest(player, cardId, def); return SubmitResult.Success(); }
-            c = _cast = c with { X = 0 }; // 107.3b: cast without paying its mana cost
+            if (c.Alternative is null or Ways.Printed) { Pending = CastXRequest(player, cardId, def); return SubmitResult.Success(); }
+            c = _cast = c with { X = 0 }; // 107.3b: any way that doesn't pay the mana cost: X can only be 0
         }
         if (def.Modal == null) return ChooseCastTargets(player, cardId, def, _cast!.Alternative);
         var modes = c.Modes!.Value; var by = c.ModeTargets;

@@ -165,7 +165,7 @@ public sealed partial class GameEngine
 
     /// <summary>The cheapest way the player may pay: {0} instead of every printed cost when it is permitted. What the offers read.</summary>
     private ActivatedDef EasiestWay(int player, ActivatedDef ab) => FreeEquipSource(player, ab) != null ? WithoutCosts(ab) : ab;
-    private static ActivatedDef AsChosen(PendingActivation a, ActivatedDef ab) => a.Alternative == "free" ? WithoutCosts(OfMode(a, ab)) : OfMode(a, ab);
+    private static ActivatedDef AsChosen(PendingActivation a, ActivatedDef ab) => WithXCounters(a.Alternative == "free" ? WithoutCosts(OfMode(a, ab)) : OfMode(a, ab), a.X);
     private static ActivatedDef OfMode(PendingActivation a, ActivatedDef ab) => a.Mode is int m && ab.Modal is { } modal ? modal.Modes[m].Ability! : ab; // 700.2
 
     /// <summary>Row 2 (702.6a, 602.5d, 117.1b): equip abilities any time you could cast an instant. Lifts the sorcery timing only.</summary>

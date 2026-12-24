@@ -198,6 +198,8 @@ public sealed record QueuedTrigger(
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OncePerTurn = null // E9a row 8: this trigger uses up the ability's one each turn
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Optional = false // 0.3.29: "you may" (603.5, 608.2d)
     ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Condition = null // 0.3.37: a v0.6 intervening-if (603.4)
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TriggerRef? Ability = null // D102: which ability of which card this is, for the ordering question only
+    ,[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? Cause = null // D102: the objects a watcher saw ("whenever a creature you control dies"), for the ordering question only
 );
 
 /// <summary>A delayed triggered ability (CR 603.7) waiting for its step. Lives in state.</summary>

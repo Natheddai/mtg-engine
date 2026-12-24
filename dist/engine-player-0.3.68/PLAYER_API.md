@@ -1,4 +1,4 @@
-# Player surface (`PlayerApi` 1.23.0)
+# Player surface (`PlayerApi` 1.24.0)
 
 Status: **built in engine 0.3.32** (rulings f6a4b8c and f6653ff; DECISIONS D64). This file is the surface's documentation
 and ships in `dist/engine-player-<engine version>/`. Step 1 (the walkthrough, `f6653ff`) was approved with the additions of
@@ -574,6 +574,17 @@ An Aura that is cast asks the usual `TargetSelectionRequest`.
 - `SearchLibraryRequest` may come to each of several players in turn from one spell (Winds of Abandon), one request for each creature that player lost.
 - `ManaSourcesRequest.Suggested` now spends the least life that still pays (before: as much as could stand in for mana).
 
+## 4s. What an ordering question says, and mana in any combination of colours (1.24.0; D102)
+
+- **`TriggerOrderRequest.Items` and `ReplacementOrderRequest.Items`:** one `OrderItem` for each id, in the same order as `TriggerIds` or `CandidateReplacementIds`. `Id` is that id. `SourceName` is the name of the card it comes from. `Text` is
+  that ability's text. `Cause` says what set it off, for example "Grizzly Bears died" or "your upkeep began", and is null when the engine doesn't know. The ids, their order, the answer and the result are as before, so a program that ignores `Items` works as it did.
+- An item of a card this seat may not see says "a hidden card" and "An ability of a hidden card." (A-3). `Items` is null in a log written before 1.24.0 and inside a preview.
+- **`ChooseManaMixRequest`** ("add X mana in any combination of colors", 106.1; Klauth, Crucible of the Spirit Dragon): `Amount` mana, each of one of `Colors`. Answer `ChooseManaMixResponse(Mana)`: `ManaAmount(Color, Count)`, each colour at most
+  once, together exactly `Amount`. Not `Cancelable`: the ability has been paid for or is resolving. Not asked for 0 mana.
+- **`ChooseXRequest` for "remove X counters"** (Crucible): `AbilityIndex` names the ability; `Most` is the number of those counters on the permanent. No counters: it is still asked, with `Most` 0.
+- **Mana for some spells or abilities only** (106.6): a `ManaPile` with `Restricted` true; `Only` is set when a triggered ability made it (Klauth: spells only). Offers, `Affordable` and the payment options count such mana only where it may pay: for a Dragon spell, or for an
+  ability of a Dragon on the battlefield. The engine never plans a source that makes such mana (`ManaSourcesRequest`, `ManaPlan`): use it first, then cast. Kept mana (`Kept`) can now also be restricted.
+
 ## 5. Runner checks without `State`
 ```csharp
 public sealed record GameStatusView(
@@ -621,8 +632,9 @@ its submit path says about an object id the caller sends that the seat may not s
 | `AbilityManaPaymentRequest` | cost, own pool, allocations | yes | an option index |
 | `ManaSourcesRequest` (1.1.0) | the locked total, own pool, own mana sources ({T} and/or sacrifice-self, 1.4.0) with what each makes, a suggestion | yes (own permanents) | option indices only |
 | `ManaChoiceRequest` | colors | yes | an option index |
-| `TriggerOrderRequest` | ids of own queued triggers, a fixed sentence | yes (opaque ids, no card information) | "Trigger N is not yours to order." (id only) |
-| `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card) | yes today; see A-3 | "Replacement N is not a candidate…" (id only) |
+| `ChooseManaMixRequest` (1.24.0) | the amount and the colors | yes (public) | the color or the sum only |
+| `TriggerOrderRequest` | ids of own queued triggers, a fixed sentence; 1.24.0: each one's source name, text and cause | yes: a card this seat may not see is "a hidden card" | "Trigger N is not yours to order." (id only) |
+| `ReplacementOrderRequest` | opaque entry ids; a sentence naming the event kind and a player (`DescribeProposed`: never a card); 1.24.0: each one's source name and text | yes today; see A-3; a card this seat may not see is "a hidden card" | "Replacement N is not a candidate…" (id only) |
 | `DiscardRequest` | own hand ids; 1.7.0: `Reason`, the effect's sentence (null for cleanup) | yes | "Card N is not in hand." (id only) |
 | `ChooseObjectsRequest` (1.7.0) | the resolving source's id, public battlefield ids, a count, a sentence | yes (public) | "Object N is not one you can choose." (id only) |
 | `ChooseObjectsRequest` with `Ordered` (1.12.0) | own hand ids, a count, a sentence | yes (own hand); only that seat is sent it (401.4) | as the row above |
@@ -655,9 +667,8 @@ its submit path says about an object id the caller sends that the seat may not s
   card's own entry replacements (and `CommanderReturnId`) are computed from the moving object's id, which can be a hidden
   card's id. Today the request goes only to that card's owner, who may know it, so nothing leaks. It becomes a leak if a
   seat other than the owner ever orders replacements for a card moving out of a hidden zone (O-21). The ids are opaque.
-- **A-4 (limit, not a leak):** `TriggerOrderRequest` and `ReplacementOrderRequest` give opaque ids without per-id
-  descriptions, so a program cannot tell which trigger is which. Answering in the presented order is always legal. A
-  later minor version can add per-id sentences.
+- **A-4 (limit, closed in 1.24.0):** `TriggerOrderRequest` and `ReplacementOrderRequest` gave opaque ids without per-id
+  descriptions. `Items` (§4s) now says what each one is. Answering in the presented order is always legal.
 - **A-5 (leak, fixed in 0.3.32, ruling f6653ff item 2): rejections named hidden cards.** See the `PriorityActionRequest`
   row. Every other submit path that takes an object id from the caller says only the id (column 4).
 - **A-6 (leak, fixed, ruling f6653ff item 1): any seat number.** `ViewFor`/`PendingFor` take any seat and

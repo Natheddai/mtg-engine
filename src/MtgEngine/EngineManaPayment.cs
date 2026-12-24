@@ -200,7 +200,7 @@ public sealed partial class GameEngine
     {
         if ((TestMpAblation & MpAblation.NoSourcesStep) != 0) return null;
         var live = State.Players[pi].Mana;
-        var legal = PayingPiles(pi, spell);
+        var legal = PayingPiles(pi, spell, abilityIndex != null ? sourceObjectId : null);
         var pool = live.HasTagged ? live.Flatten(legal) : live; // 106.6: with the restricted mana this spell may use, as CastAffordable counts it
         var sources = WithConvoke(pi, spell, PaymentSources(pi, exclude));
         var taps = ConvokeOptions(pi, spell, cost);
@@ -236,7 +236,7 @@ public sealed partial class GameEngine
             if (!seen.Add(req.Options[i].ObjectId)) return $"Object {req.Options[i].ObjectId} can be used for mana only once ({{T}}).";
             pool = WithSource(pool, req.PlayerIndex, req.Options[i]);
         }
-        var legal = PayingPiles(req.PlayerIndex, spell);
+        var legal = PayingPiles(req.PlayerIndex, spell, req is { AbilityIndex: not null, SourceStackId: null } ? req.SourceObjectId : null);
         int life = req.HandCardId != null ? State.Players[req.PlayerIndex].Life : 0;
         if (resp.Convoke is { IsDefaultOrEmpty: false } picks) return CheckConvokeAnswer(req, picks, spell, seen, c => pool.CanPay(c, legal, life), ref left);
         if (!pool.CanPay(req.Cost, legal, life))
@@ -259,8 +259,8 @@ public sealed partial class GameEngine
         return pool;
     }
 
-    /// <summary>Which tagged mana may pay (601.2h): for a spell its spend restrictions decide (D72); for anything else no restricted mana.</summary>
-    private Func<ManaPile, bool> PayingPiles(int pi, CardDefinition? spell) => spell == null ? p => !p.Restricted : SpendLegal(pi, spell);
+    /// <summary>Which tagged mana may pay (601.2h): for a spell or an activated ability its spend restrictions decide (D72, D102); for anything else no restricted mana.</summary>
+    private Func<ManaPile, bool> PayingPiles(int pi, CardDefinition? spell, int? activated = null) => spell == null && activated == null ? p => !p.Restricted : SpendLegal(pi, spell, activated);
 
     /// <summary>Whether every staged source can still be used as staged (a leave can take one away).</summary>
     private bool StagedSourcesLive(int pi, ImmutableArray<ManaSourceOption>? chosen, int? exclude)

@@ -813,6 +813,8 @@ public static class PreviewTests
             "DiceResultOf",
             // 0.3.55 (E8a row 4; 400.7e): where the permanent that died went, a public move; guarded by HiddenPrefixMove as LastKnownFromLog is
             "DiedCardInGraveyard",
+            // 0.3.68 (D102): what an ordering question says of its items; in a preview they are null (EngineOrderItems)
+            "MayName", "TriggerCause", "EntryById",
         };
         var readers = LogReaders();
         var unknown = readers.Where(m => !known.Contains(m)).ToList();

@@ -30,8 +30,13 @@ internal static class XAmounts
     };
     private static bool CostHasX(JsonElement o, string f) => o.TryGetProperty(f, out var c) && c.ValueKind == JsonValueKind.String && c.GetString()!.Contains("{X}", StringComparison.Ordinal);
 
+    /// <summary>D102: "remove X [kind] counters": the count of a removeCounters cost is {kind: x}, exactly.</summary>
+    internal const string CountersSince = DslVocabulary.Batch12Since;
+    internal static bool IsPlainX(JsonElement v) => IsX(v) && v.EnumerateObject().Count() == 1;
+    private static bool RemovesX(JsonElement c) => c.TryGetProperty("cost", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "removeCounters" && c.TryGetProperty("count", out var n) && IsPlainX(n);
+
     internal const string SymbolRefused = "{X} not implemented here (107.3): only in a card's mana cost and an activated ability's own mana cost";
-    private static bool CostsHaveX(JsonElement a) => a.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.Object && CostHasX(c, "amount"));
+    private static bool CostsHaveX(JsonElement a) => a.TryGetProperty("costs", out var cs) && cs.ValueKind == JsonValueKind.Array && cs.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.Object && (CostHasX(c, "amount") || RemovesX(c)));
     private static bool Activated(JsonElement a) => a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "activated";
     /// <summary>{X} in the costs of anything but an activated ability (ward, equip).</summary>
     private static bool SymbolElsewhere(JsonElement v) => v.ValueKind switch
@@ -63,7 +68,7 @@ internal static class XAmounts
 
     internal static object Manifest => new Dictionary<string, object>
     {
-        ["since"] = Since, ["kind"] = "x", ["symbol"] = "{X}", ["symbolInCostsOf"] = "activated", ["owners"] = new[] { "spell", "activated" }, ["ownCosts"] = new[] { "abilities", "ability", "token" }, ["faces"] = new[] { "adventure", "back", "faces" },
+        ["since"] = Since, ["kind"] = "x", ["symbol"] = "{X}", ["symbolInCostsOf"] = "activated", ["countersCost"] = new Dictionary<string, object> { ["cost"] = "removeCounters", ["field"] = "count", ["since"] = CountersSince }, ["owners"] = new[] { "spell", "activated" }, ["ownCosts"] = new[] { "abilities", "ability", "token" }, ["faces"] = new[] { "adventure", "back", "faces" },
     };
 }
 
@@ -101,12 +106,21 @@ public sealed partial class GameEngine
 
     private ChooseXRequest AbilityXRequest(PendingActivation a, CardDefinition def, ActivatedDef ab)
     {
-        var pool = State.Players[a.Player].Mana; var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, ab));
+        var pool = PoolForAbility(a.Player, a.SourceObjectId); var src = PaymentSources(a.Player, PaymentExclude(a.SourceObjectId, ab));
+        int? counters = ab.Costs.RemoveXKind is { } kind ? CountersOn(a.SourceObjectId, kind) : null; // D102 (118.3): no more than are there
+        if (ab.Costs.Mana is not { X: > 0 }) return new ChooseXRequest(NextReq(), a.Player, a.SourceObjectId, a.AbilityIndex, 0, counters!.Value, ab.Costs.Mana ?? ManaCost.Zero,
+            $"Choose X for {def.Name}: 0 to {counters}, the {(ab.Costs.RemoveXKind == "p1p1" ? "+1/+1" : ab.Costs.RemoveXKind)} counters on it that its cost removes.") { Cancelable = true };
         bool Pays(int x, ImmutableArray<Target> targets) => Feasible(pool, TotalAbilityCost(a.SourceObjectId, ab, targets, a.Player, x), src);
         var options = ab.TargetsRequired == 0 ? ImmutableArray<TargetOption>.Empty : LegalTargetOptions(AbilityAsSpell(def, ab, a.SourceObjectId), a.Player);
         int most = GreatestX(x => ab.TargetsRequired == 0 ? Pays(x, ImmutableArray<Target>.Empty) : options.Any(t => Pays(x, ImmutableArray.Create(new Target(t.Type, t.Id)))));
+        if (counters is int c) most = Math.Min(most, c);
         return new ChooseXRequest(NextReq(), a.Player, a.SourceObjectId, a.AbilityIndex, 0, most, ab.Costs.Mana!, XText(def.Name, most)) { Cancelable = true };
     }
+
+    private int CountersOn(int id, string kind) => State.Objects.TryGetValue(id, out var o) ? kind == "p1p1" ? o.PlusOneCounters : NamedCounters.CountOf(o, kind) : 0;
+    /// <summary>D102: the ability with its X counters as a number, once X is chosen: from here on an ordinary counter cost.</summary>
+    private static ActivatedDef WithXCounters(ActivatedDef ab, int? x) => x is not int n || ab.Costs.RemoveXKind is not { } kind ? ab
+        : ab with { Costs = kind == "p1p1" ? ab.Costs with { RemoveXKind = null, RemoveP1P1 = n } : ab.Costs with { RemoveXKind = null, RemoveNamed = new NamedCounter(kind, n) } };
 
     private SubmitResult SubmitX(ChooseXRequest req, ChooseXResponse resp)
     {

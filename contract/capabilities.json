@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.67",
+  "engine": "0.3.68",
   "dsl": "0.44",
   "dslAccepted": [
     "0.1",
@@ -766,6 +766,7 @@
       "effectSource",
       "spellSpent",
       "couldProduce",
+      "abilitySource",
       "castFree"
     ],
     "cardFields": [
@@ -1476,6 +1477,11 @@
       "kind": "x",
       "symbol": "{X}",
       "symbolInCostsOf": "activated",
+      "countersCost": {
+        "cost": "removeCounters",
+        "field": "count",
+        "since": "0.44"
+      },
       "owners": [
         "spell",
         "activated"
@@ -2655,6 +2661,7 @@
             "looked",
             "target",
             "spellSpent",
+            "abilitySource",
             "revealCard",
             "conditionObject",
             "enchant",
@@ -2663,6 +2670,7 @@
           "sub": null,
           "since": "0.15",
           "positionsSince": {
+            "abilitySource": "0.44",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -2697,6 +2705,7 @@
             "triggerSource",
             "looked",
             "spellSpent",
+            "abilitySource",
             "enchant",
             "castFree",
             "effectCount",
@@ -2705,6 +2714,7 @@
           "sub": null,
           "since": "0.14",
           "positionsSince": {
+            "abilitySource": "0.44",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -3079,6 +3089,7 @@
             "effectSource",
             "looked",
             "spellSpent",
+            "abilitySource",
             "anyOfMember",
             "couldProduce",
             "entryAffected",
@@ -3088,6 +3099,7 @@
           ],
           "sub": null,
           "positionsSince": {
+            "abilitySource": "0.44",
             "anyOfMember": "0.27",
             "castFree": "0.44",
             "copySource": "0.27",
@@ -3297,6 +3309,7 @@
             "anyOfMember",
             "looked",
             "spellSpent",
+            "abilitySource",
             "couldProduce",
             "revealCard",
             "entryAffected",
@@ -3306,6 +3319,7 @@
           ],
           "sub": null,
           "positionsSince": {
+            "abilitySource": "0.44",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -3412,6 +3426,7 @@
             "anyOfMember",
             "looked",
             "spellSpent",
+            "abilitySource",
             "couldProduce",
             "revealCard",
             "entryAffected",
@@ -3421,6 +3436,7 @@
           ],
           "sub": null,
           "positionsSince": {
+            "abilitySource": "0.44",
             "anyOfMember": "0.26",
             "attachedBy": "0.26",
             "castFree": "0.44",
@@ -3484,6 +3500,7 @@
         "triggerBy",
         "spellSpent",
         "couldProduce",
+        "abilitySource",
         "revealCard",
         "entryAffected",
         "copySource"
@@ -4129,7 +4146,8 @@
               "type": "int",
               "required": true,
               "min": 1,
-              "nonEmpty": false
+              "nonEmpty": false,
+              "orXSince": "0.44"
             }
           },
           "objectScope": [],
@@ -5710,6 +5728,13 @@
                 "required": true,
                 "position": "spellSpent",
                 "nonEmpty": false
+              },
+              "activate": {
+                "type": "selector",
+                "required": false,
+                "position": "abilitySource",
+                "nonEmpty": false,
+                "since": "0.44"
               }
             },
             "since": "0.27"
@@ -12628,9 +12653,13 @@
         "$generic": "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
         "$graveyardCard": "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone\u0027s) and types",
         "$keyword": "a keyword without a parameter",
+        "$mixAmount": "an integer, 1 or more, an $x, {kind: count, of: $yourPermanents}, or {kind: total, stat: power, toughness or manaValue, of: {of: permanent} and any of controller (you, opponent), types, subtypes and attacking (true)}",
+        "$mixColors": "two to five different colours (W U B R G)",
         "$n": "an integer, 1 or more",
+        "$namedCounter": "a plain counter name (namedCounters)",
         "$nat": "an integer, 0 or more",
         "$otherColors": "a non-empty array of different colours (W U B R G)",
+        "$spendOnly": "{cast: {of: spell}} with, optionally, activate: {of: permanent} beside it; each and any of types, anyTypes, subtypes, anySubtypes (non-empty arrays of words)",
         "$x": "{kind: x} and optionally plus and times, integers, 1 or more",
         "$yourPermanents": "{of: permanent, controller: you} and any of types, subtypes ({chosen: creatureType} too)"
       },
@@ -13176,6 +13205,157 @@
             }
           ],
           "targets": "none"
+        },
+        {
+          "name": "putNamedCounters",
+          "kind": "activated",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addCounters",
+              "kind": "$namedCounter",
+              "count": "$n",
+              "target": {
+                "self": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "manaMixTriggered",
+          "kind": "triggered",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors"
+            }
+          ]
+        },
+        {
+          "name": "manaMixTriggeredKept",
+          "kind": "triggered",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors",
+              "keep": "untilEndOfTurn"
+            }
+          ]
+        },
+        {
+          "name": "manaMixTriggeredSpendOnly",
+          "kind": "triggered",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors",
+              "spendOnly": "$spendOnly"
+            }
+          ]
+        },
+        {
+          "name": "manaMixTriggeredSpendOnlyKept",
+          "kind": "triggered",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors",
+              "spendOnly": "$spendOnly",
+              "keep": "untilEndOfTurn"
+            }
+          ]
+        },
+        {
+          "name": "manaMix",
+          "kind": "activated",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors"
+            }
+          ]
+        },
+        {
+          "name": "manaMixKept",
+          "kind": "activated",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors",
+              "keep": "untilEndOfTurn"
+            }
+          ]
+        },
+        {
+          "name": "manaMixSpendOnly",
+          "kind": "activated",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors",
+              "spendOnly": "$spendOnly"
+            }
+          ]
+        },
+        {
+          "name": "manaMixSpendOnlyKept",
+          "kind": "activated",
+          "since": "0.44",
+          "effects": [
+            {
+              "node": "addMana",
+              "target": {
+                "controller": "you",
+                "of": "player"
+              },
+              "amount": "$mixAmount",
+              "mix": "$mixColors",
+              "spendOnly": "$spendOnly",
+              "keep": "untilEndOfTurn"
+            }
+          ]
         }
       ]
     },

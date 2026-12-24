@@ -20,13 +20,14 @@ public sealed partial class GameEngine
     private AbilityEffect? ManaTagEffect(string defId, int idx)
     {
         if (!Cards.TryGet(defId, out var d) || d?.Activated is not { } acts || idx < 0 || idx >= acts.Count) return null;
-        return acts[idx].Effects.FirstOrDefault(e => e.Effect == CardEffect.AddMana && (e.SpendOnlyCast != null || e.RiderSpentOn != null));
+        return acts[idx].Effects.FirstOrDefault(e => e.Effect == CardEffect.AddMana && (e.SpendOnlyCast != null || e.SpendOnlyActivate != null || e.RiderSpentOn != null));
     }
 
     /// <summary>The pile an addMana effect's mana goes to (null: plain mana).</summary>
     private static ManaPile? PileFor(AbilityEffect e, string defId, int abilityIndex, int sourceId)
-        => e.SpendOnlyCast != null || e.RiderSpentOn != null
-            ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Restricted: e.SpendOnlyCast != null, SourceId: e.RiderEffect != null ? sourceId : null) // 603.7e: a rider that triggers needs its source
+        => e.SpendOnlyCast != null || e.SpendOnlyActivate != null || e.RiderSpentOn != null
+            ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Restricted: e.SpendOnlyCast != null || e.SpendOnlyActivate != null, Kept: e.KeepMana, SourceId: e.RiderEffect != null ? sourceId : null, // 603.7e: a rider that triggers needs its source
+                Only: abilityIndex < 0 && (e.SpendOnlyCast != null || e.SpendOnlyActivate != null) ? new ManaOnly(e.SpendOnlyCast, e.SpendOnlyActivate) : null)
             : e.KeepMana ? new ManaPile(ManaColor.Colorless, 0, defId, abilityIndex, Kept: true) : null; // E10 (500.5): spent like plain mana, after it
 
     /// <summary>Whether a cast of <paramref name="spell"/> by <paramref name="caster"/> matches a selector (JSON) read at position
@@ -35,9 +36,19 @@ public sealed partial class GameEngine
         => EffectHooks.ParseSelectorCached(selectorJson) is var sel && (!sel.SharesTypeWithCommander || SharesTypeWithCommander(spell, caster)) && Selectors.Matches(sel, new Candidate(CandidateKind.Spell, -1, Costs.SpellView(spell, caster)),
             new SelectorContext(-1, caster));
 
-    /// <summary>Each tagged pile's place in a payment for <paramref name="spell"/> (null: an ability's cost): -1 may not pay,
+    /// <summary>Whether the permanent <paramref name="sourceId"/>, whose ability is activated, matches (106.6): on the battlefield only, as it is now (Crucible of the Spirit
+    /// Dragon, Wizards 2014-11-24; I21).</summary>
+    private bool SourceMatches(string selectorJson, int sourceId, int player)
+        => State.Objects.TryGetValue(sourceId, out var o) && o.Zone == Zone.Battlefield
+            && Selectors.Matches(EffectHooks.ParseSelectorCached(selectorJson), Amounts.FullCandidate(o, State, Cards), new SelectorContext(-1, player));
+
+    /// <summary>The mana that may pay for this permanent's (or card's) ability, as plain mana: what every check of an activation's cost counts.</summary>
+    private ManaPool PoolForAbility(int player, int sourceId) => State.Players[player].Mana is { HasTagged: true } m ? m.Flatten(SpendLegal(player, null, sourceId)) : State.Players[player].Mana;
+
+    /// <summary>Each tagged pile's place in a payment for <paramref name="spell"/> (null: the cost of <paramref name="activated"/>'s ability, or a payment as something
+    /// resolves, which no restricted mana pays): -1 may not pay,
     /// 0 a restricted pile legal for it, 1 a rider pile whose selector matches it, 2 any other rider pile (after plain mana).</summary>
-    private Func<ManaPile, int> SpendRank(int caster, CardDefinition? spell)
+    private Func<ManaPile, int> SpendRank(int caster, CardDefinition? spell, int? activated = null)
     {
         return p =>
         {
@@ -45,16 +56,18 @@ public sealed partial class GameEngine
             if (p.Restricted)
             {
                 if ((TestManaTagAblation & ManaTagAblation.IgnoreRestriction) != 0) return 2;
-                return spell != null && e?.SpendOnlyCast is string so && SpellMatches(so, spell, caster) ? 0 : -1;
+                var only = p.Only ?? new ManaOnly(e?.SpendOnlyCast, e?.SpendOnlyActivate);
+                return spell != null ? only.Cast is string so && SpellMatches(so, spell, caster) ? 0 : -1
+                    : activated is int src && only.Activate is string sa && SourceMatches(sa, src, caster) ? 0 : -1;
             }
             if ((TestManaTagAblation & ManaTagAblation.RiderLast) == 0 && spell != null && e?.RiderSpentOn is string rs && SpellMatches(rs, spell, caster)) return 1;
             return 2;
         };
     }
 
-    private Func<ManaPile, bool> SpendLegal(int caster, CardDefinition? spell)
+    private Func<ManaPile, bool> SpendLegal(int caster, CardDefinition? spell, int? activated = null)
     {
-        var r = SpendRank(caster, spell);
+        var r = SpendRank(caster, spell, activated);
         return p => r(p) >= 0;
     }
 
@@ -140,7 +153,7 @@ public sealed partial class GameEngine
                     foreach (var e in ab.Effects.Where(e => e.Effect == CardEffect.AddMana))
                     {
                         if (e.Color is ManaColor c) b.Add(c);
-                        foreach (var c2 in e.Choice ?? ImmutableArray<ManaColor>.Empty) b.Add(c2);
+                        foreach (var c2 in e.Choice ?? e.Mix ?? ImmutableArray<ManaColor>.Empty) b.Add(c2);
                         foreach (var combo in e.Combinations ?? ImmutableArray<ImmutableArray<ManaColor>>.Empty) foreach (var c3 in combo) b.Add(c3);
                         if (e.FromCommanderIdentity) foreach (var c4 in EffectHooks.CommanderIdentity(ctl, State, Cards) ?? ImmutableArray<ManaColor>.Empty) b.Add(c4);
                         if (e.CouldProduce is string inner) refs.AddRange(Matching(inner, ctl, o.Id).Select(x => x.Id));

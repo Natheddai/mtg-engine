@@ -149,6 +149,7 @@ public static class TestHelpers
     public static bool AutoAnswerChooseSource = true;
     /// <summary>0.3.42 (D77): answer an AttackCostRequest with its suggested sources; false leaves it pending.</summary>
     public static bool AutoAnswerAttackCost = true;
+    public static bool AutoAnswerManaMix = true;
     /// <summary>0.3.42: the order AutoHandleNonPriority gives a ReplacementOrderRequest (null = the proposed order).</summary>
     public static Func<ReplacementOrderRequest, ImmutableArray<int>>? ReplacementOrderPicker;
     /// <summary>0.3.30: answers to "you may" questions, in order (then <see cref="AutoOptionalUse"/>): a chain that asks twice.</summary>
@@ -166,6 +167,11 @@ public static class TestHelpers
                 var pick = atq.Options.FirstOrDefault(o => o.Type == TargetType.Player && o.Id != atq.PlayerIndex) ?? atq.Options[0];
                 var rt = eng.SubmitDecision(new AbilityTargetsResponse(atq.RequestId, atq.PlayerIndex, ImmutableArray.Create(new Target(pick.Type, pick.Id))));
                 if (!rt.Ok) throw new Exception("trigger target answer rejected: " + rt.Rejection?.Reason);
+                continue;
+            }
+            if (AutoAnswerManaMix && eng.Pending is ChooseManaMixRequest mxq) // D102: any answer that adds up
+            {
+                if (eng.SubmitDecision(ManaMixTests.AnyMix(mxq, rng ?? new Random(1))) is { Ok: false } mr) throw new Exception("mana mix failed: " + mr.Rejection?.Reason);
                 continue;
             }
             if (eng.Pending is TriggerOrderRequest tor)
