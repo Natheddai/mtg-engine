@@ -28,6 +28,8 @@ public sealed partial class GameEngine
                 return !ChosenObjectOptions(run, e).IsEmpty;
             case CardEffect.PayMana: // E8b (118.3, 608.2d, INT-49): a cost that can't be paid isn't offered
                 return AffordableWithSources(run.Controller, ManaCost.Parse(e.Word), null);
+            case CardEffect.DiscardHand: // E10 (608.2d, ruling on Balin 2026-06-29 left to the player): an empty hand may be "discarded"
+                return true;
             case CardEffect.Discard: // 0.3.48 (701.9): an empty hand discards nothing
                 return !State.Players[run.Controller].Hand.IsEmpty;
             case CardEffect.MoveZoneTo:
@@ -61,6 +63,8 @@ public sealed partial class GameEngine
                 result = RunTail(next, null); return true;
             case CardEffect.Discard: // 0.3.48 (v0.32, D83; 701.9)
                 result = RunDiscardEffect(run, e, next); return true;
+            case CardEffect.DiscardHand: // E10 (701.9a)
+                result = RunDiscardHand(run, next); return true;
             case CardEffect.AdditionalLand: // E8a row 8 (305.2)
                 Append(new AdditionalLandEvent(0, run.Controller, e.Value, run.StackId));
                 result = RunTail(next, null); return true;
@@ -141,7 +145,7 @@ public sealed partial class GameEngine
         Target? tt = top.TargetSpec != null && !top.Targets.IsEmpty
             ? top.Targets.FirstOrDefault(t => TriggerTargetLegal(ParseTargetSpec(BoundSpec(top.TargetSpec, top.SourceObjectId)), t, top.ControllerIndex, top.SourceObjectId)) : null;
         var run = new AbilityRun(top.StackId, top.ControllerIndex, top.SourceObjectId, def.Id, -1, tt, lki, list,
-            TriggerObject: top.Pump?.TriggerObject, EventPlayer: top.Pump?.EventPlayer,
+            TriggerObject: top.Pump?.TriggerObject, EventPlayer: top.Pump?.EventPlayer, EventAmount: top.Pump?.EventAmount,
             AllTargets: IsPerPlayerTarget(top.Pump) ? LegalPerPlayerTargets(top) : null); // 0.3.51 (v0.35): the object the trigger saw (stamped when queued, I7)
         RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
     }

@@ -261,6 +261,7 @@ public sealed class V06Checker
         Fields(obj, spec.Fields, new Ctx(kind, null, null), skip: "kind");
         _attackCostField = false;
         Constraints("ability", obj);
+        if (EventReferences.Refusal(kind, obj) is string noRef) Fail(RejectionCauses.Constraint, noRef); // E10 (manifest eventReferences): every version
         if (kind == "static") StaticParams(obj);
         if (kind == "costModifier") CostModifierParams(obj);
         if (kind == "activated" && obj.TryGetProperty("costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object && InVersion("0.17")) CostModifierParams(acm); // 0.3.22 (W4)
@@ -378,6 +379,8 @@ public sealed class V06Checker
         }
         if (node.AnyOf && !node.Allowed.Any(f => a.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0))
             Fail(RejectionCauses.Slot, $"static '{s.GetString()}' needs at least one of {string.Join("/", node.Allowed)}");
+        if (s.GetString() == "attackCost" && a.TryGetProperty("per", out var perEl) && !AbilityShapes.YourPermanents(perEl)) // E10
+            Fail(RejectionCauses.Unimplemented, "attackCost `per`: permanents you control, by types or subtypes, only");
         if (s.GetString() != "attackCost") KeywordParams(a, s.GetString() == "grantKeyword");
         // 0.3.45 (v0.29, §2): an amount object only in modifyPT (definePT / setPT keep integers: a computed set would be a CDA, 604.3).
         if (!V06Tables.StaticAmountNodes.Contains(s.GetString()!, StringComparer.Ordinal))
@@ -967,7 +970,7 @@ public sealed class V06Checker
             if (c.ValueKind != JsonValueKind.Object) { Fail(RejectionCauses.Structure, "cost must be an object"); allImpl = false; continue; }
             if (!c.TryGetProperty("cost", out var ck) || ck.ValueKind != JsonValueKind.String) { Fail(RejectionCauses.Structure, "cost needs a string 'cost'"); allImpl = false; continue; }
             string cn = ck.GetString()!;
-            if (!T.CostKinds.TryGetValue(cn, out var kind0)) { Fail(RejectionCauses.Vocabulary, $"cost '{cn}' unknown"); allImpl = false; continue; }
+            if (!T.CostKinds.TryGetValue(cn, out var kind0) || !InVersion(kind0.Since)) { Fail(RejectionCauses.Vocabulary, $"cost '{cn}' unknown"); allImpl = false; continue; }
             string cpos = kind == "keyword" ? "activated" : kind;
             if (!kind0.Positions.Contains(cpos) || (spec.Costs.Length > 0 && !spec.Costs.Contains(cn))) { Fail(RejectionCauses.Slot, $"cost '{cn}' not legal for {kind}"); allImpl = false; continue; }
             int before = F.Count;
@@ -1026,6 +1029,11 @@ public sealed class V06Checker
         if (count == 0) { Fail(RejectionCauses.Structure, "effects must not be empty"); return; }
         // 0.3.42 (v0.28, §10; manifest attachThenReflexive): Thorin's attach-then-reflexive pair is checked whole by its one shape.
         if (kind == "triggered" && InVersion(DslVocabulary.Batch4Since) && V06Tables.IsAttachThenReflexiveShape(v)) return;
+        if (AbilityShapes.Of(kind, v) is { } whole && InVersion(whole.Since)) return; // E10 (manifest abilityShapes): judged whole
+        if (kind == "triggered" && v.ValueKind == JsonValueKind.Array) // E10 (manifest triggerAddManaNot): refused, never ignored
+            foreach (var ame in v.EnumerateArray())
+                if (ame.ValueKind == JsonValueKind.Object && ame.TryGetProperty("node", out var amn) && amn.ValueKind == JsonValueKind.String && amn.GetString() == "addMana")
+                    foreach (var no in EventReferences.TriggerAddManaNot) if (ame.TryGetProperty(no, out _)) Fail(RejectionCauses.Unimplemented, $"trigger addMana {no} not implemented");
         if (kind == "triggered" && InVersion(DslVocabulary.Batch9bSince) && V06Tables.IsCounterThenExileShape(v)) // E9b (manifest counterThenExile): whole
         {
             if (!V06Tables.IsCounterThenExileTrigger(owner)) Fail(RejectionCauses.Unimplemented, "a counter, then an exile of a creature defending player controls, needs exactly 'whenever this attacks'");
@@ -1436,7 +1444,7 @@ public sealed class V06Checker
             else a["interveningIf"] = ReduceCondition(ii);
         }
         // 0.3.42 (v0.28, §10): Thorin's attach-then-reflexive rides whole; the loader reads its selectors as chosen-target specs.
-        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement) || V06Tables.IsCounterThenExileShape(td.RootElement)) return; }
+        if (a["effects"] is JsonArray tef) { using var td = JsonDocument.Parse(tef.ToJsonString()); if (V06Tables.IsAttachThenReflexiveShape(td.RootElement) || V06Tables.IsCounterThenExileShape(td.RootElement) || AbilityShapes.Of("triggered", td.RootElement) != null) return; }
         chk.ReduceEffects(a, triggered: true);
     }
 
@@ -1596,6 +1604,7 @@ public sealed class V06Checker
     private void ReduceEffects(JsonObject owner, bool triggered = false, bool spell = false)
     {
         if (owner["effects"] is not JsonArray effs) return;
+        using (var sd = JsonDocument.Parse(effs.ToJsonString())) if (AbilityShapes.Any(sd.RootElement)) return; // E10: rides whole
         foreach (var en in effs)
         {
             if (en is not JsonObject e) continue;

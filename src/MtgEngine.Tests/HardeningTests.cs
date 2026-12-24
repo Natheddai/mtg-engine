@@ -139,7 +139,7 @@ public static class HardeningTests
             Assert.Equal("", VersionError(v));
 
         // Reject with the unchanged pre-0.2.18 texts (out of range / malformed / missing).
-        foreach (var v in new[] { "0.42", "1.0", "9.9", "1.5" })
+        foreach (var v in new[] { "0.43", "1.0", "9.9", "1.5" })
             Assert.Equal($"Card file rejected: schemaVersion '{v}' incompatible with engine DSL 0.41 (need MAJOR 0, MINOR <= 41).", VersionError(v));
         foreach (var v in new[] { "0", "0.x", "0.6.x", "0.6.1.2" })
             Assert.Equal($"Card file rejected: bad schemaVersion '{v}' (need MAJOR.MINOR, e.g. \"0.1\").", VersionError(v));

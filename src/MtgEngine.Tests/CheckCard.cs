@@ -372,6 +372,7 @@ public static class CheckCard
         int hid = TestHelpers.HandCardOf(eng, 0, def.Id);
         if (hid < 0) throw new Exception("land never drawn");
         TestHelpers.PlayLand(eng, 0, hid);
+        TestHelpers.AutoHandleNonPriority(eng); // E10: "as this enters, choose ..." (614.12) is answered before the land is there
         int me = eng.State.Battlefield.FirstOrDefault(id => eng.State.Objects[id].DefinitionId == def.Id, -1);
         if (me < 0) throw new Exception("land did not enter the battlefield");
         Validate(eng);

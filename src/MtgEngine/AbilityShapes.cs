@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text.Json;
+
+namespace MtgEngine;
+
+/// <summary>E10 (v0.42, D93; manifest `v06.abilityShapes`): effect lists that are judged and lowered whole. Each entry is a pattern over an
+/// ability's `effects`: an object matches with exactly the same fields, an array with the same elements in order, and a string that starts
+/// with '$' is a token (Tokens below). A listed ability needs no other rule: the checker accepts it, the reducer leaves it as it is, and
+/// Lower gives the effect runner its list. The events that supply "that much" and "it" are checked for every ability (EventReferences).</summary>
+internal static class AbilityShapes
+{
+    internal sealed record Shape(string Name, string Kind, string Since, JsonElement Effects);
+    private const string You = "{\"controller\":\"you\",\"of\":\"player\"}", Self = "{\"self\":true}", It = "{\"of\":\"permanent\",\"ref\":\"triggerObject\"}",
+        ThatMuch = "{\"kind\":\"eventAmount\"}", ThisWay = "{\"kind\":\"discardedThisWay\"}";
+    private const string CountersPattern = "\"node\":\"addCounters\",\"kind\":\"$counter\"";
+
+    /// <summary>What a '$' string in a pattern stands for (manifest `abilityShapes.tokens`).</summary>
+    internal static readonly SortedDictionary<string, string> Tokens = new(StringComparer.Ordinal)
+    {
+        ["$colors"] = "a non-empty array of colour letters (W U B R G C)",
+        ["$counter"] = "a counter kind implemented in this kind of ability (p1p1 or a named one)",
+        ["$counterRows"] = "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
+        ["$die"] = "an integer, 2 or more",
+        ["$n"] = "an integer, 1 or more",
+        ["$nat"] = "an integer, 0 or more",
+        ["$otherColors"] = "a non-empty array of different colours (W U B R G)",
+        ["$color"] = "a colour (W U B R G)",
+        ["$yourPermanents"] = "{of: permanent, controller: you} and any of types, subtypes ({chosen: creatureType} too)",
+    };
+
+    internal static readonly ImmutableArray<Shape> All = Build();
+    private static ImmutableArray<Shape> Build()
+    {
+        const string v = DslVocabulary.Batch10Since;
+        Shape S(string name, string kind, string effects) => new(name, kind, v, JsonDocument.Parse(effects).RootElement.Clone());
+        return ImmutableArray.Create(
+            // 106.4, 500.5: "add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end."
+            S("manaKept", "triggered", "[{\"node\":\"addMana\",\"target\":" + You + ",\"combinations\":[\"$colors\"],\"keep\":\"untilEndOfTurn\"}]"),
+            // "that many" counters or cards: the damage dealt or the result rolled (603.2, 706.2)
+            S("countersThatMany", "triggered", "[{" + CountersPattern + ",\"count\":" + ThatMuch + ",\"target\":" + Self + "}]"),
+            S("countersThatManyOnIt", "triggered", "[{" + CountersPattern + ",\"count\":" + ThatMuch + ",\"target\":" + It + "}]"),
+            S("drawThatMany", "triggered", "[{\"node\":\"draw\",\"count\":" + ThatMuch + ",\"target\":" + You + "}]"),
+            // 706.4, 701.10e: "roll a dN. If the result is greater than the damage dealt or the result is M (or more), double the +1/+1 counters on it"
+            S("rollThenDouble", "triggered", "[{\"node\":\"rollDice\",\"sides\":\"$die\",\"target\":" + You + "},{\"node\":\"doubleCounters\",\"kind\":\"p1p1\",\"target\":" + It
+                + ",\"if\":{\"condition\":\"resultBeats\",\"amount\":" + ThatMuch + ",\"orAtLeast\":\"$n\"}}]"),
+            // 701.9a, 608.2c, 608.2h, 702.195b: "you may discard your hand. Draw X cards, X = the cards discarded this way. If you have an enduring story, it deals X"
+            S("discardHandDrawDamage", "triggered", "[{\"optional\":true,\"node\":\"discardHand\",\"target\":" + You + "},{\"node\":\"draw\",\"count\":" + ThisWay + ",\"target\":" + You
+                + "},{\"node\":\"damage\",\"amount\":" + ThisWay + ",\"target\":{\"controller\":\"opponent\",\"mode\":\"each\",\"of\":\"player\"},\"if\":{\"condition\":\"enduringStory\"}}]"),
+            // 605.3b, 608.2h: "choose a color. Add an amount of mana of that color equal to the number of [permanents you control]"
+            S("manaCounted", "activated", "[{\"node\":\"addMana\",\"target\":" + You + ",\"color\":\"$color\",\"orColors\":\"$otherColors\",\"amount\":{\"kind\":\"count\",\"of\":\"$yourPermanents\"}}]"),
+            // 706.3a-b: a results table whose rows put counters on this permanent
+            S("rollForCounters", "activated", "[{\"node\":\"rollDice\",\"sides\":\"$die\",\"target\":" + You + ",\"results\":\"$counterRows\"}]"),
+            // 611.2c: "attacking creatures get +N/+N until end of turn", whoever controls them; the set is locked as it resolves
+            S("pumpAttackers", "activated", "[{\"node\":\"pump\",\"power\":\"$nat\",\"toughness\":\"$nat\",\"duration\":\"untilEndOfTurn\",\"target\":{\"of\":\"permanent\",\"mode\":\"each\",\"types\":[\"Creature\"],\"attacking\":true}}]"));
+    }
+
+    private static bool Str(JsonElement e, string f, out string s) { s = ""; if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(f, out var v) || v.ValueKind != JsonValueKind.String) return false; s = v.GetString()!; return true; }
+    private static bool IsInt(JsonElement v, int least) => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) && n >= least;
+    private static bool Letters(JsonElement v, string of, bool distinct) => v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0
+        && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String && x.GetString()!.Length == 1 && of.Contains(x.GetString()!, StringComparison.Ordinal))
+        && (!distinct || v.EnumerateArray().Select(x => x.GetString()).Distinct().Count() == v.GetArrayLength());
+
+    private static bool Matches(JsonElement p, JsonElement v, JsonElement effects)
+    {
+        if (p.ValueKind == JsonValueKind.String && p.GetString() is { Length: > 1 } tok && tok[0] == '$')
+            return tok switch
+            {
+                "$n" => IsInt(v, 1),
+                "$nat" => IsInt(v, 0),
+                "$die" => IsInt(v, 2),
+                "$color" => v.ValueKind == JsonValueKind.String && v.GetString()!.Length == 1 && "WUBRG".Contains(v.GetString()!, StringComparison.Ordinal),
+                "$otherColors" => Letters(v, "WUBRG", true),
+                "$colors" => Letters(v, "WUBRGC", false),
+                "$counter" => v.ValueKind == JsonValueKind.String && (v.GetString() == "p1p1" || NamedCounters.IsNamed(v.GetString()!)),
+                "$yourPermanents" => YourPermanents(v),
+                "$counterRows" => CounterRows(v, effects[0].TryGetProperty("sides", out var sd) && sd.ValueKind == JsonValueKind.Number && sd.TryGetInt32(out int sides) ? sides : 0),
+                _ => throw new InvalidOperationException($"abilityShapes: token '{tok}' has no reader"),
+            };
+        if (p.ValueKind != v.ValueKind) return false;
+        switch (p.ValueKind)
+        {
+            case JsonValueKind.Object:
+                return p.EnumerateObject().Count() == v.EnumerateObject().Count() && p.EnumerateObject().All(f => v.TryGetProperty(f.Name, out var w) && Matches(f.Value, w, effects));
+            case JsonValueKind.Array:
+                return p.GetArrayLength() == v.GetArrayLength() && p.EnumerateArray().Zip(v.EnumerateArray()).All(x => Matches(x.First, x.Second, effects));
+            default: return JsonElement.DeepEquals(p, v);
+        }
+    }
+    internal static bool YourPermanents(JsonElement v)
+        => Str(v, "of", out var of) && of == "permanent" && Str(v, "controller", out var c) && c == "you"
+           && v.EnumerateObject().All(f => f.Name is "of" or "controller"
+               || f.Name == "types" && Words(f.Value, x => x.ValueKind == JsonValueKind.String && DslVocabulary.CardTypeNames.Contains(x.GetString()!))
+               || f.Name == "subtypes" && Words(f.Value, x => x.ValueKind == JsonValueKind.String && x.GetString()!.Length > 0
+                   || x.ValueKind == JsonValueKind.Object && x.EnumerateObject().Count() == 1 && Str(x, "chosen", out var ch) && ch == "creatureType"));
+    private static bool Words(JsonElement v, Func<JsonElement, bool> ok) => v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0 && v.EnumerateArray().All(ok);
+    private static readonly JsonElement CounterRow = JsonDocument.Parse("[{" + CountersPattern + ",\"count\":\"$n\",\"target\":" + Self + "}]").RootElement.Clone();
+    private static bool CounterRows(JsonElement v, int sides)
+    {
+        if (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() == 0) return false;
+        int last = 0;
+        foreach (var r in v.EnumerateArray())
+        {
+            if (last == int.MaxValue || r.ValueKind != JsonValueKind.Object || r.EnumerateObject().Any(f => f.Name is not ("min" or "max" or "effects"))) return false;
+            if (!r.TryGetProperty("min", out var mn) || !IsInt(mn, last + 1) || mn.GetInt32() > sides || !r.TryGetProperty("effects", out var ef) || !Matches(CounterRow, ef, ef)) return false;
+            if (!r.TryGetProperty("max", out var mx)) { last = int.MaxValue; continue; }
+            if (!IsInt(mx, mn.GetInt32()) || mx.GetInt32() > sides) return false;
+            last = mx.GetInt32();
+        }
+        return true;
+    }
+
+    /// <summary>The listed shape these effects are, or null.</summary>
+    internal static Shape? Of(string kind, JsonElement effects)
+        => effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() == 0 ? null : All.FirstOrDefault(s => s.Kind == kind && Matches(s.Effects, effects, effects));
+
+    internal static bool Any(JsonElement effects) => Of("triggered", effects) != null || Of("activated", effects) != null;
+
+    /// <summary>The effects the runner runs, in order (608.2c).</summary>
+    internal static ImmutableArray<AbilityEffect> Lower(Shape shape, JsonElement ef)
+    {
+        JsonElement e = ef[0];
+        int N(JsonElement x, string f) => x.GetProperty(f).GetInt32();
+        var that = new ComputedAmount("eventAmount");
+        AbilityEffect Roll(ImmutableArray<DiceRow>? rows = null) => new(CardEffect.RollDice, 1, 0, "", "you", null, "you", Sides: N(e, "sides"), Results: rows);
+        AbilityEffect Counters(JsonElement x, string word, ComputedAmount? amount) => new(CardEffect.AddCounters, amount == null ? N(x, "count") : 0, 0, "", null, x.GetProperty("kind").GetString(), word, Amount: amount);
+        ManaColor C(JsonElement x) => DslLoader.ColorOf(x.GetString()!)!.Value;
+        switch (shape.Name)
+        {
+            case "manaKept":
+                var list = e.GetProperty("combinations")[0].EnumerateArray().Select(C).ToImmutableArray();
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.AddMana, list.Length, 0, "", "you", null, "you", Combinations: ImmutableArray.Create(list), KeepMana: true));
+            case "countersThatMany": return ImmutableArray.Create(Counters(e, "self", that));
+            case "countersThatManyOnIt": return ImmutableArray.Create(Counters(e, "triggerObject", that));
+            case "drawThatMany": return ImmutableArray.Create(new AbilityEffect(CardEffect.DrawCards, 0, 0, "", "you", null, "you", Amount: that));
+            case "rollThenDouble":
+                return ImmutableArray.Create(Roll(), new AbilityEffect(CardEffect.DoubleCounters, 0, 0, "", null, "p1p1", "triggerObject",
+                    If: new EffectCondition("resultBeats", Left: new ComputedAmount("diceResult"), Right: that, RightN: N(ef[1].GetProperty("if"), "orAtLeast"))));
+            case "discardHandDrawDamage":
+                var x = new ComputedAmount("discardedThisWay");
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.DiscardHand, 0, 0, "", "you", null, "you", Optional: true),
+                    new AbilityEffect(CardEffect.DrawCards, 0, 0, "", "you", null, "you", Amount: x),
+                    new AbilityEffect(CardEffect.DamageAny, 0, 0, "", "eachOpponent", null, "eachOpponent", Amount: x, If: new EffectCondition("enduringStory")));
+            case "manaCounted":
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.AddMana, 0, 0, "", "you", null, "you",
+                    Choice: e.GetProperty("orColors").EnumerateArray().Select(C).Prepend(C(e.GetProperty("color"))).Distinct().ToImmutableArray(),
+                    Amount: new ComputedAmount("count", Selectors.Parse(e.GetProperty("amount").GetProperty("of")))));
+            case "rollForCounters":
+                return ImmutableArray.Create(Roll(e.GetProperty("results").EnumerateArray().Select(r => new DiceRow(N(r, "min"), r.TryGetProperty("max", out var m) ? m.GetInt32() : null,
+                    ImmutableArray.Create(Counters(r.GetProperty("effects")[0], "self", null)))).ToImmutableArray()));
+            case "pumpAttackers":
+                return ImmutableArray.Create(new AbilityEffect(CardEffect.Pump, 0, 0, "", null, null, "group", Power: N(e, "power"), Toughness: N(e, "toughness"), Duration: "untilEndOfTurn",
+                    GroupSelector: e.GetProperty("target").GetRawText()));
+            default: throw new InvalidOperationException($"ability shape '{shape.Name}' has no lowering");
+        }
+    }
+
+    internal static object Manifest => new Dictionary<string, object>
+    {
+        ["since"] = DslVocabulary.Batch10Since,
+        ["tokens"] = Tokens,
+        ["shapes"] = All.Select(s => new Dictionary<string, object> { ["name"] = s.Name, ["kind"] = s.Kind, ["since"] = s.Since, ["effects"] = s.Effects }).ToArray(),
+    };
+}
+
+/// <summary>E10 (603.2, 608.2h; manifest `v06.eventReferences`): what a trigger's event supplies to its effects: an amount ("that much", "the
+/// result") and an object ("it", "that creature"). An ability that reads one its event doesn't supply is refused by name, in every version and
+/// wherever the reference stands: it used to load and do 1 or nothing.</summary>
+internal static class EventReferences
+{
+    internal static readonly string[] AmountEvents = { "dealsDamage", "isDealtDamage", "rollsDice" };
+    /// <summary>Events whose object is a permanent (or, for dies and leavesBattlefield, the permanent it was).</summary>
+    internal static readonly string[] ObjectEvents = { "attacks", "becomesBlocked", "becomesTapped", "becomesTarget", "blocks", "dealsDamage", "dies", "entersBattlefield", "isDealtDamage", "leavesBattlefield" };
+
+    /// <summary>addMana fields a triggered ability would ignore outside a listed shape (manifest `v06.triggerAddManaNot`).</summary>
+    internal static readonly string[] TriggerAddManaNot = { "combinations", "couldProduce", "keep", "orColors", "rider", "spendOnly" };
+
+    internal static string? Refusal(string kind, JsonElement ability)
+    {
+        if (!ability.TryGetProperty("effects", out var ef)) return null;
+        bool amount = Uses(ef, "kind", "eventAmount"), it = Uses(ef, "ref", "triggerObject") || UsesStatOfIt(ef);
+        if (!amount && !it) return null;
+        if (kind != "triggered") return amount ? "eventAmount ('that much') needs a triggered ability" : "triggerObject ('it') needs a triggered ability";
+        if (!ability.TryGetProperty("trigger", out var tr) || tr.ValueKind != JsonValueKind.Object || !tr.TryGetProperty("on", out var onEl) || onEl.ValueKind != JsonValueKind.String) return null; // refused elsewhere
+        string on = onEl.GetString()!;
+        var events = new List<string> { on };
+        if (tr.TryGetProperty("orOn", out var or) && or.ValueKind == JsonValueKind.Array) events.AddRange(or.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
+        if (amount && events.FirstOrDefault(x => !AmountEvents.Contains(x)) is string noAmount) return $"eventAmount ('that much'): the event '{noAmount}' supplies no amount";
+        // the permanent's own trigger names itself with {self: true}; "it" is another object, or the other creature of a block (partner)
+        if (it && !tr.TryGetProperty("partner", out _) && !(tr.TryGetProperty("source", out var src) && src.ValueKind == JsonValueKind.Object && !src.TryGetProperty("self", out _)))
+            return "triggerObject ('it') needs a trigger that watches other permanents, or a partner";
+        if (it && events.FirstOrDefault(x => !ObjectEvents.Contains(x)) is string noObject) return $"triggerObject ('it'): the event '{noObject}' supplies no object";
+        return null;
+    }
+    /// <summary>The reduced effect's count is eventAmount (`computedAmounts.count`).</summary>
+    internal static bool CountsThatMuch(JsonElement e)
+        => e.TryGetProperty("computedAmounts", out var c) && c.ValueKind == JsonValueKind.Object && c.TryGetProperty("count", out var a) && a.ValueKind == JsonValueKind.Object
+           && a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "eventAmount";
+    private static bool Uses(JsonElement v, string field, string word) => v.ValueKind switch
+    {
+        JsonValueKind.Array => v.EnumerateArray().Any(x => Uses(x, field, word)),
+        JsonValueKind.Object => v.EnumerateObject().Any(p => p.Name == field && p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() == word || p.Name != "ability" && Uses(p.Value, field, word)),
+        _ => false,
+    };
+    private static bool UsesStatOfIt(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.Array => v.EnumerateArray().Any(UsesStatOfIt),
+        JsonValueKind.Object => v.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "statOf"
+                && v.TryGetProperty("of", out var o) && o.ValueKind == JsonValueKind.String && o.GetString() == "triggerObject"
+            || v.EnumerateObject().Any(p => p.Name != "ability" && UsesStatOfIt(p.Value)),
+        _ => false,
+    };
+    internal static object Manifest => new Dictionary<string, object> { ["amountEvents"] = AmountEvents, ["objectEvents"] = ObjectEvents };
+}

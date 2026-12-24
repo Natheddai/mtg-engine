@@ -192,6 +192,7 @@ public sealed partial class GameEngine
     private AbilityEffect BindChosenWords(AbilityRun run, AbilityEffect e)
     {
         const string prot = Keywords.ProtectionPrefix + Selectors.ChosenPrefix + "color";
+        if (e.Effect == CardEffect.AddMana && e.Amount?.Of is { } mof) e = e with { Amount = e.Amount with { Of = BoundToSource(mof, run.SourceId) } }; // E10 (607.2d): the type its land chose as it entered
         if (run.ChosenColor == null && run.ChosenType == null || (TestE8bAblation & E8bAblation.WordUnbound) != 0) return e;
         ComputedAmount? A(ComputedAmount? a) => a?.Of is { } s ? a with { Of = Selectors.BindChosen(s, run.ChosenType, run.ChosenColor) } : a;
         if (e.Amount?.Of != null || e.PowerAmount?.Of != null || e.ToughnessAmount?.Of != null)
@@ -351,7 +352,7 @@ public sealed partial class GameEngine
                 if (tr.Source == null && tr.Event == TriggerEvent.GainsLife && (tr.Scope == "each" || ctl == player))
                     QueueTrigger(ctl, def.Id, id, $"{def.Name} gains life", tr.Effect, tr.EffectValue, seq, EffectHooks.LastKnownOf(o, State, Cards),
                         tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander,
-                        search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                        search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
         }
     }
 

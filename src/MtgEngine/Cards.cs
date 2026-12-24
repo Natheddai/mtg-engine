@@ -85,6 +85,10 @@ public enum CardEffect
     CantCast,
     /// <summary>E8a row 8 (305.2): "you may play an additional land this turn" (Explore): one AdditionalLandEvent. List effect only.</summary>
     AdditionalLand,
+    /// <summary>E10 (701.10e): "double the number of +1/+1 counters on it": that many more are put on it. List effect only.</summary>
+    DoubleCounters,
+    /// <summary>E10 (701.9a): "discard your hand", as one event; how many cards is the run's "this way". List effect only.</summary>
+    DiscardHand,
     /// <summary>0.3.42 (v0.28, §5; 500.8): a triggered "after this phase, there is an additional combat phase" (Genji Glove): one
     /// ExtraPhaseAddedEvent at resolution. Its optional first part, "untap it" (the trigger object), rides in the trigger's Pump.</summary>
     ExtraCombat,
@@ -179,6 +183,7 @@ public sealed record AbilityCosts(
     int RemoveP1P1 = 0,
     int SacrificeCount = 1, // E8a row 5: "sacrifice N [selector]": how many the SacrificeSelector takes, all in one event
     string? SacrificeSelector = null, // 0.3.49 (v0.33, D84): "sacrifice a [selector]" (a permanent you control, chosen as the cost is paid, 601.2h, 701.21a)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Exert = false, // E10 (701.43a): "exert this permanent"
     NamedCounter? RemoveNamed = null);   // batch 7b: "remove N [name] counters from ~" (122.1, 602.2b)
 
 /// <summary>One effect of an activated ability (0.3.2: the effect list, finding 13). One-shot effects mirror a one-effect spell
@@ -261,7 +266,9 @@ public sealed record AbilityEffect(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<DiceRow>? Results = null,
     // E9b (603.3d, 608.2b): a trigger whose targets are chosen for given players ("for each opponent, up to one target creature that player
     // controls"): the player each chosen target (same index) was chosen for, stamped as it is put on the stack; rechecked on resolution.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? TargetPlayers = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<int>? TargetPlayers = null,
+    // E10 (500.5): addMana's "until end of turn, you don't lose this mana as steps and phases end" (a pile marked Kept).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool KeepMana = false);
 
 /// <summary>0.3.51 (v0.35, E6b; 608.2c): an effect's condition, read when the effect is reached. Kind "is": the ability's target (Of
 /// "target") is on the battlefield and matches Selector (JSON), derived characteristics (I21). Kind "compare": Left Op Right, two
@@ -418,7 +425,8 @@ public sealed record TriggerDef(
 public sealed record RuleStaticDef(string Node, ManaCost? Cost = null, string? Player = null, int N = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Spells = null, // E8a row 7: castAsThoughFlash's spells (selector JSON)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? While = null, // E8a row 2: the ability's condition (v0.6 JSON; EffectHooks.EffectiveRuleStatics)
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Affected = null); // E8a row 10: extraTrigger's permanents (selector JSON)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Affected = null, // E8a row 10: extraTrigger's permanents (selector JSON)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Per = null); // E10 (508.1h): attackCost is Cost for each permanent matching this (selector JSON), counted as attackers are declared
 
 public sealed record StaticDef(
     string Node, // layer-mapped static node (see DslVocabulary.StaticEffects)

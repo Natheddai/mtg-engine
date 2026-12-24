@@ -182,7 +182,9 @@ public sealed record ManaCost(int White, int Blue, int Black, int Red, int Green
 /// <summary>0.3.38 (D72, 106.6): mana with a spending restriction or a rider, kept apart from the pool's plain mana. The ability
 /// that made it is named by its definition and index, so the restriction ("spend this mana only to cast ...") or the rider ("if
 /// that mana is spent on ...") is read from card data. <paramref name="Restricted"/>: spendable only as that ability says.</summary>
-public sealed record ManaPile(ManaColor Color, int Count, string SourceDefinitionId, int AbilityIndex, bool Restricted = false);
+public sealed record ManaPile(ManaColor Color, int Count, string SourceDefinitionId, int AbilityIndex, bool Restricted = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Kept = false) // E10 (500.5): not lost as steps and phases end, until end of turn
+;
 
 /// <summary>0.3.38: how much of one pile (its index in the pool's Tagged list, as the request showed it) a payment spends.</summary>
 public sealed record PileUse(int Pile, int Count);
@@ -230,10 +232,18 @@ public sealed record ManaPool(int White, int Blue, int Black, int Red, int Green
         for (int i = 0; i < list.Length; i++)
         {
             var p = list[i];
-            if (p.Color == pile.Color && p.SourceDefinitionId == pile.SourceDefinitionId && p.AbilityIndex == pile.AbilityIndex && p.Restricted == pile.Restricted)
+            if (p.Color == pile.Color && p.SourceDefinitionId == pile.SourceDefinitionId && p.AbilityIndex == pile.AbilityIndex && p.Restricted == pile.Restricted && p.Kept == pile.Kept)
                 return this with { Tagged = list.SetItem(i, p with { Count = p.Count + pile.Count }) };
         }
         return this with { Tagged = list.Add(pile) };
+    }
+
+    /// <summary>E10 (500.5): what is left as a step or phase ends: only mana an effect keeps until end of turn.</summary>
+    public ManaPool AtStepEnd()
+    {
+        if (!HasTagged) return Empty;
+        var kept = Tagged.Where(p => p.Kept).ToImmutableArray();
+        return kept.IsEmpty ? Empty : Empty with { Tagged = kept };
     }
 
     /// <summary>The plain mana plus every pile <paramref name="legal"/> allows, as plain mana (for feasibility: legal mana of

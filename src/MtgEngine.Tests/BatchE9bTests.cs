@@ -868,31 +868,34 @@ public static class BatchE9bTests
             catch (Exception ex) { bad.Add($"{what} at {v}: the loader throws {ex.GetType().Name}"); return; }
             if (d.Supported != o.Supported) bad.Add($"{d.Id} {what} at {v}: loader {(d.Supported ? "supported" : d.UnsupportedReason)}, oracle {(o.Supported ? "supported" : string.Join(",", o.Causes))}");
         }
-        foreach (var f in ShapeFiles)
-        {
-            var root = System.Text.Json.Nodes.JsonNode.Parse(Shape(f))!["cards"]![0]!;
-            foreach (var v in new[] { "0.36", V }) Compare(root.ToJsonString(), v, "whole");
-            void Walk(System.Text.Json.Nodes.JsonNode n)
-            {
-                if (n is System.Text.Json.Nodes.JsonObject ob)
-                    foreach (var k in ob.Select(x => x.Key).ToList())
-                    {
-                        var was = ob[k]!; int at = ob.Select(x => x.Key).ToList().IndexOf(k);
-                        ob.Remove(k); Compare(root.ToJsonString(), V, $"without {k} ({was.ToJsonString()})");
-                        foreach (var alt in Alts(was)) { ob[k] = alt.DeepClone(); Compare(root.ToJsonString(), V, $"{k} {was.ToJsonString()} -> {alt.ToJsonString()}"); ob.Remove(k); }
-                        ob.Insert(at, k, was); Walk(was);
-                    }
-                else if (n is System.Text.Json.Nodes.JsonArray ar)
-                    for (int i = 0; i < ar.Count; i++)
-                    {
-                        var was = ar[i]!; ar.RemoveAt(i); Compare(root.ToJsonString(), V, $"without element {i} ({was.ToJsonString()})");
-                        ar.Insert(i, was); ar.Insert(i, was.DeepClone()); Compare(root.ToJsonString(), V, $"element {i} twice"); ar.RemoveAt(i); Walk(ar[i]!);
-                    }
-            }
-            Walk(root["abilities"]!);
-        }
+        foreach (var f in ShapeFiles) Mutate(Shape(f), (card, what) => { foreach (var v in what == "whole" ? new[] { "0.36", V } : new[] { V }) Compare(card, v, what); });
         Assert.True(cells > 100, "cells " + cells);
         Assert.True(bad.Count == 0, $"{bad.Count} of {cells}: " + string.Join(" | ", bad.Take(12)));
+    }
+    /// <summary>A shape file's card and every one-step change of its abilities, with what was changed ("whole": nothing).</summary>
+    internal static void Mutate(string file, Action<string, string> compare)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(file)!["cards"]![0]!;
+        compare(root.ToJsonString(), "whole");
+        void Walk(System.Text.Json.Nodes.JsonNode n)
+        {
+            if (n is System.Text.Json.Nodes.JsonObject ob)
+                foreach (var k in ob.Select(x => x.Key).ToList())
+                {
+                    var was = ob[k]!; int at = ob.Select(x => x.Key).ToList().IndexOf(k);
+                    ob.Remove(k); compare(root.ToJsonString(), $"without {k} ({was.ToJsonString()})");
+                    foreach (var alt in Alts(was)) { ob[k] = alt.DeepClone(); compare(root.ToJsonString(), $"{k} {was.ToJsonString()} -> {alt.ToJsonString()}"); ob.Remove(k); }
+                    ob.Insert(at, k, was); Walk(was);
+                }
+            else if (n is System.Text.Json.Nodes.JsonArray ar)
+                for (int i = 0; i < ar.Count; i++)
+                {
+                    if (ar[i] is System.Text.Json.Nodes.JsonObject el && (string?)el["kind"] == "replacement") continue; // the manifest describes replacements outside the oracle's reach
+                    var was = ar[i]!; ar.RemoveAt(i); compare(root.ToJsonString(), $"without element {i} ({was.ToJsonString()})");
+                    ar.Insert(i, was); ar.Insert(i, was.DeepClone()); compare(root.ToJsonString(), $"element {i} twice"); ar.RemoveAt(i); Walk(ar[i]!);
+                }
+        }
+        Walk(root["abilities"]!);
     }
     private static readonly string[] Words = { "you", "opponent", "each", "target", "permanent", "card", "destroy", "sacrifice", "tap", "draw", "chosen", "triggerObject", "source", "power", "exile", "flying" };
     private static IEnumerable<System.Text.Json.Nodes.JsonNode> Alts(System.Text.Json.Nodes.JsonNode n)

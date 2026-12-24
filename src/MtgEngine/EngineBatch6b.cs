@@ -32,6 +32,8 @@ public sealed partial class GameEngine
     {
         if (a.Kind == "destroyedThisWay") return DestroyedThisWay(run); // E9b
         if (a.Kind == "diceResult") return run.RollSeq is int rs ? Math.Max(0, DiceResultOf(rs)) : 0;
+        if (a.Kind == "eventAmount") return Math.Max(0, run.EventAmount ?? 0); // E10: stamped when the trigger was queued (I7)
+        if (a.Kind == "discardedThisWay") return run.DiscardedThisWay ?? 0; // E10
         int? tobj = a.Ref == "triggerObject" ? run.TriggerObject : run.Target is { Type: TargetType.Permanent } rt ? rt.Id : null;
         return AmountNow(a, run.Controller, run.SourceId, tobj, null);
     }
@@ -49,6 +51,11 @@ public sealed partial class GameEngine
             case "compare":
                 int l = c.Left != null ? RunAmountNow(run, c.Left) : c.LeftN, r = c.Right != null ? RunAmountNow(run, c.Right) : c.RightN;
                 return c.Op == "atLeast" && l >= r;
+            case "resultBeats": // E10 (706.2): the roll's result against the event's amount (strictly greater), or the result on its own
+                int res = RunAmountNow(run, c.Left!);
+                return res > RunAmountNow(run, c.Right!) || res >= c.RightN;
+            case "enduringStory": // E10 (702.195b): read as this part resolves
+                return State.Players[run.Controller].HasEnduringStory;
             default:
                 return false;
         }

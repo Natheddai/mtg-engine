@@ -16,6 +16,7 @@ public sealed partial class GameEngine
     internal DiceAblation TestDiceAblation { get; set; }
 
     /// <summary>Roll `count` dice of `sides` sides for `player` as one instruction, then detect its triggers.</summary>
+    // map: effect rollDice
     private int? RollDiceNow(int player, int sides, int count)
     {
         if (sides < 2 || count < 1 || !State.Players[player].IsAlive) return null; // a gone player rolls nothing (800.4a)
@@ -45,6 +46,7 @@ public sealed partial class GameEngine
     /// permanent whose controller rolled ("you") or for any roller ("each"; the draw rule, C0 F3).</summary>
     private void DetectRollTriggers(int roller, int rollSeq, int dice)
     {
+        int result = DiceResultOf(rollSeq); // E10 (706.2; agreed with the user 2026-12-23): several dice: their results added up
         bool perDie = (TestDiceAblation & DiceAblation.TriggerPerDie) != 0;
         foreach (var id in State.Battlefield.ToArray())
         {
@@ -59,7 +61,7 @@ public sealed partial class GameEngine
                 for (int k = 0; k < (perDie ? dice : 1); k++)
                     QueueTrigger(ctl, def.Id, id, $"{def.Name} roll", tr.Effect, tr.EffectValue, rollSeq, EffectHooks.LastKnownOf(o, State, Cards),
                         tr.IfControls, delayedUntil: tr.DelayedUntilStep, targetPlayer: tr.TargetPlayer, requiresCommander: tr.RequiresCommander,
-                        search: tr.Search, amount: tr.Amount, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition);
+                        search: tr.Search, amount: tr.Amount, manaColor: tr.ManaColor, pump: tr.Pump, tokenId: tr.TokenId, targetSpec: tr.TargetSpec, optional: tr.Optional, condition: tr.Condition, eventAmount: UsesEventAmount(tr) ? result : null);
             }
         }
     }

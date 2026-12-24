@@ -59,7 +59,7 @@ public sealed record SelField(string Type, string[]? Values, string[] Positions,
 public sealed record AmountKind(string EvaluatedAt, string[] Positions, bool Supported, Dictionary<string, FieldSpec>? Params = null,
     string? Since = null, string? SupportedSince = null, string[]? ImplementedPositions = null, string[]? CountFields = null, string? CountOf = null,
     Dictionary<string, string>? ImplementedPositionsSince = null); // 0.3.45 (v0.29): a position implemented from that MINOR (count in a static)
-public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions);
+public sealed record CostKind(Dictionary<string, FieldSpec> Params, string[] ObjectScope, string[] Positions, string? Since = null); // Since: E10 (exert)
 /// <param name="Since">0.3.36: first schema version with the kind (null = always).</param>
 /// <param name="SupportedSince">0.3.36: positions where the kind is implemented although `Supported` is false, with the first schema
 /// version (static `while` `turn`, v0.25).</param>
@@ -423,6 +423,7 @@ public sealed record V06Tables(
             ["untap"] = new(new(), Array.Empty<string>(), new[] { "activated" }),
             ["sacrifice"] = new(new() { ["selector"] = Sel("costObject", true), ["count"] = Int(false, 1) with { Since = DslVocabulary.Batch8aSince } }, new[] { "self" }, new[] { "activated" }), // count: E8a row 5, zoneReturns.sacrificeChosen
             ["discard"] = new(new() { ["count"] = Int(false, 1), ["selector"] = Sel("costObject") }, new[] { "self" }, new[] { "activated" }),
+            ["exert"] = new(new(), Array.Empty<string>(), new[] { "activated" }, DslVocabulary.Batch10Since), // E10 (701.43a): this permanent
             ["payLife"] = new(new() { ["amount"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
             ["removeCounters"] = new(new() { ["kind"] = Counter(new[] { "p1p1" }), ["count"] = Int(true, 1) }, Array.Empty<string>(), new[] { "activated" }),
         };
@@ -666,7 +667,7 @@ public sealed record V06Tables(
                     ["zone"] = Enum(new[] { "battlefield", "graveyard", "hand" }, false, new[] { "battlefield", "graveyard", "hand" }) with { ValuesSince = new() { ["graveyard"] = DslVocabulary.Batch6a3Since } },
                 },
                 actDefined, DslVocabulary.ActivatedEffectNodes.Append("search").Append("removeKeyword").Append("proliferate").ToArray(), 2, 1,
-                new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
+                new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1,
                 DslVocabulary.ActivatedCostKinds.Length, DslVocabulary.EffectsFor("activated"), DslVocabulary.ActivatedMaxTargetedEffects,
                 EffectsSince: new() { ["proliferate"] = DslVocabulary.Batch9bSince, ["createToken"] = DslVocabulary.Batch7aSince, ["removeKeyword"] = DslVocabulary.Batch7bSince, ["destroy"] = DslVocabulary.Batch3Since, ["chooseSource"] = DslVocabulary.Batch4Since, ["preventDamage"] = DslVocabulary.Batch4Since, ["moveZone"] = DslVocabulary.Batch6a3Since }, // 0.3.49: moveZone (v0.33) // 0.3.42: v0.28 // 0.3.38: destroy (v0.27, §5; a Slot before it)
                 EffectsImplementedSince: new() { ["rollDice"] = DslVocabulary.DiceSince, ["moveZone"] = DslVocabulary.Batch6a3Since }),
@@ -697,6 +698,7 @@ public sealed record V06Tables(
                     ["moreThan"] = Int() with { Since = DslVocabulary.Batch4Since },
                     // 0.3.42 (v0.28, D77): attackCost's defender, "you" (the player the creatures would attack; no planeswalker attacks).
                     ["defender"] = Enum(new[] { "you" }) with { Since = DslVocabulary.Batch4Since },
+                    ["per"] = Sel("effectCount") with { Since = DslVocabulary.Batch10Since }, // E10 (508.1h): attackCost, `cost` for each of these
                     // 0.3.36 (v0.25, 113.10): grantAbility's ability, a triggered or activated ability judged as a card's.
                     ["ability"] = new("ability", Since: DslVocabulary.Batch1Since),
                     ["toughness"] = new FieldSpec("amount", Position: "static", AmountObjectSince: DslVocabulary.Batch5Since),
@@ -726,7 +728,7 @@ public sealed record V06Tables(
                     ["target"] = Sel("equipTarget") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.6c): equip only
                 },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0,
-                new[] { "discard", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1, DslVocabulary.ActivatedCostKinds.Length),
+                new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.ActivatedCostKinds, 1, DslVocabulary.ActivatedCostKinds.Length),
         };
 
         var statics = new Dictionary<string, StaticNode>
@@ -741,7 +743,7 @@ public sealed record V06Tables(
             ["setController"] = new(new[] { "player" }, new[] { "player" }, false),
             ["grantAbility"] = new(new[] { "ability" }, new[] { "ability" }, false, true), // 0.3.36: layer 6, equipped creature
             ["setPT"] = new(new[] { "power", "toughness" }, new[] { "power", "toughness" }, false),
-            ["attackCost"] = new(new[] { "cost", "defender" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
+            ["attackCost"] = new(new[] { "cost", "defender", "per" }, new[] { "cost", "defender" }, false), // 0.3.42 (v0.28, D77; 508.1d, 508.1h)
             ["cantCast"] = new(new[] { "moreThan", "players" }, new[] { "moreThan", "players" }, false), // 0.3.42 (v0.28, §4; 101.2)
             ["castAsThoughFlash"] = new(new[] { "players", "spells" }, new[] { "players", "spells" }, false), // E8a row 7 (601.3b, 702.8a)
             ["freeFirstEquip"] = new(new[] { "players" }, new[] { "players" }, false), ["equipAtInstantSpeed"] = new(new[] { "players" }, new[] { "players" }, false), // E9a
@@ -1121,6 +1123,7 @@ public sealed record V06Tables(
         // 0.3.37 (v0.26): a counter kind implemented only in these ability kinds (hone: triggered, 122.1j); others take every kind implemented.
         ["effectSlotKinds"] = EffectSlotKinds, // 0.3.37
         ["namedCounters"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch7bSince, ["pattern"] = NamedCounters.Pattern, ["ruled"] = NamedCounters.Ruled, ["kinds"] = NamedCounterKinds }, // batch 7b (122.1)
+        ["abilityShapes"] = AbilityShapes.Manifest, ["eventReferences"] = EventReferences.Manifest, ["triggerAddManaNot"] = EventReferences.TriggerAddManaNot, // E10
         ["destroyGroup"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["fields"] = DslVocabulary.DestroyGroupFields, ["kinds"] = new[] { "triggered" }, ["amount"] = "destroyedThisWay" }, // E9b (701.8)
         ["perOpponentTarget"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["node"] = "tap", ["kinds"] = new[] { "triggered" }, ["target"] = PerOpponentTarget }, // E9b (603.3d)
         ["counterThenExile"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9bSince, ["kinds"] = new[] { "triggered" }, ["trigger"] = CounterThenExileTrigger, ["effects"] = CounterThenExile }, // E9b (603.12)
@@ -1646,7 +1649,7 @@ public sealed record V06Tables(
     public static string[] SacrificeChosenNotWithEffects => new[] { "addMana", "addManaIdentity" };
     /// <summary>An ability that works from the graveyard ("return this card to your hand"): its one effect, and the costs it can't have
     /// (by kind, and those whose selector is {self: true}).</summary>
-    public static string[] SelfFromGraveyardCostsNot => new[] { "removeCounters", "tap", "untap" };
+    public static string[] SelfFromGraveyardCostsNot => new[] { "exert", "removeCounters", "tap", "untap" };
     public static string[] SelfFromGraveyardSelfCostsNot => new[] { "discard", "sacrifice" };
 
     /// <summary>E8a row 4 (manifest zoneReturns.diedCard): "whenever another [creature] dies, return it to its owner's hand": the one effect

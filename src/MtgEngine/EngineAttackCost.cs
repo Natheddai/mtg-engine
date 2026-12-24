@@ -27,7 +27,8 @@ public sealed partial class GameEngine
         {
             if (!State.Objects.TryGetValue(id, out var o) || Ctl(o) != defender) continue;
             foreach (var rs in EffectHooks.EffectiveRuleStatics(o, State, Cards))
-                if (rs.Node == "attackCost" && rs.Cost != null) total = Costs.Add(total, rs.Cost);
+                if (rs.Node == "attackCost" && rs.Cost != null)
+                    for (int n = rs.Per == null ? 1 : CountMatching(rs.Per, id, defender); n > 0; n--) total = Costs.Add(total, rs.Cost); // E10 (508.1h): "{X}, where X is the number of ..."
         }
         return total;
     }

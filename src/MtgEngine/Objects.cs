@@ -67,6 +67,8 @@ public sealed record GameObject(
     // 0.3.42 (v0.28, §9; 702.116a): a myriad token: the id of the delayed trigger that exiles it at end of combat. Set on the token as
     // it is created; a new object (400.7) has none. Serialized only when set.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExileMark = 0,
+    // E10 (701.43a): the players (one bit each) who exerted this permanent and whose next untap step hasn't come. A new object has none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ExertedBy = 0,
     // Batch 7b (122.1): counters with other names ("charge", "gold"), by name; a new object (400.7, 122.2) has none. Null when empty.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<NamedCounter>? Counters = null
 );
