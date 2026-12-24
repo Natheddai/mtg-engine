@@ -332,22 +332,25 @@ public static class XCostTests
 
     // ------------------------------------------------------------------ Green Sun's Twilight (row 4)
     /// <summary>Wizards 2023-02-04: X is 5 or more, a creature and a land chosen: both to hand, or both onto the battlefield; one of each can't be answered. They enter together, under your
-    /// control, and the land isn't a land play (305.4). X = 5 is the announced X, also with fewer than six cards. Ablation: moved one by one, the creature's trigger misses nothing it should see.</summary>
+    /// control, and the land isn't a land play (305.4). X = 5 is the announced X, also with fewer than six cards. Ablation: moved one by one.</summary>
     [MtgTest]
     public static void Test_X_GreenSunsTwilight_FiveOrMore_BothTogether()
     {
-        foreach (string to in new[] { "hand", "battlefield" })
+        foreach (string to in new[] { "hand", "battlefield" }) Play(to);
+        Without(XAblation.OneByOne, () => Play("battlefield", XAblation.OneByOne), "the land entered alone, before the Dragon");
+        GameEngine Play(string to, XAblation a = XAblation.None)
         {
             var eng = Game(96017, Array.Empty<(int, string)>(), "green_suns_twilight", "x_dragon", "x_only", "x_draw", "x_lose"); var top = OnTop(eng, "x_only", "x_dragon", "plateau", "x_draw", "m_bear", "x_lose"); int life = Life(eng, 0);
-            CastX(eng, "green_suns_twilight", 5); int n = eng.Log.Count; var q = UntilLook(eng);
+            eng.TestXAblation = a; CastX(eng, "green_suns_twilight", 5); int n = eng.Log.Count; var q = UntilLook(eng);
             Assert.True(q.Cards.SequenceEqual(top) && q.Least == 1 && q.Destinations!.Value.SequenceEqual(new[] { "hand", "battlefield" }) && q.Eligible.Length == 3, $"six cards: {q}");
             Assert.True(eng.Log.Skip(n).OfType<CardsRevealedEvent>().Single().CardIds.SequenceEqual(top), "all of them revealed");
             foreach (int seat in new[] { 0, 1, 3 }) Assert.True(eng.Seat(seat).View().Revealed!.Value.Select(c => c.ObjectId).SequenceEqual(top), "to every player");
             Assert.True(Refused(eng, to) && Refused(eng, "graveyard", top[1]) && Refused(eng, to, top[1], top[4]) && Refused(eng, to, top[0]) && Refused(eng, to, top[2], top[2]), "nothing, another zone, two creatures, neither kind, the same twice");
-            int plays = eng.State.Players[0].LandsPlayedThisTurn; Look(eng, to, top[1], top[2]); var after = eng.Log.Skip(n).OfType<ObjectMovedZoneEvent>().Where(e => top.Contains(e.OldObjectId)).ToList();
+            int plays = eng.State.Players[0].LandsPlayedThisTurn; Look(eng, to, top[2], top[1]); var after = eng.Log.Skip(n).OfType<ObjectMovedZoneEvent>().Where(e => top.Contains(e.OldObjectId)).ToList();
             Assert.True(after.Count == 2 && after.All(e => e.NewObject.Zone == (to == "hand" ? Zone.Hand : Zone.Battlefield) && e.NewObject.ControllerIndex == 0), "both to the same place"); Assert.True(eng.Seat(1).View().Revealed == null, "no longer shown");
             Assert.Equal(plays, eng.State.Players[0].LandsPlayedThisTurn, "not a land play"); Assert.True(eng.Log.OfType<LibraryBottomedEvent>().Last().Bottom.Length == 4 && eng.State.Players[0].Library.TakeLast(4).ToHashSet().SetEquals(new[] { top[0], top[3], top[4], top[5] }), "the rest at the bottom");
             Done(eng); Assert.Equal(life + (to == "hand" ? 0 : 1), Life(eng, 0), "the Dragon saw the land that entered with it (603.6a)");
+            return eng;
         }
         // the library holds three cards: X is still 5
         var few = Game(96018, Array.Empty<(int, string)>(), "green_suns_twilight"); CastX(few, "green_suns_twilight", 5); var two = OnTop(few, "m_bear"); foreach (int id in few.State.Players[0].Library.Skip(3).ToList()) few.TestMoveObject(id, Zone.Exile, keepQuestion: true);
@@ -365,6 +368,34 @@ public static class XCostTests
         Look(both, "hand", top[0], top[3]); Done(both); // two of them: one as the creature, one as the land
         eng = Game(96020, Array.Empty<(int, string)>(), "green_suns_twilight", "x_only"); top = OnTop(eng, "x_only", "x_only", "x_only"); CastX(eng, "green_suns_twilight", 2); LeaveForced.Until(eng, e => e.Pending is LibraryLookRequest || e.State.Stack.IsEmpty);
         Assert.True(eng.Pending is not LibraryLookRequest && eng.Log.OfType<LibraryBottomedEvent>().Last().Bottom.ToHashSet().SetEquals(top), "all three to the bottom"); Done(eng);
+    }
+
+    /// <summary>903.8, 107.3g: a commander with {X} and no use for it: X is asked, the tax and X add up, and on the battlefield its {X} counts 0.</summary>
+    [MtgTest]
+    public static void Test_X_CommanderTax_PermanentCountsZero()
+    {
+        var eng = BoardOn(Db(), 96023, new[] { 0, 0, 0, 0 }, new[] { (0, "x_cheap") }, new[] { "m_bear" }, Enumerable.Range(0, 4).Select(p => p == 0 ? new List<string> { "x_hydra" } : new List<string>()).ToList());
+        int Hydra() => eng.State.Objects.Values.Single(o => o.DefinitionId == "x_hydra").Id;
+        foreach (int most in new[] { 7, 5 }) // {G} and 5, less {2}; then the tax of {2}
+        {
+            PassTo(eng, 0); Pool(eng, 0, (ManaColor.Green, 6)); Ok(Start(eng, 0, Hydra(), -1)); Assert.Equal(most, ((ChooseXRequest)eng.Pending!).Most, "the greatest X"); AnswerX(eng, most); Say(eng, SubmitResult.Success(), null, null);
+            Assert.True(eng.State.Players[0].Mana.Total == 0 && Costs.ManaValueOnStack(Db().Get("x_hydra"), eng.State.Stack[^1].Choices!.X) == most + 1, "paid"); LeaveForced.Until(eng, e => e.State.Stack.IsEmpty);
+            Assert.True(OnBf(eng, Hydra()) && Amounts.ManaValue(O(eng, Hydra()), eng.State, eng.Cards) == 1, "mana value 1 on the battlefield"); eng.TestMoveObject(Hydra(), Zone.Command);
+        }
+        Done(eng);
+    }
+
+    // ------------------------------------------------------------------ a player leaves at each new question (LeaveForced)
+    internal static GameEngine LeaveSetupX() => Announce(Game(96030, new[] { (1, "m_bear"), (2, "m_bear") }, "x_bolt"), "x_bolt", (ManaColor.Red, 4));
+    internal static GameEngine LeaveSetupAbilityX() { var e = Game(96031, new[] { (0, "x_gun"), (1, "m_bear") }); PassTo(e, 0); Pool(e, 0, (ManaColor.Red, 4)); Ok(Start(e, 0, One(e, "x_gun", 0), 0)); return e; }
+    internal static GameEngine LeaveSetupReveal() { var e = Game(96032, new[] { (1, "m_bear") }, "green_suns_twilight"); OnTop(e, "m_bear", "plateau"); CastX(e, "green_suns_twilight", 5); UntilLook(e); return e; }
+    internal static GameEngine LeaveSetupUpTo()
+    { var e = Announce(Game(96033, Relics, "klauths_will"), "klauths_will", (ManaColor.Red, 4), (ManaColor.Green, 2)); var m = (ChooseModesRequest)e.Pending!; Ok(e.SubmitDecision(new ChooseModesResponse(m.RequestId, 0, ImmutableArray.Create(1)))); AnswerX(e, 3); return e; }
+    internal static GameEngine LeaveSetupCopy()
+    {
+        var e = Game(96034, Relics, "klauths_will", "w_choose"); var top = CastX(e, "klauths_will", 2, new[] { 1 }, One(e, "w_rock", 1), One(e, "x_shrine", 2)); TestHelpers.AutoAnswerChooseCopyTargets = false;
+        try { CastX(e, "w_choose", 0, null, top.StackId); LeaveForced.Until(e, x => x.Pending is ChooseCopyTargetsRequest); } finally { TestHelpers.AutoAnswerChooseCopyTargets = true; }
+        return e;
     }
 
     // ------------------------------------------------------------------ activated abilities (602.2b, 107.3a)

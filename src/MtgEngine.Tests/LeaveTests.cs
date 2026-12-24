@@ -107,9 +107,11 @@ public static class LeaveTests
             DeclareBlockersRequest db => AnswerBlockers(eng, db, rng),
             OrderBlockersRequest ob => eng.SubmitDecision(new OrderBlockersResponse(ob.RequestId, ob.PlayerIndex, ob.BlockerIds.OrderBy(_ => rng.Next()).ToImmutableArray())),
             ProliferateRequest pl => eng.SubmitDecision(new ProliferateResponse(pl.RequestId, pl.PlayerIndex, pl.Permanents, pl.Players)), // E9b
+            LibraryLookRequest { Groups: not null } lg => eng.SubmitDecision(XCostTests.AnyTake(lg, rng)), // D96
             LibraryLookRequest ll => eng.SubmitDecision(new LibraryLookResponse(ll.RequestId, ll.PlayerIndex, ll.Eligible.Take(1).ToImmutableArray(), ImmutableArray<int>.Empty)), // E8b
             ChooseWordRequest cw => eng.SubmitDecision(new ChooseWordResponse(cw.RequestId, cw.PlayerIndex, cw.Options[0])), // E8b
             ChooseModesRequest md => eng.SubmitDecision(ModesTests.AnyModes(md, rng)), GiftRequest gf => eng.SubmitDecision(ModesTests.AnyGift(gf, rng)), // D95
+            ChooseXRequest xq => eng.SubmitDecision(XCostTests.AnyX(xq, rng)), // D96
             AlternativeCostRequest al => eng.SubmitDecision(new AlternativeCostResponse(al.RequestId, al.PlayerIndex, al.Options.ToList().FindIndex(o => o.Affordable))), // E9a
             ChooseObjectsRequest co => eng.SubmitDecision(new ChooseObjectsResponse(co.RequestId, co.PlayerIndex, co.Options.OrderBy(_ => rng.Next()).Take(co.Count).ToImmutableArray())),
             ScryRequest sq => eng.SubmitDecision(new ScryResponse(sq.RequestId, sq.PlayerIndex, sq.Cards.Take(1).ToImmutableArray(), sq.Cards.Skip(1).ToImmutableArray())), // 0.3.50

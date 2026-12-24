@@ -1644,10 +1644,10 @@
               ]
             },
             "n": {
+              "minimum": 1,
               "anyOf": [
                 {
-                  "type": "integer",
-                  "minimum": 1
+                  "type": "integer"
                 },
                 {
                   "type": "object",

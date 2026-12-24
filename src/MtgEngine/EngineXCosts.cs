@@ -20,7 +20,6 @@ internal static class XAmounts
 {
     internal const string Since = DslVocabulary.Batch11Since;
     internal const string Refused = "amount X in an effect whose own cost has no {X} (107.3i-k), or on a permanent's own entry or trigger (107.3m), not implemented";
-    internal const string TimesRefused = "amount X with 'times' or 'plus' in a number of targets not implemented";
 
     internal static bool IsX(JsonElement v) => v.ValueKind == JsonValueKind.Object && v.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "x";
     private static bool Has(JsonElement v) => v.ValueKind switch
@@ -70,7 +69,7 @@ internal static class XAmounts
 
 public sealed partial class GameEngine
 {
-    /// <summary>TEST-ONLY ablations (XCostTests): X is lost on the way to the stack; a copy forgets X; the greatest X ignores cost reductions; the taken cards move one by one.</summary>
+    /// <summary>TEST-ONLY ablations (XCostTests): X is lost on the way to the stack; a copy forgets X; the taken cards move one by one.</summary>
     [Flags] internal enum XAblation { None = 0, LostInCast = 1, CopyForgets = 2, OneByOne = 4 }
     internal XAblation TestXAblation { get; set; }
 

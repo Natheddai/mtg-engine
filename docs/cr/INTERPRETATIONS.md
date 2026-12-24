@@ -275,7 +275,7 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Ruling.** All increases apply first, then all reductions; a generic reduction touches only the generic component and
   stops at {0} (each component is floored). Defense Grid and Pearl Medallion on a {W} spell cast in another player's turn:
   {W} + {3} = {3}{W}, then − {1} = {2}{W}. X is chosen before the total cost is calculated, so a generic reduction can lower
-  the X part. (The engine has no {X} in mana costs; such cards are refused by name until X is implemented.)
+  the X part. (Built in 0.3.62, D96: the greatest X on offer is worked out on the reduced total.)
 - **Sources.** Level 2: the official Pearl Medallion rulings, 2023-07-28 (https://scryfall.com/card/mh3/347/pearl-medallion):
   "apply those increases before applying cost reductions"; the reduction "reduces only the generic mana component of that
   cost"; "If a spell you cast has {X} in its mana cost, you choose the value of X before calculating the spell's total cost."
@@ -286,7 +286,7 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
   reviewer commit 06f66b3).
 - **Level.** 2.
 - **Tests.** `CostModifierTests.Test_CM_DefenseGrid_Pearl_IncreasesBeforeReductions_INT14`,
-  `CostModifierTests.Test_CM_PearlMedallion_StacksAndFloors_INT14`, `CostModifierTests.Test_CM_Loader_NamedRejections` (X),
+  `CostModifierTests.Test_CM_PearlMedallion_StacksAndFloors_INT14`, `CostModifierTests.Test_CM_Loader_NamedRejections`, `XCostTests.Test_X_ReductionRaisesTheGreatestX`,
   ablations `Test_CM_Ablation_ReductionsFirst_Fails`, `Test_CM_Ablation_NoFloor_Fails`.
 
 ## INT-15 — Embercleave cast outside its controller's combat
@@ -747,3 +747,20 @@ by a test and cited by its ID in code. Where no source settles a point, the poin
 - **Date.** Ruling ENGINE-2026-12-24-modes-cast-choices, 2026-12-24; coded in 0.3.61.
 - **Level.** 1.
 - **Tests.** `ModesTests.Test_Modes_DawnsTruce_CounteredCopiedLeft`.
+
+## INT-63 — Green Sun's Twilight: may you take nothing?
+- **Question.** A creature or land card was revealed. May you choose none, and put everything on the bottom?
+- **Ruling.** No. At least one must be taken. With neither among the revealed cards, nothing is taken.
+- **Sources.** Level 1: CR 608.2c (instructions are followed as written: the card says "choose", not "you may"); 701.23b (finding nothing) is only for searching.
+  Level 2, closest official ruling: "you must choose a creature if you control one" (the Ring tempts you, 2023-06-16).
+- **Date.** Ruling ENGINE-2026-12-24-x-costs, agreed by the user, 2026-12-24; coded in 0.3.62.
+- **Level.** 1, supported by 2.
+- **Tests.** `XCostTests.Test_X_GreenSunsTwilight_HandOnly_MustTake_BothTypes`.
+
+## INT-64 — Green Sun's Twilight: a revealed card that is both a land and a creature
+- **Question.** Dryad Arbor and a Forest are revealed. Can Dryad Arbor be the creature card, with the Forest taken as the land card?
+- **Ruling.** Yes. A card with both types is chosen for one of the two, and another card may be chosen for the other. One card never counts for both.
+- **Sources.** Level 2, closest official ruling: Atraxa, Grand Unifier, 2023-02-04 (same set): "If you choose it as the artifact card, you could also put into your hand a creature card".
+- **Date.** Ruling ENGINE-2026-12-24-x-costs, agreed by the user, 2026-12-24; coded in 0.3.62.
+- **Level.** 2.
+- **Tests.** `XCostTests.Test_X_GreenSunsTwilight_HandOnly_MustTake_BothTypes`.

@@ -1,5 +1,5 @@
 {
-  "engine": "0.3.61",
+  "engine": "0.3.62",
   "dsl": "0.43",
   "dslAccepted": [
     "0.1",
@@ -430,7 +430,8 @@
     "targetEnchantment",
     "targetCreatureYouControl",
     "targetArtifactOrCreature",
-    "targetCardInGraveyard"
+    "targetCardInGraveyard",
+    "targetArtifactOrEnchantment"
   ],
   "spellTriples": [
     {
@@ -1442,6 +1443,34 @@
       "\u2019": "\u0027"
     },
     "manaPattern": "^(\\{([0-9]\u002B|[WUBRGC])\\})\u002B$",
+    "manaPatternX": {
+      "pattern": "^(\\{(X|[0-9]\u002B|[WUBRGC]|[WUBRG]/[WUBRG]|2/[WUBRG])\\})\u002B$",
+      "since": "0.43",
+      "where": [
+        "manaCost",
+        "amount"
+      ]
+    },
+    "xAmounts": {
+      "since": "0.43",
+      "kind": "x",
+      "symbol": "{X}",
+      "symbolInCostsOf": "activated",
+      "owners": [
+        "spell",
+        "activated"
+      ],
+      "ownCosts": [
+        "abilities",
+        "ability",
+        "token"
+      ],
+      "faces": [
+        "adventure",
+        "back",
+        "faces"
+      ]
+    },
     "manaPatternHybrid": {
       "pattern": "^(\\{([0-9]\u002B|[WUBRGC]|[WUBRG]/[WUBRG]|2/[WUBRG])\\})\u002B$",
       "since": "0.27"
@@ -3363,6 +3392,7 @@
           "movedByPreviousEffect": "{\u0022of\u0022:\u0022card\u0022,\u0022ref\u0022:\u0022movedByPreviousEffect\u0022}",
           "targetArtifactOrCreatureYouControl": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022controller\u0022:\u0022you\u0022,\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "targetArtifactOrCreature": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Creature\u0022],\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
+          "targetArtifactOrEnchantment": "{\u0022anyTypes\u0022:[\u0022Artifact\u0022,\u0022Enchantment\u0022],\u0022mode\u0022:\u0022target\u0022,\u0022of\u0022:\u0022permanent\u0022}",
           "eachCreatureOpponentsControl": "{\u0022controller\u0022:\u0022opponent\u0022,\u0022mode\u0022:\u0022each\u0022,\u0022of\u0022:\u0022permanent\u0022,\u0022types\u0022:[\u0022Creature\u0022]}"
         },
         "attachment": {
@@ -3417,6 +3447,7 @@
           "movedByPreviousEffect",
           "targetArtifactOrCreature",
           "targetArtifactOrCreatureYouControl",
+          "targetArtifactOrEnchantment",
           "targetController",
           "targetCreatureYouControl",
           "triggerObject",
@@ -3447,7 +3478,27 @@
           "positions": [
             "effect"
           ],
-          "supported": false
+          "supported": false,
+          "params": {
+            "plus": {
+              "type": "int",
+              "required": false,
+              "min": 1,
+              "nonEmpty": false,
+              "since": "0.43"
+            },
+            "times": {
+              "type": "int",
+              "required": false,
+              "min": 1,
+              "nonEmpty": false,
+              "since": "0.43"
+            }
+          },
+          "supportedSince": "0.43",
+          "implementedPositions": [
+            "effect"
+          ]
         },
         "count": {
           "evaluatedAt": "resolve",
@@ -4205,6 +4256,7 @@
               "targetArtifact",
               "targetArtifactOrCreature",
               "targetArtifactOrCreatureYouControl",
+              "targetArtifactOrEnchantment",
               "targetCardInGraveyard",
               "targetCreature",
               "targetCreatureYouControl",
@@ -4217,6 +4269,7 @@
             "nonEmpty": false,
             "valuesSince": {
               "targetCardInGraveyard": "0.43",
+              "targetArtifactOrEnchantment": "0.43",
               "targetArtifactOrCreatureYouControl": "0.14",
               "targetPermanent": "0.31",
               "targetArtifact": "0.31",
@@ -9940,6 +9993,7 @@
       "movedByPreviousEffect": "0.33",
       "targetArtifact": "0.31",
       "targetArtifactOrCreature": "0.35",
+      "targetArtifactOrEnchantment": "0.43",
       "targetEnchantment": "0.31",
       "targetPermanent": "0.31"
     },
@@ -11897,11 +11951,14 @@
     "abilityShapes": {
       "since": "0.42",
       "tokens": {
+        "$amount": "an integer, 1 or more, or an $x",
+        "$cardFilters": "a non-empty array of {of: card} and types or subtypes (non-empty arrays), one for each \u0022a [filter] card\u0022",
         "$color": "a colour (W U B R G)",
         "$colors": "a non-empty array of colour letters (W U B R G C)",
         "$counter": "a counter kind implemented in this kind of ability (p1p1 or a named one)",
         "$counterRows": "a results table: rows {min, max (the last row may omit it), effects: [addCounters of a $counter, a $n, on self]}, in order, without overlap, within the die",
         "$damageEach": "a group of permanents damage is dealt to: a target the manifest\u0027s eachTarget lists for damage in a spell",
+        "$damageEachAnyOf": "{of: permanent, mode: each, anyOf: two or more members, each with any of types (Planeswalker too: no such card loads yet), subtypes, keywords and notKeywords (non-empty arrays)}",
         "$die": "an integer, 2 or more",
         "$generic": "an integer, 1 or more, or {kind: statOf, of: source, stat: power, toughness or manaValue}",
         "$graveyardCard": "{of: card, zone: graveyard, mode: target} and optionally controller (you, opponent; none: anyone\u0027s) and types",
@@ -11909,6 +11966,7 @@
         "$n": "an integer, 1 or more",
         "$nat": "an integer, 0 or more",
         "$otherColors": "a non-empty array of different colours (W U B R G)",
+        "$x": "{kind: x} and optionally plus and times, integers, 1 or more",
         "$yourPermanents": "{of: permanent, controller: you} and any of types, subtypes ({chosen: creatureType} too)"
       },
       "shapes": [
@@ -12284,12 +12342,80 @@
           "effects": [
             {
               "node": "damage",
-              "amount": "$n",
+              "amount": "$amount",
               "target": "$damageEach"
             }
           ],
           "targets": "none",
           "modeOnly": true
+        },
+        {
+          "name": "damageEachAnyOf",
+          "kind": "spell",
+          "since": "0.43",
+          "effects": [
+            {
+              "node": "damage",
+              "amount": "$amount",
+              "target": "$damageEachAnyOf"
+            }
+          ],
+          "targets": "none"
+        },
+        {
+          "name": "destroyUpToX",
+          "kind": "spell",
+          "since": "0.43",
+          "effects": [
+            {
+              "node": "destroy",
+              "target": {
+                "mode": "target",
+                "of": "permanent",
+                "anyTypes": [
+                  "Artifact",
+                  "Enchantment"
+                ],
+                "quantity": {
+                  "kind": "upTo",
+                  "n": {
+                    "kind": "x"
+                  }
+                }
+              }
+            }
+          ],
+          "targets": "targetArtifactOrEnchantment"
+        },
+        {
+          "name": "revealChoose",
+          "kind": "spell",
+          "since": "0.43",
+          "effects": [
+            {
+              "node": "lookTop",
+              "count": "$x",
+              "reveal": true,
+              "take": {
+                "each": "$cardFilters",
+                "atLeast": "$nat"
+              },
+              "destination": "hand",
+              "alternative": {
+                "destination": "battlefield",
+                "if": {
+                  "condition": "compare",
+                  "left": {
+                    "kind": "x"
+                  },
+                  "op": "atLeast",
+                  "right": "$n"
+                }
+              },
+              "rest": "bottomRandom"
+            }
+          ],
+          "targets": "none"
         }
       ]
     },
