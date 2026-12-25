@@ -114,7 +114,7 @@ public static class MonarchTests
             }
             var walker = Game(3, new[] { (0, Bear), (0, Wizard) }, "k_walker"); walker.TestMoveObject(From(walker, "k_walker", 1), Zone.Battlefield); Crowned(walker, 1); var q = Declares(walker, 0);
             Ok(walker.SubmitDecision(new DeclareAttackersResponse(q.RequestId, 0, ImmutableArray.Create(new AttackAssignment(Id(walker, Bear), 1) { PlaneswalkerId = Id(walker, "k_walker", 1) })))); At(walker, TurnStep.Main2);
-            Assert.True(walker.State.Monarch == 1 && walker.Log.OfType<DamageDealtEvent>().Any(d => d.IsCombat && d.RecipientObjectId == Id(walker, "k_walker", 1)), "their planeswalker was hit"); PassTo(walker, 0); Ok(ActivatedAbilityTests.Act(walker, 0, Id(walker, Wizard), 0, -2)); Settle(walker);
+            Assert.True(walker.State.Monarch == 1 && walker.Log.OfType<DamageDealtEvent>().Any(d => d.IsCombat && d.RecipientObjectId == Id(walker, "k_walker", 1)), "their planeswalker was hit"); PassTo(walker, 0); Ok(ActivatedAbilityTests.Act(walker, 0, Id(walker, Wizard), 0, 1)); Settle(walker);
             Assert.True(Life(walker, 1) < 20 && walker.State.Monarch == 1, "other damage"); Finish(walker);
         }, "the monarch isn't replaced");
 
@@ -156,7 +156,7 @@ public static class MonarchTests
     [MtgTest]
     public static void Test_Monarch_OrderText()
     {
-        var eng = Game(3, new[] { (0, Bear), (0, "z_big") }); Crowned(eng, 1); Attacks(eng, 0, (Id(eng, Bear), 1), (Id(eng, "z_big"), 1)); var was = eng;
+        var eng = Game(3, new[] { (0, Bear), (0, "z_big") }); Crowned(eng, 1); Attacks(eng, 0, (Id(eng, Bear), 1), (Id(eng, "z_big"), 1)); 
         LeaveForced.Until(eng, e => e.Pending is TriggerOrderRequest); var q = (TriggerOrderRequest)eng.Pending!; Assert.True(q.PlayerIndex == 1 && q.Items!.Value.All(i => i.SourceName == "The Monarch" && i.Text.StartsWith("Whenever a creature deals combat damage", StringComparison.Ordinal)), "named");
         Assert.True(q.Items!.Value.Any(i => i.Cause?.Contains(eng.Cards.Get(Bear).Name, StringComparison.Ordinal) == true), "the cause: " + string.Join("; ", q.Items!.Value.Select(i => i.Cause)));
     }
