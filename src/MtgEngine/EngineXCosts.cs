@@ -89,7 +89,7 @@ public sealed partial class GameEngine
 
     /// <summary>601.2c: the least and the most targets of a spell (or a mode) among <paramref name="options"/> legal ones.</summary>
     private static (int Least, int Most) TargetRange(CardDefinition view, int options, int? x)
-        => !view.AnyNumberOfTargets ? (view.TargetsRequired, view.TargetsRequired) : (0, view.UpToTargets is { } u ? Math.Clamp(Amounts.OfX(u, x), 0, options) : options);
+        => !view.AnyNumberOfTargets ? (view.TargetsRequired, view.TargetsRequired) : (0, view.UpToTargets is { } u ? Math.Clamp(u.Kind == "number" ? u.Plus : Amounts.OfX(u, x), 0, options) : options);
 
     /// <summary>The greatest X whose cost can be paid. The total only grows with X, so: double until it can't be paid, then halve the gap. No second
     /// affordability rule: <paramref name="pays"/> is the one every cast or activation uses.</summary>

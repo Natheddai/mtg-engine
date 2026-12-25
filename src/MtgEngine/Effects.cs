@@ -278,6 +278,7 @@ public static class EffectHooks
         switch (c.Kind)
         {
             case "turn": return TurnHolds(c.Whose!, you, state);
+            case WholeStatics.EnteredThisTurn: return src.EnteredTurnNumber == state.TurnNumber; // D108: this object (400.7), whoever controls it
             case "enduringStory": if (TestStoryGateOpen) return true; return you >= 0 && you < state.Players.Length && state.Players[you].HasEnduringStory; // E8a row 2 (702.195b); reads no characteristics
             case "host":
                 {
@@ -597,8 +598,14 @@ public static class EffectHooks
         };
 
     /// <summary>Whether the object is a creature after layer 4 (uses derived types).</summary>
-    public static bool IsCreatureDerived(GameObject obj, GameState state, CardDatabase cards)
-        => DerivedTypes(obj, state, cards).types.Contains("Creature");
+    public static bool IsCreatureDerived(GameObject obj, GameState state, CardDatabase cards) => HasDerivedType(obj, "Creature", state, cards);
+
+    /// <summary>D108: whether the object has this card type after layer 4: the same answer as DerivedTypes, without building the lists beside it (as DerivedController does).</summary>
+    internal static bool HasDerivedType(GameObject obj, string type, GameState state, CardDatabase cards)
+    {
+        if (obj.Zone != Zone.Battlefield || !HasLayer24(state)) return TryEffectiveDef(obj, state, cards, out var def) && def?.Types?.Contains(type) == true;
+        return (InPass(obj, state) ? LayerPass(state, cards).Types[obj.Id].Item1 : Derive24(obj, state, cards).types).Contains(type);
+    }
 
     /// <summary>Derived colors after layer 5 (color-changing): the op sets the
     /// object's colors to exactly its list (last timestamp wins).</summary>

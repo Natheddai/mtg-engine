@@ -243,7 +243,7 @@ public sealed partial class GameEngine
                         if (!needsMana.Contains(a))
                         {
                             // Offered as before: payable now (an untargeted total, or some target's). Computed for the agreement test.
-                            bool pay = ab.TargetsRequired == 0
+                            bool pay = ab.TargetsRequired == 0 || !ab.NeedsTarget && LegalTargetOptions(AbilityAsSpell(def, ab, a.CardObjectId), pi).IsEmpty
                                 ? own.CanPay(TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi))
                                 : !PoolPayableTargetOptions(a.CardObjectId, def, ab, pi).IsEmpty;
                             res.Add(a with { Payable = pay, Affordable = pay });
@@ -253,7 +253,7 @@ public sealed partial class GameEngine
                         var k = ab.Costs;
                         var src = k.Tap || k.Untap || k.SacrificeSelf ? PlanSources(pi, offered.Where(x => !needsMana.Contains(x)), a.CardObjectId) : all;
                         ImmutableArray<ManaStep>? plan = null;
-                        if (ab.TargetsRequired == 0) plan = PlanFor(own, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
+                        if (!ab.NeedsTarget) plan = PlanFor(own, TotalAbilityCost(a.CardObjectId, ab, ImmutableArray<Target>.Empty, pi), src);
                         else
                             foreach (var opt in LegalTargetOptions(AbilityAsSpell(def, ab, a.CardObjectId), pi)) // the first target (option order) a plan pays
                             {

@@ -142,12 +142,16 @@ public sealed partial class GameEngine
                     }
                     if (e.DelayUntil is TurnStep step)
                     {
+                        // D108: "that player's next end step": the owner's, as the card last was on the battlefield (a token's too; it never returns)
+                        int? owner = e.OwnersStep && run.Target is { } ot ? LastKnownFromLog(ot.Id)?.OwnerIndex : null;
+                        if (e.OwnersStep && owner == null) { result = RunTail(next, null); return true; } // it never left
+                        if (Planeswalkers.Off(Planeswalkers.Ablation.ReturnAtControllers)) owner = e.OwnersStep ? run.Controller : null;
                         // 603.7a-b: a delayed triggered ability, created now; "the next end step" is this turn's unless it has begun.
                         var link = (ExileLinkCreatedEvent)Append(new ExileLinkCreatedEvent(0, -1, run.Controller, moved, under, "603.7"));
                         var def = Cards.Get(run.DefId);
                         LastKnownInfo lki = State.Objects.TryGetValue(run.SourceId, out var dso) ? EffectHooks.LastKnownOf(dso, State, Cards) : FallbackLKI(run.DefId, run.Controller);
                         Append(new DelayedTriggerCreatedEvent(0, new DelayedTrigger(State.NextTriggerId, run.Controller, run.DefId, run.SourceId,
-                            $"{def.Name}: return the exiled cards", CardEffect.ReturnLinked, link.Seq, TurnOfNext(step), step, lki)));
+                            $"{def.Name}: return the exiled cards", CardEffect.ReturnLinked, link.Seq, TurnOfNext(step), step, lki) { StepOf = owner }));
                         result = RunTail(next, null); return true;
                     }
                     // Cloudshift: now, together (610.3d), each a new object (400.7).

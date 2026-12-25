@@ -57,6 +57,8 @@ public sealed partial class GameEngine
                 return res > RunAmountNow(run, c.Right!) || res >= c.RightN;
             case ModesShape.GiftPromised: // 702.174k: the choice made as the spell was cast
                 return run.GiftPromised;
+            case UpToOne.ControlsEach: // D108
+                return ControlsEachType(run.Controller, c.Selector!);
             case "enduringStory": // E10 (702.195b): read as this part resolves
                 return State.Players[run.Controller].HasEnduringStory;
             default:

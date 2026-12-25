@@ -312,6 +312,10 @@ public sealed record AbilityEffect(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? GrantIndex { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? GrantFrom { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? AddSubtypes { get; init; }
+    /// <summary>D108 (115.6): "up to one target": the ability can be activated with none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool UpToOne { get; init; }
+    /// <summary>D108: with DelayUntil, that step of the turn of the card's owner ("that player's next end step").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool OwnersStep { get; init; }
 }
 
 /// <summary>118.12a: the payment that stops an effect. Player: who may pay ("triggerPlayer", the trigger event's player). Mana: a fixed
@@ -379,6 +383,8 @@ public sealed record ActivatedDef(
     [JsonIgnore] public AbilityEffect Primary => Effects.FirstOrDefault(e => e.TargetsRequired > 0) ?? Effects[0];
     /// <summary>A modal ability (Modal set) targets nothing until its mode is chosen; that mode is an ability of its own.</summary>
     [JsonIgnore] public int TargetsRequired => Modal != null ? 0 : Primary.TargetsRequired;
+    /// <summary>D108 (115.6): it can't be activated without a legal target. False for one with no target and for "up to one target".</summary>
+    [JsonIgnore] public bool NeedsTarget => TargetsRequired > 0 && !Primary.UpToOne;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ModalDef? Modal { get; init; }
 }
 
@@ -782,6 +788,9 @@ public sealed class CardDatabase
     /// <summary>D105: whether any card has, or gives, an "attacks and isn't blocked" trigger (UnblockedBy).</summary>
     internal bool AnyUnblockedTrigger => _anyUnblockedTrigger ??= _byId.Values.Any(d => d.Triggers?.Any(t => t.On(TriggerEvent.AttacksUnblocked)) == true || d.GrantedAbilities?.Any(g => g.Trigger?.On(TriggerEvent.AttacksUnblocked) == true) == true);
     private bool? _anyUnblockedTrigger;
+    /// <summary>D108: whether any card of the game is a planeswalker (Planeswalkers.Is asks this first: no effect makes one, and a copy's model is a card of the game).</summary>
+    internal bool AnyPlaneswalker => _anyPlaneswalker ??= _byId.Values.Any(d => d.IsPlaneswalker);
+    private bool? _anyPlaneswalker;
     public int Count => _byId.Count;
 
     /// <summary>D102: where a triggered ability is printed or granted, by identity; the card itself first, then any card (a copy, a grant). Null: made by a rule or an effect.</summary>

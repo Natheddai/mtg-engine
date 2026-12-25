@@ -764,6 +764,7 @@ public sealed class ManifestOracle
             if (Prop(rsp.GetProperty("durations"), node, out var rdl) && Str(a, "duration") is string rdv && !Has(rdl, rdv)) Bad("Unimplemented");
             if (Prop(rsp.GetProperty("without"), node, out var rwl) && rwl.EnumerateArray().Any(f => Prop(a, f.GetString()!, out _))) Bad("Unimplemented");
         }
+        if (V.TryGetProperty("wholeStatics", out var whs) && InVersion(whs) && Prop(whs.GetProperty("forms"), node, out var whf) && !Fits(whf, a, a)) Bad("Unimplemented"); // D108
         if (V.TryGetProperty("legendRuleAffected", out var lra) && InVersion(lra) && Has(lra.GetProperty("nodes"), node) && !(Prop(a, "affected", out var laf) && LegendGroup(a, laf))) Bad("Unimplemented"); // D104
         if (node == "grantKeyword" && Str(a, "keyword") == "ward" && !Prop(a, "cost", out _)) Bad("Slot"); // 0.3.36: a granted ward names its cost
         if (node == "grantKeyword") ProtectionFrom(a);
@@ -1345,6 +1346,8 @@ public sealed class ManifestOracle
                 case "$n": return Number(v, 1);
                 case "$creatureTypes": return Strings(v) is { Count: > 0 } cts && cts.Distinct().Count() == cts.Count && cts.All(t => SubtypeTable.Creature.Contains(t.Replace('\u2019', '\''))); // D106
                 case "$nat": return Number(v, 0);
+                case "$cardTypes": return Strings(v) is { } cty && cty.Distinct().Count() == cty.Count && cty.All(t => Has(M.GetProperty("cardTypes"), t)); // D108
+                case "$name": return v.ValueKind == JsonValueKind.String && v.GetString()!.Trim().Length > 0;
                 case "$x": return Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));
                 case "$amount": return Number(v, 1) || Str(v, "kind") == "x" && v.EnumerateObject().All(f => f.Name == "kind" || f.Name is "plus" or "times" && Number(f.Value, 1));
                 case "$cardFilters": return v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0 && v.EnumerateArray().All(f => Str(f, "of") == "card" && f.EnumerateObject().Count() >= 2

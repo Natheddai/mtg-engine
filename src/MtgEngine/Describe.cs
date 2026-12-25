@@ -63,7 +63,7 @@ public static class Describe
             for (int i = 0; i < def.Statics.Count; i++) o.Add((new(PartKind.Static, i), StaticSentence(def, def.Statics[i], db)));
         for (int i = 0; i < printedCm.Statics.Count; i++) o.Add((new(PartKind.CostModifier, i), CostModifierSentence(def, printedCm.Statics[i])));
         if (def.RuleStatics != null) // 0.3.42 (D77)
-            for (int i = 0; i < def.RuleStatics.Count; i++) o.Add((new(PartKind.RuleStatic, i), RuleStaticSentence(def.RuleStatics[i])));
+            for (int i = 0; i < def.RuleStatics.Count; i++) o.Add((new(PartKind.RuleStatic, i), RuleStaticSentence(def.RuleStatics[i], def.Name)));
         // H1 (0.3.15, walkthrough 2026-11-27 §5): basic land types print their intrinsic mana as Oracle reminder text, in printed
         // order ("({T}: Add {R} or {W}.)"); a folded spelled-out copy is not printed twice; any other printed mana ability is.
         var basicColors = (def.Types ?? new List<string>()).Contains("Land", StringComparer.OrdinalIgnoreCase)
@@ -267,6 +267,7 @@ public static class Describe
         if (c.Kind == "resultBeats") return $"if the result is greater than the damage dealt or the result is {c.RightN} or more"; // E10
         if (c.Kind == ModesShape.GiftPromised) return "if the gift was promised";
         if (c.Kind == "enduringStory") return "if you have an enduring story"; // E10
+        if (c.Kind == UpToOne.ControlsEach) return "then if you control " + AndList(ParseSelector(c.Selector!).Types.Select(t => $"{Article(t.ToLowerInvariant())} {t.ToLowerInvariant()}").ToList()); // D108
         if (c.Kind == "is" && c.Selector != null) return "if it's " + ANoun(ParseSelector(c.Selector), false);
         if (c.Kind == "compare" && c.Op == "atLeast" && Amt(c.Left, c.LeftN) is { } l && Amt(c.Right, c.RightN) is { } r) return $"if {l} is at least {r}";
         return null;
@@ -383,6 +384,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e)) is { } d108) return d108;
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
@@ -556,6 +558,7 @@ public static class Describe
         "targetArtifactOrCreature" => ("target artifact or creature", true),
         DslVocabulary.TargetArtifactOrEnchantment => ("target artifact or enchantment", true),
         DslVocabulary.TargetCreatureYouDontControl => ("target creature you don't control", true),
+        DslVocabulary.TargetArtifactEnchantmentOrTappedCreature => ("target artifact, enchantment, or tapped creature", true), // D108
         "targetArtifactOrCreatureYouControl" => ("target artifact or creature you control", true),
         "targetCreatureYouControl" => ("target creature you control", true),
         "creaturesYouControl" => ("creatures you control", false),
@@ -702,7 +705,7 @@ public static class Describe
     }
 
     /// <summary>0.3.42 (D77): a rule static's line (Ghostly Prison's Oracle wording for attackCost).</summary>
-    private static string RuleStaticSentence(RuleStaticDef rs)
+    private static string RuleStaticSentence(RuleStaticDef rs, string name = "this permanent")
     {
         bool walkers = rs.Player == Planeswalkers.Covers; // D107 (Norn's Annex, Sphere of Safety)
         string who = walkers ? "you or planeswalkers you control" : "you";
@@ -722,6 +725,8 @@ public static class Describe
             "freeFirstEquip" => "You may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.",
             "equipAtInstantSpeed" => "During your turn, you may activate equip abilities any time you could cast an instant.",
             LegendRule.Node => $"The \"legend rule\" doesn't apply to {Noun(ParseSelector(rs.Affected!), true).Replace("permanent tokens", "tokens", StringComparison.Ordinal)}.", // D104 (704.5j)
+            WholeStatics.AttackLimit => $"No more than {NumberWord(rs.N)} creature{(rs.N == 1 ? "" : "s")} can attack {name} each combat.", // D108 (508.1c)
+            WholeStatics.LoyaltyAtInstantSpeed => $"As long as {name} entered this turn, you may activate its loyalty abilities any time you could cast an instant.", // D108 (606.3)
             "noMaximumHandSize" => "You have no maximum hand size.", // 0.3.42 (§8)
             "cantCast" => $"Each player can't cast more than {NumberWord(rs.N)} spell{(rs.N == 1 ? "" : "s")} each turn.", // 0.3.42 (§4)
             _ => throw new InvalidOperationException($"no sentence for rule static '{rs.Node}'"),
@@ -828,6 +833,7 @@ public static class Describe
         {
             "turn" => r.TryGetProperty("whose", out var w) && w.GetString() == "opponent" ? "during an opponent's turn" : "during your turn",
             "enduringStory" => "as long as you have an enduring story", // E8a
+            WholeStatics.EnteredThisTurn => "as long as this permanent entered this turn", // D108
             "host" when sel != null => "as long as equipped creature is " + (sel.Commander == true ? "a commander"
                 : OnlySupertypes(sel) ? AndList(L(sel.Supertypes).Select(x => x.ToLowerInvariant()).ToList()) : ANoun(sel, false, false)),
             "controls" when sel != null => $"as long as you control {(r.TryGetProperty("atLeast", out var wal) && wal.TryGetInt32(out int wn) && wn > 1 ? $"{NumberWord(wn)} or more {Noun(sel, true, false)}" : ANoun(sel, false, false))}",

@@ -184,6 +184,12 @@ public sealed record ChooseObjectsRequest(int RequestId, int PlayerIndex, int So
 {
     /// <summary>E8b (401.4): the order of the answer matters: Chosen[0] ends on top of the library; Options are then the player's own hand.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ordered { get; init; }
+    /// <summary>1.29.0 (D108): the fewest to choose ("you may choose": 0, and Chosen may be empty); absent: exactly Count.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Min { get; init; }
+    /// <summary>1.29.0 (D108): the player whose permanents the options are, where one player chooses for each ("for each player, choose a creature that player controls"); absent otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? ForPlayer { get; init; }
+    /// <summary>1.29.0 (D108): where each player chooses in turn, what those before chose (they are known, Wizards 2021-07-23); the same may be chosen again. Absent: nothing yet.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<int>? Earlier { get; init; }
 }
 
 /// <summary>0.3.50 (PlayerApi 1.9.0; 701.22a): scry <paramref name="Count"/>. <paramref name="Cards"/> are the top cards of the player's own
@@ -397,7 +403,12 @@ public sealed record DeclareAttackersRequest(int RequestId, int PlayerIndex, Imm
 {
     /// <summary>1.26.0 (D105; 508.1d): the fewest attacks that are legal and free when some creature must attack (AttackerOption.MustAttack); null when no creature must.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<AttackAssignment>? Suggested { get; init; }
+    /// <summary>1.29.0 (D108; 508.1c-d): goaded creatures that must share the few attacks that are free (every one at a planeswalker with MaxAttackers): at least this many of them must attack, and no
+    /// AttackerOption.MustAttack is set. Suggested is one legal declaration. Null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AttackersNeeded? MustAttackTogether { get; init; }
 }
+/// <summary>1.29.0 (D108): at least <paramref name="Count"/> of <paramref name="Creatures"/> must be declared as attackers.</summary>
+public sealed record AttackersNeeded(int Count, ImmutableArray<int> Creatures);
 
 /// <summary>Declare blockers (509.1). One request per defending player with attackers.</summary>
 public sealed record AttackerInfo(int AttackerId, string Label, int AttackingPlayerIndex)

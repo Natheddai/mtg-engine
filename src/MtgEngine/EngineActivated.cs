@@ -136,7 +136,7 @@ public sealed partial class GameEngine
         return def with
         {
             Effect = eff, EffectValue = p.Value, TargetsRequired = p.TargetsRequired, TargetType = p.TargetType,
-            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality, TargetSourceId = sourceId, EnchantSelector = null, // D98: the Aura's own enchant is not its ability's target
+            EffectTargetPlayer = p.TargetPlayer, CounterKind = p.CounterKind, Colors = cols, TargetQuality = p.TargetQuality, SpellTargetWord = p is { TargetType: "permanent", TargetQuality: not null } ? "targetPermanent" : def.SpellTargetWord, TargetSourceId = sourceId, EnchantSelector = null, // D98: the Aura's own enchant is not its ability's target
         };
     }
 
@@ -269,13 +269,13 @@ public sealed partial class GameEngine
             foreach (var ab in def.Activated)
             {
                 var act = new AvailableAction(PriorityActionType.ActivateAbility, id, def.Id, ab.Index) { Sentence = Describe.ActivatedSentence(def, ab, Cards), IsManaAbility = ab.IsManaAbility, TargetsRequired = ab.TargetsRequired, LoyaltyChange = ab.Costs.Loyalty };
-                if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.TargetsRequired > 0 && PoolPayableTargetOptions(id, def, EasiestWay(pi, ab), pi).IsEmpty))
+                if (WhyCannotActivate(pi, id, ab.Index) == null && !(ab.NeedsTarget && PoolPayableTargetOptions(id, def, EasiestWay(pi, ab), pi).IsEmpty))
                 {
                     yield return (act, false);
                     continue;
                 }
                 if (TestHideAffordableOffers || WhyCannotActivate(pi, id, ab.Index, ignoreMana: true) != null) continue;
-                if (ab.TargetsRequired > 0 && LegalTargetOptions(AbilityAsSpell(def, ab, id), pi).IsEmpty) continue;
+                if (ab.NeedsTarget && LegalTargetOptions(AbilityAsSpell(def, ab, id), pi).IsEmpty) continue;
                 yield return (act, true);
             }
         }
@@ -288,7 +288,7 @@ public sealed partial class GameEngine
     private string? ActivationRefusal(int player, int objId, int idx)
     {
         string? why = WhyCannotActivate(player, objId, idx, withSources: true);
-        if (why != null || !TryAbility(objId, idx, out _, out var def, out var ab) || ab.TargetsRequired == 0
+        if (why != null || !TryAbility(objId, idx, out _, out var def, out var ab) || !ab.NeedsTarget
             || !AbilityTargetOptions(objId, def, ab = EasiestWay(player, ab), player).IsEmpty) return why;
         var legal = LegalTargetOptions(AbilityAsSpell(def, ab, objId), player);
         if (legal.IsEmpty) return $"{def.Name}: no legal target; cannot activate (602.2, 601.2c).";
@@ -302,7 +302,7 @@ public sealed partial class GameEngine
         string? why = ActivationRefusal(req.PlayerIndex, objId, idx);
         if (why != null) return SubmitResult.Fail(why);
         TryAbility(objId, idx, out _, out var def, out var ab);
-        _activation = new PendingActivation(objId, idx, req.PlayerIndex, ImmutableArray<Target>.Empty, ab.TargetsRequired == 0, null, null, false);
+        _activation = new PendingActivation(objId, idx, req.PlayerIndex, ImmutableArray<Target>.Empty, ab.TargetsRequired == 0 || !ab.NeedsTarget && LegalTargetOptions(AbilityAsSpell(def, ab, objId), req.PlayerIndex).IsEmpty, null, null, false); // D108: "up to one" of nothing: no question
         return ContinueActivationChoices();
     }
 
@@ -324,7 +324,7 @@ public sealed partial class GameEngine
             // 0.3.48 (O-50, 601.2c; retires D68 (2)): every legal target is offered, priced or not; a target whose total the pool and
             // the payer's sources can't pay is refused at its choice (SubmitAbilityTargets), as a spell's is (D75), and cancel backs out.
             Pending = new AbilityTargetsRequest(NextReq(), a.Player, o.Id, ab.Index, $"Choose the target for {def.Name}: {ab.Text}.",
-                (TestMpAblation & MpAblation.PoolOnlyTargets) != 0 ? AbilityTargetOptions(o.Id, def, ab, a.Player) : LegalTargetOptions(AbilityAsSpell(def, ab, o.Id), a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}", Cancelable = true };
+                (TestMpAblation & MpAblation.PoolOnlyTargets) != 0 ? AbilityTargetOptions(o.Id, def, ab, a.Player) : LegalTargetOptions(AbilityAsSpell(def, ab, o.Id), a.Player)) { Sentence = $"Choose the target for {def.Name}: {Describe.ActivatedSentence(def, ab, Cards)}", Cancelable = true, Min = ab.NeedsTarget ? null : 0, Max = ab.NeedsTarget ? null : 1 };
             return SubmitResult.Success();
         }
         if (ab.Costs.DiscardCount > 0 && a.DiscardIds == null)
@@ -417,9 +417,8 @@ public sealed partial class GameEngine
         var a = _activation;
         if (a == null || a.SourceObjectId != req.SourceObjectId || a.AbilityIndex != req.AbilityIndex)
             return SubmitResult.Fail("No matching activation in progress (stale target request).");
-        if (resp.Targets.Length != 1) return SubmitResult.Fail("This ability needs exactly 1 target.");
-        var t = resp.Targets[0];
-        if (!req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
+        if (resp.Targets.IsDefault || resp.Targets.Length != 1 && !(resp.Targets.IsEmpty && req.Min == 0)) return SubmitResult.Fail(req.Min == 0 ? "This ability takes at most 1 target." : "This ability needs exactly 1 target.");
+        if (resp.Targets.FirstOrDefault() is { } t && !req.Options.Any(o => o.Type == t.Type && o.Id == t.Id)) return SubmitResult.Fail($"Target {t.Type} {t.Id} is not one of the offered legal targets.");
         // 0.3.48 (O-50): the total for this target (601.2f via 602.2b) must be payable by the pool plus the payer's sources (601.2g-h).
         if (TryAbility(a.SourceObjectId, a.AbilityIndex, out _, out var tdef, out var tab))
         {
@@ -583,7 +582,8 @@ public sealed partial class GameEngine
         var ab = AbilityOfItem(top, def) ?? throw new InvalidOperationException($"activated ability #{top.AbilityIndex} of {def.Id} missing at resolution");
         var sdef = AbilityAsSpell(def, ab, top.SourceObjectId);
         Target? tgt = null;
-        if (ab.TargetsRequired > 0)
+        bool none = ab.TargetsRequired > 0 && !ab.NeedsTarget && top.Targets.IsEmpty; // D108 (115.6): "up to one", and none was chosen
+        if (ab.TargetsRequired > 0 && !none)
         {
             bool noRecheck = (TestAttachAblation & AttachAblation.NoEquipTargetRecheck) != 0 && sdef.Effect == CardEffect.Attach; // AE ablation E4
             foreach (var t in top.Targets)
@@ -591,6 +591,7 @@ public sealed partial class GameEngine
             if (tgt == null) { Append(new SpellResolvedEvent(0, top.StackId, SpellOutcome.Fizzle, null, null)); return; }
         }
         IReadOnlyList<AbilityEffect> effects = top.Effects is { } te ? te : ab.Effects; // B1 items carried one effect in the item's single fields; the def has the same list
+        if (none) effects = UpToOne.WithoutTarget(effects);
         var run = new AbilityRun(top.StackId, ctl, top.SourceObjectId, def.Id, top.AbilityIndex, tgt, top.SourceLki, effects, X: top.Choices?.X);
         RunAbilityEffects(run, 0, new ResolveTriggerTail(top.StackId, SpellOutcome.AbilityEffects));
     }
@@ -649,6 +650,8 @@ public sealed partial class GameEngine
         }
         switch (e.Effect)
         {
+            case CardEffect.Sacrifice or CardEffect.DestroyGroup when EachPlayerChoice.Is(e): // D108
+                return RunEachPlayerChoice(new PendingEffectChoice(run, e, next, ctl));
             case CardEffect.Sacrifice or CardEffect.MoveZoneTo:
             case CardEffect.GainLife when e.Word == "targetController":
             case CardEffect.Discard or CardEffect.CreateToken: // 0.3.48 (v0.32, D83)

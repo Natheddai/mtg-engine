@@ -224,7 +224,11 @@ public sealed record DelayedTrigger(
     bool RequiresCommander = false, // intervening-if controlsCommander (checked at fire)
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputedAmount? Amount = null, // 0.3.25: read when the fired trigger resolves
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool YourStep = false // D99: "your next end step": the first FireStep of a turn of its controller's, from FireTurnNumber on
-);
+)
+{
+    /// <summary>D108: "that player's next end step": the same for this player, who need not be the ability's controller (603.7d-g). A step that is skipped is not it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? StepOf { get; init; }
+}
 
 /// <summary>One active continuous effect (CR 611; layers slice carries the full
 /// layer-mapped params). Lives in GameState.ContinuousEffects, which is purely
