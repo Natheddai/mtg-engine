@@ -209,7 +209,7 @@ public static class Costs
         return (TestAblation & Ablation.ReductionsFirst) != 0 ? Inc(Red(baseCost)) : Red(Inc(baseCost));
     }
 
-    private static bool TurnHolds(CostModifierDef m, int caster, GameState state) => m.Turn switch
+    private static bool TurnHolds(CostModifierDef m, int caster, GameState state) => (!m.IfMonarch || state.Monarch == caster) && m.Turn switch
     {
         "casterTurn" => state.ActivePlayer == caster,
         "notCasterTurn" => state.ActivePlayer != caster,

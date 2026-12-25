@@ -1454,6 +1454,8 @@ public sealed partial class GameEngine
         Pending = null;
         _czAnswers = null; // CZ (704.6d): the check is asked again from live state; the leaver's commanders left with them (800.4a)
         if (State.IsGameOver) { ClearStaging(); return; }
+        PassMonarchOn(); // D112 (726.4)
+        ExileLeftBehind(); // D111 (800.4a)
         bool asksL = asked?.PlayerIndex == L;
         bool ran = false; // a dropped staging ran its tail (it may have paused or asked again)
         if (_cast != null)
@@ -2060,6 +2062,7 @@ public sealed partial class GameEngine
         if (k == "opponents") return ReplacementEngine.OpponentCount(controller, State) >= r.GetProperty("atLeast").GetInt32();
         if (k == "controlsCommander") return ControlsCommander(controller);
         if (k == ClassLevels.Condition) return ClassLevels.Holds(r, State.Objects.GetValueOrDefault(sourceId)); // D109 (717.2a)
+        if (k == Monarch.NoMonarch) return State.Monarch == null; // D112 (603.4)
         if (k == "firstCombatPhase") return State.CombatPhasesThisTurn <= 1; // 0.3.42 (v0.28, §5; 603.4): Genji Glove
         if (k == "step") return r.GetProperty("step").GetString() == "endOfCombat" && State.Step == TurnStep.EndOfCombat; // 0.3.42 (v0.28, §7; 602.5): Desert
         var sel = EffectHooks.ParseSelectorCached(r.GetProperty("selector").GetRawText());
@@ -3963,6 +3966,7 @@ public sealed partial class GameEngine
 
             _paying = false; // 401.5: whatever was being paid for is done
             AddHiddenCardLookers(); // D110 (406.3)
+            if (ExileUncontrolled()) continue; // D111 (800.4c)
             if (LinkedReturnStep()) continue; // 0.3.49 (v0.33, D84; 610.3): the linked-exile watcher, before state-based actions
             RemoveChangedFromCombat(); // D107 (506.4)
             if (SbaStep()) continue;
@@ -4151,6 +4155,7 @@ public sealed partial class GameEngine
             : step == TurnStep.Main1 || (step == TurnStep.Main2 && (TestGAblation & GAblation.NotOnlyFirstMain) != 0) ? TriggerEvent.FirstMainPhase
             : TriggerEvent.None;
         if (want == TriggerEvent.None) return;
+        if (want == TriggerEvent.EndStep) QueueMonarchDraw(stepSeq); // D112 (726.2)
         foreach (var id in State.Battlefield.ToArray())
         {
             if (!State.Objects.TryGetValue(id, out var o)) continue;
@@ -4429,6 +4434,7 @@ public sealed partial class GameEngine
         }
         foreach (var (p, reason) in losers)
             if (State.Players[p].IsAlive) Append(new PlayerLostEvent(0, p, reason));
+        if (!losers.IsEmpty && !State.IsGameOver) { PassMonarchOn(); ExileLeftBehind(); } // D112 (726.4), D111 (800.4a)
     }
 
     /// <summary>Place queued triggers APNAP (603.3b). Returns false if a request was emitted.</summary>

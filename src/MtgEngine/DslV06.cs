@@ -319,6 +319,7 @@ public sealed class V06Checker
         if (kind == "static") StaticParams(obj);
         if (kind == "costModifier") CostModifierParams(obj);
         if (kind == "activated" && obj.TryGetProperty("costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object && InVersion("0.17")) CostModifierParams(acm); // 0.3.22 (W4)
+        if (kind == "keyword" && obj.TryGetProperty("costModifier", out var kcm) && kcm.ValueKind == JsonValueKind.Object && InVersion(Monarch.Since)) CostModifierParams(kcm); // D112
         if (kind == "activated" && InVersion(DslVocabulary.Batch6a3Since)) ZoneReturnActivated(obj);
         if (kind == "activated" && InVersion(LibraryDepth.Since) && LibraryDepth.CostRefusal(obj) is { } noExile) Fail(RejectionCauses.Unimplemented, noExile); // D109
     }
@@ -798,6 +799,7 @@ public sealed class V06Checker
                            && (!V06Tables.GrantedKeywordAbilitiesSince.TryGetValue(gkn.GetString()!, out var gks) || InVersion(gks));
                 if (gkw && v.GetProperty("keyword").GetString() == "equip" && !E9aLists.GrantsToEquipment(ctx.Owner)) // E9a row 3 (301.5): only an Equipment can use it
                 { Fail(RejectionCauses.Unimplemented, "a granted equip on anything but Equipment not implemented"); break; }
+                if (gkw && v.TryGetProperty("costModifier", out _) && InVersion(Monarch.Since)) { Fail(RejectionCauses.Unimplemented, "a granted equip with its own costModifier not implemented"); break; } // D112
                 if (!gkw && !(v.TryGetProperty("kind", out var gk) && gk.ValueKind == JsonValueKind.String && gk.GetString() is "activated" or "triggered"))
                 { Fail(RejectionCauses.Unimplemented, "a granted ability other than activated, triggered or a granted keyword ability not implemented"); break; }
                 { var keep = _lastTarget; Ability(v, 1); if (v.ValueKind == JsonValueKind.Object) WrittenOutEquip(v, v.TryGetProperty("kind", out var wok) && wok.ValueKind == JsonValueKind.String ? wok.GetString() : null); _lastTarget = keep; }
@@ -1520,7 +1522,7 @@ public sealed class V06Checker
             // 0.3.37 (v0.26, §6): `is`, controls with any selector, and atLeast > 1 ride whole (`interveningIfV06`); the engine reads
             // them when the trigger would be queued, placed and resolved (603.4).
             string? ic = (string?)ii["condition"];
-            bool whole = ic == "is" || ic == "firstCombatPhase" || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
+            bool whole = ic == "is" || ic == "firstCombatPhase" || ic == Monarch.NoMonarch || (ic == "controls" && ii["atLeast"] is JsonNode al && (int)al != 1);
             if (ic == "controls" && !whole && ii["selector"] is JsonNode isel) { using var id = JsonDocument.Parse(isel.ToJsonString()); whole = ControlsDefinition(id.RootElement) == null; }
             if (whole) { a["interveningIfV06"] = ii.ToJsonString(); a.Remove("interveningIf"); }
             else a["interveningIf"] = ReduceCondition(ii);
@@ -1586,9 +1588,11 @@ public sealed class V06Checker
                             var exp = JsonNode.Parse(ExpandTemplate(tmpl, a["costs"]?.ToJsonString() ?? "[]", a["n"]?.ToJsonString()))!.AsArray();
                             // 0.3.36 (702.6c): an equip quality rides the attach effect whole (`targetQuality`), ANDed with its target word.
                             if (kwName == "equip" && a["target"] is JsonObject q && exp[0]?["effects"]?[0] is JsonObject qe) qe["targetQuality"] = q.ToJsonString();
+                            var own = a["costModifier"]?.DeepClone(); // D112: the ability's own, carried whole
                             if (exp.Count != 1 || exp[0] is not JsonObject ea) throw new InvalidOperationException($"keyword '{kwName}' expansion is not one ability (not implemented)");
                             a.Clear();
                             foreach (var (k, v) in ea.ToList()) { ea.Remove(k); a[k] = v; }
+                            if (own != null) a["costModifier"] = own;
                             a["expandedFrom"] = kwName; // 0.3.22: the loader marks the ability as this keyword's (an equip-only cost modifier, 702.6)
                             if ((string?)a["kind"] == "triggered") ReduceTriggered(a, chk); // 0.3.26: bushido's expansion is a triggered ability
                             else chk.ReduceEffects(a);

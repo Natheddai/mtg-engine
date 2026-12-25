@@ -673,6 +673,9 @@ public sealed class ManifestOracle
         if (kind == "activated" && Prop(obj, "costModifier", out var acm) && acm.ValueKind == JsonValueKind.Object
             && V.TryGetProperty("costModifier", out var cms) && Prop(cms, "abilitySelfSince", out var asn) && int.Parse(asn.GetString()!.Split('.')[1]) <= minor)
             CostModifierRules(acm);
+        if (kind == "keyword" && Prop(obj, "costModifier", out var kcm) && kcm.ValueKind == JsonValueKind.Object // D112 (manifest `v06.costModifier.keywordSelfSince`)
+            && V.TryGetProperty("costModifier", out var kms) && Prop(kms, "keywordSelfSince", out var ksn) && int.Parse(ksn.GetString()!.Split('.')[1]) <= minor)
+            CostModifierRules(kcm);
     }
 
     /// <summary>E9a: a condition as text: its fields in name order, "k=v" joined by ",".</summary>
@@ -1094,6 +1097,7 @@ public sealed class ManifestOracle
                            && (!gka.TryGetProperty("keywordsSince", out var gks) || !gks.TryGetProperty(Str(v, "keyword")!, out var gksv) || int.Parse(gksv.GetString()!.Split('.')[1]) <= minor);
                 if (gkw && Str(v, "keyword") == "equip" && !(Prop(owner, "affected", out var gaf) && Prop(gaf, "subtypes", out var gst) && gst.ValueKind == JsonValueKind.Array
                     && gst.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == V.GetProperty("grantedKeywordAbility").GetProperty("equipNeedsAffectedSubtype").GetString()))) { Bad("Unimplemented"); break; } // E9a
+                if (gkw && Prop(v, "costModifier", out _)) { Bad("Unimplemented"); break; } // D112
                 if (!gkw && Str(v, "kind") is not ("activated" or "triggered")) { Bad("Unimplemented"); break; }
                 // 0.3.42 (manifest v06.grantedManaAbility): a granted activated ability whose every effect adds mana (605.1a) from `since`.
                 if (Str(v, "kind") == "activated" && Prop(v, "effects", out var gme) && gme.ValueKind == JsonValueKind.Array && gme.GetArrayLength() > 0

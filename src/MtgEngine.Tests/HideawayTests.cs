@@ -157,4 +157,21 @@ public static class HideawayTests
         => NearMisses("hidden-mosswort-bridge", new[] { ("hideaway 5", "\"count\":4", "\"count\":5"), ("total power 8", "\"right\":10", "\"right\":8") },
             new[] { ("no hideaway", "{\"kind\":\"triggered\"", "{\"kind\":\"triggered\",\"limit\":\"never\""), ("two cards", "\"exactly\":1", "\"exactly\":2"), ("face up", "\"faceDown\":true,", ""), ("into the hand", "\"destination\":\"exile\"", "\"destination\":\"hand\""), ("on top", "\"rest\":\"bottomRandom\"", "\"rest\":\"top\""),
                 ("not optional", "\"optional\":true,", ""), ("total toughness", "\"stat\":\"power\"", "\"stat\":\"toughness\""), ("everybody's creatures", "\"controller\":\"you\",\"types\":[\"Creature\"]", "\"types\":[\"Creature\"]"), ("always", ",\"if\":{\"condition\":\"compare\",\"left\":{\"kind\":\"total\",\"stat\":\"power\",\"of\":{\"of\":\"permanent\",\"controller\":\"you\",\"types\":[\"Creature\"]}},\"op\":\"atLeast\",\"right\":10}", "") });
+
+    /// <summary>800.4a, last step: the creature a player played from under a stolen Bridge is another player's; when that player leaves it is exiled.</summary>
+    [MtgTest]
+    public static void Test_LeavingPlayer_WhatTheyControlledIsExiled_Bridge()
+    {
+        var eng = Table("", Bridge, "h_five h_five", "h_red", 3); int b = Hide(eng, "h_red"); CombatCards.Steal(eng, b, 1); Pass(eng); Use(eng, b, 1); Assert.True(Resolve(eng) != null, "asked"); Answer(eng, 0); while (Step(eng)) { }
+        CombatCards.Settle(eng); Assert.True(O(eng, On(eng, "h_red", 1)).OwnerIndex == 0, "setup: the thief's, owned by player 0");
+        eng.LeavePlayer(1); CombatCards.Settle(eng); Assert.True(eng.State.Exile.Any(x => O(eng, x).DefinitionId == "h_red") && !eng.State.Battlefield.Any(x => O(eng, x).DefinitionId == "h_red"), "exiled"); Finish(eng);
+    }
+    /// <summary>The older way to the same state (0.3.49): Cloudshift on a stolen creature.</summary>
+    [MtgTest]
+    public static void Test_LeavingPlayer_WhatTheyControlledIsExiled_Cloudshift()
+    {
+        var db = new CardDatabase(Db4().All.Concat(DslLoader.LoadFromJson("{\"schemaVersion\":\"0.46\",\"cards\":[" + Real("b6a3-cloudshift").Replace("{W}", "{0}") + "]}").All));
+        string cs = db.All.Single(d => d.Name == "Cloudshift").Id; var eng = CastFreeTests.Game("", cs, "h_five", "", 3, db); int five = On(eng, "h_five", 1); CombatCards.Steal(eng, five, 0); Pass(eng); WardTests.PassTo(eng, 0);
+        Cast(eng, cs, five); CombatCards.Settle(eng); eng.LeavePlayer(0); CombatCards.Settle(eng); Assert.True(eng.State.Exile.Any(x => O(eng, x).DefinitionId == "h_five"), "exiled"); Finish(eng);
+    }
 }

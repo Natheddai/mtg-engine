@@ -468,6 +468,7 @@ public sealed record V06Tables(
             // 0.3.42 (v0.28, §5; 603.4): "if it's the first combat phase of the turn" (Genji Glove).
             ["firstCombatPhase"] = new(new(), new[] { "interveningIf" }, true, Since: DslVocabulary.Batch4Since),
             // 0.3.42 (v0.28, §7; 602.5, O-33): "Activate only during the end of combat step" (Desert).
+            [Monarch.NoMonarch] = new(new(), new[] { "interveningIf" }, true, Since: Monarch.Since), // D112 (603.4, 726.1)
             ["step"] = new(new() { ["step"] = Enum(new[] { "endOfCombat" }, true) }, new[] { "activateIf" }, true, Since: DslVocabulary.Batch4Since),
             ["not"] = new(new() { ["of"] = Cond("nested") with { Required = true } }, allCond, false),
             ["all"] = new(new() { ["of"] = new("conditions", true, Position: "nested") }, allCond, false),
@@ -761,6 +762,8 @@ public sealed record V06Tables(
                     ["n"] = Int(false, 1) with { Since = DslVocabulary.BushidoSince }, // 0.3.26: a keyword's number (bushido N)
                     ["target"] = Sel("equipTarget") with { Since = DslVocabulary.Batch1Since }, // 0.3.36 (702.6c): equip only
                     ["selector"] = Sel("enchant") with { Since = AuraRules.Since }, // D98 (702.5a): enchant only, and enchant needs it
+                    // D112 (601.2f): "This ability costs {3} less to activate if you're the monarch": equip only, with this gate and nothing else.
+                    ["costModifier"] = new("object", Fields: new() { ["amount"] = new("object", true, Fields: new() { ["mana"] = new("mana", true) }), ["direction"] = Enum(new[] { "reduce" }, true), [Monarch.CostGate] = new("bool", true) }, Since: Monarch.Since),
                 },
                 Array.Empty<string>(), Array.Empty<string>(), 0, 0,
                 new[] { "discard", "exert", "mana", "payLife", "removeCounters", "sacrifice", "tap", "untap" }, DslVocabulary.KeywordCostKinds, 1, DslVocabulary.KeywordCostKinds.Length),
@@ -834,6 +837,7 @@ public sealed record V06Tables(
             new("spellBodyNotOnPlaneswalker", "card", "forbids", new[] { M("spell", "present"), M("types[*]", "eq", "\"Planeswalker\"") }, Array.Empty<Match>()), // D107
             // 0.3.5 T1 (ruling edb1cc6): equip can only ever attach an Equipment (301.5, 701.3b), so on any other card it would be
             // a silent no-op. (`keyword` with value "equip" exists only on keyword abilities: no static keyword is named equip.)
+            new("keywordCostModifierIsEquipIfMonarch", "ability", "implies", new[] { M("kind", "eq", "\"keyword\""), M("costModifier", "present") }, new[] { M("keyword", "eq", "\"equip\""), M("costModifier." + Monarch.CostGate, "eq", "true") }), // D112
             new("equipNeedsEquipmentSubtype", "card", "implies", new[] { M("abilities[*].keyword", "eq", "\"equip\"") }, new[] { M("subtypes[*]", "eq", "\"Equipment\"") }),
             // ability scope
             // E2 (ruling b40c0c9): selfScopedTriggerNeedsSelfSource is retired: every object event takes a watcher source.
@@ -1107,7 +1111,7 @@ public sealed record V06Tables(
             ["graveyardCount"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["at"] = "per", ["owner"] = "card", ["of"] = "card", ["zone"] = "graveyard", ["controller"] = "you", ["optional"] = new[] { "types" } },
             ["historic"] = new Dictionary<string, object> { ["since"] = DslVocabulary.Batch9aSince, ["field"] = "historic", ["at"] = "totalManaValue", ["value"] = true },
             // 0.3.22: the ability-level self modifier (W4): `abilities[i].costModifier` on an activated ability, since 0.17.
-            ["abilitySelfSince"] = "0.17",
+            ["abilitySelfSince"] = "0.17", ["keywordSelfSince"] = Monarch.Since, // D112: an equip keyword's own
             // 0.3.22 (ruling 11dcff7): what no v0.17 selector can say; a card needing it is not expressible (the compiler emits no modifier).
             ["notExpressible"] = Array.Empty<string>(),
         },

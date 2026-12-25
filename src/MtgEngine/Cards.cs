@@ -170,6 +170,8 @@ public enum CardEffect
     GainLevel,
     /// <summary>D110 (608.2g, 607.2a): play a card the source exiled face down, if the total power counted now is at least Value.</summary>
     PlayExiled,
+    /// <summary>D112 (726.1): a player becomes the monarch: Word "you", or "itsController" (the creature that hit the monarch).</summary>
+    BecomeMonarch,
 }
 
 public enum TriggerEvent
@@ -412,7 +414,8 @@ public sealed record SearchSlot(int Count, string To);
 /// Amount is then zero); AppliesTo "activated" (Affected then reads the ability's source permanent); Keyword (field `keywordAbility`) "equip" (equip
 /// abilities only, 702.6); Targets (field `targeting`: at least one announced target matches). An ability's own self modifier sits on ActivatedDef.
 public sealed record CostModifierDef(string AppliesTo, string Direction, ManaCost Amount, Selector? Affected, string Turn = "any",
-    Selector? Per = null, Selector? TotalManaValue = null, string? Keyword = null, Selector? Targets = null)
+    Selector? Per = null, Selector? TotalManaValue = null, string? Keyword = null, Selector? Targets = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IfMonarch = false) // D112: "if you're the monarch", an equip ability's own only
 {
     [JsonIgnore] public bool Increases => Direction == "increase";
 }
@@ -775,12 +778,17 @@ public sealed class CardDatabase
 
     public CardDefinition Get(string id)
     {
-        if (!_byId.TryGetValue(id, out var d))
+        if (!TryGet(id, out var d) || d == null)
             throw new KeyNotFoundException($"Unknown card id '{id}'.");
         return d;
     }
 
-    public bool TryGet(string id, out CardDefinition? def) => _byId.TryGetValue(id, out def);
+    public bool TryGet(string id, out CardDefinition? def)
+    {
+        if (_byId.TryGetValue(id, out def)) return true;
+        if (!string.Equals(id, Monarch.DefId, StringComparison.Ordinal)) return false;
+        def = Monarch.Def; return true; // D112: rules-made, in no list of cards
+    }
 
     public IEnumerable<CardDefinition> All => _byId.Values;
     /// <summary>E8a row 1: whether any card has or statically gives storied (702.195a); CheckStory also looks at effects now applying.</summary>

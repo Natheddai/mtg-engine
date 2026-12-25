@@ -65,6 +65,7 @@ public static class EventSchema
 [JsonDerivedType(typeof(DamageMarkedEvent), "damage")]
 [JsonDerivedType(typeof(PlayerLostEvent), "lost")]
 [JsonDerivedType(typeof(PlayerLeftEvent), "left")]
+[JsonDerivedType(typeof(MonarchEvent), "monarch")]
 [JsonDerivedType(typeof(PriorityPassedEvent), "pass")]
 [JsonDerivedType(typeof(PriorityResetEvent), "prioReset")]
 [JsonDerivedType(typeof(CoinFlippedEvent), "coin")]
@@ -336,6 +337,8 @@ public sealed record DamageMarkedEvent(int Seq, int ObjectId, int NewDamage) : G
 // --- players ---
 public sealed record PlayerLostEvent(int Seq, int PlayerIndex, string Reason) : GameEvent(Seq);
 public sealed record PlayerLeftEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
+/// <summary>D112 (726.1, 726.3): this player is the monarch from now on, and whoever was is not.</summary>
+public sealed record MonarchEvent(int Seq, int PlayerIndex, int? CauseStackId, string Reason) : GameEvent(Seq);
 public sealed record PriorityPassedEvent(int Seq, int PlayerIndex) : GameEvent(Seq);
 public sealed record PriorityResetEvent(int Seq, int NewPriorityPlayer) : GameEvent(Seq);
 public sealed record CoinFlippedEvent(int Seq, int PlayerIndex, bool Result, ulong NewRngS) : GameEvent(Seq);
@@ -479,6 +482,7 @@ public static class EventApplier
             DamageMarkedEvent e => ApplyDamage(s, e),
             PlayerLostEvent e => ApplyLost(s, e),
             PlayerLeftEvent e => ApplyLeft(s, e),
+            MonarchEvent e => s with { Monarch = e.PlayerIndex },
             PriorityPassedEvent e => ApplyPass(s, e),
             PriorityResetEvent e => s with { PriorityPlayer = e.NewPriorityPlayer, PassCount = 0 },
             CoinFlippedEvent e => ApplyCoin(s, e),
@@ -1388,7 +1392,8 @@ public static class EventApplier
             if (item.ControllerIndex == playerIndex || (item.Kind == StackItemKind.Spell && toRemove.Contains(item.SourceObjectId)))
             {
                 st = st.Remove(item);
-                if (objs.TryGetValue(item.SourceObjectId, out var so) && so.Zone == Zone.Stack && so.ControllerIndex == playerIndex)
+                // A copy ceases with its item (I17). A card somebody else owns stays an object until its exile is logged, the next event (D111).
+                if (item.Kind == StackItemKind.Spell && objs.TryGetValue(item.SourceObjectId, out var so) && so.IsCopy)
                     objs.Remove(item.SourceObjectId);
             }
         // 800.4a: continuous + replacement effects sourced from the gone

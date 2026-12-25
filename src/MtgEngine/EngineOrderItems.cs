@@ -87,6 +87,7 @@ public sealed partial class GameEngine
 
     private string TriggerItemText(QueuedTrigger q, string name, CardDefinition? def, TriggerDef? t)
     {
+        if (q.DefinitionId == Monarch.DefId) return Monarch.TextOf(q.Effect); // D112
         string text = Describe.Marker;
         if (def != null && t != null) text = Describe.TriggerText(def with { Name = name }, t, Cards);
         else if (q.FromDelayed && q.Effect is CardEffect.SacrificeMade or CardEffect.ExileMade) return $"{(q.Effect == CardEffect.ExileMade ? "Exile" : "Sacrifice")} {NameFor(q.Controller, q.EffectValue)}."; // D104: tokens are public

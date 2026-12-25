@@ -146,14 +146,14 @@ public sealed partial class GameEngine
 
     /// <summary>D64/D67: every object seat <paramref name="seat"/> may not see (every library but its own top card where it sees that, other seats' hands, face-down cards in exile it may not look at) becomes a placeholder
     /// with the same id, owner, controller and zone (the object with its definition replaced); zone sizes stay (401.2, 402.3). A
-    /// commander card keeps its identity, as in the views (903.3, PLAYER_API.md §10). The random stream becomes a fixed constant.</summary>
+    /// commander card keeps its identity, as in the views (903.3, PLAYER_API.md §10), except one it may not look at in exile. The random stream becomes a fixed constant.</summary>
     internal static GameState Redact(GameState s, int seat, int? top = null)
     {
         var objs = s.Objects.ToBuilder();
         var hand = s.Players[seat].Hand;
         foreach (var (id, o) in s.Objects)
-            if (o.CommanderKey == null && (o.Zone == Zone.Library && id != top || (o.Zone == Zone.Hand && !hand.Contains(id))
-                || o.Zone == Zone.Exile && HiddenLink(s, id) is { } face && !MayLook(face, seat))) // D110
+            if (o.Zone == Zone.Exile && HiddenLink(s, id) is { } face && !MayLook(face, seat)) objs[id] = o with { DefinitionId = HiddenDefinitionId, CommanderKey = null }; // D110: a face-down commander too (406.3), as its view
+            else if (o.CommanderKey == null && (o.Zone == Zone.Library && id != top || (o.Zone == Zone.Hand && !hand.Contains(id))))
                 objs[id] = o with { DefinitionId = HiddenDefinitionId };
         return s with { Objects = objs.ToImmutable(), Rng = RngState.FromSeed(0) };
     }

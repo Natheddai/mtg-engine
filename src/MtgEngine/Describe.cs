@@ -397,7 +397,7 @@ public static class Describe
         if (e.Effect == CardEffect.GrantKeyword && e.Word == "you") return "you gain hexproof until end of turn";
         if (e.Effect == CardEffect.DoubleCounters) return "double the number of +1/+1 counters on that creature";
         if (e.Effect == CardEffect.DiscardHand) return "discard your hand";
-        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e)) is { } d108) return d108; // D108, D109
+        if ((UpToOne.Text(e) ?? EachPlayerChoice.Text(e) ?? LibraryDepth.Text(e) ?? Hideaway.Text(e) ?? Monarch.Text(e)) is { } d108) return d108; // D108, D109
         if (e.Effect == CardEffect.DestroyGroup && e.Word == "targets") return "destroy up to X target artifacts and/or enchantments"; // D96
         if (e.Take is { } take) return RevealText(e, take);
         string? tail = e.Amount is { Kind: not "x" } ? AmountTail(e.Amount, name) : null;
@@ -762,7 +762,7 @@ public static class Describe
         string x = m.TotalManaValue != null ? $", where X is the total mana value of {Noun(m.TotalManaValue, true)}" : "";
         string turn = m.Turn switch { "casterTurn" => " during your turn", "notCasterTurn" => " during other players' turns", _ => "" };
         string tg = m.Targets is { } t ? $" if it targets {(t.Self ? name : ANoun(t, false))}" : "";
-        return $"This {what} costs {amount} {(m.Increases ? "more" : "less")} to {verb}{per}{tg}{turn}{x}.";
+        return $"This {what} costs {amount} {(m.Increases ? "more" : "less")} to {verb}{per}{tg}{turn}{x}{(m.IfMonarch ? " if you're the monarch" : "")}.";
     }
 
     // ================================================================== header, keywords, statics
@@ -887,6 +887,7 @@ public static class Describe
             "opponents" => "you have " + (atLeast <= 1 ? "an opponent" : NumberWord(atLeast) + " or more opponents"),
             "controlsCommander" => "you control your commander",
             "firstCombatPhase" => "it's the first combat phase of the turn", // 0.3.42 (§5)
+            Monarch.NoMonarch => "there is no monarch", // D112
             "step" => "during the end of combat step", // 0.3.42 (§7)
             "is" when sel != null => "it's " + IsPhrase(sel),
             _ => Marker,
